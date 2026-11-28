@@ -472,7 +472,7 @@ pub(crate) fn call(
     } else if class.starts_with("Ljava/util/concurrent/atomic/") {
         atomic_call(vm, class, name, args)
     } else if class == "Ljava/util/concurrent/CountDownLatch;" {
-        latch_call(vm, name, args)
+        latch_call(vm, name, args)?
     } else if class == "Ljava/util/concurrent/Semaphore;" {
         match name {
             "acquire" | "release" | "tryAcquire" | "drainPermits" => {
@@ -3963,30 +3963,153 @@ fn atomic_array_call(
     Some(Some(out))
 }
 
-fn latch_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
-    match name {
+fn latch_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+    fn count(vm: &Vm, h: u32) -> i64 {
+        match vm.heap.get(h) {
+            Some(Obj::Host {
+                state: HostState::Slot(v),
+                ..
+            }) => i64v(*v),
+            Some(Obj::Host { fields, .. }) | Some(Obj::Instance { fields, .. }) => {
+                fields.get(&P_LATCH_COUNT).copied().map(i64v).unwrap_or(0)
+            }
+            _ => 0,
+        }
+    }
+    fn set_count(vm: &mut Vm, h: u32, n: i64) {
+        let mut stored = false;
+        if let Some(Obj::Host {
+            state: HostState::Slot(v),
+            ..
+        }) = vm.heap.get_mut(h)
+        {
+            *v = V::I64(n);
+            stored = true;
+        }
+        if !stored {
+            pseudo_set(vm, h, P_LATCH_COUNT, V::I64(n));
+        }
+    }
+    fn waiters(vm: &mut Vm, h: u32) -> u32 {
+        if let Some(V::Ref(list)) = pseudo_get(vm, h, P_LATCH_WAITERS) {
+            if list != 0 {
+                return list;
+            }
+        }
+        let v = host(vm, "Ljava/util/ArrayList;", HostState::List(vec![]));
+        let V::Ref(list) = v else { unreachable!() };
+        pseudo_set(vm, h, P_LATCH_WAITERS, V::Ref(list));
+        list
+    }
+    Ok(match name {
+        "<init>" => {
+            if let V::Ref(h) = args[0] {
+                set_count(
+                    vm,
+                    h,
+                    i64v(args.get(1).copied().unwrap_or(V::I32(0))).max(0),
+                );
+            }
+            Some(None)
+        }
         "countDown" => {
             if let V::Ref(h) = args[0] {
-                if let Some(Obj::Host {
-                    state: HostState::Slot(v),
-                    ..
-                }) = vm.heap.get_mut(h)
-                {
-                    *v = V::I32((i32v(*v) - 1).max(0));
+                let n = (count(vm, h) - 1).max(0);
+                set_count(vm, h, n);
+                if crate::dbg_flag("LATCHDBG") {
+                    eprintln!("[latch] down h{h} count={n}");
+                }
+                if n == 0 {
+                    let list = match pseudo_get(vm, h, P_LATCH_WAITERS) {
+                        Some(V::Ref(list)) => list,
+                        _ => 0,
+                    };
+                    let items = match vm.heap.get(list) {
+                        Some(Obj::Host {
+                            state: HostState::List(items),
+                            ..
+                        }) => items.clone(),
+                        _ => vec![],
+                    };
+                    if crate::dbg_flag("LATCHDBG") {
+                        eprintln!("[latch] wake h{h} waiters={}", items.len());
+                    }
+                    for item in items {
+                        if let V::Ref(r) = item {
+                            vm.wake_runnable(r);
+                        }
+                    }
                 }
             }
             Some(None)
         }
-        "await" => Some(None),
-        "getCount" => {
-            let n = match args[0] {
-                V::Ref(h) => slot_of(vm, h).map(i32v).unwrap_or(0),
+        "await" => {
+            let timed = args.len() > 1;
+            let this = match args.first().copied().unwrap_or(V::Ref(0)) {
+                V::Ref(h) => h,
                 _ => 0,
             };
-            Some(Some(V::I64(n as i64)))
+            if this == 0 || count(vm, this) <= 0 {
+                return Ok(Some(if timed { Some(V::I32(1)) } else { None }));
+            }
+            let timeout_ms = if timed {
+                let unit = lang::enum_ordinal(vm, args.get(2).copied().unwrap_or(V::Ref(0)));
+                let d = i64v(args.get(1).copied().unwrap_or(V::I64(0))).max(0);
+                timeunit_convert(2, unit, d).max(0)
+            } else {
+                60_000
+            };
+            let now = now_ms();
+            let deadline = match pseudo_get(vm, this, P_LATCH_DEADLINE) {
+                Some(v) => i64v(v),
+                None => {
+                    let due = now.saturating_add(timeout_ms);
+                    pseudo_set(vm, this, P_LATCH_DEADLINE, V::I64(due));
+                    due
+                }
+            };
+            if timed && now >= deadline {
+                if let Some(f) = fields_mut(vm, this) {
+                    f.remove(&(P_LATCH_DEADLINE));
+                }
+                return Ok(Some(Some(V::I32((count(vm, this) <= 0) as i32))));
+            }
+            if vm.cur_runnable != 0 {
+                let r = vm.cur_runnable;
+                let list = waiters(vm, this);
+                if let Some(Obj::Host {
+                    state: HostState::List(items),
+                    ..
+                }) = vm.heap.get_mut(list)
+                {
+                    if !items.contains(&V::Ref(r)) {
+                        items.push(V::Ref(r));
+                    }
+                }
+                vm.sleep_until.insert(r, deadline.max(0) as u64);
+                vm.park_waiters.insert(r);
+                if vm.cur_thread != 0 {
+                    vm.parked_thread_runnable.insert(vm.cur_thread, r);
+                }
+                if crate::dbg_flag("LATCHDBG") {
+                    eprintln!(
+                        "[latch] park h{this} r{r} count={} due={deadline}",
+                        count(vm, this)
+                    );
+                }
+                return Err(crate::E::Vm(crate::err("ovelo.park")));
+            }
+            Some(if timed { Some(V::I32(0)) } else { None })
+        }
+        "getCount" => {
+            let n = match args[0] {
+                V::Ref(h) => count(vm, h),
+                _ => 0,
+            };
+            Some(Some(V::I64(n)))
         }
         _ => None,
-    }
+    })
 }
 
 fn fieldupdater_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {

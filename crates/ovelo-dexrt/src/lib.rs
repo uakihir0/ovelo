@@ -3014,6 +3014,14 @@ impl Vm {
                 }
                 _ => {
                     let task_failed = out.is_err();
+                    if task_failed && crate::dbg_flag("TASKDBG") {
+                        let cls = self
+                            .heap
+                            .class_of(r)
+                            .and_then(|ci| self.type_desc_of(ci).ok())
+                            .unwrap_or_default();
+                        eprintln!("[task] h{r} {cls} failed: {:?}", out.as_ref().err());
+                    }
                     ran += 1;
                     self.reparked.remove(&r);
                     self.repark_counts.remove(&r);

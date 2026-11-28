@@ -309,6 +309,10 @@ pub(crate) const P_FT_CANCELLED: u64 = 0xFFFD_FE24;
 /// guard is still set.
 pub(crate) const P_DEFER_COMPLETE_OP: u64 = 0xFFFD_FE25;
 pub(crate) const P_DEFER_COMPLETE_CONTROLLER: u64 = 0xFFFD_FE26;
+/// CountDownLatch initial/current count and cooperative waiter bookkeeping.
+pub(crate) const P_LATCH_COUNT: u64 = 0xFFFD_FE27;
+pub(crate) const P_LATCH_WAITERS: u64 = 0xFFFD_FE28;
+pub(crate) const P_LATCH_DEADLINE: u64 = 0xFFFD_FE29;
 
 pub(crate) fn now_ms() -> i64 {
     std::time::SystemTime::now()

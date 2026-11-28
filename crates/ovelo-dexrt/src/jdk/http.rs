@@ -258,6 +258,17 @@ fn request_of(vm: &mut Vm, call_h: u32) -> Result<u32> {
             }
         }
     }
+    if let Some(f) = vm.find_field_by_type(
+        &vm.type_desc_of(ci).unwrap_or_default(),
+        "Lokhttp3/Request;",
+        false,
+    ) {
+        if let Some(V::Ref(h)) = vm.get_object_field_gidx(call_h, f) {
+            if h != 0 {
+                return Ok(h);
+            }
+        }
+    }
     if httpdbg() {
         let cls = vm.type_desc_of(ci).unwrap_or_else(|_| "?".into());
         let f = vm.find_field_by_name(ci, "originalRequest", false, None);
@@ -284,6 +295,41 @@ fn field_v(vm: &Vm, h: u32, name: &str, want: Option<&str>) -> Option<V> {
     }
 }
 
+/// R8 renames the fields of even unrepacked library classes while keeping
+/// their types and class-data declaration order. Use a typed lookup only for
+/// fields whose type is unique on that object (Request.url/method/headers,
+/// RealCall.originalRequest, Headers.namesAndValues in practice).
+fn typed_field_v(vm: &Vm, h: u32, type_desc: &str) -> Option<V> {
+    let ci = vm.heap.class_of(h)?;
+    let owner = vm.type_desc_of(ci).ok()?;
+    let f = vm.find_field_by_type(&owner, type_desc, false)?;
+    vm.get_object_field_gidx(h, f)
+}
+
+fn set_typed_field(vm: &mut Vm, h: u32, type_desc: &str, ordinal: usize, v: V) -> bool {
+    let Some(ci) = vm.heap.class_of(h) else {
+        return false;
+    };
+    let Ok(owner) = vm.type_desc_of(ci) else {
+        return false;
+    };
+    let Some(f) = vm
+        .find_fields_by_type(&owner, type_desc, false)
+        .get(ordinal)
+        .copied()
+    else {
+        return false;
+    };
+    let f = vm.canon_field(f);
+    match vm.heap.get_mut(h) {
+        Some(Obj::Instance { fields, .. }) | Some(Obj::Host { fields, .. }) => {
+            fields.insert(f, v);
+            true
+        }
+        _ => false,
+    }
+}
+
 /// OkHttp 4 (`request.url()`) or OkHttp 5 (`request.url` field) —
 /// try the getter first, then the field.
 fn member_ref(vm: &mut Vm, h: u32, name: &str, want: Option<&str>) -> Option<u32> {
@@ -305,24 +351,41 @@ fn member_str(vm: &mut Vm, h: u32, name: &str) -> Option<String> {
 
 fn request_spec(vm: &mut Vm, call_h: u32) -> Result<HttpSpec> {
     let req = request_of(vm, call_h)?;
-    let url = match member_ref(vm, req, "url", Some("Lokhttp3/HttpUrl;")) {
-        Some(h) => {
-            // HttpUrl.toString() just returns its `url` String field —
-            // read it directly so a busted toString path can't lose the
-            // value.
-            field_v(vm, h, "url", Some("Ljava/lang/String;"))
-                .and_then(|v| sv(vm, v))
-                .or_else(|| member_str(vm, h, "toString"))
-                .unwrap_or_default()
-        }
-        None => String::new(),
-    };
-    let method = member_str(vm, req, "method").unwrap_or_else(|| "GET".into());
+    let url =
+        match member_ref(vm, req, "url", Some("Lokhttp3/HttpUrl;")).or_else(|| match typed_field_v(
+            vm,
+            req,
+            "Lokhttp3/HttpUrl;",
+        ) {
+            Some(V::Ref(h)) if h != 0 => Some(h),
+            _ => None,
+        }) {
+            Some(h) => {
+                // HttpUrl.toString() just returns its `url` String field —
+                // read it directly so a busted toString path can't lose the
+                // value.
+                field_v(vm, h, "url", Some("Ljava/lang/String;"))
+                    .and_then(|v| sv(vm, v))
+                    .or_else(|| member_str(vm, h, "toString"))
+                    .unwrap_or_default()
+            }
+            None => String::new(),
+        };
+    let method = member_str(vm, req, "method")
+        .or_else(|| typed_field_v(vm, req, "Ljava/lang/String;").and_then(|v| sv(vm, v)))
+        .unwrap_or_else(|| "GET".into());
     let mut headers = Vec::new();
-    if let Some(hh) = member_ref(vm, req, "headers", Some("Lokhttp3/Headers;")) {
+    if let Some(hh) = member_ref(vm, req, "headers", Some("Lokhttp3/Headers;")).or_else(|| {
+        match typed_field_v(vm, req, "Lokhttp3/Headers;") {
+            Some(V::Ref(h)) if h != 0 => Some(h),
+            _ => None,
+        }
+    }) {
         // OkHttp 5: flat `namesAndValues` String[] field, name/value pairs.
         // OkHttp 4: `size()`/`name(i)`/`value(i)` methods.
-        let pairs = match field_v(vm, hh, "namesAndValues", Some("[Ljava/lang/String;")) {
+        let pairs = match field_v(vm, hh, "namesAndValues", Some("[Ljava/lang/String;"))
+            .or_else(|| typed_field_v(vm, hh, "[Ljava/lang/String;"))
+        {
             Some(V::Ref(arr)) => match vm.heap.get(arr) {
                 Some(Obj::Array { data, .. }) => data
                     .iter()
@@ -365,7 +428,12 @@ fn request_spec(vm: &mut Vm, call_h: u32) -> Result<HttpSpec> {
     // POST/PUT/PATCH body: run `body.writeTo(buffer)` against the
     // app's own okio.Buffer, then read the bytes back out.
     let mut body = Vec::new();
-    if let Some(bh) = member_ref(vm, req, "body", None) {
+    if let Some(bh) = member_ref(vm, req, "body", None).or_else(|| {
+        match typed_field_v(vm, req, "Lokhttp3/RequestBody;") {
+            Some(V::Ref(h)) if h != 0 => Some(h),
+            _ => None,
+        }
+    }) {
         // `contentType()` returns a MediaType — read its `mediaType`
         // field, or stringify when the field layout differs.
         if let Ok(Some(V::Ref(mh))) = vm.call_virtual(bh, "contentType", &[]) {
@@ -619,11 +687,23 @@ fn build_response(vm: &mut Vm, req_h: u32, resp: HttpResp) -> Result<u32> {
     const BLD: &str = "Lokhttp3/Response$Builder;";
     let b = vm.instantiate(BLD)?;
     // Protocol.HTTP_2 enum constant.
-    let proto = vm
+    let mut proto = vm
         .type_index_of("Lokhttp3/Protocol;")
         .and_then(|ci| vm.find_field_by_name(ci, "HTTP_2", true, None))
         .and_then(|f| vm.sget_pub(f))
         .unwrap_or(V::Ref(0));
+    if matches!(proto, V::Ref(0)) {
+        for f in vm.find_fields_by_type("Lokhttp3/Protocol;", "Lokhttp3/Protocol;", true) {
+            let Some(V::Ref(ph)) = vm.sget_pub(f) else {
+                continue;
+            };
+            let name = typed_field_v(vm, ph, "Ljava/lang/String;").and_then(|v| sv(vm, v));
+            if name.as_deref() == Some("h2") {
+                proto = V::Ref(ph);
+                break;
+            }
+        }
+    }
     let ct = resp
         .headers
         .iter()
@@ -638,7 +718,33 @@ fn build_response(vm: &mut Vm, req_h: u32, resp: HttpResp) -> Result<u32> {
         .type_index_of(BLD)
         .and_then(|ci| vm.find_field_by_name(ci, "code", false, Some("I")))
         .is_some();
-    if field_mode {
+    let obfuscated_fields = typed_field_v(vm, b, "Lokhttp3/Request;").is_some()
+        || vm
+            .heap
+            .class_of(b)
+            .and_then(|ci| vm.type_desc_of(ci).ok())
+            .map(|owner| {
+                !vm.find_fields_by_type(&owner, "Lokhttp3/Request;", false)
+                    .is_empty()
+            })
+            .unwrap_or(false);
+    if obfuscated_fields {
+        if req_h != 0 {
+            set_typed_field(vm, b, "Lokhttp3/Request;", 0, V::Ref(req_h));
+        }
+        set_typed_field(vm, b, "Lokhttp3/Protocol;", 0, proto);
+        set_typed_field(vm, b, "I", 0, V::I32(resp.code as i32));
+        let m = jstr(vm, &resp.message);
+        set_typed_field(vm, b, "Ljava/lang/String;", 0, m);
+        let hb = vm.instantiate("Lokhttp3/Headers$Builder;")?;
+        set_typed_field(vm, b, "Lokhttp3/Headers$Builder;", 0, V::Ref(hb));
+        if body != 0 {
+            set_typed_field(vm, b, "Lokhttp3/ResponseBody;", 0, V::Ref(body));
+        }
+        let now = V::I64(now_ms());
+        set_typed_field(vm, b, "J", 0, now);
+        set_typed_field(vm, b, "J", 1, now);
+    } else if field_mode {
         if req_h != 0 {
             vm.set_object_field(b, BLD, "request", V::Ref(req_h));
         }
