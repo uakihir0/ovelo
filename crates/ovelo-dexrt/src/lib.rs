@@ -6426,9 +6426,24 @@ impl Vm {
         type_desc: &str,
         is_static: bool,
     ) -> Option<GIdx> {
-        let ty = self.type_index_of(owner)?;
-        let (cg, _) = self.def_loc_of(ty)?;
-        let cd = self.class_data_of(cg).ok()??;
+        self.find_fields_by_type(owner, type_desc, is_static)
+            .into_iter()
+            .next()
+    }
+
+    /// All declared fields of a type in class-data order. R8 keeps that
+    /// order while renaming the fields themselves, which lets callers
+    /// distinguish same-typed state pairs such as pending/running lists.
+    pub fn find_fields_by_type(&self, owner: &str, type_desc: &str, is_static: bool) -> Vec<GIdx> {
+        let Some(ty) = self.type_index_of(owner) else {
+            return Vec::new();
+        };
+        let Some((cg, _)) = self.def_loc_of(ty) else {
+            return Vec::new();
+        };
+        let Ok(Some(cd)) = self.class_data_of(cg) else {
+            return Vec::new();
+        };
         let it = if is_static {
             &cd.static_fields
         } else {
@@ -6436,8 +6451,20 @@ impl Vm {
         };
         it.iter()
             .map(|f| gx(gd(cg), f.field_idx))
-            .find(|g| self.field_type_desc(*g).as_deref() == Some(type_desc))
+            .filter(|g| self.field_type_desc(*g).as_deref() == Some(type_desc))
             .map(|g| self.canon_field(g))
+            .collect()
+    }
+
+    /// Read an instance field through an already resolved canonical id.
+    pub fn get_object_field_gidx(&self, h: u32, field: GIdx) -> Option<V> {
+        let f = self.canon_field(field);
+        match self.heap.get(h) {
+            Some(Obj::Instance { fields, .. }) | Some(Obj::Host { fields, .. }) => {
+                fields.get(&f).copied()
+            }
+            _ => None,
+        }
     }
 
     /// Read/write a static selected by declared type (obfuscation-safe).

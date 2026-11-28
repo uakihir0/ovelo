@@ -308,6 +308,7 @@ pub(crate) const P_FT_CANCELLED: u64 = 0xFFFD_FE24;
 /// doing it inline re-enters `moveToExpectedState` while its re-entry
 /// guard is still set.
 pub(crate) const P_DEFER_COMPLETE_OP: u64 = 0xFFFD_FE25;
+pub(crate) const P_DEFER_COMPLETE_CONTROLLER: u64 = 0xFFFD_FE26;
 
 pub(crate) fn now_ms() -> i64 {
     std::time::SystemTime::now()
@@ -627,24 +628,27 @@ fn future_task_run(vm: &mut Vm, r: u32) -> std::result::Result<Option<V>, ovelo_
 }
 
 fn restore_fragment_special_effect_alpha(vm: &mut Vm, operation: u32) {
-    let Some(V::Ref(fragment)) = vm.get_object_field(
-        operation,
-        "Landroidx/fragment/app/SpecialEffectsController$FragmentStateManagerOperation;",
-        "fragment",
-    ) else {
-        return;
+    let opdesc = "Landroidx/fragment/app/SpecialEffectsController$Operation;";
+    let fragment = match vm
+        .get_object_field(operation, opdesc, "fragment")
+        .or_else(|| {
+            vm.get_object_field_typed(operation, opdesc, "Landroidx/fragment/app/Fragment;")
+        }) {
+        Some(V::Ref(fragment)) if fragment != 0 => fragment,
+        _ => return,
     };
-    if fragment == 0 {
-        return;
-    }
-    let Some(V::Ref(view)) =
-        vm.get_object_field(fragment, "Landroidx/fragment/app/Fragment;", "mView")
-    else {
-        return;
+    let view = match vm
+        .get_object_field(fragment, "Landroidx/fragment/app/Fragment;", "mView")
+        .or_else(|| {
+            vm.get_object_field_typed(
+                fragment,
+                "Landroidx/fragment/app/Fragment;",
+                "Landroid/view/View;",
+            )
+        }) {
+        Some(V::Ref(view)) if view != 0 => view,
+        _ => return,
     };
-    if view == 0 {
-        return;
-    }
     // FragmentStateManager records the post-creation alpha and then hides
     // entering fragment views by setting alpha to 0. SpecialEffectsController
     // normally restores the recorded alpha from Operation.onStart. The
@@ -666,14 +670,30 @@ fn restore_fragment_special_effect_alpha(vm: &mut Vm, operation: u32) {
 
 fn dispatch_task(vm: &mut Vm, r: u32) -> std::result::Result<Option<V>, ovelo_error::OveloError> {
     if let Some(V::Ref(operation)) = pseudo_get(vm, r, P_DEFER_COMPLETE_OP) {
+        if let Some(V::Ref(controller)) = pseudo_get(vm, r, P_DEFER_COMPLETE_CONTROLLER) {
+            view::prepare_special_effect_operation(vm, controller, operation);
+        }
         restore_fragment_special_effect_alpha(vm, operation);
+        let complete_name = if vm.has_dex_virtual(operation, "complete$fragment_release", &[]) {
+            "complete$fragment_release"
+        } else {
+            "complete$fragment"
+        };
         let out = vm.call_exact_direct(
             operation,
             "Landroidx/fragment/app/SpecialEffectsController$FragmentStateManagerOperation;",
-            "complete$fragment",
+            complete_name,
             "()V",
             &[],
         );
+        // Completion is what releases FragmentStateManager's re-entry
+        // cap; the entering fragment often creates its view inside that
+        // call. Container state/alpha therefore has to be applied again
+        // after completion, not only before it.
+        if let Some(V::Ref(controller)) = pseudo_get(vm, r, P_DEFER_COMPLETE_CONTROLLER) {
+            view::prepare_special_effect_operation(vm, controller, operation);
+        }
+        restore_fragment_special_effect_alpha(vm, operation);
         if crate::dbg_flag("OVELO_FRAGDBG") {
             let fragment = match vm.get_object_field(
                 operation,

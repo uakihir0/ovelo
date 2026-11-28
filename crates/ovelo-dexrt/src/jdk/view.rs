@@ -2414,8 +2414,25 @@ pub(crate) fn call(
             Some(None)
         }
         "removeAllViews" => {
-            for c in children(vm, this) {
-                detach(vm, this, c, true);
+            // Like removeView: when the guest bridge registered this
+            // overload it must physically clear the host-side children
+            // as well as performing dex detach bookkeeping. Falling
+            // through with only the dex detach leaves the old fragment
+            // drawn under (or over) its replacement.
+            let host = vm
+                .named_host(class, name, sig)
+                .or_else(|| vm.named_host(class, name, "()V"));
+            let mut ran = false;
+            if let Some(f) = host {
+                if let Ok(mut g) = f.try_borrow_mut() {
+                    let _ = g(vm, args);
+                    ran = true;
+                }
+            }
+            if !ran {
+                for c in children(vm, this) {
+                    detach(vm, this, c, true);
+                }
             }
             Some(None)
         }
@@ -4528,12 +4545,144 @@ fn advance_fragment_view_lifecycle(vm: &mut Vm, frag: u32) {
     send_lifecycle_events(vm, registry, frag);
 }
 
-fn complete_special_effect_operations(vm: &mut Vm, controller: u32) {
+fn special_effect_object_field(vm: &Vm, h: u32, owner: &str, type_desc: &str, name: &str) -> u32 {
+    let named = vm.get_object_field(h, owner, name);
+    let v = named.or_else(|| vm.get_object_field_typed(h, owner, type_desc));
+    match v {
+        Some(V::Ref(h)) => h,
+        _ => 0,
+    }
+}
+
+fn special_effect_controller_list(vm: &Vm, controller: u32, name: &str, ordinal: usize) -> u32 {
     let desc = "Landroidx/fragment/app/DefaultSpecialEffectsController;";
-    for field in ["runningOperations", "pendingOperations"] {
-        let Some(V::Ref(list)) = vm.get_object_field(controller, desc, field) else {
-            continue;
-        };
+    if let Some(V::Ref(list)) = vm.get_object_field(controller, desc, name) {
+        if list != 0 {
+            return list;
+        }
+    }
+    // R8 renames these two same-typed fields but keeps declaration order:
+    // pendingOperations first, runningOperations second.
+    vm.find_fields_by_type(desc, "Ljava/util/ArrayList;", false)
+        .get(ordinal)
+        .and_then(|f| vm.get_object_field_gidx(controller, *f))
+        .and_then(|v| match v {
+            V::Ref(list) if list != 0 => Some(list),
+            _ => None,
+        })
+        .unwrap_or(0)
+}
+
+fn special_effect_final_state(vm: &mut Vm, operation: u32) -> Option<i32> {
+    let opdesc = "Landroidx/fragment/app/SpecialEffectsController$Operation;";
+    if let Some(v) = vm.get_object_field(operation, opdesc, "finalState") {
+        match v {
+            V::I32(state) => return Some(state),
+            V::Ref(state) if state != 0 => {
+                let name = vm
+                    .call_virtual(state, "toString", &[])
+                    .ok()
+                    .flatten()
+                    .and_then(|v| sv(vm, v))
+                    .unwrap_or_default();
+                return match name.as_str() {
+                    "REMOVED" => Some(1),
+                    "VISIBLE" => Some(2),
+                    "GONE" => Some(3),
+                    "INVISIBLE" => Some(4),
+                    _ => None,
+                };
+            }
+            _ => {}
+        }
+    }
+    // Recent fragment jars enum-compile State away under R8: the first
+    // integer instance field is finalState (lifecycleImpact is second).
+    vm.find_fields_by_type(opdesc, "I", false)
+        .first()
+        .and_then(|f| vm.get_object_field_gidx(operation, *f))
+        .map(|v| i64v(v) as i32)
+}
+
+pub(crate) fn prepare_special_effect_operation(vm: &mut Vm, controller: u32, operation: u32) {
+    // executePendingOperations normally performs operation.onStart(),
+    // starts zero-duration/no-op effects, applies the operation's final
+    // container state, and only then completes it. This runtime skips the
+    // animation machinery, but skipping the two container-visible steps
+    // leaves replacements both invisible (alpha/visibility from the entering
+    // fragment) and duplicated (the outgoing fragment is never removed).
+    let _ = vm.call_virtual(operation, "onStart", &[]);
+    let opdesc = "Landroidx/fragment/app/SpecialEffectsController$Operation;";
+    let fragment = special_effect_object_field(
+        vm,
+        operation,
+        opdesc,
+        "Landroidx/fragment/app/Fragment;",
+        "fragment",
+    );
+    if fragment == 0 {
+        return;
+    }
+    let view = match vm
+        .get_object_field(fragment, "Landroidx/fragment/app/Fragment;", "mView")
+        .or_else(|| {
+            vm.get_object_field_typed(
+                fragment,
+                "Landroidx/fragment/app/Fragment;",
+                "Landroid/view/View;",
+            )
+        }) {
+        Some(V::Ref(view)) => view,
+        _ => 0,
+    };
+    if view == 0 {
+        return;
+    }
+    let final_state = special_effect_final_state(vm, operation).unwrap_or(-1);
+    let parent = match pseudo_get(vm, view, P_PARENT) {
+        Some(V::Ref(parent)) if parent != 0 => parent,
+        _ => 0,
+    };
+    let container = match special_effect_object_field(
+        vm,
+        controller,
+        "Landroidx/fragment/app/DefaultSpecialEffectsController;",
+        "Landroid/view/ViewGroup;",
+        "container",
+    ) {
+        0 => parent,
+        container => container,
+    };
+    match final_state {
+        1 => {
+            if parent != 0 {
+                let _ = vm.call_virtual(parent, "removeView", &[V::Ref(view)]);
+            }
+        }
+        2 => {
+            if parent == 0 && container != 0 {
+                let _ = vm.call_virtual(container, "addView", &[V::Ref(view)]);
+            }
+            let _ = vm.call_virtual(view, "setVisibility", &[V::I32(0)]);
+        }
+        3 => {
+            let _ = vm.call_virtual(view, "setVisibility", &[V::I32(8)]);
+        }
+        4 => {
+            let _ = vm.call_virtual(view, "setVisibility", &[V::I32(4)]);
+        }
+        _ => {}
+    }
+    if crate::dbg_flag("OVELO_FRAGDBG") {
+        eprintln!(
+            "[fragdbg] prepared operation h{operation} final={final_state} view h{view} parent h{parent} container h{container}"
+        );
+    }
+}
+
+fn complete_special_effect_operations(vm: &mut Vm, controller: u32) {
+    for (field, ordinal) in [("runningOperations", 1), ("pendingOperations", 0)] {
+        let list = special_effect_controller_list(vm, controller, field, ordinal);
         if list == 0 {
             continue;
         }
@@ -4550,6 +4699,7 @@ fn complete_special_effect_operations(vm: &mut Vm, controller: u32) {
             }
         }
         for operation in operations {
+            prepare_special_effect_operation(vm, controller, operation);
             if crate::dbg_flag("OVELO_FRAGDBG") {
                 let fragment = match vm.get_object_field(
                     operation,
@@ -4650,6 +4800,7 @@ fn complete_special_effect_operations(vm: &mut Vm, controller: u32) {
             let runnable = host(vm, "Ljava/lang/Runnable;", HostState::Empty);
             if let V::Ref(rh) = runnable {
                 pseudo_set(vm, rh, P_DEFER_COMPLETE_OP, V::Ref(operation));
+                pseudo_set(vm, rh, P_DEFER_COMPLETE_CONTROLLER, V::Ref(controller));
                 vm.enqueue_runnable(rh, true);
             }
         }

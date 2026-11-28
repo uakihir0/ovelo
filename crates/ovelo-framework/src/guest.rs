@@ -1012,11 +1012,12 @@ impl GuestUi {
                 {
                     vm.view_tree_detach(this, c, true);
                 }
-                if let Some(rc) = ui
-                    .try_borrow()
-                    .ok()
-                    .and_then(|ui| ui.views.get(&this).cloned())
-                {
+                if let Some(rc) = ui.try_borrow().ok().and_then(|ui| {
+                    ui.views
+                        .get(&this)
+                        .cloned()
+                        .or_else(|| ui.dex_views.get(&this).cloned())
+                }) {
                     if let Ok(mut g) = rc.try_borrow_mut() {
                         if let GuestView::Group(gr) = &mut *g {
                             gr.children.clear();
