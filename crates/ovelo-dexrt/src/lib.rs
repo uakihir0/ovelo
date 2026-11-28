@@ -282,6 +282,9 @@ pub struct Vm {
     /// `OVELO_TRACE_FROM` — with `OVELO_TRACE_CALL`, additionally require
     /// the *caller* method name to contain this substring.
     trace_from: Option<String>,
+    /// `OVELO_TRACE_EXEC` — log effective method implementations after
+    /// virtual/interface dispatch when their name contains this substring.
+    trace_exec: Option<String>,
     /// Roots of every inflated view tree — `findViewById` falls back to
     /// them when the receiver's own subtree misses (appcompat decor is
     /// built dex-side, outside our synthetic window decor).
@@ -924,6 +927,7 @@ impl Vm {
             trace_throw_filter: std::env::var("OVELO_THROWFILT").ok(),
             trace_call: std::env::var("OVELO_TRACE_CALL").ok(),
             trace_from: std::env::var("OVELO_TRACE_FROM").ok(),
+            trace_exec: std::env::var("OVELO_TRACE_EXEC").ok(),
             view_roots: Vec::new(),
             prefs_files: HashMap::new(),
             cur_activity: 0,
@@ -4741,7 +4745,40 @@ impl Vm {
         // Fall back to the declared method itself (e.g. dispatch target is the
         // declared class — a class that doesn't override).
         if fallback {
-            self.resolve_defined(midx)
+            let hit = self.resolve_defined(midx);
+            if crate::dbg_flag("OVELO_VIRTDBG") && name == "invokeSuspend" {
+                let mut chain = Vec::new();
+                let mut cur = Some(start_class);
+                for _ in 0..8 {
+                    let Some(ci) = cur else { break };
+                    let Some((cg, def)) = self.def_loc_of(ci) else {
+                        break;
+                    };
+                    let desc = self.type_desc_of(cg).unwrap_or_else(|_| "?".into());
+                    let mut has = false;
+                    if let Some(d) = self.dex_of(cg) {
+                        if let Ok(cd) = d.class_data_rc(def) {
+                            for m in &cd.virtual_methods {
+                                if let Ok(om) = d.method(m.method_idx) {
+                                    if d.string(om.name_idx).unwrap_or_default().as_str()
+                                        == name.as_str()
+                                    {
+                                        has = true;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    chain.push(format!("{desc}(has={has})"));
+                    cur = (def.superclass_idx != u32::MAX).then(|| gx(gd(cg), def.superclass_idx));
+                }
+                eprintln!(
+                    "[virtdbg] invokeSuspend fallback hit={} chain={}",
+                    hit.is_ok(),
+                    chain.join(" <- ")
+                );
+            }
+            hit
         } else {
             Err(E::Vm(err("dexrt.invoke.unresolved")))
         }
@@ -5676,6 +5713,29 @@ impl Vm {
                 );
             }
             self.compose_measure_active.push(key);
+        }
+        if let Some(pat) = self.trace_exec.as_deref() {
+            let eff = self.describe_method(loc.midx);
+            if pat
+                .split(',')
+                .any(|one| !one.is_empty() && eff.contains(one))
+            {
+                let recv = match args.first() {
+                    Some(V::Ref(h)) if *h != 0 => format!("h{h}:{}", self.dbg_class_of(*h)),
+                    other => format!("{other:?}"),
+                };
+                let av = args
+                    .iter()
+                    .skip(1)
+                    .take(3)
+                    .map(|v| match v {
+                        V::Ref(h) if *h != 0 => format!("h{h}:{}", self.dbg_class_of(*h)),
+                        other => format!("{other:?}"),
+                    })
+                    .collect::<Vec<_>>()
+                    .join(",");
+                eprintln!("[exec>] {eff} recv={recv} args={av}");
+            }
         }
         let invoke_out = (|| {
             // A registered host override short-circuits even a dex-defined
@@ -7262,6 +7322,16 @@ impl Vm {
                 let v = Self::i32v(r(0)?)?;
                 let toff = ins.target.ok_or_else(|| E::Vm(err("dexrt.branch")))? as usize;
                 let tgt = self.switch_target(&fr.table, toff, v, op == 0x2b)?;
+                if crate::dbg_flag("OVELO_SWITCHDBG") {
+                    let md = self.describe_method(fr.loc.midx);
+                    if md.contains("NavHostKt$NavHost$21$1;.invokeSuspend")
+                        || md.contains("DistinctFlowImpl$collect$2;.emit")
+                    {
+                        eprintln!(
+                            "[switchdbg] {md} pc={pc:x} classId={v} target={tgt:?} toff={toff:x}"
+                        );
+                    }
+                }
                 // Payload targets are relative to the switch insn's offset.
                 return Ok(Out::Next(
                     tgt.map(|t| (pc as i64 + t as i64) as usize).unwrap_or(next),

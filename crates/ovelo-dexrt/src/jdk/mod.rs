@@ -303,6 +303,11 @@ pub(crate) const P_FT_RESULT: u64 = 0xFFFD_FE21;
 pub(crate) const P_FT_DEFAULT: u64 = 0xFFFD_FE22;
 pub(crate) const P_FT_CALLABLE: u64 = 0xFFFD_FE23;
 pub(crate) const P_FT_CANCELLED: u64 = 0xFFFD_FE24;
+/// Deferred fragment special-effect operation completion. Completion must
+/// happen after FragmentManager's synchronous execute batch unwinds;
+/// doing it inline re-enters `moveToExpectedState` while its re-entry
+/// guard is still set.
+pub(crate) const P_DEFER_COMPLETE_OP: u64 = 0xFFFD_FE25;
 
 pub(crate) fn now_ms() -> i64 {
     std::time::SystemTime::now()
@@ -621,7 +626,102 @@ fn future_task_run(vm: &mut Vm, r: u32) -> std::result::Result<Option<V>, ovelo_
     Ok(None)
 }
 
+fn restore_fragment_special_effect_alpha(vm: &mut Vm, operation: u32) {
+    let Some(V::Ref(fragment)) = vm.get_object_field(
+        operation,
+        "Landroidx/fragment/app/SpecialEffectsController$FragmentStateManagerOperation;",
+        "fragment",
+    ) else {
+        return;
+    };
+    if fragment == 0 {
+        return;
+    }
+    let Some(V::Ref(view)) =
+        vm.get_object_field(fragment, "Landroidx/fragment/app/Fragment;", "mView")
+    else {
+        return;
+    };
+    if view == 0 {
+        return;
+    }
+    // FragmentStateManager records the post-creation alpha and then hides
+    // entering fragment views by setting alpha to 0. SpecialEffectsController
+    // normally restores the recorded alpha from Operation.onStart. The
+    // runtime's deferred completion path bypasses the unfinished animation
+    // machinery, so perform that restoration explicitly before completing.
+    let alpha = vm
+        .call_virtual(fragment, "getPostOnViewCreatedAlpha", &[])
+        .ok()
+        .flatten()
+        .map(|v| match v {
+            V::F32(f) => f,
+            V::I32(bits) => f32::from_bits(bits as u32),
+            V::F64(f) => f as f32,
+            _ => 1.0,
+        })
+        .unwrap_or(1.0);
+    let _ = vm.call_virtual(view, "setAlpha", &[V::F32(alpha)]);
+}
+
 fn dispatch_task(vm: &mut Vm, r: u32) -> std::result::Result<Option<V>, ovelo_error::OveloError> {
+    if let Some(V::Ref(operation)) = pseudo_get(vm, r, P_DEFER_COMPLETE_OP) {
+        restore_fragment_special_effect_alpha(vm, operation);
+        let out = vm.call_exact_direct(
+            operation,
+            "Landroidx/fragment/app/SpecialEffectsController$FragmentStateManagerOperation;",
+            "complete$fragment",
+            "()V",
+            &[],
+        );
+        if crate::dbg_flag("OVELO_FRAGDBG") {
+            let fragment = match vm.get_object_field(
+                operation,
+                "Landroidx/fragment/app/SpecialEffectsController$FragmentStateManagerOperation;",
+                "fragment",
+            ) {
+                Some(V::Ref(fragment)) => fragment,
+                _ => 0,
+            };
+            let state = if fragment != 0 {
+                vm.get_object_field(fragment, "Landroidx/fragment/app/Fragment;", "mState")
+                    .map(|v| i64v(v) as i32)
+                    .unwrap_or(-1)
+            } else {
+                -1
+            };
+            let transitioning = if fragment != 0 {
+                vm.get_object_field(
+                    fragment,
+                    "Landroidx/fragment/app/Fragment;",
+                    "mTransitioning",
+                )
+                .map(i64v)
+                .unwrap_or(-1)
+            } else {
+                -1
+            };
+            let max_state = if fragment != 0 {
+                match vm.get_object_field(fragment, "Landroidx/fragment/app/Fragment;", "mMaxState")
+                {
+                    Some(V::Ref(max)) if max != 0 => vm
+                        .call_virtual(max, "toString", &[])
+                        .ok()
+                        .flatten()
+                        .and_then(|v| sv(vm, v))
+                        .unwrap_or_else(|| format!("h{max}")),
+                    other => format!("{other:?}"),
+                }
+            } else {
+                "?".into()
+            };
+            eprintln!(
+                "[fragdbg] deferred complete h{operation}: {out:?} fragment h{fragment} state={state} transitioning={transitioning} max={max_state}"
+            );
+        }
+        out?;
+        return Ok(None);
+    }
     if pseudo_get(vm, r, P_FT_TASK).is_some() {
         return future_task_run(vm, r);
     }

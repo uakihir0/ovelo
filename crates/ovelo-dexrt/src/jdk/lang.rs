@@ -3478,7 +3478,17 @@ fn enum_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opti
             Some(Some(jstr(vm, &n)))
         }
         "ordinal" => Some(Some(match args[0] {
-            V::Ref(h) => pseudo_get(vm, h, P_FLAGS).unwrap_or(V::I32(0)),
+            V::Ref(h) => {
+                let ord = pseudo_get(vm, h, P_FLAGS).unwrap_or(V::I32(0));
+                if crate::dbg_flag("OVELO_ENUMDBG") {
+                    let desc = vm.class_descriptor_of(h).unwrap_or_else(|| "?".into());
+                    let nm = pseudo_get(vm, h, P_DATA)
+                        .and_then(|s| sv(vm, s))
+                        .unwrap_or_else(|| "?".into());
+                    eprintln!("[enumdbg] ordinal {desc} {nm} h{h} = {ord:?}");
+                }
+                ord
+            }
             _ => V::I32(0),
         })),
         "compareTo" => {

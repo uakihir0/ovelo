@@ -134,6 +134,9 @@ fn main() {
                             line += &format!(" -> {to}.{tn}{sig}");
                         }
                     }
+                    if ins.name.ends_with("switch-payload") {
+                        line += &format!(" raw={:04x?}", ins.raw);
+                    }
                     println!("{line}");
                 }
             }

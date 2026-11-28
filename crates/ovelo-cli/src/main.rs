@@ -1389,14 +1389,24 @@ fn dispatch_alc(vm: &mut ovelo_dexrt::Vm, this: u32, stage: &str) {
         format!("onActivity{stem}"),
         format!("onActivityPost{stem}"),
     ];
-    for cb in vm.activity_callbacks() {
+    let callbacks = vm.activity_callbacks();
+    if std::env::var_os("OVELO_FRAGDBG").is_some() {
+        eprintln!(
+            "[fragdbg] dispatch_alc {stage} callbacks={}",
+            callbacks.len()
+        );
+    }
+    for cb in callbacks {
         for name in &names {
             let mut args = vec![V::Ref(this)];
             if bundle {
                 args.push(V::Ref(0));
             }
-            vm.call_virtual(cb, name, &args)
-                .inspect_err(|e| println!("activity lifecycle {name} crashed: {e}"))
+            let out = vm.call_virtual(cb, name, &args);
+            if std::env::var_os("OVELO_FRAGDBG").is_some() {
+                eprintln!("[fragdbg] alc h{cb} {name}: {out:?}");
+            }
+            out.inspect_err(|e| println!("activity lifecycle {name} crashed: {e}"))
                 .ok();
         }
     }

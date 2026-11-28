@@ -289,6 +289,15 @@ fn run_query(vm: &mut Vm, h: u32, sql: &str, binds: V) -> Result<V, E> {
         }
         (cols, cells)
     };
+    if crate::dbg_flag("OVELO_DBDBG") {
+        let short: String = sql.chars().take(180).collect();
+        eprintln!(
+            "[db] query rows={} cols={} sql={short} first={:?}",
+            cells.len(),
+            cols.len(),
+            cells.first()
+        );
+    }
     let col_v: Vec<V> = cols.iter().map(|c| jstr(vm, c)).collect();
     let col_arr = arr(vm, STRING, col_v);
     let mut row_refs = Vec::with_capacity(cells.len());

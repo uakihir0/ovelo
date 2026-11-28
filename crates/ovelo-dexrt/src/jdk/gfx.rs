@@ -32,6 +32,10 @@ const PK_RECCANVAS: u32 = 0xFFFD_FF14;
 /// positions layers exclusively through these).
 const PK_RN_LEFT: u32 = 0xFFFD_FF15;
 const PK_RN_TOP: u32 = 0xFFFD_FF16;
+/// RenderNode layer alpha, multiplied into every op when its display
+/// list is spliced into the parent. Compose drawer/scrim visibility is
+/// controlled almost entirely through this property.
+const PK_RN_ALPHA: u32 = 0xFFFD_FF1A;
 /// Path fill-type enum object and ordinal.
 const PK_FILLTYPE: u32 = 0xFFFD_FF17;
 const PK_FILLORD: u32 = 0xFFFD_FF18;
@@ -2667,18 +2671,37 @@ fn rendernode_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>>
             }
             Some(Some(V::I32(1)))
         }
-        // Remaining transform/outline/alpha mutations are visual
-        // refinements we do not yet model.
-        "getScaleX" | "getScaleY" | "getAlpha" => Some(Some(V::F32(1.0))),
+        "getAlpha" => {
+            let alpha = match arg(args, 0) {
+                V::Ref(rh) => pseudo_get(vm, rh, PK_RN_ALPHA).unwrap_or(V::F32(1.0)),
+                _ => V::F32(1.0),
+            };
+            Some(Some(alpha))
+        }
+        // Remaining transform/outline mutations are visual refinements
+        // we do not yet model.
+        "getScaleX" | "getScaleY" => Some(Some(V::F32(1.0))),
         "getTranslationX" | "getTranslationY" | "getTranslationZ" | "getElevation"
         | "getRotation" | "getRotationX" | "getRotationY" | "getPivotX" | "getPivotY" => {
             Some(Some(V::F32(0.0)))
         }
         "getCameraDistance" => Some(Some(V::F32(1280.0))),
         "getClipToBounds" | "getClipToOutline" | "hasOverlappingRendering" => Some(Some(V::I32(0))),
+        "setAlpha" => {
+            if let V::Ref(rh) = arg(args, 0) {
+                let alpha = match arg(args, 1) {
+                    V::F32(f) => f,
+                    V::I32(bits) => f32::from_bits(bits as u32),
+                    V::I64(bits) => f64::from_bits(bits as u64) as f32,
+                    V::F64(f) => f as f32,
+                    _ => 1.0,
+                };
+                pseudo_set(vm, rh, PK_RN_ALPHA, V::F32(alpha.clamp(0.0, 1.0)));
+            }
+            Some(Some(V::I32(1)))
+        }
         "setRight"
         | "setBottom"
-        | "setAlpha"
         | "setTranslationX"
         | "setTranslationY"
         | "setTranslationZ"
@@ -3077,10 +3100,137 @@ pub(crate) fn expand_display_list_ops(vm: &Vm, ops: &[CanvasOp]) -> Vec<CanvasOp
 /// recording cycle, whose recursion is cut; legitimate deep nesting
 /// expands fully.
 fn expand_nested(vm: &Vm, ops: &[CanvasOp], path: &mut Vec<u32>) -> Vec<CanvasOp> {
+    expand_nested_alpha(vm, ops, path, 1.0)
+}
+
+fn scale_argb_alpha(argb: i32, alpha: f32) -> i32 {
+    if alpha >= 1.0 {
+        return argb;
+    }
+    let a = (((argb as u32) >> 24) as f32 * alpha)
+        .round()
+        .clamp(0.0, 255.0) as u32;
+    ((a << 24) | ((argb as u32) & 0x00ff_ffff)) as i32
+}
+
+fn scale_paint_alpha(mut paint: PaintState, alpha: f32) -> PaintState {
+    paint.argb = scale_argb_alpha(paint.argb, alpha);
+    if let Some(tint) = paint.tint_argb {
+        paint.tint_argb = Some(scale_argb_alpha(tint, alpha));
+    }
+    paint
+}
+
+fn scale_op_alpha(op: &CanvasOp, alpha: f32) -> CanvasOp {
+    if alpha >= 1.0 {
+        return op.clone();
+    }
+    match op.clone() {
+        CanvasOp::Color { argb } => CanvasOp::Color {
+            argb: scale_argb_alpha(argb, alpha),
+        },
+        CanvasOp::Rect { l, t, r, b, paint } => CanvasOp::Rect {
+            l,
+            t,
+            r,
+            b,
+            paint: scale_paint_alpha(paint, alpha),
+        },
+        CanvasOp::RoundRect {
+            l,
+            t,
+            r,
+            b,
+            rx,
+            ry,
+            paint,
+        } => CanvasOp::RoundRect {
+            l,
+            t,
+            r,
+            b,
+            rx,
+            ry,
+            paint: scale_paint_alpha(paint, alpha),
+        },
+        CanvasOp::Oval { l, t, r, b, paint } => CanvasOp::Oval {
+            l,
+            t,
+            r,
+            b,
+            paint: scale_paint_alpha(paint, alpha),
+        },
+        CanvasOp::Circle { cx, cy, r, paint } => CanvasOp::Circle {
+            cx,
+            cy,
+            r,
+            paint: scale_paint_alpha(paint, alpha),
+        },
+        CanvasOp::Line {
+            x0,
+            y0,
+            x1,
+            y1,
+            paint,
+        } => CanvasOp::Line {
+            x0,
+            y0,
+            x1,
+            y1,
+            paint: scale_paint_alpha(paint, alpha),
+        },
+        CanvasOp::Text { text, x, y, paint } => CanvasOp::Text {
+            text,
+            x,
+            y,
+            paint: scale_paint_alpha(paint, alpha),
+        },
+        CanvasOp::FillPoly { pts, argb } => CanvasOp::FillPoly {
+            pts,
+            argb: scale_argb_alpha(argb, alpha),
+        },
+        CanvasOp::Path {
+            cmds,
+            fill_type,
+            paint,
+        } => CanvasOp::Path {
+            cmds,
+            fill_type,
+            paint: scale_paint_alpha(paint, alpha),
+        },
+        CanvasOp::Bitmap {
+            x,
+            y,
+            w,
+            h,
+            src_w,
+            src_h,
+            rgba,
+            paint,
+        } => CanvasOp::Bitmap {
+            x,
+            y,
+            w,
+            h,
+            src_w,
+            src_h,
+            rgba,
+            paint: scale_paint_alpha(paint, alpha),
+        },
+        other => other,
+    }
+}
+
+fn expand_nested_alpha(
+    vm: &Vm,
+    ops: &[CanvasOp],
+    path: &mut Vec<u32>,
+    alpha: f32,
+) -> Vec<CanvasOp> {
     let mut out = Vec::with_capacity(ops.len());
     for op in ops {
         let CanvasOp::Nested { node } = op else {
-            out.push(op.clone());
+            out.push(scale_op_alpha(op, alpha));
             continue;
         };
         if path.contains(node) {
@@ -3103,8 +3253,25 @@ fn expand_nested(vm: &Vm, ops: &[CanvasOp], path: &mut Vec<u32>) -> Vec<CanvasOp
                 pseudo_get(vm, *node, PK_RN_LEFT),
                 pseudo_get(vm, *node, PK_RN_TOP)
             );
+            static NESTED_DUMPS: std::sync::atomic::AtomicUsize =
+                std::sync::atomic::AtomicUsize::new(0);
+            if NESTED_DUMPS.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 40 {
+                for (i, inner_op) in inner.iter().enumerate() {
+                    eprintln!("[drawdbg]   nested{node} op{i} {inner_op:?}");
+                }
+            }
         }
         if inner.is_empty() {
+            continue;
+        }
+        let node_alpha = alpha
+            * match pseudo_get(vm, *node, PK_RN_ALPHA) {
+                Some(V::F32(f)) => f,
+                Some(V::I32(bits)) => f32::from_bits(bits as u32),
+                Some(v) => f64v(v) as f32,
+                None => 1.0,
+            };
+        if node_alpha <= 0.0 {
             continue;
         }
         let dx = i32v(pseudo_get(vm, *node, PK_RN_LEFT).unwrap_or(V::I32(0))) as f32;
@@ -3114,7 +3281,7 @@ fn expand_nested(vm: &Vm, ops: &[CanvasOp], path: &mut Vec<u32>) -> Vec<CanvasOp
             out.push(CanvasOp::Translate { dx, dy });
         }
         path.push(*node);
-        out.extend(expand_nested(vm, &inner, path));
+        out.extend(expand_nested_alpha(vm, &inner, path, node_alpha));
         path.pop();
         out.push(CanvasOp::Restore);
     }

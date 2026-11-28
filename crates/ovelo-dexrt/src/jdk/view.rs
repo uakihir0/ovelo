@@ -3570,12 +3570,19 @@ pub(crate) fn call(
             Some(None)
         }
         "setAlpha" => {
-            pseudo_set(
-                vm,
-                this,
-                P_ALPHA,
-                args.get(1).copied().unwrap_or(V::F32(1.0)),
-            );
+            // Float constants reach host calls as their raw integer bit
+            // pattern (`const/high16` writes an untyped dex register).
+            // Interpret the parameter as IEEE bits before storing it;
+            // keeping 0x3f800000 as the integer 1065353216 both breaks
+            // alpha comparisons and makes visibility math meaningless.
+            let alpha = match args.get(1).copied().unwrap_or(V::F32(1.0)) {
+                V::F32(f) => f,
+                V::I32(bits) => f32::from_bits(bits as u32),
+                V::I64(bits) => f64::from_bits(bits as u64) as f32,
+                V::F64(f) => f as f32,
+                _ => 1.0,
+            };
+            pseudo_set(vm, this, P_ALPHA, V::F32(alpha));
             Some(None)
         }
         "getAlpha" => Some(Some(pseudo_get(vm, this, P_ALPHA).unwrap_or(V::F32(1.0)))),
@@ -4481,6 +4488,199 @@ fn inflate_static_fragment(
             attach_at(vm, container, V::Ref(fv), None, false, None);
         }
         let _ = vm.call_virtual(frag, "onViewCreated", &[V::Ref(fv), V::Ref(0)]);
+        // Static fragments are materialized outside FragmentManager's
+        // state machine. Drive the same resumed lifecycle or
+        // repeatOnLifecycle(RESUMED) collectors never start.
+        let _ = vm.call_virtual(frag, "onStart", &[]);
+        let _ = vm.call_virtual(frag, "onResume", &[]);
+        advance_fragment_view_lifecycle(vm, frag);
+    }
+}
+
+fn advance_fragment_view_lifecycle(vm: &mut Vm, frag: u32) {
+    let fdesc = "Landroidx/fragment/app/Fragment;";
+    let odesc = "Landroidx/fragment/app/FragmentViewLifecycleOwner;";
+    if let Some(V::Ref(fragment_registry)) = vm.get_object_field(frag, fdesc, "mLifecycleRegistry")
+    {
+        if fragment_registry != 0 {
+            send_lifecycle_events(vm, fragment_registry, frag);
+        }
+    }
+    let Some(V::Ref(owner)) = vm.get_object_field(frag, fdesc, "mViewLifecycleOwner") else {
+        if crate::dbg_flag("OVELO_FRAGDBG") {
+            eprintln!("[fragdbg] h{frag} no view lifecycle owner");
+        }
+        return;
+    };
+    if owner == 0 {
+        return;
+    }
+    let _ = vm.call_virtual(owner, "initialize", &[]);
+    let Some(V::Ref(registry)) = vm.get_object_field(owner, odesc, "mLifecycleRegistry") else {
+        if crate::dbg_flag("OVELO_FRAGDBG") {
+            eprintln!("[fragdbg] h{frag} owner h{owner} no registry");
+        }
+        return;
+    };
+    if registry == 0 {
+        return;
+    }
+    send_lifecycle_events(vm, registry, frag);
+}
+
+fn complete_special_effect_operations(vm: &mut Vm, controller: u32) {
+    let desc = "Landroidx/fragment/app/DefaultSpecialEffectsController;";
+    for field in ["runningOperations", "pendingOperations"] {
+        let Some(V::Ref(list)) = vm.get_object_field(controller, desc, field) else {
+            continue;
+        };
+        if list == 0 {
+            continue;
+        }
+        let size = match vm.call_virtual(list, "size", &[]) {
+            Ok(Some(v)) => i64v(v) as i32,
+            _ => 0,
+        };
+        let mut operations = Vec::new();
+        for index in 0..size {
+            if let Ok(Some(V::Ref(operation))) = vm.call_virtual(list, "get", &[V::I32(index)]) {
+                if operation != 0 {
+                    operations.push(operation);
+                }
+            }
+        }
+        for operation in operations {
+            if crate::dbg_flag("OVELO_FRAGDBG") {
+                let fragment = match vm.get_object_field(
+                    operation,
+                    "Landroidx/fragment/app/SpecialEffectsController$FragmentStateManagerOperation;",
+                    "fragment",
+                ) {
+                    Some(V::Ref(fragment)) => fragment,
+                    _ => 0,
+                };
+                let desc = if fragment != 0 {
+                    vm.class_descriptor_of(fragment)
+                        .unwrap_or_else(|| "?".into())
+                } else {
+                    "?".into()
+                };
+                let state = if fragment != 0 {
+                    vm.get_object_field(fragment, "Landroidx/fragment/app/Fragment;", "mState")
+                        .map(|v| i64v(v) as i32)
+                        .unwrap_or(-1)
+                } else {
+                    -1
+                };
+                eprintln!(
+                    "[fragdbg] controller h{controller} {field} deferring h{operation} fragment h{fragment} {desc} state={state}"
+                );
+            }
+            // AndroidFragment caps a newly added fragment at the Compose
+            // lifecycle state current when its DisposableEffect first runs
+            // (often STARTED during startup). A second effect normally lifts
+            // that cap when currentStateAsState collects RESUMED. Compose's
+            // lifecycle StateFlow collection is not yet faithful enough to
+            // restart that effect here, but the fragment manager's own state
+            // tells us when the owner reached RESUMED; dynamic containers are
+            // the AndroidFragment shape, so lift only that transient cap.
+            if let (Some(V::Ref(fragment)), Some(V::Ref(state_manager))) = (
+                vm.get_object_field(
+                    operation,
+                    "Landroidx/fragment/app/SpecialEffectsController$FragmentStateManagerOperation;",
+                    "fragment",
+                ),
+                vm.get_object_field(
+                    operation,
+                    "Landroidx/fragment/app/SpecialEffectsController$FragmentStateManagerOperation;",
+                    "fragmentStateManager",
+                ),
+            ) {
+                let manager_state = vm
+                    .get_object_field(
+                        state_manager,
+                        "Landroidx/fragment/app/FragmentStateManager;",
+                        "mFragmentManagerState",
+                    )
+                    .map(i64v)
+                    .unwrap_or(0);
+                let dynamic = vm
+                    .get_object_field(
+                        fragment,
+                        "Landroidx/fragment/app/Fragment;",
+                        "mInDynamicContainer",
+                    )
+                    .map(|v| i64v(v) != 0)
+                    .unwrap_or(false);
+                let max_started = match vm.get_object_field(
+                    fragment,
+                    "Landroidx/fragment/app/Fragment;",
+                    "mMaxState",
+                ) {
+                    Some(V::Ref(max)) if max != 0 => vm
+                        .call_virtual(max, "toString", &[])
+                        .ok()
+                        .flatten()
+                        .and_then(|v| sv(vm, v))
+                        .as_deref()
+                        == Some("STARTED"),
+                    _ => false,
+                };
+                if manager_state >= 7 && dynamic && max_started {
+                    if let Some(field) = vm.field_index_of(
+                        "Landroidx/lifecycle/Lifecycle$State;",
+                        "RESUMED",
+                    ) {
+                        if let Some(resumed) = vm.sget_pub(field) {
+                            vm.set_object_field(
+                                fragment,
+                                "Landroidx/fragment/app/Fragment;",
+                                "mMaxState",
+                                resumed,
+                            );
+                            if crate::dbg_flag("OVELO_FRAGDBG") {
+                                eprintln!(
+                                    "[fragdbg] lifted dynamic fragment h{fragment} max lifecycle to RESUMED"
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+            let runnable = host(vm, "Ljava/lang/Runnable;", HostState::Empty);
+            if let V::Ref(rh) = runnable {
+                pseudo_set(vm, rh, P_DEFER_COMPLETE_OP, V::Ref(operation));
+                vm.enqueue_runnable(rh, true);
+            }
+        }
+    }
+}
+
+fn send_lifecycle_events(vm: &mut Vm, registry: u32, frag: u32) {
+    let edesc = "Landroidx/lifecycle/Lifecycle$Event;";
+    for event in ["ON_CREATE", "ON_START", "ON_RESUME"] {
+        let Some(field) = vm.field_index_of(edesc, event) else {
+            continue;
+        };
+        let Some(ev) = vm.sget_pub(field) else {
+            continue;
+        };
+        let r = vm.call_virtual(registry, "handleLifecycleEvent", &[ev]);
+        if crate::dbg_flag("OVELO_FRAGDBG") {
+            let state = vm.call_virtual(registry, "getCurrentState", &[]);
+            let state_s = match state {
+                Ok(Some(V::Ref(sh))) if sh != 0 => vm
+                    .call_virtual(sh, "toString", &[])
+                    .ok()
+                    .flatten()
+                    .and_then(|v| sv(vm, v))
+                    .unwrap_or_else(|| format!("h{sh}")),
+                other => format!("{other:?}"),
+            };
+            eprintln!(
+                "[fragdbg] h{frag} registry h{registry} {event} ev={ev:?} -> {r:?} state={state_s}"
+            );
+        }
     }
 }
 
@@ -10334,6 +10534,33 @@ pub(crate) fn register_menu_overrides(vm: &mut Vm) {
     let mk = |f: fn(&mut Vm, &[V]) -> ovelo_error::Result<Option<V>>| -> HostCall {
         Rc::new(RefCell::new(f))
     };
+    // FragmentManager pauses fragment state progression behind androidx
+    // special effects. Those effects normally finish through view
+    // animation/transition callbacks that this runtime does not reproduce,
+    // leaving dynamically added Compose fragments capped at STARTED. Since
+    // the runtime also does not render those fragment transition animations,
+    // complete the pending effect batch as soon as the controller is asked
+    // to execute it; the dex completion listeners then resume the fragment
+    // state machine through the real FragmentManager code.
+    let _ = vm.register_host(
+        "Landroidx/fragment/app/DefaultSpecialEffectsController;",
+        "executePendingOperations",
+        "()V",
+        Rc::new(RefCell::new(|vm: &mut Vm, a: &[V]| {
+            let this = match a.first().copied() {
+                Some(V::Ref(h)) => h,
+                _ => 0,
+            };
+            if this == 0 {
+                return Ok(None);
+            }
+            if crate::dbg_flag("OVELO_FRAGDBG") {
+                eprintln!("[fragdbg] executePendingOperations host h{this}");
+            }
+            complete_special_effect_operations(vm, this);
+            Ok(Some(V::Ref(0)))
+        })) as HostCall,
+    );
     // AppCompat's dex ResourceManagerInternal can construct a
     // VectorDrawableCompat shell whose dex draw implementation the host
     // ImageView cannot execute. Resource lookup itself is host-backed, so
