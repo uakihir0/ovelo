@@ -289,6 +289,15 @@ fn run_query(vm: &mut Vm, h: u32, sql: &str, binds: V) -> Result<V, E> {
         }
         (cols, cells)
     };
+    if crate::dbg_flag("OVELO_DBDBG") {
+        let short: String = sql.chars().take(180).collect();
+        eprintln!(
+            "[db] query rows={} cols={} sql={short} first={:?}",
+            cells.len(),
+            cols.len(),
+            cells.first()
+        );
+    }
     let col_v: Vec<V> = cols.iter().map(|c| jstr(vm, c)).collect();
     let col_arr = arr(vm, STRING, col_v);
     let mut row_refs = Vec::with_capacity(cells.len());
@@ -439,9 +448,13 @@ pub(crate) fn media_cursor(vm: &mut Vm, uri: &str, projection: &[String]) -> V {
         // A scoped volume (images/video/audio) filters by media
         // type; "file"/"media" volumes accept everything.
         let wanted = if images {
-            mtype == 1
+            // Thumbnail tables are keyed by thumbnail rows, not media rows.
+            // Until ovelo models that table, an empty cursor is correct:
+            // returning the first image makes Glide use an unrelated file as
+            // the thumbnail for any requested media id.
+            mtype == 1 && !uri.contains("/thumbnails")
         } else if video {
-            mtype == 3
+            mtype == 3 && !uri.contains("/thumbnails")
         } else if audio {
             mtype == 2
         } else {
