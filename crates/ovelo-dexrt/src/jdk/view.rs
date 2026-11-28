@@ -7836,6 +7836,7 @@ pub(crate) fn dispatch_touch(
                     let interactive = matches!(pseudo_get(vm, cur_classic, P_LISTENER), Some(V::Ref(l)) if l != 0)
                         || pseudo_get(vm, cur_classic, P_DIALOG_BUTTON_WHICH).is_some()
                         || pint(vm, cur_classic, P_CLICKABLE) != 0
+                        || is_edit_text(vm, cur_classic)
                         || is_compound_desc(vm, &class_of(vm, V::Ref(cur_classic)));
                     if interactive {
                         classic_target = cur_classic;
