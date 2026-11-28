@@ -2293,15 +2293,35 @@ pub(crate) fn simple_format(vm: &mut Vm, fmt: &str, args: &[V]) -> String {
             }
             spec.push(c2);
         };
-        let v = args.get(i).copied().unwrap_or(V::Ref(0));
-        i += 1;
+        // Java's positional form is `%<index>$<conversion>`. Preserve
+        // the remaining flags/width after stripping that prefix; simple
+        // sequential `%s` keeps consuming arguments in order.
+        let mut arg_i = None;
+        let mut width_spec = spec.as_str();
+        if let Some(dollar) = spec.find('$') {
+            let pos = &spec[..dollar];
+            if !pos.is_empty() && pos.chars().all(|c| c.is_ascii_digit()) {
+                if let Ok(n) = pos.parse::<usize>() {
+                    arg_i = n.checked_sub(1);
+                    width_spec = &spec[dollar + 1..];
+                }
+            }
+        }
+        let (v, consumed) = if let Some(ai) = arg_i {
+            (args.get(ai).copied().unwrap_or(V::Ref(0)), false)
+        } else {
+            (args.get(i).copied().unwrap_or(V::Ref(0)), true)
+        };
+        if consumed {
+            i += 1;
+        }
         let body = match conv {
             'd' | 'x' | 'X' | 'o' => {
                 let n = i64v(match v {
                     V::Ref(h) => slot_of(vm, h).unwrap_or(v),
                     _ => v,
                 });
-                let width = spec
+                let width = width_spec
                     .chars()
                     .filter(|c| c.is_ascii_digit())
                     .collect::<String>()
@@ -2342,7 +2362,7 @@ pub(crate) fn simple_format(vm: &mut Vm, fmt: &str, args: &[V]) -> String {
                     _ => v,
                 });
                 // honor ".N" precision
-                let prec = spec
+                let prec = width_spec
                     .rsplit('.')
                     .next()
                     .and_then(|s| s.parse::<usize>().ok());

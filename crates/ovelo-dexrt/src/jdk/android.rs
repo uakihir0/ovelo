@@ -4939,7 +4939,10 @@ fn context_call(
                     .as_ref()
                     .and_then(|r| r.string_of(id).map(|s| s.to_string()))
                 {
-                    Some(s) => jstr(vm, &s),
+                    Some(s) => {
+                        let formatted = format_resource_string(vm, s, args, 2);
+                        jstr(vm, &formatted)
+                    }
                     None => jstr(vm, ""),
                 },
             ))
@@ -6298,6 +6301,21 @@ fn pm_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     })
 }
 
+fn format_resource_string(vm: &mut Vm, base: String, args: &[V], start: usize) -> String {
+    if args.len() <= start {
+        return base;
+    }
+    let rest = &args[start..];
+    let flat: Vec<V> = match rest.first() {
+        Some(V::Ref(h)) if rest.len() == 1 => match vm.heap.get(*h) {
+            Some(Obj::Array { data, .. }) => data.clone(),
+            _ => rest.to_vec(),
+        },
+        _ => rest.to_vec(),
+    };
+    io::simple_format(vm, &base, &flat)
+}
+
 fn resources_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     let res_id = || -> u32 { i64v(args.get(1).copied().unwrap_or(V::I32(0))) as u32 };
     Ok(match name {
@@ -6307,7 +6325,10 @@ fn resources_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
                 .as_ref()
                 .and_then(|r| r.string_of(res_id()).map(|s| s.to_string()))
             {
-                Some(s) => jstr(vm, &s),
+                Some(s) => {
+                    let formatted = format_resource_string(vm, s, args, 2);
+                    jstr(vm, &formatted)
+                }
                 None => jstr(vm, ""),
             },
         )),
