@@ -7821,10 +7821,36 @@ pub(crate) fn dispatch_touch(
                         _ => break,
                     };
                 }
-                let classic_interactive = matches!(pseudo_get(vm, v, P_LISTENER), Some(V::Ref(l)) if l != 0)
-                    || pseudo_get(vm, v, P_DIALOG_BUTTON_WHICH).is_some()
-                    || is_compound_desc(vm, &class_of(vm, V::Ref(v)));
-                target = if classic_interactive { v } else { composed };
+                // The structural hit is often a non-clickable label inside
+                // a clickable row. Compose overlays still own plain hits,
+                // but a classic clickable ancestor between the hit view and
+                // AndroidComposeView must win — otherwise embedded
+                // RecyclerView rows can never be activated through the
+                // Compose owner.
+                let mut classic_target = 0;
+                let mut cur_classic = v;
+                for _ in 0..32 {
+                    if cur_classic == composed {
+                        break;
+                    }
+                    let interactive = matches!(pseudo_get(vm, cur_classic, P_LISTENER), Some(V::Ref(l)) if l != 0)
+                        || pseudo_get(vm, cur_classic, P_DIALOG_BUTTON_WHICH).is_some()
+                        || pint(vm, cur_classic, P_CLICKABLE) != 0
+                        || is_compound_desc(vm, &class_of(vm, V::Ref(cur_classic)));
+                    if interactive {
+                        classic_target = cur_classic;
+                        break;
+                    }
+                    cur_classic = match pseudo_get(vm, cur_classic, P_PARENT) {
+                        Some(V::Ref(p)) if p != 0 && p != cur_classic => p,
+                        _ => break,
+                    };
+                }
+                target = if classic_target != 0 {
+                    classic_target
+                } else {
+                    composed
+                };
                 break;
             }
         }
