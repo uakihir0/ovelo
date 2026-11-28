@@ -4613,13 +4613,23 @@ pub(crate) fn prepare_special_effect_operation(vm: &mut Vm, controller: u32, ope
     // fragment) and duplicated (the outgoing fragment is never removed).
     let _ = vm.call_virtual(operation, "onStart", &[]);
     let opdesc = "Landroidx/fragment/app/SpecialEffectsController$Operation;";
-    let fragment = special_effect_object_field(
+    let smdesc = "Landroidx/fragment/app/SpecialEffectsController$FragmentStateManagerOperation;";
+    let mut fragment = special_effect_object_field(
         vm,
         operation,
-        opdesc,
+        smdesc,
         "Landroidx/fragment/app/Fragment;",
         "fragment",
     );
+    if fragment == 0 {
+        fragment = special_effect_object_field(
+            vm,
+            operation,
+            opdesc,
+            "Landroidx/fragment/app/Fragment;",
+            "fragment",
+        );
+    }
     if fragment == 0 {
         return;
     }

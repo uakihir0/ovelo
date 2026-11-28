@@ -629,8 +629,10 @@ fn future_task_run(vm: &mut Vm, r: u32) -> std::result::Result<Option<V>, ovelo_
 
 fn restore_fragment_special_effect_alpha(vm: &mut Vm, operation: u32) {
     let opdesc = "Landroidx/fragment/app/SpecialEffectsController$Operation;";
+    let smdesc = "Landroidx/fragment/app/SpecialEffectsController$FragmentStateManagerOperation;";
     let fragment = match vm
-        .get_object_field(operation, opdesc, "fragment")
+        .get_object_field(operation, smdesc, "fragment")
+        .or_else(|| vm.get_object_field(operation, opdesc, "fragment"))
         .or_else(|| {
             vm.get_object_field_typed(operation, opdesc, "Landroidx/fragment/app/Fragment;")
         }) {
