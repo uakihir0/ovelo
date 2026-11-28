@@ -8325,6 +8325,19 @@ pub(crate) fn dispatch_key(
         Ok(false)
     }
 
+    // Android Back is activity navigation rather than text input. The
+    // hybrid androidx view hierarchy can spuriously consume it through
+    // partial framework dispatch implementations (notably RecyclerView),
+    // so perform the activity-level action on key-up before ordinary
+    // view dispatch. Down events are consumed as the matching half of
+    // the gesture.
+    if keycode == 4 {
+        if action == 1 && vm.cur_activity != 0 {
+            let _ = vm.call_virtual(vm.cur_activity, "onBackPressed", &[]);
+        }
+        return Ok(true);
+    }
+
     let V::Ref(evt) = host(vm, "Landroid/view/KeyEvent;", HostState::Empty) else {
         return Ok(false);
     };

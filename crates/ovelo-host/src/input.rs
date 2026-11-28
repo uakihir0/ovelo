@@ -87,7 +87,9 @@ pub fn android_keycode(key: &winit::keyboard::Key) -> i32 {
         Key::Named(NamedKey::ArrowDown) => 20,
         Key::Named(NamedKey::ArrowLeft) => 21,
         Key::Named(NamedKey::ArrowRight) => 22,
-        Key::Named(NamedKey::Escape) => 111,
+        // Android emulators and devices treat the host Escape key as
+        // the Android Back button rather than delivering KEYCODE_ESCAPE.
+        Key::Named(NamedKey::Escape) => 4,
         _ => 0,
     }
 }
