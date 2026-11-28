@@ -3340,7 +3340,13 @@ fn textutils_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
         }
         "replace" | "expandTemplate" | "formatSimple" => Some(args.first().copied()),
         "writeToParcel" => Some(None),
-        "getReverse" | "getTrimmedLength" => Some(Some(V::I32(0))),
+        "getTrimmedLength" => {
+            let len = sv(vm, args.first().copied().unwrap_or(V::Ref(0)))
+                .map(|t| t.trim().chars().count() as i32)
+                .unwrap_or(0);
+            Some(Some(V::I32(len)))
+        }
+        "getReverse" => Some(Some(V::Ref(0))),
         "isGraphic" | "isPrintableAscii" | "isPrintableAsciiOnly" => Some(Some(V::I32(1))),
         _ => None,
     })
