@@ -316,6 +316,9 @@ pub(crate) const P_DEFER_COMPLETE_CONTROLLER: u64 = 0xFFFD_FE26;
 pub(crate) const P_LATCH_COUNT: u64 = 0xFFFD_FE27;
 pub(crate) const P_LATCH_WAITERS: u64 = 0xFFFD_FE28;
 pub(crate) const P_LATCH_DEADLINE: u64 = 0xFFFD_FE29;
+pub(crate) const P_ASYNC_TASK: u64 = 0xFFFD_FE2A;
+pub(crate) const P_ASYNC_PARAMS: u64 = 0xFFFD_FE2B;
+pub(crate) const P_ASYNC_RESULT: u64 = 0xFFFD_FE2C;
 
 pub(crate) fn now_ms() -> i64 {
     std::time::SystemTime::now()
@@ -683,7 +686,38 @@ fn restore_fragment_special_effect_alpha(vm: &mut Vm, operation: u32) {
     let _ = vm.call_virtual(view, "setAlpha", &[V::F32(alpha)]);
 }
 
+fn rt_out<T>(vm: &mut Vm, r: Rt<T>) -> std::result::Result<T, ovelo_error::OveloError> {
+    r.map_err(|e| match e {
+        crate::E::Vm(v) => v,
+        crate::E::Throw(t) => {
+            let d = vm.describe_throw(t);
+            crate::errd("dexrt.exception.uncaught", d)
+        }
+    })
+}
+
 fn dispatch_task(vm: &mut Vm, r: u32) -> std::result::Result<Option<V>, ovelo_error::OveloError> {
+    if let Some(V::Ref(task)) = pseudo_get(vm, r, P_ASYNC_TASK) {
+        if let Some(result) = pseudo_get(vm, r, P_ASYNC_RESULT) {
+            if crate::jdk::android::async_task_cancelled(vm, task) {
+                let out = crate::jdk::android::call_async_task_cancelled(vm, task, result);
+                rt_out(vm, out)?;
+            } else {
+                let out = vm.call_virtual_rt(task, "onPostExecute", &[result]);
+                rt_out(vm, out)?;
+            }
+            return Ok(None);
+        }
+        let params = pseudo_get(vm, r, P_ASYNC_PARAMS).unwrap_or(V::Ref(0));
+        let out = vm.call_virtual_rt(task, "doInBackground", &[params]);
+        if let Some(result) = rt_out(vm, out)? {
+            let done = vm.alloc_host("Ljava/lang/Runnable;", HostState::Empty);
+            pseudo_set(vm, done, P_ASYNC_TASK, V::Ref(task));
+            pseudo_set(vm, done, P_ASYNC_RESULT, result);
+            vm.enqueue_runnable(done, true);
+        }
+        return Ok(None);
+    }
     if let Some(V::Ref(operation)) = pseudo_get(vm, r, P_DEFER_COMPLETE_OP) {
         if let Some(V::Ref(controller)) = pseudo_get(vm, r, P_DEFER_COMPLETE_CONTROLLER) {
             view::prepare_special_effect_operation(vm, controller, operation);

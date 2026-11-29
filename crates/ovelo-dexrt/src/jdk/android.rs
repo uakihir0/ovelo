@@ -42,7 +42,7 @@ fn flt32(v: V) -> f32 {
     f64v(v) as f32
 }
 
-fn task_cancelled(vm: &Vm, this: u32) -> bool {
+pub(crate) fn async_task_cancelled(vm: &Vm, this: u32) -> bool {
     pseudo_get(vm, this, P_TASK_CANCELLED)
         .map(i32v)
         .unwrap_or(0)
@@ -58,7 +58,7 @@ fn has_virtual(vm: &mut Vm, this: u32, name: &str, args: &[V]) -> bool {
         .unwrap_or(false)
 }
 
-fn call_task_cancelled(vm: &mut Vm, this: u32, result: V) -> Rt<()> {
+pub(crate) fn call_async_task_cancelled(vm: &mut Vm, this: u32, result: V) -> Rt<()> {
     // AsyncTask's result-taking default delegates to the no-arg
     // overload. The framework base is host-side here, so reproduce
     // that fallback explicitly for subclasses overriding either form.
@@ -1871,8 +1871,6 @@ pub(crate) fn call(
     } else if desc_is_a(class, "Landroid/os/AsyncTask;") {
         match name {
             "execute" | "executeOnExecutor" => {
-                // Run the task contract inline on this cooperative VM:
-                // the no-op stub left every AsyncTask permanently pending.
                 let this = match args.first() {
                     Some(V::Ref(h)) if *h != 0 => *h,
                     _ => return Ok(Some(Some(args[0]))),
@@ -1884,16 +1882,13 @@ pub(crate) fn call(
                 }
                 .unwrap_or(V::Ref(0));
                 let _ = vm.call_virtual_rt(this, "onPreExecute", &[])?;
-                if task_cancelled(vm, this) {
-                    call_task_cancelled(vm, this, V::Ref(0))?;
-                } else if let Some(result) =
-                    vm.call_virtual_rt(this, "doInBackground", &[params])?
-                {
-                    if task_cancelled(vm, this) {
-                        call_task_cancelled(vm, this, result)?;
-                    } else {
-                        let _ = vm.call_virtual_rt(this, "onPostExecute", &[result])?;
-                    }
+                if async_task_cancelled(vm, this) {
+                    call_async_task_cancelled(vm, this, V::Ref(0))?;
+                } else {
+                    let task = vm.alloc_host("Ljava/lang/Runnable;", HostState::Empty);
+                    pseudo_set(vm, task, P_ASYNC_TASK, V::Ref(this));
+                    pseudo_set(vm, task, P_ASYNC_PARAMS, params);
+                    vm.enqueue_runnable(task, false);
                 }
                 Some(Some(args[0]))
             }
@@ -1905,7 +1900,7 @@ pub(crate) fn call(
             }
             "isCancelled" => {
                 let cancelled = match args.first().copied() {
-                    Some(V::Ref(this)) => task_cancelled(vm, this),
+                    Some(V::Ref(this)) => async_task_cancelled(vm, this),
                     _ => false,
                 };
                 Some(Some(V::I32(cancelled as i32)))
