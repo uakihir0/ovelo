@@ -1498,7 +1498,8 @@ fn boxed_call(
             let t = match v {
                 V::I32(i) => i.to_string(),
                 V::I64(i) => i.to_string(),
-                V::F32(f) => fmt_f64(f as f64),
+                V::F32(f) => fmt_f32(f),
+                V::F64(f) if p.first() == Some(&"F") => fmt_f32(f as f32),
                 V::F64(f) => fmt_f64(f),
                 V::Ref(0) => "false".into(),
                 _ => fmt_v(v),
