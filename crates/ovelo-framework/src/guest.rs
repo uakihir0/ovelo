@@ -134,6 +134,14 @@ impl Drawable for GuestView {
             GuestView::Group(g) => g.lp(),
         }
     }
+    fn lp_weight(&self) -> f32 {
+        match self {
+            GuestView::Plain(v) => v.lp_weight(),
+            GuestView::Text(t) => t.lp_weight(),
+            GuestView::Btn(b) => b.lp_weight(),
+            GuestView::Group(g) => g.lp_weight(),
+        }
+    }
     fn dispatch_touch(&mut self, down: bool, x: i32, y: i32) -> bool {
         match self {
             GuestView::Plain(v) => v.dispatch_touch(down, x, y),
@@ -177,6 +185,9 @@ impl Drawable for SharedView {
     }
     fn lp(&self) -> (Length, Length) {
         self.0.borrow().lp()
+    }
+    fn lp_weight(&self) -> f32 {
+        self.0.borrow().lp_weight()
     }
     fn as_any(&mut self) -> Option<&mut dyn std::any::Any> {
         Some(self)
@@ -236,6 +247,9 @@ impl Drawable for AbsView {
     }
     fn lp(&self) -> (Length, Length) {
         self.inner.lp()
+    }
+    fn lp_weight(&self) -> f32 {
+        self.inner.lp_weight()
     }
     fn dex_frame(&self) -> Option<(i32, i32, i32, i32)> {
         Some(self.rect)
@@ -465,6 +479,10 @@ fn update_dex_view(g: &mut GuestView, info: &ovelo_dexrt::DexViewInfo) {
         if v.lp_w != w || v.lp_h != h {
             v.lp_w = w;
             v.lp_h = h;
+            changed = true;
+        }
+        if v.lp_weight != info.lp_weight {
+            v.lp_weight = info.lp_weight;
             changed = true;
         }
         let bg = info.bg_color.map(argb);
@@ -738,11 +756,33 @@ impl GuestUi {
                 ui.fonts.clone(),
             ))
         });
-        for cls in ["Landroid/view/ViewGroup;", "Landroid/widget/LinearLayout;"] {
-            Self::ctor(ui, vm, cls, |_ui| {
-                GuestView::Group(ViewGroup::new(Length::MatchParent, Length::WrapContent))
-            });
-        }
+        Self::ctor(ui, vm, "Landroid/view/ViewGroup;", |_ui| {
+            GuestView::Group(ViewGroup::new(Length::MatchParent, Length::WrapContent))
+        });
+        Self::ctor(ui, vm, "Landroid/widget/LinearLayout;", |_ui| {
+            let mut g = ViewGroup::new(Length::MatchParent, Length::WrapContent);
+            g.horizontal = true;
+            GuestView::Group(g)
+        });
+        Self::on(
+            ui,
+            vm,
+            "Landroid/widget/LinearLayout;",
+            "setOrientation",
+            "(I)V",
+            |ui, _vm, a| {
+                let this = ref_arg(a, 0)?;
+                let vertical = matches!(a.get(1), Some(V::I32(v)) if *v != 0);
+                _vm.set_linear_orientation(this, vertical as i32);
+                if let Some(rc) = ui.views.get(&this).cloned() {
+                    if let GuestView::Group(g) = &mut *rc.borrow_mut() {
+                        g.horizontal = !vertical;
+                        g.invalidate();
+                    }
+                }
+                Ok(None)
+            },
+        );
         // Stacking groups — children overlap rather than flow.
         for cls in [
             "Landroid/widget/FrameLayout;",
@@ -915,6 +955,7 @@ impl GuestUi {
                         if let Some(h) = h {
                             v.lp_h = Length::from_aosp(h);
                         }
+                        v.lp_weight = vm.layout_params_weight(lp);
                         drop(c);
                     }
                     // Dedupe a re-added child (move, not duplicate) — the
@@ -922,12 +963,18 @@ impl GuestUi {
                     if let Some(old) = gr.children.iter_mut().position(|b| child_matches(b, &cv)) {
                         gr.children.remove(old);
                     }
+                    let lp_weight = match lp {
+                        Some(V::Ref(lph)) => vm.layout_params_weight(lph),
+                        _ => 0.0,
+                    };
                     let boxed: Box<dyn Drawable> = match vm.dex_view(child).and_then(|i| i.frame) {
-                        Some((l, t, r, b)) => Box::new(AbsView {
-                            inner: SharedView(cv),
-                            rect: (l, t, r, b),
-                        }),
-                        None => Box::new(SharedView(cv)),
+                        Some((l, t, r, b)) if lp_weight <= 0.0 || (r > l && b > t) => {
+                            Box::new(AbsView {
+                                inner: SharedView(cv),
+                                rect: (l, t, r, b),
+                            })
+                        }
+                        _ => Box::new(SharedView(cv)),
                     };
                     // Place at the dex child index when dex bookkeeping
                     // already ran (fresh attach_at or a retried call the

@@ -29,6 +29,10 @@ pub trait Drawable {
     fn origin(&self) -> (i32, i32);
     /// Requested layout params (for the parent's `for_child` spec).
     fn lp(&self) -> (Length, Length);
+    /// Requested LinearLayout weight.
+    fn lp_weight(&self) -> f32 {
+        0.0
+    }
     /// Dex-assigned frame `(l, t, r, b)` relative to the parent, when
     /// the guest already laid this node out — the parent's `layout`
     /// positions the child at `(left + l, top + t)` instead of its
@@ -169,6 +173,9 @@ impl Drawable for View {
     fn lp(&self) -> (Length, Length) {
         (self.lp_w, self.lp_h)
     }
+    fn lp_weight(&self) -> f32 {
+        self.lp_weight
+    }
 }
 
 impl Drawable for ViewGroup {
@@ -263,6 +270,9 @@ impl Drawable for ViewGroup {
     }
     fn lp(&self) -> (Length, Length) {
         (self.view.lp_w, self.view.lp_h)
+    }
+    fn lp_weight(&self) -> f32 {
+        self.view.lp_weight
     }
 }
 
@@ -481,6 +491,9 @@ impl Drawable for TextView {
     fn lp(&self) -> (Length, Length) {
         (self.view.lp_w, self.view.lp_h)
     }
+    fn lp_weight(&self) -> f32 {
+        self.view.lp_weight
+    }
 }
 
 /// `Button` — TextView with a rounded background and padding.
@@ -585,6 +598,9 @@ impl Drawable for Button {
     }
     fn lp(&self) -> (Length, Length) {
         self.tv.lp()
+    }
+    fn lp_weight(&self) -> f32 {
+        self.tv.lp_weight()
     }
 }
 
