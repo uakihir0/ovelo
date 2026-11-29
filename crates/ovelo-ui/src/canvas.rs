@@ -280,7 +280,6 @@ mod tests {
     use super::*;
 
     #[test]
-    #[test]
     fn replay_barrier_survives_unbalanced_guest_restore() {
         let mut s = Surface::new(32, 32).unwrap();
         let fonts = FontSet::new();
@@ -294,6 +293,7 @@ mod tests {
         assert_eq!((c.dx, c.dy), (0, 0));
     }
 
+    #[test]
     fn save_restore_round_trips_origin_and_clips() {
         let mut s = Surface::new(32, 32).unwrap();
         let fonts = FontSet::new();
