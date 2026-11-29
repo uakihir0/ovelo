@@ -1754,6 +1754,13 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                         match v.instantiate(&desc) {
                             Ok(ph) => {
                                 v.set_provider_context(ph, ovelo_dexrt::V::Ref(app_h));
+                                if let Some(authorities) = &entry.authorities {
+                                    for authority in
+                                        authorities.split(';').filter(|a| !a.is_empty())
+                                    {
+                                        v.provider_authorities.insert(authority.to_string(), ph);
+                                    }
+                                }
                                 match v.call_virtual(ph, "onCreate", &[]) {
                                     Ok(_) => {
                                         if startup {
