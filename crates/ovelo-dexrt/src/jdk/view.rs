@@ -12114,14 +12114,23 @@ fn layout_dialog_buttons(vm: &mut Vm, root: u32, width: i32, height: i32) {
     }
     if let Some(V::Ref(content)) = pseudo_get(vm, root, P_DIALOG_CONTENT) {
         if content != 0 && content != root {
-            let content_h = (height - 52).max(0);
+            // The vertical panel fallback has already placed the content
+            // below any title. Keep that top instead of restarting the
+            // message/custom view at zero and overlapping the title.
+            let content_top = pint(vm, content, P_TOP).clamp(0, height);
+            let content_h = (height - 52 - content_top).max(0);
             let spec = 0x4000_0000i32 | content_h;
             let spec_w = 0x4000_0000i32 | width;
             let _ = vm.call_virtual(content, "measure", &[V::I32(spec_w), V::I32(spec)]);
             let _ = vm.call_virtual(
                 content,
                 "layout",
-                &[V::I32(0), V::I32(0), V::I32(width), V::I32(content_h)],
+                &[
+                    V::I32(0),
+                    V::I32(content_top),
+                    V::I32(width),
+                    V::I32(content_top + content_h),
+                ],
             );
         }
     }
