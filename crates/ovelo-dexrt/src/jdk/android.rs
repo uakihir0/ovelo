@@ -1318,11 +1318,11 @@ pub(crate) fn call(
                                     _ => None,
                                 };
                                 let selection =
-                                    pick("android:query-arg-selection").unwrap_or(V::Ref(0));
-                                let selection_args =
-                                    pick("android:query-arg-selection-args").unwrap_or(V::Ref(0));
+                                    pick("android:query-arg-sql-selection").unwrap_or(V::Ref(0));
+                                let selection_args = pick("android:query-arg-sql-selection-args")
+                                    .unwrap_or(V::Ref(0));
                                 let sort_order =
-                                    pick("android:query-arg-sort-order").unwrap_or(V::Ref(0));
+                                    pick("android:query-arg-sql-sort-order").unwrap_or(V::Ref(0));
                                 vm.call_virtual_rt(
                                     ph,
                                     "query",
