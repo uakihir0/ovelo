@@ -8286,6 +8286,9 @@ fn relative_layout_fallback(vm: &mut Vm, this: u32, w: i32, h: i32) {
     let ks = relative_positions(vm, this, w, h);
     for k in &ks {
         let ch = k.ch;
+        if pseudo_get(vm, ch, P_POPUP_ROOT).is_some() {
+            continue;
+        }
         let (cl, ct, cr, cb) = k.rect;
         // AOSP RelativeLayout measures children twice — once raw, once
         // under the dependency-resolved extent. Re-measure a child
