@@ -1733,6 +1733,7 @@ impl GuestUi {
             if captured_raw.is_some() {
                 captured_now.insert(h);
             }
+            let recaptured = captured_raw.is_some();
             let mut g = rc.borrow_mut();
             let v = g.view_mut();
             if let Some((raw, seq, size)) = captured_raw {
@@ -1745,9 +1746,13 @@ impl GuestUi {
             } else {
                 Some(Rc::new(ops))
             };
-            // New GL content must mark the view dirty or the next
-            // traversal skips the draw entirely.
-            v.invalidate();
+            // GL renderers produce a fresh frame on every pump. Custom
+            // and Compose draws are capture-on-invalidate instead: when
+            // their cached sequence is current, dirtying them here would
+            // redraw the whole window forever even though nothing changed.
+            if has_gl || recaptured {
+                v.invalidate();
+            }
         }
         self.gl_active = any_active;
         self.gl_probe_gen = vm.view_gen;
