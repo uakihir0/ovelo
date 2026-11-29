@@ -210,26 +210,6 @@ fn blocking_fetch(spec: HttpSpec) -> Option<HttpResp> {
     }
 }
 
-/// blocking_fetch while the cooperative VM continues its queued work.
-/// Coil `execute` is called from UI coroutines; sleeping here would freeze
-/// input and rendering for every icon response.
-fn blocking_fetch_pumped(vm: &mut Vm, spec: HttpSpec) -> Option<HttpResp> {
-    let ticket = spawn_fetch(spec);
-    let deadline = now_ms() + 30_000;
-    loop {
-        if let Some(r) = take_result(ticket) {
-            return r.ok();
-        }
-        if now_ms() > deadline {
-            slots().lock().unwrap().remove(&ticket);
-            return None;
-        }
-        if vm.drain_nested_runnables(8) == 0 {
-            std::thread::sleep(Duration::from_millis(5));
-        }
-    }
-}
-
 fn park_or_block(vm: &mut Vm, call_h: u32, ticket: u64) -> Result<Option<V>> {
     let deadline = now_ms() + 30_000;
     loop {
@@ -1294,15 +1274,12 @@ fn coil_execute(vm: &mut Vm, a: &[V]) -> Result<Option<V>> {
     let downloaded = match data {
         Some(V::Ref(h)) if h != 0 => {
             if let Some(url) = sv(vm, V::Ref(h)) {
-                blocking_fetch_pumped(
-                    vm,
-                    HttpSpec {
-                        method: "GET".into(),
-                        url,
-                        headers: vec![("User-Agent".into(), "F-Droid/2.0".into())],
-                        body: vec![],
-                    },
-                )
+                blocking_fetch(HttpSpec {
+                    method: "GET".into(),
+                    url,
+                    headers: vec![("User-Agent".into(), "F-Droid/2.0".into())],
+                    body: vec![],
+                })
                 .filter(|r| r.code == 200 && !r.body.is_empty())
                 .map(|r| (r.body, None))
             } else {
