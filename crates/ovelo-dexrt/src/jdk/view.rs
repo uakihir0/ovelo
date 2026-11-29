@@ -7451,11 +7451,13 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
         };
         let attr_positive = |name: &str| attr_positive_int(vm, this, name);
         let lines_attr = attr_positive("lines");
-        let min_lines = pseudo_get(vm, this, P_MIN_LINES)
-            .map(i32v)
-            .filter(|n| *n > 0)
-            .or(lines_attr)
-            .or_else(|| attr_positive("minLines"));
+        let min_lines = match pseudo_get(vm, this, P_MIN_LINES) {
+            Some(v) => {
+                let n = i32v(v);
+                (n > 0).then_some(n)
+            }
+            None => lines_attr.or_else(|| attr_positive("minLines")),
+        };
         let max_lines = if single_line {
             Some(1)
         } else {
