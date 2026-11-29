@@ -575,6 +575,9 @@ pub struct Vm {
     /// to raise as a guest exception (host callbacks themselves cannot
     /// return `E::Throw`).
     pub(crate) host_throw: Option<u32>,
+    /// Current system clipboard text (`ClipboardManager` is service-like
+    /// state even when each getSystemService call returns a fresh object).
+    pub(crate) clipboard_text: Option<String>,
     /// Set while the drain loop replays `pending_host_retry` — lets a
     /// bridged method tell a retried invocation from a fresh one
     /// (the builtin fallback already ran the dex side).
@@ -1009,6 +1012,7 @@ impl Vm {
             surface_cbs: Vec::new(),
             pending_host_retry: Vec::new(),
             host_throw: None,
+            clipboard_text: None,
             in_host_retry: false,
             surface_sizes: HashMap::new(),
             thread_runnables: hashbrown::HashSet::new(),

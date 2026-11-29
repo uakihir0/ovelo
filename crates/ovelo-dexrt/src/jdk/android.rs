@@ -2083,19 +2083,108 @@ pub(crate) fn call(
             }
             _ => None,
         }
-    } else if class == "Landroid/content/ClipData;" || class == "Landroid/content/ClipboardManager;"
-    {
+    } else if matches!(
+        class,
+        "Landroid/content/ClipData;"
+            | "Landroid/content/ClipData$Item;"
+            | "Landroid/content/ClipboardManager;"
+            | "Landroid/text/ClipboardManager;"
+    ) {
         match name {
-            "newPlainText" | "newUri" | "newIntent" => Some(Some(host(
-                vm,
-                "Landroid/content/ClipData;",
-                HostState::Empty,
-            ))),
-            "setPrimaryClip" | "setText" | "clearPrimaryClip" => Some(None),
-            "getPrimaryClip" | "getText" | "getPrimaryClipDescription" => Some(Some(V::Ref(0))),
-            "hasPrimaryClip" | "hasText" => Some(Some(V::I32(0))),
-            "getItemCount" => Some(Some(V::I32(0))),
-            "getItemAt" => Some(Some(V::Ref(0))),
+            "newPlainText" | "newUri" | "newIntent" => {
+                let text = args.get(1).copied().unwrap_or(V::Ref(0));
+                Some(Some(host(
+                    vm,
+                    "Landroid/content/ClipData;",
+                    HostState::Slot(text),
+                )))
+            }
+            "setPrimaryClip" => {
+                let text_v = match args.get(1).copied() {
+                    Some(V::Ref(h)) => match vm.heap.get(h) {
+                        Some(Obj::Host {
+                            state: HostState::Slot(v),
+                            ..
+                        }) => Some(*v),
+                        _ => None,
+                    },
+                    _ => None,
+                };
+                if let Some(v) = text_v {
+                    vm.clipboard_text = Some(cs_text_arg(vm, v));
+                }
+                Some(None)
+            }
+            "setText" => {
+                let text = args
+                    .get(1)
+                    .copied()
+                    .map(|v| cs_text_arg(vm, v))
+                    .unwrap_or_default();
+                vm.clipboard_text = Some(text);
+                Some(None)
+            }
+            "clearPrimaryClip" => {
+                vm.clipboard_text = None;
+                Some(None)
+            }
+            "getPrimaryClip" => {
+                let clip = vm.clipboard_text.clone().map(|text| {
+                    let text_v = jdynstr(vm, &text);
+                    host(vm, "Landroid/content/ClipData;", HostState::Slot(text_v))
+                });
+                Some(Some(clip.unwrap_or(V::Ref(0))))
+            }
+            "getText" => {
+                if class == "Landroid/content/ClipData$Item;" {
+                    let value = match args.first().copied() {
+                        Some(V::Ref(h)) => match vm.heap.get(h) {
+                            Some(Obj::Host {
+                                state: HostState::Slot(v),
+                                ..
+                            }) => *v,
+                            _ => V::Ref(0),
+                        },
+                        _ => V::Ref(0),
+                    };
+                    Some(Some(value))
+                } else {
+                    let text = vm.clipboard_text.clone().unwrap_or_default();
+                    Some(Some(jdynstr(vm, &text)))
+                }
+            }
+            "getPrimaryClipDescription" => Some(Some(V::Ref(0))),
+            "hasPrimaryClip" | "hasText" => Some(Some(V::I32(vm.clipboard_text.is_some() as i32))),
+            "getItemCount" => {
+                let count = match args.first().copied() {
+                    Some(V::Ref(h)) => match vm.heap.get(h) {
+                        Some(Obj::Host {
+                            state: HostState::Slot(_),
+                            ..
+                        }) => 1,
+                        _ => 0,
+                    },
+                    _ => 0,
+                };
+                Some(Some(V::I32(count)))
+            }
+            "getItemAt" => {
+                let text_v = match args.first().copied() {
+                    Some(V::Ref(h)) => match vm.heap.get(h) {
+                        Some(Obj::Host {
+                            state: HostState::Slot(v),
+                            ..
+                        }) => *v,
+                        _ => V::Ref(0),
+                    },
+                    _ => V::Ref(0),
+                };
+                Some(Some(host(
+                    vm,
+                    "Landroid/content/ClipData$Item;",
+                    HostState::Slot(text_v),
+                )))
+            }
             _ => None,
         }
     } else if class == "Landroid/content/ContentUris;" {
