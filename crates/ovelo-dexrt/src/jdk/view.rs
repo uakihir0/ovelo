@@ -212,6 +212,8 @@ const P_ANIM_TASK_MARKER: u32 = u32::MAX - 611;
 const P_ANIM_OWNER: u32 = u32::MAX - 612;
 /// TextWatcher objects registered through `addTextChangedListener`.
 const P_TEXT_WATCHERS: u32 = u32::MAX - 601;
+/// Display string resolved from the live P_TEXT object for host rendering.
+const P_TEXT_DISPLAY: u32 = u32::MAX - 615;
 /// Cached Editable object returned by EditText.getText — identity is
 /// stable while its host buffer is synchronized from P_TEXT on access.
 const P_EDIT_TEXT_OBJ: u32 = u32::MAX - 614;
@@ -1174,7 +1176,12 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
     // then the inflated `text`/`hint` attributes. A Reference resolves
     // through the arsc string table.
     let text = match pseudo_get(vm, h, P_TEXT) {
-        Some(V::Ref(th)) if th != 0 => Some(s(vm, th).unwrap_or_default()),
+        Some(V::Ref(th)) if th != 0 => Some(
+            pseudo_get(vm, h, P_TEXT_DISPLAY)
+                .and_then(|v| sv(vm, v))
+                .or_else(|| s(vm, th))
+                .unwrap_or_default(),
+        ),
         Some(V::I32(id)) if id > 0 => Some(
             vm.apk_res
                 .as_ref()
@@ -1182,7 +1189,11 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
                 .map(|s| s.to_string())
                 .unwrap_or_default(),
         ),
-        Some(_) => Some(String::new()),
+        Some(_) => Some(
+            pseudo_get(vm, h, P_TEXT_DISPLAY)
+                .and_then(|v| sv(vm, v))
+                .unwrap_or_default(),
+        ),
         _ => None,
     }
     .or_else(|| {
@@ -3664,8 +3675,7 @@ pub(crate) fn call(
         }
         "setText" | "setTitle" | "setTextScaleX" => {
             if name != "setTextScaleX" {
-                pseudo_set(vm, this, P_TEXT, args.get(1).copied().unwrap_or(V::Ref(0)));
-                mark_layout_requested(vm, this);
+                set_text_value(vm, this, args.get(1).copied().unwrap_or(V::Ref(0)));
                 if crate::dbg_flag("OVELO_VIEWDBG") {
                     eprintln!(
                         "[viewdbg] setText h{this} arg={:?} stored={:?}",
@@ -8920,6 +8930,23 @@ fn text_watchers(vm: &Vm, h: u32) -> Vec<V> {
         },
         _ => Vec::new(),
     }
+}
+
+pub(crate) fn set_text_value(vm: &mut Vm, this: u32, value: V) {
+    pseudo_set(vm, this, P_TEXT, value);
+    let text = match value {
+        V::I32(id) if id > 0 => vm
+            .apk_res
+            .as_ref()
+            .and_then(|r| r.string_of(id as u32))
+            .map(str::to_string)
+            .unwrap_or_default(),
+        v @ V::Ref(_) => super::cs_text_arg(vm, v),
+        _ => String::new(),
+    };
+    let text_v = jdynstr(vm, &text);
+    pseudo_set(vm, this, P_TEXT_DISPLAY, text_v);
+    mark_layout_requested(vm, this);
 }
 
 fn notify_before_text_watchers(
