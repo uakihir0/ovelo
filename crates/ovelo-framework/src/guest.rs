@@ -1447,7 +1447,8 @@ impl GuestUi {
         };
         // Tree unchanged since the mounted materialize — skip the
         // per-node info build (the per-frame dominant cost).
-        if self.dex_root == root && self.dex_mounted.is_some() && self.dex_gen_seen == vm.view_gen {
+        let mounted = self.guest_content_set || self.dex_mounted.is_some();
+        if self.dex_root == root && mounted && self.dex_gen_seen == vm.view_gen {
             return true;
         }
         // Window attachment is a property of being the activity content,
@@ -1496,6 +1497,7 @@ impl GuestUi {
                 self.dex_kids.remove(&h);
             }
             self.overlay_dex_handles = current;
+            self.dex_root = root;
             self.dex_gen_seen = vm.view_gen;
             return true;
         }
