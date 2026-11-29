@@ -65,6 +65,7 @@ const P_FOCUS_LISTENER: u32 = u32::MAX - 72;
 const P_KEY_LISTENER: u32 = u32::MAX - 73;
 const P_ATTACH_LISTENER: u32 = u32::MAX - 74;
 const P_EDITOR_LISTENER: u32 = u32::MAX - 75;
+const P_IME_OPTIONS: u32 = u32::MAX - 76;
 /// The `Context` a view was constructed with — read by `getContext`.
 /// pub(crate): `call_builtin` sets it for host-registered ctors too.
 pub(crate) const P_CONTEXT: u32 = u32::MAX - 18;
@@ -3739,6 +3740,9 @@ pub(crate) fn call(
                 _ => P_LISTENER,
             };
             let listener = args.get(1).copied().unwrap_or(V::Ref(0));
+            if key == P_EDITOR_LISTENER && crate::dbg_flag("OVELO_KEYDBG") {
+                eprintln!("[keydbg] editor listener h{this} <- {listener:?}");
+            }
             pseudo_set(vm, this, key, listener);
             if key == P_LISTENER && listener != V::Ref(0) {
                 pseudo_set(vm, this, P_CLICKABLE, V::I32(1));
@@ -3747,6 +3751,15 @@ pub(crate) fn call(
                 "V" => None,
                 _ => Some(V::I32(1)),
             })
+        }
+        "setImeOptions" => {
+            pseudo_set(
+                vm,
+                this,
+                P_IME_OPTIONS,
+                args.get(1).copied().unwrap_or(V::I32(0)),
+            );
+            Some(None)
         }
         "performClick" | "callOnClick" => {
             if let Some(V::Ref(parent)) = pseudo_get(vm, this, P_ADAPTER_ROW_PARENT) {
@@ -4497,7 +4510,6 @@ pub(crate) fn call(
         | "setLines"
         | "setEllipsize"
         | "setInputType"
-        | "setImeOptions"
         | "setError"
         | "setMovementMethod"
         | "setMarqueeRepeatLimit"
@@ -9455,14 +9467,24 @@ pub(crate) fn dispatch_key(
         .rev()
         .find_map(|r| focused_edit_text(vm, *r, 0));
     if let Some(view) = focused_edit {
-        if action == 0 && keycode == 66 {
+        if action == 1 && keycode == 66 {
+            if crate::dbg_flag("OVELO_KEYDBG") {
+                eprintln!(
+                    "[keydbg] enter edit h{view} listener={:?}",
+                    pseudo_get(vm, view, P_EDITOR_LISTENER)
+                );
+            }
             if let Some(V::Ref(listener)) = pseudo_get(vm, view, P_EDITOR_LISTENER) {
                 if listener != 0 {
                     let handled = vm
                         .call_virtual(
                             listener,
                             "onEditorAction",
-                            &[V::Ref(view), V::I32(6), V::Ref(evt)],
+                            &[
+                                V::Ref(view),
+                                pseudo_get(vm, view, P_IME_OPTIONS).unwrap_or(V::I32(0)),
+                                V::Ref(evt),
+                            ],
                         )?
                         .map(|v| i32v(v) != 0)
                         .unwrap_or(false);
