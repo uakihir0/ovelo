@@ -8543,7 +8543,7 @@ fn build_tree(vm: &mut Vm, elems: &[Element], ctx: V) -> V {
                     ],
                     &[V::Ref(h), V::I32(-1), lp],
                 );
-                if added.is_err() || view_parent(vm, h) != p {
+                if added.is_err() || !view_or_descendant(vm, p, h) {
                     attach_at(vm, p, V::Ref(h), None, true, Some(lp));
                 }
                 // A parent with XML children is a container.
