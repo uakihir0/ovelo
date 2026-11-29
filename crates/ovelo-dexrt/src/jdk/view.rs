@@ -461,16 +461,24 @@ fn attr_find(vm: &Vm, h: u32, name: &str) -> Option<V> {
 }
 
 fn styled_int_attr(vm: &Vm, h: u32, name: &str, attr_id: u32) -> Option<i32> {
-    attr_find(vm, h, name).map(i32v).or_else(|| {
-        let style = match attr_find(vm, h, "style") {
-            Some(V::I32(s)) if s > 0 => s as u32,
+    if let Some(V::I32(v)) = attr_find(vm, h, name) {
+        return Some(v);
+    }
+    let style = match attr_find(vm, h, "style") {
+        Some(V::I32(s)) if s > 0 => s as u32,
+        _ => return None,
+    };
+    let res = vm.apk_res.as_ref()?;
+    let mut ev = res.style_item(style, attr_id)?.clone();
+    for _ in 0..8 {
+        match ev.data_type {
+            0x10..=0x12 => return Some(ev.data as i32),
+            0x01 => ev = res.entry_value(ev.data)?.clone(),
+            0x02 => ev = res.style_item(vm.theme_id, ev.data)?.clone(),
             _ => return None,
-        };
-        vm.apk_res
-            .as_ref()?
-            .style_item(style, attr_id)
-            .map(|ev| ev.data as i32)
-    })
+        }
+    }
+    None
 }
 
 fn xml_value_bool(vm: &Vm, v: &Value) -> Option<bool> {
