@@ -30,6 +30,8 @@ const P_PLAY_STATE: u32 = u32::MAX - 329;
 const P_PLAY_POSITION: u32 = u32::MAX - 330;
 const P_PLAY_SPEED: u32 = u32::MAX - 331;
 const P_PLAY_ACTIONS: u32 = u32::MAX - 332;
+const P_NET_CAPS: u32 = u32::MAX - 334;
+const P_NET_TRANSPORTS: u32 = u32::MAX - 335;
 
 fn flt32(v: V) -> f32 {
     f64v(v) as f32
@@ -532,10 +534,13 @@ pub(crate) fn call(
         }
     } else if class == "Landroid/net/ConnectivityManager;"
         || class == "Landroid/net/NetworkCapabilities;"
+        || class == "Landroid/net/NetworkCapabilities$Builder;"
+        || class == "Landroid/net/NetworkRequest;"
+        || class == "Landroid/net/NetworkRequest$Builder;"
         || class == "Landroid/net/NetworkInfo;"
         || class == "Landroid/net/Network;"
     {
-        network_call(vm, class, name, args)
+        network_call(vm, class, name, sig, args)
     } else if desc_is_a(class, "Landroid/net/Uri;") || class == "Landroid/net/Uri$Builder;" {
         uri_call(vm, name, args)?
     } else if desc_is_a(class, "Landroid/content/Intent;") {
@@ -4717,7 +4722,7 @@ fn active_network(vm: &mut Vm, connectivity: V) -> V {
     network
 }
 
-fn network_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V>> {
+fn network_call(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &[V]) -> Option<Option<V>> {
     match (class, name) {
         ("Landroid/net/ConnectivityManager;", "getActiveNetwork") => {
             Some(Some(active_network(vm, args[0])))
@@ -4746,20 +4751,178 @@ fn network_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Opti
         }
         ("Landroid/net/ConnectivityManager;", "isActiveNetworkMetered") => Some(Some(V::I32(0))),
         ("Landroid/net/ConnectivityManager;", "registerDefaultNetworkCallback")
-        | ("Landroid/net/ConnectivityManager;", "registerNetworkCallback")
-        | ("Landroid/net/ConnectivityManager;", "unregisterNetworkCallback") => Some(None),
+        | ("Landroid/net/ConnectivityManager;", "registerNetworkCallback") => {
+            let wants_transport = name != "registerNetworkCallback"
+                || match args.get(1).copied() {
+                    Some(V::Ref(req)) => {
+                        pseudo_get(vm, req, P_NET_TRANSPORTS).map(|v| (i32v(v) & (1 << 1)) != 0)
+                    }
+                    _ => None,
+                }
+                .unwrap_or(true);
+            let handler_form = sig.contains("Landroid/os/Handler;");
+            let cb_ix = args.len().saturating_sub(if handler_form { 2 } else { 1 });
+            if wants_transport {
+                if let Some(V::Ref(cb)) = args.get(cb_ix).copied() {
+                    if cb != 0 {
+                        let network = active_network(vm, args[0]);
+                        let caps = host(vm, "Landroid/net/NetworkCapabilities;", HostState::Empty);
+                        if handler_form {
+                            let task = host(vm, "Ljava/lang/Runnable;", HostState::Empty);
+                            if let V::Ref(task_h) = task {
+                                pseudo_set(vm, task_h, crate::jdk::P_NETCB_CALLBACK, V::Ref(cb));
+                                pseudo_set(vm, task_h, crate::jdk::P_NETCB_NETWORK, network);
+                                pseudo_set(vm, task_h, crate::jdk::P_NETCB_CAPS, caps);
+                                vm.enqueue_runnable(task_h, true);
+                            }
+                        } else {
+                            let _ = vm.call_virtual(cb, "onAvailable", &[network]);
+                            let _ = vm.call_virtual(cb, "onCapabilitiesChanged", &[network, caps]);
+                        }
+                    }
+                }
+            }
+            Some(None)
+        }
+        ("Landroid/net/ConnectivityManager;", "unregisterNetworkCallback") => {
+            if let Some(V::Ref(cb)) = args.get(1).copied() {
+                let pending: Vec<bool> = vm
+                    .pending_runnables
+                    .iter()
+                    .map(|(r, _)| {
+                        pseudo_get(vm, *r, crate::jdk::P_NETCB_CALLBACK) == Some(V::Ref(cb))
+                    })
+                    .collect();
+                let mut i = 0;
+                vm.pending_runnables.retain(|_| {
+                    let hit = pending[i];
+                    i += 1;
+                    !hit
+                });
+                let delayed: Vec<bool> = vm
+                    .delayed_runnables
+                    .iter()
+                    .map(|(r, _, _)| {
+                        pseudo_get(vm, *r, crate::jdk::P_NETCB_CALLBACK) == Some(V::Ref(cb))
+                    })
+                    .collect();
+                let mut i = 0;
+                vm.delayed_runnables.retain(|_| {
+                    let hit = delayed[i];
+                    i += 1;
+                    !hit
+                });
+            }
+            Some(None)
+        }
+        ("Landroid/net/NetworkCapabilities;", "getCapabilities")
+        | ("Landroid/net/NetworkCapabilities;", "getTransportTypes")
+        | ("Landroid/net/NetworkRequest;", "getCapabilities")
+        | ("Landroid/net/NetworkRequest;", "getTransportTypes") => {
+            let transport = name == "getTransportTypes";
+            let key = if transport {
+                P_NET_TRANSPORTS
+            } else {
+                P_NET_CAPS
+            };
+            let bits = match args.first().copied() {
+                Some(V::Ref(this)) => pseudo_get(vm, this, key).map(i32v).unwrap_or(
+                    if class == "Landroid/net/NetworkRequest;" {
+                        0
+                    } else if transport {
+                        1 << 1
+                    } else {
+                        (1 << 11) | (1 << 12) | (1 << 16)
+                    },
+                ),
+                _ => 0,
+            };
+            let vals: Vec<V> = (0..31)
+                .filter(|bit| bits & (1 << bit) != 0)
+                .map(V::I32)
+                .collect();
+            Some(Some(arr(vm, "I", vals)))
+        }
+        ("Landroid/net/NetworkRequest;", "getNetworkCapabilities") => {
+            let caps = host(vm, "Landroid/net/NetworkCapabilities;", HostState::Empty);
+            if let (Some(&V::Ref(req)), V::Ref(caps_h)) = (args.first(), caps) {
+                for key in [P_NET_CAPS, P_NET_TRANSPORTS] {
+                    if let Some(v) = pseudo_get(vm, req, key) {
+                        pseudo_set(vm, caps_h, key, v);
+                    }
+                }
+            }
+            Some(Some(caps))
+        }
+        (
+            "Landroid/net/NetworkCapabilities$Builder;" | "Landroid/net/NetworkRequest$Builder;",
+            "<init>",
+        ) => Some(None),
+        (
+            "Landroid/net/NetworkCapabilities$Builder;" | "Landroid/net/NetworkRequest$Builder;",
+            "addCapability" | "addTransportType" | "removeCapability",
+        ) => {
+            if let Some(&V::Ref(this)) = args.first() {
+                let key = if name == "addTransportType" {
+                    P_NET_TRANSPORTS
+                } else {
+                    P_NET_CAPS
+                };
+                let bit = 1i32 << i32v(args.get(1).copied().unwrap_or(V::I32(0))).clamp(0, 30);
+                let cur = pseudo_get(vm, this, key).map(i32v).unwrap_or(0);
+                let next = if name == "removeCapability" {
+                    cur & !bit
+                } else {
+                    cur | bit
+                };
+                pseudo_set(vm, this, key, V::I32(next));
+            }
+            Some(Some(args.first().copied().unwrap_or(V::Ref(0))))
+        }
+        (
+            "Landroid/net/NetworkCapabilities$Builder;" | "Landroid/net/NetworkRequest$Builder;",
+            "build",
+        ) => {
+            let desc = if class.contains("NetworkRequest") {
+                "Landroid/net/NetworkRequest;"
+            } else {
+                "Landroid/net/NetworkCapabilities;"
+            };
+            let out = host(vm, desc, HostState::Empty);
+            if let (Some(&V::Ref(this)), V::Ref(out)) = (args.first(), out) {
+                for key in [P_NET_CAPS, P_NET_TRANSPORTS] {
+                    if let Some(v) = pseudo_get(vm, this, key) {
+                        pseudo_set(vm, out, key, v);
+                    }
+                }
+            }
+            Some(Some(out))
+        }
         ("Landroid/net/NetworkCapabilities;", "hasCapability") => {
             let cap = i32v(args.get(1).copied().unwrap_or(V::I32(-1)));
-            // INTERNET=12, NOT_METERED=11, VALIDATED=16. The host is a
-            // desktop with a direct connection, so expose it as unmetered.
-            Some(Some(V::I32(matches!(cap, 11 | 12 | 16) as i32)))
+            let present = match args.first().copied() {
+                Some(V::Ref(this)) => match pseudo_get(vm, this, P_NET_CAPS) {
+                    Some(v) => (i32v(v) & (1i32 << cap.clamp(0, 30))) != 0,
+                    // INTERNET=12, NOT_METERED=11, VALIDATED=16. The host is a
+                    // desktop with a direct connection, so expose it as unmetered.
+                    None => matches!(cap, 11 | 12 | 16),
+                },
+                _ => false,
+            };
+            Some(Some(V::I32(present as i32)))
         }
         ("Landroid/net/NetworkCapabilities;", "hasTransport") => {
-            // TRANSPORT_WIFI=1; the host connection is presented as Wi-Fi,
-            // not cellular, so metered-mobile logic does not trigger.
-            Some(Some(V::I32(
-                (i32v(args.get(1).copied().unwrap_or(V::I32(-1))) == 1) as i32,
-            )))
+            let transport = i32v(args.get(1).copied().unwrap_or(V::I32(-1)));
+            let present = match args.first().copied() {
+                Some(V::Ref(this)) => match pseudo_get(vm, this, P_NET_TRANSPORTS) {
+                    Some(v) => (i32v(v) & (1i32 << transport.clamp(0, 30))) != 0,
+                    // TRANSPORT_WIFI=1; the host connection is presented as Wi-Fi,
+                    // not cellular, so metered-mobile logic does not trigger.
+                    None => transport == 1,
+                },
+                _ => false,
+            };
+            Some(Some(V::I32(present as i32)))
         }
         ("Landroid/net/NetworkInfo;", "isConnected")
         | ("Landroid/net/NetworkInfo;", "isAvailable")
