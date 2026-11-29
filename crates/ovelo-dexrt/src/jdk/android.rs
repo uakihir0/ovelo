@@ -4746,8 +4746,18 @@ fn network_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Opti
         }
         ("Landroid/net/ConnectivityManager;", "isActiveNetworkMetered") => Some(Some(V::I32(0))),
         ("Landroid/net/ConnectivityManager;", "registerDefaultNetworkCallback")
-        | ("Landroid/net/ConnectivityManager;", "registerNetworkCallback")
-        | ("Landroid/net/ConnectivityManager;", "unregisterNetworkCallback") => Some(None),
+        | ("Landroid/net/ConnectivityManager;", "registerNetworkCallback") => {
+            if let Some(V::Ref(cb)) = args.last().copied() {
+                if cb != 0 {
+                    let network = active_network(vm, args[0]);
+                    let caps = host(vm, "Landroid/net/NetworkCapabilities;", HostState::Empty);
+                    let _ = vm.call_virtual(cb, "onAvailable", &[network]);
+                    let _ = vm.call_virtual(cb, "onCapabilitiesChanged", &[network, caps]);
+                }
+            }
+            Some(None)
+        }
+        ("Landroid/net/ConnectivityManager;", "unregisterNetworkCallback") => Some(None),
         ("Landroid/net/NetworkCapabilities;", "hasCapability") => {
             let cap = i32v(args.get(1).copied().unwrap_or(V::I32(-1)));
             // INTERNET=12, NOT_METERED=11, VALIDATED=16. The host is a
