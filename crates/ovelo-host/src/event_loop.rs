@@ -160,6 +160,25 @@ impl ApplicationHandler for HostWindow {
                 self.pointer_down = false;
                 self.input_q.push_back(self.motion(MotionAction::Up));
             }
+            WindowEvent::MouseWheel { delta, .. } => {
+                let (dx, dy) = match delta {
+                    winit::event::MouseScrollDelta::LineDelta(x, y) => {
+                        (x as f64 * 28.0, y as f64 * 28.0)
+                    }
+                    winit::event::MouseScrollDelta::PixelDelta(p) => (p.x, p.y),
+                };
+                self.input_q.push_back(MotionEvent {
+                    action: MotionAction::Scroll,
+                    pointers: vec![PointerState {
+                        id: 0,
+                        x: self.cursor.0 as f32,
+                        y: self.cursor.1 as f32,
+                        pressure: 0.0,
+                    }],
+                    action_index: 0,
+                    scroll: (dx as f32, dy as f32),
+                });
+            }
             _ => {}
         }
     }

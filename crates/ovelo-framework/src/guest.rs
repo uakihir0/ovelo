@@ -142,6 +142,22 @@ impl Drawable for GuestView {
             GuestView::Group(g) => g.lp_weight(),
         }
     }
+    fn lp_margins(&self) -> (i32, i32, i32, i32) {
+        match self {
+            GuestView::Plain(v) => v.lp_margins(),
+            GuestView::Text(t) => t.lp_margins(),
+            GuestView::Btn(b) => b.lp_margins(),
+            GuestView::Group(g) => g.lp_margins(),
+        }
+    }
+    fn lp_gravity(&self) -> i32 {
+        match self {
+            GuestView::Plain(v) => v.lp_gravity(),
+            GuestView::Text(t) => t.lp_gravity(),
+            GuestView::Btn(b) => b.lp_gravity(),
+            GuestView::Group(g) => g.lp_gravity(),
+        }
+    }
     fn dispatch_touch(&mut self, down: bool, x: i32, y: i32) -> bool {
         match self {
             GuestView::Plain(v) => v.dispatch_touch(down, x, y),
@@ -188,6 +204,12 @@ impl Drawable for SharedView {
     }
     fn lp_weight(&self) -> f32 {
         self.0.borrow().lp_weight()
+    }
+    fn lp_margins(&self) -> (i32, i32, i32, i32) {
+        self.0.borrow().lp_margins()
+    }
+    fn lp_gravity(&self) -> i32 {
+        self.0.borrow().lp_gravity()
     }
     fn as_any(&mut self) -> Option<&mut dyn std::any::Any> {
         Some(self)
@@ -251,6 +273,12 @@ impl Drawable for AbsView {
     fn lp_weight(&self) -> f32 {
         self.inner.lp_weight()
     }
+    fn lp_margins(&self) -> (i32, i32, i32, i32) {
+        self.inner.lp_margins()
+    }
+    fn lp_gravity(&self) -> i32 {
+        self.inner.lp_gravity()
+    }
     fn dex_frame(&self) -> Option<(i32, i32, i32, i32)> {
         Some(self.rect)
     }
@@ -306,6 +334,12 @@ impl Drawable for WindowAbsView {
     }
     fn lp_weight(&self) -> f32 {
         self.inner.lp_weight()
+    }
+    fn lp_margins(&self) -> (i32, i32, i32, i32) {
+        self.inner.lp_margins()
+    }
+    fn lp_gravity(&self) -> i32 {
+        self.inner.lp_gravity()
     }
     fn dex_frame(&self) -> Option<(i32, i32, i32, i32)> {
         Some(self.rect)
@@ -398,8 +432,20 @@ pub struct GuestUi {
     /// outside the GuestUi borrow so the constructor callback can always
     /// enqueue; refresh drains it once host mutations are safe.
     ctor_pending: Rc<RefCell<VecDeque<PendingCtor>>>,
+    /// LayoutParams writes re-entered while this bridge is borrowed. The
+    /// dex object remains canonical; these are the host mirror updates to
+    /// apply once control returns to a `&mut GuestUi` method.
+    lp_pending: Rc<RefCell<Vec<PendingLp>>>,
 }
 
+type PendingLp = (
+    u32,
+    Option<Length>,
+    Option<Length>,
+    f32,
+    (i32, i32, i32, i32),
+    i32,
+);
 type CtorMake = Rc<dyn Fn(&GuestUi) -> GuestView>;
 type PendingCtor = (u32, CtorMake);
 
@@ -543,6 +589,14 @@ fn update_dex_view(g: &mut GuestView, info: &ovelo_dexrt::DexViewInfo) {
             v.lp_weight = info.lp_weight;
             changed = true;
         }
+        if v.lp_margins != info.lp_margins {
+            v.lp_margins = info.lp_margins;
+            changed = true;
+        }
+        if v.lp_gravity != info.lp_gravity {
+            v.lp_gravity = info.lp_gravity;
+            changed = true;
+        }
         let bg = info.bg_color.map(argb);
         if v.background != bg {
             v.background = bg;
@@ -575,6 +629,10 @@ fn update_dex_view(g: &mut GuestView, info: &ovelo_dexrt::DexViewInfo) {
         }
         if gr.horizontal != !info.linear_vertical {
             gr.horizontal = !info.linear_vertical;
+            gr.invalidate();
+        }
+        if gr.gravity != info.gravity {
+            gr.gravity = info.gravity;
             gr.invalidate();
         }
         if gr.scroll_x != info.scroll_x || gr.scroll_y != info.scroll_y {
@@ -614,6 +672,14 @@ fn update_dex_view(g: &mut GuestView, info: &ovelo_dexrt::DexViewInfo) {
             tv.max_lines = info.max_lines;
             tv.invalidate();
         }
+        if tv.ellipsize != info.ellipsize {
+            tv.ellipsize = info.ellipsize;
+            tv.invalidate();
+        }
+        if tv.single_line != info.single_line {
+            tv.single_line = info.single_line;
+            tv.invalidate();
+        }
         if tv.checked != info.compound_checked {
             tv.checked = info.compound_checked;
             tv.set_text(tv.text.clone());
@@ -649,7 +715,31 @@ impl GuestUi {
             gl_active: false,
             pump_captured: HashSet::new(),
             ctor_pending: Rc::new(RefCell::new(VecDeque::new())),
+            lp_pending: Rc::new(RefCell::new(Vec::new())),
         }))
+    }
+
+    /// Apply LayoutParams mirror updates queued by reentrant setters.
+    fn drain_pending_layout_params(&mut self) {
+        let q = self.lp_pending.clone();
+        let pending: Vec<PendingLp> = q.borrow_mut().drain(..).collect();
+        for (this, w, h, weight, margins, gravity) in pending {
+            let Some(rc) = self.views.get(&this).cloned() else {
+                continue;
+            };
+            let mut g = rc.borrow_mut();
+            let v = g.view_mut();
+            if let Some(w) = w {
+                v.lp_w = w;
+            }
+            if let Some(h) = h {
+                v.lp_h = h;
+            }
+            v.lp_weight = weight;
+            v.lp_margins = margins;
+            v.lp_gravity = gravity;
+            v.invalidate();
+        }
     }
 
     /// Bind views whose constructors ran while the bridge was borrowed.
@@ -667,6 +757,24 @@ impl GuestUi {
             if upgrade || !self.views.contains_key(&this) {
                 let gv = ctor_view_for(vm, self, &make, this);
                 self.views.insert(this, Rc::new(RefCell::new(gv)));
+            }
+        }
+    }
+
+    /// Mirror a dex-dispatched scroll offset into a programmatic host
+    /// view. Dex-materialized trees already resync this state through
+    /// `update_dex_view`; host-backed content needs the direct write.
+    pub fn apply_scroll_state(&mut self, h: u32, sx: i32, sy: i32) {
+        for rc in [self.views.get(&h), self.dex_views.get(&h)]
+            .into_iter()
+            .flatten()
+        {
+            if let GuestView::Group(g) = &mut *rc.borrow_mut() {
+                if g.scroll_x != sx || g.scroll_y != sy {
+                    g.scroll_x = sx;
+                    g.scroll_y = sy;
+                    g.invalidate();
+                }
             }
         }
     }
@@ -1022,6 +1130,8 @@ impl GuestUi {
                             v.lp_h = Length::from_aosp(h);
                         }
                         v.lp_weight = vm.layout_params_weight(lp);
+                        v.lp_margins = vm.layout_params_margins(lp);
+                        v.lp_gravity = vm.layout_params_gravity(lp);
                         drop(c);
                     }
                     // Dedupe a re-added child (move, not duplicate) — the
@@ -1181,6 +1291,7 @@ impl GuestUi {
         );
 
         // ---- shared View setters ------------------------------------------
+        let lp_pending = ui.borrow().lp_pending.clone();
         for cls in [
             "Landroid/view/View;",
             "Landroid/view/ViewGroup;",
@@ -1202,6 +1313,124 @@ impl GuestUi {
                 let color = argb(raw);
                 rc.borrow_mut().view_mut().background = Some(color);
                 rc.borrow_mut().view_mut().invalidate();
+                Ok(None)
+            });
+            Self::on_rc(
+                ui,
+                vm,
+                cls,
+                "setLayoutParams",
+                "(Landroid/view/ViewGroup$LayoutParams;)V",
+                {
+                    let lp_pending = lp_pending.clone();
+                    move |ui, vm, a| {
+                        let this = ref_arg(a, 0)?;
+                        let lp = a.get(1).copied().unwrap_or(V::Ref(0));
+                        // Dex bookkeeping must happen even when this setter is
+                        // re-entered from a layout/size callback with the UI
+                        // bridge already borrowed.
+                        vm.set_view_layout_params_state(this, lp);
+                        let V::Ref(lp) = lp else { return Ok(None) };
+                        if lp == 0 {
+                            return Ok(None);
+                        }
+                        let (w, h) = vm.layout_params_dims(lp);
+                        let update = (
+                            this,
+                            w.map(Length::from_aosp),
+                            h.map(Length::from_aosp),
+                            vm.layout_params_weight(lp),
+                            vm.layout_params_margins(lp),
+                            vm.layout_params_gravity(lp),
+                        );
+                        let applied = ui
+                            .try_borrow()
+                            .ok()
+                            .and_then(|ui| ui.views.get(&this).cloned())
+                            .map(|rc| {
+                                let Ok(mut g) = rc.try_borrow_mut() else {
+                                    return false;
+                                };
+                                let v = g.view_mut();
+                                if let Some(w) = update.1 {
+                                    v.lp_w = w;
+                                }
+                                if let Some(h) = update.2 {
+                                    v.lp_h = h;
+                                }
+                                v.lp_weight = update.3;
+                                v.lp_margins = update.4;
+                                v.lp_gravity = update.5;
+                                v.invalidate();
+                                true
+                            })
+                            .unwrap_or(false);
+                        // A newer direct write supersedes anything still
+                        // queued for this view; conversely only the newest
+                        // queued write may survive until the next drain.
+                        let mut q = lp_pending.borrow_mut();
+                        q.retain(|pending| pending.0 != this);
+                        if !applied {
+                            q.push(update);
+                        }
+                        Ok(None)
+                    }
+                },
+            );
+            Self::on(ui, vm, cls, "setPadding", "(IIII)V", |ui, vm, a| {
+                let this = ref_arg(a, 0)?;
+                let vals = [
+                    match a.get(1) {
+                        Some(V::I32(v)) => *v,
+                        _ => return Err(crate::err("guest.arg.type")),
+                    },
+                    match a.get(2) {
+                        Some(V::I32(v)) => *v,
+                        _ => return Err(crate::err("guest.arg.type")),
+                    },
+                    match a.get(3) {
+                        Some(V::I32(v)) => *v,
+                        _ => return Err(crate::err("guest.arg.type")),
+                    },
+                    match a.get(4) {
+                        Some(V::I32(v)) => *v,
+                        _ => return Err(crate::err("guest.arg.type")),
+                    },
+                ];
+                vm.set_view_padding_state(this, vals[0], vals[1], vals[2], vals[3]);
+                if let Some(rc) = ui.views.get(&this).cloned() {
+                    let mut g = rc.borrow_mut();
+                    let v = g.view_mut();
+                    v.padding = (vals[0], vals[1], vals[2], vals[3]);
+                    v.invalidate();
+                }
+                Ok(None)
+            });
+            Self::on(ui, vm, cls, "setGravity", "(I)V", |ui, vm, a| {
+                let this = ref_arg(a, 0)?;
+                let gravity = match a.get(1) {
+                    Some(V::I32(v)) => *v,
+                    _ => return Err(crate::err("guest.arg.type")),
+                };
+                vm.set_view_gravity_state(this, gravity);
+                if let Some(rc) = ui.views.get(&this).cloned() {
+                    let mut g = rc.borrow_mut();
+                    match &mut *g {
+                        GuestView::Group(gr) => {
+                            gr.gravity = gravity;
+                            gr.invalidate();
+                        }
+                        GuestView::Text(tv) => {
+                            tv.gravity = gravity;
+                            tv.invalidate();
+                        }
+                        GuestView::Btn(b) => {
+                            b.tv.gravity = gravity;
+                            b.invalidate();
+                        }
+                        GuestView::Plain(_) => {}
+                    }
+                }
                 Ok(None)
             });
             Self::on(
@@ -1589,6 +1818,7 @@ impl GuestUi {
                 vm.view_set_frame(h, l - pl, t - pt, l - pl + s.w, t - pt + s.h);
             }
         }
+        self.drain_pending_layout_params();
         if dbg_flag("OVELO_DRAWDBG") {
             eprintln!(
                 "[gldbg] pump views={:?} dex_views={:?}",

@@ -477,6 +477,131 @@ fn raster_path_to_bitmap(
     }
 }
 
+fn bitmap_mutate(vm: &mut Vm, dst_h: u32, f: impl FnOnce(&mut Vec<u8>, u32, u32)) {
+    let (bw, bh, base) = match vm.heap.get(dst_h) {
+        Some(Obj::Host {
+            state: HostState::Bitmap { w, h, rgba },
+            ..
+        }) => (*w, *h, rgba.clone()),
+        _ => return,
+    };
+    let mut out = base.as_ref().clone();
+    f(&mut out, bw, bh);
+    if let Some(Obj::Host {
+        state: HostState::Bitmap { rgba: dst, .. },
+        ..
+    }) = vm.heap.get_mut(dst_h)
+    {
+        *dst = std::rc::Rc::new(out);
+    }
+}
+
+fn raster_shape_to_bitmap(vm: &mut Vm, dst_h: u32, op: &CanvasOp) {
+    let px = |out: &mut [u8], bw: u32, x: i32, y: i32, argb: i32| {
+        blend_px(out, ((y as u32 * bw + x as u32) * 4) as usize, argb);
+    };
+    match op {
+        CanvasOp::Color { argb } => bitmap_mutate(vm, dst_h, |out, _, _| {
+            for i in (0..out.len()).step_by(4) {
+                blend_px(&mut out[..], i, *argb);
+            }
+        }),
+        CanvasOp::Rect { l, t, r, b, paint } => bitmap_mutate(vm, dst_h, |out, bw, bh| {
+            let stroke = paint.style == 1;
+            let half = if stroke {
+                paint.stroke_w.max(1.0) / 2.0
+            } else {
+                0.0
+            };
+            let x0 = (l - half).floor().max(0.0) as i32;
+            let y0 = (t - half).floor().max(0.0) as i32;
+            let x1 = (r + half).ceil().min(bw as f32) as i32;
+            let y1 = (b + half).ceil().min(bh as f32) as i32;
+            for yy in y0..y1 {
+                for xx in x0..x1 {
+                    let inside = !stroke || {
+                        let x = xx as f32 + 0.5;
+                        let y = yy as f32 + 0.5;
+                        x >= l - half
+                            && x <= r + half
+                            && y >= t - half
+                            && y <= b + half
+                            && !(x >= l + half && x <= r - half && y >= t + half && y <= b - half)
+                    };
+                    if inside {
+                        px(out, bw, xx, yy, paint.draw_argb());
+                    }
+                }
+            }
+        }),
+        CanvasOp::Circle { cx, cy, r, paint } => bitmap_mutate(vm, dst_h, |out, bw, bh| {
+            let half = if paint.style == 1 {
+                paint.stroke_w.max(1.0) / 2.0
+            } else {
+                0.0
+            };
+            let x0 = (*cx - *r - half).floor().max(0.0) as i32;
+            let y0 = (*cy - *r - half).floor().max(0.0) as i32;
+            let x1 = (*cx + *r + half).ceil().min(bw as f32) as i32;
+            let y1 = (*cy + *r + half).ceil().min(bh as f32) as i32;
+            for yy in y0..y1 {
+                for xx in x0..x1 {
+                    let dx = xx as f32 + 0.5 - *cx;
+                    let dy = yy as f32 + 0.5 - *cy;
+                    let d = (dx * dx + dy * dy).sqrt();
+                    let inside = if paint.style == 1 {
+                        (d - *r).abs() <= paint.stroke_w.max(1.0) / 2.0
+                    } else {
+                        d <= *r
+                    };
+                    if inside {
+                        px(out, bw, xx, yy, paint.draw_argb());
+                    }
+                }
+            }
+        }),
+        CanvasOp::Oval { l, t, r, b, paint } => bitmap_mutate(vm, dst_h, |out, bw, bh| {
+            let cx = (l + r) / 2.0;
+            let cy = (t + b) / 2.0;
+            let rx = ((r - l) / 2.0).max(0.1);
+            let ry = ((b - t) / 2.0).max(0.1);
+            let stroke = paint.style == 1;
+            let half = if stroke {
+                paint.stroke_w.max(1.0) / 2.0
+            } else {
+                0.0
+            };
+            let x0 = (l - half).floor().max(0.0) as i32;
+            let y0 = (t - half).floor().max(0.0) as i32;
+            let x1 = (r + half).ceil().min(bw as f32) as i32;
+            let y1 = (b + half).ceil().min(bh as f32) as i32;
+            for yy in y0..y1 {
+                for xx in x0..x1 {
+                    let x = xx as f32 + 0.5;
+                    let y = yy as f32 + 0.5;
+                    let outer_rx = rx + half;
+                    let outer_ry = ry + half;
+                    let odx = (x - cx) / outer_rx;
+                    let ody = (y - cy) / outer_ry;
+                    let inside = if stroke {
+                        let inner_rx = (rx - half).max(0.1);
+                        let inner_ry = (ry - half).max(0.1);
+                        let idx = (x - cx) / inner_rx;
+                        let idy = (y - cy) / inner_ry;
+                        odx * odx + ody * ody <= 1.0 && idx * idx + idy * idy > 1.0
+                    } else {
+                        odx * odx + ody * ody <= 1.0
+                    };
+                    if inside {
+                        px(out, bw, xx, yy, paint.draw_argb());
+                    }
+                }
+            }
+        }),
+        _ => {}
+    }
+}
+
 /// Append an op to a recording canvas handle.
 pub(crate) fn rec(vm: &mut Vm, canvas: V, op: CanvasOp) {
     let V::Ref(h) = canvas else { return };
@@ -523,6 +648,19 @@ pub(crate) fn rec(vm: &mut Vm, canvas: V, op: CanvasOp) {
         if let Some(V::Ref(th)) = pseudo_get(vm, h, PK_TARGET) {
             if th != 0 {
                 raster_path_to_bitmap(vm, th, cmds, *fill_type, *paint, mat_read(vm, h));
+            }
+        }
+    }
+    if matches!(
+        op,
+        CanvasOp::Color { .. }
+            | CanvasOp::Rect { .. }
+            | CanvasOp::Circle { .. }
+            | CanvasOp::Oval { .. }
+    ) {
+        if let Some(V::Ref(th)) = pseudo_get(vm, h, PK_TARGET) {
+            if th != 0 {
+                raster_shape_to_bitmap(vm, th, &op);
             }
         }
     }

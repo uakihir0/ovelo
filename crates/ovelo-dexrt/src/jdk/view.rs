@@ -166,6 +166,10 @@ pub(crate) const P_TA_STYLE: u32 = 0xFFFD_FFFD;
 pub(crate) const P_TA_DEF_ATTR: u32 = 0xFFFD_FFFC;
 /// Pseudo key: `defStyleRes` res id on a `TypedArray`.
 pub(crate) const P_TA_DEF_RES: u32 = 0xFFFD_FFFB;
+/// Pseudo key: direct item values for `Resources.obtainTypedArray`.
+pub(crate) const P_TA_ITEMS: u32 = u32::MAX - 900;
+/// Pseudo key: `Resources.obtainAttributes` only exposes explicit XML attrs.
+pub(crate) const P_TA_XML_ONLY: u32 = u32::MAX - 901;
 /// Pseudo key: the `AttributeSet` a view was inflated with (for
 /// `getLayoutParams` re-parse).
 const P_ATTRS: u32 = 0xFFFD_FFFA;
@@ -196,6 +200,18 @@ const P_MINH: u32 = 0xFFFD_FFDE;
 /// `ImageView.setMaxWidth`/`setMaxHeight` bounds for wrap_content measurement.
 const P_MAXW: u32 = 0xFFFD_FFCC;
 const P_MAXH: u32 = 0xFFFD_FFCB;
+const P_MAX_LINES: u32 = u32::MAX - 79;
+const P_SINGLE_LINE: u32 = u32::MAX - 80;
+const P_ELLIPSIZE: u32 = u32::MAX - 81;
+const P_MIN_LINES: u32 = u32::MAX - 82;
+const P_GRAVITY: u32 = u32::MAX - 83;
+/// Absolute margins written through MarginLayoutParams.setMargins —
+/// framework fields can be absent from the app's dex field table when
+/// the app only uses the setter, so these are the canonical fallback.
+const P_LP_ML: u32 = u32::MAX - 84;
+const P_LP_MT: u32 = u32::MAX - 85;
+const P_LP_MR: u32 = u32::MAX - 86;
+const P_LP_MB: u32 = u32::MAX - 87;
 const P_WIDTH_EXACT: u32 = u32::MAX - 811;
 const P_HEIGHT_EXACT: u32 = u32::MAX - 812;
 /// `LinearLayout.setOrientation` — 0=HORIZONTAL, 1=VERTICAL.
@@ -411,6 +427,10 @@ pub struct DexViewInfo {
     pub lp_h: i32,
     /// Requested LinearLayout weight.
     pub lp_weight: f32,
+    /// Requested margins `(left, top, right, bottom)` in px.
+    pub lp_margins: (i32, i32, i32, i32),
+    /// Requested `layout_gravity` flags (0 = unset/default).
+    pub lp_gravity: i32,
     /// `View.VISIBLE` (invisible/gone nodes are skipped by the caller).
     pub visible: bool,
     /// OnClick listener handle (0 = none).
@@ -441,6 +461,10 @@ pub struct DexViewInfo {
     /// `android:maxLines` — caps wrapped line count; overflowing text
     /// truncates to the first `n` lines.
     pub max_lines: Option<i32>,
+    /// `android:ellipsize` mode: 1 start, 2 middle, 3/4 end.
+    pub ellipsize: i32,
+    /// `android:singleLine` transformation/horizontal-scroll behavior.
+    pub single_line: bool,
     /// Horizontal scroll offset (`scrollTo`/`setScrollX`).
     pub scroll_x: i32,
     /// Vertical scroll offset (`scrollTo`/`setScrollY`).
@@ -501,6 +525,9 @@ fn styled_int_attr(vm: &Vm, h: u32, name: &str, attr_id: u32) -> Option<i32> {
         Some(V::I32(s)) if s > 0 => s as u32,
         _ => return None,
     };
+    if pseudo_get(vm, h, P_TA_XML_ONLY).is_some() {
+        return None;
+    }
     let res = vm.apk_res.as_ref()?;
     let mut ev = res.style_item(style, attr_id)?.clone();
     for _ in 0..8 {
@@ -525,6 +552,38 @@ fn xml_value_bool(vm: &Vm, v: &Value) -> Option<bool> {
             0x01 => attr_bool_ref(vm, *data),
             _ => None,
         },
+        _ => None,
+    }
+}
+
+fn attr_single_line(vm: &Vm, h: u32) -> bool {
+    match attr_find(vm, h, "singleLine") {
+        Some(V::I32(0)) => false,
+        Some(V::I32(1)) => true,
+        // `@bool/false` reaches the inflated AttributeSet as the positive
+        // bool resource id, not as the literal zero it holds.
+        Some(V::I32(n)) if n > 0 => attr_bool_ref(vm, n as u32).unwrap_or(true),
+        Some(V::Ref(r)) => s(vm, r).is_some_and(|v| v == "true" || v == "1"),
+        _ => false,
+    }
+}
+
+fn attr_positive_int(vm: &Vm, h: u32, name: &str) -> Option<i32> {
+    match attr_find(vm, h, name) {
+        Some(V::I32(n)) if n > 0 => {
+            if n >= 0x0100_0000 {
+                vm.apk_res
+                    .as_ref()
+                    .and_then(|r| r.integer_of(n as u32))
+                    .and_then(|v| i32::try_from(v).ok())
+                    .filter(|v| *v > 0)
+            } else {
+                Some(n)
+            }
+        }
+        Some(V::Ref(r)) => s(vm, r)
+            .and_then(|t| t.parse::<i32>().ok())
+            .filter(|n| *n > 0),
         _ => None,
     }
 }
@@ -734,6 +793,27 @@ fn view_content_image(
     })
 }
 
+fn themed_widget_style(vm: &Vm, desc: &str) -> Option<u32> {
+    let attr = if vm.extends_named(desc, "CheckBox") {
+        0x0101_006c
+    } else if vm.extends_named(desc, "RadioButton") {
+        0x0101_007e
+    } else if vm.extends_named(desc, "Switch") {
+        0x0101_043f
+    } else if vm.extends_named(desc, "ImageButton") {
+        0x0101_0072
+    } else if vm.extends_named(desc, "EditText") {
+        0x0101_006e
+    } else if vm.extends_named(desc, "Button") {
+        0x0101_0048
+    } else if vm.extends_named(desc, "TextView") {
+        0x0101_0084
+    } else {
+        return None;
+    };
+    theme_style_ref(vm.apk_res.as_ref()?, vm.theme_id, attr)
+}
+
 fn style_attr_color(vm: &Vm, style: u32, attr_id: u32) -> Option<i32> {
     let res = vm.apk_res.as_ref()?;
     let ev = res.style_item(style, attr_id)?;
@@ -765,6 +845,15 @@ fn color_v(vm: &Vm, v: V) -> Option<i32> {
             // string-pool index of the path — NOT a color).
             let mut cur = id as u32;
             for _ in 0..8 {
+                // XML `?attr/x` reaches this point as the bare attr id;
+                // its own table entry is the declaration, not the theme
+                // value, so look through the bound theme before treating
+                // the id as an ordinary resource reference.
+                if res.type_name(cur) == Some("attr") {
+                    if let Some(c) = crate::theme_color_apk(vm, cur) {
+                        return Some(c as i32);
+                    }
+                }
                 // `android.R.color` ids (0x0106xxxx) aren't in the app
                 // table; the framework palette answers for them.
                 let Some(ev) = res.entry_value(cur).cloned() else {
@@ -1254,9 +1343,15 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
                 Some(V::I32(style)) if style > 0 => style_attr_color(vm, style as u32, 0x0101_0098),
                 _ => None,
             })
+            .or_else(|| {
+                themed_widget_style(vm, &desc)
+                    .and_then(|style| style_attr_color(vm, style, 0x0101_0098))
+            })
             // TextView's default style takes its normal color from the
-            // theme when XML/runtime didn't set one. Without this every
-            // theme-colored label falls back to the renderer's black.
+            // theme when XML/runtime didn't set one. Legacy themes can
+            // override `android:textColor` directly; textColorPrimary is
+            // the Material-era fallback.
+            .or_else(|| crate::theme_color_apk(vm, 0x0101_0098).map(|c| c as i32))
             .or_else(|| crate::theme_color(vm, 0x0101_0036).map(|c| c as i32)),
     };
     let bg_color = match pseudo_get(vm, h, P_BGCOLOR) {
@@ -1269,12 +1364,19 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
             None => attr_find(vm, h, "background")
                 .and_then(|v| color_v(vm, v))
                 .or_else(|| match attr_find(vm, h, "style") {
-                    Some(V::I32(style)) if style > 0 => vm
-                        .apk_res
-                        .as_ref()
-                        .and_then(|r| r.attr_id_named("backgroundTint"))
-                        .and_then(|attr| style_attr_color(vm, style as u32, attr)),
+                    Some(V::I32(style)) if style > 0 => {
+                        style_attr_color(vm, style as u32, 0x0101_00d4).or_else(|| {
+                            vm.apk_res
+                                .as_ref()
+                                .and_then(|r| r.attr_id_named("backgroundTint"))
+                                .and_then(|attr| style_attr_color(vm, style as u32, attr))
+                        })
+                    }
                     _ => None,
+                })
+                .or_else(|| {
+                    themed_widget_style(vm, &desc)
+                        .and_then(|style| style_attr_color(vm, style, 0x0101_00d4))
                 }),
         },
     };
@@ -1292,6 +1394,13 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
     let lp_w = lp_dim_info("width", -1);
     let lp_h = lp_dim_info("height", -2);
     let lp_weight = lp_obj.map(|lp| lp_weight_of(vm, lp)).unwrap_or(0.0);
+    let lp_margins = lp_obj
+        .map(|lp| lp_margins_of(vm, lp))
+        .unwrap_or((0, 0, 0, 0));
+    let lp_gravity = lp_obj
+        .map(|lp| lp_gravity_of(vm, lp))
+        .filter(|g| *g != 0)
+        .unwrap_or_else(|| attr_find(vm, h, "layout_gravity").map(i32v).unwrap_or(0));
     // `android:visibility` is an XML enum: 0=visible, 1=invisible,
     // 2=gone — map to the View constants (0/4/8) the rest of the
     // runtime uses.
@@ -1326,7 +1435,7 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
         Some(V::Ref(l)) => l,
         _ => 0,
     };
-    let gravity = match styled_int_attr(vm, h, "gravity", 0x0101_00af) {
+    let mut gravity = match styled_int_attr(vm, h, "gravity", 0x0101_00af) {
         Some(g) => g,
         None => match attr_find(vm, h, "gravity") {
             Some(V::I32(g)) => g,
@@ -1350,6 +1459,9 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
             _ => 0,
         },
     };
+    if let Some(v) = pseudo_get(vm, h, P_GRAVITY) {
+        gravity = i32v(v);
+    }
     let kids: Vec<u32> = children(vm, h)
         .iter()
         .filter_map(|c| match c {
@@ -1375,6 +1487,35 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
         || desc.contains("Switch")
         || vm.extends_named(&desc, "CompoundButton");
     let icon_only = text.as_deref().is_none_or(str::is_empty);
+    let explicit_max_lines =
+        attr_positive_int(vm, h, "maxLines").or_else(|| attr_positive_int(vm, h, "lines"));
+    let single_line = match pseudo_get(vm, h, P_SINGLE_LINE) {
+        Some(v) => i32v(v) != 0,
+        None => attr_single_line(vm, h),
+    };
+    let max_lines = if single_line {
+        Some(1)
+    } else {
+        pseudo_get(vm, h, P_MAX_LINES)
+            .map(i32v)
+            .filter(|n| *n > 0)
+            .or(explicit_max_lines)
+    };
+    let ellipsize =
+        pseudo_get(vm, h, P_ELLIPSIZE)
+            .map(i32v)
+            .unwrap_or(match attr_find(vm, h, "ellipsize") {
+                Some(V::I32(n)) => n,
+                _ => 0,
+            });
+    let overrides_draw = vm.heap.class_of(h).is_some_and(|ci| {
+        ["onDraw", "dispatchDraw"].iter().any(|m| {
+            vm.find_method_on_chain_sig(ci, m, &["Landroid/graphics/Canvas;"])
+                .ok()
+                .flatten()
+                .is_some()
+        })
+    });
     Some(DexViewInfo {
         desc,
         is_group,
@@ -1386,11 +1527,17 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
         lp_w,
         lp_h,
         lp_weight,
+        lp_margins,
+        lp_gravity,
         visible,
         listener,
         frame,
         layout_requested: layout_requested(vm, h),
-        image: view_content_image(vm, h, icon_only).map(|img| tint_image(vm, h, img)),
+        image: if overrides_draw {
+            None
+        } else {
+            view_content_image(vm, h, icon_only).map(|img| tint_image(vm, h, img))
+        },
         padding: (pad_l, pad_t, pad_r, pad_b),
         scale_type: match attr_find(vm, h, "scaleType") {
             Some(V::I32(v)) => v,
@@ -1418,13 +1565,9 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
         linear_vertical: linear_vertical(vm, h),
         scroll_x: pint(vm, h, P_SCROLL_X),
         scroll_y: pint(vm, h, P_SCROLL_Y),
-        max_lines: match attr_find(vm, h, "maxLines").or_else(|| attr_find(vm, h, "lines")) {
-            Some(V::I32(n)) if n > 0 => Some(n),
-            Some(V::Ref(r)) => s(vm, r)
-                .and_then(|t| t.parse::<i32>().ok())
-                .filter(|n| *n > 0),
-            _ => None,
-        },
+        max_lines,
+        ellipsize,
+        single_line,
         compound_checked: if is_compound {
             Some(matches!(pseudo_get(vm, h, P_CHECKED), Some(V::I32(v)) if v != 0))
         } else {
@@ -2388,6 +2531,42 @@ pub(crate) fn call(
         // ---------- inflation ----------
         "<init>" if class.ends_with("LayoutParams;") => {
             lp_ctor(vm, class, sig, args);
+            Some(None)
+        }
+        "setMargins"
+            if class.ends_with("MarginLayoutParams;") || class.ends_with("LayoutParams;") =>
+        {
+            for (name, key, arg) in [
+                ("leftMargin", P_LP_ML, args.get(1)),
+                ("topMargin", P_LP_MT, args.get(2)),
+                ("rightMargin", P_LP_MR, args.get(3)),
+                ("bottomMargin", P_LP_MB, args.get(4)),
+            ] {
+                let Some(v) = arg.copied() else { continue };
+                pseudo_set(vm, this, key, v);
+                let mut hier = hashbrown::HashSet::new();
+                let mut d = class_of(vm, V::Ref(this));
+                for _ in 0..32 {
+                    if !hier.insert(d.clone()) {
+                        break;
+                    }
+                    let Some(next) = vm.super_desc(&d) else { break };
+                    d = next;
+                }
+                let keys: Vec<GIdx> = vm
+                    .field_keys_named(name, "I")
+                    .into_iter()
+                    .filter(|(owner, _)| hier.contains(owner) || owner.ends_with("LayoutParams;"))
+                    .map(|(_, g)| g)
+                    .collect();
+                for g in keys {
+                    if let Some(Obj::Instance { fields, .. }) | Some(Obj::Host { fields, .. }) =
+                        vm.heap.get_mut(this)
+                    {
+                        fields.insert(g, v);
+                    }
+                }
+            }
             Some(None)
         }
         // ---------- Display ----------
@@ -3792,6 +3971,8 @@ pub(crate) fn call(
         | "setImageResource" => {
             let image = args.get(1).copied().unwrap_or(V::I32(0));
             pseudo_set(vm, this, P_IMAGE, image);
+            let n = pint(vm, this, P_INVALID_SEQ);
+            pseudo_set(vm, this, P_INVALID_SEQ, V::I32(n.wrapping_add(1)));
             if name == "setImageDrawable" {
                 if let V::Ref(dh) = image {
                     if dh != 0 {
@@ -4169,12 +4350,10 @@ pub(crate) fn call(
                 );
             }
             let lp = args.get(1).copied().unwrap_or(V::Ref(0));
-            pseudo_set(vm, this, P_LP, lp);
-            lp_resolve_dir_dex(vm, lp);
             // AOSP View.setLayoutParams ends in requestLayout() —
             // ConstraintLayout only rebuilds its widget list while a
             // child reports isLayoutRequested.
-            mark_layout_requested(vm, this);
+            set_layout_params_state(vm, this, lp);
             Some(None)
         }
         "measure" => {
@@ -4344,7 +4523,41 @@ pub(crate) fn call(
             group_layout_fallback(vm, this, l, t, r, b);
             Some(None)
         }
-        "onDraw" => Some(None),
+        "onDraw" => {
+            if vm.assignable_desc(class, "Landroid/widget/ImageView;") {
+                if let Some((sw, sh, rgba)) = view_content_image(vm, this, false) {
+                    if sw != 0 && sh != 0 {
+                        let vw = pint(vm, this, P_RIGHT).saturating_sub(pint(vm, this, P_LEFT));
+                        let vh = pint(vm, this, P_BOTTOM).saturating_sub(pint(vm, this, P_TOP));
+                        let (mut dw, mut dh) = (sw as f32, sh as f32);
+                        if vw > 0 && vh > 0 {
+                            let scale = (vw as f32 / sw as f32).min(vh as f32 / sh as f32);
+                            dw *= scale;
+                            dh *= scale;
+                        }
+                        let x = ((vw as f32 - dw) / 2.0).max(0.0);
+                        let y = ((vh as f32 - dh) / 2.0).max(0.0);
+                        if let Some(canvas) = args.get(1).copied() {
+                            gfx::rec(
+                                vm,
+                                canvas,
+                                crate::value::CanvasOp::Bitmap {
+                                    x,
+                                    y,
+                                    w: dw.max(0.0) as u32,
+                                    h: dh.max(0.0) as u32,
+                                    src_w: sw,
+                                    src_h: sh,
+                                    rgba,
+                                    paint: crate::value::PaintState::default(),
+                                },
+                            );
+                        }
+                    }
+                }
+            }
+            Some(None)
+        }
         "offsetLeftAndRight" => {
             let d = vint(args.get(1));
             pseudo_set(vm, this, P_LEFT, V::I32(pint(vm, this, P_LEFT) + d));
@@ -4440,11 +4653,14 @@ pub(crate) fn call(
         "getCompoundPaddingRight" => Some(Some(V::I32(view_padding(vm, this).2))),
         "getCompoundPaddingBottom" => Some(Some(V::I32(view_padding(vm, this).3))),
         "setPadding" | "setPaddingRelative" => {
-            pseudo_set(vm, this, P_PAD_L, V::I32(vint(args.get(1))));
-            pseudo_set(vm, this, P_PAD_T, V::I32(vint(args.get(2))));
-            pseudo_set(vm, this, P_PAD_R, V::I32(vint(args.get(3))));
-            pseudo_set(vm, this, P_PAD_B, V::I32(vint(args.get(4))));
-            mark_layout_requested(vm, this);
+            set_padding_state(
+                vm,
+                this,
+                vint(args.get(1)),
+                vint(args.get(2)),
+                vint(args.get(3)),
+                vint(args.get(4)),
+            );
             Some(None)
         }
         "getScrollX" => Some(Some(V::I32(pint(vm, this, P_SCROLL_X)))),
@@ -4510,6 +4726,48 @@ pub(crate) fn call(
             pseudo_set(vm, this, P_MINH, V::I32(vint(args.get(1))));
             Some(None)
         }
+        "setSingleLine" => {
+            let enabled = args.get(1).copied().map(i32v).unwrap_or(1);
+            pseudo_set(vm, this, P_SINGLE_LINE, V::I32((enabled != 0) as i32));
+            mark_layout_requested(vm, this);
+            Some(None)
+        }
+        "setMinLines" => {
+            pseudo_set(vm, this, P_MIN_LINES, V::I32(vint(args.get(1))));
+            mark_layout_requested(vm, this);
+            Some(None)
+        }
+        "setMaxLines" => {
+            pseudo_set(vm, this, P_MAX_LINES, V::I32(vint(args.get(1))));
+            mark_layout_requested(vm, this);
+            Some(None)
+        }
+        "setLines" => {
+            let lines = V::I32(vint(args.get(1)));
+            pseudo_set(vm, this, P_MIN_LINES, lines);
+            pseudo_set(vm, this, P_MAX_LINES, lines);
+            mark_layout_requested(vm, this);
+            Some(None)
+        }
+        "setEllipsize" => {
+            let arg = args.get(1).copied().unwrap_or(V::Ref(0));
+            let mode = match arg {
+                V::Ref(0) => 0,
+                V::Ref(_) => match super::lang::enum_ordinal(vm, arg) {
+                    0 => 1,
+                    1 => 2,
+                    // END_SMALL renders as end ellipsizing here; it only
+                    // differs from END in multi-line TextViews.
+                    2 | 4 => 3,
+                    3 => 4,
+                    _ => 0,
+                },
+                V::I32(n) => n,
+                _ => 0,
+            };
+            pseudo_set(vm, this, P_ELLIPSIZE, V::I32(mode));
+            Some(None)
+        }
         "setMaxWidth" => {
             pseudo_set(vm, this, P_MAXW, V::I32(vint(args.get(1))));
             Some(None)
@@ -4520,6 +4778,10 @@ pub(crate) fn call(
         }
         "setOrientation" => {
             pseudo_set(vm, this, P_ORIENTATION, V::I32(vint(args.get(1))));
+            Some(None)
+        }
+        "setGravity" => {
+            set_gravity_state(vm, this, vint(args.get(1)));
             Some(None)
         }
         "willNotDraw" => Some(Some(V::I32(0))),
@@ -4683,7 +4945,6 @@ pub(crate) fn call(
         | "setForegroundGravity"
         | "setHorizontalGravity"
         | "setVerticalGravity"
-        | "setGravity"
         | "setWeightSum"
         | "setClipBounds"
         | "setOutlineAmbientShadowColor"
@@ -4697,11 +4958,6 @@ pub(crate) fn call(
         | "setBackground"
         | "setTextColor"
         | "setTypeface"
-        | "setSingleLine"
-        | "setMaxLines"
-        | "setMinLines"
-        | "setLines"
-        | "setEllipsize"
         | "setInputType"
         | "setError"
         | "setMovementMethod"
@@ -5162,6 +5418,11 @@ fn inflate_call(vm: &mut Vm, args: &[V]) -> V {
 /// res_id → inflated view tree (or a bare placeholder when the APK's
 /// resources aren't loaded or the id doesn't name a layout).
 pub(crate) fn inflate_res(vm: &mut Vm, res_id: u32, ctx: V) -> V {
+    let ctx = if matches!(ctx, V::Ref(0) | V::I32(0)) && vm.cur_activity != 0 {
+        V::Ref(vm.cur_activity)
+    } else {
+        ctx
+    };
     let elems = vm.apk_res.as_ref().and_then(|r| r.layout_elements(res_id));
     if crate::dbg_flag("OVELO_VIEWDBG") {
         eprintln!(
@@ -5930,7 +6191,7 @@ pub(crate) fn attr_v(vm: &mut Vm, v: &Value) -> V {
 
 /// arsc `EntryValue` → runtime value (string→jstr, dimension→px float,
 /// reference/int/bool/float as ints or floats).
-fn entry_v(vm: &mut Vm, ev: &ovelo_apk::arsc::EntryValue) -> V {
+pub(crate) fn entry_v(vm: &mut Vm, ev: &ovelo_apk::arsc::EntryValue) -> V {
     match ev.data_type {
         0x03 => ev
             .string
@@ -6011,6 +6272,14 @@ pub(crate) fn ta_attrs(vm: &Vm, h: u32) -> Vec<i32> {
 /// resolution chain for theme-scoped arrays and unset attrs.
 /// `None` when the value can't be resolved anywhere.
 pub(crate) fn ta_lookup(vm: &mut Vm, h: u32, index: usize) -> Option<V> {
+    if let Some(V::Ref(items_h)) = pseudo_get(vm, h, P_TA_ITEMS) {
+        if items_h != 0 {
+            return match vm.heap.get(items_h) {
+                Some(Obj::Array { data, .. }) => data.get(index).copied(),
+                _ => None,
+            };
+        }
+    }
     if ta_attrs(vm, h).get(index).is_none() && crate::dbg_flag("OVELO_VIEWDBG") {
         let n = ta_attrs(vm, h).len();
         eprintln!("[viewdbg] ta_lookup[{index}] out-of-range attrs_len={n} h={h}");
@@ -6785,6 +7054,26 @@ pub fn lp_weight_of(vm: &Vm, lp: u32) -> f32 {
         .unwrap_or(0.0)
 }
 
+/// Margins requested by a dex MarginLayoutParams object.
+pub fn lp_margins_of(vm: &Vm, lp: u32) -> (i32, i32, i32, i32) {
+    let margin = |name: &str| {
+        lp_field(vm, lp, name)
+            .and_then(|v| lp_px(vm, v))
+            .unwrap_or(0)
+    };
+    (
+        margin("leftMargin"),
+        margin("topMargin"),
+        margin("rightMargin"),
+        margin("bottomMargin"),
+    )
+}
+
+/// Layout gravity requested by a dex LayoutParams object.
+pub fn lp_gravity_of(vm: &Vm, lp: u32) -> i32 {
+    lp_field_t(vm, lp, "gravity", "I").map(i32v).unwrap_or(0)
+}
+
 fn lp_field_t(vm: &Vm, lp: u32, name: &str, ty: &str) -> Option<V> {
     let fields = match vm.heap.get(lp) {
         Some(Obj::Instance { fields, .. }) | Some(Obj::Host { fields, .. }) => fields,
@@ -6813,6 +7102,10 @@ fn lp_field_t(vm: &Vm, lp: u32, name: &str, ty: &str) -> Option<V> {
                 ("width", "I") => P_LP_WIDTH,
                 ("height", "I") => P_LP_HEIGHT,
                 ("weight", "F") => P_LP_WEIGHT,
+                ("leftMargin", "I") => P_LP_ML,
+                ("topMargin", "I") => P_LP_MT,
+                ("rightMargin", "I") => P_LP_MR,
+                ("bottomMargin", "I") => P_LP_MB,
                 _ => return None,
             };
             pseudo_get(vm, lp, key)
@@ -6901,6 +7194,28 @@ fn padding_component(vm: &Vm, h: u32, exact: &str, relative: Option<&str>, base:
         }
     }
     base.max(0)
+}
+
+/// Runtime `setLayoutParams` state shared by the builtin and host bridge.
+pub(crate) fn set_layout_params_state(vm: &mut Vm, h: u32, lp: V) {
+    pseudo_set(vm, h, P_LP, lp);
+    lp_resolve_dir_dex(vm, lp);
+    mark_layout_requested(vm, h);
+}
+
+/// Runtime `setPadding` state shared by the builtin and host bridge.
+pub(crate) fn set_padding_state(vm: &mut Vm, h: u32, l: i32, t: i32, r: i32, b: i32) {
+    pseudo_set(vm, h, P_PAD_L, V::I32(l));
+    pseudo_set(vm, h, P_PAD_T, V::I32(t));
+    pseudo_set(vm, h, P_PAD_R, V::I32(r));
+    pseudo_set(vm, h, P_PAD_B, V::I32(b));
+    mark_layout_requested(vm, h);
+}
+
+/// Runtime `setGravity` state shared by the builtin and host bridge.
+pub(crate) fn set_gravity_state(vm: &mut Vm, h: u32, gravity: i32) {
+    pseudo_set(vm, h, P_GRAVITY, V::I32(gravity));
+    mark_layout_requested(vm, h);
 }
 
 /// View padding in physical LTR order, including uniform `android:padding`.
@@ -7299,6 +7614,29 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
         let is_text_leaf = leaf_desc.contains("TextView")
             || leaf_desc.contains("EditText")
             || vm.extends_named(&leaf_desc, "TextView");
+        let line_h = (ts * 1.3) as i32;
+        let single_line = match pseudo_get(vm, this, P_SINGLE_LINE) {
+            Some(v) => i32v(v) != 0,
+            None => attr_single_line(vm, this),
+        };
+        let attr_positive = |name: &str| attr_positive_int(vm, this, name);
+        let lines_attr = attr_positive("lines");
+        let min_lines = match pseudo_get(vm, this, P_MIN_LINES) {
+            Some(v) => {
+                let n = i32v(v);
+                (n > 0).then_some(n)
+            }
+            None => lines_attr.or_else(|| attr_positive("minLines")),
+        };
+        let max_lines = if single_line {
+            Some(1)
+        } else {
+            pseudo_get(vm, this, P_MAX_LINES)
+                .map(i32v)
+                .filter(|n| *n > 0)
+                .or_else(|| attr_positive("maxLines"))
+                .or(lines_attr)
+        };
         let (cw, chh) = if text.is_empty() {
             if is_compound {
                 // CompoundButton's button drawable has an intrinsic
@@ -7309,7 +7647,7 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
                 // An empty TextView/EditText still reserves one line
                 // of text height in AOSP. Inputs otherwise collapse to
                 // a few pixels when their hint lives on TextInputLayout.
-                (iw, ih.max((ts * 1.3) as i32))
+                (iw, ih.max(line_h.saturating_mul(min_lines.unwrap_or(1))))
             } else {
                 (iw, ih)
             }
@@ -7321,11 +7659,24 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
             // advance runs wider than a naive 0.6·size, so the wrap
             // check uses a fatter factor than the extent itself or a
             // frame measured "one line" renders two.
-            let line_h = (ts * 1.3) as i32;
+            // Android's single-line transformation flattens newline
+            // characters to spaces. Measure that same one-line string —
+            // otherwise wrap_content reserves only the widest original
+            // paragraph while draw shows the flattened whole.
+            let flattened;
+            let text_to_measure = if single_line && (text.contains('\n') || text.contains('\r')) {
+                flattened = text
+                    .chars()
+                    .map(|c| if c == '\n' || c == '\r' { ' ' } else { c })
+                    .collect::<String>();
+                flattened.as_str()
+            } else {
+                text.as_str()
+            };
             // Measure each explicit paragraph separately: `split('\n')`
             // keeps the trailing empty paragraph, so `a\n` correctly
             // reserves two line heights even without a width constraint.
-            let paragraphs: Vec<&str> = text.split('\n').collect();
+            let paragraphs: Vec<&str> = text_to_measure.split('\n').collect();
             let widths: Vec<i32> = paragraphs
                 .iter()
                 .map(|p| estimated_text_width(p, ts))
@@ -7349,16 +7700,12 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
             } else {
                 paragraphs.len() as i32
             };
-            let max_lines =
-                match attr_find(vm, this, "maxLines").or_else(|| attr_find(vm, this, "lines")) {
-                    Some(V::I32(n)) if n > 0 => Some(n),
-                    Some(V::Ref(r)) => s(vm, r)
-                        .and_then(|t| t.parse::<i32>().ok())
-                        .filter(|n| *n > 0),
-                    _ => None,
-                };
+            let lines = min_lines.map_or(lines, |m| lines.max(m));
             let lines = max_lines.map_or(lines, |m| lines.min(m));
-            (frame_w + button_w, (line_h * lines).max(button_w))
+            (
+                frame_w + button_w,
+                line_h.saturating_mul(lines).max(button_w),
+            )
         };
         // resolveSize semantics on the desired extent (content or
         // drawable intrinsic): AT_MOST → min(desired, spec). A leaf's
@@ -7861,6 +8208,36 @@ fn gravity_of(vm: &Vm, view: u32) -> i32 {
         .unwrap_or(-1)
 }
 
+fn view_gravity(vm: &Vm, view: u32) -> i32 {
+    if let Some(v) = pseudo_get(vm, view, P_GRAVITY) {
+        return i32v(v);
+    }
+    match styled_int_attr(vm, view, "gravity", 0x0101_00af) {
+        Some(g) => g,
+        None => match attr_find(vm, view, "gravity") {
+            Some(V::I32(g)) => g,
+            Some(V::Ref(r)) => s(vm, r)
+                .map(|n| {
+                    n.split('|').fold(0, |acc, f| {
+                        acc | match f.trim() {
+                            "center" => 0x11,
+                            "center_horizontal" => 0x1,
+                            "center_vertical" => 0x10,
+                            "top" => 0x30,
+                            "bottom" => 0x50,
+                            "left" | "start" => 0x3,
+                            "right" | "end" => 0x5,
+                            "fill" => 0x77,
+                            _ => 0,
+                        }
+                    })
+                })
+                .unwrap_or(0),
+            _ => 0,
+        },
+    }
+}
+
 fn horizontal_gravity(gravity: i32) -> i32 {
     if gravity & 0x800003 == 0x800003 {
         3
@@ -7923,8 +8300,58 @@ fn group_layout_fallback(vm: &mut Vm, this: u32, _l: i32, _t: i32, r: i32, b: i3
     // (0,0) is its own top-left, not the (l,t) corner of its frame
     // in the parent, or a nested container shifts its children by
     // its own position a second time.
+    let parent_gravity = view_gravity(vm, this);
+    let mut axis_total = 0i32;
+    for c in children(vm, this) {
+        let V::Ref(ch) = c else { continue };
+        if ch == 0 || view_is_gone(vm, ch) || pseudo_get(vm, ch, P_POPUP_ROOT).is_some() {
+            continue;
+        }
+        let (ml, mt, mr, mb) = if let Some(V::Ref(lp)) = pseudo_get(vm, ch, P_LP) {
+            if lp != 0 {
+                (
+                    lp_field(vm, lp, "leftMargin")
+                        .and_then(|f| lp_px(vm, f))
+                        .unwrap_or(0),
+                    lp_field(vm, lp, "topMargin")
+                        .and_then(|f| lp_px(vm, f))
+                        .unwrap_or(0),
+                    lp_field(vm, lp, "rightMargin")
+                        .and_then(|f| lp_px(vm, f))
+                        .unwrap_or(0),
+                    lp_field(vm, lp, "bottomMargin")
+                        .and_then(|f| lp_px(vm, f))
+                        .unwrap_or(0),
+                )
+            } else {
+                (0, 0, 0, 0)
+            }
+        } else {
+            (0, 0, 0, 0)
+        };
+        if linear_h {
+            axis_total += (pint(vm, ch, P_MEAS_W) & 0x00FF_FFFF) + ml + mr;
+        } else if linear {
+            axis_total += (pint(vm, ch, P_MEAS_H) & 0x00FF_FFFF) + mt + mb;
+        }
+    }
     let mut cur_t = pad_t;
     let mut cur_l = pad_l;
+    if linear_h {
+        let extra = (r - _l - pad_l - pad_r - axis_total).max(0);
+        cur_l += match horizontal_gravity(parent_gravity) {
+            1 => extra / 2,
+            5 => extra,
+            _ => 0,
+        };
+    } else if linear {
+        let extra = (b - _t - pad_t - pad_b - axis_total).max(0);
+        cur_t += match parent_gravity & 0x70 {
+            0x10 => extra / 2,
+            0x50 => extra,
+            _ => 0,
+        };
+    }
     for c in children(vm, this) {
         let V::Ref(ch) = c else { continue };
         if ch == 0 || view_is_gone(vm, ch) || pseudo_get(vm, ch, P_POPUP_ROOT).is_some() {
@@ -7954,7 +8381,12 @@ fn group_layout_fallback(vm: &mut Vm, this: u32, _l: i32, _t: i32, r: i32, b: i3
         };
         let cw = pint(vm, ch, P_MEAS_W) & 0x00FF_FFFF;
         let chh = pint(vm, ch, P_MEAS_H) & 0x00FF_FFFF;
-        let gravity = gravity_of(vm, ch);
+        let child_gravity = gravity_of(vm, ch);
+        let gravity = if child_gravity >= 0 {
+            child_gravity
+        } else {
+            parent_gravity
+        };
         let width = r - _l;
         let height = b - _t;
         let (cl, ct) = if linear_h {
@@ -8514,7 +8946,17 @@ fn lp_ctor(vm: &mut Vm, class: &str, sig: &str, args: &[V]) {
             }
             // Relative margins live on pseudos — carry them too (AOSP
             // copies startMargin/endMargin in the copy ctor).
-            for key in [P_MSTART, P_MEND, P_LP_WIDTH, P_LP_HEIGHT, P_LP_WEIGHT] {
+            for key in [
+                P_MSTART,
+                P_MEND,
+                P_LP_WIDTH,
+                P_LP_HEIGHT,
+                P_LP_WEIGHT,
+                P_LP_ML,
+                P_LP_MT,
+                P_LP_MR,
+                P_LP_MB,
+            ] {
                 if let Some(v) = src_fields.get(&(key as u64)).copied() {
                     pseudo_set(vm, this, key, v);
                 }
@@ -9094,6 +9536,165 @@ fn long_press_owner(vm: &Vm, target: u32) -> u32 {
         };
     }
     0
+}
+
+/// Scroll the innermost scrollable container under a pointer, returning
+/// its handle and resulting offsets. This is the runtime fallback for
+/// mouse-wheel input: Android widget code normally implements the gesture
+/// in onTouchEvent, but host-materialized ScrollViews/RecyclerViews do not
+/// execute that implementation for every frame.
+pub(crate) fn dispatch_scroll(
+    vm: &mut Vm,
+    x: i32,
+    y: i32,
+    dx: i32,
+    dy: i32,
+) -> ovelo_error::Result<Option<(u32, i32, i32)>> {
+    fn scrollable(vm: &Vm, h: u32) -> bool {
+        let desc = class_of(vm, V::Ref(h));
+        desc.contains("ScrollView")
+            || desc.contains("RecyclerView")
+            || desc.contains("AbsListView")
+            || desc.contains("ListView")
+            || desc.contains("GridView")
+            || vm.extends_named(&desc, "ScrollView")
+            || vm.extends_named(&desc, "RecyclerView")
+            || vm.extends_named(&desc, "AbsListView")
+    }
+
+    fn collect(vm: &Vm, h: u32, x: i32, y: i32, ox: i32, oy: i32, out: &mut Vec<u32>) {
+        if pint(vm, h, P_VIS) != 0 {
+            return;
+        }
+        let l = ox + pint(vm, h, P_LEFT);
+        let t = oy + pint(vm, h, P_TOP);
+        let r = ox + pint(vm, h, P_RIGHT);
+        let b = oy + pint(vm, h, P_BOTTOM);
+        let inside = x >= l && x < r && y >= t && y < b;
+        if !inside && r > l && b > t {
+            return;
+        }
+        if inside && scrollable(vm, h) {
+            out.push(h);
+        }
+        for c in children(vm, h) {
+            if let V::Ref(ch) = c {
+                if ch != 0 {
+                    collect(
+                        vm,
+                        ch,
+                        x,
+                        y,
+                        l - pint(vm, h, P_SCROLL_X),
+                        t - pint(vm, h, P_SCROLL_Y),
+                        out,
+                    );
+                }
+            }
+        }
+    }
+
+    let mut roots: Vec<u32> = vm.view_roots.clone().into_iter().rev().collect();
+    roots.sort_by_key(|r| {
+        usize::from(!matches!(pseudo_get(vm, *r, P_POPUP_ROOT), Some(V::Ref(o)) if o != 0))
+    });
+    let popup_roots: Vec<u32> = roots
+        .iter()
+        .copied()
+        .filter(|r| match pseudo_get(vm, *r, P_POPUP_ROOT) {
+            Some(V::Ref(o)) if o != 0 => !class_of(vm, V::Ref(o)).contains("Toast"),
+            _ => false,
+        })
+        .collect();
+    if !popup_roots.is_empty()
+        && !popup_roots.iter().any(|r| {
+            let l = pint(vm, *r, P_LEFT);
+            let t = pint(vm, *r, P_TOP);
+            let rr = pint(vm, *r, P_RIGHT);
+            let b = pint(vm, *r, P_BOTTOM);
+            (rr <= l || b <= t) || (x >= l && x < rr && y >= t && y < b)
+        })
+    {
+        let r = popup_roots[0];
+        return Ok(Some((r, pint(vm, r, P_SCROLL_X), pint(vm, r, P_SCROLL_Y))));
+    }
+    let mut scanned: Vec<u32> = Vec::new();
+    let mut hits = Vec::new();
+    for r in roots {
+        let mut scan_root = r;
+        if pseudo_get(vm, r, P_POPUP_ROOT).is_none() {
+            for _ in 0..64 {
+                match pseudo_get(vm, scan_root, P_PARENT) {
+                    Some(V::Ref(p)) if p != 0 && p != scan_root => scan_root = p,
+                    _ => break,
+                }
+            }
+        }
+        if scanned.contains(&scan_root) {
+            continue;
+        }
+        scanned.push(scan_root);
+        let l = pint(vm, scan_root, P_LEFT);
+        let t = pint(vm, scan_root, P_TOP);
+        let rr = pint(vm, scan_root, P_RIGHT);
+        let b = pint(vm, scan_root, P_BOTTOM);
+        if (rr > l || b > t) && !(x >= l && x < rr && y >= t && y < b) {
+            continue;
+        }
+        collect(vm, scan_root, x, y, 0, 0, &mut hits);
+        if !hits.is_empty() {
+            break;
+        }
+    }
+    if hits.is_empty() {
+        return Ok(None);
+    }
+
+    for h in hits.into_iter().rev() {
+        let desc = class_of(vm, V::Ref(h));
+        let horizontal_only = desc.contains("HorizontalScrollView");
+        let vertical = !horizontal_only && dy.abs() >= dx.abs();
+        let l = pint(vm, h, P_LEFT);
+        let t = pint(vm, h, P_TOP);
+        let viewport_w = (pint(vm, h, P_RIGHT) - l).max(0);
+        let viewport_h = (pint(vm, h, P_BOTTOM) - t).max(0);
+        if viewport_w == 0 || viewport_h == 0 {
+            continue;
+        }
+        if (!vertical || !horizontal_only) && vm.has_dex_virtual(h, "scrollBy", &["I", "I"]) {
+            let (step_x, step_y) = if vertical { (0, -dy) } else { (-dx, 0) };
+            if step_x != 0 || step_y != 0 {
+                vm.call_virtual(h, "scrollBy", &[V::I32(step_x), V::I32(step_y)])?;
+                return Ok(Some((h, pint(vm, h, P_SCROLL_X), pint(vm, h, P_SCROLL_Y))));
+            }
+        }
+        let (_pl, _pt, pr, pb) = view_padding(vm, h);
+        let mut content_right = 0;
+        let mut content_bottom = 0;
+        for c in children(vm, h) {
+            if let V::Ref(ch) = c {
+                if ch != 0 {
+                    content_right = content_right.max(pint(vm, ch, P_RIGHT));
+                    content_bottom = content_bottom.max(pint(vm, ch, P_BOTTOM));
+                }
+            }
+        }
+        let max_x = (content_right + pr - viewport_w).max(0);
+        let max_y = (content_bottom + pb - viewport_h).max(0);
+        let old_x = pint(vm, h, P_SCROLL_X);
+        let old_y = pint(vm, h, P_SCROLL_Y);
+        let (new_x, new_y) = if vertical {
+            (old_x, (old_y - dy).clamp(0, max_y))
+        } else {
+            ((old_x - dx).clamp(0, max_x), old_y)
+        };
+        if new_x != old_x || new_y != old_y {
+            pseudo_set(vm, h, P_SCROLL_X, V::I32(new_x));
+            pseudo_set(vm, h, P_SCROLL_Y, V::I32(new_y));
+            return Ok(Some((h, pint(vm, h, P_SCROLL_X), pint(vm, h, P_SCROLL_Y))));
+        }
+    }
+    Ok(None)
 }
 
 /// Fire an elapsed long press while the pointer remains down. The event
@@ -11740,14 +12341,23 @@ fn layout_dialog_buttons(vm: &mut Vm, root: u32, width: i32, height: i32) {
     }
     if let Some(V::Ref(content)) = pseudo_get(vm, root, P_DIALOG_CONTENT) {
         if content != 0 && content != root {
-            let content_h = (height - 52).max(0);
+            // The vertical panel fallback has already placed the content
+            // below any title. Keep that top instead of restarting the
+            // message/custom view at zero and overlapping the title.
+            let content_top = pint(vm, content, P_TOP).clamp(0, height);
+            let content_h = (height - 52 - content_top).max(0);
             let spec = 0x4000_0000i32 | content_h;
             let spec_w = 0x4000_0000i32 | width;
             let _ = vm.call_virtual(content, "measure", &[V::I32(spec_w), V::I32(spec)]);
             let _ = vm.call_virtual(
                 content,
                 "layout",
-                &[V::I32(0), V::I32(0), V::I32(width), V::I32(content_h)],
+                &[
+                    V::I32(0),
+                    V::I32(content_top),
+                    V::I32(width),
+                    V::I32(content_top + content_h),
+                ],
             );
         }
     }
@@ -12169,12 +12779,18 @@ pub(crate) fn dialog_show(vm: &mut Vm, dialog: u32) {
         pseudo_set(vm, panel, P_IS_GROUP, V::I32(1));
         pseudo_set(vm, panel, P_ORIENTATION, V::I32(1));
         if let Some(text) = message {
+            let sv = vm.alloc_host("Landroid/widget/ScrollView;", HostState::Empty);
+            pseudo_set(vm, sv, P_IS_VIEW, V::I32(1));
+            pseudo_set(vm, sv, P_IS_GROUP, V::I32(1));
+            pseudo_set(vm, sv, P_LP_WIDTH, V::I32(-1));
+            pseudo_set(vm, sv, P_LP_HEIGHT, V::I32(-2));
             let tv = vm.alloc_host("Landroid/widget/TextView;", HostState::Empty);
             pseudo_set(vm, tv, P_IS_VIEW, V::I32(1));
             let text_v = jstr(vm, &text);
             pseudo_set(vm, tv, P_TEXT, text_v);
-            pseudo_set(vm, tv, P_TSIZE, V::F32(16.0));
-            attach_at(vm, panel, V::Ref(tv), None, false, None);
+            pseudo_set(vm, tv, P_TSIZE, V::F32(14.0));
+            attach_at(vm, sv, V::Ref(tv), None, false, None);
+            attach_at(vm, panel, V::Ref(sv), None, false, None);
         }
         Some(panel)
     });
@@ -12193,6 +12809,10 @@ pub(crate) fn dialog_show(vm: &mut Vm, dialog: u32) {
             pseudo_set(vm, p, P_IS_VIEW, V::I32(1));
             pseudo_set(vm, p, P_IS_GROUP, V::I32(1));
             pseudo_set(vm, p, P_ORIENTATION, V::I32(1));
+            pseudo_set(vm, p, P_PAD_L, V::I32(20));
+            pseudo_set(vm, p, P_PAD_T, V::I32(12));
+            pseudo_set(vm, p, P_PAD_R, V::I32(20));
+            pseudo_set(vm, p, P_PAD_B, V::I32(8));
             let bg = crate::theme_color_apk(vm, 0x0101_0054)
                 .or_else(|| crate::theme_color_named(vm, "colorSurface"))
                 .or_else(|| crate::theme_color_named(vm, "colorBackground"))

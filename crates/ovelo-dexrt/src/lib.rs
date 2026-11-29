@@ -2225,6 +2225,18 @@ impl Vm {
         jdk::view::dispatch_touch(self, x, y, action)
     }
 
+    /// Dispatch a host scroll-wheel delta to the innermost scrollable dex
+    /// container, returning its handle and resulting scroll offsets.
+    pub fn dispatch_scroll(
+        &mut self,
+        x: i32,
+        y: i32,
+        dx: i32,
+        dy: i32,
+    ) -> Result<Option<(u32, i32, i32)>> {
+        jdk::view::dispatch_scroll(self, x, y, dx, dy)
+    }
+
     /// Fire a pending long press while the pointer is still down.
     pub fn poll_long_press(&mut self) -> Result<bool> {
         jdk::view::poll_long_press(self)
@@ -3366,6 +3378,31 @@ impl Vm {
     /// Weight carried by a dex LayoutParams object.
     pub fn layout_params_weight(&self, lp: u32) -> f32 {
         jdk::view::lp_weight_of(self, lp)
+    }
+
+    /// Margins carried by a dex MarginLayoutParams object.
+    pub fn layout_params_margins(&self, lp: u32) -> (i32, i32, i32, i32) {
+        jdk::view::lp_margins_of(self, lp)
+    }
+
+    /// Gravity carried by a dex LayoutParams object.
+    pub fn layout_params_gravity(&self, lp: u32) -> i32 {
+        jdk::view::lp_gravity_of(self, lp)
+    }
+
+    /// Record replacement LayoutParams on a view for dex readers and host sync.
+    pub fn set_view_layout_params_state(&mut self, h: u32, lp: V) {
+        jdk::view::set_layout_params_state(self, h, lp);
+    }
+
+    /// Record runtime padding on a view for both dex readers and host sync.
+    pub fn set_view_padding_state(&mut self, h: u32, l: i32, t: i32, r: i32, b: i32) {
+        jdk::view::set_padding_state(self, h, l, t, r, b);
+    }
+
+    /// Record runtime gravity on a view for both dex readers and host sync.
+    pub fn set_view_gravity_state(&mut self, h: u32, gravity: i32) {
+        jdk::view::set_gravity_state(self, h, gravity);
     }
 
     /// Record a runtime hint for a text view.

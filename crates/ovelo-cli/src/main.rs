@@ -1911,6 +1911,34 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
             if std::env::var_os("OVELO_INPUTDBG").is_some() {
                 eprintln!("[inputdbg] host x={tx} y={ty} raw=({},{})", pt.x, pt.y);
             }
+            if ev.action == ovelo_host::MotionAction::Scroll {
+                let px = |v: f32| {
+                    let r = v.round() as i32;
+                    if r == 0 && v != 0.0 {
+                        v.signum() as i32
+                    } else {
+                        r
+                    }
+                };
+                let (dx, dy) = (px(ev.scroll.0), px(ev.scroll.1));
+                if let Some((vm, _)) = &mut guest {
+                    match sup.supervise("scroll", || vm.dispatch_scroll(tx, ty, dx, dy)) {
+                        worker::Outcome::Ok(Ok(Some((h, sx, sy)))) => {
+                            ui2.borrow_mut().apply_scroll_state(h, sx, sy);
+                        }
+                        worker::Outcome::Ok(Ok(None)) => {}
+                        worker::Outcome::Ok(Err(e)) => {
+                            println!("scroll crashed: {}", e.cause());
+                        }
+                        worker::Outcome::Crashed(p) => {
+                            println!("scroll panic -> {}", p.display());
+                            dead = true;
+                            break;
+                        }
+                    }
+                }
+                continue;
+            }
             // Android MotionEvent action codes.
             let a = match ev.action {
                 ovelo_host::MotionAction::Down => 0,

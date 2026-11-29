@@ -42,7 +42,7 @@ fn flt32(v: V) -> f32 {
     f64v(v) as f32
 }
 
-fn task_cancelled(vm: &Vm, this: u32) -> bool {
+pub(crate) fn async_task_cancelled(vm: &Vm, this: u32) -> bool {
     pseudo_get(vm, this, P_TASK_CANCELLED)
         .map(i32v)
         .unwrap_or(0)
@@ -58,7 +58,7 @@ fn has_virtual(vm: &mut Vm, this: u32, name: &str, args: &[V]) -> bool {
         .unwrap_or(false)
 }
 
-fn call_task_cancelled(vm: &mut Vm, this: u32, result: V) -> Rt<()> {
+pub(crate) fn call_async_task_cancelled(vm: &mut Vm, this: u32, result: V) -> Rt<()> {
     // AsyncTask's result-taking default delegates to the no-arg
     // overload. The framework base is host-side here, so reproduce
     // that fallback explicitly for subclasses overriding either form.
@@ -1580,7 +1580,31 @@ pub(crate) fn call(
                 Some(Some(V::I64(crate::jdk::now_mono_ms())))
             }
             "elapsedRealtimeNanos" | "nanoTime" => Some(Some(V::I64(crate::jdk::now_nanos()))),
-            "sleep" | "setCurrentTimeMillis" => Some(None),
+            "sleep" => {
+                if vm.cur_thread != 0 && vm.cur_thread != vm.main_thread_h {
+                    let ms = match args.first().copied().unwrap_or(V::I64(0)) {
+                        V::I64(m) => m,
+                        V::I32(m) => m as i64,
+                        V::F64(m) => m as i64,
+                        _ => 0,
+                    }
+                    .max(0);
+                    let deadline = now_ms().saturating_add(ms) as u64;
+                    while (now_ms() as u64) < deadline {
+                        // A sleeping worker must not run main-loop callbacks
+                        // ahead of their turn (they would inherit the worker
+                        // identity). Other workers can make progress while
+                        // this Java stack stays blocked at the sleep call.
+                        if vm.drain_worker_runnables(16) == 0 {
+                            let remain = deadline.saturating_sub(now_ms() as u64);
+                            std::thread::sleep(std::time::Duration::from_millis(remain.min(5)));
+                        }
+                    }
+                    return Ok(Some(None));
+                }
+                Some(None)
+            }
+            "setCurrentTimeMillis" => Some(None),
             _ => None,
         }
     } else if matches!(
@@ -1847,8 +1871,6 @@ pub(crate) fn call(
     } else if desc_is_a(class, "Landroid/os/AsyncTask;") {
         match name {
             "execute" | "executeOnExecutor" => {
-                // Run the task contract inline on this cooperative VM:
-                // the no-op stub left every AsyncTask permanently pending.
                 let this = match args.first() {
                     Some(V::Ref(h)) if *h != 0 => *h,
                     _ => return Ok(Some(Some(args[0]))),
@@ -1860,16 +1882,13 @@ pub(crate) fn call(
                 }
                 .unwrap_or(V::Ref(0));
                 let _ = vm.call_virtual_rt(this, "onPreExecute", &[])?;
-                if task_cancelled(vm, this) {
-                    call_task_cancelled(vm, this, V::Ref(0))?;
-                } else if let Some(result) =
-                    vm.call_virtual_rt(this, "doInBackground", &[params])?
-                {
-                    if task_cancelled(vm, this) {
-                        call_task_cancelled(vm, this, result)?;
-                    } else {
-                        let _ = vm.call_virtual_rt(this, "onPostExecute", &[result])?;
-                    }
+                if async_task_cancelled(vm, this) {
+                    call_async_task_cancelled(vm, this, V::Ref(0))?;
+                } else {
+                    let task = vm.alloc_host("Ljava/lang/Runnable;", HostState::Empty);
+                    pseudo_set(vm, task, P_ASYNC_TASK, V::Ref(this));
+                    pseudo_set(vm, task, P_ASYNC_PARAMS, params);
+                    vm.enqueue_runnable(task, false);
                 }
                 Some(Some(args[0]))
             }
@@ -1881,7 +1900,7 @@ pub(crate) fn call(
             }
             "isCancelled" => {
                 let cancelled = match args.first().copied() {
-                    Some(V::Ref(this)) => task_cancelled(vm, this),
+                    Some(V::Ref(this)) => async_task_cancelled(vm, this),
                     _ => false,
                 };
                 Some(Some(V::I32(cancelled as i32)))
@@ -6946,11 +6965,13 @@ fn context_call(
                         vm.has_dex_virtual(r, "run", &[])
                     );
                 }
-                // `runOnUiThread` is often invoked from a worker callback;
-                // executing it inline would leave Thread.currentThread() on
-                // that worker, and libraries such as Glide reject the whole
-                // load before ever reaching ImageView.setImageDrawable.
-                if let Err(e) = run_on_main(vm, r) {
+                // On Android this is synchronous only when already on the
+                // main thread. Worker calls post after the worker finishes;
+                // inline execution here reverses the app's ordering (Little
+                // File Explorer sets its title before updating the path).
+                if vm.cur_thread != 0 && vm.cur_thread != vm.main_thread_h {
+                    vm.enqueue_runnable(r, true);
+                } else if let Err(e) = run_on_main(vm, r) {
                     // The runnable is the app's UI-commit point — a throw
                     // here means the data never reaches the view. Swallowing
                     // it silently leaves every screen looking "empty for no
@@ -7917,11 +7938,28 @@ fn resources_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
                 "Landroid/content/res/Resources;",
                 HostState::Empty,
             ))),
-            "obtainTypedArray" | "obtainAttributes" => Some(Some(host(
-                vm,
-                "Landroid/content/res/TypedArray;",
-                HostState::Empty,
-            ))),
+            "obtainTypedArray" => {
+                let id = i64v(args.get(1).copied().unwrap_or(V::I32(0))) as u32;
+                let vals: Vec<V> = vm
+                    .apk_res
+                    .as_ref()
+                    .map(|r| r.array_items(id))
+                    .unwrap_or_default()
+                    .iter()
+                    .map(|ev| view::entry_v(vm, ev))
+                    .collect();
+                let items = arr(vm, "Ljava/lang/Object;", vals);
+                let h = vm.alloc_host("Landroid/content/res/TypedArray;", HostState::Empty);
+                pseudo_set(vm, h, view::P_TA_ITEMS, items);
+                Some(Some(V::Ref(h)))
+            }
+            "obtainAttributes" => {
+                let ta = view::typed_array(vm, args);
+                if let V::Ref(h) = ta {
+                    pseudo_set(vm, h, view::P_TA_XML_ONLY, V::I32(1));
+                }
+                Some(Some(ta))
+            }
             "getResourceName" => Some(Some(
                 match vm.apk_res.as_ref().and_then(|r| {
                     r.resource_name(i64v(args.get(1).copied().unwrap_or(V::I32(0))) as u32)
@@ -8300,7 +8338,16 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
             // AOSP: `length()` is the requested styleable array's size —
             // callers iterate 0..length and check `hasValue` per index.
             let n = match args.first() {
-                Some(V::Ref(h)) => view::ta_attrs(vm, *h).len() as i32,
+                Some(V::Ref(h)) => {
+                    if let Some(V::Ref(items_h)) = pseudo_get(vm, *h, view::P_TA_ITEMS) {
+                        match vm.heap.get(items_h) {
+                            Some(Obj::Array { data, .. }) => data.len() as i32,
+                            _ => 0,
+                        }
+                    } else {
+                        view::ta_attrs(vm, *h).len() as i32
+                    }
+                }
                 _ => 0,
             };
             Some(Some(V::I32(n)))
@@ -8309,15 +8356,21 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
             // AOSP: the count of attributes that resolved to a value.
             let n = match args.first() {
                 Some(V::Ref(h)) => {
-                    let attrs = view::ta_attrs(vm, *h);
-                    // Theme-scoped arrays (no AttributeSet) answer `set`
-                    // for every in-range index — mirror `hasValue`.
-                    if matches!(pseudo_get(vm, *h, view::P_TA_SET), Some(V::Ref(s)) if s != 0) {
-                        (0..attrs.len())
-                            .filter(|i| view::ta_lookup(vm, *h, *i).is_some())
-                            .count() as i32
+                    if pseudo_get(vm, *h, view::P_TA_ITEMS).is_some() {
+                        // Resource arrays have item indices, not styleable
+                        // attribute indices: AOSP leaves `mIndices` empty.
+                        0
                     } else {
-                        attrs.len() as i32
+                        let attrs = view::ta_attrs(vm, *h);
+                        // Theme-scoped arrays (no AttributeSet) answer `set`
+                        // for every in-range index — mirror `hasValue`.
+                        if matches!(pseudo_get(vm, *h, view::P_TA_SET), Some(V::Ref(s)) if s != 0) {
+                            (0..attrs.len())
+                                .filter(|i| view::ta_lookup(vm, *h, *i).is_some())
+                                .count() as i32
+                        } else {
+                            attrs.len() as i32
+                        }
                     }
                 }
                 _ => 0,
@@ -9844,6 +9897,26 @@ fn graphics_call(
                 "isRecycled" => V::I32(0),
                 _ => V::I32(1), // hasAlpha / getGenerationId
             }))
+        }
+        ("Landroid/graphics/Bitmap;", "eraseColor") => {
+            if let V::Ref(bh) = args[0] {
+                let c = i32v(args.get(1).copied().unwrap_or(V::I32(0))) as u32;
+                if let Some(Obj::Host {
+                    state: HostState::Bitmap { rgba, .. },
+                    ..
+                }) = vm.heap.get_mut(bh)
+                {
+                    let mut px = rgba.as_ref().clone();
+                    for p in px.as_chunks_mut::<4>().0 {
+                        p[0] = ((c >> 16) & 0xff) as u8;
+                        p[1] = ((c >> 8) & 0xff) as u8;
+                        p[2] = (c & 0xff) as u8;
+                        p[3] = ((c >> 24) & 0xff) as u8;
+                    }
+                    *rgba = std::rc::Rc::new(px);
+                }
+            }
+            Some(None)
         }
         ("Landroid/graphics/Bitmap;", "getPixels") => {
             // getPixels(int[] dst, int offset, int stride, int x, int y, int w, int h)

@@ -3405,6 +3405,9 @@ pub(crate) fn platform_enum_consts(class: &str) -> Option<&'static [&'static str
             "HOURS",
             "DAYS",
         ],
+        "Landroid/text/TextUtils$TruncateAt;" => {
+            &["START", "MIDDLE", "END", "MARQUEE", "END_SMALL"]
+        }
         "Landroid/util/JsonToken;" => &[
             "BEGIN_OBJECT",
             "END_OBJECT",
