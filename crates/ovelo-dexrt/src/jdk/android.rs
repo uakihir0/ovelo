@@ -11124,7 +11124,7 @@ pub(crate) fn media_uri_path(vm: &Vm, uri: &str) -> Option<String> {
         return None;
     }
     if let Some(rest) = uri.strip_prefix("file://") {
-        return Some(rest.to_string());
+        return Some(db::pct_dec(rest));
     }
     if uri.starts_with('/') {
         return Some(uri.to_string());
