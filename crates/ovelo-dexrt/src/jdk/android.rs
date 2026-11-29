@@ -8094,7 +8094,7 @@ fn fill_typed_value_ev(vm: &mut Vm, tv: V, ev: &ovelo_apk::arsc::EntryValue, res
 
 fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     Ok(match (class, name) {
-        ("Landroid/util/DisplayMetrics;", "scaledDensity") => Some(Some(V::F32(2.0))),
+        ("Landroid/util/DisplayMetrics;", "scaledDensity") => Some(Some(V::F32(1.0))),
         ("Landroid/util/DisplayMetrics;", _) => None,
         ("Landroid/content/res/TypedArray;", "getString" | "getText") => {
             let found = ta_index(vm, args).and_then(|(h, i)| view::ta_lookup(vm, h, i));
