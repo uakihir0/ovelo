@@ -11,7 +11,7 @@ fn main() {
             continue;
         };
         println!("menu {mid:#x}:");
-        for el in &doc {
+        for el in doc.iter() {
             let mut l = format!("  d{} {}", el.depth, el.name);
             for a in &el.attrs {
                 l.push_str(&format!(" {}={:?}", a.name, a.value));

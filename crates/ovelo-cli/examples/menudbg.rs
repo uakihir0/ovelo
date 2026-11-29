@@ -29,7 +29,7 @@ fn main() {
                         println!("menu res {mid:#x}:");
                         match r.document(mid) {
                             Some(doc) => {
-                                for el in &doc {
+                                for el in doc.iter() {
                                     let mut line = format!("  d{} {}", el.depth, el.name);
                                     for at in &el.attrs {
                                         line.push_str(&format!(" {:?}={:?}", at.name, at.value));
