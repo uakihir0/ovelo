@@ -4784,7 +4784,17 @@ fn network_call(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &[V]) -> 
             }
             Some(None)
         }
-        ("Landroid/net/ConnectivityManager;", "unregisterNetworkCallback") => Some(None),
+        ("Landroid/net/ConnectivityManager;", "unregisterNetworkCallback") => {
+            if let Some(V::Ref(cb)) = args.get(1).copied() {
+                vm.pending_runnables.retain(|(r, _)| {
+                    pseudo_get(vm, *r, crate::jdk::P_NETCB_CALLBACK) != Some(V::Ref(cb))
+                });
+                vm.delayed_runnables.retain(|(r, _, _)| {
+                    pseudo_get(vm, *r, crate::jdk::P_NETCB_CALLBACK) != Some(V::Ref(cb))
+                });
+            }
+            Some(None)
+        }
         ("Landroid/net/NetworkCapabilities;", "getCapabilities")
         | ("Landroid/net/NetworkCapabilities;", "getTransportTypes")
         | ("Landroid/net/NetworkRequest;", "getCapabilities")
