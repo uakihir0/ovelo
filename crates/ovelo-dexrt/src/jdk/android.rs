@@ -2317,7 +2317,7 @@ pub(crate) fn call(
             "hasText" => {
                 let has = vm
                     .clipboard_clip
-                    .and_then(|clip| clip_coerced_text_value(vm, clip))
+                    .and_then(|clip| clip_text_value(vm, clip))
                     .is_some_and(|v| v != V::Ref(0));
                 Some(Some(V::I32(has as i32)))
             }
