@@ -9530,6 +9530,23 @@ pub(crate) fn dispatch_scroll(
     roots.sort_by_key(|r| {
         usize::from(!matches!(pseudo_get(vm, *r, P_POPUP_ROOT), Some(V::Ref(o)) if o != 0))
     });
+    let popup_roots: Vec<u32> = roots
+        .iter()
+        .copied()
+        .filter(|r| matches!(pseudo_get(vm, *r, P_POPUP_ROOT), Some(V::Ref(o)) if o != 0))
+        .collect();
+    if !popup_roots.is_empty()
+        && !popup_roots.iter().any(|r| {
+            let l = pint(vm, *r, P_LEFT);
+            let t = pint(vm, *r, P_TOP);
+            let rr = pint(vm, *r, P_RIGHT);
+            let b = pint(vm, *r, P_BOTTOM);
+            (rr <= l || b <= t) || (x >= l && x < rr && y >= t && y < b)
+        })
+    {
+        let r = popup_roots[0];
+        return Ok(Some((r, pint(vm, r, P_SCROLL_X), pint(vm, r, P_SCROLL_Y))));
+    }
     let mut scanned: Vec<u32> = Vec::new();
     let mut hits = Vec::new();
     for r in roots {
@@ -9596,7 +9613,7 @@ pub(crate) fn dispatch_scroll(
         if new_x != old_x || new_y != old_y {
             pseudo_set(vm, h, P_SCROLL_X, V::I32(new_x));
             pseudo_set(vm, h, P_SCROLL_Y, V::I32(new_y));
-            return Ok(Some((h, new_x, new_y)));
+            return Ok(Some((h, pint(vm, h, P_SCROLL_X), pint(vm, h, P_SCROLL_Y))));
         }
     }
     Ok(None)
