@@ -199,6 +199,7 @@ const P_MAXH: u32 = 0xFFFD_FFCB;
 const P_MAX_LINES: u32 = u32::MAX - 79;
 const P_SINGLE_LINE: u32 = u32::MAX - 80;
 const P_ELLIPSIZE: u32 = u32::MAX - 81;
+const P_EXACT_LINES: u32 = u32::MAX - 82;
 const P_WIDTH_EXACT: u32 = u32::MAX - 811;
 const P_HEIGHT_EXACT: u32 = u32::MAX - 812;
 /// `LinearLayout.setOrientation` — 0=HORIZONTAL, 1=VERTICAL.
@@ -4600,8 +4601,14 @@ pub(crate) fn call(
             pseudo_set(vm, this, P_SINGLE_LINE, V::I32((enabled != 0) as i32));
             Some(None)
         }
-        "setMaxLines" | "setLines" => {
+        "setMaxLines" => {
             pseudo_set(vm, this, P_MAX_LINES, V::I32(vint(args.get(1))));
+            Some(None)
+        }
+        "setLines" => {
+            let lines = V::I32(vint(args.get(1)));
+            pseudo_set(vm, this, P_EXACT_LINES, lines);
+            pseudo_set(vm, this, P_MAX_LINES, lines);
             Some(None)
         }
         "setEllipsize" => {
@@ -7473,18 +7480,31 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
             } else {
                 paragraphs.len() as i32
             };
+            let attr_positive = |name: &str| match attr_find(vm, this, name) {
+                Some(V::I32(n)) if n > 0 => Some(n),
+                Some(V::Ref(r)) => s(vm, r)
+                    .and_then(|t| t.parse::<i32>().ok())
+                    .filter(|n| *n > 0),
+                _ => None,
+            };
+            let exact_lines = pseudo_get(vm, this, P_EXACT_LINES)
+                .map(i32v)
+                .filter(|n| *n > 0)
+                .or_else(|| attr_positive("lines"));
             let max_lines = if single_line {
                 Some(1)
             } else {
-                match attr_find(vm, this, "maxLines").or_else(|| attr_find(vm, this, "lines")) {
-                    Some(V::I32(n)) if n > 0 => Some(n),
-                    Some(V::Ref(r)) => s(vm, r)
-                        .and_then(|t| t.parse::<i32>().ok())
-                        .filter(|n| *n > 0),
-                    _ => None,
-                }
+                pseudo_get(vm, this, P_MAX_LINES)
+                    .map(i32v)
+                    .filter(|n| *n > 0)
+                    .or_else(|| attr_positive("maxLines"))
+                    .or(exact_lines)
             };
-            let lines = max_lines.map_or(lines, |m| lines.min(m));
+            let lines = if let Some(exact) = exact_lines {
+                exact
+            } else {
+                max_lines.map_or(lines, |m| lines.min(m))
+            };
             (frame_w + button_w, (line_h * lines).max(button_w))
         };
         // resolveSize semantics on the desired extent (content or
