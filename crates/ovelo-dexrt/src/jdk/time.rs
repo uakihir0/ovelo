@@ -94,7 +94,7 @@ fn parse_rfc1123_date(t: &str) -> Option<i64> {
     .map(|i| i as i64 + 1)?;
     let mut year: i64 = parts[start + 2].parse().ok()?;
     if year < 100 {
-        year += if year >= 70 { 1900 } else { 2000 };
+        year += if year >= 50 { 1900 } else { 2000 };
     }
     let mut tp = parts[start + 3].split(':');
     let (h, mi, sec) = (
