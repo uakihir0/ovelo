@@ -196,6 +196,9 @@ const P_MINH: u32 = 0xFFFD_FFDE;
 /// `ImageView.setMaxWidth`/`setMaxHeight` bounds for wrap_content measurement.
 const P_MAXW: u32 = 0xFFFD_FFCC;
 const P_MAXH: u32 = 0xFFFD_FFCB;
+const P_MAX_LINES: u32 = u32::MAX - 79;
+const P_SINGLE_LINE: u32 = u32::MAX - 80;
+const P_ELLIPSIZE: u32 = u32::MAX - 81;
 const P_WIDTH_EXACT: u32 = u32::MAX - 811;
 const P_HEIGHT_EXACT: u32 = u32::MAX - 812;
 /// `LinearLayout.setOrientation` — 0=HORIZONTAL, 1=VERTICAL.
@@ -1434,6 +1437,33 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
         || desc.contains("Switch")
         || vm.extends_named(&desc, "CompoundButton");
     let icon_only = text.as_deref().is_none_or(str::is_empty);
+    let explicit_max_lines =
+        match attr_find(vm, h, "maxLines").or_else(|| attr_find(vm, h, "lines")) {
+            Some(V::I32(n)) if n > 0 => Some(n),
+            Some(V::Ref(r)) => s(vm, r)
+                .and_then(|t| t.parse::<i32>().ok())
+                .filter(|n| *n > 0),
+            _ => None,
+        };
+    let single_line = match pseudo_get(vm, h, P_SINGLE_LINE) {
+        Some(v) => i32v(v) != 0,
+        None => attr_single_line(vm, h),
+    };
+    let max_lines = if single_line {
+        Some(1)
+    } else {
+        pseudo_get(vm, h, P_MAX_LINES)
+            .map(i32v)
+            .filter(|n| *n > 0)
+            .or(explicit_max_lines)
+    };
+    let ellipsize =
+        pseudo_get(vm, h, P_ELLIPSIZE)
+            .map(i32v)
+            .unwrap_or(match attr_find(vm, h, "ellipsize") {
+                Some(V::I32(n)) => n,
+                _ => 0,
+            });
     Some(DexViewInfo {
         desc,
         is_group,
@@ -1477,22 +1507,9 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
         linear_vertical: linear_vertical(vm, h),
         scroll_x: pint(vm, h, P_SCROLL_X),
         scroll_y: pint(vm, h, P_SCROLL_Y),
-        max_lines: if attr_single_line(vm, h) {
-            Some(1)
-        } else {
-            match attr_find(vm, h, "maxLines").or_else(|| attr_find(vm, h, "lines")) {
-                Some(V::I32(n)) if n > 0 => Some(n),
-                Some(V::Ref(r)) => s(vm, r)
-                    .and_then(|t| t.parse::<i32>().ok())
-                    .filter(|n| *n > 0),
-                _ => None,
-            }
-        },
-        ellipsize: match attr_find(vm, h, "ellipsize") {
-            Some(V::I32(n)) => n,
-            _ => 0,
-        },
-        single_line: attr_single_line(vm, h),
+        max_lines,
+        ellipsize,
+        single_line,
         compound_checked: if is_compound {
             Some(matches!(pseudo_get(vm, h, P_CHECKED), Some(V::I32(v)) if v != 0))
         } else {
@@ -4578,6 +4595,25 @@ pub(crate) fn call(
             pseudo_set(vm, this, P_MINH, V::I32(vint(args.get(1))));
             Some(None)
         }
+        "setSingleLine" => {
+            let enabled = args.get(1).copied().map(i32v).unwrap_or(1);
+            pseudo_set(vm, this, P_SINGLE_LINE, V::I32((enabled != 0) as i32));
+            Some(None)
+        }
+        "setMaxLines" | "setLines" => {
+            pseudo_set(vm, this, P_MAX_LINES, V::I32(vint(args.get(1))));
+            Some(None)
+        }
+        "setEllipsize" => {
+            let arg = args.get(1).copied().unwrap_or(V::Ref(0));
+            let mode = match arg {
+                V::Ref(_) => super::lang::enum_ordinal(vm, arg) + 1,
+                V::I32(n) => n,
+                _ => 0,
+            };
+            pseudo_set(vm, this, P_ELLIPSIZE, V::I32(mode));
+            Some(None)
+        }
         "setMaxWidth" => {
             pseudo_set(vm, this, P_MAXW, V::I32(vint(args.get(1))));
             Some(None)
@@ -4765,11 +4801,7 @@ pub(crate) fn call(
         | "setBackground"
         | "setTextColor"
         | "setTypeface"
-        | "setSingleLine"
-        | "setMaxLines"
         | "setMinLines"
-        | "setLines"
-        | "setEllipsize"
         | "setInputType"
         | "setError"
         | "setMovementMethod"
