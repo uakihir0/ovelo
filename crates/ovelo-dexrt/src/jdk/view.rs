@@ -3687,9 +3687,13 @@ pub(crate) fn call(
         "getHint" => Some(Some(
             pseudo_get(vm, this, P_HINT).unwrap_or_else(|| jstr(vm, "")),
         )),
-        "getText" | "getTitle" => Some(Some(
-            pseudo_get(vm, this, P_TEXT).unwrap_or_else(|| jstr(vm, "")),
-        )),
+        "getText" | "getTitle" => Some(Some(match pseudo_get(vm, this, P_TEXT) {
+            // Android normalizes setText(null) to the empty editable;
+            // getText never exposes a null CharSequence.
+            Some(V::Ref(0)) | Some(V::I32(0)) => jstr(vm, ""),
+            Some(v) => v,
+            None => jstr(vm, ""),
+        })),
         "length" => {
             let len = pseudo_get(vm, this, P_TEXT)
                 .or_else(|| attr_find(vm, this, "text"))
