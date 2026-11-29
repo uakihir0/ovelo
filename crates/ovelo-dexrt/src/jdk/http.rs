@@ -1013,32 +1013,15 @@ pub(crate) fn drain_coil(vm: &mut Vm) {
     }
 }
 
-/// Fetch an F-Droid `DownloadRequest` icon through the host network
-/// stack and answer Coil's fetcher with its own `SourceFetchResult`.
-/// The app's Ktor pipeline is a large suspend/IO surface; keeping this
-/// bridge at the fetcher boundary preserves Coil's decoder, memory
-/// cache, size handling, and Compose handoff while avoiding the Ktor
-/// client implementation.
-fn fdroid_coil_fetch(vm: &mut Vm, a: &[V]) -> Result<Option<V>> {
-    let this = match a.first() {
-        Some(V::Ref(h)) => *h,
-        _ => return Ok(Some(V::Ref(0))),
-    };
-    let req = match field_v(
-        vm,
-        this,
-        "downloadRequest",
-        Some("Lorg/fdroid/download/DownloadRequest;"),
-    ) {
-        Some(V::Ref(h)) if h != 0 => h,
-        _ => return Ok(Some(V::Ref(0))),
-    };
+/// Download the bytes addressed by an F-Droid `DownloadRequest`,
+/// verifying the repository index hash when present.
+fn fdroid_download_bytes(vm: &mut Vm, req: u32) -> Result<Option<(Vec<u8>, Option<String>)>> {
     let index_file = member_ref(vm, req, "getIndexFile", None);
     let name = index_file
         .and_then(|idx| member_str(vm, idx, "getName"))
         .unwrap_or_default();
     if name.is_empty() {
-        return Ok(Some(V::Ref(0)));
+        return Ok(None);
     }
     let expected_sha256 = index_file.and_then(|idx| member_str(vm, idx, "getSha256"));
     let mut bases = Vec::new();
@@ -1125,13 +1108,44 @@ fn fdroid_coil_fetch(vm: &mut Vm, a: &[V]) -> Result<Option<V>> {
         break;
     }
     let Some(resp) = resp else {
+        return Ok(None);
+    };
+    let mime = resp
+        .headers
+        .iter()
+        .find(|(k, _)| k.eq_ignore_ascii_case("content-type"))
+        .map(|(_, v)| v.split(';').next().unwrap_or(v).trim().to_string())
+        .filter(|s| !s.is_empty());
+    Ok(Some((resp.body, mime)))
+}
+
+/// Fetch an F-Droid `DownloadRequest` icon through the host network
+/// stack and answer Coil's fetcher with its own `SourceFetchResult`.
+/// The app's Ktor pipeline is a large suspend/IO surface; keeping this
+/// bridge at the fetcher boundary preserves Coil's decoder, memory
+/// cache, size handling, and Compose handoff while avoiding the Ktor
+/// client implementation.
+fn fdroid_coil_fetch(vm: &mut Vm, a: &[V]) -> Result<Option<V>> {
+    let this = match a.first() {
+        Some(V::Ref(h)) => *h,
+        _ => return Ok(Some(V::Ref(0))),
+    };
+    let req = match field_v(
+        vm,
+        this,
+        "downloadRequest",
+        Some("Lorg/fdroid/download/DownloadRequest;"),
+    ) {
+        Some(V::Ref(h)) if h != 0 => h,
+        _ => return Ok(Some(V::Ref(0))),
+    };
+    let Some((body, mime_text)) = fdroid_download_bytes(vm, req)? else {
         return Ok(Some(V::Ref(0)));
     };
-
     let input = host(
         vm,
         "Ljava/io/ByteArrayInputStream;",
-        HostState::Bytes(std::rc::Rc::new(resp.body), 0),
+        HostState::Bytes(std::rc::Rc::new(body), 0),
     );
     let Some(source) = static_sig(
         vm,
@@ -1167,18 +1181,80 @@ fn fdroid_coil_fetch(vm: &mut Vm, a: &[V]) -> Result<Option<V>> {
         .and_then(|ci| vm.find_field_by_name(ci, "NETWORK", true, None))
         .and_then(|f| vm.sget_pub(f))
         .unwrap_or(V::Ref(0));
-    let mime = resp
-        .headers
-        .iter()
-        .find(|(k, _)| k.eq_ignore_ascii_case("content-type"))
-        .map(|(_, v)| v.split(';').next().unwrap_or(v).trim().to_string())
-        .filter(|s| !s.is_empty())
-        .map(|s| jstr(vm, &s))
-        .unwrap_or(V::Ref(0));
+    let mime = mime_text.map(|s| jstr(vm, &s)).unwrap_or(V::Ref(0));
     let out = vm.instantiate_with(
         "Lcoil3/fetch/SourceFetchResult;",
         &[V::Ref(image_source), mime, data_source],
     )?;
+    Ok(Some(V::Ref(out)))
+}
+
+/// Host-side Coil `execute` for simple bitmap requests. Coil's own
+/// suspend pipeline can strand continuations on a dispatcher; completing
+/// the small network/decode pipeline here preserves Compose image loads.
+fn coil_execute(vm: &mut Vm, a: &[V]) -> Result<Option<V>> {
+    let req = match a.get(1) {
+        Some(V::Ref(h)) if *h != 0 => *h,
+        _ => return Ok(Some(V::Ref(0))),
+    };
+    let data = field_v(vm, req, "data", Some("Ljava/lang/Object;"));
+    let downloaded = match data {
+        Some(V::Ref(h)) if h != 0 => {
+            if let Some(url) = sv(vm, V::Ref(h)) {
+                blocking_fetch(HttpSpec {
+                    method: "GET".into(),
+                    url,
+                    headers: vec![("User-Agent".into(), "F-Droid/2.0".into())],
+                    body: vec![],
+                })
+                .filter(|r| r.code == 200 && !r.body.is_empty())
+                .map(|r| (r.body, None))
+            } else {
+                fdroid_download_bytes(vm, h)?
+            }
+        }
+        _ => None,
+    };
+    let Some((body, _)) = downloaded else {
+        return Ok(Some(V::Ref(0)));
+    };
+    let Ok(img) = image::load_from_memory(&body) else {
+        return Ok(Some(V::Ref(0)));
+    };
+    let rgba = img.to_rgba8();
+    let (w, h) = rgba.dimensions();
+    let bmp = vm.alloc_host(
+        "Landroid/graphics/Bitmap;",
+        HostState::Bitmap {
+            w,
+            h,
+            rgba: std::rc::Rc::new(rgba.into_raw()),
+        },
+    );
+    let image_obj = vm.instantiate_with("Lcoil3/BitmapImage;", &[V::Ref(bmp), V::I32(0)])?;
+    let data_source = vm
+        .type_index_of("Lcoil3/decode/DataSource;")
+        .and_then(|ci| vm.find_field_by_name(ci, "NETWORK", true, None))
+        .and_then(|f| vm.sget_pub(f))
+        .unwrap_or(V::Ref(0));
+    let out = vm.instantiate_with(
+        "Lcoil3/request/SuccessResult;",
+        &[
+            V::Ref(image_obj),
+            V::Ref(req),
+            data_source,
+            V::Ref(0),
+            V::Ref(0),
+            V::I32(0),
+            V::I32(0),
+        ],
+    )?;
+    if httpdbg() {
+        eprintln!(
+            "[http] coil execute delivered bytes={} out={out}",
+            body.len()
+        );
+    }
     Ok(Some(V::Ref(out)))
 }
 
@@ -1204,6 +1280,26 @@ pub(crate) fn install(vm: &mut Vm) {
         );
         if httpdbg() {
             eprintln!("[http] registered {class} interceptorChain={ok:?}");
+        }
+    }
+    // Compose image loading calls the suspend `execute` entry point;
+    // complete simple bitmap requests host-side because the decoder
+    // continuation otherwise strands on an IO dispatcher.
+    let execute_cb = std::rc::Rc::new(std::cell::RefCell::new(|vm: &mut Vm, a: &[V]| {
+        coil_execute(vm, a)
+    }));
+    for sig in [
+        "(Lcoil3/request/ImageRequest;ILkotlin/coroutines/Continuation;)Ljava/lang/Object;",
+        "(Lcoil3/request/ImageRequest;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;",
+    ] {
+        let ok = vm.register_host(
+            "Lcoil3/RealImageLoader;",
+            "execute",
+            sig,
+            execute_cb.clone(),
+        );
+        if httpdbg() {
+            eprintln!("[http] registered coil3 execute {sig}={ok:?}");
         }
     }
     // Coil3's suspend pipeline parks on a dispatcher we never resume —
