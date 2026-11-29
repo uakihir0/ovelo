@@ -1331,12 +1331,44 @@ pub(crate) fn call(
                     .unwrap_or("");
                 if let Some(ph) = vm.provider_authorities.get(authority).copied() {
                     let mode = jstr(vm, "r");
-                    let out = vm.call_virtual_rt(
-                        ph,
-                        "openFile",
-                        &[args.get(1).copied().unwrap_or(V::Ref(0)), mode],
-                    )?;
+                    let uri_v = args.get(1).copied().unwrap_or(V::Ref(0));
+                    let mut out = if name == "openFileDescriptor" {
+                        None
+                    } else {
+                        vm.call_virtual_rt(ph, "openAssetFile", &[uri_v, mode])?
+                    };
+                    if out.is_none() {
+                        out = vm.call_virtual_rt(ph, "openFile", &[uri_v, mode])?;
+                    }
                     if let Some(v) = out {
+                        if name != "openFileDescriptor" {
+                            if let V::Ref(fd) = v {
+                                let asset_state = match vm.heap.get(fd) {
+                                    Some(Obj::Host {
+                                        desc,
+                                        state: HostState::Bytes(b, p),
+                                        ..
+                                    }) if desc != "Landroid/content/res/AssetFileDescriptor;" => {
+                                        Some(HostState::Bytes(b.clone(), *p))
+                                    }
+                                    Some(Obj::Host {
+                                        desc,
+                                        state: HostState::Empty,
+                                        ..
+                                    }) if desc != "Landroid/content/res/AssetFileDescriptor;" => {
+                                        Some(HostState::Empty)
+                                    }
+                                    _ => None,
+                                };
+                                if let Some(state) = asset_state {
+                                    return Ok(Some(Some(host(
+                                        vm,
+                                        "Landroid/content/res/AssetFileDescriptor;",
+                                        state,
+                                    ))));
+                                }
+                            }
+                        }
                         return Ok(Some(Some(v)));
                     }
                 }
