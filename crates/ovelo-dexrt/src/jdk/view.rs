@@ -4607,7 +4607,15 @@ pub(crate) fn call(
         "setEllipsize" => {
             let arg = args.get(1).copied().unwrap_or(V::Ref(0));
             let mode = match arg {
-                V::Ref(_) => super::lang::enum_ordinal(vm, arg) + 1,
+                V::Ref(_) => match super::lang::enum_ordinal(vm, arg) {
+                    0 => 1,
+                    1 => 2,
+                    // END_SMALL renders as end ellipsizing here; it only
+                    // differs from END in multi-line TextViews.
+                    2 | 4 => 3,
+                    3 => 4,
+                    _ => 0,
+                },
                 V::I32(n) => n,
                 _ => 0,
             };
