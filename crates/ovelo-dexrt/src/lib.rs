@@ -3107,7 +3107,11 @@ impl Vm {
                 }
             }
             match &out {
-                Err(e) if e.cause() == "ovelo.park" && self.worker_coroutines.contains_key(&r) => {
+                Err(e)
+                    if e.cause() == "ovelo.park"
+                        && !on_main
+                        && self.worker_coroutines.contains_key(&r) =>
+                {
                     // A suspended coroutine already owns its wake slot in
                     // `coroutine_sleepers`; it must not also occupy the
                     // ordinary delayed-post queue, where duplicate posts
