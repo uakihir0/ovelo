@@ -8877,47 +8877,50 @@ fn text_watchers(vm: &Vm, h: u32) -> Vec<V> {
     }
 }
 
-fn notify_text_watchers(
+fn notify_before_text_watchers(
     vm: &mut Vm,
     view: u32,
     old_text: V,
+    start: i32,
+    count: i32,
+    after: i32,
+) {
+    for w in text_watchers(vm, view) {
+        let V::Ref(watcher) = w else { continue };
+        if watcher != 0 {
+            let _ = vm.call_virtual(
+                watcher,
+                "beforeTextChanged",
+                &[old_text, V::I32(start), V::I32(count), V::I32(after)],
+            );
+        }
+    }
+}
+
+fn notify_text_changed_watchers(
+    vm: &mut Vm,
+    view: u32,
     new_text: V,
     start: i32,
     count: i32,
     after: i32,
 ) {
     let watchers = text_watchers(vm, view);
-    if watchers.is_empty() {
-        return;
-    }
     for w in watchers.iter().copied() {
         let V::Ref(watcher) = w else { continue };
-        if watcher == 0 {
-            continue;
+        if watcher != 0 {
+            let _ = vm.call_virtual(
+                watcher,
+                "onTextChanged",
+                &[new_text, V::I32(start), V::I32(count), V::I32(after)],
+            );
         }
-        let _ = vm.call_virtual(
-            watcher,
-            "beforeTextChanged",
-            &[old_text, V::I32(start), V::I32(count), V::I32(after)],
-        );
-    }
-    for w in watchers.iter().copied() {
-        let V::Ref(watcher) = w else { continue };
-        if watcher == 0 {
-            continue;
-        }
-        let _ = vm.call_virtual(
-            watcher,
-            "onTextChanged",
-            &[new_text, V::I32(start), V::I32(count), V::I32(after)],
-        );
     }
     for w in watchers {
         let V::Ref(watcher) = w else { continue };
-        if watcher == 0 {
-            continue;
+        if watcher != 0 {
+            let _ = vm.call_virtual(watcher, "afterTextChanged", &[new_text]);
         }
-        let _ = vm.call_virtual(watcher, "afterTextChanged", &[new_text]);
     }
 }
 
@@ -9735,10 +9738,12 @@ pub(crate) fn dispatch_key(
                 };
                 let old_v = jdynstr(vm, &old_text);
                 let new_v = jdynstr(vm, &text);
+                notify_before_text_watchers(vm, view, old_v, start, removed, added);
                 // Route through the view setter so host-materialized
                 // EditTexts repaint too; direct pseudo writes only
-                // update dex-tree snapshots. Text watchers run after
-                // the committed state is visible to `getText`.
+                // update dex-tree snapshots. beforeTextChanged runs
+                // while `getText` still exposes the old value; the
+                // change notifications below run after the commit.
                 let desc = class_of(vm, V::Ref(view));
                 let routed = vm
                     .named_host(&desc, "setText", "(Ljava/lang/CharSequence;)V")
@@ -9755,7 +9760,7 @@ pub(crate) fn dispatch_key(
                         &[new_v],
                     );
                 }
-                notify_text_watchers(vm, view, old_v, new_v, start, removed, added);
+                notify_text_changed_watchers(vm, view, new_v, start, removed, added);
                 return Ok(true);
             }
         }
