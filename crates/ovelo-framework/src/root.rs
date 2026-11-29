@@ -56,6 +56,9 @@ impl ViewRootImpl {
         for overlay in &mut self.overlays {
             overlay.invalidate();
         }
+        if let Some(content) = &mut self.content {
+            content.invalidate();
+        }
     }
 
     /// Resize (`onWindowAttributesChanged` / config change): forces a full
