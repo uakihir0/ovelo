@@ -708,6 +708,11 @@ fn dispatch_task(vm: &mut Vm, r: u32) -> std::result::Result<Option<V>, ovelo_er
             }
             return Ok(None);
         }
+        if crate::jdk::android::async_task_cancelled(vm, task) {
+            let out = crate::jdk::android::call_async_task_cancelled(vm, task, V::Ref(0));
+            rt_out(vm, out)?;
+            return Ok(None);
+        }
         let params = pseudo_get(vm, r, P_ASYNC_PARAMS).unwrap_or(V::Ref(0));
         let out = vm.call_virtual_rt(task, "doInBackground", &[params]);
         if let Some(result) = rt_out(vm, out)? {
