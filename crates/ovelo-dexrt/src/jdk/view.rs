@@ -4734,7 +4734,7 @@ pub(crate) fn textclock_update(vm: &mut Vm, this: u32) {
 /// Minimal `SimpleDateFormat` pattern renderer (UTC — the VM's
 /// TimeZone stub is UTC everywhere): y/M/d/E/H/h/K/k/m/s/a/D fields,
 /// quoted literals, other chars verbatim.
-fn clock_pattern(pat: &str, ms: i64) -> String {
+pub(crate) fn clock_pattern(pat: &str, ms: i64) -> String {
     const MONTHS: [&str; 12] = [
         "January",
         "February",

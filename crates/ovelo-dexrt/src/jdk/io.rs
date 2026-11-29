@@ -2593,9 +2593,35 @@ pub(crate) fn simple_format(vm: &mut Vm, fmt: &str, args: &[V]) -> String {
 // java.text.Format family
 
 fn format_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
+    fn set_pattern(vm: &mut Vm, this: u32, pat: String) {
+        if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(this) {
+            *state = HostState::StrBuf(pat);
+        }
+    }
+    fn pattern_of(vm: &Vm, this: u32) -> Option<String> {
+        match vm.heap.get(this) {
+            Some(Obj::Host {
+                state: HostState::StrBuf(p),
+                ..
+            }) if !p.is_empty() => Some(p.clone()),
+            _ => None,
+        }
+    }
     match name {
+        "<init>" => {
+            if let (Some(V::Ref(this)), Some(pat)) = (
+                args.first().copied(),
+                args.get(1)
+                    .and_then(|v| sv(vm, *v))
+                    .filter(|p| !p.is_empty()),
+            ) {
+                set_pattern(vm, this, pat);
+            }
+            Some(None)
+        }
         "format" => {
-            // SimpleDateFormat.format(Date) — produce ISO-ish text from millis
+            // SimpleDateFormat.format(Date) — honor the constructor's
+            // pattern; undecorated placeholders fall back to ISO-ish text.
             if let Some(ms) = args.get(1).and_then(|v| match v {
                 V::Ref(h) => match vm.heap.get(*h) {
                     Some(Obj::Host {
@@ -2606,7 +2632,13 @@ fn format_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
                 },
                 _ => None,
             }) {
-                Some(Some(jstr(vm, &crate::jdk::time::date_to_string(ms))))
+                let text = match args.first().copied() {
+                    Some(V::Ref(this)) => pattern_of(vm, this)
+                        .map(|p| crate::jdk::view::clock_pattern(&p, ms))
+                        .unwrap_or_else(|| crate::jdk::time::date_to_string(ms)),
+                    _ => crate::jdk::time::date_to_string(ms),
+                };
+                Some(Some(jstr(vm, &text)))
             } else {
                 let t = v_to_s(vm, *args.get(1).unwrap_or(&V::Ref(0)));
                 Some(Some(jstr(vm, &t)))
@@ -2620,14 +2652,28 @@ fn format_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
                 HostState::Millis(crate::jdk::time::parse_date(&t)),
             )))
         }
-        "applyPattern"
-        | "applyLocalizedPattern"
-        | "setLenient"
+        "applyPattern" | "applyLocalizedPattern" => {
+            if let (Some(V::Ref(this)), Some(pat)) = (
+                args.first().copied(),
+                args.get(1)
+                    .and_then(|v| sv(vm, *v))
+                    .filter(|p| !p.is_empty()),
+            ) {
+                set_pattern(vm, this, pat);
+            }
+            Some(None)
+        }
+        "setLenient"
         | "setTimeZone"
         | "setCalendar"
         | "setNumberFormat"
         | "setDateFormatSymbols" => Some(None),
-        "toPattern" | "toLocalizedPattern" => Some(Some(jstr(vm, ""))),
+        "toPattern" | "toLocalizedPattern" => Some(Some(match args.first().copied() {
+            Some(V::Ref(this)) => pattern_of(vm, this)
+                .map(|p| jstr(vm, &p))
+                .unwrap_or(V::Ref(0)),
+            _ => V::Ref(0),
+        })),
         "getTimeZone" => Some(Some(host(
             vm,
             "Ljava/util/TimeZone;",
