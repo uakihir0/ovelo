@@ -12153,8 +12153,23 @@ pub(crate) fn dialog_show(vm: &mut Vm, dialog: u32) {
         return;
     }
     let (ww, wh) = vm.window_size;
-    let width = (ww * 4 / 5).clamp(360, 680);
-    let height = (wh * 3 / 5).clamp(260, 460);
+    let max_width = (ww * 4 / 5).clamp(240, 680).min(ww);
+    let max_height = (wh * 3 / 5).clamp(160, 460).min(wh);
+    let spec_w = (0x8000_0000u32 as i32) | max_width;
+    let spec_h = (0x8000_0000u32 as i32) | max_height;
+    let _ = vm.call_virtual(root, "measure", &[V::I32(spec_w), V::I32(spec_h)]);
+    let measured_w = pint(vm, root, P_MEAS_W) & 0x00ff_ffff;
+    let measured_h = pint(vm, root, P_MEAS_H) & 0x00ff_ffff;
+    let width = if measured_w > 0 {
+        measured_w.min(max_width)
+    } else {
+        max_width
+    };
+    let height = if measured_h > 0 {
+        measured_h.min(max_height)
+    } else {
+        max_height
+    };
     let spec_w = 0x4000_0000i32 | width;
     let spec_h = 0x4000_0000i32 | height;
     let _ = vm.call_virtual(root, "measure", &[V::I32(spec_w), V::I32(spec_h)]);
