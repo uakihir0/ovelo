@@ -4786,11 +4786,31 @@ fn network_call(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &[V]) -> 
         }
         ("Landroid/net/ConnectivityManager;", "unregisterNetworkCallback") => {
             if let Some(V::Ref(cb)) = args.get(1).copied() {
-                vm.pending_runnables.retain(|(r, _)| {
-                    pseudo_get(vm, *r, crate::jdk::P_NETCB_CALLBACK) != Some(V::Ref(cb))
+                let pending: Vec<bool> = vm
+                    .pending_runnables
+                    .iter()
+                    .map(|(r, _)| {
+                        pseudo_get(vm, *r, crate::jdk::P_NETCB_CALLBACK) == Some(V::Ref(cb))
+                    })
+                    .collect();
+                let mut i = 0;
+                vm.pending_runnables.retain(|_| {
+                    let hit = pending[i];
+                    i += 1;
+                    !hit
                 });
-                vm.delayed_runnables.retain(|(r, _, _)| {
-                    pseudo_get(vm, *r, crate::jdk::P_NETCB_CALLBACK) != Some(V::Ref(cb))
+                let delayed: Vec<bool> = vm
+                    .delayed_runnables
+                    .iter()
+                    .map(|(r, _, _)| {
+                        pseudo_get(vm, *r, crate::jdk::P_NETCB_CALLBACK) == Some(V::Ref(cb))
+                    })
+                    .collect();
+                let mut i = 0;
+                vm.delayed_runnables.retain(|_| {
+                    let hit = delayed[i];
+                    i += 1;
+                    !hit
                 });
             }
             Some(None)
