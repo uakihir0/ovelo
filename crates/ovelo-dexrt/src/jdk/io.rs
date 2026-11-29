@@ -61,7 +61,7 @@ pub(crate) fn call(
     } else if class == "Ljava/io/RandomAccessFile;"
         && matches!(
             name,
-            "seek" | "getFilePointer" | "length" | "write" | "close"
+            "seek" | "getFilePointer" | "length" | "write" | "close" | "getChannel"
         )
     {
         let mut out = None;
@@ -101,6 +101,17 @@ pub(crate) fn call(
         }) = vm.heap.get_mut(this)
         {
             use std::io::{Seek, SeekFrom};
+            if name == "getChannel" {
+                let state = f
+                    .try_clone()
+                    .map(HostState::File)
+                    .unwrap_or(HostState::Empty);
+                return Ok(Some(Some(host(
+                    vm,
+                    "Ljava/nio/channels/FileChannel;",
+                    state,
+                ))));
+            }
             match name {
                 "seek" => {
                     if let Err(e) = f.seek(SeekFrom::Start(
@@ -124,6 +135,39 @@ pub(crate) fn call(
             }
         }
         Some(out)
+    } else if class == "Ljava/nio/channels/FileChannel;" {
+        match name {
+            "map" => {
+                let this = match args.first() {
+                    Some(V::Ref(h)) => *h,
+                    _ => 0,
+                };
+                let pos = i64v(args.get(2).copied().unwrap_or(V::I64(0))).max(0) as u64;
+                let len = i64v(args.get(3).copied().unwrap_or(V::I64(0))).max(0) as usize;
+                let mut bytes = vec![0u8; len];
+                let mut read_len = 0usize;
+                if let Some(Obj::Host {
+                    state: HostState::File(f),
+                    ..
+                }) = vm.heap.get_mut(this)
+                {
+                    use std::io::{Read, Seek, SeekFrom};
+                    if f.seek(SeekFrom::Start(pos)).is_ok() {
+                        read_len = f.read(&mut bytes).unwrap_or(0);
+                    }
+                }
+                bytes.truncate(read_len);
+                let vals: Vec<V> = bytes.iter().map(|b| V::I32(*b as i8 as i32)).collect();
+                let backing = arr(vm, "B", vals);
+                Some(Some(host(
+                    vm,
+                    "Ljava/nio/MappedByteBuffer;",
+                    HostState::Slot(backing),
+                )))
+            }
+            "close" | "force" => Some(None),
+            _ => None,
+        }
     } else if class.ends_with("FileOutputStream;") && name == "<init>" {
         let arg = args.get(1).copied().unwrap_or(V::Ref(0));
         let append = args.get(2).is_some_and(|v| i32v(*v) != 0);
@@ -3750,6 +3794,7 @@ fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
         }
     };
     match name {
+        "load" if class.contains("MappedByteBuffer") => Some(Some(args[0])),
         "toString" if class.contains("CharBuffer") => {
             // CharBuffer.toString() yields the remaining chars, not an
             // object identity — `Charset.decode(b).toString()` needs it.
@@ -3906,7 +3951,7 @@ fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
         // guests pool-vs-copy on this (Korge picks a shared pool when
         // a buffer reports non-direct, splitting read/write sites).
         "isDirect" => Some(Some(V::I32(1))),
-        "isReadOnly" => Some(Some(V::I32(0))),
+        "isReadOnly" => Some(Some(V::I32(class.contains("MappedByteBuffer") as i32))),
         "arrayOffset" => Some(Some(V::I32(0))),
         "capacity" => {
             let n = backing(vm)
