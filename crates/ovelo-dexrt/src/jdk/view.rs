@@ -9731,8 +9731,27 @@ pub(crate) fn dispatch_key(
                 };
                 let old_v = jdynstr(vm, &old_text);
                 let new_v = jdynstr(vm, &text);
+                // Route through the view setter so host-materialized
+                // EditTexts repaint too; direct pseudo writes only
+                // update dex-tree snapshots. Text watchers run after
+                // the committed state is visible to `getText`.
+                let desc = class_of(vm, V::Ref(view));
+                let routed = vm
+                    .named_host(&desc, "setText", "(Ljava/lang/CharSequence;)V")
+                    .and_then(|f| {
+                        f.try_borrow_mut()
+                            .ok()
+                            .map(|mut g| g(vm, &[V::Ref(view), new_v]))
+                    });
+                if routed.is_none() {
+                    let _ = vm.call_virtual_sig(
+                        view,
+                        "setText",
+                        &["Ljava/lang/CharSequence;"],
+                        &[new_v],
+                    );
+                }
                 notify_text_watchers(vm, view, old_v, new_v, start, removed, added);
-                pseudo_set(vm, view, P_TEXT, new_v);
                 return Ok(true);
             }
         }
