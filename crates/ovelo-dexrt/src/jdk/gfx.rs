@@ -4,7 +4,9 @@
 //! recorded [`CanvasOp`]s into the real surface, so custom views
 //! (calendar month grids, charts, game HUDs) draw actual pixels.
 
-use super::{android, f64v, fields_mut, host, i32v, jstr, pseudo_get, pseudo_set, s, sv, P_DATA};
+use super::{
+    android, f64v, fields_mut, host, i32v, jstr, params, pseudo_get, pseudo_set, s, sv, P_DATA,
+};
 use crate::value::{CanvasOp, HostState, Obj, PaintState, PathCmd, V};
 use crate::{Rt, Vm};
 
@@ -1474,7 +1476,9 @@ fn paint_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
             // identical to "no argument". (FontMetrics)F fills the
             // object and returns -ascent; ()L...FontMetrics; creates
             // and returns a fresh filled object.
-            let has_arg = _sig.contains("FontMetrics");
+            let has_arg = params(_sig)
+                .first()
+                .is_some_and(|p| p.contains("FontMetrics"));
             let fh = match arg(args, 1) {
                 V::Ref(fh) if fh != 0 && has_arg => Some(fh),
                 _ => None,
