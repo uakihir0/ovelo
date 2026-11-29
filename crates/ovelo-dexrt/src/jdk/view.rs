@@ -1168,7 +1168,7 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
     // Text: a setText'd jstr first (a live value wins over the xml attr),
     // then the inflated `text`/`hint` attributes. A Reference resolves
     // through the arsc string table.
-    let text = match pseudo_get(vm, h, P_TEXT) {
+    let mut text = match pseudo_get(vm, h, P_TEXT) {
         Some(V::Ref(th)) if th != 0 => s(vm, th),
         Some(V::I32(id)) if id > 0 => vm
             .apk_res
@@ -1178,9 +1178,28 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
         _ => None,
     }
     .or_else(|| {
-        attr_find(vm, h, "text")
-            .or_else(|| attr_find(vm, h, "hint"))
-            .and_then(|v| match v {
+        attr_find(vm, h, "text").and_then(|v| match v {
+            V::Ref(th) => s(vm, th),
+            V::I32(id) if id > 0 => vm
+                .apk_res
+                .as_ref()
+                .and_then(|r| r.string_of(id as u32))
+                .map(|s| s.to_string()),
+            _ => None,
+        })
+    });
+    if text.as_deref().is_none_or(str::is_empty) {
+        text = match pseudo_get(vm, h, P_HINT) {
+            Some(V::Ref(th)) if th != 0 => s(vm, th),
+            Some(V::I32(id)) if id > 0 => vm
+                .apk_res
+                .as_ref()
+                .and_then(|r| r.string_of(id as u32))
+                .map(|s| s.to_string()),
+            _ => None,
+        }
+        .or_else(|| {
+            attr_find(vm, h, "hint").and_then(|v| match v {
                 V::Ref(th) => s(vm, th),
                 V::I32(id) if id > 0 => vm
                     .apk_res
@@ -1189,7 +1208,9 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
                     .map(|s| s.to_string()),
                 _ => None,
             })
-    });
+        })
+        .or(text);
+    }
     let text_size = match pseudo_get(vm, h, P_TSIZE) {
         Some(V::F32(f)) => Some(f),
         Some(V::I32(b)) => Some(f32::from_bits(b as u32)),
@@ -6652,6 +6673,14 @@ pub(crate) fn lp_field(vm: &Vm, lp: u32, name: &str) -> Option<V> {
     lp_field_t(vm, lp, name, "I")
 }
 
+/// LayoutParams object currently attached to a view.
+pub fn view_layout_params(vm: &Vm, view: u32) -> Option<u32> {
+    match pseudo_get(vm, view, P_LP) {
+        Some(V::Ref(lp)) if lp != 0 => Some(lp),
+        _ => None,
+    }
+}
+
 /// Record LinearLayout orientation for dex-side measurement and host snapshots.
 pub fn set_linear_orientation(vm: &mut Vm, this: u32, orientation: i32) {
     pseudo_set(vm, this, P_ORIENTATION, V::I32(orientation));
@@ -7674,6 +7703,9 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
                         .unwrap_or(-2)
                 };
                 let (lpw, lph) = (dim("width", "layout_width"), dim("height", "layout_height"));
+                let weight = lp_field_t(vm, lp_obj, "weight", "F")
+                    .map(|v| lp_weight(vm, v))
+                    .unwrap_or(0.0);
                 if lpw != -1 && lph != -1 {
                     continue;
                 }
@@ -7684,7 +7716,9 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
                 };
                 let mh = marg("leftMargin") + marg("rightMargin");
                 let mv = marg("topMargin") + marg("bottomMargin");
-                let ws = if lpw == -1 {
+                let ws = if linear_h && weight > 0.0 {
+                    EXACTLY | (pint(vm, ch, P_MEAS_W) & 0x00FF_FFFF)
+                } else if lpw == -1 {
                     EXACTLY
                         | if linear_h {
                             match_w
@@ -7694,7 +7728,9 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
                 } else {
                     child_measure_spec(pw, pad_w + mh, lpw)
                 };
-                let hs = if lph == -1 {
+                let hs = if linear_v && weight > 0.0 {
+                    EXACTLY | (pint(vm, ch, P_MEAS_H) & 0x00FF_FFFF)
+                } else if lph == -1 {
                     EXACTLY
                         | if linear_v {
                             match_h

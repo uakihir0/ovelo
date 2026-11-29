@@ -3258,6 +3258,11 @@ impl Vm {
         jdk::view::lp_weight_of(self, lp)
     }
 
+    /// LayoutParams object currently attached to a view.
+    pub fn view_layout_params(&self, view: u32) -> Option<u32> {
+        jdk::view::view_layout_params(self, view)
+    }
+
     /// Record a LinearLayout orientation mutation from the guest bridge.
     pub fn set_linear_orientation(&mut self, view: u32, orientation: i32) {
         jdk::view::set_linear_orientation(self, view, orientation);
