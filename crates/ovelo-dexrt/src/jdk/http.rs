@@ -585,26 +585,32 @@ fn response_body(vm: &mut Vm, content_type: &str, bytes: Vec<u8>) -> Result<u32>
     // okio Buffer. Prefer it over the Okio facade: some R8 builds inline
     // or drop Okio.buffer even though Okio.source remains referenced.
     {
-        let byte_vals: Vec<V> = bytes.iter().map(|b| V::I32(*b as i32)).collect();
-        {
-            let arr = arr(vm, "[B", byte_vals);
-            if let V::Ref(arr_h) = arr {
-                if let Ok(buf) = vm.instantiate("Lokio/Buffer;") {
-                    let wrote = vm
-                        .call_virtual_sig(buf, "write", &["[B"], &[V::Ref(arr_h)])
-                        .ok()
-                        .flatten();
-                    if wrote.is_some() {
-                        if let Ok(body) = vm.instantiate_with(
-                            "Lokhttp3/ResponseBody$Companion$asResponseBody$1;",
-                            &[V::I64(len as i64), V::Ref(buf)],
-                        ) {
-                            if httpdbg() {
-                                eprintln!("[http] stream_body direct len={len}");
-                            }
-                            return Ok(body);
-                        }
+        if let Ok(buf) = vm.instantiate("Lokio/Buffer;") {
+            let mut wrote = true;
+            for chunk in bytes.chunks(8192) {
+                let vals: Vec<V> = chunk.iter().map(|b| V::I32(*b as i8 as i32)).collect();
+                let arr = arr(vm, "B", vals);
+                wrote = vm
+                    .call_virtual_sig(buf, "write", &["[B"], &[arr])
+                    .ok()
+                    .flatten()
+                    .is_some();
+                if !wrote {
+                    break;
+                }
+            }
+            if wrote {
+                if let Ok(body) = vm.instantiate_with(
+                    "Lokhttp3/ResponseBody$Companion$asResponseBody$1;",
+                    &[V::I64(len as i64), V::Ref(buf)],
+                ) {
+                    let body_desc = "Lokhttp3/ResponseBody$Companion$asResponseBody$1;";
+                    field_set(vm, body, body_desc, "h", V::I64(len as i64));
+                    field_set(vm, body, body_desc, "i", V::Ref(buf));
+                    if httpdbg() {
+                        eprintln!("[http] stream_body direct len={len}");
                     }
+                    return Ok(body);
                 }
             }
         }
