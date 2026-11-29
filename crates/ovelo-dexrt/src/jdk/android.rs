@@ -6756,8 +6756,17 @@ fn pm_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                     .unwrap_or(true);
                 Some(Some(V::I32(if g { 0 } else { -1 })))
             }
-            "hasSystemFeature"
-            | "isInstantApp"
+            "hasSystemFeature" => {
+                let feature = args.get(1).and_then(|v| sv(vm, *v)).unwrap_or_default();
+                let yes = matches!(
+                    feature.as_str(),
+                    "android.hardware.touchscreen"
+                        | "android.hardware.touchscreen.multitouch"
+                        | "android.hardware.wifi"
+                );
+                Some(Some(V::I32(yes as i32)))
+            }
+            "isInstantApp"
             | "isPackageSuspended"
             | "canRequestPackageInstalls"
             | "hasSigningCertificate"
