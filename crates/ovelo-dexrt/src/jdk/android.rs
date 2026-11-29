@@ -8714,12 +8714,13 @@ fn graphics_call(
                 }
                 "mutate" => Some(Some(V::Ref(h))),
                 "setColor" => {
-                    pseudo_set(
-                        vm,
-                        h,
-                        P_DRAW_COLOR,
-                        args.get(1).copied().unwrap_or(V::I32(0)),
-                    );
+                    let color = match args.get(1).copied().unwrap_or(V::I32(0)) {
+                        V::Ref(csl) if csl != 0 => {
+                            color_state_list_resting_color(vm, csl).unwrap_or(V::Ref(csl))
+                        }
+                        v => v,
+                    };
+                    pseudo_set(vm, h, P_DRAW_COLOR, color);
                     Some(None)
                 }
                 "getIntrinsicWidth" => {
