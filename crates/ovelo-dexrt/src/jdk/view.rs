@@ -1716,6 +1716,7 @@ const P_ADAPTER_ROW_POS: u32 = u32::MAX - 806;
 const P_ADAPTERVIEW_SELECTED_POS: u32 = u32::MAX - 807;
 const P_ARRAYADAPTER_LAYOUT: u32 = u32::MAX - 808;
 const P_ARRAYADAPTER_TEXT_ID: u32 = u32::MAX - 809;
+const P_ARRAYADAPTER_CONTEXT: u32 = u32::MAX - 810;
 
 fn list_values(vm: &Vm, h: u32) -> Option<Vec<V>> {
     match vm.heap.get(h) {
@@ -1870,7 +1871,10 @@ fn refresh_adapter_view(vm: &mut Vm, view: u32) {
                 // getView bytecode. Inflate the row layout it was constructed
                 // with, falling back to a bare text row when the resource is
                 // unavailable.
-                let ctx = pseudo_get(vm, view, P_CONTEXT).unwrap_or(V::Ref(0));
+                let ctx = pseudo_get(vm, adapter, P_ARRAYADAPTER_CONTEXT)
+                    .filter(|v| !is_null(*v))
+                    .or_else(|| pseudo_get(vm, view, P_CONTEXT))
+                    .unwrap_or(V::Ref(0));
                 let layout_id = match pseudo_get(vm, adapter, P_ARRAYADAPTER_LAYOUT) {
                     Some(V::I32(id)) if id != 0 => Some(id as u32),
                     _ => None,
@@ -1999,6 +2003,11 @@ pub(crate) fn call(
     };
     Ok(match name {
         "<init>" if is_array_adapter_desc(vm, class) => {
+            if let Some(V::Ref(ctx)) = args.get(1).copied() {
+                if ctx != 0 {
+                    pseudo_set(vm, this, P_ARRAYADAPTER_CONTEXT, V::Ref(ctx));
+                }
+            }
             for v in args.iter().skip(1) {
                 if let V::I32(id) = v {
                     if *id > 0x10000 {
