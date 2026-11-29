@@ -2589,13 +2589,191 @@ pub(crate) fn simple_format(vm: &mut Vm, fmt: &str, args: &[V]) -> String {
     out
 }
 
+fn parse_date_pattern(pat: &str, text: &str) -> Option<i64> {
+    let p: Vec<char> = pat.chars().collect();
+    let t: Vec<char> = text.trim().chars().collect();
+    let (mut pi, mut ti) = (0, 0);
+    let (mut y, mut mo, mut d, mut h, mut mi, mut sec, mut milli) = (1970, 1, 1, 0, 0, 0, 0);
+    let (mut h12, mut pm, mut tzoff) = (false, false, 0i64);
+    while pi < p.len() {
+        let c = p[pi];
+        if c == '\'' {
+            pi += 1;
+            while pi < p.len() && p[pi] != '\'' {
+                if t.get(ti) != Some(&p[pi]) {
+                    return None;
+                }
+                pi += 1;
+                ti += 1;
+            }
+            pi += 1;
+            continue;
+        }
+        if !c.is_ascii_alphabetic() {
+            if t.get(ti) != Some(&c) {
+                return None;
+            }
+            pi += 1;
+            ti += 1;
+            continue;
+        }
+        let mut n = 1;
+        while pi + n < p.len() && p[pi + n] == c {
+            n += 1;
+        }
+        let next_numeric = p
+            .get(pi + n)
+            .is_some_and(|nc| nc.is_ascii_alphabetic() && *nc != '\'');
+        let start = ti;
+        let limit = if next_numeric { n } else { usize::MAX };
+        while ti < t.len() && t[ti].is_ascii_digit() && ti - start < limit {
+            ti += 1;
+        }
+        if ti == start {
+            return None;
+        }
+        if c == 'a' {
+            let word: String = t[ti..t.len().min(ti + 2)].iter().collect();
+            if word.eq_ignore_ascii_case("am") || word.eq_ignore_ascii_case("pm") {
+                pm = word.eq_ignore_ascii_case("pm");
+                ti += 2;
+                pi += n;
+                continue;
+            }
+            return None;
+        }
+        if matches!(c, 'X' | 'x' | 'z') {
+            let rest: String = t[ti..].iter().collect();
+            if rest.starts_with('Z')
+                || rest.to_ascii_uppercase().starts_with("UTC")
+                || rest.to_ascii_uppercase().starts_with("GMT")
+            {
+                ti += if rest.starts_with('Z') { 1 } else { 3 };
+            } else if matches!(rest.as_bytes().first(), Some(b'+') | Some(b'-')) {
+                let sign = if rest.starts_with('-') { -1 } else { 1 };
+                let digits: String = rest[1..]
+                    .chars()
+                    .filter(|c| c.is_ascii_digit())
+                    .take(4)
+                    .collect();
+                if digits.len() < 2 {
+                    return None;
+                }
+                let hh: i64 = digits[..2].parse().ok()?;
+                let mm: i64 = if digits.len() >= 4 {
+                    digits[2..4].parse().ok()?
+                } else {
+                    0
+                };
+                tzoff = sign * (hh * 3_600_000 + mm * 60_000);
+                ti += 1 + rest[1..]
+                    .chars()
+                    .take_while(|c| c.is_ascii_digit() || *c == ':')
+                    .count();
+            } else {
+                return None;
+            }
+            pi += n;
+            continue;
+        }
+        if c == 'M' && n >= 3 {
+            let word: String = t[ti..t.len().min(ti + 3)]
+                .iter()
+                .collect::<String>()
+                .to_ascii_lowercase();
+            let names = [
+                "jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec",
+            ];
+            let idx = names.iter().position(|m| *m == word)?;
+            mo = idx as i64 + 1;
+            ti += 3;
+            pi += n;
+            continue;
+        }
+        let v: i64 = t[start..ti].iter().collect::<String>().parse().ok()?;
+        match c {
+            'y' => {
+                y = if n == 2 && v < 100 {
+                    let now = crate::jdk::time::ms_fields(
+                        std::time::SystemTime::now()
+                            .duration_since(std::time::UNIX_EPOCH)
+                            .unwrap_or_default()
+                            .as_millis() as i64,
+                    )
+                    .0;
+                    let pivot = now - 80;
+                    v + if pivot % 100 <= v {
+                        (pivot / 100) * 100
+                    } else {
+                        (pivot / 100 + 1) * 100
+                    }
+                } else {
+                    v
+                }
+            }
+            'M' => mo = v,
+            'd' | 'D' => d = v,
+            'H' | 'k' => h = v,
+            'h' | 'K' => {
+                h = v;
+                h12 = true;
+            }
+            'm' => mi = v,
+            's' => sec = v,
+            'S' => milli = v,
+            _ => {}
+        }
+        pi += n;
+    }
+    (1..=12).contains(&mo).then(|| {
+        if h12 {
+            h %= 12;
+            if pm {
+                h += 12;
+            }
+        }
+        crate::jdk::time::days_from_civil(y, mo, d) * 86_400_000
+            + h * 3_600_000
+            + mi * 60_000
+            + sec * 1000
+            + milli
+            - tzoff
+    })
+}
+
 // ---------------------------------------------------------------------
 // java.text.Format family
 
 fn format_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
+    fn set_pattern(vm: &mut Vm, this: u32, pat: String) {
+        if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(this) {
+            *state = HostState::StrBuf(pat);
+        }
+    }
+    fn pattern_of(vm: &Vm, this: u32) -> Option<String> {
+        match vm.heap.get(this) {
+            Some(Obj::Host {
+                state: HostState::StrBuf(p),
+                ..
+            }) if !p.is_empty() => Some(p.clone()),
+            _ => None,
+        }
+    }
     match name {
+        "<init>" => {
+            if let (Some(V::Ref(this)), Some(pat)) = (
+                args.first().copied(),
+                args.get(1)
+                    .and_then(|v| sv(vm, *v))
+                    .filter(|p| !p.is_empty()),
+            ) {
+                set_pattern(vm, this, pat);
+            }
+            Some(None)
+        }
         "format" => {
-            // SimpleDateFormat.format(Date) — produce ISO-ish text from millis
+            // SimpleDateFormat.format(Date) — honor the constructor's
+            // pattern; undecorated placeholders fall back to ISO-ish text.
             if let Some(ms) = args.get(1).and_then(|v| match v {
                 V::Ref(h) => match vm.heap.get(*h) {
                     Some(Obj::Host {
@@ -2606,7 +2784,13 @@ fn format_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
                 },
                 _ => None,
             }) {
-                Some(Some(jstr(vm, &crate::jdk::time::date_to_string(ms))))
+                let text = match args.first().copied() {
+                    Some(V::Ref(this)) => pattern_of(vm, this)
+                        .map(|p| crate::jdk::view::clock_pattern(&p, ms))
+                        .unwrap_or_else(|| crate::jdk::time::date_to_string(ms)),
+                    _ => crate::jdk::time::date_to_string(ms),
+                };
+                Some(Some(jstr(vm, &text)))
             } else {
                 let t = v_to_s(vm, *args.get(1).unwrap_or(&V::Ref(0)));
                 Some(Some(jstr(vm, &t)))
@@ -2614,20 +2798,36 @@ fn format_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
         }
         "parse" => {
             let t = sv(vm, *args.get(1).unwrap_or(&V::Ref(0))).unwrap_or_default();
-            Some(Some(host(
-                vm,
-                "Ljava/util/Date;",
-                HostState::Millis(crate::jdk::time::parse_date(&t)),
-            )))
+            let ms = match args.first().copied() {
+                Some(V::Ref(this)) => pattern_of(vm, this)
+                    .and_then(|p| parse_date_pattern(&p, &t))
+                    .unwrap_or_else(|| crate::jdk::time::parse_date(&t)),
+                _ => crate::jdk::time::parse_date(&t),
+            };
+            Some(Some(host(vm, "Ljava/util/Date;", HostState::Millis(ms))))
         }
-        "applyPattern"
-        | "applyLocalizedPattern"
-        | "setLenient"
+        "applyPattern" | "applyLocalizedPattern" => {
+            if let (Some(V::Ref(this)), Some(pat)) = (
+                args.first().copied(),
+                args.get(1)
+                    .and_then(|v| sv(vm, *v))
+                    .filter(|p| !p.is_empty()),
+            ) {
+                set_pattern(vm, this, pat);
+            }
+            Some(None)
+        }
+        "setLenient"
         | "setTimeZone"
         | "setCalendar"
         | "setNumberFormat"
         | "setDateFormatSymbols" => Some(None),
-        "toPattern" | "toLocalizedPattern" => Some(Some(jstr(vm, ""))),
+        "toPattern" | "toLocalizedPattern" => Some(Some(match args.first().copied() {
+            Some(V::Ref(this)) => pattern_of(vm, this)
+                .map(|p| jstr(vm, &p))
+                .unwrap_or_else(|| jstr(vm, "")),
+            _ => jstr(vm, ""),
+        })),
         "getTimeZone" => Some(Some(host(
             vm,
             "Ljava/util/TimeZone;",

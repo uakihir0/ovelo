@@ -60,7 +60,7 @@ fn arg(args: &[V], i: usize) -> V {
 
 /// The name stored on a host enum constant (`Paint$Align.CENTER` →
 /// `"CENTER"`); dex enums keep it in the `name` field.
-fn enum_name(vm: &Vm, v: V) -> Option<String> {
+pub(crate) fn enum_name(vm: &Vm, v: V) -> Option<String> {
     let V::Ref(h) = v else { return None };
     match pseudo_get(vm, h, P_DATA) {
         Some(V::Ref(nh)) => s(vm, nh).map(|x| x.to_string()),

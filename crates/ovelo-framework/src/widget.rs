@@ -148,10 +148,10 @@ impl Drawable for View {
             // Guest `onDraw` ops are view-local — translate into the
             // view's absolute origin before replaying. Clipping to the
             // view's bounds is the parent's job (clipChildren).
-            c.save();
+            c.save_barrier();
             c.translate(self.left, self.top);
             replay_guest_ops(c, &ops);
-            c.restore();
+            c.restore_barrier();
         }
     }
     fn invalidate(&mut self) {
@@ -210,10 +210,10 @@ impl Drawable for ViewGroup {
         // dex class overrides onDraw still paints itself first —
         // e.g. ViewPager2's page containers carrying recorded ops.
         if let Some(ops) = self.view.custom_ops.clone() {
-            c.save();
+            c.save_barrier();
             c.translate(self.view.left, self.view.top);
             replay_guest_ops(c, &ops);
-            c.restore();
+            c.restore_barrier();
         }
         // Children draw at their own laid-out origins (absolute
         // coords), clipped to their bounds unless the app opted out

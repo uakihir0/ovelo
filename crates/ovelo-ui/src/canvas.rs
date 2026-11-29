@@ -37,8 +37,8 @@ pub struct Canvas<'a> {
     fonts: &'a FontSet,
     dx: i32,
     dy: i32,
-    /// `save()` snapshots: (translate origin, clip depth).
-    saved: Vec<(i32, i32, usize)>,
+    /// `save()` snapshots: (translate origin, clip depth, replay barrier).
+    saved: Vec<(i32, i32, usize, bool)>,
 }
 
 impl<'a> Canvas<'a> {
@@ -67,7 +67,14 @@ impl<'a> Canvas<'a> {
     /// [`Canvas::restore`] returns here, however many `clip_rect`/
     /// `translate` calls happened in between (Canvas.save/restoreToCount).
     pub fn save(&mut self) {
-        self.saved.push((self.dx, self.dy, self.surf.clip_depth()));
+        self.saved
+            .push((self.dx, self.dy, self.surf.clip_depth(), false));
+    }
+
+    /// Save with a barrier that guest replay cannot pop accidentally.
+    pub fn save_barrier(&mut self) {
+        self.saved
+            .push((self.dx, self.dy, self.surf.clip_depth(), true));
     }
 
     /// Intersect the clip with `r` (translated). Pop with [`Surface::pop_clip`].
@@ -79,14 +86,29 @@ impl<'a> Canvas<'a> {
     /// drops every clip pushed since. Without a matching `save`, pops one
     /// clip level (legacy `clip_rect` pairing).
     pub fn restore(&mut self) {
+        if self.saved.last().is_some_and(|s| s.3) {
+            return;
+        }
         match self.saved.pop() {
-            Some((dx, dy, depth)) => {
+            Some((dx, dy, depth, _)) => {
                 self.dx = dx;
                 self.dy = dy;
                 self.surf.truncate_clips(depth);
             }
             None => self.surf.pop_clip(),
         }
+    }
+
+    /// Restore a barrier save, including any unbalanced saves left above it.
+    pub fn restore_barrier(&mut self) {
+        let Some(pos) = self.saved.iter().rposition(|s| s.3) else {
+            return;
+        };
+        let (dx, dy, depth, _) = self.saved[pos];
+        self.dx = dx;
+        self.dy = dy;
+        self.surf.truncate_clips(depth);
+        self.saved.truncate(pos);
     }
 
     /// Shift the draw origin (`canvas.translate`).
@@ -256,6 +278,20 @@ impl<'a> Canvas<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn replay_barrier_survives_unbalanced_guest_restore() {
+        let mut s = Surface::new(32, 32).unwrap();
+        let fonts = FontSet::new();
+        let mut c = Canvas::new(&mut s, &fonts);
+        c.save_barrier();
+        c.translate(7, 9);
+        c.save();
+        c.restore();
+        c.restore();
+        c.restore_barrier();
+        assert_eq!((c.dx, c.dy), (0, 0));
+    }
 
     #[test]
     fn save_restore_round_trips_origin_and_clips() {

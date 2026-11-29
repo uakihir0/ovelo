@@ -1313,6 +1313,13 @@ impl GuestUi {
         if self.dex_root == root && self.dex_mounted.is_some() && self.dex_gen_seen == vm.view_gen {
             return true;
         }
+        // Window attachment is a property of being the activity content,
+        // not of being visible enough to materialize. Even a root that
+        // starts GONE/INVISIBLE must receive the callback: its listener
+        // can initialize state and then reveal the tree.
+        if self.dex_attached.insert(root) && !vm.view_is_attached(root) {
+            self.attach_pending.push(root);
+        }
         self.dex_live.clear();
         let Some(rc) = self.materialize_dex(vm, root) else {
             // Content root went GONE/INVISIBLE: swap in an empty group
@@ -1552,18 +1559,10 @@ impl GuestUi {
                 info.image.as_ref().map(|(w,h,_)| (w,h)),
             );
         }
-        // First attach to the window: AOSP's dispatchAttachedToWindow
-        // fires for every view in the hierarchy — including GONE/
-        // INVISIBLE ones (visibility is orthogonal to attachment), so
-        // a hidden view that loads data on attach and then reveals
-        // itself still gets its init. Queued: guest code re-enters
-        // bridged calls that borrow GuestUi, which materialize holds.
-        // Skip views addView already notified (P_ATTACHED): dispatching
-        // attach again double-runs onAttachedToWindow — AbstractComposeView
-        // would register its observer twice.
-        if self.dex_attached.insert(h) && !vm.view_is_attached(h) {
-            self.attach_pending.push(h);
-        }
+        // Attachment is dispatched when the materialized root is mounted,
+        // not merely when a detached XML row is materialized. ViewRootImpl
+        // then marks the whole connected subtree, including GONE/INVISIBLE
+        // nodes (visibility is orthogonal to attachment).
         if !info.visible {
             return None;
         }
