@@ -438,6 +438,12 @@ pub(crate) fn sv(vm: &Vm, v: V) -> Option<String> {
     }
 }
 
+/// Resolve a CharSequence argument for host rendering, including dex
+/// objects whose text is only visible through their `toString` override.
+pub(crate) fn cs_text_arg(vm: &mut Vm, v: V) -> String {
+    text::cs_arg(vm, v)
+}
+
 pub(crate) fn jstr(vm: &mut Vm, t: &str) -> V {
     V::Ref(vm.heap.intern_str(t))
 }
@@ -967,6 +973,17 @@ pub(crate) fn fmt_f64(f: f64) -> String {
     }
 }
 
+/// Java `Float.toString`: shortest decimal round-tripping the f32,
+/// not the exact binary value widened to f64 (`1.07`, not
+/// `1.0700000524520874`).
+pub(crate) fn fmt_f32(f: f32) -> String {
+    if f == f.trunc() && f.is_finite() && f.abs() < 1e15 {
+        format!("{f:.1}")
+    } else {
+        format!("{f}")
+    }
+}
+
 /// Java toString semantics for any value; guest Instances run their own
 /// `toString` when one exists.
 pub(crate) fn v_to_s(vm: &mut Vm, v: V) -> String {
@@ -974,54 +991,59 @@ pub(crate) fn v_to_s(vm: &mut Vm, v: V) -> String {
         V::Ref(0) => "null".to_string(),
         V::I32(i) => i.to_string(),
         V::I64(i) => i.to_string(),
-        V::F32(f) => fmt_f64(f as f64),
+        V::F32(f) => fmt_f32(f),
         V::F64(f) => fmt_f64(f),
         V::Ref(h) => match vm.heap.get(h) {
             Some(Obj::Str(t)) => t.clone(),
-            Some(Obj::Host { desc, state, .. }) => match state {
-                HostState::StrBuf(t) | HostState::Path(t) | HostState::Regex(t) => t.clone(),
-                HostState::Slot(inner) => {
-                    if desc == "Ljava/lang/Boolean;" {
-                        // String.valueOf(Boolean) — "true"/"false", not 0/1.
-                        if matches!(inner, V::I32(0)) {
-                            "false".to_string()
+            Some(Obj::Host { desc, state, .. }) => {
+                if desc == "Ljava/math/BigInteger;" {
+                    return math::big_integer_to_string(vm, h, 10);
+                }
+                match state {
+                    HostState::StrBuf(t) | HostState::Path(t) | HostState::Regex(t) => t.clone(),
+                    HostState::Slot(inner) => {
+                        if desc == "Ljava/lang/Boolean;" {
+                            // String.valueOf(Boolean) — "true"/"false", not 0/1.
+                            if matches!(inner, V::I32(0)) {
+                                "false".to_string()
+                            } else {
+                                "true".to_string()
+                            }
+                        } else if desc == "Ljava/math/BigDecimal;" {
+                            math::fmt_bd(match inner {
+                                V::F64(f) => *f,
+                                V::F32(f) => *f as f64,
+                                V::I64(i) => *i as f64,
+                                V::I32(i) => *i as f64,
+                                _ => 0.0,
+                            })
                         } else {
-                            "true".to_string()
+                            v_to_s(vm, *inner)
                         }
-                    } else if desc == "Ljava/math/BigDecimal;" {
-                        math::fmt_bd(match inner {
-                            V::F64(f) => *f,
-                            V::F32(f) => *f as f64,
-                            V::I64(i) => *i as f64,
-                            V::I32(i) => *i as f64,
-                            _ => 0.0,
+                    }
+                    HostState::Millis(ms) => time::date_to_string(*ms),
+                    HostState::List(l) => {
+                        let parts: Vec<String> = l.iter().map(|e| shallow_s(vm, *e)).collect();
+                        format!("[{}]", parts.join(", "))
+                    }
+                    HostState::Map(m) => {
+                        let parts: Vec<String> = m
+                            .iter()
+                            .map(|(k, v)| format!("{}={}", shallow_s(vm, *k), shallow_s(vm, *v)))
+                            .collect();
+                        format!("{{{}}}", parts.join(", "))
+                    }
+                    _ => {
+                        // `new String(x)` and other P_DATA-backed mirrors
+                        // keep their real text in the field table — s()
+                        // reads it; the identity string is the last resort.
+                        s(vm, h).unwrap_or_else(|| {
+                            let d = desc.trim_start_matches('L').trim_end_matches(';');
+                            format!("{d}@{h:x}")
                         })
-                    } else {
-                        v_to_s(vm, *inner)
                     }
                 }
-                HostState::Millis(ms) => time::date_to_string(*ms),
-                HostState::List(l) => {
-                    let parts: Vec<String> = l.iter().map(|e| shallow_s(vm, *e)).collect();
-                    format!("[{}]", parts.join(", "))
-                }
-                HostState::Map(m) => {
-                    let parts: Vec<String> = m
-                        .iter()
-                        .map(|(k, v)| format!("{}={}", shallow_s(vm, *k), shallow_s(vm, *v)))
-                        .collect();
-                    format!("{{{}}}", parts.join(", "))
-                }
-                _ => {
-                    // `new String(x)` and other P_DATA-backed mirrors
-                    // keep their real text in the field table — s()
-                    // reads it; the identity string is the last resort.
-                    s(vm, h).unwrap_or_else(|| {
-                        let d = desc.trim_start_matches('L').trim_end_matches(';');
-                        format!("{d}@{h:x}")
-                    })
-                }
-            },
+            }
             Some(Obj::Instance { .. }) => match vm.call_virtual(h, "toString", &[]) {
                 Ok(Some(r)) => sv(vm, r).unwrap_or_else(|| format!("object@{h:x}")),
                 _ => format!("object@{h:x}"),
@@ -2042,6 +2064,9 @@ fn universal(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &[V]) -> Rt<
     // UUID implements these object operations from its 128-bit value in
     // the collections module; the generic identity/object-id versions
     // would make equal UUIDs and serialized UUID strings unusable.
+    if class == "Ljava/math/BigInteger;" && name == "toString" {
+        return Ok(None);
+    }
     if matches!(
         class,
         "Ljava/util/UUID;" | "Ljava/math/BigDecimal;" | "Landroid/graphics/Point;"

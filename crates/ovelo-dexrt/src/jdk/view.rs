@@ -64,6 +64,8 @@ const P_LONG_LISTENER: u32 = u32::MAX - 71;
 const P_FOCUS_LISTENER: u32 = u32::MAX - 72;
 const P_KEY_LISTENER: u32 = u32::MAX - 73;
 const P_ATTACH_LISTENER: u32 = u32::MAX - 74;
+const P_EDITOR_LISTENER: u32 = u32::MAX - 75;
+const P_IME_OPTIONS: u32 = u32::MAX - 76;
 /// The `Context` a view was constructed with — read by `getContext`.
 /// pub(crate): `call_builtin` sets it for host-registered ctors too.
 pub(crate) const P_CONTEXT: u32 = u32::MAX - 18;
@@ -102,6 +104,11 @@ const P_DIALOG_HAS_BUTTONS: u32 = u32::MAX - 56;
 const P_DIALOG_POS_LISTENER: u32 = u32::MAX - 57;
 const P_DIALOG_NEG_LISTENER: u32 = u32::MAX - 58;
 const P_DIALOG_CONTENT: u32 = u32::MAX - 59;
+const P_DIALOG_POS_LABEL: u32 = u32::MAX - 816;
+const P_DIALOG_NEG_LABEL: u32 = u32::MAX - 817;
+const P_DIALOG_TITLE: u32 = u32::MAX - 818;
+const P_DIALOG_MESSAGE: u32 = u32::MAX - 819;
+const P_DIALOG_TITLE_VIEW: u32 = u32::MAX - 820;
 /// Dialog cancelable flag (`setCancelable(false)` stores 0).
 const P_DIALOG_CANCELABLE: u32 = u32::MAX - 34;
 /// Toast duration flag (`LENGTH_SHORT`/`LENGTH_LONG`).
@@ -186,6 +193,8 @@ const P_MEAS_H: u32 = 0xFFFD_FFE4;
 /// `getSuggestedMinimum*`.
 const P_MINW: u32 = 0xFFFD_FFDF;
 const P_MINH: u32 = 0xFFFD_FFDE;
+const P_WIDTH_EXACT: u32 = u32::MAX - 811;
+const P_HEIGHT_EXACT: u32 = u32::MAX - 812;
 /// `LinearLayout.setOrientation` — 0=HORIZONTAL, 1=VERTICAL.
 const P_ORIENTATION: u32 = 0xFFFD_FFDD;
 /// CompoundButton checked state / RadioGroup's checked child id.
@@ -208,6 +217,11 @@ const P_ANIM_TASK_MARKER: u32 = u32::MAX - 611;
 const P_ANIM_OWNER: u32 = u32::MAX - 612;
 /// TextWatcher objects registered through `addTextChangedListener`.
 const P_TEXT_WATCHERS: u32 = u32::MAX - 601;
+/// Display string resolved from the live P_TEXT object for host rendering.
+const P_TEXT_DISPLAY: u32 = u32::MAX - 615;
+/// Cached Editable object returned by EditText.getText — identity is
+/// stable while its host buffer is synchronized from P_TEXT on access.
+const P_EDIT_TEXT_OBJ: u32 = u32::MAX - 614;
 /// CompoundButton/RadioGroup `OnCheckedChangeListener`.
 const P_CHECK_LISTENER: u32 = 0xFFFD_FFD3;
 /// Set while a checked-change callback is on the dex stack.
@@ -377,8 +391,10 @@ pub struct DexViewInfo {
     pub desc: String,
     /// The node accepts children (`P_IS_GROUP` or children present).
     pub is_group: bool,
-    /// Text (`setText`/`android:text`/`hint`), resolved to a string.
+    /// Text (`setText`/`android:text`), resolved to a string.
     pub text: Option<String>,
+    /// Hint (`setHint`/`android:hint`), resolved to a string.
+    pub hint: Option<String>,
     /// `android:textSize` in px, when set.
     pub text_size: Option<f32>,
     /// `android:textColor` / `setTextColor` as ARGB, when set.
@@ -390,6 +406,8 @@ pub struct DexViewInfo {
     pub lp_w: i32,
     /// Requested height.
     pub lp_h: i32,
+    /// Requested LinearLayout weight.
+    pub lp_weight: f32,
     /// `View.VISIBLE` (invisible/gone nodes are skipped by the caller).
     pub visible: bool,
     /// OnClick listener handle (0 = none).
@@ -610,7 +628,7 @@ fn themed_selector_color(
     depth: u32,
 ) -> Option<u32> {
     let els = res.document(res_id)?;
-    for el in &els {
+    for el in els.iter() {
         if el.name != "item" {
             continue;
         }
@@ -1163,6 +1181,38 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
     // then the inflated `text`/`hint` attributes. A Reference resolves
     // through the arsc string table.
     let text = match pseudo_get(vm, h, P_TEXT) {
+        Some(V::Ref(th)) if th != 0 => Some(
+            pseudo_get(vm, h, P_TEXT_DISPLAY)
+                .and_then(|v| sv(vm, v))
+                .or_else(|| s(vm, th))
+                .unwrap_or_default(),
+        ),
+        Some(V::I32(id)) if id > 0 => Some(
+            vm.apk_res
+                .as_ref()
+                .and_then(|r| r.string_of(id as u32))
+                .map(|s| s.to_string())
+                .unwrap_or_default(),
+        ),
+        Some(_) => Some(
+            pseudo_get(vm, h, P_TEXT_DISPLAY)
+                .and_then(|v| sv(vm, v))
+                .unwrap_or_default(),
+        ),
+        _ => None,
+    }
+    .or_else(|| {
+        attr_find(vm, h, "text").and_then(|v| match v {
+            V::Ref(th) => s(vm, th),
+            V::I32(id) if id > 0 => vm
+                .apk_res
+                .as_ref()
+                .and_then(|r| r.string_of(id as u32))
+                .map(|s| s.to_string()),
+            _ => None,
+        })
+    });
+    let hint = match pseudo_get(vm, h, P_HINT) {
         Some(V::Ref(th)) if th != 0 => s(vm, th),
         Some(V::I32(id)) if id > 0 => vm
             .apk_res
@@ -1172,17 +1222,15 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
         _ => None,
     }
     .or_else(|| {
-        attr_find(vm, h, "text")
-            .or_else(|| attr_find(vm, h, "hint"))
-            .and_then(|v| match v {
-                V::Ref(th) => s(vm, th),
-                V::I32(id) if id > 0 => vm
-                    .apk_res
-                    .as_ref()
-                    .and_then(|r| r.string_of(id as u32))
-                    .map(|s| s.to_string()),
-                _ => None,
-            })
+        attr_find(vm, h, "hint").and_then(|v| match v {
+            V::Ref(th) => s(vm, th),
+            V::I32(id) if id > 0 => vm
+                .apk_res
+                .as_ref()
+                .and_then(|r| r.string_of(id as u32))
+                .map(|s| s.to_string()),
+            _ => None,
+        })
     });
     let text_size = match pseudo_get(vm, h, P_TSIZE) {
         Some(V::F32(f)) => Some(f),
@@ -1227,12 +1275,20 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
                 }),
         },
     };
-    let lp_w = attr_find(vm, h, "layout_width")
-        .map(|v| len_v(vm, v))
-        .unwrap_or(-1);
-    let lp_h = attr_find(vm, h, "layout_height")
-        .map(|v| len_v(vm, v))
-        .unwrap_or(-2);
+    let lp_obj = match pseudo_get(vm, h, P_LP) {
+        Some(V::Ref(lp)) if lp != 0 => Some(lp),
+        _ => None,
+    };
+    let lp_dim_info = |name: &str, fallback: i32| {
+        lp_obj
+            .and_then(|lp| lp_field_t(vm, lp, name, "I"))
+            .and_then(|v| lp_px(vm, v))
+            .or_else(|| attr_find(vm, h, &format!("layout_{name}")).map(|v| len_v(vm, v)))
+            .unwrap_or(fallback)
+    };
+    let lp_w = lp_dim_info("width", -1);
+    let lp_h = lp_dim_info("height", -2);
+    let lp_weight = lp_obj.map(|lp| lp_weight_of(vm, lp)).unwrap_or(0.0);
     // `android:visibility` is an XML enum: 0=visible, 1=invisible,
     // 2=gone — map to the View constants (0/4/8) the rest of the
     // runtime uses.
@@ -1320,11 +1376,13 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
         desc,
         is_group,
         text,
+        hint,
         text_size,
         text_color,
         bg_color,
         lp_w,
         lp_h,
+        lp_weight,
         visible,
         listener,
         frame,
@@ -1712,6 +1770,12 @@ const P_ADAPTERVIEW_ITEM_LISTENER: u32 = u32::MAX - 804;
 const P_ADAPTER_ROW_PARENT: u32 = u32::MAX - 805;
 const P_ADAPTER_ROW_POS: u32 = u32::MAX - 806;
 const P_ADAPTERVIEW_SELECTED_POS: u32 = u32::MAX - 807;
+const P_ARRAYADAPTER_LAYOUT: u32 = u32::MAX - 808;
+const P_ARRAYADAPTER_TEXT_ID: u32 = u32::MAX - 809;
+const P_ARRAYADAPTER_CONTEXT: u32 = u32::MAX - 810;
+const P_LP_WIDTH: u32 = u32::MAX - 813;
+const P_LP_HEIGHT: u32 = u32::MAX - 814;
+const P_LP_WEIGHT: u32 = u32::MAX - 815;
 
 fn list_values(vm: &Vm, h: u32) -> Option<Vec<V>> {
     match vm.heap.get(h) {
@@ -1751,6 +1815,25 @@ fn array_adapter_data(vm: &mut Vm, adapter: u32) -> Option<u32> {
         return Some(h);
     }
     None
+}
+
+fn set_adapter_row_text(vm: &mut Vm, row: u32, text: V, depth: u32) -> bool {
+    if row == 0 || depth > 24 {
+        return false;
+    }
+    let desc = class_of(vm, V::Ref(row));
+    if desc.contains("TextView") || vm.extends_named(&desc, "TextView") {
+        set_text_value(vm, row, text);
+        return true;
+    }
+    for child in children(vm, row) {
+        if let V::Ref(ch) = child {
+            if set_adapter_row_text(vm, ch, text, depth + 1) {
+                return true;
+            }
+        }
+    }
+    false
 }
 
 fn array_adapter_count(vm: &mut Vm, adapter: u32) -> i32 {
@@ -1844,13 +1927,38 @@ fn refresh_adapter_view(vm: &mut Vm, view: u32) {
             Ok(Some(V::Ref(row_h))) if row_h != 0 => row_h,
             _ if is_array_adapter_desc(vm, &class_of(vm, V::Ref(adapter))) => {
                 // Framework ArrayAdapter is a host skeleton without dex
-                // getView bytecode. Materialize its simple text row instead
-                // of treating the populated adapter as empty.
-                let row_h = vm.alloc_host("Landroid/widget/TextView;", HostState::Empty);
-                pseudo_set(vm, row_h, P_IS_VIEW, V::I32(1));
-                if let Some(V::Ref(ctx)) = pseudo_get(vm, view, P_CONTEXT) {
-                    pseudo_set(vm, row_h, P_CONTEXT, V::Ref(ctx));
-                }
+                // getView bytecode. Inflate the row layout it was constructed
+                // with, falling back to a bare text row when the resource is
+                // unavailable.
+                let ctx = pseudo_get(vm, adapter, P_ARRAYADAPTER_CONTEXT)
+                    .filter(|v| !is_null(*v))
+                    .or_else(|| pseudo_get(vm, view, P_CONTEXT))
+                    .unwrap_or(V::Ref(0));
+                let layout_id = match pseudo_get(vm, adapter, P_ARRAYADAPTER_LAYOUT) {
+                    Some(V::I32(id)) if id != 0 => Some(id as u32),
+                    _ => None,
+                };
+                let layout_exists = layout_id.is_some_and(|id| {
+                    vm.apk_res
+                        .as_ref()
+                        .and_then(|r| r.layout_elements(id))
+                        .is_some_and(|e| !e.is_empty())
+                });
+                let inflated = match layout_id {
+                    Some(id) if layout_exists => inflate_res(vm, id, ctx),
+                    _ => V::Ref(0),
+                };
+                let row_h = match inflated {
+                    V::Ref(h) if h != 0 => h,
+                    _ => {
+                        let h = vm.alloc_host("Landroid/widget/TextView;", HostState::Empty);
+                        pseudo_set(vm, h, P_IS_VIEW, V::I32(1));
+                        if let V::Ref(ctx) = ctx {
+                            pseudo_set(vm, h, P_CONTEXT, V::Ref(ctx));
+                        }
+                        h
+                    }
+                };
                 let item = vm
                     .call_virtual(adapter, "getItem", &[V::I32(pos)])
                     .ok()
@@ -1875,7 +1983,16 @@ fn refresh_adapter_view(vm: &mut Vm, view: u32) {
                     _ => String::new(),
                 });
                 let text_v = jstr(vm, &text);
-                pseudo_set(vm, row_h, P_TEXT, text_v);
+                let text_target = match pseudo_get(vm, adapter, P_ARRAYADAPTER_TEXT_ID) {
+                    Some(V::I32(0)) => Some(row_h),
+                    Some(V::I32(id)) => find_in_tree(vm, row_h, id),
+                    _ => None,
+                };
+                if let Some(target) = text_target {
+                    set_text_value(vm, target, text_v);
+                } else {
+                    set_adapter_row_text(vm, row_h, text_v, 0);
+                }
                 row_h
             }
             _ => continue,
@@ -1945,7 +2062,21 @@ pub(crate) fn call(
     };
     Ok(match name {
         "<init>" if is_array_adapter_desc(vm, class) => {
+            if let Some(V::Ref(ctx)) = args.get(1).copied() {
+                if ctx != 0 {
+                    pseudo_set(vm, this, P_ARRAYADAPTER_CONTEXT, V::Ref(ctx));
+                }
+            }
             for v in args.iter().skip(1) {
+                if let V::I32(id) = v {
+                    if *id > 0x10000 {
+                        if pseudo_get(vm, this, P_ARRAYADAPTER_LAYOUT).is_none() {
+                            pseudo_set(vm, this, P_ARRAYADAPTER_LAYOUT, V::I32(*id));
+                        } else if pseudo_get(vm, this, P_ARRAYADAPTER_TEXT_ID).is_none() {
+                            pseudo_set(vm, this, P_ARRAYADAPTER_TEXT_ID, V::I32(*id));
+                        }
+                    }
+                }
                 if let V::Ref(h) = v {
                     if *h != 0 && list_values(vm, *h).is_some() {
                         pseudo_set(vm, this, P_ARRAYADAPTER_DATA, V::Ref(*h));
@@ -3549,8 +3680,7 @@ pub(crate) fn call(
         }
         "setText" | "setTitle" | "setTextScaleX" => {
             if name != "setTextScaleX" {
-                pseudo_set(vm, this, P_TEXT, args.get(1).copied().unwrap_or(V::Ref(0)));
-                mark_layout_requested(vm, this);
+                set_text_value(vm, this, args.get(1).copied().unwrap_or(V::Ref(0)));
                 if crate::dbg_flag("OVELO_VIEWDBG") {
                     eprintln!(
                         "[viewdbg] setText h{this} arg={:?} stored={:?}",
@@ -3575,9 +3705,55 @@ pub(crate) fn call(
         "getHint" => Some(Some(
             pseudo_get(vm, this, P_HINT).unwrap_or_else(|| jstr(vm, "")),
         )),
-        "getText" | "getTitle" => Some(Some(
-            pseudo_get(vm, this, P_TEXT).unwrap_or_else(|| jstr(vm, "")),
-        )),
+        "getText" | "getTitle" => Some(Some({
+            let raw = pseudo_get(vm, this, P_TEXT);
+            let edit = name == "getText" && is_edit_text(vm, this);
+            if edit {
+                let text = match raw {
+                    // Android normalizes setText(null) to the empty editable;
+                    // getText never exposes a null CharSequence.
+                    Some(V::Ref(0)) | Some(V::I32(0)) => String::new(),
+                    Some(v) => text_value_string(vm, v).unwrap_or_default(),
+                    None => String::new(),
+                };
+                let cached = pseudo_get(vm, this, P_EDIT_TEXT_OBJ);
+                let editable = match cached {
+                    Some(V::Ref(h)) if h != 0 => V::Ref(h),
+                    _ => {
+                        let v = host(
+                            vm,
+                            "Landroid/text/SpannableStringBuilder;",
+                            HostState::StrBuf(String::new()),
+                        );
+                        if let V::Ref(h) = v {
+                            pseudo_set(vm, this, P_EDIT_TEXT_OBJ, V::Ref(h));
+                        }
+                        v
+                    }
+                };
+                if let V::Ref(h) = editable {
+                    if let Some(Obj::Host {
+                        state: HostState::StrBuf(buf),
+                        ..
+                    }) = vm.heap.get_mut(h)
+                    {
+                        *buf = text;
+                    }
+                }
+                editable
+            } else {
+                match raw {
+                    Some(V::Ref(0)) | Some(V::I32(0)) | None => jstr(vm, ""),
+                    // TextView.getText returns the CharSequence instance it
+                    // was given; replacing a SpannableString with String breaks
+                    // callers that cast back to Spanned.
+                    Some(v @ V::Ref(_)) => v,
+                    Some(v) => text_value_string(vm, v)
+                        .map(|t| jdynstr(vm, &t))
+                        .unwrap_or_else(|| jstr(vm, "")),
+                }
+            }
+        })),
         "length" => {
             let len = pseudo_get(vm, this, P_TEXT)
                 .or_else(|| attr_find(vm, this, "text"))
@@ -3724,18 +3900,23 @@ pub(crate) fn call(
         | "setOnLongClickListener"
         | "setOnFocusChangeListener"
         | "setOnKeyListener"
+        | "setOnEditorActionListener"
         | "setOnAttachStateChangeListener"
         | "addOnAttachStateChangeListener" => {
             let key = match name {
                 "setOnLongClickListener" => P_LONG_LISTENER,
                 "setOnFocusChangeListener" => P_FOCUS_LISTENER,
                 "setOnKeyListener" => P_KEY_LISTENER,
+                "setOnEditorActionListener" => P_EDITOR_LISTENER,
                 "setOnAttachStateChangeListener" | "addOnAttachStateChangeListener" => {
                     P_ATTACH_LISTENER
                 }
                 _ => P_LISTENER,
             };
             let listener = args.get(1).copied().unwrap_or(V::Ref(0));
+            if key == P_EDITOR_LISTENER && crate::dbg_flag("OVELO_KEYDBG") {
+                eprintln!("[keydbg] editor listener h{this} <- {listener:?}");
+            }
             pseudo_set(vm, this, key, listener);
             if key == P_LISTENER && listener != V::Ref(0) {
                 pseudo_set(vm, this, P_CLICKABLE, V::I32(1));
@@ -3744,6 +3925,15 @@ pub(crate) fn call(
                 "V" => None,
                 _ => Some(V::I32(1)),
             })
+        }
+        "setImeOptions" => {
+            pseudo_set(
+                vm,
+                this,
+                P_IME_OPTIONS,
+                args.get(1).copied().unwrap_or(V::I32(0)),
+            );
+            Some(None)
         }
         "performClick" | "callOnClick" => {
             if let Some(V::Ref(parent)) = pseudo_get(vm, this, P_ADAPTER_ROW_PARENT) {
@@ -4301,6 +4491,14 @@ pub(crate) fn call(
             mark_layout_requested(vm, this);
             Some(None)
         }
+        "setWidth" => {
+            pseudo_set(vm, this, P_WIDTH_EXACT, V::I32(vint(args.get(1))));
+            Some(None)
+        }
+        "setHeight" => {
+            pseudo_set(vm, this, P_HEIGHT_EXACT, V::I32(vint(args.get(1))));
+            Some(None)
+        }
         "setMinimumWidth" => {
             pseudo_set(vm, this, P_MINW, V::I32(vint(args.get(1))));
             Some(None)
@@ -4494,7 +4692,6 @@ pub(crate) fn call(
         | "setLines"
         | "setEllipsize"
         | "setInputType"
-        | "setImeOptions"
         | "setError"
         | "setMovementMethod"
         | "setMarqueeRepeatLimit"
@@ -6543,6 +6740,24 @@ pub(crate) fn lp_field(vm: &Vm, lp: u32, name: &str) -> Option<V> {
     lp_field_t(vm, lp, name, "I")
 }
 
+/// Record a runtime hint for a text view.
+pub fn set_hint_text(vm: &mut Vm, view: u32, value: V) {
+    pseudo_set(vm, view, P_HINT, value);
+}
+
+/// LayoutParams object currently attached to a view.
+pub fn view_layout_params(vm: &Vm, view: u32) -> Option<u32> {
+    match pseudo_get(vm, view, P_LP) {
+        Some(V::Ref(lp)) if lp != 0 => Some(lp),
+        _ => None,
+    }
+}
+
+/// Record LinearLayout orientation for dex-side measurement and host snapshots.
+pub fn set_linear_orientation(vm: &mut Vm, this: u32, orientation: i32) {
+    pseudo_set(vm, this, P_ORIENTATION, V::I32(orientation));
+}
+
 /// `(width, height)` requested by a dex LayoutParams object — `-1`
 /// match_parent / `-2` wrap_content pass through. For the host-side
 /// view bridge, which must size bridged children from the LP the app
@@ -6552,6 +6767,13 @@ pub fn lp_dims(vm: &Vm, lp: u32) -> (Option<i32>, Option<i32>) {
         lp_field(vm, lp, "width").and_then(|v| lp_px(vm, v)),
         lp_field(vm, lp, "height").and_then(|v| lp_px(vm, v)),
     )
+}
+
+/// Layout weight requested by a dex LayoutParams object.
+pub fn lp_weight_of(vm: &Vm, lp: u32) -> f32 {
+    lp_field_t(vm, lp, "weight", "F")
+        .map(|v| lp_weight(vm, v))
+        .unwrap_or(0.0)
 }
 
 fn lp_field_t(vm: &Vm, lp: u32, name: &str, ty: &str) -> Option<V> {
@@ -6577,6 +6799,43 @@ fn lp_field_t(vm: &Vm, lp: u32, name: &str, ty: &str) -> Option<V> {
         .filter(|(owner, _)| hier.contains(owner))
         .find_map(|(_, g)| fields.get(g).copied())
         .or_else(|| keys.iter().find_map(|(_, g)| fields.get(g).copied()))
+        .or_else(|| {
+            let key = match (name, ty) {
+                ("width", "I") => P_LP_WIDTH,
+                ("height", "I") => P_LP_HEIGHT,
+                ("weight", "F") => P_LP_WEIGHT,
+                _ => return None,
+            };
+            pseudo_get(vm, lp, key)
+        })
+}
+
+fn lp_weight(vm: &Vm, v: V) -> f32 {
+    match v {
+        V::F32(f) => f,
+        V::F64(f) => f as f32,
+        V::I64(l) => f64::from_bits(l as u64) as f32,
+        V::I32(i) if (i as u32) >> 24 == 0x7f => {
+            let id = i as u32;
+            vm.apk_res
+                .as_ref()
+                .and_then(|r| r.float_value(id))
+                .or_else(|| {
+                    let ev = theme_attr_entry(vm, id)?;
+                    match ev.data_type {
+                        0x01 => vm.apk_res.as_ref()?.float_value(ev.data),
+                        0x04 => Some(f32::from_bits(ev.data)),
+                        0x06 => Some(crate::res::complex_to_float(ev.data)),
+                        0x05 => Some(crate::res::typed_px(&ev)),
+                        0x10..=0x12 => Some(ev.data as i32 as f32),
+                        _ => None,
+                    }
+                })
+                .unwrap_or(0.0)
+        }
+        V::I32(i) => f32::from_bits(i as u32),
+        _ => 0.0,
+    }
 }
 
 fn lp_px(vm: &Vm, v: V) -> Option<i32> {
@@ -6972,35 +7231,33 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
     if kids.is_empty() {
         // Leaf view (TextView/Button with no dex onMeasure): report
         // its intrinsic text extent or wrap_content collapses to 0.
-        let text = match pseudo_get(vm, this, P_TEXT) {
-            Some(V::Ref(th)) if th != 0 => s(vm, th).unwrap_or_default(),
-            Some(V::I32(id)) if id > 0 => vm
+        let resolve_string = |vm: &Vm, v: V| match v {
+            V::Ref(th) if th != 0 => s(vm, th),
+            V::I32(id) if id > 0 => vm
                 .apk_res
                 .as_ref()
                 .and_then(|r| r.string_of(id as u32))
-                .map(|s| s.to_string())
-                .unwrap_or_default(),
-            _ => String::new(),
+                .map(|s| s.to_string()),
+            _ => None,
         };
+        let live_text =
+            pseudo_get(vm, this, P_TEXT).map(|v| resolve_string(vm, v).unwrap_or_default());
+        let hint_text = match pseudo_get(vm, this, P_HINT) {
+            Some(v) => resolve_string(vm, v),
+            _ => None,
+        }
+        .or_else(|| attr_find(vm, this, "hint").and_then(|v| resolve_string(vm, v)));
         // The `android:text` attr lives in P_ATTRS until the dex ctor
-        // calls setText — measure from it or XML-inflated TextViews
-        // wrap to 0 wide.
-        let text = if text.is_empty() {
-            attr_find(vm, this, "text")
-                .or_else(|| attr_find(vm, this, "hint"))
-                .map(|v| match v {
-                    V::Ref(th) if th != 0 => s(vm, th).unwrap_or_default(),
-                    V::I32(id) if id > 0 => vm
-                        .apk_res
-                        .as_ref()
-                        .and_then(|r| r.string_of(id as u32))
-                        .map(|s| s.to_string())
-                        .unwrap_or_default(),
-                    _ => String::new(),
-                })
-                .unwrap_or_default()
-        } else {
-            text
+        // calls setText. Once P_TEXT exists it is authoritative even
+        // when empty; only then does the displayed hint supply the
+        // intrinsic measurement size.
+        let text = match live_text {
+            Some(t) if !t.is_empty() => t,
+            Some(_) => hint_text.unwrap_or_default(),
+            None => attr_find(vm, this, "text")
+                .and_then(|v| resolve_string(vm, v))
+                .or(hint_text)
+                .unwrap_or_default(),
         };
         let ts = match pseudo_get(vm, this, P_TSIZE) {
             Some(V::F32(f)) => Some(f),
@@ -7091,8 +7348,20 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
         // drawable intrinsic): AT_MOST → min(desired, spec). A leaf's
         // requested minimum is part of that desired extent — otherwise
         // wrap_content ignores android:minWidth/minHeight entirely.
-        let desired_w = (cw + pad_w).max(min_dim(vm, this, P_MINW, "minWidth"));
+        let mut desired_w = (cw + pad_w).max(min_dim(vm, this, P_MINW, "minWidth"));
         let mut desired_h = (chh + pad_h).max(min_dim(vm, this, P_MINH, "minHeight"));
+        if let Some(w) = pseudo_get(vm, this, P_WIDTH_EXACT)
+            .map(i32v)
+            .filter(|w| *w > 0)
+        {
+            desired_w = w;
+        }
+        if let Some(h) = pseudo_get(vm, this, P_HEIGHT_EXACT)
+            .map(i32v)
+            .filter(|h| *h > 0)
+        {
+            desired_h = h;
+        }
         // Text input widgets inherit a touch-target minimum from their
         // platform background/style. That minimum lives in framework
         // constructor state this runtime does not fully materialize, so
@@ -7100,6 +7369,14 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
         // glyph line and TextInputLayout collapses around it.
         if leaf_desc.contains("EditText") || vm.extends_named(&leaf_desc, "EditText") {
             desired_h = desired_h.max(96);
+        }
+        // Widget.Material.Button supplies 88dp x 48dp minimums through
+        // the framework button style. Programmatic framework Buttons have
+        // no dex constructor/style pass here, so wrap_content rows would
+        // otherwise collapse to the bare glyph height.
+        if leaf_desc.contains("Button") || vm.extends_named(&leaf_desc, "Button") {
+            desired_w = desired_w.max(88);
+            desired_h = desired_h.max(48);
         }
         pseudo_set(
             vm,
@@ -7219,13 +7496,7 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
                 _ => 0,
             };
             let weight = lp_field_t(vm, lp_obj, "weight", "F")
-                .map(|v| match v {
-                    V::F32(f) => f,
-                    V::F64(f) => f as f32,
-                    V::I32(i) => f32::from_bits(i as u32),
-                    V::I64(l) => f64::from_bits(l as u64) as f32,
-                    _ => 0.0,
-                })
+                .map(|v| lp_weight(vm, v))
                 .or_else(|| {
                     lp_field(vm, lp_obj, "weight")
                         .or_else(|| attr_find(vm, ch, "layout_weight"))
@@ -7301,13 +7572,10 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
             let wsum = if wsum > 0.0 { wsum } else { total_weight };
             let mut final_total = base_total;
             for item in shares {
-                if item.axis_dim > 0 {
-                    final_total += item.old_total;
-                    continue;
-                }
                 let share = (distributable as f32 * item.weight / wsum) as i32;
-                let new_axis = if matches!(item.axis_dim, -1 | 0) {
-                    share
+                let zero_weighted = matches!(item.axis_dim, -1 | 0);
+                let new_axis = if zero_weighted {
+                    (share - item.margin).max(0)
                 } else {
                     item.old_axis + share
                 };
@@ -7336,7 +7604,11 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
                     .call_virtual(item.ch, "measure", &[V::I32(ws), V::I32(hs)])
                     .is_ok()
                 {
-                    final_total += new_axis.max(0) + item.margin;
+                    if zero_weighted {
+                        final_total += new_axis.max(0) + item.margin;
+                    } else {
+                        final_total += share.max(0);
+                    }
                     let new_cross = if linear_v {
                         pint(vm, item.ch, P_MEAS_W) & 0x00FF_FFFF
                     } else {
@@ -7509,6 +7781,9 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
                         .unwrap_or(-2)
                 };
                 let (lpw, lph) = (dim("width", "layout_width"), dim("height", "layout_height"));
+                let weight = lp_field_t(vm, lp_obj, "weight", "F")
+                    .map(|v| lp_weight(vm, v))
+                    .unwrap_or(0.0);
                 if lpw != -1 && lph != -1 {
                     continue;
                 }
@@ -7519,7 +7794,9 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
                 };
                 let mh = marg("leftMargin") + marg("rightMargin");
                 let mv = marg("topMargin") + marg("bottomMargin");
-                let ws = if lpw == -1 {
+                let ws = if linear_h && weight > 0.0 {
+                    EXACTLY | (pint(vm, ch, P_MEAS_W) & 0x00FF_FFFF)
+                } else if lpw == -1 {
                     EXACTLY
                         | if linear_h {
                             match_w
@@ -7529,7 +7806,9 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
                 } else {
                     child_measure_spec(pw, pad_w + mh, lpw)
                 };
-                let hs = if lph == -1 {
+                let hs = if linear_v && weight > 0.0 {
+                    EXACTLY | (pint(vm, ch, P_MEAS_H) & 0x00FF_FFFF)
+                } else if lph == -1 {
                     EXACTLY
                         | if linear_v {
                             match_h
@@ -8016,6 +8295,9 @@ fn relative_layout_fallback(vm: &mut Vm, this: u32, w: i32, h: i32) {
     let ks = relative_positions(vm, this, w, h);
     for k in &ks {
         let ch = k.ch;
+        if pseudo_get(vm, ch, P_POPUP_ROOT).is_some() {
+            continue;
+        }
         let (cl, ct, cr, cb) = k.rect;
         // AOSP RelativeLayout measures children twice — once raw, once
         // under the dependency-resolved extent. Re-measure a child
@@ -8163,10 +8445,15 @@ fn lp_ctor(vm: &mut Vm, class: &str, sig: &str, args: &[V]) {
             }
         }
         let _ = class;
-    } else if sig == "(II)V" {
+    } else if sig == "(II)V" || sig == "(IIF)V" {
         for (f, a) in [("width", args.get(1)), ("height", args.get(2))] {
             if let Some(v) = a.copied().and_then(|v| lp_px(vm, v)) {
                 writes.push((f.to_string(), "I".to_string(), V::I32(v)));
+            }
+        }
+        if sig == "(IIF)V" {
+            if let Some(v) = args.get(3).copied() {
+                writes.push(("weight".to_string(), "F".to_string(), v));
             }
         }
     } else if sig.contains("LayoutParams") {
@@ -8199,7 +8486,7 @@ fn lp_ctor(vm: &mut Vm, class: &str, sig: &str, args: &[V]) {
             }
             // Relative margins live on pseudos — carry them too (AOSP
             // copies startMargin/endMargin in the copy ctor).
-            for key in [P_MSTART, P_MEND] {
+            for key in [P_MSTART, P_MEND, P_LP_WIDTH, P_LP_HEIGHT, P_LP_WEIGHT] {
                 if let Some(v) = src_fields.get(&(key as u64)).copied() {
                     pseudo_set(vm, this, key, v);
                 }
@@ -8207,6 +8494,12 @@ fn lp_ctor(vm: &mut Vm, class: &str, sig: &str, args: &[V]) {
         }
     }
     for (name, ty, v) in writes {
+        match (name.as_str(), ty.as_str()) {
+            ("width", "I") => pseudo_set(vm, this, P_LP_WIDTH, v),
+            ("height", "I") => pseudo_set(vm, this, P_LP_HEIGHT, v),
+            ("weight", "F") => pseudo_set(vm, this, P_LP_WEIGHT, v),
+            _ => {}
+        }
         for g in lp_keys(vm, &name, &ty) {
             if let Some(Obj::Instance { fields, .. }) | Some(Obj::Host { fields, .. }) =
                 vm.heap.get_mut(this)
@@ -8425,6 +8718,12 @@ fn build_tree(vm: &mut Vm, elems: &[Element], ctx: V) -> V {
     let mut made: Vec<u32> = Vec::new();
     let mut root = 0u32;
     for el in &expanded {
+        // `<requestFocus/>` is a focus directive nested inside another
+        // widget, not a child view. Treating it as one makes its parent a
+        // group and suppresses the text widget's leaf measurement.
+        if el.name == "requestFocus" {
+            continue;
+        }
         // `<view class="x"/>` encodes the class in an attribute.
         let name = if el.name == "view" {
             match el.android_str("class") {
@@ -8649,47 +8948,70 @@ fn text_watchers(vm: &Vm, h: u32) -> Vec<V> {
     }
 }
 
-fn notify_text_watchers(
+pub(crate) fn set_text_value(vm: &mut Vm, this: u32, value: V) {
+    pseudo_set(vm, this, P_TEXT, value);
+    let text = match value {
+        V::I32(id) if id > 0 => vm
+            .apk_res
+            .as_ref()
+            .and_then(|r| r.string_of(id as u32))
+            .map(str::to_string)
+            .unwrap_or_default(),
+        v @ V::Ref(_) => super::cs_text_arg(vm, v),
+        _ => String::new(),
+    };
+    let text_v = jdynstr(vm, &text);
+    pseudo_set(vm, this, P_TEXT_DISPLAY, text_v);
+    mark_layout_requested(vm, this);
+    if let Some((dialog, root)) = dialog_root_for_view(vm, this) {
+        layout_dialog_root(vm, dialog, root);
+    }
+}
+
+fn notify_before_text_watchers(
     vm: &mut Vm,
     view: u32,
     old_text: V,
+    start: i32,
+    count: i32,
+    after: i32,
+) {
+    for w in text_watchers(vm, view) {
+        let V::Ref(watcher) = w else { continue };
+        if watcher != 0 {
+            let _ = vm.call_virtual(
+                watcher,
+                "beforeTextChanged",
+                &[old_text, V::I32(start), V::I32(count), V::I32(after)],
+            );
+        }
+    }
+}
+
+fn notify_text_changed_watchers(
+    vm: &mut Vm,
+    view: u32,
     new_text: V,
     start: i32,
     count: i32,
     after: i32,
 ) {
     let watchers = text_watchers(vm, view);
-    if watchers.is_empty() {
-        return;
-    }
     for w in watchers.iter().copied() {
         let V::Ref(watcher) = w else { continue };
-        if watcher == 0 {
-            continue;
+        if watcher != 0 {
+            let _ = vm.call_virtual(
+                watcher,
+                "onTextChanged",
+                &[new_text, V::I32(start), V::I32(count), V::I32(after)],
+            );
         }
-        let _ = vm.call_virtual(
-            watcher,
-            "beforeTextChanged",
-            &[old_text, V::I32(start), V::I32(count), V::I32(after)],
-        );
-    }
-    for w in watchers.iter().copied() {
-        let V::Ref(watcher) = w else { continue };
-        if watcher == 0 {
-            continue;
-        }
-        let _ = vm.call_virtual(
-            watcher,
-            "onTextChanged",
-            &[new_text, V::I32(start), V::I32(count), V::I32(after)],
-        );
     }
     for w in watchers {
         let V::Ref(watcher) = w else { continue };
-        if watcher == 0 {
-            continue;
+        if watcher != 0 {
+            let _ = vm.call_virtual(watcher, "afterTextChanged", &[new_text]);
         }
-        let _ = vm.call_virtual(watcher, "afterTextChanged", &[new_text]);
     }
 }
 
@@ -8727,6 +9049,42 @@ fn view_or_descendant(vm: &Vm, ancestor: u32, mut view: u32) -> bool {
         };
     }
     false
+}
+
+fn long_press_owner(vm: &Vm, target: u32) -> u32 {
+    let mut v = target;
+    for _ in 0..32 {
+        if v == 0 {
+            break;
+        }
+        if matches!(pseudo_get(vm, v, P_LONG_LISTENER), Some(V::Ref(l)) if l != 0) {
+            return v;
+        }
+        v = match pseudo_get(vm, v, P_PARENT) {
+            Some(V::Ref(p)) => p,
+            _ => break,
+        };
+    }
+    0
+}
+
+/// Fire an elapsed long press while the pointer remains down. The event
+/// loop calls this on its frame beat because Android posts the long-press
+/// check as a timer rather than waiting for ACTION_UP.
+pub(crate) fn poll_long_press(vm: &mut Vm) -> ovelo_error::Result<bool> {
+    if vm.touch_gesture_target == 0
+        || vm.touch_gesture_down_time < 0
+        || vm.touch_gesture_long_attempted
+        || vm.touch_gesture_long_canceled
+    {
+        return Ok(false);
+    }
+    if now_ms().saturating_sub(vm.touch_gesture_down_time) < 500 {
+        return Ok(false);
+    }
+    let x = vm.touch_gesture_x;
+    let y = vm.touch_gesture_y;
+    dispatch_touch(vm, x, y, 2)
 }
 
 pub(crate) fn dispatch_touch(
@@ -9028,6 +9386,30 @@ pub(crate) fn dispatch_touch(
     } else {
         now
     };
+    if action == 0 {
+        vm.touch_gesture_x = x;
+        vm.touch_gesture_y = y;
+        vm.touch_gesture_long_owner = long_press_owner(vm, target);
+        vm.touch_gesture_long_attempted = false;
+        vm.touch_gesture_long_fired = false;
+        vm.touch_gesture_long_canceled = false;
+    } else if action == 2 {
+        vm.touch_gesture_x = x;
+        vm.touch_gesture_y = y;
+        let t = vm.touch_gesture_long_owner;
+        if t != 0 {
+            let (tx, ty) = abs_origin(vm, t);
+            let tw = pint(vm, t, P_RIGHT) - pint(vm, t, P_LEFT);
+            let th = pint(vm, t, P_BOTTOM) - pint(vm, t, P_TOP);
+            if x < tx || x >= tx + tw || y < ty || y >= ty + th {
+                vm.touch_gesture_long_canceled = true;
+            }
+        }
+    }
+    let held_long = (action == 1 || action == 2)
+        && !vm.touch_gesture_long_attempted
+        && !vm.touch_gesture_long_canceled
+        && now.saturating_sub(down_time) >= 500;
     pseudo_set(vm, evt, P_ME_DOWN_TIME, V::I64(down_time));
     pseudo_set(vm, evt, P_ME_EVENT_TIME, V::I64(now));
     if action == 1 || action == 3 {
@@ -9092,15 +9474,41 @@ pub(crate) fn dispatch_touch(
         // AOSP `View.onTouchEvent`: a clickable view consumes the touch
         // and `performClick` fires the OnClickListener on ACTION_UP.
         // The deepest ancestor with a listener wins.
+        if (action == 1 || action == 2) && held_long {
+            let (vx, vy) = abs_origin(vm, v);
+            let vw = pint(vm, v, P_RIGHT) - pint(vm, v, P_LEFT);
+            let vh = pint(vm, v, P_BOTTOM) - pint(vm, v, P_TOP);
+            let inside = x >= vx && x < vx + vw && y >= vy && y < vy + vh;
+            if inside {
+                if let Some(V::Ref(l)) = pseudo_get(vm, v, P_LONG_LISTENER) {
+                    if l != 0 {
+                        let lr = vm.call_virtual(l, "onLongClick", &[V::Ref(v)]);
+                        vm.touch_gesture_long_attempted = true;
+                        if matches!(lr, Ok(Some(rv)) if i32v(rv) != 0) {
+                            vm.touch_gesture_long_fired = true;
+                            return Ok(true);
+                        }
+                    }
+                }
+            }
+        }
+        if action == 1 && vm.touch_gesture_long_fired {
+            vm.touch_gesture_target = 0;
+            return Ok(true);
+        }
+        if action == 0 && vm.touch_gesture_long_owner == v && v != 0 {
+            return Ok(true);
+        }
         if action == 1 {
             let listener = match pseudo_get(vm, v, P_LISTENER) {
                 Some(V::Ref(l)) if l != 0 => Some(l),
                 _ => None,
             };
-            let clickable = listener.is_some()
-                || pint(vm, v, P_CLICKABLE) != 0
-                || pseudo_get(vm, v, P_DIALOG_BUTTON_WHICH).is_some()
-                || is_compound_desc(vm, &class_of(vm, V::Ref(v)));
+            let clickable = !vm.touch_gesture_long_fired
+                && (listener.is_some()
+                    || pint(vm, v, P_CLICKABLE) != 0
+                    || pseudo_get(vm, v, P_DIALOG_BUTTON_WHICH).is_some()
+                    || is_compound_desc(vm, &class_of(vm, V::Ref(v))));
             if clickable {
                 let down_target = vm.touch_gesture_target;
                 let (vx, vy) = abs_origin(vm, v);
@@ -9446,6 +9854,36 @@ pub(crate) fn dispatch_key(
         .rev()
         .find_map(|r| focused_edit_text(vm, *r, 0));
     if let Some(view) = focused_edit {
+        if action == 1 && keycode == 66 {
+            if crate::dbg_flag("OVELO_KEYDBG") {
+                let txt = pseudo_get(vm, view, P_TEXT)
+                    .and_then(|v| text_value_string(vm, v))
+                    .unwrap_or_default();
+                eprintln!(
+                    "[keydbg] enter edit h{view} text={txt:?} listener={:?}",
+                    pseudo_get(vm, view, P_EDITOR_LISTENER)
+                );
+            }
+            if let Some(V::Ref(listener)) = pseudo_get(vm, view, P_EDITOR_LISTENER) {
+                if listener != 0 {
+                    let handled = vm
+                        .call_virtual(
+                            listener,
+                            "onEditorAction",
+                            &[
+                                V::Ref(view),
+                                pseudo_get(vm, view, P_IME_OPTIONS).unwrap_or(V::I32(0)),
+                                V::Ref(evt),
+                            ],
+                        )?
+                        .map(|v| i32v(v) != 0)
+                        .unwrap_or(false);
+                    if handled {
+                        return Ok(true);
+                    }
+                }
+            }
+        }
         if action == 0 {
             let mut text = pseudo_get(vm, view, P_TEXT)
                 .or_else(|| attr_find(vm, view, "text"))
@@ -9477,8 +9915,29 @@ pub(crate) fn dispatch_key(
                 };
                 let old_v = jdynstr(vm, &old_text);
                 let new_v = jdynstr(vm, &text);
-                notify_text_watchers(vm, view, old_v, new_v, start, removed, added);
-                pseudo_set(vm, view, P_TEXT, new_v);
+                notify_before_text_watchers(vm, view, old_v, start, removed, added);
+                // Route through the view setter so host-materialized
+                // EditTexts repaint too; direct pseudo writes only
+                // update dex-tree snapshots. beforeTextChanged runs
+                // while `getText` still exposes the old value; the
+                // change notifications below run after the commit.
+                let desc = class_of(vm, V::Ref(view));
+                let routed = vm
+                    .named_host(&desc, "setText", "(Ljava/lang/CharSequence;)V")
+                    .and_then(|f| {
+                        f.try_borrow_mut()
+                            .ok()
+                            .map(|mut g| g(vm, &[V::Ref(view), new_v]))
+                    });
+                if routed.is_none() {
+                    let _ = vm.call_virtual_sig(
+                        view,
+                        "setText",
+                        &["Ljava/lang/CharSequence;"],
+                        &[new_v],
+                    );
+                }
+                notify_text_changed_watchers(vm, view, new_v, start, removed, added);
                 return Ok(true);
             }
         }
@@ -11443,20 +11902,255 @@ pub(crate) fn drain_toasts(vm: &mut Vm) {
     }
 }
 
+/// Framework `AlertDialog.Builder` host surface. The framework builder is
+/// not dex code, so without this its mutator chain is a no-op and `show`
+/// returns null instead of materializing the dialog.
+pub(crate) fn alert_builder_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
+    let this = match args.first() {
+        Some(V::Ref(h)) if *h != 0 => *h,
+        _ => return Some(None),
+    };
+    let builder_result = |vm: &mut Vm, key: u32, value: V| {
+        pseudo_set(vm, this, key, value);
+        Some(Some(V::Ref(this)))
+    };
+    match name {
+        "<init>" => {
+            pseudo_set(
+                vm,
+                this,
+                P_CONTEXT,
+                args.get(1).copied().unwrap_or(V::Ref(0)),
+            );
+            Some(None)
+        }
+        "setView" => {
+            let value = match args.get(1).copied().unwrap_or(V::Ref(0)) {
+                V::I32(id) if id > 0 => {
+                    let ctx = pseudo_get(vm, this, P_CONTEXT).unwrap_or(V::Ref(0));
+                    inflate_res(vm, id as u32, ctx)
+                }
+                v => v,
+            };
+            builder_result(vm, P_DIALOG_CONTENT, value)
+        }
+        "setPositiveButton" => {
+            pseudo_set(
+                vm,
+                this,
+                P_DIALOG_POS_LABEL,
+                args.get(1).copied().unwrap_or(V::Ref(0)),
+            );
+            pseudo_set(
+                vm,
+                this,
+                P_DIALOG_POS_LISTENER,
+                args.get(2).copied().unwrap_or(V::Ref(0)),
+            );
+            Some(Some(V::Ref(this)))
+        }
+        "setNegativeButton" => {
+            pseudo_set(
+                vm,
+                this,
+                P_DIALOG_NEG_LABEL,
+                args.get(1).copied().unwrap_or(V::Ref(0)),
+            );
+            pseudo_set(
+                vm,
+                this,
+                P_DIALOG_NEG_LISTENER,
+                args.get(2).copied().unwrap_or(V::Ref(0)),
+            );
+            Some(Some(V::Ref(this)))
+        }
+        "create" | "show" => {
+            let dialog = vm.alloc_host("Landroid/app/AlertDialog;", HostState::Empty);
+            dialog_window(vm, dialog);
+            let ctx = pseudo_get(vm, this, P_CONTEXT).unwrap_or(V::Ref(0));
+            set_dialog_ctx(vm, dialog, ctx);
+            for key in [
+                P_DIALOG_CONTENT,
+                P_DIALOG_POS_LISTENER,
+                P_DIALOG_NEG_LISTENER,
+                P_DIALOG_POS_LABEL,
+                P_DIALOG_NEG_LABEL,
+                P_DIALOG_TITLE,
+                P_DIALOG_MESSAGE,
+                P_DIALOG_CANCELABLE,
+            ] {
+                if let Some(v) = pseudo_get(vm, this, key) {
+                    pseudo_set(vm, dialog, key, v);
+                }
+            }
+            if let Some(content) = pseudo_get(vm, this, P_DIALOG_CONTENT) {
+                pseudo_set(vm, dialog, P_CONTENT, content);
+            }
+            if name == "show" {
+                dialog_show(vm, dialog);
+            }
+            Some(Some(V::Ref(dialog)))
+        }
+        "setTitle" => builder_result(
+            vm,
+            P_DIALOG_TITLE,
+            args.get(1).copied().unwrap_or(V::Ref(0)),
+        ),
+        "setMessage" => builder_result(
+            vm,
+            P_DIALOG_MESSAGE,
+            args.get(1).copied().unwrap_or(V::Ref(0)),
+        ),
+        "setCancelable" => {
+            pseudo_set(
+                vm,
+                this,
+                P_DIALOG_CANCELABLE,
+                V::I32(i32v(args.get(1).copied().unwrap_or(V::I32(1)))),
+            );
+            Some(Some(V::Ref(this)))
+        }
+        "setOnCancelListener" => Some(Some(V::Ref(this))),
+        _ => None,
+    }
+}
+
 /// Show a framework/appcompat dialog as a host overlay. Dex AlertDialog
 /// keeps its custom view inside the obfuscated AlertController fields
 /// rather than calling Dialog.setContentView, so scan the dialog object
 /// for the detached view it built and attach that as a centered layer.
+fn dialog_root_for_view(vm: &Vm, view: u32) -> Option<(u32, u32)> {
+    let mut h = view;
+    for _ in 0..32 {
+        if let Some(V::Ref(dialog)) = pseudo_get(vm, h, P_POPUP_ROOT) {
+            if dialog != 0 && pseudo_get(vm, dialog, P_POPUP_ROOT) == Some(V::Ref(h)) {
+                return Some((dialog, h));
+            }
+        }
+        match pseudo_get(vm, h, P_PARENT) {
+            Some(V::Ref(parent)) if parent != 0 && parent != h => h = parent,
+            _ => return None,
+        }
+    }
+    None
+}
+
+fn layout_dialog_root(vm: &mut Vm, dialog: u32, root: u32) {
+    let content = match pseudo_get(vm, root, P_DIALOG_CONTENT) {
+        Some(V::Ref(h)) if h != 0 => h,
+        _ => root,
+    };
+    let any_buttons = pint(vm, root, P_DIALOG_HAS_BUTTONS) != 0;
+    let parent = activity_content(vm, vm.cur_activity).unwrap_or(0);
+    if parent == 0 {
+        return;
+    }
+    let (ww, wh) = vm.window_size;
+    let max_width = (ww * 4 / 5).clamp(240, 680).min(ww);
+    let max_height = (wh * 3 / 5).clamp(160, 460).min(wh);
+    let spec_w = (0x8000_0000u32 as i32) | max_width;
+    let spec_h = (0x8000_0000u32 as i32) | max_height;
+    let _ = vm.call_virtual(root, "measure", &[V::I32(spec_w), V::I32(spec_h)]);
+    let measured_w = pint(vm, root, P_MEAS_W) & 0x00ff_ffff;
+    let measured_h = pint(vm, root, P_MEAS_H) & 0x00ff_ffff;
+    let width = if measured_w > 0 {
+        measured_w.min(max_width)
+    } else {
+        max_width
+    };
+    let height = if measured_h > 0 {
+        measured_h.min(max_height)
+    } else {
+        max_height
+    };
+    let spec_w = 0x4000_0000i32 | width;
+    let spec_h = 0x4000_0000i32 | height;
+    let _ = vm.call_virtual(root, "measure", &[V::I32(spec_w), V::I32(spec_h)]);
+    let _ = vm.call_virtual(
+        root,
+        "layout",
+        &[V::I32(0), V::I32(0), V::I32(width), V::I32(height)],
+    );
+    if content != root {
+        // Measure wrap-style custom content at most to the panel. Only a
+        // dimension that remains empty is expanded: fixed-size content
+        // must keep its bounds or its touch target would cover the panel.
+        let content_limit = if any_buttons {
+            (height - 52).max(1)
+        } else {
+            height
+        };
+        let aw = 0x8000_0000u32 as i32 | width;
+        let ah = 0x8000_0000u32 as i32 | content_limit;
+        let _ = vm.call_virtual(content, "measure", &[V::I32(aw), V::I32(ah)]);
+        let cw = pint(vm, content, P_MEAS_W).clamp(0, width);
+        let ch = pint(vm, content, P_MEAS_H).clamp(0, content_limit);
+        let cw = if cw == 0 { width } else { cw };
+        let ch = if ch == 0 { content_limit } else { ch };
+        let _ = vm.call_virtual(
+            content,
+            "layout",
+            &[V::I32(0), V::I32(0), V::I32(cw), V::I32(ch)],
+        );
+    }
+    let x = ((ww - width) / 2).max(0);
+    let y = ((wh - height) / 2).max(0);
+    let pl = pint(vm, parent, P_LEFT);
+    let pt = pint(vm, parent, P_TOP);
+    frame_set(vm, root, x - pl, y - pt, x - pl + width, y - pt + height);
+    if let Some(V::Ref(old_parent)) = pseudo_get(vm, root, P_PARENT) {
+        if old_parent != 0 {
+            detach(vm, old_parent, V::Ref(root), false);
+        }
+    }
+    attach_at(vm, parent, V::Ref(root), None, false, None);
+    vm.view_roots.retain(|r| *r != root);
+    vm.view_roots.push(root);
+    pseudo_set(vm, root, P_POPUP_ROOT, V::Ref(dialog));
+    pseudo_set(vm, dialog, P_POPUP_ROOT, V::Ref(root));
+    mark_layout_requested(vm, root);
+}
+
+pub(crate) fn dialog_set_title(vm: &mut Vm, dialog: u32, value: V) {
+    pseudo_set(vm, dialog, P_DIALOG_TITLE, value);
+    if matches!(pseudo_get(vm, dialog, P_POPUP_ROOT), Some(V::Ref(h)) if h != 0) {
+        dialog_show(vm, dialog);
+    }
+}
+
 pub(crate) fn dialog_show(vm: &mut Vm, dialog: u32) {
     dialog_dismiss(vm, dialog);
     let explicit = match pseudo_get(vm, dialog, P_CONTENT) {
         Some(V::Ref(h)) if h != 0 => Some(h),
-        _ => None,
+        _ => match pseudo_get(vm, dialog, P_DIALOG_CONTENT) {
+            Some(V::Ref(h)) if h != 0 => Some(h),
+            _ => None,
+        },
     };
     let mut seen = std::collections::HashSet::new();
-    let Some(content) =
-        explicit.or_else(|| dialog_view_scan(vm, dialog, 0, &mut seen).map(|x| x.0))
-    else {
+    let scanned = dialog_view_scan(vm, dialog, 0, &mut seen).map(|x| x.0);
+    let content = explicit.or(scanned).or_else(|| {
+        let title = pseudo_get(vm, dialog, P_DIALOG_TITLE).and_then(|v| text_value_string(vm, v));
+        let message =
+            pseudo_get(vm, dialog, P_DIALOG_MESSAGE).and_then(|v| text_value_string(vm, v));
+        if title.is_none() && message.is_none() {
+            return None;
+        }
+        let panel = vm.alloc_host("Landroid/widget/LinearLayout;", HostState::Empty);
+        pseudo_set(vm, panel, P_IS_VIEW, V::I32(1));
+        pseudo_set(vm, panel, P_IS_GROUP, V::I32(1));
+        pseudo_set(vm, panel, P_ORIENTATION, V::I32(1));
+        if let Some(text) = message {
+            let tv = vm.alloc_host("Landroid/widget/TextView;", HostState::Empty);
+            pseudo_set(vm, tv, P_IS_VIEW, V::I32(1));
+            let text_v = jstr(vm, &text);
+            pseudo_set(vm, tv, P_TEXT, text_v);
+            pseudo_set(vm, tv, P_TSIZE, V::F32(16.0));
+            attach_at(vm, panel, V::Ref(tv), None, false, None);
+        }
+        Some(panel)
+    });
+    let Some(content) = content else {
         return;
     };
     // AlertDialog normally wraps custom content in the appcompat decor:
@@ -11471,17 +12165,57 @@ pub(crate) fn dialog_show(vm: &mut Vm, dialog: u32) {
             pseudo_set(vm, p, P_IS_VIEW, V::I32(1));
             pseudo_set(vm, p, P_IS_GROUP, V::I32(1));
             pseudo_set(vm, p, P_ORIENTATION, V::I32(1));
-            pseudo_set(vm, p, P_BGCOLOR, V::I32(0xff202020u32 as i32));
+            let bg = crate::theme_color_apk(vm, 0x0101_0054)
+                .or_else(|| crate::theme_color_named(vm, "colorSurface"))
+                .or_else(|| crate::theme_color_named(vm, "colorBackground"))
+                .or_else(|| crate::theme_color(vm, 0x0101_0054))
+                .unwrap_or(0xffff_ffffu32) as i32;
+            pseudo_set(vm, p, P_BGCOLOR, V::I32(bg));
             pseudo_set(vm, dialog, P_DIALOG_PANEL, V::Ref(p));
             p
         }
     };
+    if let Some(V::Ref(old_title)) = pseudo_get(vm, dialog, P_DIALOG_TITLE_VIEW) {
+        if old_title != 0 {
+            detach(vm, root, V::Ref(old_title), false);
+        }
+        pseudo_set(vm, dialog, P_DIALOG_TITLE_VIEW, V::Ref(0));
+    }
+    if let Some(title) =
+        pseudo_get(vm, dialog, P_DIALOG_TITLE).and_then(|v| text_value_string(vm, v))
+    {
+        let tv = vm.alloc_host("Landroid/widget/TextView;", HostState::Empty);
+        pseudo_set(vm, tv, P_IS_VIEW, V::I32(1));
+        let title_v = jstr(vm, &title);
+        pseudo_set(vm, tv, P_TEXT, title_v);
+        pseudo_set(vm, tv, P_TSIZE, V::F32(20.0));
+        let bg = pseudo_get(vm, root, P_BGCOLOR)
+            .map(|v| color_v(vm, v).unwrap_or(0xffff_ffffu32 as i32) as u32)
+            .unwrap_or(0xffff_ffffu32);
+        let r = (bg >> 16) & 0xff;
+        let g = (bg >> 8) & 0xff;
+        let b = bg & 0xff;
+        let light = r * 299 + g * 587 + b * 114 >= 128_000;
+        pseudo_set(
+            vm,
+            tv,
+            P_TCOLOR,
+            V::I32(if light {
+                0xff00_0000u32
+            } else {
+                0xffff_ffffu32
+            } as i32),
+        );
+        attach_at(vm, root, V::Ref(tv), Some(0), false, None);
+        pseudo_set(vm, dialog, P_DIALOG_TITLE_VIEW, V::Ref(tv));
+    }
     if content != root {
         // `setContentView` can replace the content between shows while
         // the panel object is reused. Drop the prior child or both old
         // and new content remain stacked in the same panel.
+        let title_view = pseudo_get(vm, dialog, P_DIALOG_TITLE_VIEW);
         for child in children(vm, root) {
-            if child != V::Ref(content) {
+            if child != V::Ref(content) && Some(child) != title_view {
                 detach(vm, root, child, true);
             }
         }
@@ -11495,10 +12229,18 @@ pub(crate) fn dialog_show(vm: &mut Vm, dialog: u32) {
             attach_at(vm, root, V::Ref(content), None, false, None);
         }
     }
-    let mut pos_listener = 0;
-    let mut neg_listener = 0;
-    let mut pos_label = None;
-    let mut neg_label = None;
+    let mut pos_listener = match pseudo_get(vm, dialog, P_DIALOG_POS_LISTENER) {
+        Some(V::Ref(h)) => h,
+        _ => 0,
+    };
+    let mut neg_listener = match pseudo_get(vm, dialog, P_DIALOG_NEG_LISTENER) {
+        Some(V::Ref(h)) => h,
+        _ => 0,
+    };
+    let mut pos_label =
+        pseudo_get(vm, dialog, P_DIALOG_POS_LABEL).and_then(|v| text_value_string(vm, v));
+    let mut neg_label =
+        pseudo_get(vm, dialog, P_DIALOG_NEG_LABEL).and_then(|v| text_value_string(vm, v));
     dialog_scan_buttons(
         vm,
         dialog,
@@ -11561,59 +12303,7 @@ pub(crate) fn dialog_show(vm: &mut Vm, dialog: u32) {
     );
     pseudo_set(vm, root, P_DIALOG_HAS_BUTTONS, V::I32(any_buttons as i32));
     pseudo_set(vm, root, P_DIALOG_CONTENT, V::Ref(content));
-    let parent = activity_content(vm, vm.cur_activity).unwrap_or(0);
-    if parent == 0 {
-        return;
-    }
-    let (ww, wh) = vm.window_size;
-    let width = (ww * 4 / 5).clamp(360, 680);
-    let height = (wh * 3 / 5).clamp(260, 460);
-    let spec_w = 0x4000_0000i32 | width;
-    let spec_h = 0x4000_0000i32 | height;
-    let _ = vm.call_virtual(root, "measure", &[V::I32(spec_w), V::I32(spec_h)]);
-    let _ = vm.call_virtual(
-        root,
-        "layout",
-        &[V::I32(0), V::I32(0), V::I32(width), V::I32(height)],
-    );
-    if content != root {
-        // Measure wrap-style custom content at most to the panel. Only a
-        // dimension that remains empty is expanded: fixed-size content
-        // must keep its bounds or its touch target would cover the panel.
-        let content_limit = if any_buttons {
-            (height - 52).max(1)
-        } else {
-            height
-        };
-        let aw = 0x8000_0000u32 as i32 | width;
-        let ah = 0x8000_0000u32 as i32 | content_limit;
-        let _ = vm.call_virtual(content, "measure", &[V::I32(aw), V::I32(ah)]);
-        let cw = pint(vm, content, P_MEAS_W).clamp(0, width);
-        let ch = pint(vm, content, P_MEAS_H).clamp(0, content_limit);
-        let cw = if cw == 0 { width } else { cw };
-        let ch = if ch == 0 { content_limit } else { ch };
-        let _ = vm.call_virtual(
-            content,
-            "layout",
-            &[V::I32(0), V::I32(0), V::I32(cw), V::I32(ch)],
-        );
-    }
-    let x = ((ww - width) / 2).max(0);
-    let y = ((wh - height) / 2).max(0);
-    let pl = pint(vm, parent, P_LEFT);
-    let pt = pint(vm, parent, P_TOP);
-    frame_set(vm, root, x - pl, y - pt, x - pl + width, y - pt + height);
-    if let Some(V::Ref(old_parent)) = pseudo_get(vm, root, P_PARENT) {
-        if old_parent != 0 {
-            detach(vm, old_parent, V::Ref(root), false);
-        }
-    }
-    attach_at(vm, parent, V::Ref(root), None, false, None);
-    vm.view_roots.retain(|r| *r != root);
-    vm.view_roots.push(root);
-    pseudo_set(vm, root, P_POPUP_ROOT, V::Ref(dialog));
-    pseudo_set(vm, dialog, P_POPUP_ROOT, V::Ref(root));
-    mark_layout_requested(vm, root);
+    layout_dialog_root(vm, dialog, root);
 }
 
 /// Remove the overlay attached by `dialog_show`.

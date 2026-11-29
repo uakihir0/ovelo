@@ -87,6 +87,8 @@ pub enum Obj {
 /// Streaming message-digest state.
 #[derive(Debug)]
 pub enum DigestState {
+    /// MD5.
+    Md5(md5::Md5),
     /// SHA-1.
     Sha1(sha1::Sha1),
     /// SHA-256.

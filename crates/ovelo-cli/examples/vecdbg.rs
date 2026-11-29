@@ -27,7 +27,7 @@ fn main() {
         }
         if hit {
             println!("{id:#x} {name} vec={is_vec}");
-            for e in &doc {
+            for e in doc.iter() {
                 let mut line = format!("  d{} {}", e.depth, e.name);
                 for a in &e.attrs {
                     line.push_str(&format!(" {:?}={:?}", a.name, a.value));

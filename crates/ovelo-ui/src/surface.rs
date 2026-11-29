@@ -225,6 +225,99 @@ impl Surface {
         self.fill_polys(&[pts.to_vec()], true, false, c);
     }
 
+    /// Scanline-fill floating-point closed contours together. Fractional
+    /// vertices matter at icon sizes: rounding them first can collapse the
+    /// small opposing loops in morphing vector paths and changes their
+    /// winding topology.
+    pub fn fill_polys_f32(
+        &mut self,
+        contours: &[Vec<f32>],
+        even_odd: bool,
+        inverse: bool,
+        c: Color,
+    ) {
+        let mut min_y = f32::INFINITY;
+        let mut max_y = f32::NEG_INFINITY;
+        for pts in contours {
+            if !pts.iter().all(|v| v.is_finite()) {
+                continue;
+            }
+            for y in pts.iter().skip(1).step_by(2) {
+                min_y = min_y.min(*y);
+                max_y = max_y.max(*y);
+            }
+        }
+        if !min_y.is_finite() {
+            return;
+        }
+        let clip = *self.clips.last().unwrap();
+        let min_y = (min_y.floor() as i32).max(clip.y);
+        let max_y = (max_y.ceil() as i32).min(clip.y1 - 1);
+        for y in min_y..=max_y {
+            let yf = y as f32 + 0.5;
+            let mut xs: Vec<(f32, i32)> = Vec::new();
+            for pts in contours {
+                let n = pts.len() / 2;
+                if n < 3 || !pts.iter().all(|v| v.is_finite()) {
+                    continue;
+                }
+                for i in 0..n {
+                    let (x1, y1) = (pts[2 * i], pts[2 * i + 1]);
+                    let j = (i + 1) % n;
+                    let (x2, y2) = (pts[2 * j], pts[2 * j + 1]);
+                    if y1 <= yf && y2 > yf {
+                        xs.push((x1 + (yf - y1) * (x2 - x1) / (y2 - y1), 1));
+                    } else if y2 <= yf && y1 > yf {
+                        xs.push((x1 + (yf - y1) * (x2 - x1) / (y2 - y1), -1));
+                    }
+                }
+            }
+            xs.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
+            let mut inside = inverse;
+            let mut winding = 0i32;
+            let mut at = 0usize;
+            let mut span_start = inside.then_some(clip.x as f32 - 0.5);
+            while at < xs.len() {
+                let x = xs[at].0;
+                let was_inside = inside;
+                let mut delta = 0i32;
+                let mut crossings = 0i32;
+                while at < xs.len() && xs[at].0 == x {
+                    delta += xs[at].1;
+                    crossings += 1;
+                    at += 1;
+                }
+                if even_odd {
+                    if crossings % 2 != 0 {
+                        inside = !inside;
+                    }
+                } else {
+                    winding += delta;
+                    inside = (winding != 0) != inverse;
+                }
+                if !was_inside && inside {
+                    span_start = Some(x);
+                } else if was_inside && !inside {
+                    if let Some(lx) = span_start.take() {
+                        let (l, r) = ((lx - 0.5).ceil() as i32, (x - 0.5).floor() as i32);
+                        for px in l.max(clip.x)..=r.min(clip.x1 - 1) {
+                            self.src_over(px, y, c);
+                        }
+                    }
+                }
+            }
+            if inverse && inside {
+                if let Some(lx) = span_start {
+                    let x = clip.x1 as f32 + 0.5;
+                    let (l, r) = ((lx - 0.5).ceil() as i32, (x - 0.5).floor() as i32);
+                    for px in l.max(clip.x)..=r.min(clip.x1 - 1) {
+                        self.src_over(px, y, c);
+                    }
+                }
+            }
+        }
+    }
+
     /// Scanline-fill multiple closed contours together. Even-odd mode
     /// toggles at every crossing; winding mode accumulates edge direction,
     /// which lets opposite-oriented inner contours punch holes.
@@ -520,6 +613,38 @@ mod tests {
         s2.draw_line(0, 10, 19, 10, 3, g);
         assert_eq!(s2.pixel(10, 10), g);
         assert_eq!(s2.pixel(10, 19), Color::TRANSPARENT);
+    }
+
+    #[test]
+    fn float_fill_ignores_non_finite_edges() {
+        let mut s = Surface::new(8, 8).unwrap();
+        s.fill_polys_f32(
+            &[vec![1.0, 1.0, f32::NAN, 3.0, 1.0, 6.0]],
+            false,
+            false,
+            Color::srgb(255, 0, 0),
+        );
+        s.fill_polys_f32(
+            &[vec![1.0, 1.0, 6.0, 1.0, 1.0, f32::INFINITY]],
+            false,
+            false,
+            Color::srgb(255, 0, 0),
+        );
+        assert_eq!(s.pixel(3, 3), Color::TRANSPARENT);
+    }
+
+    #[test]
+    fn float_fill_does_not_recomposite_internal_boundaries() {
+        let mut s = Surface::new(20, 10).unwrap();
+        let left = vec![0.0, 0.0, 10.5, 0.0, 10.5, 10.0, 0.0, 10.0];
+        let right = vec![10.5, 0.0, 20.0, 0.0, 20.0, 10.0, 10.5, 10.0];
+        s.fill_polys_f32(
+            &[left, right],
+            false,
+            false,
+            Color::from_srgb8(255, 0, 0, 128),
+        );
+        assert_eq!(s.pixel(9, 5).a, s.pixel(10, 5).a);
     }
 
     #[test]

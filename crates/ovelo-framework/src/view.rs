@@ -72,6 +72,8 @@ pub struct View {
     pub lp_w: Length,
     /// Requested height.
     pub lp_h: Length,
+    /// Requested LinearLayout weight.
+    pub lp_weight: f32,
     /// Content's natural size (what `onMeasure` would report for
     /// WRAP_CONTENT / inside AT_MOST caps).
     pub desired: Size,
@@ -115,6 +117,7 @@ impl View {
         Self {
             lp_w,
             lp_h,
+            lp_weight: 0.0,
             desired,
             measured: Size::default(),
             left: 0,
@@ -220,15 +223,20 @@ impl ViewGroup {
     /// child heights, each resolved against the child spec. Overlay
     /// measure: height = max child height.
     pub fn measure(&mut self, w: MeasureSpec, h: MeasureSpec) -> Size {
+        let horizontal = self.horizontal && !self.overlay;
         let mut mw = 0;
         let mut mh = 0;
+        let mut total_weight = 0.0;
         for c in &mut self.children {
             let (lp_w, lp_h) = c.lp();
             let cs = c.measure(
                 MeasureSpec::for_child(w, lp_w),
                 MeasureSpec::for_child(h, lp_h),
             );
-            if self.horizontal && !self.overlay {
+            if c.lp_weight() > 0.0 && !self.overlay {
+                total_weight += c.lp_weight();
+            }
+            if horizontal {
                 mw += cs.w;
                 mh = mh.max(cs.h);
             } else {
@@ -237,6 +245,68 @@ impl ViewGroup {
                     mh = mh.max(cs.h);
                 } else {
                     mh += cs.h;
+                }
+            }
+        }
+        if total_weight > 0.0 {
+            let axis_spec = if horizontal { w } else { h };
+            let axis_size = match axis_spec {
+                MeasureSpec::Exactly(s) | MeasureSpec::AtMost(s) => Some(s),
+                MeasureSpec::Unspecified => None,
+            };
+            if let Some(axis_size) = axis_size {
+                let mut fixed_total = 0;
+                for c in &self.children {
+                    let weight = c.lp_weight();
+                    let (lp_w, lp_h) = c.lp();
+                    let axis_lp = if horizontal { lp_w } else { lp_h };
+                    let measured = c.measured();
+                    let axis = if horizontal { measured.w } else { measured.h };
+                    let zero_weighted =
+                        weight > 0.0 && matches!(axis_lp, Length::Exact(0) | Length::MatchParent);
+                    if weight <= 0.0 || !zero_weighted {
+                        fixed_total += axis;
+                    }
+                }
+                let distributable = (axis_size - fixed_total).max(0);
+                for c in &mut self.children {
+                    let weight = c.lp_weight();
+                    if weight <= 0.0 {
+                        continue;
+                    }
+                    let (lp_w, lp_h) = c.lp();
+                    let axis_lp = if horizontal { lp_w } else { lp_h };
+                    let measured = c.measured();
+                    let old_axis = if horizontal { measured.w } else { measured.h };
+                    let share = (distributable as f32 * weight / total_weight) as i32;
+                    let new_axis = if matches!(axis_lp, Length::Exact(0) | Length::MatchParent) {
+                        share
+                    } else {
+                        old_axis + share
+                    };
+                    if horizontal {
+                        c.measure(
+                            MeasureSpec::Exactly(new_axis.max(0)),
+                            MeasureSpec::for_child(h, lp_h),
+                        );
+                    } else {
+                        c.measure(
+                            MeasureSpec::for_child(w, lp_w),
+                            MeasureSpec::Exactly(new_axis.max(0)),
+                        );
+                    }
+                }
+                mw = 0;
+                mh = 0;
+                for c in &self.children {
+                    let cs = c.measured();
+                    if horizontal {
+                        mw += cs.w;
+                        mh = mh.max(cs.h);
+                    } else {
+                        mw = mw.max(cs.w);
+                        mh += cs.h;
+                    }
                 }
             }
         }

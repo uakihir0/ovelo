@@ -6,6 +6,8 @@
 //! references found in that XML.
 
 use hashbrown::HashMap;
+use std::cell::RefCell;
+use std::rc::Rc;
 
 use ovelo_apk::arsc::{parse_arsc, EntryValue};
 use ovelo_apk::manifest::{parse_axml, Element};
@@ -47,6 +49,9 @@ pub struct ApkResources {
     /// `<plurals>` res_id → (quantity name, value) items —
     /// `getQuantityString` picks the AOSP bucket for the count.
     plurals: HashMap<u32, Vec<(String, EntryValue)>>,
+    /// Parsed binary XML documents. Layout passes query drawable XML
+    /// every frame, while ZIP entries are immutable after install.
+    documents: RefCell<HashMap<u32, Option<Rc<Vec<Element>>>>>,
 }
 
 impl ApkResources {
@@ -67,6 +72,7 @@ impl ApkResources {
             entry_values: HashMap::new(),
             styles: HashMap::new(),
             plurals: HashMap::new(),
+            documents: RefCell::new(HashMap::new()),
         };
         let arsc = res.read("resources.arsc")?;
         // Non-default config buckets accumulate in pending maps and are
@@ -371,9 +377,14 @@ impl ApkResources {
 
     /// Parse a file-backed resource's binary XML into flat
     /// start-elements (depth-sorted); `None` when it isn't binary XML.
-    pub fn document(&self, res_id: u32) -> Option<Vec<Element>> {
-        let xml = self.read(self.file_path(res_id)?)?;
-        parse_axml(&xml).ok()
+    pub fn document(&self, res_id: u32) -> Option<Rc<Vec<Element>>> {
+        if let Some(cached) = self.documents.borrow().get(&res_id) {
+            return cached.clone();
+        }
+        let xml = self.read(self.file_path(res_id)?);
+        let out = xml.and_then(|xml| parse_axml(&xml).ok()).map(Rc::new);
+        self.documents.borrow_mut().insert(res_id, out.clone());
+        out
     }
 
     /// Named `id` resource → res_id.
@@ -538,6 +549,25 @@ impl ApkResources {
         None
     }
 
+    /// res_id → decoded numeric value without dimension/fraction scaling.
+    /// Layout weights use fractions as their numeric value (`50%` is 0.5),
+    /// unlike `dimen`, which exposes fractions as percentages.
+    pub fn float_value(&self, res_id: u32) -> Option<f32> {
+        let mut cur = res_id;
+        for _ in 0..8 {
+            let v = self.entry_value(cur)?;
+            match v.data_type {
+                0x01 => cur = v.data,
+                0x02 | 0x03 => return None,
+                0x04 => return Some(f32::from_bits(v.data)),
+                0x06 => return Some(complex_to_float(v.data)),
+                0x05 => return Some(typed_px(v)),
+                _ => return Some(v.data as i32 as f32),
+            }
+        }
+        None
+    }
+
     /// Read a file out of the APK zip by its stored path.
     pub fn read(&self, path: &str) -> Option<Vec<u8>> {
         let e = self.entries.iter().find(|e| e.name == path)?;
@@ -552,7 +582,7 @@ impl ApkResources {
 }
 
 /// AOSP `Res_value::complexToFloat`.
-fn complex_to_float(data: u32) -> f32 {
+pub(crate) fn complex_to_float(data: u32) -> f32 {
     const RADIX_MULTS: [f32; 4] = [0.00390625, 3.051_758e-5, 1.192_093e-7, 4.656_613e-10];
     (data & 0xffff_ff00) as i32 as f32 * RADIX_MULTS[((data >> 4) & 0x3) as usize]
 }

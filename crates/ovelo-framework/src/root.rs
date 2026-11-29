@@ -17,6 +17,8 @@ use std::rc::Rc;
 pub struct ViewRootImpl {
     /// The content view (`Activity.setContentView`), if attached.
     pub content: Option<Box<dyn Drawable>>,
+    /// Popup/dialog layers drawn above the content view.
+    pub overlays: Vec<Box<dyn Drawable>>,
     /// Window width px.
     pub w: i32,
     /// Window height px.
@@ -32,6 +34,7 @@ impl ViewRootImpl {
     pub fn new(w: i32, h: i32, fonts: Rc<FontSet>) -> Self {
         Self {
             content: None,
+            overlays: Vec::new(),
             w,
             h,
             fonts,
@@ -47,6 +50,17 @@ impl ViewRootImpl {
         self.content = Some(v);
     }
 
+    /// Replace the popup/dialog layers above the content view.
+    pub fn set_overlays(&mut self, overlays: Vec<Box<dyn Drawable>>) {
+        self.overlays = overlays;
+        for overlay in &mut self.overlays {
+            overlay.invalidate();
+        }
+        if let Some(content) = &mut self.content {
+            content.invalidate();
+        }
+    }
+
     /// Resize (`onWindowAttributesChanged` / config change): forces a full
     /// re-layout next traversal.
     pub fn resize(&mut self, w: i32, h: i32) {
@@ -60,6 +74,7 @@ impl ViewRootImpl {
     /// Whether a traversal would draw.
     pub fn is_dirty(&self) -> bool {
         self.content.as_ref().map(|v| v.is_dirty()).unwrap_or(false)
+            || self.overlays.iter().any(|v| v.is_dirty())
     }
 
     /// `dispatchTouchEvent`: a press/release at surface px. The down
@@ -95,6 +110,14 @@ impl ViewRootImpl {
             );
             v.layout(0, 0);
             v.draw(&mut c);
+            for overlay in &mut self.overlays {
+                overlay.measure(
+                    MeasureSpec::for_child(MeasureSpec::Exactly(self.w), Length::MatchParent),
+                    MeasureSpec::for_child(MeasureSpec::Exactly(self.h), Length::MatchParent),
+                );
+                overlay.layout(0, 0);
+                overlay.draw(&mut c);
+            }
             c.restore();
         }
         if let Some(p) = dbg_flag_os("OVELO_FRAMEDUMP") {
@@ -143,6 +166,14 @@ impl ViewRootImpl {
             );
             v.layout(0, 0);
             v.draw(&mut c);
+            for overlay in &mut self.overlays {
+                overlay.measure(
+                    MeasureSpec::for_child(MeasureSpec::Exactly(self.w), Length::MatchParent),
+                    MeasureSpec::for_child(MeasureSpec::Exactly(self.h), Length::MatchParent),
+                );
+                overlay.layout(0, 0);
+                overlay.draw(&mut c);
+            }
             c.restore();
         }
     }

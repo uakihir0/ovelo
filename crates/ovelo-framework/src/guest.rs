@@ -134,6 +134,14 @@ impl Drawable for GuestView {
             GuestView::Group(g) => g.lp(),
         }
     }
+    fn lp_weight(&self) -> f32 {
+        match self {
+            GuestView::Plain(v) => v.lp_weight(),
+            GuestView::Text(t) => t.lp_weight(),
+            GuestView::Btn(b) => b.lp_weight(),
+            GuestView::Group(g) => g.lp_weight(),
+        }
+    }
     fn dispatch_touch(&mut self, down: bool, x: i32, y: i32) -> bool {
         match self {
             GuestView::Plain(v) => v.dispatch_touch(down, x, y),
@@ -177,6 +185,9 @@ impl Drawable for SharedView {
     }
     fn lp(&self) -> (Length, Length) {
         self.0.borrow().lp()
+    }
+    fn lp_weight(&self) -> f32 {
+        self.0.borrow().lp_weight()
     }
     fn as_any(&mut self) -> Option<&mut dyn std::any::Any> {
         Some(self)
@@ -237,6 +248,9 @@ impl Drawable for AbsView {
     fn lp(&self) -> (Length, Length) {
         self.inner.lp()
     }
+    fn lp_weight(&self) -> f32 {
+        self.inner.lp_weight()
+    }
     fn dex_frame(&self) -> Option<(i32, i32, i32, i32)> {
         Some(self.rect)
     }
@@ -245,6 +259,59 @@ impl Drawable for AbsView {
     }
     fn as_any(&mut self) -> Option<&mut dyn std::any::Any> {
         Some(self)
+    }
+}
+
+/// A dex overlay root whose frame is window-relative rather than
+/// parent-relative. Unlike [`AbsView`], no parent group consumes the
+/// frame, so this wrapper applies the origin itself.
+struct WindowAbsView {
+    inner: SharedView,
+    rect: (i32, i32, i32, i32),
+}
+
+impl Drawable for WindowAbsView {
+    fn measure(&mut self, w: MeasureSpec, h: MeasureSpec) -> Size {
+        let s = Size {
+            w: self.rect.2 - self.rect.0,
+            h: self.rect.3 - self.rect.1,
+        };
+        let _ = self.inner.measure(w, h);
+        self.inner.0.borrow_mut().view_mut().measured = s;
+        s
+    }
+    fn layout(&mut self, _left: i32, _top: i32) {
+        self.inner.layout(self.rect.0, self.rect.1);
+    }
+    fn draw(&mut self, c: &mut ovelo_ui::Canvas) {
+        self.inner.draw(c);
+    }
+    fn invalidate(&mut self) {
+        self.inner.invalidate();
+    }
+    fn is_dirty(&self) -> bool {
+        self.inner.is_dirty()
+    }
+    fn measured(&self) -> Size {
+        Size {
+            w: self.rect.2 - self.rect.0,
+            h: self.rect.3 - self.rect.1,
+        }
+    }
+    fn origin(&self) -> (i32, i32) {
+        self.inner.origin()
+    }
+    fn lp(&self) -> (Length, Length) {
+        self.inner.lp()
+    }
+    fn lp_weight(&self) -> f32 {
+        self.inner.lp_weight()
+    }
+    fn dex_frame(&self) -> Option<(i32, i32, i32, i32)> {
+        Some(self.rect)
+    }
+    fn dispatch_touch(&mut self, down: bool, x: i32, y: i32) -> bool {
+        self.inner.dispatch_touch(down, x, y)
     }
 }
 
@@ -279,6 +346,11 @@ pub struct GuestUi {
     /// Dex-view-tree handles → materialized host view. Persistent so
     /// per-view state (pressed, listeners) survives frame rebuilds.
     dex_views: HashMap<u32, Rc<RefCell<GuestView>>>,
+    /// Handles materialized solely for popup/dialog overlays. Only this
+    /// subset may be pruned when the overlay closes; ordinary dex children
+    /// can also be inserted into host-backed trees and must remain
+    /// removable through this cache.
+    overlay_dex_handles: HashSet<u32>,
     /// Handles that belonged to the last materialized tree — the GL
     /// frame pump must not drive renderers of detached views.
     dex_live: HashSet<u32>,
@@ -317,6 +389,10 @@ pub struct GuestUi {
     gl_cache: HashMap<u32, bool>,
     gl_probe_gen: u64,
     gl_active: bool,
+    /// Custom-draw handles captured by the frame pump earlier in this
+    /// refresh. Materialize must reuse that recording even when onDraw
+    /// self-invalidated, or it replaces the frame before it is shown.
+    pump_captured: HashSet<u32>,
     /// View constructor bindings deferred because guest code created the
     /// view while this bridge was already borrowed. The queue itself is
     /// outside the GuestUi borrow so the constructor callback can always
@@ -463,6 +539,10 @@ fn update_dex_view(g: &mut GuestView, info: &ovelo_dexrt::DexViewInfo) {
             v.lp_h = h;
             changed = true;
         }
+        if v.lp_weight != info.lp_weight {
+            v.lp_weight = info.lp_weight;
+            changed = true;
+        }
         let bg = info.bg_color.map(argb);
         if v.background != bg {
             v.background = bg;
@@ -504,6 +584,10 @@ fn update_dex_view(g: &mut GuestView, info: &ovelo_dexrt::DexViewInfo) {
         }
     }
     if let Some(tv) = g.text_mut() {
+        let hint = info.hint.clone().unwrap_or_default();
+        if tv.hint != hint {
+            tv.set_hint(hint);
+        }
         if let Some(t) = &info.text {
             if tv.text != *t {
                 tv.set_text(t.clone());
@@ -550,6 +634,7 @@ impl GuestUi {
             clicks: Rc::new(RefCell::new(VecDeque::new())),
             click_listeners: HashMap::new(),
             dex_views: HashMap::new(),
+            overlay_dex_handles: HashSet::new(),
             dex_live: HashSet::new(),
             dex_kids: HashMap::new(),
             dex_root: 0,
@@ -562,6 +647,7 @@ impl GuestUi {
             gl_cache: HashMap::new(),
             gl_probe_gen: u64::MAX,
             gl_active: false,
+            pump_captured: HashSet::new(),
             ctor_pending: Rc::new(RefCell::new(VecDeque::new())),
         }))
     }
@@ -717,14 +803,16 @@ impl GuestUi {
                 Size::default(),
             ))
         });
-        Self::ctor(ui, vm, "Landroid/widget/TextView;", |ui| {
-            GuestView::Text(TextView::new(
-                "",
-                16.0,
-                Color::srgb(0x20, 0x20, 0x20),
-                ui.fonts.clone(),
-            ))
-        });
+        for cls in ["Landroid/widget/TextView;", "Landroid/widget/EditText;"] {
+            Self::ctor(ui, vm, cls, |ui| {
+                GuestView::Text(TextView::new(
+                    "",
+                    16.0,
+                    Color::srgb(0x20, 0x20, 0x20),
+                    ui.fonts.clone(),
+                ))
+            });
+        }
         Self::ctor(ui, vm, "Landroid/widget/Button;", |ui| {
             GuestView::Btn(Button::new(
                 "",
@@ -733,11 +821,33 @@ impl GuestUi {
                 ui.fonts.clone(),
             ))
         });
-        for cls in ["Landroid/view/ViewGroup;", "Landroid/widget/LinearLayout;"] {
-            Self::ctor(ui, vm, cls, |_ui| {
-                GuestView::Group(ViewGroup::new(Length::MatchParent, Length::WrapContent))
-            });
-        }
+        Self::ctor(ui, vm, "Landroid/view/ViewGroup;", |_ui| {
+            GuestView::Group(ViewGroup::new(Length::MatchParent, Length::WrapContent))
+        });
+        Self::ctor(ui, vm, "Landroid/widget/LinearLayout;", |_ui| {
+            let mut g = ViewGroup::new(Length::MatchParent, Length::WrapContent);
+            g.horizontal = true;
+            GuestView::Group(g)
+        });
+        Self::on(
+            ui,
+            vm,
+            "Landroid/widget/LinearLayout;",
+            "setOrientation",
+            "(I)V",
+            |ui, _vm, a| {
+                let this = ref_arg(a, 0)?;
+                let vertical = matches!(a.get(1), Some(V::I32(v)) if *v != 0);
+                _vm.set_linear_orientation(this, vertical as i32);
+                if let Some(rc) = ui.views.get(&this).cloned() {
+                    if let GuestView::Group(g) = &mut *rc.borrow_mut() {
+                        g.horizontal = !vertical;
+                        g.invalidate();
+                    }
+                }
+                Ok(None)
+            },
+        );
         // Stacking groups — children overlap rather than flow.
         for cls in [
             "Landroid/widget/FrameLayout;",
@@ -900,7 +1010,8 @@ impl GuestUi {
                     let GuestView::Group(gr) = &mut *g else {
                         return Ok(z_ret);
                     };
-                    if let Some(V::Ref(lp)) = lp {
+                    let effective_lp = vm.view_layout_params(child).map(V::Ref).or(lp);
+                    if let Some(V::Ref(lp)) = effective_lp {
                         let (w, h) = vm.layout_params_dims(lp);
                         let mut c = cv.borrow_mut();
                         let v = c.view_mut();
@@ -910,6 +1021,7 @@ impl GuestUi {
                         if let Some(h) = h {
                             v.lp_h = Length::from_aosp(h);
                         }
+                        v.lp_weight = vm.layout_params_weight(lp);
                         drop(c);
                     }
                     // Dedupe a re-added child (move, not duplicate) — the
@@ -917,12 +1029,18 @@ impl GuestUi {
                     if let Some(old) = gr.children.iter_mut().position(|b| child_matches(b, &cv)) {
                         gr.children.remove(old);
                     }
+                    let lp_weight = match effective_lp {
+                        Some(V::Ref(lph)) => vm.layout_params_weight(lph),
+                        _ => 0.0,
+                    };
                     let boxed: Box<dyn Drawable> = match vm.dex_view(child).and_then(|i| i.frame) {
-                        Some((l, t, r, b)) => Box::new(AbsView {
-                            inner: SharedView(cv),
-                            rect: (l, t, r, b),
-                        }),
-                        None => Box::new(SharedView(cv)),
+                        Some((l, t, r, b)) if lp_weight <= 0.0 || (r > l && b > t) => {
+                            Box::new(AbsView {
+                                inner: SharedView(cv),
+                                rect: (l, t, r, b),
+                            })
+                        }
+                        _ => Box::new(SharedView(cv)),
                     };
                     // Place at the dex child index when dex bookkeeping
                     // already ran (fresh attach_at or a retried call the
@@ -1127,7 +1245,11 @@ impl GuestUi {
         }
 
         // ---- TextView setters ---------------------------------------------
-        for cls in ["Landroid/widget/TextView;", "Landroid/widget/Button;"] {
+        for cls in [
+            "Landroid/widget/TextView;",
+            "Landroid/widget/EditText;",
+            "Landroid/widget/Button;",
+        ] {
             Self::on(
                 ui,
                 vm,
@@ -1136,21 +1258,15 @@ impl GuestUi {
                 "(Ljava/lang/CharSequence;)V",
                 |ui, vm, a| {
                     let this = ref_arg(a, 0)?;
+                    vm.set_view_text(this, a.get(1).copied().unwrap_or(V::Ref(0)));
                     let Some(rc) = ui.views.get(&this).cloned() else {
-                        // Dex-inflated (non-GuestView) receiver: record the
-                        // argument on the pseudo text slot so the inflated-
-                        // tree renderer still sees the string.
-                        ovelo_dexrt::pseudo_set(
-                            vm,
-                            this,
-                            ovelo_dexrt::P_TEXT,
-                            a.get(1).copied().unwrap_or(V::Ref(0)),
-                        );
+                        // Dex-inflated (non-GuestView) receiver: the pseudo
+                        // text slot is what the inflated-tree renderer reads.
                         ovelo_dexrt::mark_layout_requested(vm, this);
                         return Ok(None);
                     };
-                    let text = match a.get(1) {
-                        Some(V::Ref(h)) => vm.heap().str_val(*h).unwrap_or("").to_string(),
+                    let text = match a.get(1).copied() {
+                        Some(v @ V::Ref(_)) => vm.char_sequence_text(v),
                         Some(V::I32(0)) => String::new(),
                         _ => return Err(crate::err("guest.arg.type")),
                     };
@@ -1184,6 +1300,30 @@ impl GuestUi {
                     Ok(None)
                 },
             );
+            Self::on(
+                ui,
+                vm,
+                cls,
+                "setHint",
+                "(Ljava/lang/CharSequence;)V",
+                |ui, vm, a| {
+                    let this = ref_arg(a, 0)?;
+                    let hint_v = a.get(1).copied().unwrap_or(V::Ref(0));
+                    vm.set_hint_text(this, hint_v);
+                    let hint = match hint_v {
+                        v @ V::Ref(_) => vm.char_sequence_text(v),
+                        V::I32(0) => String::new(),
+                        _ => return Err(crate::err("guest.arg.type")),
+                    };
+                    if let Some(rc) = ui.views.get(&this).cloned() {
+                        let mut g = rc.borrow_mut();
+                        if let Some(tv) = g.text_mut() {
+                            tv.set_hint(hint);
+                        }
+                    }
+                    Ok(None)
+                },
+            );
             Self::on(ui, vm, cls, "setTextSize", "(F)V", |ui, vm, a| {
                 let this = ref_arg(a, 0)?;
                 // A float literal arrives as V::I32 (const loads the
@@ -1193,9 +1333,6 @@ impl GuestUi {
                     Some(V::I32(b)) => f32::from_bits(*b as u32),
                     _ => return Err(crate::err("guest.arg.type")),
                 };
-                // setTextSize uses scaled pixels; DisplayMetrics exposes
-                // scaledDensity=2 in this runtime.
-                let size = size * 2.0;
                 ovelo_dexrt::pseudo_set(vm, this, ovelo_dexrt::P_TSIZE, V::F32(size));
                 let Some(rc) = ui.views.get(&this).cloned() else {
                     ovelo_dexrt::mark_layout_requested(vm, this);
@@ -1299,9 +1436,6 @@ impl GuestUi {
         self.drain_pending_ctors(vm);
         vm.sync_decor_frames(self.root.w, self.root.h);
         self.pump_gl_frames(vm);
-        if self.guest_content_set {
-            return false;
-        }
         let Some(root) = vm.activity_content(activity) else {
             if viewdbg() {
                 eprintln!("[viewdbg] refresh: no content for activity={activity}");
@@ -1310,7 +1444,8 @@ impl GuestUi {
         };
         // Tree unchanged since the mounted materialize — skip the
         // per-node info build (the per-frame dominant cost).
-        if self.dex_root == root && self.dex_mounted.is_some() && self.dex_gen_seen == vm.view_gen {
+        let mounted = self.guest_content_set || self.dex_mounted.is_some();
+        if self.dex_root == root && mounted && self.dex_gen_seen == vm.view_gen {
             return true;
         }
         // Window attachment is a property of being the activity content,
@@ -1319,6 +1454,52 @@ impl GuestUi {
         // can initialize state and then reveal the tree.
         if self.dex_attached.insert(root) && !vm.view_is_attached(root) {
             self.attach_pending.push(root);
+        }
+        if self.guest_content_set {
+            // A host-backed custom content view replaces the materialized
+            // activity tree, but synthetic dialogs/popups still exist only
+            // in dex space. Materialize those independent roots as overlay
+            // layers so they remain visible above the host-backed content.
+            self.dex_live.clear();
+            let mut overlays: Vec<Box<dyn Drawable>> = Vec::new();
+            for overlay_root in vm.popup_view_roots() {
+                if overlay_root == root {
+                    continue;
+                }
+                let Some(rc) = self.materialize_dex(vm, overlay_root) else {
+                    continue;
+                };
+                let frame = vm.dex_view(overlay_root).and_then(|i| i.frame);
+                let view: Box<dyn Drawable> = match frame {
+                    Some((l, t, r, b)) => {
+                        let (pl, pt) = abs_origin(vm, &self.views, vm.dex_parent(overlay_root));
+                        Box::new(WindowAbsView {
+                            inner: SharedView(rc),
+                            rect: (l + pl, t + pt, r + pl, b + pt),
+                        })
+                    }
+                    None => Box::new(SharedView(rc)),
+                };
+                overlays.push(view);
+            }
+            self.root.set_overlays(overlays);
+            let current = self.dex_live.clone();
+            for h in self
+                .overlay_dex_handles
+                .difference(&current)
+                .copied()
+                .collect::<Vec<_>>()
+            {
+                self.dex_views.remove(&h);
+                self.dex_kids.remove(&h);
+            }
+            self.overlay_dex_handles = current;
+            self.dex_root = root;
+            self.dex_gen_seen = vm.view_gen;
+            return true;
+        }
+        if !self.root.overlays.is_empty() {
+            self.root.set_overlays(Vec::new());
         }
         self.dex_live.clear();
         let Some(rc) = self.materialize_dex(vm, root) else {
@@ -1367,10 +1548,11 @@ impl GuestUi {
         // (fossify's color settings) re-tints without a remount.
         // `windowBackground` may point at a platform drawable the APK
         // doesn't carry — fall back through the app's own color attrs.
-        let win_bg = ovelo_dexrt::theme_color(vm, 0x0101_0054)
+        let win_bg = ovelo_dexrt::theme_color_apk(vm, 0x0101_0054)
             .or_else(|| ovelo_dexrt::theme_color_named(vm, "colorSurface"))
             .or_else(|| ovelo_dexrt::theme_color_named(vm, "colorBackground"))
-            .or_else(|| ovelo_dexrt::theme_color_named(vm, "colorPrimaryDark"));
+            .or_else(|| ovelo_dexrt::theme_color_named(vm, "colorPrimaryDark"))
+            .or_else(|| ovelo_dexrt::theme_color(vm, 0x0101_0054));
         if let Some(argb) = win_bg {
             self.root.bg = Color::srgb((argb >> 16) as u8, (argb >> 8) as u8, argb as u8);
         }
@@ -1383,10 +1565,12 @@ impl GuestUi {
     /// view-tree generation changes. Covers both the materialized dex
     /// tree (`dex_views`) and bridged `new` views (`views`).
     fn pump_gl_frames(&mut self, vm: &mut Vm) {
+        self.pump_captured.clear();
         if !self.gl_active && self.gl_probe_gen == vm.view_gen {
             return;
         }
         let mut any_active = false;
+        let mut captured_now = HashSet::new();
         // Push host-computed bounds back onto the dex view objects:
         // `getWidth()`/`getHeight()` read the dex-side frame, which the
         // host layout engine never ran `layout()` to set (Korge's GL
@@ -1432,7 +1616,8 @@ impl GuestUi {
                     .compose_cache
                     .entry(h)
                     .or_insert_with(|| vm.dbg_class_contains(h, "/compose/ui/platform/"));
-            if !has_gl && !compose_view {
+            let custom_draw = !has_gl && !compose_view && vm.has_custom_draw(h);
+            if !has_gl && !compose_view && !custom_draw {
                 continue;
             }
             any_active = true;
@@ -1463,7 +1648,6 @@ impl GuestUi {
                 continue;
             }
             let mut captured_raw = None;
-            let mut captured_seq = -1;
             let ops = if compose_view {
                 let (existing, existing_seq) = {
                     let g = rc.borrow();
@@ -1474,10 +1658,34 @@ impl GuestUi {
                     let captured = vm.guest_draw_ops_raw(h, w, hh);
                     (!captured.is_empty()).then(|| {
                         let raw = Rc::new(captured);
-                        captured_seq = vm.view_invalid_seq(h);
-                        captured_raw = Some((raw.clone(), captured_seq));
+                        let seq = vm.view_invalid_seq(h);
+                        captured_raw = Some((raw.clone(), seq, (w, hh)));
                         raw
                     })
+                }) else {
+                    continue;
+                };
+                vm.expand_display_list_ops(&raw)
+            } else if custom_draw {
+                let (existing, existing_seq, existing_size) = {
+                    let g = rc.borrow();
+                    (
+                        g.view().raw_custom_ops.clone(),
+                        g.view().raw_custom_ops_seq,
+                        g.view().raw_custom_ops_size,
+                    )
+                };
+                let valid = existing.is_some()
+                    && existing_seq == vm.view_invalid_seq(h)
+                    && existing_size == (w, hh);
+                let Some(raw) = (if valid { existing } else { None }).or_else(|| {
+                    // Invalidation during onDraw is a request for the next
+                    // frame, not proof that this capture is current.
+                    let seq = vm.view_invalid_seq(h);
+                    let captured = vm.guest_draw_ops_raw(h, w, hh);
+                    let raw = Rc::new(captured);
+                    captured_raw = Some((raw.clone(), seq, (w, hh)));
+                    Some(raw)
                 }) else {
                     continue;
                 };
@@ -1522,11 +1730,15 @@ impl GuestUi {
                     ops.len()
                 );
             }
+            if captured_raw.is_some() {
+                captured_now.insert(h);
+            }
             let mut g = rc.borrow_mut();
             let v = g.view_mut();
-            if let Some((raw, seq)) = captured_raw {
+            if let Some((raw, seq, size)) = captured_raw {
                 v.raw_custom_ops = Some(raw);
                 v.raw_custom_ops_seq = seq;
+                v.raw_custom_ops_size = size;
             }
             v.custom_ops = if ops.is_empty() {
                 None
@@ -1539,6 +1751,7 @@ impl GuestUi {
         }
         self.gl_active = any_active;
         self.gl_probe_gen = vm.view_gen;
+        self.pump_captured = captured_now;
     }
 
     fn materialize_dex(&mut self, vm: &mut Vm, h: u32) -> Option<Rc<RefCell<GuestView>>> {
@@ -1600,7 +1813,9 @@ impl GuestUi {
                 g.view().raw_custom_ops_size,
             )
         };
-        let cache_fresh = cached_seq == cur_seq && cached_size == (ow, oh);
+        let cache_fresh = cached_raw.is_some()
+            && cached_size == (ow, oh)
+            && (cached_seq == cur_seq || self.pump_captured.contains(&h));
         let capture = valid_size && !cache_fresh;
         let ops = if capture {
             let raw = Rc::new(vm.guest_draw_ops_raw(h, ow, oh));

@@ -936,7 +936,8 @@ fn strbuf(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<V>
                     .unwrap_or_default(),
                 "I" | "B" | "S" => i32v(args[1]).to_string(),
                 "J" => i64v(args[1]).to_string(),
-                "F" | "D" => fmt_f64(f64v(args[1])),
+                "F" => fmt_f32(f64v(args[1]) as f32),
+                "D" => fmt_f64(f64v(args[1])),
                 "[C" => match args[1] {
                     V::Ref(ah) => match vm.heap.get(ah) {
                         Some(Obj::Array { data, .. }) => {
@@ -1497,7 +1498,8 @@ fn boxed_call(
             let t = match v {
                 V::I32(i) => i.to_string(),
                 V::I64(i) => i.to_string(),
-                V::F32(f) => fmt_f64(f as f64),
+                V::F32(f) => fmt_f32(f),
+                V::F64(f) if p.first() == Some(&"F") => fmt_f32(f as f32),
                 V::F64(f) => fmt_f64(f),
                 V::Ref(0) => "false".into(),
                 _ => fmt_v(v),
@@ -1908,6 +1910,36 @@ fn system_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opt
             Some(Some(jstr(vm, v)))
         }
         "setProperty" | "clearProperty" => Some(Some(V::Ref(0))),
+        "getenv" => {
+            if args.is_empty() {
+                let pairs = [
+                    ("EXTERNAL_STORAGE", "/sdcard"),
+                    ("ANDROID_DATA", "/data"),
+                    ("ANDROID_ROOT", "/system"),
+                    ("ANDROID_STORAGE", "/storage"),
+                ]
+                .into_iter()
+                .map(|(k, v)| (jstr(vm, k), jstr(vm, v)))
+                .collect();
+                return Ok(Some(Some(host(
+                    vm,
+                    "Ljava/util/HashMap;",
+                    HostState::Map(pairs),
+                ))));
+            }
+            let key = sv(vm, args[0]).unwrap_or_default();
+            let value = match key.as_str() {
+                "EXTERNAL_STORAGE" => Some("/sdcard"),
+                "ANDROID_DATA" => Some("/data"),
+                "ANDROID_ROOT" => Some("/system"),
+                "ANDROID_STORAGE" => Some("/storage"),
+                _ => None,
+            };
+            match value {
+                Some(v) => Some(Some(jstr(vm, v))),
+                None => Some(Some(V::Ref(0))),
+            }
+        }
         "lineSeparator" => Some(Some(jstr(vm, "\n"))),
         "loadLibrary" | "load" => {
             let arg = sv(vm, args[0]).unwrap_or_default();

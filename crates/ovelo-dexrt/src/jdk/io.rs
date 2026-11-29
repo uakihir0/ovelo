@@ -1778,6 +1778,19 @@ pub(crate) fn fspath(vm: &Vm, guest: &str) -> std::path::PathBuf {
             return vm.external_root.clone();
         }
         if let Some(rest) = guest.strip_prefix(&format!("{pre}/")) {
+            // Android/data and Android/obb are app-private even though they
+            // live below shared external storage. Never let one guest reach
+            // another package's subtree through the shared host root.
+            let mut parts = rest.split('/').filter(|p| !p.is_empty());
+            if matches!(parts.next(), Some("Android"))
+                && matches!(parts.next(), Some("data" | "obb"))
+            {
+                if let (Some(owner), Some(pkg)) = (parts.next(), vm.guest_package.as_deref()) {
+                    if owner != pkg {
+                        return under(&vm.guest_root, &format!(".foreign-storage/{rest}"));
+                    }
+                }
+            }
             return under(&vm.external_root, rest);
         }
     }
@@ -2783,12 +2796,27 @@ fn format_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
         "format" => {
             // SimpleDateFormat.format(Date) — honor the constructor's
             // pattern; undecorated placeholders fall back to ISO-ish text.
+            let date_formatter = match args.first().copied() {
+                Some(V::Ref(this)) => match vm.heap.get(this) {
+                    Some(Obj::Host { desc, .. }) => desc_is_a(desc, "Ljava/text/DateFormat;"),
+                    _ => false,
+                },
+                _ => false,
+            };
             if let Some(ms) = args.get(1).and_then(|v| match v {
                 V::Ref(h) => match vm.heap.get(*h) {
                     Some(Obj::Host {
                         state: HostState::Millis(m),
                         ..
                     }) => Some(*m),
+                    Some(Obj::Host {
+                        state: HostState::Slot(V::I64(m)),
+                        ..
+                    }) if date_formatter => Some(*m),
+                    Some(Obj::Host {
+                        state: HostState::Slot(V::I32(m)),
+                        ..
+                    }) if date_formatter => Some(i64::from(*m)),
                     _ => None,
                 },
                 _ => None,
@@ -4984,6 +5012,7 @@ fn digest_new(algorithm: &str) -> Option<DigestState> {
     let alg = algorithm.to_ascii_uppercase().replace('-', "");
     match alg.as_str() {
         "SHA1" => Some(DigestState::Sha1(sha1::Sha1::new())),
+        "MD5" => Some(DigestState::Md5(md5::Md5::new())),
         "SHA224" => None,
         "SHA256" => Some(DigestState::Sha256(sha2::Sha256::new())),
         "SHA384" => Some(DigestState::Sha384(sha2::Sha384::new())),
@@ -4994,6 +5023,7 @@ fn digest_new(algorithm: &str) -> Option<DigestState> {
 
 fn digest_like(state: &DigestState) -> DigestState {
     match state {
+        DigestState::Md5(_) => DigestState::Md5(md5::Md5::new()),
         DigestState::Sha1(_) => DigestState::Sha1(sha1::Sha1::new()),
         DigestState::Sha256(_) => DigestState::Sha256(sha2::Sha256::new()),
         DigestState::Sha384(_) => DigestState::Sha384(sha2::Sha384::new()),
@@ -5003,6 +5033,7 @@ fn digest_like(state: &DigestState) -> DigestState {
 
 fn digest_algorithm(state: &DigestState) -> (&'static str, i32) {
     match state {
+        DigestState::Md5(_) => ("MD5", 16),
         DigestState::Sha1(_) => ("SHA-1", 20),
         DigestState::Sha256(_) => ("SHA-256", 32),
         DigestState::Sha384(_) => ("SHA-384", 48),
@@ -5012,6 +5043,7 @@ fn digest_algorithm(state: &DigestState) -> (&'static str, i32) {
 
 fn digest_update(state: &mut DigestState, bytes: &[u8]) {
     match state {
+        DigestState::Md5(d) => d.update(bytes),
         DigestState::Sha1(d) => d.update(bytes),
         DigestState::Sha256(d) => d.update(bytes),
         DigestState::Sha384(d) => d.update(bytes),
@@ -5021,6 +5053,7 @@ fn digest_update(state: &mut DigestState, bytes: &[u8]) {
 
 fn digest_finish(state: &mut DigestState) -> Vec<u8> {
     match state {
+        DigestState::Md5(d) => d.finalize_reset().to_vec(),
         DigestState::Sha1(d) => d.finalize_reset().to_vec(),
         DigestState::Sha256(d) => d.finalize_reset().to_vec(),
         DigestState::Sha384(d) => d.finalize_reset().to_vec(),

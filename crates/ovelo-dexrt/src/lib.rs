@@ -320,6 +320,12 @@ pub struct Vm {
     /// Down time of the currently active single-pointer touch gesture.
     pub(crate) touch_gesture_down_time: i64,
     pub(crate) touch_gesture_target: u32,
+    pub(crate) touch_gesture_x: i32,
+    pub(crate) touch_gesture_y: i32,
+    pub(crate) touch_gesture_long_owner: u32,
+    pub(crate) touch_gesture_long_attempted: bool,
+    pub(crate) touch_gesture_long_fired: bool,
+    pub(crate) touch_gesture_long_canceled: bool,
     /// Interned host enum constants, keyed (desc, ordinal) — so
     /// `Month.of(1) == Month.JANUARY` and `date.getMonth()` return the
     /// same handle the static constant did.
@@ -569,6 +575,9 @@ pub struct Vm {
     /// to raise as a guest exception (host callbacks themselves cannot
     /// return `E::Throw`).
     pub(crate) host_throw: Option<u32>,
+    /// Current system clipboard clip (`ClipboardManager` is service-like
+    /// state even when each getSystemService call returns a fresh object).
+    pub(crate) clipboard_clip: Option<u32>,
     /// Set while the drain loop replays `pending_host_retry` — lets a
     /// bridged method tell a retried invocation from a fresh one
     /// (the builtin fallback already ran the dex side).
@@ -756,28 +765,89 @@ pub fn check_zones(tag: &str) {
     native::check_all_zones(tag)
 }
 
-/// Resolve a theme attribute to an ARGB color — `android.R.attr.windowBackground`
-/// and friends. Chases `?attr` hops through the bound theme and
-/// `@drawable` references to a representative flat color.
-pub fn theme_color(vm: &Vm, attr_id: u32) -> Option<u32> {
-    let res = vm.apk_res.as_ref()?;
-    let mut cur = attr_id;
-    for _ in 0..8 {
-        let ev = res.style_item(vm.theme_id, cur).cloned()?;
-        match ev.data_type {
-            0x02 => cur = ev.data,
-            0x1c..=0x1f | 0x10 | 0x11 => return Some(ev.data),
-            0x01 => {
-                return jdk::vector::resolve_ref_color(
-                    jdk::vector::RCtx {
-                        res,
-                        theme: vm.theme_id,
-                        depth: 0,
-                    },
-                    ev.data,
-                )
-                .or_else(|| {
-                    jdk::vector::drawable_flat_color(
+/// Whether the application theme inherits from a dark framework theme.
+/// Framework style resources are not packaged in the APK, so the normal
+/// parent walk stops at their ids; recognize the public AOSP style ids.
+pub fn theme_is_dark(vm: &Vm) -> bool {
+    let Some(res) = vm.apk_res.as_ref() else {
+        return false;
+    };
+    let mut cur = vm.theme_id;
+    for _ in 0..24 {
+        match cur {
+            // Theme.Black, Theme.Holo dark, Theme.DeviceDefault dark, and
+            // Theme.Material dark families.
+            0x0103_0008..=0x0103_000a
+            | 0x0103_006b..=0x0103_006d
+            | 0x0103_006f..=0x0103_0072
+            | 0x0103_0077..=0x0103_0078
+            | 0x0103_007b
+            | 0x0103_007d..=0x0103_007f
+            | 0x0103_0128..=0x0103_012a
+            | 0x0103_012e..=0x0103_0131
+            | 0x0103_0136..=0x0103_0137
+            | 0x0103_013a
+            | 0x0103_013c..=0x0103_013e
+            | 0x0103_01dd
+            | 0x0103_01df
+            | 0x0103_01e1
+            | 0x0103_01e3
+            | 0x0103_0223..=0x0103_0236 => return true,
+            // Theme.Light, Holo/DeviceDefault light, Material light.
+            0x0103_000c..=0x0103_006a
+            | 0x0103_006e
+            | 0x0103_0073..=0x0103_0076
+            | 0x0103_0079..=0x0103_007a
+            | 0x0103_007c
+            | 0x0103_00f0..=0x0103_00f1
+            | 0x0103_0119
+            | 0x0103_012b..=0x0103_012d
+            | 0x0103_0132..=0x0103_0135
+            | 0x0103_0138..=0x0103_0139
+            | 0x0103_013b
+            | 0x0103_013f
+            | 0x0103_01de
+            | 0x0103_01e0
+            | 0x0103_01e2
+            | 0x0103_01e4
+            | 0x0103_0237..=0x0103_0246 => return false,
+            _ => {}
+        }
+        match res.style_parent(cur) {
+            Some(parent) if parent != 0 && parent != cur => cur = parent,
+            _ => return false,
+        }
+    }
+    false
+}
+
+fn framework_theme_color(attr_id: u32, dark: bool) -> Option<u32> {
+    match attr_id {
+        0x0101_0031 | 0x0101_0054 | 0x0101_005e => {
+            Some(if dark { 0xff30_3030 } else { 0xfffa_fafa })
+        }
+        0x0101_0036 => Some(if dark { 0xdeff_ffff } else { 0xde00_0000 }),
+        0x0101_0038 => Some(if dark { 0xb3ff_ffff } else { 0x8a00_0000 }),
+        0x0101_009a => Some(if dark { 0x80ff_ffff } else { 0x8000_0000 }),
+        _ => None,
+    }
+}
+
+/// Resolve a theme attribute from APK-supplied theme resources to an
+/// ARGB color. Chases `?attr` hops and `@drawable` references without
+/// substituting platform defaults, so callers can prefer app colors.
+pub fn theme_color_apk(vm: &Vm, attr_id: u32) -> Option<u32> {
+    if let Some(res) = vm.apk_res.as_ref() {
+        let mut cur = attr_id;
+        for _ in 0..8 {
+            let Some(ev) = res.style_item(vm.theme_id, cur).cloned() else {
+                break;
+            };
+            match ev.data_type {
+                0x02 => cur = ev.data,
+                0x1c..=0x1f | 0x10 | 0x11 => return Some(ev.data),
+                0x01 => {
+                    return jdk::vector::resolve_ref_color(
                         jdk::vector::RCtx {
                             res,
                             theme: vm.theme_id,
@@ -785,13 +855,29 @@ pub fn theme_color(vm: &Vm, attr_id: u32) -> Option<u32> {
                         },
                         ev.data,
                     )
-                });
+                    .or_else(|| {
+                        jdk::vector::drawable_flat_color(
+                            jdk::vector::RCtx {
+                                res,
+                                theme: vm.theme_id,
+                                depth: 0,
+                            },
+                            ev.data,
+                        )
+                    });
+                }
+                0x03 => return ev.string.as_deref().and_then(jdk::vector::parse_color),
+                _ => break,
             }
-            0x03 => return ev.string.as_deref().and_then(jdk::vector::parse_color),
-            _ => return None,
         }
     }
     None
+}
+
+/// Resolve a theme attribute to an ARGB color, supplying the platform
+/// theme's color when the APK does not carry the referenced resource.
+pub fn theme_color(vm: &Vm, attr_id: u32) -> Option<u32> {
+    theme_color_apk(vm, attr_id).or_else(|| framework_theme_color(attr_id, theme_is_dark(vm)))
 }
 
 /// `theme_color` looked up by attr name (`colorSurface`, …) — used for
@@ -943,6 +1029,12 @@ impl Vm {
             window_size: (360, 640),
             touch_gesture_down_time: -1,
             touch_gesture_target: 0,
+            touch_gesture_x: 0,
+            touch_gesture_y: 0,
+            touch_gesture_long_owner: 0,
+            touch_gesture_long_attempted: false,
+            touch_gesture_long_fired: false,
+            touch_gesture_long_canceled: false,
             enum_cache: HashMap::new(),
             enum_name_cache: HashMap::new(),
             bool_cache: [0, 0],
@@ -997,6 +1089,7 @@ impl Vm {
             surface_cbs: Vec::new(),
             pending_host_retry: Vec::new(),
             host_throw: None,
+            clipboard_clip: None,
             in_host_retry: false,
             surface_sizes: HashMap::new(),
             thread_runnables: hashbrown::HashSet::new(),
@@ -1640,6 +1733,11 @@ impl Vm {
         self.heap.intern_str(s)
     }
 
+    /// Resolve a CharSequence argument for host-side rendering.
+    pub fn char_sequence_text(&mut self, v: V) -> String {
+        jdk::cs_text_arg(self, v)
+    }
+
     /// Allocate a dex array — for host code and probes passing array
     /// args to dex calls.
     pub fn alloc_array(&mut self, elem: &str, data: Vec<V>) -> V {
@@ -2119,6 +2217,11 @@ impl Vm {
     /// in both trees never fires its listener twice.
     pub fn dispatch_touch(&mut self, x: i32, y: i32, action: i32) -> Result<bool> {
         jdk::view::dispatch_touch(self, x, y, action)
+    }
+
+    /// Fire a pending long press while the pointer is still down.
+    pub fn poll_long_press(&mut self) -> Result<bool> {
+        jdk::view::poll_long_press(self)
     }
 
     /// Dispatch a hardware-key event into the dex view hierarchy.
@@ -2619,6 +2722,7 @@ impl Vm {
         ]);
         roots.extend(self.view_roots.iter().copied());
         roots.extend(self.prefs_files.values().copied());
+        roots.extend(self.clipboard_clip);
         // Interned enum constants are VM-lifetime singletons (like JVM
         // enum consts) — leaving them unrooted lets the sweep reclaim
         // the handle and `alloc` recycle it for an unrelated object,
@@ -3253,6 +3357,31 @@ impl Vm {
         jdk::view::lp_dims(self, lp)
     }
 
+    /// Weight carried by a dex LayoutParams object.
+    pub fn layout_params_weight(&self, lp: u32) -> f32 {
+        jdk::view::lp_weight_of(self, lp)
+    }
+
+    /// Record a runtime hint for a text view.
+    pub fn set_hint_text(&mut self, view: u32, value: V) {
+        jdk::view::set_hint_text(self, view, value);
+    }
+
+    /// Store live view text together with its resolved display string.
+    pub fn set_view_text(&mut self, view: u32, value: V) {
+        jdk::view::set_text_value(self, view, value);
+    }
+
+    /// LayoutParams object currently attached to a view.
+    pub fn view_layout_params(&self, view: u32) -> Option<u32> {
+        jdk::view::view_layout_params(self, view)
+    }
+
+    /// Record a LinearLayout orientation mutation from the guest bridge.
+    pub fn set_linear_orientation(&mut self, view: u32, orientation: i32) {
+        jdk::view::set_linear_orientation(self, view, orientation);
+    }
+
     /// The dex parent of a view object, 0 when unattached.
     pub fn dex_parent(&self, h: u32) -> u32 {
         match jdk::pseudo_get(self, h, jdk::view::P_PARENT) {
@@ -3270,6 +3399,15 @@ impl Vm {
     /// text, colors, layout params, visibility, listener, children.
     pub fn dex_view(&self, h: u32) -> Option<jdk::view::DexViewInfo> {
         jdk::view::dex_view_info(self, h)
+    }
+
+    /// Independent popup/dialog roots pending above the activity content.
+    pub fn popup_view_roots(&self) -> Vec<u32> {
+        self.view_roots
+            .iter()
+            .copied()
+            .filter(|h| jdk::view::is_popup_root(self, *h))
+            .collect()
     }
 
     /// Run the view's guest `onDraw(Canvas)` over a recording canvas
@@ -3329,6 +3467,13 @@ impl Vm {
     /// that only need to know whether a handle is a view.
     pub fn is_dex_view(&self, h: u32) -> bool {
         h != 0 && jdk::pseudo_get(self, h, jdk::view::P_IS_VIEW).is_some()
+    }
+
+    /// Whether this view paints through a dex `onDraw`/`dispatchDraw`
+    /// override rather than only through the host widget model.
+    pub fn has_custom_draw(&self, h: u32) -> bool {
+        self.has_dex_virtual(h, "onDraw", &["Landroid/graphics/Canvas;"])
+            || self.has_dex_virtual(h, "dispatchDraw", &["Landroid/graphics/Canvas;"])
     }
 
     /// Does `h` have a dex-defined override of `name(params)` on its
@@ -4347,6 +4492,7 @@ impl Vm {
                 HostState::Slot(V::I64(0x9E3779B97F4A7C15_u64 as i64))
             }
             "Ljava/math/BigDecimal;" => HostState::Slot(V::F64(0.0)),
+            "Ljava/math/BigInteger;" => HostState::List(Vec::new()),
             "Ljava/lang/Integer;"
             | "Ljava/lang/Long;"
             | "Ljava/lang/Short;"
@@ -5236,6 +5382,24 @@ impl Vm {
                             }
                         }
                     }
+                }
+                // DEX call sites often name an app subclass while the
+                // implementation is a framework method inherited from its
+                // superclass chain (`subclassOfGradientDrawable.setColor`).
+                // The receiver's runtime class is that same subclass, so
+                // the exact-owner and runtime retries above still miss the
+                // framework builtin. Walk the declared superclass chain and
+                // retry with each ancestor descriptor before stubbing.
+                let mut ancestor = self.super_desc(&class);
+                for _ in 0..32 {
+                    let Some(desc) = ancestor else { break };
+                    if desc == class {
+                        break;
+                    }
+                    if let Some(r) = jdk::call(self, &desc, &name, &sig, args)? {
+                        return Ok(r);
+                    }
+                    ancestor = self.super_desc(&desc);
                 }
                 // A method whose class isn't in this DEX is a framework
                 // stub: the host models the base behavior, so return the

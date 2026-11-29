@@ -33,6 +33,10 @@ const P_PLAY_SPEED: u32 = u32::MAX - 331;
 const P_PLAY_ACTIONS: u32 = u32::MAX - 332;
 const P_NET_CAPS: u32 = u32::MAX - 334;
 const P_NET_TRANSPORTS: u32 = u32::MAX - 335;
+const P_CLIP_LABEL: u32 = u32::MAX - 821;
+const P_CLIP_TEXT: u32 = u32::MAX - 822;
+const P_CLIP_URI: u32 = u32::MAX - 823;
+const P_CLIP_INTENT: u32 = u32::MAX - 824;
 
 fn flt32(v: V) -> f32 {
     f64v(v) as f32
@@ -561,6 +565,112 @@ fn deliver_pending_broadcast(vm: &mut Vm, sender: u32) {
     }
 }
 
+fn new_clip_item(vm: &mut Vm, text: V, uri: V, intent: V) -> u32 {
+    let item = vm.alloc_host("Landroid/content/ClipData$Item;", HostState::Empty);
+    pseudo_set(vm, item, P_CLIP_TEXT, text);
+    pseudo_set(vm, item, P_CLIP_URI, uri);
+    pseudo_set(vm, item, P_CLIP_INTENT, intent);
+    item
+}
+
+fn clip_text_snapshot(vm: &mut Vm, text: V) -> V {
+    if text == V::Ref(0) {
+        return text;
+    }
+    let snapshot = v_to_s(vm, text);
+    jdynstr(vm, &snapshot)
+}
+
+fn copy_clip_data(vm: &mut Vm, clip: u32) -> V {
+    let label = pseudo_get(vm, clip, P_CLIP_LABEL).unwrap_or(V::Ref(0));
+    let items = clip_items(vm, clip);
+    let mut copies = Vec::new();
+    for old in items {
+        let text = pseudo_get(vm, old, P_CLIP_TEXT).unwrap_or(V::Ref(0));
+        let text = clip_text_snapshot(vm, text);
+        let uri = pseudo_get(vm, old, P_CLIP_URI).unwrap_or(V::Ref(0));
+        let intent = pseudo_get(vm, old, P_CLIP_INTENT).unwrap_or(V::Ref(0));
+        copies.push(V::Ref(new_clip_item(vm, text, uri, intent)));
+    }
+    let copy = vm.alloc_host("Landroid/content/ClipData;", HostState::List(copies));
+    pseudo_set(vm, copy, P_CLIP_LABEL, label);
+    V::Ref(copy)
+}
+
+fn new_clip_data(vm: &mut Vm, label: V, item: u32) -> V {
+    let clip = vm.alloc_host(
+        "Landroid/content/ClipData;",
+        HostState::List(vec![V::Ref(item)]),
+    );
+    pseudo_set(vm, clip, P_CLIP_LABEL, label);
+    V::Ref(clip)
+}
+
+fn clip_items(vm: &Vm, clip: u32) -> Vec<u32> {
+    match vm.heap.get(clip) {
+        Some(Obj::Host {
+            state: HostState::List(items),
+            ..
+        }) => items
+            .iter()
+            .filter_map(|v| match v {
+                V::Ref(h) if *h != 0 => Some(*h),
+                _ => None,
+            })
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+fn clip_text_value(vm: &Vm, clip: u32) -> Option<V> {
+    clip_items(vm, clip)
+        .first()
+        .and_then(|item| pseudo_get(vm, *item, P_CLIP_TEXT))
+        .filter(|v| *v != V::Ref(0))
+}
+
+fn clip_coerced_text_value(vm: &mut Vm, clip: u32) -> Option<V> {
+    if let Some(text) = clip_text_value(vm, clip) {
+        return Some(text);
+    }
+    let uri = clip_items(vm, clip)
+        .first()
+        .and_then(|item| pseudo_get(vm, *item, P_CLIP_URI))
+        .filter(|v| *v != V::Ref(0))?;
+    let text = v_to_s(vm, uri);
+    Some(jdynstr(vm, &text))
+}
+
+fn clip_mime_types(vm: &Vm, clip: u32) -> Vec<&'static str> {
+    let mut out = Vec::new();
+    if let Some(item) = clip_items(vm, clip).first().copied() {
+        if pseudo_get(vm, item, P_CLIP_TEXT).is_some_and(|v| v != V::Ref(0)) {
+            out.push("text/plain");
+        }
+        if pseudo_get(vm, item, P_CLIP_URI).is_some_and(|v| v != V::Ref(0)) {
+            out.push("text/uri-list");
+        }
+        if pseudo_get(vm, item, P_CLIP_INTENT).is_some_and(|v| v != V::Ref(0)) {
+            out.push("vnd.android.intent");
+        }
+    }
+    out
+}
+
+fn clip_description(vm: &mut Vm, clip: u32) -> V {
+    let desc = vm.alloc_host("Landroid/content/ClipDescription;", HostState::Empty);
+    let label = pseudo_get(vm, clip, P_CLIP_LABEL).unwrap_or(V::Ref(0));
+    pseudo_set(vm, desc, P_CLIP_LABEL, label);
+    let types: Vec<V> = clip_mime_types(vm, clip)
+        .into_iter()
+        .map(|mime| jstr(vm, mime))
+        .collect();
+    if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(desc) {
+        *state = HostState::List(types);
+    }
+    V::Ref(desc)
+}
+
 pub(crate) fn call(
     vm: &mut Vm,
     class: &str,
@@ -570,6 +680,108 @@ pub(crate) fn call(
 ) -> Rt<Option<Option<V>>> {
     Ok(if class == "Landroid/util/Log;" {
         log_call(vm, name, args)
+    } else if class == "Landroid/webkit/MimeTypeMap;" {
+        fn mime_of(ext: &str) -> Option<&'static str> {
+            Some(match ext {
+                "jpg" | "jpeg" => "image/jpeg",
+                "png" => "image/png",
+                "gif" => "image/gif",
+                "webp" => "image/webp",
+                "bmp" => "image/bmp",
+                "svg" => "image/svg+xml",
+                "mp3" => "audio/mpeg",
+                "m4a" => "audio/mp4",
+                "aac" => "audio/aac",
+                "ogg" | "oga" => "audio/ogg",
+                "opus" => "audio/opus",
+                "wav" => "audio/wav",
+                "flac" => "audio/flac",
+                "mp4" | "m4v" => "video/mp4",
+                "mkv" => "video/x-matroska",
+                "webm" => "video/webm",
+                "avi" => "video/x-msvideo",
+                "mov" => "video/quicktime",
+                "txt" | "log" | "md" => "text/plain",
+                "html" | "htm" => "text/html",
+                "css" => "text/css",
+                "xml" => "text/xml",
+                "json" => "application/json",
+                "pdf" => "application/pdf",
+                "zip" => "application/zip",
+                "gz" => "application/gzip",
+                "tar" => "application/x-tar",
+                "apk" => "application/vnd.android.package-archive",
+                _ => return None,
+            })
+        }
+        fn ext_of(mime: &str) -> Option<&'static str> {
+            Some(match mime {
+                "image/jpeg" => "jpg",
+                "image/png" => "png",
+                "image/gif" => "gif",
+                "image/webp" => "webp",
+                "image/bmp" => "bmp",
+                "image/svg+xml" => "svg",
+                "audio/mpeg" => "mp3",
+                "audio/mp4" => "m4a",
+                "audio/aac" => "aac",
+                "audio/ogg" => "ogg",
+                "audio/opus" => "opus",
+                "audio/wav" => "wav",
+                "audio/flac" => "flac",
+                "video/mp4" => "mp4",
+                "video/x-matroska" => "mkv",
+                "video/webm" => "webm",
+                "video/x-msvideo" => "avi",
+                "video/quicktime" => "mov",
+                "text/plain" => "txt",
+                "text/html" => "html",
+                "text/css" => "css",
+                "text/xml" => "xml",
+                "application/json" => "json",
+                "application/pdf" => "pdf",
+                "application/zip" => "zip",
+                "application/gzip" => "gz",
+                "application/x-tar" => "tar",
+                "application/vnd.android.package-archive" => "apk",
+                _ => return None,
+            })
+        }
+        match name {
+            "getSingleton" => Some(Some(host(vm, class, HostState::Empty))),
+            "getMimeTypeFromExtension" => {
+                let ext = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0)))
+                    .unwrap_or_default()
+                    .to_ascii_lowercase();
+                Some(Some(match mime_of(&ext) {
+                    Some(m) => jdynstr(vm, m),
+                    None => V::Ref(0),
+                }))
+            }
+            "getExtensionFromMimeType" => {
+                let mime = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0)))
+                    .unwrap_or_default()
+                    .to_ascii_lowercase();
+                let ext = ext_of(&mime);
+                Some(Some(match ext {
+                    Some(e) => jdynstr(vm, e),
+                    None => V::Ref(0),
+                }))
+            }
+            "hasMimeType" => {
+                let mime = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0)))
+                    .unwrap_or_default()
+                    .to_ascii_lowercase();
+                Some(Some(V::I32(ext_of(&mime).is_some() as i32)))
+            }
+            "hasExtension" => {
+                let ext = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0)))
+                    .unwrap_or_default()
+                    .to_ascii_lowercase();
+                Some(Some(V::I32(mime_of(&ext).is_some() as i32)))
+            }
+            _ => None,
+        }
     } else if class == "Landroid/telephony/PhoneNumberUtils;" {
         // Keep the input number when no locale formatter exists; returning
         // a stub object makes Fossify render blank phone rows.
@@ -1029,6 +1241,8 @@ pub(crate) fn call(
         || class == "Landroid/content/SharedPreferences$Editor;"
     {
         prefs_call(vm, name, args)?
+    } else if class == "Landroid/app/AlertDialog$Builder;" {
+        view::alert_builder_call(vm, name, args)
     } else if desc_is_a(class, "Landroid/app/Dialog;") {
         dialog_call(vm, name, args)?
     } else if desc_is_a(class, "Landroid/content/Context;")
@@ -1979,19 +2193,210 @@ pub(crate) fn call(
             }
             _ => None,
         }
-    } else if class == "Landroid/content/ClipData;" || class == "Landroid/content/ClipboardManager;"
-    {
+    } else if matches!(
+        class,
+        "Landroid/content/ClipData;"
+            | "Landroid/content/ClipData$Item;"
+            | "Landroid/content/ClipDescription;"
+            | "Landroid/content/ClipboardManager;"
+            | "Landroid/text/ClipboardManager;"
+    ) {
         match name {
-            "newPlainText" | "newUri" | "newIntent" => Some(Some(host(
-                vm,
-                "Landroid/content/ClipData;",
-                HostState::Empty,
-            ))),
-            "setPrimaryClip" | "setText" | "clearPrimaryClip" => Some(None),
-            "getPrimaryClip" | "getText" | "getPrimaryClipDescription" => Some(Some(V::Ref(0))),
-            "hasPrimaryClip" | "hasText" => Some(Some(V::I32(0))),
-            "getItemCount" => Some(Some(V::I32(0))),
-            "getItemAt" => Some(Some(V::Ref(0))),
+            "newPlainText" => {
+                let item = new_clip_item(
+                    vm,
+                    args.get(1).copied().unwrap_or(V::Ref(0)),
+                    V::Ref(0),
+                    V::Ref(0),
+                );
+                Some(Some(new_clip_data(
+                    vm,
+                    args.first().copied().unwrap_or(V::Ref(0)),
+                    item,
+                )))
+            }
+            "newRawUri" => {
+                let item = new_clip_item(
+                    vm,
+                    V::Ref(0),
+                    args.get(1).copied().unwrap_or(V::Ref(0)),
+                    V::Ref(0),
+                );
+                Some(Some(new_clip_data(
+                    vm,
+                    args.first().copied().unwrap_or(V::Ref(0)),
+                    item,
+                )))
+            }
+            "newUri" => {
+                let item = new_clip_item(
+                    vm,
+                    V::Ref(0),
+                    args.get(2).copied().unwrap_or(V::Ref(0)),
+                    V::Ref(0),
+                );
+                Some(Some(new_clip_data(
+                    vm,
+                    args.get(1).copied().unwrap_or(V::Ref(0)),
+                    item,
+                )))
+            }
+            "newIntent" => {
+                let item = new_clip_item(
+                    vm,
+                    V::Ref(0),
+                    V::Ref(0),
+                    args.get(1).copied().unwrap_or(V::Ref(0)),
+                );
+                Some(Some(new_clip_data(
+                    vm,
+                    args.first().copied().unwrap_or(V::Ref(0)),
+                    item,
+                )))
+            }
+            "setPrimaryClip" => {
+                vm.clipboard_clip = match args.get(1).copied() {
+                    Some(V::Ref(h)) if h != 0 => match copy_clip_data(vm, h) {
+                        V::Ref(copy) => Some(copy),
+                        _ => None,
+                    },
+                    _ => None,
+                };
+                Some(None)
+            }
+            "setText" => {
+                let text = clip_text_snapshot(vm, args[1]);
+                let item = new_clip_item(vm, text, V::Ref(0), V::Ref(0));
+                let label = jstr(vm, "text");
+                if let V::Ref(clip) = new_clip_data(vm, label, item) {
+                    vm.clipboard_clip = Some(clip);
+                }
+                Some(None)
+            }
+            "clearPrimaryClip" => {
+                vm.clipboard_clip = None;
+                Some(None)
+            }
+            "getPrimaryClip" => Some(Some(V::Ref(vm.clipboard_clip.unwrap_or(0)))),
+            "getText" => {
+                if class == "Landroid/content/ClipData$Item;" {
+                    let this = match args.first().copied() {
+                        Some(V::Ref(h)) => h,
+                        _ => 0,
+                    };
+                    Some(Some(pseudo_get(vm, this, P_CLIP_TEXT).unwrap_or(V::Ref(0))))
+                } else {
+                    let text = vm
+                        .clipboard_clip
+                        .and_then(|clip| clip_coerced_text_value(vm, clip))
+                        .unwrap_or(V::Ref(0));
+                    Some(Some(text))
+                }
+            }
+            "getUri" => {
+                let this = match args.first().copied() {
+                    Some(V::Ref(h)) => h,
+                    _ => 0,
+                };
+                Some(Some(pseudo_get(vm, this, P_CLIP_URI).unwrap_or(V::Ref(0))))
+            }
+            "getIntent" => {
+                let this = match args.first().copied() {
+                    Some(V::Ref(h)) => h,
+                    _ => 0,
+                };
+                Some(Some(
+                    pseudo_get(vm, this, P_CLIP_INTENT).unwrap_or(V::Ref(0)),
+                ))
+            }
+            "getPrimaryClipDescription" => {
+                let desc = vm.clipboard_clip.map(|clip| clip_description(vm, clip));
+                Some(Some(desc.unwrap_or(V::Ref(0))))
+            }
+            "hasPrimaryClip" => Some(Some(V::I32(vm.clipboard_clip.is_some() as i32))),
+            "hasText" => {
+                let has = vm
+                    .clipboard_clip
+                    .and_then(|clip| clip_text_value(vm, clip))
+                    .is_some_and(|v| v != V::Ref(0));
+                Some(Some(V::I32(has as i32)))
+            }
+            "getItemCount" => {
+                let count = match args.first().copied() {
+                    Some(V::Ref(h)) => clip_items(vm, h).len() as i32,
+                    _ => 0,
+                };
+                Some(Some(V::I32(count)))
+            }
+            "getItemAt" => {
+                let item = match args.first().copied() {
+                    Some(V::Ref(h)) => clip_items(vm, h)
+                        .get(i32v(args.get(1).copied().unwrap_or(V::I32(0))).max(0) as usize)
+                        .copied()
+                        .unwrap_or(0),
+                    _ => 0,
+                };
+                Some(Some(V::Ref(item)))
+            }
+            "hasMimeType" => {
+                let wanted = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+                let this = match args.first().copied() {
+                    Some(V::Ref(h)) => h,
+                    _ => 0,
+                };
+                let has = match vm.heap.get(this) {
+                    Some(Obj::Host {
+                        state: HostState::List(types),
+                        ..
+                    }) => types.iter().any(|v| {
+                        sv(vm, *v).is_some_and(|mime| {
+                            mime == wanted
+                                || (wanted.ends_with("/*")
+                                    && mime.starts_with(wanted.trim_end_matches('*')))
+                        })
+                    }),
+                    _ => false,
+                };
+                Some(Some(V::I32(has as i32)))
+            }
+            "getMimeTypeCount" => {
+                let this = match args.first().copied() {
+                    Some(V::Ref(h)) => h,
+                    _ => 0,
+                };
+                let count = match vm.heap.get(this) {
+                    Some(Obj::Host {
+                        state: HostState::List(types),
+                        ..
+                    }) => types.len() as i32,
+                    _ => 0,
+                };
+                Some(Some(V::I32(count)))
+            }
+            "getMimeType" => {
+                let this = match args.first().copied() {
+                    Some(V::Ref(h)) => h,
+                    _ => 0,
+                };
+                let index = i32v(args.get(1).copied().unwrap_or(V::I32(0))).max(0) as usize;
+                let value = match vm.heap.get(this) {
+                    Some(Obj::Host {
+                        state: HostState::List(types),
+                        ..
+                    }) => types.get(index).copied().unwrap_or(V::Ref(0)),
+                    _ => V::Ref(0),
+                };
+                Some(Some(value))
+            }
+            "getLabel" => {
+                let this = match args.first().copied() {
+                    Some(V::Ref(h)) => h,
+                    _ => 0,
+                };
+                Some(Some(
+                    pseudo_get(vm, this, P_CLIP_LABEL).unwrap_or(V::Ref(0)),
+                ))
+            }
             _ => None,
         }
     } else if class == "Landroid/content/ContentUris;" {
@@ -2150,7 +2555,7 @@ pub(crate) fn call(
         measurespec_call(vm, name, args)
     } else if class == "Landroid/view/ViewConfiguration;" || class == "Landroid/view/Gravity;" {
         viewconfig_call(vm, class, name, args)?
-    } else if view::is_viewish(vm, class, args) {
+    } else if class.ends_with("LayoutParams;") || view::is_viewish(vm, class, args) {
         view::call(vm, class, name, sig, args)?
     } else {
         return Ok(None);
@@ -4128,6 +4533,15 @@ fn intent_map_remove(vm: &mut Vm, h: u32, k: V) {
     }
 }
 
+fn launcher_intent(vm: &mut Vm) -> V {
+    let out = host(vm, "Landroid/content/Intent;", HostState::Map(vec![]));
+    if let V::Ref(h) = out {
+        let action = jstr(vm, "android.intent.action.MAIN");
+        pseudo_set(vm, h, P_ACTION, action);
+    }
+    out
+}
+
 fn clone_intent(vm: &mut Vm, h: u32) -> V {
     let m = intent_map_pairs(vm, h);
     let nh = vm.alloc_host("Landroid/content/Intent;", HostState::Map(m));
@@ -4542,13 +4956,18 @@ fn dialog_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             }
             None
         }
+        "setTitle" => {
+            if let Some(V::Ref(this)) = args.first().copied() {
+                view::dialog_set_title(vm, this, args.get(1).copied().unwrap_or(V::Ref(0)));
+            }
+            None
+        }
         "create"
         | "onCreate"
         | "onStart"
         | "onStop"
         | "onAttachedToWindow"
         | "onDetachedFromWindow"
-        | "setTitle"
         | "setCanceledOnTouchOutside"
         | "setOnCancelListener"
         | "setOnDismissListener"
@@ -5711,22 +6130,35 @@ fn context_call(
             if name == "getExternalMediaDir" {
                 Some(Some(V::Ref(0)))
             } else {
-                let leaf = match name {
-                    "getExternalFilesDir" => "external/files",
-                    "getExternalCacheDir" => "external/cache",
-                    "getObbDir" => "obb",
-                    "getCodeCacheDir" => "code_cache",
-                    "getDataDir" => "data",
-                    "getNoBackupFilesDir" => "no_backup",
-                    _ => name,
+                let pkg = vm.guest_package.clone().unwrap_or_else(|| "app".into());
+                let logical = match name {
+                    "getExternalFilesDir" => {
+                        format!("/storage/emulated/0/Android/data/{pkg}/files")
+                    }
+                    "getExternalCacheDir" => {
+                        format!("/storage/emulated/0/Android/data/{pkg}/cache")
+                    }
+                    "getObbDir" => format!("/storage/emulated/0/Android/obb/{pkg}"),
+                    "getCodeCacheDir" => "/data/local/ovelo/code_cache".into(),
+                    "getDataDir" => "/data/local/ovelo/data".into(),
+                    "getNoBackupFilesDir" => "/data/local/ovelo/no_backup".into(),
+                    _ => format!("/data/local/ovelo/{name}"),
                 };
-                let logical = format!("/data/local/ovelo/{leaf}");
                 let _ = std::fs::create_dir_all(io::fspath(vm, &logical));
                 Some(Some(host(vm, "Ljava/io/File;", HostState::Path(logical))))
             }
         }
         "getExternalFilesDirs" | "getExternalCacheDirs" | "getExternalMediaDirs" | "getObbDirs" => {
-            Some(Some(arr(vm, "Ljava/io/File;", vec![])))
+            let pkg = vm.guest_package.clone().unwrap_or_else(|| "app".into());
+            let logical = match name {
+                "getExternalFilesDirs" => format!("/storage/emulated/0/Android/data/{pkg}/files"),
+                "getExternalCacheDirs" => format!("/storage/emulated/0/Android/data/{pkg}/cache"),
+                "getObbDirs" => format!("/storage/emulated/0/Android/obb/{pkg}"),
+                _ => return Ok(Some(Some(arr(vm, "Ljava/io/File;", vec![])))),
+            };
+            let _ = std::fs::create_dir_all(io::fspath(vm, &logical));
+            let file = host(vm, "Ljava/io/File;", HostState::Path(logical));
+            Some(Some(arr(vm, "Ljava/io/File;", vec![file])))
         }
         "getDir" => Some(Some(host(
             vm,
@@ -6219,9 +6651,7 @@ fn context_call(
                 V::Ref(h) => view::activity_intent(vm, h),
                 _ => None,
             };
-            Some(Some(i.unwrap_or_else(|| {
-                host(vm, "Landroid/content/Intent;", HostState::Map(vec![]))
-            })))
+            Some(Some(i.unwrap_or_else(|| launcher_intent(vm))))
         }
         "requestPermissions" => {
             // (String[] perms, int requestCode): model "user grants
@@ -6501,9 +6931,7 @@ fn context_call(
                         V::Ref(h) => view::activity_intent(vm, h),
                         _ => None,
                     };
-                    Some(Some(i.unwrap_or_else(|| {
-                        host(vm, "Landroid/content/Intent;", HostState::Map(vec![]))
-                    })))
+                    Some(Some(i.unwrap_or_else(|| launcher_intent(vm))))
                 }
                 "getMaxNumPictureInPictureActions" => Some(Some(V::I32(0))),
                 "onProvideKeyboardShortcuts" => Some(None),
@@ -7666,7 +8094,7 @@ fn fill_typed_value_ev(vm: &mut Vm, tv: V, ev: &ovelo_apk::arsc::EntryValue, res
 
 fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     Ok(match (class, name) {
-        ("Landroid/util/DisplayMetrics;", "scaledDensity") => Some(Some(V::F32(2.0))),
+        ("Landroid/util/DisplayMetrics;", "scaledDensity") => Some(Some(V::F32(1.0))),
         ("Landroid/util/DisplayMetrics;", _) => None,
         ("Landroid/content/res/TypedArray;", "getString" | "getText") => {
             let found = ta_index(vm, args).and_then(|(h, i)| view::ta_lookup(vm, h, i));
@@ -8449,6 +8877,17 @@ fn looper_call(vm: &mut Vm, name: &str, _args: &[V]) -> Rt<Option<Option<V>>> {
 // ---------------------------------------------------------------------
 // android.graphics — Rect/Point/Color/Bitmap stubs
 
+fn invalidate_drawable(vm: &mut Vm, h: u32) -> Rt<()> {
+    if let Some(V::Ref(cb)) = pseudo_get(vm, h, P_DRAWABLE_CALLBACK) {
+        if cb != 0 {
+            let _ = vm
+                .call_virtual(cb, "invalidateDrawable", &[V::Ref(h)])
+                .map_err(E::Vm)?;
+        }
+    }
+    Ok(())
+}
+
 fn graphics_call(
     vm: &mut Vm,
     class: &str,
@@ -8661,7 +9100,9 @@ fn graphics_call(
             c,
             "getBounds" | "copyBounds" | "setBounds" | "mutate" | "getIntrinsicWidth"
             | "getIntrinsicHeight" | "invalidateSelf" | "setAlpha" | "setColorFilter"
-            | "getOpacity" | "setVisible" | "isVisible" | "getCallback" | "setCallback",
+            | "getOpacity" | "setVisible" | "isVisible" | "getCallback" | "setCallback"
+            | "setColor" | "setCornerRadius" | "setCornerRadii" | "setStroke" | "setShape"
+            | "setSize" | "setOrientation" | "setColors" | "setGradientType" | "setUseLevel",
         ) if c.ends_with("Drawable;")
             || vm.assignable_desc(c, "Landroid/graphics/drawable/Drawable;") =>
         {
@@ -8711,6 +9152,21 @@ fn graphics_call(
                     Some(None)
                 }
                 "mutate" => Some(Some(V::Ref(h))),
+                "setColor" => {
+                    let color = match args.get(1).copied().unwrap_or(V::I32(0)) {
+                        V::Ref(csl) if csl != 0 => {
+                            color_state_list_resting_color(vm, csl).unwrap_or(V::Ref(csl))
+                        }
+                        v => v,
+                    };
+                    pseudo_set(vm, h, P_DRAW_COLOR, color);
+                    invalidate_drawable(vm, h)?;
+                    Some(None)
+                }
+                "invalidateSelf" => {
+                    invalidate_drawable(vm, h)?;
+                    Some(None)
+                }
                 "getIntrinsicWidth" => {
                     // BitmapDrawable: intrinsic size is the bitmap's;
                     // bounds and -1 (unspecified) come after that.
@@ -9943,7 +10399,10 @@ fn prefs_file(vm: &mut Vm, file: &str) -> V {
                     .and_then(|x| x.parse::<f32>().ok())
                     .map(V::F32)
             } else if line.starts_with("<string") {
-                pref_strings(line).first().map(|x| jstr(vm, x))
+                line.split_once('>')
+                    .and_then(|(_, rest)| rest.split("</string>").next())
+                    .map(xml_unescape)
+                    .map(|x| jstr(vm, &x))
             } else if line.starts_with("<set") {
                 let items = pref_strings(line)
                     .into_iter()
