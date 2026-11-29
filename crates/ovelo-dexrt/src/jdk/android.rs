@@ -6389,6 +6389,32 @@ fn html_text(input: &str) -> String {
     let mut chars = input.chars().peekable();
     while let Some(c) = chars.next() {
         if c == '<' {
+            if chars.peek() == Some(&'!') {
+                chars.next();
+                if chars.peek() == Some(&'-') {
+                    chars.next();
+                    if chars.peek() == Some(&'-') {
+                        chars.next();
+                        let mut dashes = 0;
+                        for c in chars.by_ref() {
+                            if c == '-' {
+                                dashes += 1;
+                            } else if c == '>' && dashes >= 2 {
+                                break;
+                            } else {
+                                dashes = 0;
+                            }
+                        }
+                        continue;
+                    }
+                }
+                for c in chars.by_ref() {
+                    if c == '>' {
+                        break;
+                    }
+                }
+                continue;
+            }
             let mut tag = String::new();
             let mut quote = None;
             for c in chars.by_ref() {
