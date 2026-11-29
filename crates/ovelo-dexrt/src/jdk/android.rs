@@ -1911,6 +1911,7 @@ pub(crate) fn call(
                     .unwrap_or_default();
                 let pkg = vm.install_sessions.get(&id).cloned().unwrap_or_default();
                 let ok = install_guest_apk(vm, &guest).is_ok();
+                let _ = std::fs::remove_file(super::io::fspath(vm, &guest));
                 let status = if ok { 0 } else { 1 };
                 send_install_result(vm, id, &pkg, status, if ok { "" } else { "install failed" });
                 if ok {
