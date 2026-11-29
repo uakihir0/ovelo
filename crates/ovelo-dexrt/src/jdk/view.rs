@@ -1006,10 +1006,49 @@ fn decode_html_entities(text: &str) -> String {
     out
 }
 
+fn strip_hidden_html_blocks(html: &str) -> String {
+    let mut out = html.to_string();
+    for name in ["head", "script", "style"] {
+        loop {
+            let lower = out.to_ascii_lowercase();
+            let open = match lower.find(&format!("<{name}")) {
+                Some(i) => i,
+                None => break,
+            };
+            let Some(open_end_rel) = lower[open..].find('>') else {
+                out.truncate(open);
+                break;
+            };
+            let content_start = open + open_end_rel + 1;
+            let close_pat = format!("</{name}");
+            let close = lower[content_start..]
+                .find(&close_pat)
+                .map(|i| content_start + i);
+            let end = if let Some(close_start) = close {
+                lower[close_start..]
+                    .find('>')
+                    .map(|i| close_start + i + 1)
+                    .unwrap_or(out.len())
+            } else if name == "head" {
+                lower[content_start..]
+                    .find("<body")
+                    .map(|i| content_start + i)
+                    .unwrap_or(out.len())
+            } else {
+                out.len()
+            };
+            out.replace_range(open..end, "");
+        }
+    }
+    out
+}
+
 /// Very small HTML-to-visible-text conversion for the runtime's WebView
 /// compatibility surface. It preserves block boundaries and drops markup,
 /// scripts and styles; enough for RSS shownotes and simple data: pages.
 fn html_visible_text(html: &str) -> String {
+    let html = strip_hidden_html_blocks(html);
+    let html = html.as_str();
     let mut out = String::new();
     let mut chars = html.chars().peekable();
     let mut skipping: Option<String> = None;
