@@ -538,8 +538,18 @@ pub(crate) fn call(
     } else if class == "Landroid/text/format/DateUtils;" {
         match name {
             "getRelativeTimeSpanString" => {
-                let time = args.first().copied().map(i64v).unwrap_or(0);
-                let now = args.get(1).copied().map(i64v).unwrap_or_else(now_ms);
+                let start = if matches!(args.first(), Some(V::Ref(h)) if *h != 0) {
+                    1
+                } else {
+                    0
+                };
+                let time = args.get(start).copied().map(i64v).unwrap_or(0);
+                let now = args
+                    .get(start + 1)
+                    .copied()
+                    .filter(|v| !matches!(v, V::Ref(_)))
+                    .map(i64v)
+                    .unwrap_or_else(now_ms);
                 let diff = now - time;
                 let future = diff < 0;
                 let mut rest = diff.unsigned_abs() / 1000;
