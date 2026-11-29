@@ -2113,7 +2113,11 @@ impl GuestUi {
             } else {
                 Some(raw_ops)
             };
-            v.raw_custom_ops_seq = vm.view_invalid_seq(h);
+            v.raw_custom_ops_seq = if recaptured {
+                cur_seq
+            } else {
+                vm.view_invalid_seq(h)
+            };
             v.raw_custom_ops_size = (ow, oh);
             v.raw_custom_ops_display_gen = dl_gen;
             v.custom_ops = if ops.is_empty() {
