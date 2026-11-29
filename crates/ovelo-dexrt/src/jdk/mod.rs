@@ -748,6 +748,9 @@ fn dispatch_task(vm: &mut Vm, r: u32) -> std::result::Result<Option<V>, ovelo_er
         out?;
         return Ok(None);
     }
+    if view::is_animator_end_task(vm, r) {
+        return view::animator_end_run(vm, r);
+    }
     if pseudo_get(vm, r, P_FT_TASK).is_some() {
         return future_task_run(vm, r);
     }
