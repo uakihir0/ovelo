@@ -203,6 +203,8 @@ const P_ANIM_START: u32 = u32::MAX - 606;
 const P_ANIM_END: u32 = u32::MAX - 607;
 const P_ANIM_DURATION: u32 = u32::MAX - 608;
 const P_ANIM_LISTENER: u32 = u32::MAX - 609;
+const P_ANIM_END_TASK: u32 = u32::MAX - 610;
+const P_ANIM_TASK_MARKER: u32 = u32::MAX - 611;
 /// TextWatcher objects registered through `addTextChangedListener`.
 const P_TEXT_WATCHERS: u32 = u32::MAX - 601;
 /// CompoundButton/RadioGroup `OnCheckedChangeListener`.
@@ -1660,6 +1662,34 @@ pub(crate) fn is_viewish(vm: &Vm, class: &str, args: &[V]) -> bool {
     }
 }
 
+pub(crate) fn is_animator_end_task(vm: &Vm, r: u32) -> bool {
+    matches!(pseudo_get(vm, r, P_ANIM_TASK_MARKER), Some(V::I32(1)))
+}
+
+pub(crate) fn animator_end_run(
+    vm: &mut Vm,
+    r: u32,
+) -> std::result::Result<Option<V>, ovelo_error::OveloError> {
+    let target = pseudo_get(vm, r, P_ANIM_TARGET).unwrap_or(V::Ref(0));
+    if let (V::Ref(target), Some(V::F32(alpha))) = (target, pseudo_get(vm, r, P_ANIM_ALPHA)) {
+        if target != 0 {
+            pseudo_set(vm, target, P_ALPHA, V::F32(alpha));
+            mark_layout_requested(vm, target);
+        }
+    }
+    if let Some(V::Ref(action)) = pseudo_get(vm, r, P_ANIM_END) {
+        if action != 0 {
+            let _ = vm.call_virtual(action, "run", &[]);
+        }
+    }
+    if let Some(V::Ref(listener)) = pseudo_get(vm, r, P_ANIM_LISTENER) {
+        if listener != 0 {
+            let _ = vm.call_virtual(listener, "onAnimationEnd", &[target]);
+        }
+    }
+    Ok(None)
+}
+
 const P_ADAPTERVIEW_ADAPTER: u32 = u32::MAX - 800;
 const P_ADAPTERVIEW_ROWS: u32 = u32::MAX - 801;
 const P_ARRAYADAPTER_DATA: u32 = u32::MAX - 802;
@@ -1962,48 +1992,40 @@ pub(crate) fn call(
             "setInterpolator" | "withLayer" | "setUpdateListener" => Some(Some(args[0])),
             "start" => {
                 let target = pseudo_get(vm, this, P_ANIM_TARGET).unwrap_or(V::Ref(0));
+                if let Some(V::Ref(r)) = pseudo_get(vm, this, P_ANIM_START) {
+                    if r != 0 {
+                        let _ = vm.call_virtual(r, "run", &[]);
+                    }
+                }
                 if let Some(V::Ref(l)) = pseudo_get(vm, this, P_ANIM_LISTENER) {
                     if l != 0 {
                         let _ = vm.call_virtual(l, "onAnimationStart", &[target]);
                     }
                 }
-                if let Some(V::Ref(r)) = pseudo_get(vm, this, P_ANIM_START) {
-                    if r != 0 {
-                        vm.enqueue_runnable(r, true);
+                let task = host(vm, "Lovelo/ViewPropertyAnimatorEnd;", HostState::Empty);
+                if let V::Ref(task_h) = task {
+                    for key in [P_ANIM_TARGET, P_ANIM_ALPHA, P_ANIM_END, P_ANIM_LISTENER] {
+                        if let Some(v) = pseudo_get(vm, this, key) {
+                            pseudo_set(vm, task_h, key, v);
+                        }
                     }
-                }
-                if let (Some(V::Ref(target)), Some(V::F32(alpha))) = (
-                    pseudo_get(vm, this, P_ANIM_TARGET),
-                    pseudo_get(vm, this, P_ANIM_ALPHA),
-                ) {
-                    if target != 0 {
-                        pseudo_set(vm, target, P_ALPHA, V::F32(alpha));
-                        mark_layout_requested(vm, target);
-                    }
-                }
-                if let Some(V::Ref(r)) = pseudo_get(vm, this, P_ANIM_END) {
-                    if r != 0 {
-                        let delay = pseudo_get(vm, this, P_ANIM_DURATION).map(i64v).unwrap_or(0);
-                        vm.enqueue_runnable_delayed(r, true, delay);
-                    }
-                }
-                if let Some(V::Ref(l)) = pseudo_get(vm, this, P_ANIM_LISTENER) {
-                    if l != 0 {
-                        let _ = vm.call_virtual(l, "onAnimationEnd", &[target]);
-                    }
+                    pseudo_set(vm, task_h, P_ANIM_TASK_MARKER, V::I32(1));
+                    pseudo_set(vm, this, P_ANIM_END_TASK, V::Ref(task_h));
+                    let delay = pseudo_get(vm, this, P_ANIM_DURATION).map(i64v).unwrap_or(0);
+                    vm.enqueue_runnable_delayed(task_h, true, delay);
                 }
                 Some(None)
             }
             "cancel" => {
+                if let Some(V::Ref(r)) = pseudo_get(vm, this, P_ANIM_END_TASK) {
+                    if r != 0 {
+                        vm.remove_runnable(r);
+                    }
+                }
                 if let Some(V::Ref(l)) = pseudo_get(vm, this, P_ANIM_LISTENER) {
                     if l != 0 {
                         let target = pseudo_get(vm, this, P_ANIM_TARGET).unwrap_or(V::Ref(0));
                         let _ = vm.call_virtual(l, "onAnimationCancel", &[target]);
-                    }
-                }
-                if let Some(V::Ref(r)) = pseudo_get(vm, this, P_ANIM_END) {
-                    if r != 0 {
-                        vm.remove_runnable(r);
                     }
                 }
                 Some(None)
