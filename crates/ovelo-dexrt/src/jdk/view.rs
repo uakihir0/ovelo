@@ -8873,7 +8873,17 @@ fn lp_ctor(vm: &mut Vm, class: &str, sig: &str, args: &[V]) {
             }
             // Relative margins live on pseudos — carry them too (AOSP
             // copies startMargin/endMargin in the copy ctor).
-            for key in [P_MSTART, P_MEND, P_LP_WIDTH, P_LP_HEIGHT, P_LP_WEIGHT] {
+            for key in [
+                P_MSTART,
+                P_MEND,
+                P_LP_WIDTH,
+                P_LP_HEIGHT,
+                P_LP_WEIGHT,
+                P_LP_ML,
+                P_LP_MT,
+                P_LP_MR,
+                P_LP_MB,
+            ] {
                 if let Some(v) = src_fields.get(&(key as u64)).copied() {
                     pseudo_set(vm, this, key, v);
                 }
