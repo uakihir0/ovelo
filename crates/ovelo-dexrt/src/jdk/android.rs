@@ -8449,6 +8449,17 @@ fn looper_call(vm: &mut Vm, name: &str, _args: &[V]) -> Rt<Option<Option<V>>> {
 // ---------------------------------------------------------------------
 // android.graphics — Rect/Point/Color/Bitmap stubs
 
+fn invalidate_drawable(vm: &mut Vm, h: u32) -> Rt<()> {
+    if let Some(V::Ref(cb)) = pseudo_get(vm, h, P_DRAWABLE_CALLBACK) {
+        if cb != 0 {
+            let _ = vm
+                .call_virtual(cb, "invalidateDrawable", &[V::Ref(h)])
+                .map_err(E::Vm)?;
+        }
+    }
+    Ok(())
+}
+
 fn graphics_call(
     vm: &mut Vm,
     class: &str,
@@ -8721,6 +8732,11 @@ fn graphics_call(
                         v => v,
                     };
                     pseudo_set(vm, h, P_DRAW_COLOR, color);
+                    invalidate_drawable(vm, h)?;
+                    Some(None)
+                }
+                "invalidateSelf" => {
+                    invalidate_drawable(vm, h)?;
                     Some(None)
                 }
                 "getIntrinsicWidth" => {
