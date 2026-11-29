@@ -1715,6 +1715,7 @@ const P_ADAPTER_ROW_PARENT: u32 = u32::MAX - 805;
 const P_ADAPTER_ROW_POS: u32 = u32::MAX - 806;
 const P_ADAPTERVIEW_SELECTED_POS: u32 = u32::MAX - 807;
 const P_ARRAYADAPTER_LAYOUT: u32 = u32::MAX - 808;
+const P_ARRAYADAPTER_TEXT_ID: u32 = u32::MAX - 809;
 
 fn list_values(vm: &Vm, h: u32) -> Option<Vec<V>> {
     match vm.heap.get(h) {
@@ -1919,7 +1920,16 @@ fn refresh_adapter_view(vm: &mut Vm, view: u32) {
                     _ => String::new(),
                 });
                 let text_v = jstr(vm, &text);
-                set_adapter_row_text(vm, row_h, text_v, 0);
+                let text_target = match pseudo_get(vm, adapter, P_ARRAYADAPTER_TEXT_ID) {
+                    Some(V::I32(0)) => Some(row_h),
+                    Some(V::I32(id)) => find_in_tree(vm, row_h, id),
+                    _ => None,
+                };
+                if let Some(target) = text_target {
+                    pseudo_set(vm, target, P_TEXT, text_v);
+                } else {
+                    set_adapter_row_text(vm, row_h, text_v, 0);
+                }
                 row_h
             }
             _ => continue,
@@ -1991,8 +2001,12 @@ pub(crate) fn call(
         "<init>" if is_array_adapter_desc(vm, class) => {
             for v in args.iter().skip(1) {
                 if let V::I32(id) = v {
-                    if *id > 0x10000 && pseudo_get(vm, this, P_ARRAYADAPTER_LAYOUT).is_none() {
-                        pseudo_set(vm, this, P_ARRAYADAPTER_LAYOUT, V::I32(*id));
+                    if *id > 0x10000 {
+                        if pseudo_get(vm, this, P_ARRAYADAPTER_LAYOUT).is_none() {
+                            pseudo_set(vm, this, P_ARRAYADAPTER_LAYOUT, V::I32(*id));
+                        } else if pseudo_get(vm, this, P_ARRAYADAPTER_TEXT_ID).is_none() {
+                            pseudo_set(vm, this, P_ARRAYADAPTER_TEXT_ID, V::I32(*id));
+                        }
                     }
                 }
                 if let V::Ref(h) = v {
