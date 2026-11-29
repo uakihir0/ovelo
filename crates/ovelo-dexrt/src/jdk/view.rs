@@ -1560,10 +1560,6 @@ fn adapter_track_view(vm: &mut Vm, adapter: u32, view: u32) {
 }
 
 fn refresh_adapter_view(vm: &mut Vm, view: u32) {
-    let adapter = match pseudo_get(vm, view, P_ADAPTERVIEW_ADAPTER) {
-        Some(V::Ref(h)) if h != 0 => h,
-        _ => return,
-    };
     if let Some(V::Ref(rows)) = pseudo_get(vm, view, P_ADAPTERVIEW_ROWS) {
         if let Some(items) = list_values(vm, rows) {
             for row in items {
@@ -1574,6 +1570,10 @@ fn refresh_adapter_view(vm: &mut Vm, view: u32) {
             }
         }
     }
+    let adapter = match pseudo_get(vm, view, P_ADAPTERVIEW_ADAPTER) {
+        Some(V::Ref(h)) if h != 0 => h,
+        _ => return,
+    };
     let row_list_v = host(vm, "Ljava/util/ArrayList;", HostState::List(vec![]));
     let V::Ref(row_list) = row_list_v else {
         unreachable!()
@@ -1594,12 +1594,34 @@ fn refresh_adapter_view(vm: &mut Vm, view: u32) {
         if crate::dbg_flag("ADAPTERDBG") {
             eprintln!("[adapter] row{pos}={row:?}");
         }
-        let Ok(Some(V::Ref(row_h))) = row else {
-            continue;
+        let row_h = match row {
+            Ok(Some(V::Ref(row_h))) if row_h != 0 => row_h,
+            _ if is_array_adapter_desc(vm, &class_of(vm, V::Ref(adapter))) => {
+                // Framework ArrayAdapter is a host skeleton without dex
+                // getView bytecode. Materialize its simple text row instead
+                // of treating the populated adapter as empty.
+                let row_h = vm.alloc_host("Landroid/widget/TextView;", HostState::Empty);
+                pseudo_set(vm, row_h, P_IS_VIEW, V::I32(1));
+                if let Some(V::Ref(ctx)) = pseudo_get(vm, view, P_CONTEXT) {
+                    pseudo_set(vm, row_h, P_CONTEXT, V::Ref(ctx));
+                }
+                let item = vm
+                    .call_virtual(adapter, "getItem", &[V::I32(pos)])
+                    .ok()
+                    .flatten()
+                    .unwrap_or_else(|| {
+                        array_adapter_data(vm, adapter)
+                            .and_then(|h| list_values(vm, h))
+                            .and_then(|items| items.get(pos as usize).copied())
+                            .unwrap_or(V::Ref(0))
+                    });
+                let text = sv(vm, item).unwrap_or_else(|| format!("{item:?}"));
+                let text_v = jstr(vm, &text);
+                pseudo_set(vm, row_h, P_TEXT, text_v);
+                row_h
+            }
+            _ => continue,
         };
-        if row_h == 0 {
-            continue;
-        }
         pseudo_set(vm, row_h, P_ADAPTER_ROW_PARENT, V::Ref(view));
         pseudo_set(vm, row_h, P_ADAPTER_ROW_POS, V::I32(pos));
         pseudo_set(vm, row_h, P_CLICKABLE, V::I32(1));
@@ -2822,7 +2844,7 @@ pub(crate) fn call(
                 None
             })
         }
-        "setAdapter" if class.contains("ViewPager") => {
+        "setAdapter" if class.contains("ViewPager") && !class.contains("ViewPager2") => {
             // Drive the PagerAdapter the way populate() would: count,
             // then instantiateItem per page — androidx attaches each
             // page view to the container itself, so they flow through
