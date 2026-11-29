@@ -185,7 +185,6 @@ impl ApplicationHandler for HostWindow {
         let mut buf = surf.buffer_mut().expect("buffer");
         to_sb(&presented.frame.buffer, &mut buf);
         buf.present().expect("present");
-        self.window.as_ref().unwrap().request_redraw();
     }
 }
 
