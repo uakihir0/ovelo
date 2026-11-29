@@ -461,8 +461,11 @@ fn attr_find(vm: &Vm, h: u32, name: &str) -> Option<V> {
 }
 
 fn styled_int_attr(vm: &Vm, h: u32, name: &str, attr_id: u32) -> Option<i32> {
-    if let Some(V::I32(v)) = attr_find(vm, h, name) {
-        return Some(v);
+    if let Some(v) = attr_find(vm, h, name) {
+        return match v {
+            V::I32(v) => Some(v),
+            _ => None,
+        };
     }
     let style = match attr_find(vm, h, "style") {
         Some(V::I32(s)) if s > 0 => s as u32,
