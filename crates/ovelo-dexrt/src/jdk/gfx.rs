@@ -739,7 +739,27 @@ fn raster_text_to_bitmap(
     });
 }
 
-fn raster_shape_to_bitmap(vm: &mut Vm, dst_h: u32, op: &CanvasOp) {
+fn mat_bbox(m: [f32; 6], l: f32, t: f32, r: f32, b: f32) -> (f32, f32, f32, f32) {
+    let pts = [
+        mat_point(m, l, t),
+        mat_point(m, r, t),
+        mat_point(m, r, b),
+        mat_point(m, l, b),
+    ];
+    let mut xl = pts[0].0;
+    let mut yt = pts[0].1;
+    let mut xr = pts[0].0;
+    let mut yb = pts[0].1;
+    for p in &pts[1..] {
+        xl = xl.min(p.0);
+        yt = yt.min(p.1);
+        xr = xr.max(p.0);
+        yb = yb.max(p.1);
+    }
+    (xl, yt, xr, yb)
+}
+
+fn raster_shape_to_bitmap(vm: &mut Vm, dst_h: u32, op: &CanvasOp, m: [f32; 6]) {
     let px = |out: &mut [u8], bw: u32, x: i32, y: i32, argb: i32| {
         blend_px(out, ((y as u32 * bw + x as u32) * 4) as usize, argb);
     };
@@ -756,20 +776,22 @@ fn raster_shape_to_bitmap(vm: &mut Vm, dst_h: u32, op: &CanvasOp) {
             } else {
                 0.0
             };
-            let x0 = (l - half).floor().max(0.0) as i32;
-            let y0 = (t - half).floor().max(0.0) as i32;
-            let x1 = (r + half).ceil().min(bw as f32) as i32;
-            let y1 = (b + half).ceil().min(bh as f32) as i32;
+            let (bl, bt, br, bb) = mat_bbox(m, l - half, t - half, r + half, b + half);
+            let x0 = bl.floor().max(0.0) as i32;
+            let y0 = bt.floor().max(0.0) as i32;
+            let x1 = br.ceil().min(bw as f32) as i32;
+            let y1 = bb.ceil().min(bh as f32) as i32;
             for yy in y0..y1 {
                 for xx in x0..x1 {
-                    let inside = !stroke || {
-                        let x = xx as f32 + 0.5;
-                        let y = yy as f32 + 0.5;
+                    let (x, y) = inv_mat_point(m, xx as f32 + 0.5, yy as f32 + 0.5);
+                    let inside = if stroke {
                         x >= l - half
                             && x <= r + half
                             && y >= t - half
                             && y <= b + half
                             && !(x >= l + half && x <= r - half && y >= t + half && y <= b - half)
+                    } else {
+                        x >= *l && x <= *r && y >= *t && y <= *b
                     };
                     if inside {
                         px(out, bw, xx, yy, paint.draw_argb());
@@ -783,14 +805,22 @@ fn raster_shape_to_bitmap(vm: &mut Vm, dst_h: u32, op: &CanvasOp) {
             } else {
                 0.0
             };
-            let x0 = (*cx - *r - half).floor().max(0.0) as i32;
-            let y0 = (*cy - *r - half).floor().max(0.0) as i32;
-            let x1 = (*cx + *r + half).ceil().min(bw as f32) as i32;
-            let y1 = (*cy + *r + half).ceil().min(bh as f32) as i32;
+            let (bl, bt, br, bb) = mat_bbox(
+                m,
+                cx - r - half,
+                cy - r - half,
+                cx + r + half,
+                cy + r + half,
+            );
+            let x0 = bl.floor().max(0.0) as i32;
+            let y0 = bt.floor().max(0.0) as i32;
+            let x1 = br.ceil().min(bw as f32) as i32;
+            let y1 = bb.ceil().min(bh as f32) as i32;
             for yy in y0..y1 {
                 for xx in x0..x1 {
-                    let dx = xx as f32 + 0.5 - *cx;
-                    let dy = yy as f32 + 0.5 - *cy;
+                    let (lx, ly) = inv_mat_point(m, xx as f32 + 0.5, yy as f32 + 0.5);
+                    let dx = lx - *cx;
+                    let dy = ly - *cy;
                     let d = (dx * dx + dy * dy).sqrt();
                     let inside = if paint.style == 1 {
                         (d - *r).abs() <= paint.stroke_w.max(1.0) / 2.0
@@ -814,14 +844,14 @@ fn raster_shape_to_bitmap(vm: &mut Vm, dst_h: u32, op: &CanvasOp) {
             } else {
                 0.0
             };
-            let x0 = (l - half).floor().max(0.0) as i32;
-            let y0 = (t - half).floor().max(0.0) as i32;
-            let x1 = (r + half).ceil().min(bw as f32) as i32;
-            let y1 = (b + half).ceil().min(bh as f32) as i32;
+            let (bl, bt, br, bb) = mat_bbox(m, l - half, t - half, r + half, b + half);
+            let x0 = bl.floor().max(0.0) as i32;
+            let y0 = bt.floor().max(0.0) as i32;
+            let x1 = br.ceil().min(bw as f32) as i32;
+            let y1 = bb.ceil().min(bh as f32) as i32;
             for yy in y0..y1 {
                 for xx in x0..x1 {
-                    let x = xx as f32 + 0.5;
-                    let y = yy as f32 + 0.5;
+                    let (x, y) = inv_mat_point(m, xx as f32 + 0.5, yy as f32 + 0.5);
                     let outer_rx = rx + half;
                     let outer_ry = ry + half;
                     let odx = (x - cx) / outer_rx;
@@ -909,7 +939,8 @@ pub(crate) fn rec(vm: &mut Vm, canvas: V, op: CanvasOp) {
     ) {
         if let Some(V::Ref(th)) = pseudo_get(vm, h, PK_TARGET) {
             if th != 0 {
-                raster_bitmap_clipped(vm, th, clip, |vm| raster_shape_to_bitmap(vm, th, &op));
+                let m = mat_read(vm, h);
+                raster_bitmap_clipped(vm, th, clip, |vm| raster_shape_to_bitmap(vm, th, &op, m));
             }
         }
     }
