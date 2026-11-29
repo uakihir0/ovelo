@@ -4128,6 +4128,15 @@ fn intent_map_remove(vm: &mut Vm, h: u32, k: V) {
     }
 }
 
+fn launcher_intent(vm: &mut Vm) -> V {
+    let out = host(vm, "Landroid/content/Intent;", HostState::Map(vec![]));
+    if let V::Ref(h) = out {
+        let action = jstr(vm, "android.intent.action.MAIN");
+        pseudo_set(vm, h, P_ACTION, action);
+    }
+    out
+}
+
 fn clone_intent(vm: &mut Vm, h: u32) -> V {
     let m = intent_map_pairs(vm, h);
     let nh = vm.alloc_host("Landroid/content/Intent;", HostState::Map(m));
@@ -6219,9 +6228,7 @@ fn context_call(
                 V::Ref(h) => view::activity_intent(vm, h),
                 _ => None,
             };
-            Some(Some(i.unwrap_or_else(|| {
-                host(vm, "Landroid/content/Intent;", HostState::Map(vec![]))
-            })))
+            Some(Some(i.unwrap_or_else(|| launcher_intent(vm))))
         }
         "requestPermissions" => {
             // (String[] perms, int requestCode): model "user grants
@@ -6501,9 +6508,7 @@ fn context_call(
                         V::Ref(h) => view::activity_intent(vm, h),
                         _ => None,
                     };
-                    Some(Some(i.unwrap_or_else(|| {
-                        host(vm, "Landroid/content/Intent;", HostState::Map(vec![]))
-                    })))
+                    Some(Some(i.unwrap_or_else(|| launcher_intent(vm))))
                 }
                 "getMaxNumPictureInPictureActions" => Some(Some(V::I32(0))),
                 "onProvideKeyboardShortcuts" => Some(None),
