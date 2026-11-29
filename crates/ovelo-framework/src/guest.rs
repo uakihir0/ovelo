@@ -317,6 +317,10 @@ pub struct GuestUi {
     gl_cache: HashMap<u32, bool>,
     gl_probe_gen: u64,
     gl_active: bool,
+    /// Custom-draw handles captured by the frame pump earlier in this
+    /// refresh. Materialize must reuse that recording even when onDraw
+    /// self-invalidated, or it replaces the frame before it is shown.
+    pump_captured: HashSet<u32>,
     /// View constructor bindings deferred because guest code created the
     /// view while this bridge was already borrowed. The queue itself is
     /// outside the GuestUi borrow so the constructor callback can always
@@ -562,6 +566,7 @@ impl GuestUi {
             gl_cache: HashMap::new(),
             gl_probe_gen: u64::MAX,
             gl_active: false,
+            pump_captured: HashSet::new(),
             ctor_pending: Rc::new(RefCell::new(VecDeque::new())),
         }))
     }
@@ -1383,10 +1388,12 @@ impl GuestUi {
     /// view-tree generation changes. Covers both the materialized dex
     /// tree (`dex_views`) and bridged `new` views (`views`).
     fn pump_gl_frames(&mut self, vm: &mut Vm) {
+        self.pump_captured.clear();
         if !self.gl_active && self.gl_probe_gen == vm.view_gen {
             return;
         }
         let mut any_active = false;
+        let mut captured_now = HashSet::new();
         // Push host-computed bounds back onto the dex view objects:
         // `getWidth()`/`getHeight()` read the dex-side frame, which the
         // host layout engine never ran `layout()` to set (Korge's GL
@@ -1546,6 +1553,9 @@ impl GuestUi {
                     ops.len()
                 );
             }
+            if captured_raw.is_some() {
+                captured_now.insert(h);
+            }
             let mut g = rc.borrow_mut();
             let v = g.view_mut();
             if let Some((raw, seq, size)) = captured_raw {
@@ -1564,6 +1574,7 @@ impl GuestUi {
         }
         self.gl_active = any_active;
         self.gl_probe_gen = vm.view_gen;
+        self.pump_captured = captured_now;
     }
 
     fn materialize_dex(&mut self, vm: &mut Vm, h: u32) -> Option<Rc<RefCell<GuestView>>> {
@@ -1625,7 +1636,9 @@ impl GuestUi {
                 g.view().raw_custom_ops_size,
             )
         };
-        let cache_fresh = cached_seq == cur_seq && cached_size == (ow, oh);
+        let cache_fresh = cached_raw.is_some()
+            && cached_size == (ow, oh)
+            && (cached_seq == cur_seq || self.pump_captured.contains(&h));
         let capture = valid_size && !cache_fresh;
         let ops = if capture {
             let raw = Rc::new(vm.guest_draw_ops_raw(h, ow, oh));
