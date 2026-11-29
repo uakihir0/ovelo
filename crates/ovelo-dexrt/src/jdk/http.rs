@@ -196,8 +196,12 @@ fn b64(bytes: &[u8], urlsafe: bool, pad: bool) -> String {
 }
 
 fn blocking_fetch(spec: HttpSpec) -> Option<HttpResp> {
+    blocking_fetch_for(spec, 30_000)
+}
+
+fn blocking_fetch_for(spec: HttpSpec, timeout_ms: i64) -> Option<HttpResp> {
     let ticket = spawn_fetch(spec);
-    let deadline = now_ms() + 30_000;
+    let deadline = now_ms() + timeout_ms;
     loop {
         if let Some(r) = take_result(ticket) {
             return r.ok();
@@ -1068,12 +1072,15 @@ fn fdroid_download_bytes(vm: &mut Vm, req: u32) -> Result<Option<(Vec<u8>, Optio
         if httpdbg() {
             eprintln!("[http] fdroid coil fetch {url}");
         }
-        let Some(r) = blocking_fetch(HttpSpec {
-            method: "GET".into(),
-            url,
-            headers: headers.clone(),
-            body: vec![],
-        }) else {
+        let Some(r) = blocking_fetch_for(
+            HttpSpec {
+                method: "GET".into(),
+                url,
+                headers: headers.clone(),
+                body: vec![],
+            },
+            600_000,
+        ) else {
             continue;
         };
         if r.code != 200 || r.body.is_empty() {
