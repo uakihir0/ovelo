@@ -1714,6 +1714,7 @@ const P_ADAPTERVIEW_ITEM_LISTENER: u32 = u32::MAX - 804;
 const P_ADAPTER_ROW_PARENT: u32 = u32::MAX - 805;
 const P_ADAPTER_ROW_POS: u32 = u32::MAX - 806;
 const P_ADAPTERVIEW_SELECTED_POS: u32 = u32::MAX - 807;
+const P_ARRAYADAPTER_LAYOUT: u32 = u32::MAX - 808;
 
 fn list_values(vm: &Vm, h: u32) -> Option<Vec<V>> {
     match vm.heap.get(h) {
@@ -1753,6 +1754,25 @@ fn array_adapter_data(vm: &mut Vm, adapter: u32) -> Option<u32> {
         return Some(h);
     }
     None
+}
+
+fn set_adapter_row_text(vm: &mut Vm, row: u32, text: V, depth: u32) -> bool {
+    if row == 0 || depth > 24 {
+        return false;
+    }
+    let desc = class_of(vm, V::Ref(row));
+    if desc.contains("TextView") || vm.extends_named(&desc, "TextView") {
+        pseudo_set(vm, row, P_TEXT, text);
+        return true;
+    }
+    for child in children(vm, row) {
+        if let V::Ref(ch) = child {
+            if set_adapter_row_text(vm, ch, text, depth + 1) {
+                return true;
+            }
+        }
+    }
+    false
 }
 
 fn array_adapter_count(vm: &mut Vm, adapter: u32) -> i32 {
@@ -1846,13 +1866,25 @@ fn refresh_adapter_view(vm: &mut Vm, view: u32) {
             Ok(Some(V::Ref(row_h))) if row_h != 0 => row_h,
             _ if is_array_adapter_desc(vm, &class_of(vm, V::Ref(adapter))) => {
                 // Framework ArrayAdapter is a host skeleton without dex
-                // getView bytecode. Materialize its simple text row instead
-                // of treating the populated adapter as empty.
-                let row_h = vm.alloc_host("Landroid/widget/TextView;", HostState::Empty);
-                pseudo_set(vm, row_h, P_IS_VIEW, V::I32(1));
-                if let Some(V::Ref(ctx)) = pseudo_get(vm, view, P_CONTEXT) {
-                    pseudo_set(vm, row_h, P_CONTEXT, V::Ref(ctx));
-                }
+                // getView bytecode. Inflate the row layout it was constructed
+                // with, falling back to a bare text row when the resource is
+                // unavailable.
+                let ctx = pseudo_get(vm, view, P_CONTEXT).unwrap_or(V::Ref(0));
+                let inflated = match pseudo_get(vm, adapter, P_ARRAYADAPTER_LAYOUT) {
+                    Some(V::I32(id)) if id != 0 => inflate_res(vm, id as u32, ctx),
+                    _ => V::Ref(0),
+                };
+                let row_h = match inflated {
+                    V::Ref(h) if h != 0 => h,
+                    _ => {
+                        let h = vm.alloc_host("Landroid/widget/TextView;", HostState::Empty);
+                        pseudo_set(vm, h, P_IS_VIEW, V::I32(1));
+                        if let V::Ref(ctx) = ctx {
+                            pseudo_set(vm, h, P_CONTEXT, V::Ref(ctx));
+                        }
+                        h
+                    }
+                };
                 let item = vm
                     .call_virtual(adapter, "getItem", &[V::I32(pos)])
                     .ok()
@@ -1877,7 +1909,7 @@ fn refresh_adapter_view(vm: &mut Vm, view: u32) {
                     _ => String::new(),
                 });
                 let text_v = jstr(vm, &text);
-                pseudo_set(vm, row_h, P_TEXT, text_v);
+                set_adapter_row_text(vm, row_h, text_v, 0);
                 row_h
             }
             _ => continue,
@@ -1948,6 +1980,11 @@ pub(crate) fn call(
     Ok(match name {
         "<init>" if is_array_adapter_desc(vm, class) => {
             for v in args.iter().skip(1) {
+                if let V::I32(id) = v {
+                    if *id > 0x10000 && pseudo_get(vm, this, P_ARRAYADAPTER_LAYOUT).is_none() {
+                        pseudo_set(vm, this, P_ARRAYADAPTER_LAYOUT, V::I32(*id));
+                    }
+                }
                 if let V::Ref(h) = v {
                     if *h != 0 && list_values(vm, *h).is_some() {
                         pseudo_set(vm, this, P_ARRAYADAPTER_DATA, V::Ref(*h));
@@ -9469,8 +9506,11 @@ pub(crate) fn dispatch_key(
     if let Some(view) = focused_edit {
         if action == 1 && keycode == 66 {
             if crate::dbg_flag("OVELO_KEYDBG") {
+                let txt = pseudo_get(vm, view, P_TEXT)
+                    .and_then(|v| text_value_string(vm, v))
+                    .unwrap_or_default();
                 eprintln!(
-                    "[keydbg] enter edit h{view} listener={:?}",
+                    "[keydbg] enter edit h{view} text={txt:?} listener={:?}",
                     pseudo_get(vm, view, P_EDITOR_LISTENER)
                 );
             }
