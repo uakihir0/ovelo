@@ -1296,17 +1296,18 @@ pub(crate) fn call(
                     .and_then(|rest| rest.split('/').next())
                     .unwrap_or("");
                 if let Some(ph) = vm.provider_authorities.get(authority).copied() {
-                    let out = vm.call_virtual_rt(
-                        ph,
-                        "query",
-                        &[
-                            args.get(1).copied().unwrap_or(V::Ref(0)),
-                            args.get(2).copied().unwrap_or(V::Ref(0)),
-                            args.get(3).copied().unwrap_or(V::Ref(0)),
-                            args.get(4).copied().unwrap_or(V::Ref(0)),
-                            args.get(5).copied().unwrap_or(V::Ref(0)),
-                        ],
-                    )?;
+                    let provider_args: Vec<V> = if sig.contains("Landroid/os/Bundle;") {
+                        // query(uri, projection, Bundle, cancellationSignal)
+                        (1..=4)
+                            .map(|i| args.get(i).copied().unwrap_or(V::Ref(0)))
+                            .collect()
+                    } else {
+                        // query(uri, projection, selection, selectionArgs, sortOrder)
+                        (1..=5)
+                            .map(|i| args.get(i).copied().unwrap_or(V::Ref(0)))
+                            .collect()
+                    };
+                    let out = vm.call_virtual_rt(ph, "query", &provider_args)?;
                     Some(Some(out.unwrap_or(V::Ref(0))))
                 } else if uri.starts_with("content://media/") {
                     Some(Some(db::media_cursor(vm, &uri, &projection)))
