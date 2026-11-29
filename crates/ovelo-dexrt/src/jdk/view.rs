@@ -199,7 +199,7 @@ const P_MAXH: u32 = 0xFFFD_FFCB;
 const P_MAX_LINES: u32 = u32::MAX - 79;
 const P_SINGLE_LINE: u32 = u32::MAX - 80;
 const P_ELLIPSIZE: u32 = u32::MAX - 81;
-const P_EXACT_LINES: u32 = u32::MAX - 82;
+const P_MIN_LINES: u32 = u32::MAX - 82;
 const P_WIDTH_EXACT: u32 = u32::MAX - 811;
 const P_HEIGHT_EXACT: u32 = u32::MAX - 812;
 /// `LinearLayout.setOrientation` — 0=HORIZONTAL, 1=VERTICAL.
@@ -4616,6 +4616,11 @@ pub(crate) fn call(
             mark_layout_requested(vm, this);
             Some(None)
         }
+        "setMinLines" => {
+            pseudo_set(vm, this, P_MIN_LINES, V::I32(vint(args.get(1))));
+            mark_layout_requested(vm, this);
+            Some(None)
+        }
         "setMaxLines" => {
             pseudo_set(vm, this, P_MAX_LINES, V::I32(vint(args.get(1))));
             mark_layout_requested(vm, this);
@@ -4623,7 +4628,7 @@ pub(crate) fn call(
         }
         "setLines" => {
             let lines = V::I32(vint(args.get(1)));
-            pseudo_set(vm, this, P_EXACT_LINES, lines);
+            pseudo_set(vm, this, P_MIN_LINES, lines);
             pseudo_set(vm, this, P_MAX_LINES, lines);
             mark_layout_requested(vm, this);
             Some(None)
@@ -4834,7 +4839,6 @@ pub(crate) fn call(
         | "setBackground"
         | "setTextColor"
         | "setTypeface"
-        | "setMinLines"
         | "setInputType"
         | "setError"
         | "setMovementMethod"
@@ -7432,6 +7436,27 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
         let is_text_leaf = leaf_desc.contains("TextView")
             || leaf_desc.contains("EditText")
             || vm.extends_named(&leaf_desc, "TextView");
+        let line_h = (ts * 1.3) as i32;
+        let single_line = match pseudo_get(vm, this, P_SINGLE_LINE) {
+            Some(v) => i32v(v) != 0,
+            None => attr_single_line(vm, this),
+        };
+        let attr_positive = |name: &str| attr_positive_int(vm, this, name);
+        let lines_attr = attr_positive("lines");
+        let min_lines = pseudo_get(vm, this, P_MIN_LINES)
+            .map(i32v)
+            .filter(|n| *n > 0)
+            .or(lines_attr)
+            .or_else(|| attr_positive("minLines"));
+        let max_lines = if single_line {
+            Some(1)
+        } else {
+            pseudo_get(vm, this, P_MAX_LINES)
+                .map(i32v)
+                .filter(|n| *n > 0)
+                .or_else(|| attr_positive("maxLines"))
+                .or(lines_attr)
+        };
         let (cw, chh) = if text.is_empty() {
             if is_compound {
                 // CompoundButton's button drawable has an intrinsic
@@ -7442,7 +7467,7 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
                 // An empty TextView/EditText still reserves one line
                 // of text height in AOSP. Inputs otherwise collapse to
                 // a few pixels when their hint lives on TextInputLayout.
-                (iw, ih.max((ts * 1.3) as i32))
+                (iw, ih.max(line_h.saturating_mul(min_lines.unwrap_or(1))))
             } else {
                 (iw, ih)
             }
@@ -7454,15 +7479,10 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
             // advance runs wider than a naive 0.6·size, so the wrap
             // check uses a fatter factor than the extent itself or a
             // frame measured "one line" renders two.
-            let line_h = (ts * 1.3) as i32;
             // Android's single-line transformation flattens newline
             // characters to spaces. Measure that same one-line string —
             // otherwise wrap_content reserves only the widest original
             // paragraph while draw shows the flattened whole.
-            let single_line = match pseudo_get(vm, this, P_SINGLE_LINE) {
-                Some(v) => i32v(v) != 0,
-                None => attr_single_line(vm, this),
-            };
             let flattened;
             let text_to_measure = if single_line && (text.contains('\n') || text.contains('\r')) {
                 flattened = text
@@ -7500,26 +7520,12 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
             } else {
                 paragraphs.len() as i32
             };
-            let attr_positive = |name: &str| attr_positive_int(vm, this, name);
-            let exact_lines = pseudo_get(vm, this, P_EXACT_LINES)
-                .map(i32v)
-                .filter(|n| *n > 0)
-                .or_else(|| attr_positive("lines"));
-            let max_lines = if single_line {
-                Some(1)
-            } else {
-                pseudo_get(vm, this, P_MAX_LINES)
-                    .map(i32v)
-                    .filter(|n| *n > 0)
-                    .or_else(|| attr_positive("maxLines"))
-                    .or(exact_lines)
-            };
-            let lines = if let Some(exact) = exact_lines {
-                exact
-            } else {
-                max_lines.map_or(lines, |m| lines.min(m))
-            };
-            (frame_w + button_w, (line_h * lines).max(button_w))
+            let lines = min_lines.map_or(lines, |m| lines.max(m));
+            let lines = max_lines.map_or(lines, |m| lines.min(m));
+            (
+                frame_w + button_w,
+                line_h.saturating_mul(lines).max(button_w),
+            )
         };
         // resolveSize semantics on the desired extent (content or
         // drawable intrinsic): AT_MOST → min(desired, spec). A leaf's
