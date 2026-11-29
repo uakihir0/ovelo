@@ -7370,6 +7370,14 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
         if leaf_desc.contains("EditText") || vm.extends_named(&leaf_desc, "EditText") {
             desired_h = desired_h.max(96);
         }
+        // Widget.Material.Button supplies 88dp x 48dp minimums through
+        // the framework button style. Programmatic framework Buttons have
+        // no dex constructor/style pass here, so wrap_content rows would
+        // otherwise collapse to the bare glyph height.
+        if leaf_desc.contains("Button") || vm.extends_named(&leaf_desc, "Button") {
+            desired_w = desired_w.max(88);
+            desired_h = desired_h.max(48);
+        }
         pseudo_set(
             vm,
             this,
