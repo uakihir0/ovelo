@@ -1908,6 +1908,20 @@ fn system_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opt
             Some(Some(jstr(vm, v)))
         }
         "setProperty" | "clearProperty" => Some(Some(V::Ref(0))),
+        "getenv" => {
+            let key = sv(vm, args[0]).unwrap_or_default();
+            let value = match key.as_str() {
+                "EXTERNAL_STORAGE" => Some("/sdcard"),
+                "ANDROID_DATA" => Some("/data"),
+                "ANDROID_ROOT" => Some("/system"),
+                "ANDROID_STORAGE" => Some("/storage"),
+                _ => None,
+            };
+            match value {
+                Some(v) => Some(Some(jstr(vm, v))),
+                None => Some(Some(V::Ref(0))),
+            }
+        }
         "lineSeparator" => Some(Some(jstr(vm, "\n"))),
         "loadLibrary" | "load" => {
             let arg = sv(vm, args[0]).unwrap_or_default();
