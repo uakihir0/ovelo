@@ -1725,6 +1725,9 @@ pub(crate) fn call(
                     }
                     .max(0);
                     let deadline = now_ms().saturating_add(ms) as u64;
+                    if ms > 0 && crate::jdk::suspend_worker_until(vm, deadline) {
+                        return Ok(Some(None));
+                    }
                     while (now_ms() as u64) < deadline {
                         // A sleeping worker must not run main-loop callbacks
                         // ahead of their turn (they would inherit the worker

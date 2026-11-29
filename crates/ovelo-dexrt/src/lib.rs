@@ -26,6 +26,14 @@ pub use value::{Heap, HostState, Obj, V};
 
 use aot::{AotFn, TRAP_DIV_ZERO, TRAP_REM_ZERO};
 
+/// Input passed when resuming a suspended worker coroutine.
+pub(crate) type WorkerInput = (*mut Vm, u32);
+/// Stackful worker activation. Sleep can yield this coroutine and resume
+/// the exact interpreter stack later instead of re-running the task.
+pub(crate) type WorkerCoroutine =
+    corosensei::Coroutine<WorkerInput, (), std::result::Result<Option<V>, OveloError>>;
+pub(crate) type WorkerYielder = corosensei::Yielder<WorkerInput, ()>;
+
 use hashbrown::HashMap;
 use ovelo_dex::{decode_all, ClassData, ClassDef, DexFile, EncodedMethod, Insn, TryItem};
 use ovelo_error::{ErrorCategory, OveloError, Phase, Result};
@@ -607,6 +615,24 @@ pub struct Vm {
     /// wake at (`Thread.sleep` in worker context writes; the drain
     /// reads when requeueing into `delayed_runnables`).
     pub(crate) sleep_until: HashMap<u32, u64>,
+    /// Suspended stackful activations keyed by their runnable. The raw
+    /// VM pointer inside a coroutine is only dereferenced while that
+    /// coroutine is synchronously resumed from `run_on_worker`.
+    pub(crate) worker_coroutines: HashMap<u32, WorkerCoroutine>,
+    /// Runnable -> its live coroutine yielder while the activation is
+    /// suspended or executing.
+    pub(crate) worker_yielders: HashMap<u32, usize>,
+    /// Runnables whose delayed queue slot is their coroutine sleep wake.
+    pub(crate) coroutine_sleepers: HashMap<u32, u64>,
+    /// Sleeping coroutine runnables whose wake slot reached the front of
+    /// the live queue. Other posts of the same Runnable wait for the
+    /// current activation to finish rather than resuming it early.
+    pub(crate) coroutine_ready: hashbrown::HashSet<u32>,
+    /// Runnable -> executions submitted while its coroutine was asleep.
+    pub(crate) worker_waiters: HashMap<u32, std::collections::VecDeque<bool>>,
+    /// True only when the VM resides at a stable address for the rest of
+    /// its life. Suspended coroutine frames hold raw references to it.
+    pub(crate) stable_worker_vm: bool,
     /// Runnables whose `sleep_until` deadline came from
     /// `LockSupport.park*`/`Object.wait(ms)` — interruptible waits an
     /// `unpark`/`notify` may cut short, unlike `Thread.sleep`.
@@ -982,6 +1008,15 @@ impl Vm {
             .and_then(|cr| cr.statics.get(&self.canon_field(field_idx)).copied())
     }
 
+    /// Wrap a verified DEX file in a stable heap allocation. Interactive
+    /// runtimes should use this: once a worker coroutine has suspended,
+    /// moving the VM would invalidate the raw activation pointer.
+    pub fn new_boxed(dex: DexFile) -> Result<Box<Self>> {
+        let mut v = Self::new(dex)?;
+        v.stable_worker_vm = true;
+        Ok(Box::new(v))
+    }
+
     /// Wrap a verified DEX file; add more with [`Vm::add_dex`].
     pub fn new(dex: DexFile) -> Result<Self> {
         let mut v = Self {
@@ -1105,6 +1140,12 @@ impl Vm {
             parked_thread_runnable: hashbrown::HashMap::new(),
             cur_runnable: 0,
             sleep_until: HashMap::new(),
+            worker_coroutines: HashMap::new(),
+            worker_yielders: HashMap::new(),
+            coroutine_sleepers: HashMap::new(),
+            coroutine_ready: hashbrown::HashSet::new(),
+            worker_waiters: HashMap::new(),
+            stable_worker_vm: false,
             slept_once: hashbrown::HashSet::new(),
             vto_listeners: HashMap::new(),
             vto_predraw: HashMap::new(),
@@ -2506,6 +2547,9 @@ impl Vm {
     pub fn has_queued_runnables(&self) -> bool {
         !self.pending_runnables.is_empty()
             || !self.delayed_runnables.is_empty()
+            || !self.coroutine_sleepers.is_empty()
+            || !self.coroutine_ready.is_empty()
+            || !self.worker_waiters.is_empty()
             || !self.frame_callbacks.is_empty()
     }
 
@@ -2710,6 +2754,9 @@ impl Vm {
         roots.push(self.byteorder_h.get());
         roots.push(self.byteorder_big_h.get());
         roots.extend(self.parked_runnables.keys().copied());
+        roots.extend(self.coroutine_sleepers.keys().copied());
+        roots.extend(self.coroutine_ready.iter().copied());
+        roots.extend(self.worker_waiters.keys().copied());
         roots.extend(self.thread_runnables.iter().copied());
         roots.extend(self.runnable_thread.values().copied());
         roots.extend(self.parked_thread_runnable.keys().copied());
@@ -2875,6 +2922,15 @@ impl Vm {
         }
         native::check_all_zones("drain");
         let now = jdk::now_ms() as u64;
+        let due_coroutines: Vec<_> = self
+            .coroutine_sleepers
+            .iter()
+            .filter_map(|(r, due)| (*due <= now).then_some(*r))
+            .collect();
+        for r in due_coroutines {
+            self.coroutine_sleepers.remove(&r);
+            self.coroutine_ready.insert(r);
+        }
         let due: Vec<_> = self
             .delayed_runnables
             .extract_if(.., |(_, _, t)| *t <= now)
@@ -2988,35 +3044,48 @@ impl Vm {
         }
         let mut ran = 0usize;
         for _ in 0..max {
-            // Android normally gives workers their own threads. On this
-            // cooperative VM strict FIFO is not fair: Compose re-posts
-            // enough main-queue work that a queued IO worker can remain
-            // behind it indefinitely. Alternate sides when both are
-            // present; fall back to whichever side has work.
-            let idx = if workers_only {
-                self.pending_runnables
-                    .iter()
-                    .position(|(_, on_main)| !on_main)
+            // A coroutine wake slot is not a fresh queued execution:
+            // resume it ahead of duplicate posts of the same object so
+            // those posts start only after the current activation ends.
+            let (r, on_main) = if let Some(r) = self.coroutine_ready.iter().next().copied() {
+                self.coroutine_ready.remove(&r);
+                (r, false)
             } else {
-                let preferred = self.pending_runnables.iter().position(|(_, on_main)| {
-                    if self.sched_prefer_worker {
-                        !on_main
-                    } else {
-                        *on_main
-                    }
-                });
-                preferred.or_else(|| {
-                    self.pending_runnables.iter().position(|(_, on_main)| {
+                // Android normally gives workers their own threads. On this
+                // cooperative VM strict FIFO is not fair: Compose re-posts
+                // enough main-queue work that a queued IO worker can remain
+                // behind it indefinitely. Alternate sides when both are
+                // present; fall back to whichever side has work.
+                let idx = if workers_only {
+                    self.pending_runnables
+                        .iter()
+                        .position(|(_, on_main)| !on_main)
+                } else {
+                    let preferred = self.pending_runnables.iter().position(|(_, on_main)| {
                         if self.sched_prefer_worker {
-                            *on_main
-                        } else {
                             !on_main
+                        } else {
+                            *on_main
                         }
+                    });
+                    preferred.or_else(|| {
+                        self.pending_runnables.iter().position(|(_, on_main)| {
+                            if self.sched_prefer_worker {
+                                *on_main
+                            } else {
+                                !on_main
+                            }
+                        })
                     })
-                })
-            };
-            let Some((r, on_main)) = idx.and_then(|i| self.pending_runnables.remove(i)) else {
-                break;
+                };
+                let Some((r, on_main)) = idx.and_then(|i| self.pending_runnables.remove(i)) else {
+                    break;
+                };
+                if !on_main && self.worker_coroutines.contains_key(&r) {
+                    self.worker_waiters.entry(r).or_default().push_back(on_main);
+                    continue;
+                }
+                (r, on_main)
             };
             self.sched_prefer_worker = on_main;
             let out = if on_main {
@@ -3038,6 +3107,19 @@ impl Vm {
                 }
             }
             match &out {
+                Err(e)
+                    if e.cause() == "ovelo.park"
+                        && !on_main
+                        && self.worker_coroutines.contains_key(&r) =>
+                {
+                    // A suspended coroutine already owns its wake slot in
+                    // `coroutine_sleepers`; it must not also occupy the
+                    // ordinary delayed-post queue, where duplicate posts
+                    // of the same Runnable are indistinguishable from the
+                    // wake notification.
+                    self.sleep_until.remove(&r);
+                    self.park_waiters.remove(&r);
+                }
                 Err(e)
                     if e.cause() == "ovelo.park"
                         && self.thread_runnables.contains(&r)

@@ -1592,7 +1592,7 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                         })
                     })
                     .unwrap_or(0);
-                let mut v = ovelo_dexrt::Vm::new(dex_files.swap_remove(pos))?;
+                let mut v = ovelo_dexrt::Vm::new_boxed(dex_files.swap_remove(pos))?;
                 for d in dex_files {
                     v.add_dex(d)?;
                 }
