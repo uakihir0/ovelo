@@ -8332,7 +8332,16 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
             // AOSP: `length()` is the requested styleable array's size —
             // callers iterate 0..length and check `hasValue` per index.
             let n = match args.first() {
-                Some(V::Ref(h)) => view::ta_attrs(vm, *h).len() as i32,
+                Some(V::Ref(h)) => {
+                    if let Some(V::Ref(items_h)) = pseudo_get(vm, *h, view::P_TA_ITEMS) {
+                        match vm.heap.get(items_h) {
+                            Some(Obj::Array { data, .. }) => data.len() as i32,
+                            _ => 0,
+                        }
+                    } else {
+                        view::ta_attrs(vm, *h).len() as i32
+                    }
+                }
                 _ => 0,
             };
             Some(Some(V::I32(n)))
@@ -8341,15 +8350,22 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
             // AOSP: the count of attributes that resolved to a value.
             let n = match args.first() {
                 Some(V::Ref(h)) => {
-                    let attrs = view::ta_attrs(vm, *h);
-                    // Theme-scoped arrays (no AttributeSet) answer `set`
-                    // for every in-range index — mirror `hasValue`.
-                    if matches!(pseudo_get(vm, *h, view::P_TA_SET), Some(V::Ref(s)) if s != 0) {
-                        (0..attrs.len())
-                            .filter(|i| view::ta_lookup(vm, *h, *i).is_some())
-                            .count() as i32
+                    if let Some(V::Ref(items_h)) = pseudo_get(vm, *h, view::P_TA_ITEMS) {
+                        match vm.heap.get(items_h) {
+                            Some(Obj::Array { data, .. }) => data.len() as i32,
+                            _ => 0,
+                        }
                     } else {
-                        attrs.len() as i32
+                        let attrs = view::ta_attrs(vm, *h);
+                        // Theme-scoped arrays (no AttributeSet) answer `set`
+                        // for every in-range index — mirror `hasValue`.
+                        if matches!(pseudo_get(vm, *h, view::P_TA_SET), Some(V::Ref(s)) if s != 0) {
+                            (0..attrs.len())
+                                .filter(|i| view::ta_lookup(vm, *h, *i).is_some())
+                                .count() as i32
+                        } else {
+                            attrs.len() as i32
+                        }
                     }
                 }
                 _ => 0,
