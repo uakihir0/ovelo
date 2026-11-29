@@ -295,6 +295,8 @@ pub struct TextView {
     pub gravity: i32,
     /// `android:maxLines` — draws at most this many wrapped lines.
     pub max_lines: Option<i32>,
+    /// `android:ellipsize` mode: 1 start, 2 middle, 3/4 end.
+    pub ellipsize: i32,
     /// CompoundButton checked state; `Some` reserves and draws the
     /// button-box affordance even when the label is empty.
     pub checked: Option<bool>,
@@ -312,6 +314,7 @@ impl TextView {
             text_size,
             gravity: 0,
             max_lines: None,
+            ellipsize: 0,
             checked: None,
         };
         v.view.desired = v.measure_text(None);
@@ -358,10 +361,64 @@ impl TextView {
             false,
         );
         let (pl, pt, pr, pb) = self.view.padding;
+        let line_h = t.ascent + t.descent;
+        let text_h = match self.max_lines {
+            Some(m) if m > 0 => t.height.min(line_h * m),
+            _ => t.height,
+        };
         Size {
             w: t.width + pl + pr + box_w,
-            h: (t.height + pt + pb).max(if self.checked.is_some() { 28 } else { 0 }),
+            h: (text_h + pt + pb).max(if self.checked.is_some() { 28 } else { 0 }),
         }
+    }
+}
+
+fn ellipsized_singleline(text: &str, fonts: &FontSet, size: f32, avail: i32, mode: i32) -> String {
+    let advances = fonts.char_advances(text, size);
+    let total: f32 = advances.iter().sum();
+    if total <= avail as f32 {
+        return text.to_string();
+    }
+    let ell_w = fonts.advance('\u{2026}', size);
+    let budget = avail as f32 - ell_w;
+    if budget <= 0.0 {
+        return String::new();
+    }
+    let chars: Vec<(usize, char)> = text.char_indices().collect();
+    let prefix_fit = |mut budget: f32| {
+        let mut end = 0;
+        for (i, (byte, _)) in chars.iter().enumerate() {
+            let w = advances[i];
+            if w > budget {
+                break;
+            }
+            budget -= w;
+            end = byte + chars[i].1.len_utf8();
+        }
+        end
+    };
+    let suffix_fit = |mut budget: f32| {
+        let mut start = text.len();
+        for (i, (byte, _)) in chars.iter().enumerate().rev() {
+            let w = advances[i];
+            if w > budget {
+                break;
+            }
+            budget -= w;
+            start = *byte;
+        }
+        start
+    };
+    match mode {
+        1 => format!("\u{2026}{}", &text[suffix_fit(budget)..]),
+        2 => {
+            let end = prefix_fit(budget / 2.0);
+            let prefix_w: f32 = fonts.char_advances(&text[..end], size).iter().sum();
+            let start = suffix_fit(budget - prefix_w);
+            format!("{}\u{2026}{}", &text[..end], &text[start..])
+        }
+        3 | 4 => format!("{}\u{2026}", &text[..prefix_fit(budget)]),
+        _ => text.to_string(),
     }
 }
 
@@ -432,13 +489,23 @@ impl Drawable for TextView {
         } else {
             0
         };
+        let avail = (s.w - self.view.padding.0 - self.view.padding.2 - compound_w).max(0);
+        let single_line = self.max_lines == Some(1);
+        let owned;
+        let shown = if single_line && self.ellipsize != 0 {
+            owned =
+                ellipsized_singleline(shown, &self.fonts, self.text_size, avail, self.ellipsize);
+            owned.as_str()
+        } else {
+            shown
+        };
         let t = ovelo_ui::layout(
             shown,
             TextStyle {
                 size_px: self.text_size,
             },
             &self.fonts,
-            Some((s.w - self.view.padding.0 - self.view.padding.2 - compound_w).max(0)),
+            if single_line { None } else { Some(avail) },
             false,
         );
         let lh = t.ascent + t.descent;

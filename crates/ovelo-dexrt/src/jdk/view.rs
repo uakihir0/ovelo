@@ -441,6 +441,8 @@ pub struct DexViewInfo {
     /// `android:maxLines` — caps wrapped line count; overflowing text
     /// truncates to the first `n` lines.
     pub max_lines: Option<i32>,
+    /// `android:ellipsize` mode: 1 start, 2 middle, 3/4 end.
+    pub ellipsize: i32,
     /// Horizontal scroll offset (`scrollTo`/`setScrollX`).
     pub scroll_x: i32,
     /// Vertical scroll offset (`scrollTo`/`setScrollY`).
@@ -530,6 +532,14 @@ fn xml_value_bool(vm: &Vm, v: &Value) -> Option<bool> {
 }
 
 /// `@bool/x` (possibly chained) → the boolean it holds.
+fn attr_single_line(vm: &Vm, h: u32) -> bool {
+    match attr_find(vm, h, "singleLine") {
+        Some(V::I32(n)) => n != 0,
+        Some(V::Ref(r)) => s(vm, r).is_some_and(|v| v == "true" || v == "1"),
+        _ => false,
+    }
+}
+
 fn attr_bool_ref(vm: &Vm, id: u32) -> Option<bool> {
     let res = vm.apk_res.as_ref()?;
     let mut ev = res.entry_value(id)?;
@@ -1418,12 +1428,20 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
         linear_vertical: linear_vertical(vm, h),
         scroll_x: pint(vm, h, P_SCROLL_X),
         scroll_y: pint(vm, h, P_SCROLL_Y),
-        max_lines: match attr_find(vm, h, "maxLines").or_else(|| attr_find(vm, h, "lines")) {
-            Some(V::I32(n)) if n > 0 => Some(n),
-            Some(V::Ref(r)) => s(vm, r)
-                .and_then(|t| t.parse::<i32>().ok())
-                .filter(|n| *n > 0),
-            _ => None,
+        max_lines: if attr_single_line(vm, h) {
+            Some(1)
+        } else {
+            match attr_find(vm, h, "maxLines").or_else(|| attr_find(vm, h, "lines")) {
+                Some(V::I32(n)) if n > 0 => Some(n),
+                Some(V::Ref(r)) => s(vm, r)
+                    .and_then(|t| t.parse::<i32>().ok())
+                    .filter(|n| *n > 0),
+                _ => None,
+            }
+        },
+        ellipsize: match attr_find(vm, h, "ellipsize") {
+            Some(V::I32(n)) => n,
+            _ => 0,
         },
         compound_checked: if is_compound {
             Some(matches!(pseudo_get(vm, h, P_CHECKED), Some(V::I32(v)) if v != 0))
@@ -7349,14 +7367,17 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
             } else {
                 paragraphs.len() as i32
             };
-            let max_lines =
+            let max_lines = if attr_single_line(vm, this) {
+                Some(1)
+            } else {
                 match attr_find(vm, this, "maxLines").or_else(|| attr_find(vm, this, "lines")) {
                     Some(V::I32(n)) if n > 0 => Some(n),
                     Some(V::Ref(r)) => s(vm, r)
                         .and_then(|t| t.parse::<i32>().ok())
                         .filter(|n| *n > 0),
                     _ => None,
-                };
+                }
+            };
             let lines = max_lines.map_or(lines, |m| lines.min(m));
             (frame_w + button_w, (line_h * lines).max(button_w))
         };
