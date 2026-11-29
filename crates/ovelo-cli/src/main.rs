@@ -1961,6 +1961,9 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                 _ => {}
             }
         }
+        if let Some((vm, _)) = &mut guest {
+            let _ = sup.supervise("long-press", || vm.poll_long_press());
+        }
         // Deferred onClick dispatches — queued during touch handling,
         // pumped here so the VM is free to run guest code that mutates
         // the same views (RefCell re-entrancy avoided).

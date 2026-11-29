@@ -320,6 +320,10 @@ pub struct Vm {
     /// Down time of the currently active single-pointer touch gesture.
     pub(crate) touch_gesture_down_time: i64,
     pub(crate) touch_gesture_target: u32,
+    pub(crate) touch_gesture_x: i32,
+    pub(crate) touch_gesture_y: i32,
+    pub(crate) touch_gesture_long_fired: bool,
+    pub(crate) touch_gesture_long_canceled: bool,
     /// Interned host enum constants, keyed (desc, ordinal) — so
     /// `Month.of(1) == Month.JANUARY` and `date.getMonth()` return the
     /// same handle the static constant did.
@@ -943,6 +947,10 @@ impl Vm {
             window_size: (360, 640),
             touch_gesture_down_time: -1,
             touch_gesture_target: 0,
+            touch_gesture_x: 0,
+            touch_gesture_y: 0,
+            touch_gesture_long_fired: false,
+            touch_gesture_long_canceled: false,
             enum_cache: HashMap::new(),
             enum_name_cache: HashMap::new(),
             bool_cache: [0, 0],
@@ -2124,6 +2132,11 @@ impl Vm {
     /// in both trees never fires its listener twice.
     pub fn dispatch_touch(&mut self, x: i32, y: i32, action: i32) -> Result<bool> {
         jdk::view::dispatch_touch(self, x, y, action)
+    }
+
+    /// Fire a pending long press while the pointer is still down.
+    pub fn poll_long_press(&mut self) -> Result<bool> {
+        jdk::view::poll_long_press(self)
     }
 
     /// Dispatch a hardware-key event into the dex view hierarchy.
