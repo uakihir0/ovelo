@@ -200,6 +200,7 @@ const P_MAX_LINES: u32 = u32::MAX - 79;
 const P_SINGLE_LINE: u32 = u32::MAX - 80;
 const P_ELLIPSIZE: u32 = u32::MAX - 81;
 const P_MIN_LINES: u32 = u32::MAX - 82;
+const P_GRAVITY: u32 = u32::MAX - 83;
 const P_WIDTH_EXACT: u32 = u32::MAX - 811;
 const P_HEIGHT_EXACT: u32 = u32::MAX - 812;
 /// `LinearLayout.setOrientation` — 0=HORIZONTAL, 1=VERTICAL.
@@ -1409,7 +1410,7 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
         Some(V::Ref(l)) => l,
         _ => 0,
     };
-    let gravity = match styled_int_attr(vm, h, "gravity", 0x0101_00af) {
+    let mut gravity = match styled_int_attr(vm, h, "gravity", 0x0101_00af) {
         Some(g) => g,
         None => match attr_find(vm, h, "gravity") {
             Some(V::I32(g)) => g,
@@ -1433,6 +1434,9 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
             _ => 0,
         },
     };
+    if let Some(v) = pseudo_get(vm, h, P_GRAVITY) {
+        gravity = i32v(v);
+    }
     let kids: Vec<u32> = children(vm, h)
         .iter()
         .filter_map(|c| match c {
@@ -4664,6 +4668,11 @@ pub(crate) fn call(
             pseudo_set(vm, this, P_ORIENTATION, V::I32(vint(args.get(1))));
             Some(None)
         }
+        "setGravity" => {
+            pseudo_set(vm, this, P_GRAVITY, V::I32(vint(args.get(1))));
+            mark_layout_requested(vm, this);
+            Some(None)
+        }
         "willNotDraw" => Some(Some(V::I32(0))),
         "invalidateDrawable" => {
             let n = pint(vm, this, P_INVALID_SEQ);
@@ -4825,7 +4834,6 @@ pub(crate) fn call(
         | "setForegroundGravity"
         | "setHorizontalGravity"
         | "setVerticalGravity"
-        | "setGravity"
         | "setWeightSum"
         | "setClipBounds"
         | "setOutlineAmbientShadowColor"
@@ -8028,6 +8036,36 @@ fn gravity_of(vm: &Vm, view: u32) -> i32 {
         .unwrap_or(-1)
 }
 
+fn view_gravity(vm: &Vm, view: u32) -> i32 {
+    if let Some(v) = pseudo_get(vm, view, P_GRAVITY) {
+        return i32v(v);
+    }
+    match styled_int_attr(vm, view, "gravity", 0x0101_00af) {
+        Some(g) => g,
+        None => match attr_find(vm, view, "gravity") {
+            Some(V::I32(g)) => g,
+            Some(V::Ref(r)) => s(vm, r)
+                .map(|n| {
+                    n.split('|').fold(0, |acc, f| {
+                        acc | match f.trim() {
+                            "center" => 0x11,
+                            "center_horizontal" => 0x1,
+                            "center_vertical" => 0x10,
+                            "top" => 0x30,
+                            "bottom" => 0x50,
+                            "left" | "start" => 0x3,
+                            "right" | "end" => 0x5,
+                            "fill" => 0x77,
+                            _ => 0,
+                        }
+                    })
+                })
+                .unwrap_or(0),
+            _ => 0,
+        },
+    }
+}
+
 fn horizontal_gravity(gravity: i32) -> i32 {
     if gravity & 0x800003 == 0x800003 {
         3
@@ -8090,6 +8128,7 @@ fn group_layout_fallback(vm: &mut Vm, this: u32, _l: i32, _t: i32, r: i32, b: i3
     // (0,0) is its own top-left, not the (l,t) corner of its frame
     // in the parent, or a nested container shifts its children by
     // its own position a second time.
+    let parent_gravity = view_gravity(vm, this);
     let mut cur_t = pad_t;
     let mut cur_l = pad_l;
     for c in children(vm, this) {
@@ -8121,7 +8160,12 @@ fn group_layout_fallback(vm: &mut Vm, this: u32, _l: i32, _t: i32, r: i32, b: i3
         };
         let cw = pint(vm, ch, P_MEAS_W) & 0x00FF_FFFF;
         let chh = pint(vm, ch, P_MEAS_H) & 0x00FF_FFFF;
-        let gravity = gravity_of(vm, ch);
+        let child_gravity = gravity_of(vm, ch);
+        let gravity = if child_gravity >= 0 {
+            child_gravity
+        } else {
+            parent_gravity
+        };
         let width = r - _l;
         let height = b - _t;
         let (cl, ct) = if linear_h {
