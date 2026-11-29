@@ -748,6 +748,10 @@ mod tests {
             regex_split("\\.", "a.b.c", 2),
             vec!["a".to_string(), "b.c".to_string()]
         );
+        assert_eq!(
+            regex_split("/", "image/png", 0),
+            vec!["image".to_string(), "png".to_string()]
+        );
         // limit = 0 drops trailing empty strings.
         assert_eq!(
             regex_split(",", "a,b,,", 0),

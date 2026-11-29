@@ -570,6 +570,101 @@ pub(crate) fn call(
 ) -> Rt<Option<Option<V>>> {
     Ok(if class == "Landroid/util/Log;" {
         log_call(vm, name, args)
+    } else if class == "Landroid/webkit/MimeTypeMap;" {
+        fn mime_of(ext: &str) -> Option<&'static str> {
+            Some(match ext {
+                "jpg" | "jpeg" => "image/jpeg",
+                "png" => "image/png",
+                "gif" => "image/gif",
+                "webp" => "image/webp",
+                "bmp" => "image/bmp",
+                "svg" => "image/svg+xml",
+                "mp3" => "audio/mpeg",
+                "m4a" => "audio/mp4",
+                "aac" => "audio/aac",
+                "ogg" | "oga" => "audio/ogg",
+                "opus" => "audio/opus",
+                "wav" => "audio/wav",
+                "flac" => "audio/flac",
+                "mp4" | "m4v" => "video/mp4",
+                "mkv" => "video/x-matroska",
+                "webm" => "video/webm",
+                "avi" => "video/x-msvideo",
+                "mov" => "video/quicktime",
+                "txt" | "log" | "md" => "text/plain",
+                "html" | "htm" => "text/html",
+                "css" => "text/css",
+                "xml" => "text/xml",
+                "json" => "application/json",
+                "pdf" => "application/pdf",
+                "zip" => "application/zip",
+                "gz" => "application/gzip",
+                "tar" => "application/x-tar",
+                "apk" => "application/vnd.android.package-archive",
+                _ => return None,
+            })
+        }
+        match name {
+            "getSingleton" => Some(Some(host(vm, class, HostState::Empty))),
+            "getMimeTypeFromExtension" => {
+                let ext = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0)))
+                    .unwrap_or_default()
+                    .to_ascii_lowercase();
+                Some(Some(match mime_of(&ext) {
+                    Some(m) => jdynstr(vm, m),
+                    None => V::Ref(0),
+                }))
+            }
+            "getExtensionFromMimeType" => {
+                let mime = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0)))
+                    .unwrap_or_default()
+                    .to_ascii_lowercase();
+                let ext = [
+                    ("image/jpeg", "jpg"),
+                    ("image/png", "png"),
+                    ("image/gif", "gif"),
+                    ("image/webp", "webp"),
+                    ("audio/mpeg", "mp3"),
+                    ("video/mp4", "mp4"),
+                    ("text/plain", "txt"),
+                    ("application/pdf", "pdf"),
+                    ("application/vnd.android.package-archive", "apk"),
+                ]
+                .iter()
+                .find(|(m, _)| *m == mime)
+                .map(|(_, e)| *e);
+                Some(Some(match ext {
+                    Some(e) => jdynstr(vm, e),
+                    None => V::Ref(0),
+                }))
+            }
+            "hasMimeType" => {
+                let mime = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0)))
+                    .unwrap_or_default()
+                    .to_ascii_lowercase();
+                Some(Some(V::I32(
+                    [
+                        "image/jpeg",
+                        "image/png",
+                        "image/gif",
+                        "image/webp",
+                        "audio/mpeg",
+                        "video/mp4",
+                        "text/plain",
+                        "application/pdf",
+                        "application/vnd.android.package-archive",
+                    ]
+                    .contains(&mime.as_str()) as i32,
+                )))
+            }
+            "hasExtension" => {
+                let ext = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0)))
+                    .unwrap_or_default()
+                    .to_ascii_lowercase();
+                Some(Some(V::I32(mime_of(&ext).is_some() as i32)))
+            }
+            _ => None,
+        }
     } else if class == "Landroid/telephony/PhoneNumberUtils;" {
         // Keep the input number when no locale formatter exists; returning
         // a stub object makes Fossify render blank phone rows.
