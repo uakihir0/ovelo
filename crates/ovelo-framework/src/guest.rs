@@ -1313,6 +1313,13 @@ impl GuestUi {
         if self.dex_root == root && self.dex_mounted.is_some() && self.dex_gen_seen == vm.view_gen {
             return true;
         }
+        // Window attachment is a property of being the activity content,
+        // not of being visible enough to materialize. Even a root that
+        // starts GONE/INVISIBLE must receive the callback: its listener
+        // can initialize state and then reveal the tree.
+        if self.dex_attached.insert(root) && !vm.view_is_attached(root) {
+            self.attach_pending.push(root);
+        }
         self.dex_live.clear();
         let Some(rc) = self.materialize_dex(vm, root) else {
             // Content root went GONE/INVISIBLE: swap in an empty group
@@ -1341,9 +1348,6 @@ impl GuestUi {
         if !mounted {
             self.dex_root = root;
             self.dex_mounted = Some(rc.clone());
-            if self.dex_attached.insert(root) && !vm.view_is_attached(root) {
-                self.attach_pending.push(root);
-            }
             if viewdbg() {
                 let kids = match &*rc.borrow() {
                     GuestView::Group(g) => g.children.len(),
