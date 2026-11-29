@@ -403,6 +403,82 @@ fn jsonreader_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
     Some(out)
 }
 
+fn mint_package_info(vm: &mut Vm, pkg: &str) -> V {
+    let installed = vm
+        .installed_apk_paths
+        .get(pkg)
+        .and_then(|p| std::fs::read(p).ok())
+        .and_then(|b| ovelo_apk::inspect_apk(&b).ok());
+    let h = vm.alloc_host("Landroid/content/pm/PackageInfo;", HostState::Empty);
+    let pv = jstr(vm, pkg);
+    pseudo_set(vm, h, P_ACTION, pv);
+    for (field, value) in [
+        ("packageName", pv),
+        (
+            "versionCode",
+            V::I32(
+                installed
+                    .as_ref()
+                    .map(|i| i.manifest.version_code as i32)
+                    .unwrap_or(1),
+            ),
+        ),
+        (
+            "longVersionCode",
+            V::I64(
+                installed
+                    .as_ref()
+                    .map(|i| i.manifest.version_code)
+                    .unwrap_or(1),
+            ),
+        ),
+    ] {
+        if let Some(fidx) = vm
+            .field_index_of("Landroid/content/pm/PackageInfo;", field)
+            .map(|g| vm.canon_field(g))
+        {
+            pseudo_set(vm, h, fidx, value);
+        }
+    }
+    let vn = installed
+        .as_ref()
+        .and_then(|i| i.manifest.version_name.clone())
+        .unwrap_or_default();
+    let vv = jstr(vm, &vn);
+    if let Some(fidx) = vm
+        .field_index_of("Landroid/content/pm/PackageInfo;", "versionName")
+        .map(|g| vm.canon_field(g))
+    {
+        pseudo_set(vm, h, fidx, vv);
+    }
+    if let Some(fidx) = vm
+        .field_index_of("Landroid/content/pm/PackageInfo;", "applicationInfo")
+        .map(|g| vm.canon_field(g))
+    {
+        let ai = host(vm, "Landroid/content/pm/ApplicationInfo;", HostState::Empty);
+        if let V::Ref(ah) = ai {
+            pseudo_set(vm, ah, P_COMPONENT, pv);
+        }
+        pseudo_set(vm, h, fidx, ai);
+    }
+    V::Ref(h)
+}
+
+fn send_package_added(vm: &mut Vm, pkg: &str) {
+    let intent = host(vm, "Landroid/content/Intent;", HostState::Map(vec![]));
+    if let V::Ref(ih) = intent {
+        let action = jstr(vm, "android.intent.action.PACKAGE_ADDED");
+        pseudo_set(vm, ih, P_ACTION, action);
+        let uri = host(
+            vm,
+            "Landroid/net/Uri;",
+            HostState::StrBuf(format!("package:{pkg}")),
+        );
+        pseudo_set(vm, ih, P_DATA, uri);
+    }
+    send_action_broadcast(vm, "android.intent.action.PACKAGE_ADDED", intent);
+}
+
 fn install_guest_apk(vm: &mut Vm, guest: &str) -> std::result::Result<(), String> {
     let path = super::io::fspath(vm, guest);
     let bytes = std::fs::read(&path).map_err(|e| e.to_string())?;
@@ -1837,6 +1913,9 @@ pub(crate) fn call(
                 let ok = install_guest_apk(vm, &guest).is_ok();
                 let status = if ok { 0 } else { 1 };
                 send_install_result(vm, id, &pkg, status, if ok { "" } else { "install failed" });
+                if ok {
+                    send_package_added(vm, &pkg);
+                }
                 Some(None)
             }
             "requestUserPreapproval" => Some(None),
@@ -3804,6 +3883,19 @@ fn uri_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 _ => String::new(),
             };
             Some(Some(jstr(vm, &sc)))
+        }
+        "getSchemeSpecificPart" => {
+            let part = text
+                .split_once(':')
+                .map(|(_, rest)| {
+                    rest.trim_start_matches('/')
+                        .split(['?', '#'])
+                        .next()
+                        .unwrap_or("")
+                })
+                .unwrap_or("")
+                .to_string();
+            Some(Some(jstr(vm, &part)))
         }
         "getHost" | "getAuthority" | "getEncodedAuthority" => {
             let h = text
@@ -6791,30 +6883,22 @@ fn pm_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             let want = args.iter().skip(1).find_map(|a| sv(vm, *a));
             let mine = vm.guest_package.clone().unwrap_or_default();
             if let Some(w) = want.as_deref() {
-                if w != mine && !w.starts_with("android") && !w.starts_with("com.android") {
+                if w != mine
+                    && !vm.installed_apk_paths.contains_key(w)
+                    && !w.starts_with("android")
+                    && !w.starts_with("com.android")
+                {
                     return Err(vm.throw_builtin(
                         "Landroid/content/pm/PackageManager$NameNotFoundException;",
                         w,
                     ));
                 }
             }
-            let h = vm.alloc_host("Landroid/content/pm/PackageInfo;", HostState::Empty);
-            let pkg = vm.guest_package.clone().unwrap_or_else(|| "app".into());
-            let pv = jstr(vm, &pkg);
-            pseudo_set(vm, h, P_ACTION, pv);
-            if let Some(fidx) = vm
-                .field_index_of("Landroid/content/pm/PackageInfo;", "packageName")
-                .map(|g| vm.canon_field(g))
-            {
-                pseudo_set(vm, h, fidx, pv);
-            }
-            if let Some(fidx) = vm
-                .field_index_of("Landroid/content/pm/PackageInfo;", "versionCode")
-                .map(|g| vm.canon_field(g))
-            {
-                pseudo_set(vm, h, fidx, V::I32(1));
-            }
-            Some(Some(V::Ref(h)))
+            let pkg = want
+                .clone()
+                .or(vm.guest_package.clone())
+                .unwrap_or_else(|| "app".into());
+            Some(Some(mint_package_info(vm, &pkg)))
         }
         "getApplicationInfo" => Some(Some(app_info(vm))),
         "getActivityInfo"
@@ -6998,12 +7082,22 @@ fn pm_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 }
             }
             "getApplicationLabel" => Some(Some(jstr(vm, "app"))),
+            "getInstalledPackages" => {
+                let vals = vm
+                    .installed_apk_paths
+                    .keys()
+                    .cloned()
+                    .collect::<Vec<_>>()
+                    .into_iter()
+                    .map(|pkg| mint_package_info(vm, &pkg))
+                    .collect();
+                Some(Some(host(vm, "Ljava/util/List;", HostState::List(vals))))
+            }
             "queryIntentActivities"
             | "queryIntentActivityOptions"
             | "queryIntentServices"
             | "queryIntentContentProviders"
             | "queryBroadcastReceivers"
-            | "getInstalledPackages"
             | "getInstalledApplications"
             | "getPackagesHoldingPermissions"
             | "getPreferredPackages" => {
