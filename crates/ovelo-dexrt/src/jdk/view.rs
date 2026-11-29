@@ -2011,6 +2011,15 @@ pub(crate) fn call(
                         if let Some(V::Ref(old_task)) = pseudo_get(vm, target_h, P_ANIM_END_TASK) {
                             if old_task != 0 {
                                 vm.remove_runnable(old_task);
+                                pseudo_set(vm, target_h, P_ANIM_END_TASK, V::Ref(0));
+                                if let Some(V::Ref(owner)) = pseudo_get(vm, old_task, P_ANIM_OWNER)
+                                {
+                                    if owner != 0
+                                        && matches!(pseudo_get(vm, owner, P_ANIM_END_TASK), Some(V::Ref(t)) if t == old_task)
+                                    {
+                                        pseudo_set(vm, owner, P_ANIM_END_TASK, V::Ref(0));
+                                    }
+                                }
                                 if let Some(V::Ref(old_listener)) =
                                     pseudo_get(vm, old_task, P_ANIM_LISTENER)
                                 {
@@ -2071,8 +2080,10 @@ pub(crate) fn call(
                         }
                     }
                 }
+                let mut had_task = false;
                 if let Some(V::Ref(r)) = task {
                     if r != 0 {
+                        had_task = true;
                         vm.remove_runnable(r);
                         if matches!(pseudo_get(vm, this, P_ANIM_END_TASK), Some(V::Ref(t)) if t == r)
                         {
@@ -2094,10 +2105,12 @@ pub(crate) fn call(
                         None
                     }
                 });
-                if let Some(V::Ref(l)) = listener {
-                    if l != 0 {
-                        let _ = vm.call_virtual(l, "onAnimationCancel", &[target]);
-                        let _ = vm.call_virtual(l, "onAnimationEnd", &[target]);
+                if had_task {
+                    if let Some(V::Ref(l)) = listener {
+                        if l != 0 {
+                            let _ = vm.call_virtual(l, "onAnimationCancel", &[target]);
+                            let _ = vm.call_virtual(l, "onAnimationEnd", &[target]);
+                        }
                     }
                 }
                 Some(None)
