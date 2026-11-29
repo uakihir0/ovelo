@@ -7178,23 +7178,30 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
         // calls setText — measure from it or XML-inflated TextViews
         // wrap to 0 wide.
         let text = if text.is_empty() {
-            let live_hint = match pseudo_get(vm, this, P_HINT) {
-                Some(V::Ref(th)) if th != 0 => s(vm, th),
-                _ => None,
-            };
-            live_hint
+            attr_find(vm, this, "text")
+                .and_then(|v| match v {
+                    V::Ref(th) if th != 0 => s(vm, th),
+                    V::I32(id) if id > 0 => vm
+                        .apk_res
+                        .as_ref()
+                        .and_then(|r| r.string_of(id as u32))
+                        .map(|s| s.to_string()),
+                    _ => None,
+                })
+                .or_else(|| match pseudo_get(vm, this, P_HINT) {
+                    Some(V::Ref(th)) if th != 0 => s(vm, th),
+                    _ => None,
+                })
                 .or_else(|| {
-                    attr_find(vm, this, "text")
-                        .or_else(|| attr_find(vm, this, "hint"))
-                        .and_then(|v| match v {
-                            V::Ref(th) if th != 0 => s(vm, th),
-                            V::I32(id) if id > 0 => vm
-                                .apk_res
-                                .as_ref()
-                                .and_then(|r| r.string_of(id as u32))
-                                .map(|s| s.to_string()),
-                            _ => None,
-                        })
+                    attr_find(vm, this, "hint").and_then(|v| match v {
+                        V::Ref(th) if th != 0 => s(vm, th),
+                        V::I32(id) if id > 0 => vm
+                            .apk_res
+                            .as_ref()
+                            .and_then(|r| r.string_of(id as u32))
+                            .map(|s| s.to_string()),
+                        _ => None,
+                    })
                 })
                 .unwrap_or_default()
         } else {
