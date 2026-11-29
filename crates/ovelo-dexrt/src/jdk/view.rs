@@ -7344,10 +7344,25 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
             // check uses a fatter factor than the extent itself or a
             // frame measured "one line" renders two.
             let line_h = (ts * 1.3) as i32;
+            // Android's single-line transformation flattens newline
+            // characters to spaces. Measure that same one-line string —
+            // otherwise wrap_content reserves only the widest original
+            // paragraph while draw shows the flattened whole.
+            let single_line = attr_single_line(vm, this);
+            let flattened;
+            let text_to_measure = if single_line && (text.contains('\n') || text.contains('\r')) {
+                flattened = text
+                    .chars()
+                    .map(|c| if c == '\n' || c == '\r' { ' ' } else { c })
+                    .collect::<String>();
+                flattened.as_str()
+            } else {
+                text.as_str()
+            };
             // Measure each explicit paragraph separately: `split('\n')`
             // keeps the trailing empty paragraph, so `a\n` correctly
             // reserves two line heights even without a width constraint.
-            let paragraphs: Vec<&str> = text.split('\n').collect();
+            let paragraphs: Vec<&str> = text_to_measure.split('\n').collect();
             let widths: Vec<i32> = paragraphs
                 .iter()
                 .map(|p| estimated_text_width(p, ts))
@@ -7371,7 +7386,7 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
             } else {
                 paragraphs.len() as i32
             };
-            let max_lines = if attr_single_line(vm, this) {
+            let max_lines = if single_line {
                 Some(1)
             } else {
                 match attr_find(vm, this, "maxLines").or_else(|| attr_find(vm, this, "lines")) {
