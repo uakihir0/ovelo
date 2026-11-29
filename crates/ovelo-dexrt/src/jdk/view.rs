@@ -1010,6 +1010,10 @@ fn strip_css_rules(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
     while !rest.is_empty() {
+        if !out.is_empty() {
+            out.push_str(rest);
+            break;
+        }
         let line_end = rest.find('\n').unwrap_or(rest.len());
         let line = &rest[..line_end];
         let trimmed = line.trim_start();
@@ -1038,7 +1042,7 @@ fn strip_css_rules(text: &str) -> String {
                     })
             })
             .unwrap_or(false);
-        if is_rule {
+        if is_rule && out.is_empty() {
             if let Some(close) = rest.find('}') {
                 rest = &rest[close + 1..];
                 if rest.starts_with('\n') {
@@ -1067,7 +1071,9 @@ fn html_visible_text(html: &str) -> String {
     let mut skipping: Option<String> = None;
     while let Some(ch) = chars.next() {
         if ch != '<' {
-            out.push(ch);
+            if skipping.is_none() {
+                out.push(ch);
+            }
             continue;
         }
         let mut tag = String::new();
@@ -1077,7 +1083,11 @@ fn html_visible_text(html: &str) -> String {
                 break;
             }
             if c == '"' || c == '\'' {
-                quote = if quote == Some(c) { None } else { Some(c) };
+                if quote == Some(c) {
+                    quote = None;
+                } else if quote.is_none() {
+                    quote = Some(c);
+                }
             }
             if quote.is_none() {
                 tag.push(c);
@@ -3280,11 +3290,45 @@ pub(crate) fn call(
                 || vm.assignable_desc(class, "Landroid/webkit/WebView;") =>
         {
             let idx = if name == "loadData" { 1 } else { 2 };
-            let html = args
+            let mut html = args
                 .get(idx)
                 .copied()
                 .and_then(|v| sv(vm, v))
                 .unwrap_or_default();
+            let enc_idx = if name == "loadData" { 3 } else { 4 };
+            let encoding = args
+                .get(enc_idx)
+                .copied()
+                .and_then(|v| sv(vm, v))
+                .unwrap_or_default()
+                .to_ascii_lowercase();
+            if name == "loadData" && encoding == "base64" {
+                use base64::Engine as _;
+                if let Ok(bytes) = base64::engine::general_purpose::STANDARD.decode(html.as_bytes())
+                {
+                    html = String::from_utf8_lossy(&bytes).into_owned();
+                }
+            } else if name == "loadData" && html.contains('%') {
+                let b = html.as_bytes();
+                let mut out = Vec::with_capacity(b.len());
+                let mut i = 0;
+                while i < b.len() {
+                    if b[i] == b'%'
+                        && i + 2 < b.len()
+                        && b[i + 1..i + 3].iter().all(u8::is_ascii_hexdigit)
+                    {
+                        out.push(
+                            (b[i + 1] as char).to_digit(16).unwrap_or(0) as u8 * 16
+                                + (b[i + 2] as char).to_digit(16).unwrap_or(0) as u8,
+                        );
+                        i += 3;
+                    } else {
+                        out.push(b[i]);
+                        i += 1;
+                    }
+                }
+                html = String::from_utf8_lossy(&out).into_owned();
+            }
             let text = html_visible_text(&html);
             let text_v = jstr(vm, &text);
             pseudo_set(vm, this, P_TEXT, text_v);
