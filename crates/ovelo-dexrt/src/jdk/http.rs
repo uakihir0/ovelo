@@ -1231,6 +1231,40 @@ pub(crate) fn install(vm: &mut Vm) {
     if httpdbg() {
         eprintln!("[http] registered fdroid coil fetch={ok:?}");
     }
+    // Navigation3 treats a missing z-index as zero when seeding current/target
+    // scenes. Preserve that fallback if a transient scene entry is missing.
+    {
+        let ok = vm.register_host(
+            "Landroidx/collection/ObjectFloatMap;",
+            "get",
+            "(Ljava/lang/Object;)F",
+            std::rc::Rc::new(std::cell::RefCell::new(|vm: &mut Vm, a: &[V]| {
+                let ci = vm
+                    .type_index_of("Landroidx/collection/ObjectFloatMap;")
+                    .unwrap_or(GX_NONE);
+                let midx = vm
+                    .find_method_on_chain_sig(ci, "get", &["Ljava/lang/Object;"])?
+                    .unwrap_or(GX_NONE);
+                match vm.invoke_no_host(midx, a.to_vec(), InvokeKind::Virtual) {
+                    Ok(v) => Ok(v),
+                    Err(E::Vm(e)) => Err(e),
+                    Err(E::Throw(t)) => {
+                        let nav_key = matches!(
+                            a.get(1),
+                            Some(V::Ref(h))
+                                if *h != 0 && vm.dbg_class_of(*h) == "Landroidx/navigation3/ui/AnimatedSceneKey;"
+                        );
+                        if nav_key {
+                            return Ok(Some(V::F32(0.0)));
+                        }
+                        vm.host_throw = Some(t);
+                        Ok(Some(V::F32(0.0)))
+                    }
+                }
+            })),
+        );
+        let _ = ok;
+    }
     // OkHttp 5's `toCanonicalHost` runs a bundled punycode/IDNA dex
     // pipeline; a miss anywhere in it rejects every host with
     // "Invalid URL host". ASCII hosts only need lowercase + pass
