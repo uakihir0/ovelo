@@ -1589,7 +1589,28 @@ fn refresh_adapter_view(vm: &mut Vm, view: u32) {
     if crate::dbg_flag("ADAPTERDBG") {
         eprintln!("[adapter] refresh view h{view} adapter h{adapter} count={count}");
     }
-    for pos in 0..count {
+    let view_desc = class_of(vm, V::Ref(view));
+    let positions: Vec<i32> = if view_desc.contains("Spinner")
+        || vm.assignable_desc(&view_desc, "Landroid/widget/Spinner;")
+    {
+        // A closed Spinner shows only its selected row. Materializing every
+        // adapter row here would render the unopened dropdown inline.
+        let pos = vm
+            .call_virtual(view, "getSelectedItemPosition", &[])
+            .ok()
+            .flatten()
+            .map(i32v)
+            .unwrap_or(0)
+            .clamp(0, (count - 1).max(0));
+        if count == 0 {
+            Vec::new()
+        } else {
+            vec![pos]
+        }
+    } else {
+        (0..count).collect()
+    };
+    for pos in positions {
         let row = vm.call_virtual(adapter, "getView", &[V::I32(pos), V::Ref(0), V::Ref(view)]);
         if crate::dbg_flag("ADAPTERDBG") {
             eprintln!("[adapter] row{pos}={row:?}");
@@ -1615,7 +1636,19 @@ fn refresh_adapter_view(vm: &mut Vm, view: u32) {
                             .and_then(|items| items.get(pos as usize).copied())
                             .unwrap_or(V::Ref(0))
                     });
-                let text = sv(vm, item).unwrap_or_else(|| format!("{item:?}"));
+                let text = sv(vm, item).unwrap_or_else(|| match item {
+                    V::Ref(h) if h != 0 => vm
+                        .call_virtual(h, "toString", &[])
+                        .ok()
+                        .flatten()
+                        .and_then(|v| sv(vm, v))
+                        .unwrap_or_else(|| format!("object@{h}")),
+                    V::I32(v) => v.to_string(),
+                    V::I64(v) => v.to_string(),
+                    V::F32(v) => v.to_string(),
+                    V::F64(v) => v.to_string(),
+                    _ => String::new(),
+                });
                 let text_v = jstr(vm, &text);
                 pseudo_set(vm, row_h, P_TEXT, text_v);
                 row_h
