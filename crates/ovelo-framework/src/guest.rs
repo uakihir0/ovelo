@@ -1211,8 +1211,8 @@ impl GuestUi {
                         ovelo_dexrt::mark_layout_requested(vm, this);
                         return Ok(None);
                     };
-                    let text = match a.get(1) {
-                        Some(V::Ref(h)) => vm.heap().str_val(*h).unwrap_or("").to_string(),
+                    let text = match a.get(1).copied() {
+                        Some(v @ V::Ref(_)) => vm.char_sequence_text(v),
                         Some(V::I32(0)) => String::new(),
                         _ => return Err(crate::err("guest.arg.type")),
                     };
@@ -1257,7 +1257,7 @@ impl GuestUi {
                     let hint_v = a.get(1).copied().unwrap_or(V::Ref(0));
                     vm.set_hint_text(this, hint_v);
                     let hint = match hint_v {
-                        V::Ref(h) => vm.heap().str_val(h).unwrap_or("").to_string(),
+                        v @ V::Ref(_) => vm.char_sequence_text(v),
                         V::I32(0) => String::new(),
                         _ => return Err(crate::err("guest.arg.type")),
                     };

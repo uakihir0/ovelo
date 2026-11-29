@@ -1640,6 +1640,11 @@ impl Vm {
         self.heap.intern_str(s)
     }
 
+    /// Resolve a CharSequence argument for host-side rendering.
+    pub fn char_sequence_text(&mut self, v: V) -> String {
+        jdk::cs_text_arg(self, v)
+    }
+
     /// Allocate a dex array — for host code and probes passing array
     /// args to dex calls.
     pub fn alloc_array(&mut self, elem: &str, data: Vec<V>) -> V {

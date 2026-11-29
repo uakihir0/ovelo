@@ -438,6 +438,12 @@ pub(crate) fn sv(vm: &Vm, v: V) -> Option<String> {
     }
 }
 
+/// Resolve a CharSequence argument for host rendering, including dex
+/// objects whose text is only visible through their `toString` override.
+pub(crate) fn cs_text_arg(vm: &mut Vm, v: V) -> String {
+    text::cs_arg(vm, v)
+}
+
 pub(crate) fn jstr(vm: &mut Vm, t: &str) -> V {
     V::Ref(vm.heap.intern_str(t))
 }
