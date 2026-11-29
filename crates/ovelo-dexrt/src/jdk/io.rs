@@ -2796,6 +2796,13 @@ fn format_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
         "format" => {
             // SimpleDateFormat.format(Date) — honor the constructor's
             // pattern; undecorated placeholders fall back to ISO-ish text.
+            let date_formatter = match args.first().copied() {
+                Some(V::Ref(this)) => match vm.heap.get(this) {
+                    Some(Obj::Host { desc, .. }) => desc_is_a(desc, "Ljava/text/DateFormat;"),
+                    _ => false,
+                },
+                _ => false,
+            };
             if let Some(ms) = args.get(1).and_then(|v| match v {
                 V::Ref(h) => match vm.heap.get(*h) {
                     Some(Obj::Host {
@@ -2805,11 +2812,11 @@ fn format_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
                     Some(Obj::Host {
                         state: HostState::Slot(V::I64(m)),
                         ..
-                    }) => Some(*m),
+                    }) if date_formatter => Some(*m),
                     Some(Obj::Host {
                         state: HostState::Slot(V::I32(m)),
                         ..
-                    }) => Some(i64::from(*m)),
+                    }) if date_formatter => Some(i64::from(*m)),
                     _ => None,
                 },
                 _ => None,
