@@ -573,6 +573,30 @@ fn new_clip_item(vm: &mut Vm, text: V, uri: V, intent: V) -> u32 {
     item
 }
 
+fn clip_text_snapshot(vm: &mut Vm, text: V) -> V {
+    if text == V::Ref(0) {
+        return text;
+    }
+    let snapshot = v_to_s(vm, text);
+    jdynstr(vm, &snapshot)
+}
+
+fn copy_clip_data(vm: &mut Vm, clip: u32) -> V {
+    let label = pseudo_get(vm, clip, P_CLIP_LABEL).unwrap_or(V::Ref(0));
+    let items = clip_items(vm, clip);
+    let mut copies = Vec::new();
+    for old in items {
+        let text = pseudo_get(vm, old, P_CLIP_TEXT).unwrap_or(V::Ref(0));
+        let text = clip_text_snapshot(vm, text);
+        let uri = pseudo_get(vm, old, P_CLIP_URI).unwrap_or(V::Ref(0));
+        let intent = pseudo_get(vm, old, P_CLIP_INTENT).unwrap_or(V::Ref(0));
+        copies.push(V::Ref(new_clip_item(vm, text, uri, intent)));
+    }
+    let copy = vm.alloc_host("Landroid/content/ClipData;", HostState::List(copies));
+    pseudo_set(vm, copy, P_CLIP_LABEL, label);
+    V::Ref(copy)
+}
+
 fn new_clip_data(vm: &mut Vm, label: V, item: u32) -> V {
     let clip = vm.alloc_host(
         "Landroid/content/ClipData;",
@@ -2220,13 +2244,17 @@ pub(crate) fn call(
             }
             "setPrimaryClip" => {
                 vm.clipboard_clip = match args.get(1).copied() {
-                    Some(V::Ref(h)) if h != 0 => Some(h),
+                    Some(V::Ref(h)) if h != 0 => match copy_clip_data(vm, h) {
+                        V::Ref(copy) => Some(copy),
+                        _ => None,
+                    },
                     _ => None,
                 };
                 Some(None)
             }
             "setText" => {
-                let item = new_clip_item(vm, args[1], V::Ref(0), V::Ref(0));
+                let text = clip_text_snapshot(vm, args[1]);
+                let item = new_clip_item(vm, text, V::Ref(0), V::Ref(0));
                 let label = jstr(vm, "text");
                 if let V::Ref(clip) = new_clip_data(vm, label, item) {
                     vm.clipboard_clip = Some(clip);
