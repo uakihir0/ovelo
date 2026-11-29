@@ -8955,6 +8955,9 @@ pub(crate) fn set_text_value(vm: &mut Vm, this: u32, value: V) {
     let text_v = jdynstr(vm, &text);
     pseudo_set(vm, this, P_TEXT_DISPLAY, text_v);
     mark_layout_requested(vm, this);
+    if let Some((dialog, root)) = dialog_root_for_view(vm, this) {
+        layout_dialog_root(vm, dialog, root);
+    }
 }
 
 fn notify_before_text_watchers(
@@ -12008,6 +12011,98 @@ pub(crate) fn alert_builder_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<
 /// keeps its custom view inside the obfuscated AlertController fields
 /// rather than calling Dialog.setContentView, so scan the dialog object
 /// for the detached view it built and attach that as a centered layer.
+fn dialog_root_for_view(vm: &Vm, view: u32) -> Option<(u32, u32)> {
+    let mut h = view;
+    for _ in 0..32 {
+        if let Some(V::Ref(dialog)) = pseudo_get(vm, h, P_POPUP_ROOT) {
+            if dialog != 0 && pseudo_get(vm, dialog, P_POPUP_ROOT) == Some(V::Ref(h)) {
+                return Some((dialog, h));
+            }
+        }
+        match pseudo_get(vm, h, P_PARENT) {
+            Some(V::Ref(parent)) if parent != 0 && parent != h => h = parent,
+            _ => return None,
+        }
+    }
+    None
+}
+
+fn layout_dialog_root(vm: &mut Vm, dialog: u32, root: u32) {
+    let content = match pseudo_get(vm, root, P_DIALOG_CONTENT) {
+        Some(V::Ref(h)) if h != 0 => h,
+        _ => root,
+    };
+    let any_buttons = pint(vm, root, P_DIALOG_HAS_BUTTONS) != 0;
+    let parent = activity_content(vm, vm.cur_activity).unwrap_or(0);
+    if parent == 0 {
+        return;
+    }
+    let (ww, wh) = vm.window_size;
+    let max_width = (ww * 4 / 5).clamp(240, 680).min(ww);
+    let max_height = (wh * 3 / 5).clamp(160, 460).min(wh);
+    let spec_w = (0x8000_0000u32 as i32) | max_width;
+    let spec_h = (0x8000_0000u32 as i32) | max_height;
+    let _ = vm.call_virtual(root, "measure", &[V::I32(spec_w), V::I32(spec_h)]);
+    let measured_w = pint(vm, root, P_MEAS_W) & 0x00ff_ffff;
+    let measured_h = pint(vm, root, P_MEAS_H) & 0x00ff_ffff;
+    let width = if measured_w > 0 {
+        measured_w.min(max_width)
+    } else {
+        max_width
+    };
+    let height = if measured_h > 0 {
+        measured_h.min(max_height)
+    } else {
+        max_height
+    };
+    let spec_w = 0x4000_0000i32 | width;
+    let spec_h = 0x4000_0000i32 | height;
+    let _ = vm.call_virtual(root, "measure", &[V::I32(spec_w), V::I32(spec_h)]);
+    let _ = vm.call_virtual(
+        root,
+        "layout",
+        &[V::I32(0), V::I32(0), V::I32(width), V::I32(height)],
+    );
+    if content != root {
+        // Measure wrap-style custom content at most to the panel. Only a
+        // dimension that remains empty is expanded: fixed-size content
+        // must keep its bounds or its touch target would cover the panel.
+        let content_limit = if any_buttons {
+            (height - 52).max(1)
+        } else {
+            height
+        };
+        let aw = 0x8000_0000u32 as i32 | width;
+        let ah = 0x8000_0000u32 as i32 | content_limit;
+        let _ = vm.call_virtual(content, "measure", &[V::I32(aw), V::I32(ah)]);
+        let cw = pint(vm, content, P_MEAS_W).clamp(0, width);
+        let ch = pint(vm, content, P_MEAS_H).clamp(0, content_limit);
+        let cw = if cw == 0 { width } else { cw };
+        let ch = if ch == 0 { content_limit } else { ch };
+        let _ = vm.call_virtual(
+            content,
+            "layout",
+            &[V::I32(0), V::I32(0), V::I32(cw), V::I32(ch)],
+        );
+    }
+    let x = ((ww - width) / 2).max(0);
+    let y = ((wh - height) / 2).max(0);
+    let pl = pint(vm, parent, P_LEFT);
+    let pt = pint(vm, parent, P_TOP);
+    frame_set(vm, root, x - pl, y - pt, x - pl + width, y - pt + height);
+    if let Some(V::Ref(old_parent)) = pseudo_get(vm, root, P_PARENT) {
+        if old_parent != 0 {
+            detach(vm, old_parent, V::Ref(root), false);
+        }
+    }
+    attach_at(vm, parent, V::Ref(root), None, false, None);
+    vm.view_roots.retain(|r| *r != root);
+    vm.view_roots.push(root);
+    pseudo_set(vm, root, P_POPUP_ROOT, V::Ref(dialog));
+    pseudo_set(vm, dialog, P_POPUP_ROOT, V::Ref(root));
+    mark_layout_requested(vm, root);
+}
+
 pub(crate) fn dialog_set_title(vm: &mut Vm, dialog: u32, value: V) {
     pseudo_set(vm, dialog, P_DIALOG_TITLE, value);
     if matches!(pseudo_get(vm, dialog, P_POPUP_ROOT), Some(V::Ref(h)) if h != 0) {
@@ -12199,74 +12294,7 @@ pub(crate) fn dialog_show(vm: &mut Vm, dialog: u32) {
     );
     pseudo_set(vm, root, P_DIALOG_HAS_BUTTONS, V::I32(any_buttons as i32));
     pseudo_set(vm, root, P_DIALOG_CONTENT, V::Ref(content));
-    let parent = activity_content(vm, vm.cur_activity).unwrap_or(0);
-    if parent == 0 {
-        return;
-    }
-    let (ww, wh) = vm.window_size;
-    let max_width = (ww * 4 / 5).clamp(240, 680).min(ww);
-    let max_height = (wh * 3 / 5).clamp(160, 460).min(wh);
-    let spec_w = (0x8000_0000u32 as i32) | max_width;
-    let spec_h = (0x8000_0000u32 as i32) | max_height;
-    let _ = vm.call_virtual(root, "measure", &[V::I32(spec_w), V::I32(spec_h)]);
-    let measured_w = pint(vm, root, P_MEAS_W) & 0x00ff_ffff;
-    let measured_h = pint(vm, root, P_MEAS_H) & 0x00ff_ffff;
-    let width = if measured_w > 0 {
-        measured_w.min(max_width)
-    } else {
-        max_width
-    };
-    let height = if measured_h > 0 {
-        measured_h.min(max_height)
-    } else {
-        max_height
-    };
-    let spec_w = 0x4000_0000i32 | width;
-    let spec_h = 0x4000_0000i32 | height;
-    let _ = vm.call_virtual(root, "measure", &[V::I32(spec_w), V::I32(spec_h)]);
-    let _ = vm.call_virtual(
-        root,
-        "layout",
-        &[V::I32(0), V::I32(0), V::I32(width), V::I32(height)],
-    );
-    if content != root {
-        // Measure wrap-style custom content at most to the panel. Only a
-        // dimension that remains empty is expanded: fixed-size content
-        // must keep its bounds or its touch target would cover the panel.
-        let content_limit = if any_buttons {
-            (height - 52).max(1)
-        } else {
-            height
-        };
-        let aw = 0x8000_0000u32 as i32 | width;
-        let ah = 0x8000_0000u32 as i32 | content_limit;
-        let _ = vm.call_virtual(content, "measure", &[V::I32(aw), V::I32(ah)]);
-        let cw = pint(vm, content, P_MEAS_W).clamp(0, width);
-        let ch = pint(vm, content, P_MEAS_H).clamp(0, content_limit);
-        let cw = if cw == 0 { width } else { cw };
-        let ch = if ch == 0 { content_limit } else { ch };
-        let _ = vm.call_virtual(
-            content,
-            "layout",
-            &[V::I32(0), V::I32(0), V::I32(cw), V::I32(ch)],
-        );
-    }
-    let x = ((ww - width) / 2).max(0);
-    let y = ((wh - height) / 2).max(0);
-    let pl = pint(vm, parent, P_LEFT);
-    let pt = pint(vm, parent, P_TOP);
-    frame_set(vm, root, x - pl, y - pt, x - pl + width, y - pt + height);
-    if let Some(V::Ref(old_parent)) = pseudo_get(vm, root, P_PARENT) {
-        if old_parent != 0 {
-            detach(vm, old_parent, V::Ref(root), false);
-        }
-    }
-    attach_at(vm, parent, V::Ref(root), None, false, None);
-    vm.view_roots.retain(|r| *r != root);
-    vm.view_roots.push(root);
-    pseudo_set(vm, root, P_POPUP_ROOT, V::Ref(dialog));
-    pseudo_set(vm, dialog, P_POPUP_ROOT, V::Ref(root));
-    mark_layout_requested(vm, root);
+    layout_dialog_root(vm, dialog, root);
 }
 
 /// Remove the overlay attached by `dialog_show`.
