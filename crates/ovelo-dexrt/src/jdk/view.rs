@@ -8510,7 +8510,14 @@ fn build_tree(vm: &mut Vm, elems: &[Element], ctx: V) -> V {
                 if crate::dbg_flag("OVELO_VIEWDBG") {
                     eprintln!("[viewdbg] attach h{h} -> parent h{p}");
                 }
-                attach(vm, p, V::Ref(h));
+                // Inflation attaches through ViewGroup.addView rather than
+                // writing the child list directly: container overrides such as
+                // Material TextInputLayout.addView discover their EditText in
+                // that hook. If the dex implementation fails, keep the tree
+                // usable with the host-side attach fallback.
+                if vm.call_virtual(p, "addView", &[V::Ref(h)]).is_err() {
+                    attach(vm, p, V::Ref(h));
+                }
                 // A parent with XML children is a container.
                 pseudo_set(vm, p, P_IS_GROUP, V::I32(1));
             }
