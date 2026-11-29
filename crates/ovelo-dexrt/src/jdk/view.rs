@@ -7332,7 +7332,14 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
                 .collect();
             let real_w = widths.iter().copied().max().unwrap_or(0);
             let button_w = if is_compound { 28 } else { 0 };
-            let avail = (pw & 0x3FFF_FFFF) - pad_w - button_w;
+            let max_w = pseudo_get(vm, this, P_MAXW)
+                .map(i32v)
+                .or_else(|| attr_find(vm, this, "maxWidth").and_then(|v| lp_px(vm, v)))
+                .filter(|m| *m >= 0);
+            let mut avail = (pw & 0x3FFF_FFFF) - pad_w - button_w;
+            if let Some(max_w) = max_w {
+                avail = avail.min(max_w - pad_w - button_w);
+            }
             let frame_w = if avail > 0 { real_w.min(avail) } else { real_w };
             let lines = if frame_w > 0 {
                 widths
@@ -7371,18 +7378,6 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
         {
             desired_h = h;
         }
-        for (key, name, width) in [(P_MAXW, "maxWidth", true), (P_MAXH, "maxHeight", false)] {
-            let max = pseudo_get(vm, this, key)
-                .map(i32v)
-                .or_else(|| attr_find(vm, this, name).and_then(|v| lp_px(vm, v)));
-            if let Some(max) = max.filter(|m| *m >= 0) {
-                if width {
-                    desired_w = desired_w.min(max);
-                } else {
-                    desired_h = desired_h.min(max);
-                }
-            }
-        }
         // Text input widgets inherit a touch-target minimum from their
         // platform background/style. That minimum lives in framework
         // constructor state this runtime does not fully materialize, so
@@ -7398,6 +7393,18 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
         if leaf_desc.contains("Button") || vm.extends_named(&leaf_desc, "Button") {
             desired_w = desired_w.max(88);
             desired_h = desired_h.max(48);
+        }
+        for (key, name, width) in [(P_MAXW, "maxWidth", true), (P_MAXH, "maxHeight", false)] {
+            let max = pseudo_get(vm, this, key)
+                .map(i32v)
+                .or_else(|| attr_find(vm, this, name).and_then(|v| lp_px(vm, v)));
+            if let Some(max) = max.filter(|m| *m >= 0) {
+                if width {
+                    desired_w = desired_w.min(max);
+                } else {
+                    desired_h = desired_h.min(max);
+                }
+            }
         }
         pseudo_set(
             vm,
