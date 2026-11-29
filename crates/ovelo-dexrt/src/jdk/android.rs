@@ -5720,22 +5720,35 @@ fn context_call(
             if name == "getExternalMediaDir" {
                 Some(Some(V::Ref(0)))
             } else {
-                let leaf = match name {
-                    "getExternalFilesDir" => "external/files",
-                    "getExternalCacheDir" => "external/cache",
-                    "getObbDir" => "obb",
-                    "getCodeCacheDir" => "code_cache",
-                    "getDataDir" => "data",
-                    "getNoBackupFilesDir" => "no_backup",
-                    _ => name,
+                let pkg = vm.guest_package.clone().unwrap_or_else(|| "app".into());
+                let logical = match name {
+                    "getExternalFilesDir" => {
+                        format!("/storage/emulated/0/Android/data/{pkg}/files")
+                    }
+                    "getExternalCacheDir" => {
+                        format!("/storage/emulated/0/Android/data/{pkg}/cache")
+                    }
+                    "getObbDir" => format!("/storage/emulated/0/Android/obb/{pkg}"),
+                    "getCodeCacheDir" => "/data/local/ovelo/code_cache".into(),
+                    "getDataDir" => "/data/local/ovelo/data".into(),
+                    "getNoBackupFilesDir" => "/data/local/ovelo/no_backup".into(),
+                    _ => format!("/data/local/ovelo/{name}"),
                 };
-                let logical = format!("/data/local/ovelo/{leaf}");
                 let _ = std::fs::create_dir_all(io::fspath(vm, &logical));
                 Some(Some(host(vm, "Ljava/io/File;", HostState::Path(logical))))
             }
         }
         "getExternalFilesDirs" | "getExternalCacheDirs" | "getExternalMediaDirs" | "getObbDirs" => {
-            Some(Some(arr(vm, "Ljava/io/File;", vec![])))
+            let pkg = vm.guest_package.clone().unwrap_or_else(|| "app".into());
+            let logical = match name {
+                "getExternalFilesDirs" => format!("/storage/emulated/0/Android/data/{pkg}/files"),
+                "getExternalCacheDirs" => format!("/storage/emulated/0/Android/data/{pkg}/cache"),
+                "getObbDirs" => format!("/storage/emulated/0/Android/obb/{pkg}"),
+                _ => return Ok(Some(Some(arr(vm, "Ljava/io/File;", vec![])))),
+            };
+            let _ = std::fs::create_dir_all(io::fspath(vm, &logical));
+            let file = host(vm, "Ljava/io/File;", HostState::Path(logical));
+            Some(Some(arr(vm, "Ljava/io/File;", vec![file])))
         }
         "getDir" => Some(Some(host(
             vm,
