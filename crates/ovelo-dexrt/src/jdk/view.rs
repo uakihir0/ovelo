@@ -166,6 +166,8 @@ pub(crate) const P_TA_STYLE: u32 = 0xFFFD_FFFD;
 pub(crate) const P_TA_DEF_ATTR: u32 = 0xFFFD_FFFC;
 /// Pseudo key: `defStyleRes` res id on a `TypedArray`.
 pub(crate) const P_TA_DEF_RES: u32 = 0xFFFD_FFFB;
+/// Pseudo key: direct item values for `Resources.obtainTypedArray`.
+pub(crate) const P_TA_ITEMS: u32 = u32::MAX - 900;
 /// Pseudo key: the `AttributeSet` a view was inflated with (for
 /// `getLayoutParams` re-parse).
 const P_ATTRS: u32 = 0xFFFD_FFFA;
@@ -3952,6 +3954,8 @@ pub(crate) fn call(
         | "setImageResource" => {
             let image = args.get(1).copied().unwrap_or(V::I32(0));
             pseudo_set(vm, this, P_IMAGE, image);
+            let n = pint(vm, this, P_INVALID_SEQ);
+            pseudo_set(vm, this, P_INVALID_SEQ, V::I32(n.wrapping_add(1)));
             if name == "setImageDrawable" {
                 if let V::Ref(dh) = image {
                     if dh != 0 {
@@ -4502,7 +4506,41 @@ pub(crate) fn call(
             group_layout_fallback(vm, this, l, t, r, b);
             Some(None)
         }
-        "onDraw" => Some(None),
+        "onDraw" => {
+            if vm.assignable_desc(class, "Landroid/widget/ImageView;") {
+                if let Some((sw, sh, rgba)) = view_content_image(vm, this, false) {
+                    if sw != 0 && sh != 0 {
+                        let vw = pint(vm, this, P_RIGHT).saturating_sub(pint(vm, this, P_LEFT));
+                        let vh = pint(vm, this, P_BOTTOM).saturating_sub(pint(vm, this, P_TOP));
+                        let (mut dw, mut dh) = (sw as f32, sh as f32);
+                        if vw > 0 && vh > 0 {
+                            let scale = (vw as f32 / sw as f32).min(vh as f32 / sh as f32);
+                            dw *= scale;
+                            dh *= scale;
+                        }
+                        let x = ((vw as f32 - dw) / 2.0).max(0.0);
+                        let y = ((vh as f32 - dh) / 2.0).max(0.0);
+                        if let Some(canvas) = args.get(1).copied() {
+                            gfx::rec(
+                                vm,
+                                canvas,
+                                crate::value::CanvasOp::Bitmap {
+                                    x,
+                                    y,
+                                    w: dw.max(0.0) as u32,
+                                    h: dh.max(0.0) as u32,
+                                    src_w: sw,
+                                    src_h: sh,
+                                    rgba,
+                                    paint: crate::value::PaintState::default(),
+                                },
+                            );
+                        }
+                    }
+                }
+            }
+            Some(None)
+        }
         "offsetLeftAndRight" => {
             let d = vint(args.get(1));
             pseudo_set(vm, this, P_LEFT, V::I32(pint(vm, this, P_LEFT) + d));
@@ -5363,6 +5401,11 @@ fn inflate_call(vm: &mut Vm, args: &[V]) -> V {
 /// res_id → inflated view tree (or a bare placeholder when the APK's
 /// resources aren't loaded or the id doesn't name a layout).
 pub(crate) fn inflate_res(vm: &mut Vm, res_id: u32, ctx: V) -> V {
+    let ctx = if matches!(ctx, V::Ref(0) | V::I32(0)) && vm.cur_activity != 0 {
+        V::Ref(vm.cur_activity)
+    } else {
+        ctx
+    };
     let elems = vm.apk_res.as_ref().and_then(|r| r.layout_elements(res_id));
     if crate::dbg_flag("OVELO_VIEWDBG") {
         eprintln!(
@@ -6131,7 +6174,7 @@ pub(crate) fn attr_v(vm: &mut Vm, v: &Value) -> V {
 
 /// arsc `EntryValue` → runtime value (string→jstr, dimension→px float,
 /// reference/int/bool/float as ints or floats).
-fn entry_v(vm: &mut Vm, ev: &ovelo_apk::arsc::EntryValue) -> V {
+pub(crate) fn entry_v(vm: &mut Vm, ev: &ovelo_apk::arsc::EntryValue) -> V {
     match ev.data_type {
         0x03 => ev
             .string
@@ -6212,6 +6255,14 @@ pub(crate) fn ta_attrs(vm: &Vm, h: u32) -> Vec<i32> {
 /// resolution chain for theme-scoped arrays and unset attrs.
 /// `None` when the value can't be resolved anywhere.
 pub(crate) fn ta_lookup(vm: &mut Vm, h: u32, index: usize) -> Option<V> {
+    if let Some(V::Ref(items_h)) = pseudo_get(vm, h, P_TA_ITEMS) {
+        if items_h != 0 {
+            return match vm.heap.get(items_h) {
+                Some(Obj::Array { data, .. }) => data.get(index).copied(),
+                _ => None,
+            };
+        }
+    }
     if ta_attrs(vm, h).get(index).is_none() && crate::dbg_flag("OVELO_VIEWDBG") {
         let n = ta_attrs(vm, h).len();
         eprintln!("[viewdbg] ta_lookup[{index}] out-of-range attrs_len={n} h={h}");

@@ -477,6 +477,96 @@ fn raster_path_to_bitmap(
     }
 }
 
+fn bitmap_mutate(vm: &mut Vm, dst_h: u32, f: impl FnOnce(&mut Vec<u8>, u32, u32)) {
+    let (bw, bh, base) = match vm.heap.get(dst_h) {
+        Some(Obj::Host {
+            state: HostState::Bitmap { w, h, rgba },
+            ..
+        }) => (*w, *h, rgba.clone()),
+        _ => return,
+    };
+    let mut out = base.as_ref().clone();
+    f(&mut out, bw, bh);
+    if let Some(Obj::Host {
+        state: HostState::Bitmap { rgba: dst, .. },
+        ..
+    }) = vm.heap.get_mut(dst_h)
+    {
+        *dst = std::rc::Rc::new(out);
+    }
+}
+
+fn raster_shape_to_bitmap(vm: &mut Vm, dst_h: u32, op: &CanvasOp) {
+    match op {
+        CanvasOp::Color { argb } => bitmap_mutate(vm, dst_h, |out, _, _| {
+            for i in (0..out.len()).step_by(4) {
+                blend_px(&mut out[..], i, *argb);
+            }
+        }),
+        CanvasOp::Rect { l, t, r, b, paint } => bitmap_mutate(vm, dst_h, |out, bw, bh| {
+            let (x0, y0) = (l.floor().max(0.0) as i32, t.floor().max(0.0) as i32);
+            let (x1, y1) = (
+                r.ceil().min(bw as f32) as i32,
+                b.ceil().min(bh as f32) as i32,
+            );
+            for yy in y0..y1 {
+                for xx in x0..x1 {
+                    blend_px(
+                        &mut out[..],
+                        ((yy as u32 * bw + xx as u32) * 4) as usize,
+                        paint.draw_argb(),
+                    );
+                }
+            }
+        }),
+        CanvasOp::Circle { cx, cy, r, paint } => bitmap_mutate(vm, dst_h, |out, bw, bh| {
+            let x0 = (*cx - *r).floor().max(0.0) as i32;
+            let y0 = (*cy - *r).floor().max(0.0) as i32;
+            let x1 = (*cx + *r).ceil().min(bw as f32) as i32;
+            let y1 = (*cy + *r).ceil().min(bh as f32) as i32;
+            for yy in y0..y1 {
+                for xx in x0..x1 {
+                    let dx = xx as f32 + 0.5 - *cx;
+                    let dy = yy as f32 + 0.5 - *cy;
+                    let d = (dx * dx + dy * dy).sqrt();
+                    let inside = if paint.style == 1 {
+                        (d - *r).abs() <= paint.stroke_w.max(1.0) / 2.0
+                    } else {
+                        d <= *r
+                    };
+                    if inside {
+                        blend_px(
+                            &mut out[..],
+                            ((yy as u32 * bw + xx as u32) * 4) as usize,
+                            paint.draw_argb(),
+                        );
+                    }
+                }
+            }
+        }),
+        CanvasOp::Oval { l, t, r, b, paint } => bitmap_mutate(vm, dst_h, |out, bw, bh| {
+            let cx = (l + r) / 2.0;
+            let cy = (t + b) / 2.0;
+            let rx = ((r - l) / 2.0).max(0.1);
+            let ry = ((b - t) / 2.0).max(0.1);
+            for yy in (t.floor().max(0.0) as i32)..(b.ceil().min(bh as f32) as i32) {
+                for xx in (l.floor().max(0.0) as i32)..(r.ceil().min(bw as f32) as i32) {
+                    let dx = (xx as f32 + 0.5 - cx) / rx;
+                    let dy = (yy as f32 + 0.5 - cy) / ry;
+                    if dx * dx + dy * dy <= 1.0 {
+                        blend_px(
+                            &mut out[..],
+                            ((yy as u32 * bw + xx as u32) * 4) as usize,
+                            paint.draw_argb(),
+                        );
+                    }
+                }
+            }
+        }),
+        _ => {}
+    }
+}
+
 /// Append an op to a recording canvas handle.
 pub(crate) fn rec(vm: &mut Vm, canvas: V, op: CanvasOp) {
     let V::Ref(h) = canvas else { return };
@@ -523,6 +613,19 @@ pub(crate) fn rec(vm: &mut Vm, canvas: V, op: CanvasOp) {
         if let Some(V::Ref(th)) = pseudo_get(vm, h, PK_TARGET) {
             if th != 0 {
                 raster_path_to_bitmap(vm, th, cmds, *fill_type, *paint, mat_read(vm, h));
+            }
+        }
+    }
+    if matches!(
+        op,
+        CanvasOp::Color { .. }
+            | CanvasOp::Rect { .. }
+            | CanvasOp::Circle { .. }
+            | CanvasOp::Oval { .. }
+    ) {
+        if let Some(V::Ref(th)) = pseudo_get(vm, h, PK_TARGET) {
+            if th != 0 {
+                raster_shape_to_bitmap(vm, th, &op);
             }
         }
     }

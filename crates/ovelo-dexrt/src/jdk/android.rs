@@ -7938,11 +7938,22 @@ fn resources_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
                 "Landroid/content/res/Resources;",
                 HostState::Empty,
             ))),
-            "obtainTypedArray" | "obtainAttributes" => Some(Some(host(
-                vm,
-                "Landroid/content/res/TypedArray;",
-                HostState::Empty,
-            ))),
+            "obtainTypedArray" => {
+                let id = i64v(args.get(1).copied().unwrap_or(V::I32(0))) as u32;
+                let vals: Vec<V> = vm
+                    .apk_res
+                    .as_ref()
+                    .map(|r| r.array_items(id))
+                    .unwrap_or_default()
+                    .iter()
+                    .map(|ev| view::entry_v(vm, ev))
+                    .collect();
+                let items = arr(vm, "Ljava/lang/Object;", vals);
+                let h = vm.alloc_host("Landroid/content/res/TypedArray;", HostState::Empty);
+                pseudo_set(vm, h, view::P_TA_ITEMS, items);
+                Some(Some(V::Ref(h)))
+            }
+            "obtainAttributes" => Some(Some(view::typed_array(vm, args))),
             "getResourceName" => Some(Some(
                 match vm.apk_res.as_ref().and_then(|r| {
                     r.resource_name(i64v(args.get(1).copied().unwrap_or(V::I32(0))) as u32)
@@ -9865,6 +9876,26 @@ fn graphics_call(
                 "isRecycled" => V::I32(0),
                 _ => V::I32(1), // hasAlpha / getGenerationId
             }))
+        }
+        ("Landroid/graphics/Bitmap;", "eraseColor") => {
+            if let V::Ref(bh) = args[0] {
+                let c = i32v(args.get(1).copied().unwrap_or(V::I32(0))) as u32;
+                if let Some(Obj::Host {
+                    state: HostState::Bitmap { rgba, .. },
+                    ..
+                }) = vm.heap.get_mut(bh)
+                {
+                    let mut px = rgba.as_ref().clone();
+                    for p in px.as_chunks_mut::<4>().0 {
+                        p[0] = ((c >> 16) & 0xff) as u8;
+                        p[1] = ((c >> 8) & 0xff) as u8;
+                        p[2] = (c & 0xff) as u8;
+                        p[3] = ((c >> 24) & 0xff) as u8;
+                    }
+                    *rgba = std::rc::Rc::new(px);
+                }
+            }
+            Some(None)
         }
         ("Landroid/graphics/Bitmap;", "getPixels") => {
             // getPixels(int[] dst, int offset, int stride, int x, int y, int w, int h)
