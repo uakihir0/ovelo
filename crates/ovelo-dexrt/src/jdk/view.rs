@@ -212,6 +212,9 @@ const P_ANIM_TASK_MARKER: u32 = u32::MAX - 611;
 const P_ANIM_OWNER: u32 = u32::MAX - 612;
 /// TextWatcher objects registered through `addTextChangedListener`.
 const P_TEXT_WATCHERS: u32 = u32::MAX - 601;
+/// Cached Editable object returned by EditText.getText — identity is
+/// stable while its host buffer is synchronized from P_TEXT on access.
+const P_EDIT_TEXT_OBJ: u32 = u32::MAX - 614;
 /// CompoundButton/RadioGroup `OnCheckedChangeListener`.
 const P_CHECK_LISTENER: u32 = 0xFFFD_FFD3;
 /// Set while a checked-change callback is on the dex stack.
@@ -3687,12 +3690,43 @@ pub(crate) fn call(
         "getHint" => Some(Some(
             pseudo_get(vm, this, P_HINT).unwrap_or_else(|| jstr(vm, "")),
         )),
-        "getText" | "getTitle" => Some(Some(match pseudo_get(vm, this, P_TEXT) {
-            // Android normalizes setText(null) to the empty editable;
-            // getText never exposes a null CharSequence.
-            Some(V::Ref(0)) | Some(V::I32(0)) => jstr(vm, ""),
-            Some(v) => v,
-            None => jstr(vm, ""),
+        "getText" | "getTitle" => Some(Some({
+            let text = match pseudo_get(vm, this, P_TEXT) {
+                // Android normalizes setText(null) to the empty editable;
+                // getText never exposes a null CharSequence.
+                Some(V::Ref(0)) | Some(V::I32(0)) => String::new(),
+                Some(v) => text_value_string(vm, v).unwrap_or_default(),
+                None => String::new(),
+            };
+            if name == "getText" && is_edit_text(vm, this) {
+                let cached = pseudo_get(vm, this, P_EDIT_TEXT_OBJ);
+                let editable = match cached {
+                    Some(V::Ref(h)) if h != 0 => V::Ref(h),
+                    _ => {
+                        let v = host(
+                            vm,
+                            "Landroid/text/SpannableStringBuilder;",
+                            HostState::StrBuf(String::new()),
+                        );
+                        if let V::Ref(h) = v {
+                            pseudo_set(vm, this, P_EDIT_TEXT_OBJ, V::Ref(h));
+                        }
+                        v
+                    }
+                };
+                if let V::Ref(h) = editable {
+                    if let Some(Obj::Host {
+                        state: HostState::StrBuf(buf),
+                        ..
+                    }) = vm.heap.get_mut(h)
+                    {
+                        *buf = text;
+                    }
+                }
+                editable
+            } else {
+                jstr(vm, &text)
+            }
         })),
         "length" => {
             let len = pseudo_get(vm, this, P_TEXT)
