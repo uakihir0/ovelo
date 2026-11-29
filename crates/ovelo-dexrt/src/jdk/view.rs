@@ -4599,16 +4599,19 @@ pub(crate) fn call(
         "setSingleLine" => {
             let enabled = args.get(1).copied().map(i32v).unwrap_or(1);
             pseudo_set(vm, this, P_SINGLE_LINE, V::I32((enabled != 0) as i32));
+            mark_layout_requested(vm, this);
             Some(None)
         }
         "setMaxLines" => {
             pseudo_set(vm, this, P_MAX_LINES, V::I32(vint(args.get(1))));
+            mark_layout_requested(vm, this);
             Some(None)
         }
         "setLines" => {
             let lines = V::I32(vint(args.get(1)));
             pseudo_set(vm, this, P_EXACT_LINES, lines);
             pseudo_set(vm, this, P_MAX_LINES, lines);
+            mark_layout_requested(vm, this);
             Some(None)
         }
         "setEllipsize" => {
@@ -7442,7 +7445,10 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
             // characters to spaces. Measure that same one-line string —
             // otherwise wrap_content reserves only the widest original
             // paragraph while draw shows the flattened whole.
-            let single_line = attr_single_line(vm, this);
+            let single_line = match pseudo_get(vm, this, P_SINGLE_LINE) {
+                Some(v) => i32v(v) != 0,
+                None => attr_single_line(vm, this),
+            };
             let flattened;
             let text_to_measure = if single_line && (text.contains('\n') || text.contains('\r')) {
                 flattened = text
