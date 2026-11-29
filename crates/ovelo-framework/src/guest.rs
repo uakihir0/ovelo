@@ -945,7 +945,8 @@ impl GuestUi {
                     let GuestView::Group(gr) = &mut *g else {
                         return Ok(z_ret);
                     };
-                    if let Some(V::Ref(lp)) = lp {
+                    let effective_lp = vm.view_layout_params(child).map(V::Ref).or(lp);
+                    if let Some(V::Ref(lp)) = effective_lp {
                         let (w, h) = vm.layout_params_dims(lp);
                         let mut c = cv.borrow_mut();
                         let v = c.view_mut();
@@ -963,7 +964,7 @@ impl GuestUi {
                     if let Some(old) = gr.children.iter_mut().position(|b| child_matches(b, &cv)) {
                         gr.children.remove(old);
                     }
-                    let lp_weight = match lp {
+                    let lp_weight = match effective_lp {
                         Some(V::Ref(lph)) => vm.layout_params_weight(lph),
                         _ => 0.0,
                     };
