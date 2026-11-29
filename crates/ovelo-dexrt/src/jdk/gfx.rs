@@ -497,6 +497,9 @@ fn bitmap_mutate(vm: &mut Vm, dst_h: u32, f: impl FnOnce(&mut Vec<u8>, u32, u32)
 }
 
 fn raster_shape_to_bitmap(vm: &mut Vm, dst_h: u32, op: &CanvasOp) {
+    let px = |out: &mut [u8], bw: u32, x: i32, y: i32, argb: i32| {
+        blend_px(out, ((y as u32 * bw + x as u32) * 4) as usize, argb);
+    };
     match op {
         CanvasOp::Color { argb } => bitmap_mutate(vm, dst_h, |out, _, _| {
             for i in (0..out.len()).step_by(4) {
@@ -504,26 +507,43 @@ fn raster_shape_to_bitmap(vm: &mut Vm, dst_h: u32, op: &CanvasOp) {
             }
         }),
         CanvasOp::Rect { l, t, r, b, paint } => bitmap_mutate(vm, dst_h, |out, bw, bh| {
-            let (x0, y0) = (l.floor().max(0.0) as i32, t.floor().max(0.0) as i32);
-            let (x1, y1) = (
-                r.ceil().min(bw as f32) as i32,
-                b.ceil().min(bh as f32) as i32,
-            );
+            let stroke = paint.style == 1;
+            let half = if stroke {
+                paint.stroke_w.max(1.0) / 2.0
+            } else {
+                0.0
+            };
+            let x0 = (l - half).floor().max(0.0) as i32;
+            let y0 = (t - half).floor().max(0.0) as i32;
+            let x1 = (r + half).ceil().min(bw as f32) as i32;
+            let y1 = (b + half).ceil().min(bh as f32) as i32;
             for yy in y0..y1 {
                 for xx in x0..x1 {
-                    blend_px(
-                        &mut out[..],
-                        ((yy as u32 * bw + xx as u32) * 4) as usize,
-                        paint.draw_argb(),
-                    );
+                    let inside = !stroke || {
+                        let x = xx as f32 + 0.5;
+                        let y = yy as f32 + 0.5;
+                        x >= l - half
+                            && x <= r + half
+                            && y >= t - half
+                            && y <= b + half
+                            && !(x >= l + half && x <= r - half && y >= t + half && y <= b - half)
+                    };
+                    if inside {
+                        px(out, bw, xx, yy, paint.draw_argb());
+                    }
                 }
             }
         }),
         CanvasOp::Circle { cx, cy, r, paint } => bitmap_mutate(vm, dst_h, |out, bw, bh| {
-            let x0 = (*cx - *r).floor().max(0.0) as i32;
-            let y0 = (*cy - *r).floor().max(0.0) as i32;
-            let x1 = (*cx + *r).ceil().min(bw as f32) as i32;
-            let y1 = (*cy + *r).ceil().min(bh as f32) as i32;
+            let half = if paint.style == 1 {
+                paint.stroke_w.max(1.0) / 2.0
+            } else {
+                0.0
+            };
+            let x0 = (*cx - *r - half).floor().max(0.0) as i32;
+            let y0 = (*cy - *r - half).floor().max(0.0) as i32;
+            let x1 = (*cx + *r + half).ceil().min(bw as f32) as i32;
+            let y1 = (*cy + *r + half).ceil().min(bh as f32) as i32;
             for yy in y0..y1 {
                 for xx in x0..x1 {
                     let dx = xx as f32 + 0.5 - *cx;
@@ -535,11 +555,7 @@ fn raster_shape_to_bitmap(vm: &mut Vm, dst_h: u32, op: &CanvasOp) {
                         d <= *r
                     };
                     if inside {
-                        blend_px(
-                            &mut out[..],
-                            ((yy as u32 * bw + xx as u32) * 4) as usize,
-                            paint.draw_argb(),
-                        );
+                        px(out, bw, xx, yy, paint.draw_argb());
                     }
                 }
             }
@@ -549,16 +565,35 @@ fn raster_shape_to_bitmap(vm: &mut Vm, dst_h: u32, op: &CanvasOp) {
             let cy = (t + b) / 2.0;
             let rx = ((r - l) / 2.0).max(0.1);
             let ry = ((b - t) / 2.0).max(0.1);
-            for yy in (t.floor().max(0.0) as i32)..(b.ceil().min(bh as f32) as i32) {
-                for xx in (l.floor().max(0.0) as i32)..(r.ceil().min(bw as f32) as i32) {
-                    let dx = (xx as f32 + 0.5 - cx) / rx;
-                    let dy = (yy as f32 + 0.5 - cy) / ry;
-                    if dx * dx + dy * dy <= 1.0 {
-                        blend_px(
-                            &mut out[..],
-                            ((yy as u32 * bw + xx as u32) * 4) as usize,
-                            paint.draw_argb(),
-                        );
+            let stroke = paint.style == 1;
+            let half = if stroke {
+                paint.stroke_w.max(1.0) / 2.0
+            } else {
+                0.0
+            };
+            let x0 = (l - half).floor().max(0.0) as i32;
+            let y0 = (t - half).floor().max(0.0) as i32;
+            let x1 = (r + half).ceil().min(bw as f32) as i32;
+            let y1 = (b + half).ceil().min(bh as f32) as i32;
+            for yy in y0..y1 {
+                for xx in x0..x1 {
+                    let x = xx as f32 + 0.5;
+                    let y = yy as f32 + 0.5;
+                    let outer_rx = rx + half;
+                    let outer_ry = ry + half;
+                    let odx = (x - cx) / outer_rx;
+                    let ody = (y - cy) / outer_ry;
+                    let inside = if stroke {
+                        let inner_rx = (rx - half).max(0.1);
+                        let inner_ry = (ry - half).max(0.1);
+                        let idx = (x - cx) / inner_rx;
+                        let idy = (y - cy) / inner_ry;
+                        odx * odx + ody * ody <= 1.0 && idx * idx + idy * idy > 1.0
+                    } else {
+                        odx * odx + ody * ody <= 1.0
+                    };
+                    if inside {
+                        px(out, bw, xx, yy, paint.draw_argb());
                     }
                 }
             }
