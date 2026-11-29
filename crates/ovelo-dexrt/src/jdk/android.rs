@@ -412,6 +412,17 @@ fn mint_package_info(vm: &mut Vm, pkg: &str) -> V {
     let h = vm.alloc_host("Landroid/content/pm/PackageInfo;", HostState::Empty);
     let pv = jstr(vm, pkg);
     pseudo_set(vm, h, P_ACTION, pv);
+    pseudo_set(
+        vm,
+        h,
+        P_FLAGS,
+        V::I64(
+            installed
+                .as_ref()
+                .map(|i| i.manifest.version_code)
+                .unwrap_or(1),
+        ),
+    );
     for (field, value) in [
         ("packageName", pv),
         (
@@ -445,6 +456,7 @@ fn mint_package_info(vm: &mut Vm, pkg: &str) -> V {
         .and_then(|i| i.manifest.version_name.clone())
         .unwrap_or_default();
     let vv = jstr(vm, &vn);
+    pseudo_set(vm, h, P_META, vv);
     if let Some(fidx) = vm
         .field_index_of("Landroid/content/pm/PackageInfo;", "versionName")
         .map(|g| vm.canon_field(g))

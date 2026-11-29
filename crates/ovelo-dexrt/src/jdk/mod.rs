@@ -2974,9 +2974,16 @@ pub(crate) fn ifield(vm: &Vm, h: u32, owner: &str, name: &str) -> Option<V> {
             Some(pseudo_get(vm, h, P_DATA).unwrap_or(V::Ref(0)))
         }
         ("Landroid/content/pm/FeatureInfo;", "version") => Some(V::I32(0)),
-        ("Landroid/content/pm/PackageInfo;", "versionCode") => Some(V::I32(1)),
+        ("Landroid/content/pm/PackageInfo;", "versionCode") => Some(
+            pseudo_get(vm, h, P_FLAGS)
+                .map(|v| V::I32(i32v(v)))
+                .unwrap_or(V::I32(1)),
+        ),
+        ("Landroid/content/pm/PackageInfo;", "longVersionCode") => {
+            Some(pseudo_get(vm, h, P_FLAGS).unwrap_or(V::I64(1)))
+        }
         ("Landroid/content/pm/PackageInfo;", "versionName") => {
-            Some(V::Ref(0)) // caller lacks str context; guests tolerate null
+            Some(pseudo_get(vm, h, P_META).unwrap_or(V::Ref(0)))
         }
         ("Landroid/content/pm/ApplicationInfo;", "targetSdkVersion") => Some(V::I32(35)),
         ("Landroid/content/pm/ApplicationInfo;", "minSdkVersion") => Some(V::I32(21)),
