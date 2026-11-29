@@ -484,6 +484,11 @@ pub struct Vm {
     /// Bumped by every `pseudo_set` — lets the host render/layout
     /// passes skip rebuilding the dex-view tree when nothing changed.
     pub view_gen: u64,
+    /// Bumped when any RenderNode recording, position or alpha changes.
+    /// Parent display-list caches keep node references, so this tracks
+    /// changes visible through those references without re-recording
+    /// the parent.
+    pub(crate) display_list_gen: u64,
     /// `view_gen` value the last driven layout walk ran against —
     /// `u64::MAX` until the first pass so it always runs once.
     pub layout_gen_done: std::cell::Cell<u64>,
@@ -1144,6 +1149,7 @@ impl Vm {
             proto_sig_cache: std::cell::RefCell::new(HashMap::new()),
             str_const_cache: std::cell::RefCell::new(HashMap::new()),
             view_gen: 0,
+            display_list_gen: 0,
             layout_gen_done: std::cell::Cell::new(u64::MAX),
             gc_mark: 65_536,
             class_mirrors: HashMap::new(),
@@ -3429,6 +3435,11 @@ impl Vm {
     /// display-list recording is stale.
     pub fn view_invalid_seq(&self, view: u32) -> i32 {
         jdk::view::invalid_seq(self, view)
+    }
+
+    /// Current generation of all RenderNode display-list contents.
+    pub fn display_list_gen(&self) -> u64 {
+        self.display_list_gen
     }
 
     /// Resolve nested RenderNode references against their current

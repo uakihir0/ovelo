@@ -105,6 +105,10 @@ pub struct View {
     /// Canvas size used for that recording; layout changes require a
     /// fresh recording even when the view was not explicitly invalidated.
     pub raw_custom_ops_size: (i32, i32),
+    /// RenderNode generation at which the cached recording was last
+    /// expanded; nested child layers can change without invalidating
+    /// the parent view itself.
+    pub raw_custom_ops_display_gen: u64,
     /// Pressed while the pointer that went down on this view is still
     /// down; a click only fires when the release also lands inside.
     pub pressed: bool,
@@ -131,6 +135,7 @@ impl View {
             raw_custom_ops: None,
             raw_custom_ops_seq: -1,
             raw_custom_ops_size: (0, 0),
+            raw_custom_ops_display_gen: 0,
             pressed: false,
             dirty: true,
         }
