@@ -4898,6 +4898,91 @@ fn resolve_implicit_activity(vm: &mut Vm, ih: u32) -> Option<String> {
     })
 }
 
+fn content_authority(uri: &str) -> &str {
+    uri.strip_prefix("content://")
+        .and_then(|rest| rest.split('/').next())
+        .unwrap_or("")
+}
+
+fn provider_uri_data_path(vm: &mut Vm, uri_v: V, uri: &str) -> Option<String> {
+    if crate::dbg_flag("OVELO_CONTENTDBG") {
+        eprintln!(
+            "[content] provider-query authority={:?} registered={}",
+            content_authority(uri),
+            vm.provider_authorities.contains_key(content_authority(uri))
+        );
+    }
+    let ph = vm
+        .provider_authorities
+        .get(content_authority(uri))
+        .copied()?;
+    let cursor = vm
+        .call_virtual(
+            ph,
+            "query",
+            &[uri_v, V::Ref(0), V::Ref(0), V::Ref(0), V::Ref(0)],
+        )
+        .ok()??;
+    let V::Ref(cur) = cursor else { return None };
+    if cur == 0 {
+        return None;
+    }
+    let moved = vm.call_virtual(cur, "moveToFirst", &[]).ok()??;
+    if crate::dbg_flag("OVELO_CONTENTDBG") {
+        eprintln!("[content] provider-query cursor=h{cur} moved={moved:?}");
+    }
+    if !matches!(moved, V::I32(1)) {
+        return None;
+    }
+    let col_name = jstr(vm, "_data");
+    let col = match vm.call_virtual(cur, "getColumnIndex", &[col_name]).ok()?? {
+        V::I32(n) if n >= 0 => n,
+        _ => return None,
+    };
+    let value = vm.call_virtual(cur, "getString", &[V::I32(col)]).ok()??;
+    sv(vm, value)
+}
+
+fn host_open_file_intent(vm: &mut Vm, intent: u32) -> bool {
+    let Some(uri_v) = pseudo_get(vm, intent, P_DATA) else {
+        return false;
+    };
+    let Some(uri) = sv(vm, uri_v) else {
+        return false;
+    };
+    let logical = media_uri_path(vm, &uri).or_else(|| provider_uri_data_path(vm, uri_v, &uri));
+    if crate::dbg_flag("OVELO_CONTENTDBG") {
+        eprintln!("[content] view-open uri={uri:?} logical={logical:?}");
+    }
+    let Some(logical) = logical else { return false };
+    let path = io::fspath(vm, &logical);
+    if !path.is_file() {
+        return false;
+    }
+    // VIEW integration is limited to the emulated shared-storage tree:
+    // guests may hand a file to the desktop, but must not use this
+    // implicit-intent fallback as an arbitrary host-file opener.
+    let Ok(root) = vm.external_root.canonicalize() else {
+        return false;
+    };
+    let Ok(real) = path.canonicalize() else {
+        return false;
+    };
+    if !real.starts_with(root) {
+        if crate::dbg_flag("OVELO_CONTENTDBG") {
+            eprintln!("[content] view-open outside-root real={real:?}");
+        }
+        return false;
+    }
+    std::process::Command::new("open")
+        .arg(&real)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .is_ok()
+}
+
 fn intent_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     let V::Ref(h) = args.first().copied().unwrap_or(V::Ref(0)) else {
         return Ok(None);
@@ -6502,6 +6587,12 @@ fn context_call(
                         })
                     });
                     vm.pending_activity = Some((d, clone_intent(vm, ih)));
+                } else if action.as_deref() == Some("android.intent.action.VIEW")
+                    && host_open_file_intent(vm, ih)
+                {
+                    // Desktop integration: when no guest activity can view
+                    // shared-storage content, hand the resolved file to the
+                    // host OS rather than reporting a spurious missing app.
                 } else {
                     // Android resolves the component before dispatch and
                     // throws ActivityNotFoundException synchronously when

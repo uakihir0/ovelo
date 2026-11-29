@@ -1758,6 +1758,9 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                                     for authority in
                                         authorities.split(';').filter(|a| !a.is_empty())
                                     {
+                                        if std::env::var_os("OVELO_CONTENTDBG").is_some() {
+                                            eprintln!("[content] provider {authority} -> h{ph}");
+                                        }
                                         v.provider_authorities.insert(authority.to_string(), ph);
                                     }
                                 }
