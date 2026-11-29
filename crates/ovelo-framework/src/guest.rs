@@ -1495,9 +1495,11 @@ impl GuestUi {
                     && existing_seq == vm.view_invalid_seq(h)
                     && existing_size == (w, hh);
                 let Some(raw) = (if valid { existing } else { None }).or_else(|| {
+                    // Invalidation during onDraw is a request for the next
+                    // frame, not proof that this capture is current.
+                    let seq = vm.view_invalid_seq(h);
                     let captured = vm.guest_draw_ops_raw(h, w, hh);
                     let raw = Rc::new(captured);
-                    let seq = vm.view_invalid_seq(h);
                     captured_raw = Some((raw.clone(), seq, (w, hh)));
                     Some(raw)
                 }) else {
