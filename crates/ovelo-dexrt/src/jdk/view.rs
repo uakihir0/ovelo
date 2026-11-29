@@ -1503,6 +1503,14 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
                 Some(V::I32(n)) => n,
                 _ => 0,
             });
+    let overrides_draw = vm.heap.class_of(h).is_some_and(|ci| {
+        ["onDraw", "dispatchDraw"].iter().any(|m| {
+            vm.find_method_on_chain_sig(ci, m, &["Landroid/graphics/Canvas;"])
+                .ok()
+                .flatten()
+                .is_some()
+        })
+    });
     Some(DexViewInfo {
         desc,
         is_group,
@@ -1520,7 +1528,11 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
         listener,
         frame,
         layout_requested: layout_requested(vm, h),
-        image: view_content_image(vm, h, icon_only).map(|img| tint_image(vm, h, img)),
+        image: if overrides_draw {
+            None
+        } else {
+            view_content_image(vm, h, icon_only).map(|img| tint_image(vm, h, img))
+        },
         padding: (pad_l, pad_t, pad_r, pad_b),
         scale_type: match attr_find(vm, h, "scaleType") {
             Some(V::I32(v)) => v,
