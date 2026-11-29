@@ -1909,6 +1909,22 @@ fn system_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opt
         }
         "setProperty" | "clearProperty" => Some(Some(V::Ref(0))),
         "getenv" => {
+            if args.is_empty() {
+                let pairs = [
+                    ("EXTERNAL_STORAGE", "/sdcard"),
+                    ("ANDROID_DATA", "/data"),
+                    ("ANDROID_ROOT", "/system"),
+                    ("ANDROID_STORAGE", "/storage"),
+                ]
+                .into_iter()
+                .map(|(k, v)| (jstr(vm, k), jstr(vm, v)))
+                .collect();
+                return Ok(Some(Some(host(
+                    vm,
+                    "Ljava/util/HashMap;",
+                    HostState::Map(pairs),
+                ))));
+            }
             let key = sv(vm, args[0]).unwrap_or_default();
             let value = match key.as_str() {
                 "EXTERNAL_STORAGE" => Some("/sdcard"),
