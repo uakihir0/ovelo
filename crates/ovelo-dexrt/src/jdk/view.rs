@@ -12102,8 +12102,9 @@ pub(crate) fn dialog_show(vm: &mut Vm, dialog: u32) {
         // `setContentView` can replace the content between shows while
         // the panel object is reused. Drop the prior child or both old
         // and new content remain stacked in the same panel.
+        let title_view = pseudo_get(vm, dialog, P_DIALOG_TITLE_VIEW);
         for child in children(vm, root) {
-            if child != V::Ref(content) {
+            if child != V::Ref(content) && Some(child) != title_view {
                 detach(vm, root, child, true);
             }
         }
