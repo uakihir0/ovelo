@@ -1496,12 +1496,10 @@ impl GuestUi {
                     && existing_size == (w, hh);
                 let Some(raw) = (if valid { existing } else { None }).or_else(|| {
                     let captured = vm.guest_draw_ops_raw(h, w, hh);
-                    (!captured.is_empty()).then(|| {
-                        let raw = Rc::new(captured);
-                        let seq = vm.view_invalid_seq(h);
-                        captured_raw = Some((raw.clone(), seq, (w, hh)));
-                        raw
-                    })
+                    let raw = Rc::new(captured);
+                    let seq = vm.view_invalid_seq(h);
+                    captured_raw = Some((raw.clone(), seq, (w, hh)));
+                    Some(raw)
                 }) else {
                     continue;
                 };
