@@ -394,6 +394,8 @@ pub struct DexViewInfo {
     pub lp_w: i32,
     /// Requested height.
     pub lp_h: i32,
+    /// Requested LinearLayout weight.
+    pub lp_weight: f32,
     /// `View.VISIBLE` (invisible/gone nodes are skipped by the caller).
     pub visible: bool,
     /// OnClick listener handle (0 = none).
@@ -1231,12 +1233,20 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
                 }),
         },
     };
-    let lp_w = attr_find(vm, h, "layout_width")
-        .map(|v| len_v(vm, v))
-        .unwrap_or(-1);
-    let lp_h = attr_find(vm, h, "layout_height")
-        .map(|v| len_v(vm, v))
-        .unwrap_or(-2);
+    let lp_obj = match pseudo_get(vm, h, P_LP) {
+        Some(V::Ref(lp)) if lp != 0 => Some(lp),
+        _ => None,
+    };
+    let lp_dim_info = |name: &str, fallback: i32| {
+        lp_obj
+            .and_then(|lp| lp_field_t(vm, lp, name, "I"))
+            .and_then(|v| lp_px(vm, v))
+            .or_else(|| attr_find(vm, h, &format!("layout_{name}")).map(|v| len_v(vm, v)))
+            .unwrap_or(fallback)
+    };
+    let lp_w = lp_dim_info("width", -1);
+    let lp_h = lp_dim_info("height", -2);
+    let lp_weight = lp_obj.map(|lp| lp_weight_of(vm, lp)).unwrap_or(0.0);
     // `android:visibility` is an XML enum: 0=visible, 1=invisible,
     // 2=gone — map to the View constants (0/4/8) the rest of the
     // runtime uses.
@@ -1329,6 +1339,7 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
         bg_color,
         lp_w,
         lp_h,
+        lp_weight,
         visible,
         listener,
         frame,
@@ -6641,6 +6652,11 @@ pub(crate) fn lp_field(vm: &Vm, lp: u32, name: &str) -> Option<V> {
     lp_field_t(vm, lp, name, "I")
 }
 
+/// Record LinearLayout orientation for dex-side measurement and host snapshots.
+pub fn set_linear_orientation(vm: &mut Vm, this: u32, orientation: i32) {
+    pseudo_set(vm, this, P_ORIENTATION, V::I32(orientation));
+}
+
 /// `(width, height)` requested by a dex LayoutParams object — `-1`
 /// match_parent / `-2` wrap_content pass through. For the host-side
 /// view bridge, which must size bridged children from the LP the app
@@ -6650,6 +6666,13 @@ pub fn lp_dims(vm: &Vm, lp: u32) -> (Option<i32>, Option<i32>) {
         lp_field(vm, lp, "width").and_then(|v| lp_px(vm, v)),
         lp_field(vm, lp, "height").and_then(|v| lp_px(vm, v)),
     )
+}
+
+/// Layout weight requested by a dex LayoutParams object.
+pub fn lp_weight_of(vm: &Vm, lp: u32) -> f32 {
+    lp_field_t(vm, lp, "weight", "F")
+        .map(|v| lp_weight(vm, v))
+        .unwrap_or(0.0)
 }
 
 fn lp_field_t(vm: &Vm, lp: u32, name: &str, ty: &str) -> Option<V> {
@@ -7442,12 +7465,9 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
             let wsum = if wsum > 0.0 { wsum } else { total_weight };
             let mut final_total = base_total;
             for item in shares {
-                if item.axis_dim > 0 {
-                    final_total += item.old_total;
-                    continue;
-                }
                 let share = (distributable as f32 * item.weight / wsum) as i32;
-                let new_axis = if matches!(item.axis_dim, -1 | 0) {
+                let zero_weighted = matches!(item.axis_dim, -1 | 0);
+                let new_axis = if zero_weighted {
                     share
                 } else {
                     item.old_axis + share
@@ -7477,7 +7497,11 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
                     .call_virtual(item.ch, "measure", &[V::I32(ws), V::I32(hs)])
                     .is_ok()
                 {
-                    final_total += new_axis.max(0) + item.margin;
+                    if zero_weighted {
+                        final_total += new_axis.max(0) + item.margin;
+                    } else {
+                        final_total += share.max(0);
+                    }
                     let new_cross = if linear_v {
                         pint(vm, item.ch, P_MEAS_W) & 0x00FF_FFFF
                     } else {

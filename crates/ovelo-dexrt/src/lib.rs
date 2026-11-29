@@ -3253,6 +3253,16 @@ impl Vm {
         jdk::view::lp_dims(self, lp)
     }
 
+    /// Weight carried by a dex LayoutParams object.
+    pub fn layout_params_weight(&self, lp: u32) -> f32 {
+        jdk::view::lp_weight_of(self, lp)
+    }
+
+    /// Record a LinearLayout orientation mutation from the guest bridge.
+    pub fn set_linear_orientation(&mut self, view: u32, orientation: i32) {
+        jdk::view::set_linear_orientation(self, view, orientation);
+    }
+
     /// The dex parent of a view object, 0 when unattached.
     pub fn dex_parent(&self, h: u32) -> u32 {
         match jdk::pseudo_get(self, h, jdk::view::P_PARENT) {
