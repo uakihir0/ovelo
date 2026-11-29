@@ -460,6 +460,19 @@ fn attr_find(vm: &Vm, h: u32, name: &str) -> Option<V> {
     None
 }
 
+fn styled_int_attr(vm: &Vm, h: u32, name: &str, attr_id: u32) -> Option<i32> {
+    attr_find(vm, h, name).map(i32v).or_else(|| {
+        let style = match attr_find(vm, h, "style") {
+            Some(V::I32(s)) if s > 0 => s as u32,
+            _ => return None,
+        };
+        vm.apk_res
+            .as_ref()?
+            .style_item(style, attr_id)
+            .map(|ev| ev.data as i32)
+    })
+}
+
 fn xml_value_bool(vm: &Vm, v: &Value) -> Option<bool> {
     match v {
         Value::Int(i) => Some(*i != 0),
@@ -1234,26 +1247,29 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
         Some(V::Ref(l)) => l,
         _ => 0,
     };
-    let gravity = match attr_find(vm, h, "gravity") {
-        Some(V::I32(g)) => g,
-        Some(V::Ref(r)) => s(vm, r)
-            .map(|n| {
-                n.split('|').fold(0, |acc, f| {
-                    acc | match f.trim() {
-                        "center" => 0x11,
-                        "center_horizontal" => 0x1,
-                        "center_vertical" => 0x10,
-                        "top" => 0x30,
-                        "bottom" => 0x50,
-                        "left" | "start" => 0x3,
-                        "right" | "end" => 0x5,
-                        "fill" => 0x77,
-                        _ => 0,
-                    }
+    let gravity = match styled_int_attr(vm, h, "gravity", 0x0101_00af) {
+        Some(g) => g,
+        None => match attr_find(vm, h, "gravity") {
+            Some(V::I32(g)) => g,
+            Some(V::Ref(r)) => s(vm, r)
+                .map(|n| {
+                    n.split('|').fold(0, |acc, f| {
+                        acc | match f.trim() {
+                            "center" => 0x11,
+                            "center_horizontal" => 0x1,
+                            "center_vertical" => 0x10,
+                            "top" => 0x30,
+                            "bottom" => 0x50,
+                            "left" | "start" => 0x3,
+                            "right" | "end" => 0x5,
+                            "fill" => 0x77,
+                            _ => 0,
+                        }
+                    })
                 })
-            })
-            .unwrap_or(0),
-        _ => 0,
+                .unwrap_or(0),
+            _ => 0,
+        },
     };
     let kids: Vec<u32> = children(vm, h)
         .iter()
