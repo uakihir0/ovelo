@@ -534,13 +534,15 @@ fn raster_text_to_bitmap(
     if text.is_empty() {
         return;
     }
-    let scale = ((m[0] * m[0] + m[3] * m[3]).sqrt()).max(0.01);
-    let size = (paint.text_size * scale).max(1.0);
+    let sx = ((m[0] * m[0] + m[3] * m[3]).sqrt()).max(0.01);
+    let sy = ((m[1] * m[1] + m[4] * m[4]).sqrt()).max(0.01);
+    let size = (paint.text_size * sy).max(1.0);
+    let x_scale = (sx / sy).max(0.01);
     let glyphs = bitmap_fonts(|fonts| fonts.shaped_run(text, size)).unwrap_or_default();
     if glyphs.is_empty() {
         return;
     }
-    let width: f32 = glyphs.iter().map(|g| g.x_adv).sum();
+    let width: f32 = glyphs.iter().map(|g| g.x_adv).sum::<f32>() * x_scale;
     let (mut pen, base) = mat_point(m, x, y);
     match paint.align {
         1 => pen -= width / 2.0,
@@ -551,26 +553,32 @@ fn raster_text_to_bitmap(
     bitmap_mutate(vm, dst_h, |out, bw, bh| {
         let mut pen = pen;
         for g in &glyphs {
-            let gx0 = (pen + g.x_off).round() as i32 + g.bmp.xmin;
+            if g.bmp.w == 0 || g.bmp.h == 0 {
+                pen += g.x_adv * x_scale;
+                continue;
+            }
+            let gx0 = (pen + (g.x_off + g.bmp.xmin as f32) * x_scale).round() as i32;
             let gy0 = base.round() as i32 - g.y_off.round() as i32 - g.bmp.ymin - g.bmp.h as i32;
+            let scaled_w = ((g.bmp.w as f32) * x_scale).ceil().max(1.0) as usize;
             for gy in 0..g.bmp.h {
                 let yy = gy0 + gy as i32;
                 if yy < 0 || yy >= bh as i32 {
                     continue;
                 }
-                for gx in 0..g.bmp.w {
-                    let xx = gx0 + gx as i32;
+                for dx in 0..scaled_w {
+                    let xx = gx0 + dx as i32;
                     if xx < 0 || xx >= bw as i32 {
                         continue;
                     }
-                    let cov = g.bmp.cov[gy * g.bmp.w + gx];
+                    let gx = ((dx as f32) / x_scale).floor() as usize;
+                    let cov = g.bmp.cov[gy * g.bmp.w + gx.min(g.bmp.w - 1)];
                     if cov != 0 {
                         let i = ((yy as u32 * bw + xx as u32) * 4) as usize;
                         blend_px_coverage(out, i, argb, u32::from(cov), 255);
                     }
                 }
             }
-            pen += g.x_adv;
+            pen += g.x_adv * x_scale;
         }
     });
 }
