@@ -43,6 +43,13 @@ const PK_FILLTYPE: u32 = 0xFFFD_FF17;
 const PK_FILLORD: u32 = 0xFFFD_FF18;
 /// Per-canvas matrix save stack (a host float array handle).
 const PK_MATSTACK: u32 = 0xFFFD_FF19;
+/// Current device-space bitmap clip and its save stack.
+const PK_CLIPSET: u32 = 0xFFFD_FF1B;
+const PK_CLIP_L: u32 = 0xFFFD_FF1C;
+const PK_CLIP_T: u32 = 0xFFFD_FF1D;
+const PK_CLIP_R: u32 = 0xFFFD_FF1E;
+const PK_CLIP_B: u32 = 0xFFFD_FF1F;
+const PK_CLIPSTACK: u32 = 0xFFFD_FF30;
 /// `android.graphics.Matrix` affine coefficients — Android's first
 /// six of nine values: x' = m0·x + m1·y + m2, y' = m3·x + m4·y + m5.
 /// Perspective row stays [0,0,1].
@@ -151,6 +158,98 @@ fn canvas_mat_pop(vm: &mut Vm, h: u32) {
             f.insert(PK_MATSTACK as u64, V::Ref(ah));
         }
     }
+}
+
+fn canvas_clip_read(vm: &Vm, h: u32) -> Option<(f32, f32, f32, f32)> {
+    if i32v(pseudo_get(vm, h, PK_CLIPSET).unwrap_or(V::I32(0))) == 0 {
+        return None;
+    }
+    Some((
+        flt(pseudo_get(vm, h, PK_CLIP_L).unwrap_or(V::F32(0.0))),
+        flt(pseudo_get(vm, h, PK_CLIP_T).unwrap_or(V::F32(0.0))),
+        flt(pseudo_get(vm, h, PK_CLIP_R).unwrap_or(V::F32(0.0))),
+        flt(pseudo_get(vm, h, PK_CLIP_B).unwrap_or(V::F32(0.0))),
+    ))
+}
+
+fn canvas_clip_write(vm: &mut Vm, h: u32, clip: Option<(f32, f32, f32, f32)>) {
+    pseudo_set(vm, h, PK_CLIPSET, V::I32(i32::from(clip.is_some())));
+    let (l, t, r, b) = clip.unwrap_or((0.0, 0.0, 0.0, 0.0));
+    pseudo_set(vm, h, PK_CLIP_L, V::F32(l));
+    pseudo_set(vm, h, PK_CLIP_T, V::F32(t));
+    pseudo_set(vm, h, PK_CLIP_R, V::F32(r));
+    pseudo_set(vm, h, PK_CLIP_B, V::F32(b));
+}
+
+fn canvas_clip_push(vm: &mut Vm, h: u32) {
+    let mut vals = match pseudo_get(vm, h, PK_CLIPSTACK) {
+        Some(V::Ref(ah)) => match vm.heap.get(ah) {
+            Some(Obj::Array { data, .. }) => data.clone(),
+            _ => Vec::new(),
+        },
+        _ => Vec::new(),
+    };
+    let clip = canvas_clip_read(vm, h);
+    let (l, t, r, b) = clip.unwrap_or((0.0, 0.0, 0.0, 0.0));
+    vals.push(V::I32(i32::from(clip.is_some())));
+    for v in [l, t, r, b] {
+        vals.push(V::F32(v));
+    }
+    let ah = vm.heap.alloc(Obj::Array {
+        elem: "F".into(),
+        data: vals,
+    });
+    if let Some(f) = fields_mut(vm, h) {
+        f.insert(PK_CLIPSTACK as u64, V::Ref(ah));
+    }
+}
+
+fn canvas_clip_pop(vm: &mut Vm, h: u32) {
+    let mut vals = match pseudo_get(vm, h, PK_CLIPSTACK) {
+        Some(V::Ref(ah)) => match vm.heap.get(ah) {
+            Some(Obj::Array { data, .. }) => data.clone(),
+            _ => Vec::new(),
+        },
+        _ => Vec::new(),
+    };
+    if vals.len() >= 5 {
+        let tail = vals.split_off(vals.len() - 5);
+        let clip =
+            (i32v(tail[0]) != 0).then(|| (flt(tail[1]), flt(tail[2]), flt(tail[3]), flt(tail[4])));
+        canvas_clip_write(vm, h, clip);
+        let ah = vm.heap.alloc(Obj::Array {
+            elem: "F".into(),
+            data: vals,
+        });
+        if let Some(f) = fields_mut(vm, h) {
+            f.insert(PK_CLIPSTACK as u64, V::Ref(ah));
+        }
+    }
+}
+
+fn canvas_clip_intersect(vm: &mut Vm, h: u32, l: f32, t: f32, r: f32, b: f32) {
+    let m = mat_read(vm, h);
+    let pts = [
+        mat_point(m, l, t),
+        mat_point(m, r, t),
+        mat_point(m, r, b),
+        mat_point(m, l, b),
+    ];
+    let mut nl = pts[0].0;
+    let mut nt = pts[0].1;
+    let mut nr = pts[0].0;
+    let mut nb = pts[0].1;
+    for p in &pts[1..] {
+        nl = nl.min(p.0);
+        nt = nt.min(p.1);
+        nr = nr.max(p.0);
+        nb = nb.max(p.1);
+    }
+    let clip = match canvas_clip_read(vm, h) {
+        Some((cl, ct, cr, cb)) => (nl.max(cl), nt.max(ct), nr.min(cr), nb.min(cb)),
+        None => (nl, nt, nr, nb),
+    };
+    canvas_clip_write(vm, h, Some(clip));
 }
 
 fn mat_point(m: [f32; 6], x: f32, y: f32) -> (f32, f32) {
@@ -496,7 +595,171 @@ fn bitmap_mutate(vm: &mut Vm, dst_h: u32, f: impl FnOnce(&mut Vec<u8>, u32, u32)
     }
 }
 
-fn raster_shape_to_bitmap(vm: &mut Vm, dst_h: u32, op: &CanvasOp) {
+fn bitmap_snapshot(vm: &Vm, dst_h: u32) -> Option<(Vec<u8>, u32, u32)> {
+    match vm.heap.get(dst_h) {
+        Some(Obj::Host {
+            state: HostState::Bitmap { w, h, rgba },
+            ..
+        }) => Some((rgba.as_ref().clone(), *w, *h)),
+        _ => None,
+    }
+}
+
+fn bitmap_restore_outside_clip(vm: &mut Vm, dst_h: u32, before: &[u8], clip: (f32, f32, f32, f32)) {
+    let (bw, bh, base) = match vm.heap.get(dst_h) {
+        Some(Obj::Host {
+            state: HostState::Bitmap { w, h, rgba },
+            ..
+        }) => (*w, *h, rgba.clone()),
+        _ => return,
+    };
+    if before.len() != base.len() {
+        return;
+    }
+    let l = clip.0.floor() as i32;
+    let t = clip.1.floor() as i32;
+    let r = clip.2.ceil() as i32;
+    let b = clip.3.ceil() as i32;
+    let mut out = base.as_ref().clone();
+    for y in 0..bh as i32 {
+        for x in 0..bw as i32 {
+            if x >= l && x < r && y >= t && y < b {
+                continue;
+            }
+            let i = ((y as u32 * bw + x as u32) * 4) as usize;
+            out[i..i + 4].copy_from_slice(&before[i..i + 4]);
+        }
+    }
+    if let Some(Obj::Host {
+        state: HostState::Bitmap { rgba: dst, .. },
+        ..
+    }) = vm.heap.get_mut(dst_h)
+    {
+        *dst = std::rc::Rc::new(out);
+    }
+}
+
+fn raster_bitmap_clipped(
+    vm: &mut Vm,
+    dst_h: u32,
+    clip: Option<(f32, f32, f32, f32)>,
+    f: impl FnOnce(&mut Vm),
+) {
+    let before = clip.and_then(|c| bitmap_snapshot(vm, dst_h).map(|s| (c, s.0)));
+    f(vm);
+    if let Some((c, pixels)) = before {
+        bitmap_restore_outside_clip(vm, dst_h, &pixels, c);
+    }
+}
+
+fn bitmap_fonts<R>(f: impl FnOnce(&ovelo_ui::FontSet) -> R) -> R {
+    thread_local! {
+        static FONTS: std::cell::RefCell<Option<ovelo_ui::FontSet>> =
+            const { std::cell::RefCell::new(None) };
+    }
+    FONTS.with(|cell| {
+        if cell.borrow().is_none() {
+            let mut fonts = ovelo_ui::FontSet::new();
+            for path in [
+                "/System/Library/Fonts/Supplemental/Arial.ttf",
+                "/System/Library/Fonts/Helvetica.ttc",
+                "/System/Library/Fonts/HelveticaNeue.ttc",
+                "/System/Library/Fonts/Geneva.ttf",
+            ] {
+                fonts.load_file(path);
+            }
+            fonts.load_dirs(&[
+                "/System/Library/Fonts",
+                "/System/Library/Fonts/Supplemental",
+            ]);
+            *cell.borrow_mut() = Some(fonts);
+        }
+        f(cell.borrow().as_ref().expect("bitmap font set"))
+    })
+}
+
+fn raster_text_to_bitmap(
+    vm: &mut Vm,
+    dst_h: u32,
+    text: &str,
+    x: f32,
+    y: f32,
+    paint: PaintState,
+    m: [f32; 6],
+) {
+    if text.is_empty() {
+        return;
+    }
+    let sx = ((m[0] * m[0] + m[3] * m[3]).sqrt()).max(0.01);
+    let sy = ((m[1] * m[1] + m[4] * m[4]).sqrt()).max(0.01);
+    let size = (paint.text_size * sy).max(1.0);
+    let x_scale = (sx / sy).max(0.01);
+    let glyphs = bitmap_fonts(|fonts| fonts.shaped_run(text, size)).unwrap_or_default();
+    if glyphs.is_empty() {
+        return;
+    }
+    let width: f32 = glyphs.iter().map(|g| g.x_adv).sum::<f32>() * x_scale;
+    let (mut pen, base) = mat_point(m, x, y);
+    match paint.align {
+        1 => pen -= width / 2.0,
+        2 => pen -= width,
+        _ => {}
+    }
+    let argb = paint.draw_argb();
+    bitmap_mutate(vm, dst_h, |out, bw, bh| {
+        let mut pen = pen;
+        for g in &glyphs {
+            if g.bmp.w == 0 || g.bmp.h == 0 {
+                pen += g.x_adv * x_scale;
+                continue;
+            }
+            let gx0 = (pen + (g.x_off + g.bmp.xmin as f32) * x_scale).round() as i32;
+            let gy0 = base.round() as i32 - g.y_off.round() as i32 - g.bmp.ymin - g.bmp.h as i32;
+            let scaled_w = ((g.bmp.w as f32) * x_scale).ceil().max(1.0) as usize;
+            for gy in 0..g.bmp.h {
+                let yy = gy0 + gy as i32;
+                if yy < 0 || yy >= bh as i32 {
+                    continue;
+                }
+                for dx in 0..scaled_w {
+                    let xx = gx0 + dx as i32;
+                    if xx < 0 || xx >= bw as i32 {
+                        continue;
+                    }
+                    let gx = ((dx as f32) / x_scale).floor() as usize;
+                    let cov = g.bmp.cov[gy * g.bmp.w + gx.min(g.bmp.w - 1)];
+                    if cov != 0 {
+                        let i = ((yy as u32 * bw + xx as u32) * 4) as usize;
+                        blend_px_coverage(out, i, argb, u32::from(cov), 255);
+                    }
+                }
+            }
+            pen += g.x_adv * x_scale;
+        }
+    });
+}
+
+fn mat_bbox(m: [f32; 6], l: f32, t: f32, r: f32, b: f32) -> (f32, f32, f32, f32) {
+    let pts = [
+        mat_point(m, l, t),
+        mat_point(m, r, t),
+        mat_point(m, r, b),
+        mat_point(m, l, b),
+    ];
+    let mut xl = pts[0].0;
+    let mut yt = pts[0].1;
+    let mut xr = pts[0].0;
+    let mut yb = pts[0].1;
+    for p in &pts[1..] {
+        xl = xl.min(p.0);
+        yt = yt.min(p.1);
+        xr = xr.max(p.0);
+        yb = yb.max(p.1);
+    }
+    (xl, yt, xr, yb)
+}
+
+fn raster_shape_to_bitmap(vm: &mut Vm, dst_h: u32, op: &CanvasOp, m: [f32; 6]) {
     let px = |out: &mut [u8], bw: u32, x: i32, y: i32, argb: i32| {
         blend_px(out, ((y as u32 * bw + x as u32) * 4) as usize, argb);
     };
@@ -513,20 +776,22 @@ fn raster_shape_to_bitmap(vm: &mut Vm, dst_h: u32, op: &CanvasOp) {
             } else {
                 0.0
             };
-            let x0 = (l - half).floor().max(0.0) as i32;
-            let y0 = (t - half).floor().max(0.0) as i32;
-            let x1 = (r + half).ceil().min(bw as f32) as i32;
-            let y1 = (b + half).ceil().min(bh as f32) as i32;
+            let (bl, bt, br, bb) = mat_bbox(m, l - half, t - half, r + half, b + half);
+            let x0 = bl.floor().max(0.0) as i32;
+            let y0 = bt.floor().max(0.0) as i32;
+            let x1 = br.ceil().min(bw as f32) as i32;
+            let y1 = bb.ceil().min(bh as f32) as i32;
             for yy in y0..y1 {
                 for xx in x0..x1 {
-                    let inside = !stroke || {
-                        let x = xx as f32 + 0.5;
-                        let y = yy as f32 + 0.5;
+                    let (x, y) = inv_mat_point(m, xx as f32 + 0.5, yy as f32 + 0.5);
+                    let inside = if stroke {
                         x >= l - half
                             && x <= r + half
                             && y >= t - half
                             && y <= b + half
                             && !(x >= l + half && x <= r - half && y >= t + half && y <= b - half)
+                    } else {
+                        x >= *l && x <= *r && y >= *t && y <= *b
                     };
                     if inside {
                         px(out, bw, xx, yy, paint.draw_argb());
@@ -540,14 +805,22 @@ fn raster_shape_to_bitmap(vm: &mut Vm, dst_h: u32, op: &CanvasOp) {
             } else {
                 0.0
             };
-            let x0 = (*cx - *r - half).floor().max(0.0) as i32;
-            let y0 = (*cy - *r - half).floor().max(0.0) as i32;
-            let x1 = (*cx + *r + half).ceil().min(bw as f32) as i32;
-            let y1 = (*cy + *r + half).ceil().min(bh as f32) as i32;
+            let (bl, bt, br, bb) = mat_bbox(
+                m,
+                cx - r - half,
+                cy - r - half,
+                cx + r + half,
+                cy + r + half,
+            );
+            let x0 = bl.floor().max(0.0) as i32;
+            let y0 = bt.floor().max(0.0) as i32;
+            let x1 = br.ceil().min(bw as f32) as i32;
+            let y1 = bb.ceil().min(bh as f32) as i32;
             for yy in y0..y1 {
                 for xx in x0..x1 {
-                    let dx = xx as f32 + 0.5 - *cx;
-                    let dy = yy as f32 + 0.5 - *cy;
+                    let (lx, ly) = inv_mat_point(m, xx as f32 + 0.5, yy as f32 + 0.5);
+                    let dx = lx - *cx;
+                    let dy = ly - *cy;
                     let d = (dx * dx + dy * dy).sqrt();
                     let inside = if paint.style == 1 {
                         (d - *r).abs() <= paint.stroke_w.max(1.0) / 2.0
@@ -571,14 +844,14 @@ fn raster_shape_to_bitmap(vm: &mut Vm, dst_h: u32, op: &CanvasOp) {
             } else {
                 0.0
             };
-            let x0 = (l - half).floor().max(0.0) as i32;
-            let y0 = (t - half).floor().max(0.0) as i32;
-            let x1 = (r + half).ceil().min(bw as f32) as i32;
-            let y1 = (b + half).ceil().min(bh as f32) as i32;
+            let (bl, bt, br, bb) = mat_bbox(m, l - half, t - half, r + half, b + half);
+            let x0 = bl.floor().max(0.0) as i32;
+            let y0 = bt.floor().max(0.0) as i32;
+            let x1 = br.ceil().min(bw as f32) as i32;
+            let y1 = bb.ceil().min(bh as f32) as i32;
             for yy in y0..y1 {
                 for xx in x0..x1 {
-                    let x = xx as f32 + 0.5;
-                    let y = yy as f32 + 0.5;
+                    let (x, y) = inv_mat_point(m, xx as f32 + 0.5, yy as f32 + 0.5);
                     let outer_rx = rx + half;
                     let outer_ry = ry + half;
                     let odx = (x - cx) / outer_rx;
@@ -605,6 +878,7 @@ fn raster_shape_to_bitmap(vm: &mut Vm, dst_h: u32, op: &CanvasOp) {
 /// Append an op to a recording canvas handle.
 pub(crate) fn rec(vm: &mut Vm, canvas: V, op: CanvasOp) {
     let V::Ref(h) = canvas else { return };
+    let clip = canvas_clip_read(vm, h);
     if crate::dbg_flag("OVELO_TEXTDBG") {
         if let CanvasOp::Text { text, x, y, paint } = &op {
             eprintln!(
@@ -629,13 +903,15 @@ pub(crate) fn rec(vm: &mut Vm, canvas: V, op: CanvasOp) {
     {
         if let Some(V::Ref(th)) = pseudo_get(vm, h, PK_TARGET) {
             if th != 0 {
-                bitmap_blit(
-                    vm,
-                    th,
-                    (*x, *y, *w as f32, *dh as f32),
-                    (*src_w, *src_h),
-                    rgba,
-                );
+                raster_bitmap_clipped(vm, th, clip, |vm| {
+                    bitmap_blit(
+                        vm,
+                        th,
+                        (*x, *y, *w as f32, *dh as f32),
+                        (*src_w, *src_h),
+                        rgba,
+                    );
+                });
             }
         }
     }
@@ -647,7 +923,10 @@ pub(crate) fn rec(vm: &mut Vm, canvas: V, op: CanvasOp) {
     {
         if let Some(V::Ref(th)) = pseudo_get(vm, h, PK_TARGET) {
             if th != 0 {
-                raster_path_to_bitmap(vm, th, cmds, *fill_type, *paint, mat_read(vm, h));
+                let m = mat_read(vm, h);
+                raster_bitmap_clipped(vm, th, clip, |vm| {
+                    raster_path_to_bitmap(vm, th, cmds, *fill_type, *paint, m);
+                });
             }
         }
     }
@@ -660,7 +939,18 @@ pub(crate) fn rec(vm: &mut Vm, canvas: V, op: CanvasOp) {
     ) {
         if let Some(V::Ref(th)) = pseudo_get(vm, h, PK_TARGET) {
             if th != 0 {
-                raster_shape_to_bitmap(vm, th, &op);
+                let m = mat_read(vm, h);
+                raster_bitmap_clipped(vm, th, clip, |vm| raster_shape_to_bitmap(vm, th, &op, m));
+            }
+        }
+    }
+    if let CanvasOp::Text { text, x, y, paint } = &op {
+        if let Some(V::Ref(th)) = pseudo_get(vm, h, PK_TARGET) {
+            if th != 0 {
+                let m = mat_read(vm, h);
+                raster_bitmap_clipped(vm, th, clip, |vm| {
+                    raster_text_to_bitmap(vm, th, text, *x, *y, *paint, m);
+                });
             }
         }
     }
@@ -741,23 +1031,25 @@ fn canvas_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
         "save" | "saveLayer" | "saveLayerAlpha" => {
             rec(vm, this, CanvasOp::Save);
             if let V::Ref(h) = this {
+                let n = i32v(pseudo_get(vm, h, PK_SAVECNT).unwrap_or(V::I32(1)));
                 canvas_mat_push(vm, h);
-                let n = i32v(pseudo_get(vm, h, PK_SAVECNT).unwrap_or(V::I32(0))) + 1;
-                pseudo_set(vm, h, PK_SAVECNT, V::I32(n));
+                canvas_clip_push(vm, h);
+                pseudo_set(vm, h, PK_SAVECNT, V::I32(n + 1));
                 Some(Some(V::I32(n)))
             } else {
                 Some(Some(V::I32(1)))
             }
         }
         "saveCount" => Some(Some(V::I32(match this {
-            V::Ref(h) => i32v(pseudo_get(vm, h, PK_SAVECNT).unwrap_or(V::I32(0))),
-            _ => 0,
+            V::Ref(h) => i32v(pseudo_get(vm, h, PK_SAVECNT).unwrap_or(V::I32(1))),
+            _ => 1,
         }))),
         "restore" => {
             rec(vm, this, CanvasOp::Restore);
             if let V::Ref(h) = this {
                 canvas_mat_pop(vm, h);
-                let n = i32v(pseudo_get(vm, h, PK_SAVECNT).unwrap_or(V::I32(0)));
+                canvas_clip_pop(vm, h);
+                let n = i32v(pseudo_get(vm, h, PK_SAVECNT).unwrap_or(V::I32(1)));
                 pseudo_set(vm, h, PK_SAVECNT, V::I32((n - 1).max(0)));
             }
             Some(None)
@@ -767,10 +1059,12 @@ fn canvas_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
         // and the host's own bracket restore would then pop a guest
         // save instead, leaking the view's translate into its siblings.
         "restoreToCount" => {
-            let want = i32v(args.first().copied().unwrap_or(V::I32(0))).max(0);
+            let want = i32v(args.get(1).copied().unwrap_or(V::I32(0))).max(0);
             if let V::Ref(h) = this {
-                let have = i32v(pseudo_get(vm, h, PK_SAVECNT).unwrap_or(V::I32(0)));
+                let have = i32v(pseudo_get(vm, h, PK_SAVECNT).unwrap_or(V::I32(1)));
                 for _ in want..have {
+                    canvas_mat_pop(vm, h);
+                    canvas_clip_pop(vm, h);
                     rec(vm, this, CanvasOp::Restore);
                 }
                 pseudo_set(vm, h, PK_SAVECNT, V::I32(want.min(have)));
@@ -848,6 +1142,11 @@ fn canvas_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
                     flt(arg(args, 4)),
                 )
             };
+            if name == "clipRect" {
+                if let V::Ref(h) = this {
+                    canvas_clip_intersect(vm, h, l, t, r, b);
+                }
+            }
             rec(vm, this, CanvasOp::ClipRect { l, t, r, b });
             Some(Some(V::I32(1)))
         }
@@ -1194,6 +1493,10 @@ fn canvas_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
                 V::Ref(h) => pseudo_get(vm, h, PK_TARGET),
                 _ => None,
             };
+            let clip = match this {
+                V::Ref(h) => canvas_clip_read(vm, h),
+                _ => None,
+            };
             match target {
                 Some(V::Ref(th)) if th != 0 => {
                     if sig.contains("Landroid/graphics/Matrix;") {
@@ -1219,9 +1522,13 @@ fn canvas_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
                                 android::bitmap_dims(vm, V::Ref(th)).1,
                             );
                         }
-                        bitmap_blit_affine(vm, th, total, (src_w, src_h), &rgba);
+                        raster_bitmap_clipped(vm, th, clip, |vm| {
+                            bitmap_blit_affine(vm, th, total, (src_w, src_h), &rgba);
+                        });
                     } else {
-                        bitmap_blit(vm, th, (x, y, dw, dh), (src_w, src_h), &rgba);
+                        raster_bitmap_clipped(vm, th, clip, |vm| {
+                            bitmap_blit(vm, th, (x, y, dw, dh), (src_w, src_h), &rgba);
+                        });
                     }
                 }
                 _ => rec(
