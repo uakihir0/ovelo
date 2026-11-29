@@ -1013,16 +1013,24 @@ fn canvas_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
             }
             if rects.len() >= 2 {
                 let (sl, st, sr, sb) = rects[0];
+                let full_w = sr - sl;
+                let full_h = sb - st;
                 let sx = sl.max(0.0).min(src_w as f32) as usize;
                 let sy = st.max(0.0).min(src_h as f32) as usize;
                 let ex = sr.max(0.0).min(src_w as f32) as usize;
                 let ey = sb.max(0.0).min(src_h as f32) as usize;
                 let cw = ex.saturating_sub(sx);
                 let ch = ey.saturating_sub(sy);
-                if cw > 0
-                    && ch > 0
-                    && (sx != 0 || sy != 0 || cw != src_w as usize || ch != src_h as usize)
-                {
+                if full_w <= 0.0 || full_h <= 0.0 || cw == 0 || ch == 0 {
+                    return Ok(Some(None));
+                }
+                if sl < 0.0 || st < 0.0 || sr > src_w as f32 || sb > src_h as f32 {
+                    x += (sx as f32 - sl) / full_w * dw;
+                    y += (sy as f32 - st) / full_h * dh;
+                    dw *= cw as f32 / full_w;
+                    dh *= ch as f32 / full_h;
+                }
+                if sx != 0 || sy != 0 || cw != src_w as usize || ch != src_h as usize {
                     let mut cropped = Vec::with_capacity(cw * ch * 4);
                     for row in sy..sy + ch {
                         let start = (row * src_w as usize + sx) * 4;
