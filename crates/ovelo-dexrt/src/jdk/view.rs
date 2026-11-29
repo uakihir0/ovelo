@@ -8510,13 +8510,41 @@ fn build_tree(vm: &mut Vm, elems: &[Element], ctx: V) -> V {
                 if crate::dbg_flag("OVELO_VIEWDBG") {
                     eprintln!("[viewdbg] attach h{h} -> parent h{p}");
                 }
-                // Inflation attaches through ViewGroup.addView rather than
-                // writing the child list directly: container overrides such as
-                // Material TextInputLayout.addView discover their EditText in
-                // that hook. If the dex implementation fails, keep the tree
-                // usable with the host-side attach fallback.
-                if vm.call_virtual(p, "addView", &[V::Ref(h)]).is_err() {
-                    attach(vm, p, V::Ref(h));
+                // Inflation follows ViewGroup.addView(child, index, params):
+                // container overrides such as Material TextInputLayout's
+                // three-argument addView discover their EditText there. Build
+                // the parent's params first, mirroring generateLayoutParams
+                // in LayoutInflater, and keep the host-side attach fallback
+                // if the dex implementation fails or declines the child.
+                let attrs = pseudo_get(vm, h, P_ATTRS).unwrap_or(V::Ref(0));
+                let lp = vm
+                    .call_virtual_sig(
+                        p,
+                        "generateLayoutParams",
+                        &["Landroid/util/AttributeSet;"],
+                        &[attrs],
+                    )
+                    .ok()
+                    .flatten()
+                    .or_else(|| {
+                        vm.call_virtual_sig(p, "generateDefaultLayoutParams", &[], &[])
+                            .ok()
+                            .flatten()
+                    })
+                    .filter(|v| !is_null(*v))
+                    .unwrap_or_else(|| gen_lp(vm, p, attrs));
+                let added = vm.call_virtual_sig(
+                    p,
+                    "addView",
+                    &[
+                        "Landroid/view/View;",
+                        "I",
+                        "Landroid/view/ViewGroup$LayoutParams;",
+                    ],
+                    &[V::Ref(h), V::I32(-1), lp],
+                );
+                if added.is_err() || view_parent(vm, h) != p {
+                    attach_at(vm, p, V::Ref(h), None, true, Some(lp));
                 }
                 // A parent with XML children is a container.
                 pseudo_set(vm, p, P_IS_GROUP, V::I32(1));
