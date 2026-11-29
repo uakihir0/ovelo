@@ -4752,8 +4752,8 @@ fn network_call(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &[V]) -> 
         ("Landroid/net/ConnectivityManager;", "isActiveNetworkMetered") => Some(Some(V::I32(0))),
         ("Landroid/net/ConnectivityManager;", "registerDefaultNetworkCallback")
         | ("Landroid/net/ConnectivityManager;", "registerNetworkCallback") => {
-            let wants_transport = name == "registerNetworkCallback"
-                && match args.get(1).copied() {
+            let wants_transport = name != "registerNetworkCallback"
+                || match args.get(1).copied() {
                     Some(V::Ref(req)) => {
                         pseudo_get(vm, req, P_NET_TRANSPORTS).map(|v| (i32v(v) & (1 << 1)) != 0)
                     }
@@ -4775,6 +4775,41 @@ fn network_call(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &[V]) -> 
             Some(None)
         }
         ("Landroid/net/ConnectivityManager;", "unregisterNetworkCallback") => Some(None),
+        ("Landroid/net/NetworkCapabilities;", "getCapabilities")
+        | ("Landroid/net/NetworkCapabilities;", "getTransportTypes")
+        | ("Landroid/net/NetworkRequest;", "getCapabilities")
+        | ("Landroid/net/NetworkRequest;", "getTransportTypes") => {
+            let transport = name == "getTransportTypes";
+            let key = if transport {
+                P_NET_TRANSPORTS
+            } else {
+                P_NET_CAPS
+            };
+            let bits = match args.first().copied() {
+                Some(V::Ref(this)) => pseudo_get(vm, this, key).map(i32v).unwrap_or(if transport {
+                    1 << 1
+                } else {
+                    (1 << 11) | (1 << 12) | (1 << 16)
+                }),
+                _ => 0,
+            };
+            let vals: Vec<V> = (0..31)
+                .filter(|bit| bits & (1 << bit) != 0)
+                .map(V::I32)
+                .collect();
+            Some(Some(arr(vm, "I", vals)))
+        }
+        ("Landroid/net/NetworkRequest;", "getNetworkCapabilities") => {
+            let caps = host(vm, "Landroid/net/NetworkCapabilities;", HostState::Empty);
+            if let (Some(&V::Ref(req)), V::Ref(caps_h)) = (args.first(), caps) {
+                for key in [P_NET_CAPS, P_NET_TRANSPORTS] {
+                    if let Some(v) = pseudo_get(vm, req, key) {
+                        pseudo_set(vm, caps_h, key, v);
+                    }
+                }
+            }
+            Some(Some(caps))
+        }
         (
             "Landroid/net/NetworkCapabilities$Builder;" | "Landroid/net/NetworkRequest$Builder;",
             "<init>",
