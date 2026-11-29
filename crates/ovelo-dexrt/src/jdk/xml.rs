@@ -4,7 +4,7 @@
 //! documents instead of null parsers.
 
 use super::*;
-use crate::value::{xml_events, HostState, XmlEvent};
+use crate::value::{xml_events, HostState, TextXmlAttr, TextXmlElement, TextXmlEvent, XmlEvent};
 use ovelo_apk::manifest::{Element, Value};
 use std::rc::Rc;
 
@@ -147,6 +147,596 @@ fn find_attr<'a>(
     }
 }
 
+fn split_qname(q: &str) -> (String, String) {
+    match q.split_once(':') {
+        Some((p, local)) => (p.to_string(), local.to_string()),
+        None => (String::new(), q.to_string()),
+    }
+}
+
+fn resolve_ns(scopes: &[HashMap<String, String>], prefix: &str) -> String {
+    if prefix == "xml" {
+        return "http://www.w3.org/XML/1998/namespace".to_string();
+    }
+    scopes
+        .iter()
+        .rev()
+        .find_map(|scope| scope.get(prefix).cloned())
+        .unwrap_or_default()
+}
+
+fn parse_text_xml(input: &str) -> Vec<TextXmlEvent> {
+    let mut out = vec![TextXmlEvent::StartDocument];
+    let mut reader = quick_xml::Reader::from_str(input);
+    reader.config_mut().trim_text(false);
+    let mut scopes: Vec<HashMap<String, String>> = vec![HashMap::new()];
+    let mut open: Vec<(TextXmlElement, Vec<String>)> = Vec::new();
+
+    while let Ok(event) = reader.read_event() {
+        let empty = matches!(event, quick_xml::events::Event::Empty(_));
+        match event {
+            quick_xml::events::Event::Start(e) | quick_xml::events::Event::Empty(e) => {
+                let qname = String::from_utf8_lossy(e.name().as_ref()).into_owned();
+                let mut raw_attrs = Vec::new();
+                for attr in e.attributes().flatten() {
+                    let key = String::from_utf8_lossy(attr.key.as_ref()).into_owned();
+                    let value = attr
+                        .normalized_value(quick_xml::XmlVersion::Implicit1_0)
+                        .map(|v| v.into_owned())
+                        .unwrap_or_default();
+                    raw_attrs.push((key, value));
+                }
+
+                let mut scope = scopes.last().cloned().unwrap_or_default();
+                let mut added = Vec::new();
+                for (key, value) in &raw_attrs {
+                    let prefix = if key == "xmlns" {
+                        Some(String::new())
+                    } else {
+                        key.strip_prefix("xmlns:").map(str::to_string)
+                    };
+                    if let Some(prefix) = prefix {
+                        scope.insert(prefix.clone(), value.clone());
+                        added.push(prefix.clone());
+                        out.push(TextXmlEvent::StartPrefixMapping {
+                            prefix,
+                            uri: value.clone(),
+                        });
+                    }
+                }
+
+                let (eprefix, local) = split_qname(&qname);
+                let namespace = resolve_ns(std::slice::from_ref(&scope), &eprefix);
+                let attrs = raw_attrs
+                    .iter()
+                    .filter(|(key, _)| key != "xmlns" && !key.starts_with("xmlns:"))
+                    .map(|(key, value)| {
+                        let (aprefix, aname) = split_qname(key);
+                        TextXmlAttr {
+                            name: aname,
+                            qname: key.clone(),
+                            namespace: if aprefix.is_empty() {
+                                String::new()
+                            } else {
+                                resolve_ns(std::slice::from_ref(&scope), &aprefix)
+                            },
+                            value: value.clone(),
+                        }
+                    })
+                    .collect();
+                let element = TextXmlElement {
+                    name: local,
+                    qname,
+                    namespace,
+                    attrs,
+                    depth: open.len(),
+                };
+                out.push(TextXmlEvent::Start(element.clone()));
+                if empty {
+                    out.push(TextXmlEvent::End(element));
+                    for prefix in added.into_iter().rev() {
+                        out.push(TextXmlEvent::EndPrefixMapping { prefix });
+                    }
+                } else {
+                    scopes.push(scope);
+                    open.push((element, added));
+                }
+            }
+            quick_xml::events::Event::End(_) => {
+                if let Some((element, added)) = open.pop() {
+                    out.push(TextXmlEvent::End(element));
+                    for prefix in added.into_iter().rev() {
+                        out.push(TextXmlEvent::EndPrefixMapping { prefix });
+                    }
+                    scopes.pop();
+                }
+            }
+            quick_xml::events::Event::Text(e) => {
+                if let Ok(text) = e.xml10_content() {
+                    let text = quick_xml::escape::unescape(&text)
+                        .map(|v| v.into_owned())
+                        .unwrap_or_else(|_| text.into_owned());
+                    if !text.is_empty() {
+                        out.push(TextXmlEvent::Text(text));
+                    }
+                }
+            }
+            quick_xml::events::Event::CData(e) => {
+                if let Ok(text) = e.decode() {
+                    if !text.is_empty() {
+                        out.push(TextXmlEvent::Text(text.into_owned()));
+                    }
+                }
+            }
+            quick_xml::events::Event::Eof => break,
+            _ => {}
+        }
+    }
+    out.push(TextXmlEvent::EndDocument);
+    out
+}
+
+fn read_reader_text(vm: &mut Vm, h: u32) -> Option<String> {
+    let direct = match vm.heap.get(h) {
+        Some(Obj::Host {
+            state: HostState::Chars(data, pos, _),
+            ..
+        }) => Some((data.clone(), *pos)),
+        _ => None,
+    };
+    if let Some((data, pos)) = direct {
+        if let Some(Obj::Host {
+            state: HostState::Chars(_, p, _),
+            ..
+        }) = vm.heap.get_mut(h)
+        {
+            *p = data.len();
+        }
+        return String::from_utf16(&data[pos.min(data.len())..]).ok();
+    }
+    match pseudo_get(vm, h, P_DATA) {
+        Some(V::Ref(inner)) if inner != 0 && inner != h => read_reader_text(vm, inner),
+        _ => None,
+    }
+}
+
+fn text_state(vm: &Vm, h: u32) -> Option<(std::rc::Rc<Vec<TextXmlEvent>>, usize)> {
+    match vm.heap.get(h) {
+        Some(Obj::Host {
+            state: HostState::TextXml { events, pos },
+            ..
+        }) => Some((events.clone(), *pos)),
+        _ => None,
+    }
+}
+
+fn text_cur(vm: &Vm, h: u32) -> Option<TextXmlEvent> {
+    let (events, pos) = text_state(vm, h)?;
+    events.get(pos).cloned()
+}
+
+fn text_advance(vm: &mut Vm, h: u32) -> Option<TextXmlEvent> {
+    loop {
+        let next = match vm.heap.get_mut(h) {
+            Some(Obj::Host {
+                state: HostState::TextXml { events, pos },
+                ..
+            }) => {
+                if *pos + 1 < events.len() {
+                    *pos += 1;
+                }
+                events.get(*pos).cloned()
+            }
+            _ => None,
+        }?;
+        if !matches!(
+            next,
+            TextXmlEvent::StartPrefixMapping { .. } | TextXmlEvent::EndPrefixMapping { .. }
+        ) {
+            return Some(next);
+        }
+    }
+}
+
+fn text_code(e: &TextXmlEvent) -> i32 {
+    match e {
+        TextXmlEvent::StartDocument => START_DOCUMENT,
+        TextXmlEvent::EndDocument => END_DOCUMENT,
+        TextXmlEvent::Start(_) => START_TAG,
+        TextXmlEvent::End(_) => END_TAG,
+        TextXmlEvent::Text(_) => 4,
+        TextXmlEvent::StartPrefixMapping { .. } | TextXmlEvent::EndPrefixMapping { .. } => -1,
+    }
+}
+
+fn text_element(e: &TextXmlEvent) -> Option<&TextXmlElement> {
+    match e {
+        TextXmlEvent::Start(el) | TextXmlEvent::End(el) => Some(el),
+        _ => None,
+    }
+}
+
+fn empty_text_parser(vm: &mut Vm) -> V {
+    V::Ref(vm.alloc_host(
+        "Lorg/xmlpull/v1/XmlPullParser;",
+        HostState::TextXml {
+            events: std::rc::Rc::new(vec![TextXmlEvent::StartDocument, TextXmlEvent::EndDocument]),
+            pos: 0,
+        },
+    ))
+}
+
+pub(crate) fn factory_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
+    match name {
+        "newInstance" => Some(Some(host(
+            vm,
+            "Lorg/xmlpull/v1/XmlPullParserFactory;",
+            HostState::Empty,
+        ))),
+        "newPullParser" => Some(Some(empty_text_parser(vm))),
+        "setNamespaceAware" | "setValidating" | "setFeature" | "setProperty" | "<init>" => {
+            Some(None)
+        }
+        _ => {
+            let _ = args;
+            None
+        }
+    }
+}
+
+fn text_pull_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+    let h = match args.first() {
+        Some(&V::Ref(h)) => h,
+        _ => 0,
+    };
+    Ok(match name {
+        "setInput" => {
+            if let Some(V::Ref(reader)) = args.get(1).copied() {
+                if let Some(text) = read_reader_text(vm, reader) {
+                    let events = parse_text_xml(&text);
+                    if crate::dbg_flag("RAFDBG") {
+                        eprintln!(
+                            "[raf] text xml events={} chars={}",
+                            events.len(),
+                            text.len()
+                        );
+                    }
+                    if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(h) {
+                        *state = HostState::TextXml {
+                            events: std::rc::Rc::new(events),
+                            pos: 0,
+                        };
+                    }
+                }
+            }
+            Some(None)
+        }
+        "getEventType" => Some(Some(V::I32(
+            text_cur(vm, h)
+                .map(|e| text_code(&e))
+                .unwrap_or(END_DOCUMENT),
+        ))),
+        "next" | "nextToken" => Some(Some(V::I32(
+            text_advance(vm, h)
+                .map(|e| text_code(&e))
+                .unwrap_or(END_DOCUMENT),
+        ))),
+        "nextTag" => {
+            let mut event = text_advance(vm, h);
+            while matches!(
+                event,
+                Some(TextXmlEvent::Text(_)) | Some(TextXmlEvent::StartDocument)
+            ) {
+                event = text_advance(vm, h);
+            }
+            Some(Some(V::I32(
+                event.map(|e| text_code(&e)).unwrap_or(END_DOCUMENT),
+            )))
+        }
+        "getName" => {
+            let value = text_cur(vm, h).and_then(|e| {
+                text_element(&e).map(|el| el.name.clone()).or(match &e {
+                    TextXmlEvent::Text(_) => None,
+                    _ => None,
+                })
+            });
+            Some(Some(value.map(|v| jdynstr(vm, &v)).unwrap_or(V::Ref(0))))
+        }
+        "getNamespace" => {
+            let value =
+                text_cur(vm, h).and_then(|e| text_element(&e).map(|el| el.namespace.clone()));
+            Some(Some(value.map(|v| jdynstr(vm, &v)).unwrap_or(V::Ref(0))))
+        }
+        "getPrefix" => {
+            let value = text_cur(vm, h).and_then(|e| {
+                text_element(&e).and_then(|el| {
+                    let (prefix, _) = split_qname(&el.qname);
+                    (!prefix.is_empty()).then_some(prefix)
+                })
+            });
+            Some(Some(value.map(|v| jdynstr(vm, &v)).unwrap_or(V::Ref(0))))
+        }
+        "getText" => {
+            let value = text_cur(vm, h).and_then(|e| match e {
+                TextXmlEvent::Text(text) => Some(text),
+                _ => None,
+            });
+            Some(Some(value.map(|v| jdynstr(vm, &v)).unwrap_or(V::Ref(0))))
+        }
+        "getDepth" => Some(Some(V::I32(
+            text_cur(vm, h)
+                .and_then(|e| text_element(&e).map(|el| el.depth as i32 + 1))
+                .unwrap_or(0),
+        ))),
+        "getAttributeCount" => Some(Some(V::I32(
+            text_cur(vm, h)
+                .and_then(|e| match e {
+                    TextXmlEvent::Start(el) => Some(el.attrs.len() as i32),
+                    _ => None,
+                })
+                .unwrap_or(-1),
+        ))),
+        "getAttributeName" | "getAttributeNamespace" => {
+            let i = i32v(args.get(1).copied().unwrap_or(V::I32(0))).max(0) as usize;
+            let value = text_cur(vm, h).and_then(|e| match e {
+                TextXmlEvent::Start(el) => el.attrs.get(i).map(|a| {
+                    if name == "getAttributeName" {
+                        a.name.clone()
+                    } else {
+                        a.namespace.clone()
+                    }
+                }),
+                _ => None,
+            });
+            Some(Some(value.map(|v| jdynstr(vm, &v)).unwrap_or(V::Ref(0))))
+        }
+        "getAttributeValue" => {
+            let value = text_cur(vm, h).and_then(|e| match e {
+                TextXmlEvent::Start(el) => {
+                    if args.len() >= 3 {
+                        let want_ns = args.get(1).and_then(|a| sv(vm, *a));
+                        let want = args.get(2).and_then(|a| sv(vm, *a));
+                        el.attrs
+                            .iter()
+                            .find(|a| {
+                                Some(a.name.as_str()) == want.as_deref()
+                                    && a.namespace == want_ns.as_deref().unwrap_or("")
+                            })
+                            .map(|a| a.value.clone())
+                    } else {
+                        let i = i32v(args.get(1).copied().unwrap_or(V::I32(0))).max(0) as usize;
+                        el.attrs.get(i).map(|a| a.value.clone())
+                    }
+                }
+                _ => None,
+            });
+            Some(Some(value.map(|v| jdynstr(vm, &v)).unwrap_or(V::Ref(0))))
+        }
+        "getLineNumber" | "getColumnNumber" => Some(Some(V::I32(-1))),
+        "getPositionDescription" => Some(Some(jdynstr(vm, ""))),
+        "getInputEncoding" | "getFeature" | "getProperty" => Some(Some(V::Ref(0))),
+        "isWhitespace" => Some(Some(V::I32(match text_cur(vm, h) {
+            Some(TextXmlEvent::Text(t)) => t.trim().is_empty() as i32,
+            _ => 0,
+        }))),
+        "isEmptyElementTag" => Some(Some(V::I32(0))),
+        "setFeature" | "setProperty" | "defineEntityReplacementText" | "close" | "require" => {
+            Some(None)
+        }
+        _ => Some(match ret(sig) {
+            "V" => None,
+            _ => Some(stub_ret(vm, sig)),
+        }),
+    })
+}
+
+fn sax_attrs(vm: &mut Vm, attrs: &[TextXmlAttr]) -> V {
+    host(
+        vm,
+        "Lorg/xml/sax/helpers/AttributesImpl;",
+        HostState::XmlAttrs(attrs.to_vec()),
+    )
+}
+
+fn sax_attr_list(vm: &Vm, h: u32) -> Vec<TextXmlAttr> {
+    match vm.heap.get(h) {
+        Some(Obj::Host {
+            state: HostState::XmlAttrs(attrs),
+            ..
+        }) => attrs.clone(),
+        _ => Vec::new(),
+    }
+}
+
+fn sax_attrs_impl(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
+    let h = match args.first() {
+        Some(V::Ref(h)) => *h,
+        _ => 0,
+    };
+    let attrs = sax_attr_list(vm, h);
+    let mut str_at = |i: usize, f: fn(&TextXmlAttr) -> &str| -> Option<V> {
+        attrs
+            .get(i)
+            .map(|a| f(a).to_string())
+            .map(|s| jdynstr(vm, &s))
+    };
+    Some(match name {
+        "getLength" => Some(V::I32(attrs.len() as i32)),
+        "getValue" => {
+            let value = if args.len() >= 3 {
+                let uri = args.get(1).and_then(|v| sv(vm, *v)).unwrap_or_default();
+                let local = args.get(2).and_then(|v| sv(vm, *v)).unwrap_or_default();
+                attrs
+                    .iter()
+                    .find(|a| a.namespace == uri && a.name == local)
+                    .map(|a| a.value.clone())
+            } else {
+                let qname = args.get(1).and_then(|v| sv(vm, *v)).unwrap_or_default();
+                attrs
+                    .iter()
+                    .find(|a| a.qname == qname || (a.namespace.is_empty() && a.name == qname))
+                    .map(|a| a.value.clone())
+            };
+            Some(value.map(|v| jdynstr(vm, &v)).unwrap_or(V::Ref(0)))
+        }
+        "getIndex" => {
+            let index = if args.len() >= 3 {
+                let uri = args.get(1).and_then(|v| sv(vm, *v)).unwrap_or_default();
+                let local = args.get(2).and_then(|v| sv(vm, *v)).unwrap_or_default();
+                attrs
+                    .iter()
+                    .position(|a| a.namespace == uri && a.name == local)
+            } else {
+                let qname = args.get(1).and_then(|v| sv(vm, *v)).unwrap_or_default();
+                attrs
+                    .iter()
+                    .position(|a| a.qname == qname || (a.namespace.is_empty() && a.name == qname))
+            };
+            Some(V::I32(index.map(|i| i as i32).unwrap_or(-1)))
+        }
+        "getURI" => {
+            let i = i32v(args.get(1).copied().unwrap_or(V::I32(0))).max(0) as usize;
+            Some(str_at(i, |a| &a.namespace).unwrap_or(V::Ref(0)))
+        }
+        "getLocalName" => {
+            let i = i32v(args.get(1).copied().unwrap_or(V::I32(0))).max(0) as usize;
+            Some(str_at(i, |a| &a.name).unwrap_or(V::Ref(0)))
+        }
+        "getQName" => {
+            let i = i32v(args.get(1).copied().unwrap_or(V::I32(0))).max(0) as usize;
+            Some(str_at(i, |a| &a.qname).unwrap_or(V::Ref(0)))
+        }
+        "getType" => {
+            let i = i32v(args.get(1).copied().unwrap_or(V::I32(0))).max(0) as usize;
+            if i < attrs.len() {
+                Some(jdynstr(vm, "CDATA"))
+            } else {
+                Some(V::Ref(0))
+            }
+        }
+        "<init>" => None,
+        _ => return None,
+    })
+}
+
+fn sax_parse(vm: &mut Vm, input_source: u32, handler: u32) -> Rt<()> {
+    let reader = match pseudo_get(vm, input_source, P_DATA) {
+        Some(V::Ref(h)) if h != 0 => h,
+        _ => return Ok(()),
+    };
+    let Some(text) = read_reader_text(vm, reader) else {
+        return Ok(());
+    };
+    let events = parse_text_xml(&text);
+    vm.call_virtual_rt(handler, "startDocument", &[])?;
+    for event in events.iter().skip(1) {
+        match event {
+            TextXmlEvent::StartDocument | TextXmlEvent::EndDocument => {}
+            TextXmlEvent::StartPrefixMapping { prefix, uri } => {
+                let prefix = jdynstr(vm, prefix);
+                let uri = jdynstr(vm, uri);
+                vm.call_virtual_rt(handler, "startPrefixMapping", &[prefix, uri])?;
+            }
+            TextXmlEvent::EndPrefixMapping { prefix } => {
+                let prefix = jdynstr(vm, prefix);
+                vm.call_virtual_rt(handler, "endPrefixMapping", &[prefix])?;
+            }
+            TextXmlEvent::Start(el) => {
+                let uri = jdynstr(vm, &el.namespace);
+                let local = jdynstr(vm, &el.name);
+                let qname = jdynstr(vm, &el.qname);
+                let attrs = sax_attrs(vm, &el.attrs);
+                vm.call_virtual_rt(handler, "startElement", &[uri, local, qname, attrs])?;
+            }
+            TextXmlEvent::Text(text) => {
+                let chars = arr(
+                    vm,
+                    "C",
+                    text.encode_utf16().map(|c| V::I32(c as i32)).collect(),
+                );
+                let len = V::I32(text.encode_utf16().count() as i32);
+                vm.call_virtual_rt(handler, "characters", &[chars, V::I32(0), len])?;
+            }
+            TextXmlEvent::End(el) => {
+                let uri = jdynstr(vm, &el.namespace);
+                let local = jdynstr(vm, &el.name);
+                let qname = jdynstr(vm, &el.qname);
+                vm.call_virtual_rt(handler, "endElement", &[uri, local, qname])?;
+            }
+        }
+    }
+    vm.call_virtual_rt(handler, "endDocument", &[])?;
+    Ok(())
+}
+
+pub(crate) fn sax_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+    if class == "Lorg/xml/sax/InputSource;" {
+        let this = match args.first() {
+            Some(V::Ref(h)) => *h,
+            _ => 0,
+        };
+        return Ok(match name {
+            "<init>" => {
+                if let Some(reader) = args.get(1).copied() {
+                    pseudo_set(vm, this, P_DATA, reader);
+                }
+                Some(None)
+            }
+            "getCharacterStream" => Some(Some(pseudo_get(vm, this, P_DATA).unwrap_or(V::Ref(0)))),
+            "setCharacterStream" => {
+                pseudo_set(vm, this, P_DATA, args.get(1).copied().unwrap_or(V::Ref(0)));
+                Some(None)
+            }
+            _ => None,
+        });
+    }
+    if class == "Lorg/xml/sax/Attributes;" || class == "Lorg/xml/sax/helpers/AttributesImpl;" {
+        return Ok(sax_attrs_impl(vm, name, args));
+    }
+    if class == "Lorg/xml/sax/helpers/DefaultHandler;" {
+        return Ok(match name {
+            "startDocument"
+            | "endDocument"
+            | "startElement"
+            | "endElement"
+            | "characters"
+            | "startPrefixMapping"
+            | "endPrefixMapping"
+            | "ignorableWhitespace"
+            | "processingInstruction"
+            | "skippedEntity"
+            | "<init>" => Some(None),
+            _ => None,
+        });
+    }
+    Ok(match (class, name) {
+        ("Ljavax/xml/parsers/SAXParserFactory;", "newInstance") => Some(Some(host(
+            vm,
+            "Ljavax/xml/parsers/SAXParserFactory;",
+            HostState::Empty,
+        ))),
+        ("Ljavax/xml/parsers/SAXParserFactory;", "newSAXParser") => Some(Some(host(
+            vm,
+            "Ljavax/xml/parsers/SAXParser;",
+            HostState::Empty,
+        ))),
+        ("Ljavax/xml/parsers/SAXParserFactory;", "setNamespaceAware")
+        | ("Ljavax/xml/parsers/SAXParserFactory;", "setValidating")
+        | ("Ljavax/xml/parsers/SAXParserFactory;", "setFeature") => Some(None),
+        ("Ljavax/xml/parsers/SAXParser;", "parse") => {
+            if let (Some(V::Ref(source)), Some(V::Ref(handler))) =
+                (args.get(1).copied(), args.get(2).copied())
+            {
+                sax_parse(vm, source, handler)?;
+            }
+            Some(None)
+        }
+        ("Ljavax/xml/parsers/SAXParser;", "isNamespaceAware") => Some(Some(V::I32(1))),
+        ("Ljavax/xml/parsers/SAXParser;", "isValidating") => Some(Some(V::I32(0))),
+        _ => None,
+    })
+}
+
 pub(crate) fn pull_call(
     vm: &mut Vm,
     class: &str,
@@ -159,6 +749,15 @@ pub(crate) fn pull_call(
         Some(&V::Ref(h)) => h,
         _ => 0,
     };
+    if matches!(
+        vm.heap.get(h),
+        Some(Obj::Host {
+            state: HostState::TextXml { .. },
+            ..
+        })
+    ) {
+        return text_pull_call(vm, name, sig, args);
+    }
     Ok(match name {
         "getEventType" => Some(Some(V::I32(
             cur(vm, h).map(|(_, e)| code_of(e)).unwrap_or(END_DOCUMENT),

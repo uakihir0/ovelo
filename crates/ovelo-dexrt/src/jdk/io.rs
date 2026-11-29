@@ -45,7 +45,7 @@ pub(crate) fn call(
                 .write(true)
                 .create(true)
                 .truncate(false)
-                .open(path)
+                .open(&path)
                 .ok();
             if let Some(file) = file {
                 replace_host_state(vm, args[0], class, HostState::File(file));
@@ -263,8 +263,24 @@ pub(crate) fn call(
             };
             match chars {
                 Some(c) => {
-                    if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(this) {
-                        *state = HostState::Chars(std::rc::Rc::new(c), 0, 0);
+                    let state = HostState::Chars(std::rc::Rc::new(c), 0, 0);
+                    let instance = match vm.heap.get(this) {
+                        Some(Obj::Instance { class_idx, fields }) => {
+                            Some((*class_idx, fields.clone()))
+                        }
+                        _ => None,
+                    };
+                    if let Some((class_idx, fields)) = instance {
+                        if let Some(o) = vm.heap.get_mut(this) {
+                            *o = Obj::Host {
+                                class_idx,
+                                desc: class.to_string(),
+                                fields,
+                                state,
+                            };
+                        }
+                    } else if let Some(Obj::Host { state: st, .. }) = vm.heap.get_mut(this) {
+                        *st = state;
                     }
                 }
                 None => {
@@ -5544,6 +5560,105 @@ fn cert_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<
         (_, "getType") => Some(Some(jstr(vm, "X.509"))),
         _ => Some(Some(stub_ret(vm, ""))),
     }
+}
+
+fn xml_stream_ctor(vm: &mut Vm, args: &[V]) -> ovelo_error::Result<Option<V>> {
+    let this = match args.first() {
+        Some(V::Ref(h)) => *h,
+        _ => 0,
+    };
+    let arg = args.get(1).copied().unwrap_or(V::Ref(0));
+    let Some(path) = stream_arg_path(vm, arg) else {
+        return Ok(None);
+    };
+    let Ok(bytes) = std::fs::read(fspath(vm, &path)) else {
+        return Ok(None);
+    };
+    let chars: Vec<u16> = String::from_utf8_lossy(&bytes).encode_utf16().collect();
+    let state = HostState::Chars(std::rc::Rc::new(chars), 0, 0);
+    let instance = match vm.heap.get(this) {
+        Some(Obj::Instance { class_idx, fields }) => Some((*class_idx, fields.clone())),
+        _ => None,
+    };
+    if let Some((class_idx, fields)) = instance {
+        if let Some(o) = vm.heap.get_mut(this) {
+            *o = Obj::Host {
+                class_idx,
+                desc: "Lorg/apache/commons/io/input/XmlStreamReader;".to_string(),
+                fields,
+                state,
+            };
+        }
+    } else if let Some(Obj::Host { state: st, .. }) = vm.heap.get_mut(this) {
+        *st = state;
+    }
+    Ok(None)
+}
+
+fn xml_stream_read(vm: &mut Vm, args: &[V]) -> ovelo_error::Result<Option<V>> {
+    let this = match args.first() {
+        Some(V::Ref(h)) => *h,
+        _ => 0,
+    };
+    let buf = match args.get(1) {
+        Some(V::Ref(h)) => *h,
+        _ => 0,
+    };
+    let off = args.get(2).map(|v| i64v(*v).max(0) as usize).unwrap_or(0);
+    let want = args
+        .get(3)
+        .map(|v| i64v(*v).max(0) as usize)
+        .unwrap_or(usize::MAX);
+    let chunk = match vm.heap.get_mut(this) {
+        Some(Obj::Host {
+            state: HostState::Chars(data, pos, _),
+            ..
+        }) => {
+            if *pos >= data.len() {
+                return Ok(Some(V::I32(-1)));
+            }
+            let n = want.min(data.len() - *pos);
+            let chunk: Vec<u16> = data[*pos..*pos + n].to_vec();
+            *pos += n;
+            chunk
+        }
+        _ => return Ok(Some(V::I32(-1))),
+    };
+    if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(buf) {
+        for (i, c) in chunk.iter().enumerate() {
+            if let Some(slot) = data.get_mut(off + i) {
+                *slot = V::I32(*c as i32);
+            }
+        }
+    }
+    Ok(Some(V::I32(chunk.len() as i32)))
+}
+
+pub(crate) fn install(vm: &mut Vm) {
+    let class = "Lorg/apache/commons/io/input/XmlStreamReader;";
+    let _ = vm.register_host(
+        class,
+        "<init>",
+        "(Ljava/io/File;)V",
+        std::rc::Rc::new(std::cell::RefCell::new(|vm: &mut Vm, a: &[V]| {
+            xml_stream_ctor(vm, a)
+        })) as crate::HostCall,
+    );
+    let _ = vm.register_host(
+        class,
+        "read",
+        "([CII)I",
+        std::rc::Rc::new(std::cell::RefCell::new(|vm: &mut Vm, a: &[V]| {
+            xml_stream_read(vm, a)
+        })) as crate::HostCall,
+    );
+    let _ = vm.register_host(
+        class,
+        "close",
+        "()V",
+        std::rc::Rc::new(std::cell::RefCell::new(|_: &mut Vm, _: &[V]| Ok(None)))
+            as crate::HostCall,
+    );
 }
 
 /// The guest path a stream ctor argument points at: `File` (Path host),

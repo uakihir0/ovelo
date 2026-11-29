@@ -1133,6 +1133,7 @@ impl Vm {
         }
         self.dexes.push(dex);
         jdk::http::install(self);
+        jdk::io::install(self);
         Ok(())
     }
 
@@ -4321,6 +4322,7 @@ impl Vm {
             | "Landroid/os/Bundle;"
             | "Landroid/os/BaseBundle;"
             | "Landroid/os/PersistableBundle;"
+            | "Landroid/content/ContentValues;"
             | "Landroid/app/job/JobInfo;"
             | "Landroid/app/job/JobInfo$Builder;"
             | "Landroid/app/job/JobParameters;"

@@ -1013,6 +1013,10 @@ pub(crate) fn call(
             ))),
             _ => None,
         }
+    } else if class == "Lorg/xmlpull/v1/XmlPullParserFactory;" {
+        xml::factory_call(vm, name, args)
+    } else if class.starts_with("Ljavax/xml/parsers/") || class.starts_with("Lorg/xml/sax/") {
+        xml::sax_call(vm, class, name, args)?
     } else if class == "Landroid/content/res/XmlResourceParser;"
         || class == "Lorg/xmlpull/v1/XmlPullParser;"
         || class == "Lorg/xmlpull/v1/XmlPullParserException;"
