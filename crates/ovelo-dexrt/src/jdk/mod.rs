@@ -2970,6 +2970,10 @@ pub(crate) fn ifield(vm: &Vm, h: u32, owner: &str, name: &str) -> Option<V> {
         ("Landroid/content/pm/ProviderInfo;", "metaData") => {
             Some(pseudo_get(vm, h, P_META).unwrap_or(V::Ref(0)))
         }
+        ("Landroid/content/pm/FeatureInfo;", "name") => {
+            Some(pseudo_get(vm, h, P_DATA).unwrap_or(V::Ref(0)))
+        }
+        ("Landroid/content/pm/FeatureInfo;", "version") => Some(V::I32(0)),
         ("Landroid/content/pm/PackageInfo;", "versionCode") => Some(V::I32(1)),
         ("Landroid/content/pm/PackageInfo;", "versionName") => {
             Some(V::Ref(0)) // caller lacks str context; guests tolerate null

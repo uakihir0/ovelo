@@ -6470,6 +6470,25 @@ fn html_text(input: &str) -> String {
 
 fn pm_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     Ok(match name {
+        "getSystemAvailableFeatures" => {
+            let names = [
+                "android.hardware.touchscreen",
+                "android.hardware.touchscreen.multitouch",
+                "android.hardware.wifi",
+            ];
+            let vals = names
+                .iter()
+                .map(|name| {
+                    let fv = host(vm, "Landroid/content/pm/FeatureInfo;", HostState::Empty);
+                    if let V::Ref(h) = fv {
+                        let name_v = jstr(vm, name);
+                        pseudo_set(vm, h, P_DATA, name_v);
+                    }
+                    fv
+                })
+                .collect();
+            Some(Some(arr(vm, "Landroid/content/pm/FeatureInfo;", vals)))
+        }
         "getPackageInfo" => {
             // Unknown package names must throw NameNotFoundException —
             // callers like fossify's isPackageInstalled probe sibling
