@@ -7,7 +7,7 @@
 //! `findChildViewById` walk real structure instead of nulls.
 
 use super::*;
-use crate::{GIdx, HostCall};
+use crate::{GIdx, HostCall, InvokeKind, E};
 use ovelo_apk::manifest::{Attribute, Element, Value};
 
 const VIEW: &str = "Landroid/view/View;";
@@ -11690,6 +11690,69 @@ pub(crate) fn register_menu_overrides(vm: &mut Vm) {
             }
             complete_special_effect_operations(vm, this);
             Ok(Some(V::Ref(0)))
+        })) as HostCall,
+    );
+    // Navigation transitions can dispose a Compose node while it is still
+    // present in the measure queue. AOSP's queue cleanup is tied to owner
+    // detach ordering this runtime does not reproduce exactly; removing an
+    // already-unattached node is harmless, while the assertion kills the
+    // whole composition and leaves the destination pane black.
+    let _ = vm.register_host(
+        "Landroidx/compose/ui/node/DepthSortedSet;",
+        "remove",
+        "(Landroidx/compose/ui/node/LayoutNode;)Z",
+        Rc::new(RefCell::new(|vm: &mut Vm, a: &[V]| {
+            let (this, node) = match (a.first(), a.get(1)) {
+                (Some(V::Ref(t)), Some(V::Ref(n))) if *t != 0 && *n != 0 => (*t, *n),
+                _ => return Ok(Some(V::I32(0))),
+            };
+            let attached = vm
+                .call_virtual(node, "isAttached", &[])
+                .ok()
+                .flatten()
+                .map(i32v)
+                .unwrap_or(1)
+                != 0;
+            if attached {
+                let ci = vm
+                    .type_index_of("Landroidx/compose/ui/node/DepthSortedSet;")
+                    .unwrap_or(crate::GX_NONE);
+                if let Ok(Some(midx)) = vm.find_method_on_chain_sig(
+                    ci,
+                    "remove",
+                    &["Landroidx/compose/ui/node/LayoutNode;"],
+                ) {
+                    return match vm.invoke_no_host(midx, a.to_vec(), InvokeKind::Virtual) {
+                        Ok(v) => Ok(v),
+                        Err(E::Vm(e)) => Err(e),
+                        Err(E::Throw(t)) => {
+                            vm.host_throw = Some(t);
+                            Ok(Some(V::I32(0)))
+                        }
+                    };
+                }
+                return Ok(Some(V::I32(0)));
+            }
+            let ci = vm.heap.class_of(this).unwrap_or(crate::GX_NONE);
+            let set = vm
+                .find_field_by_name(
+                    ci,
+                    "set",
+                    false,
+                    Some("Landroidx/compose/ui/node/SortedSet;"),
+                )
+                .and_then(|f| vm.get_object_field_gidx(this, f));
+            if let Some(V::Ref(set)) = set {
+                if set != 0 {
+                    if let Some(items) = list_mut(vm, set) {
+                        if let Some(pos) = items.iter().position(|v| *v == V::Ref(node)) {
+                            items.remove(pos);
+                            return Ok(Some(V::I32(1)));
+                        }
+                    }
+                }
+            }
+            Ok(Some(V::I32(0)))
         })) as HostCall,
     );
     // AppCompat's dex ResourceManagerInternal can construct a

@@ -5,6 +5,7 @@ use super::*;
 use crate::value::{
     CanvasOp, HostState, JsonFrame, JsonReaderState, JsonValue, Obj, PaintState, V,
 };
+use crate::E;
 
 const P_SCR_START_X: u32 = u32::MAX - 300;
 const P_SCR_START_Y: u32 = u32::MAX - 301;
@@ -402,6 +403,164 @@ fn jsonreader_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
     Some(out)
 }
 
+fn mint_package_info(vm: &mut Vm, pkg: &str) -> V {
+    let installed = vm
+        .installed_apk_paths
+        .get(pkg)
+        .and_then(|p| std::fs::read(p).ok())
+        .and_then(|b| ovelo_apk::inspect_apk(&b).ok());
+    let h = vm.alloc_host("Landroid/content/pm/PackageInfo;", HostState::Empty);
+    let pv = jstr(vm, pkg);
+    pseudo_set(vm, h, P_ACTION, pv);
+    pseudo_set(
+        vm,
+        h,
+        P_FLAGS,
+        V::I64(
+            installed
+                .as_ref()
+                .map(|i| i.manifest.version_code)
+                .unwrap_or(1),
+        ),
+    );
+    for (field, value) in [
+        ("packageName", pv),
+        (
+            "versionCode",
+            V::I32(
+                installed
+                    .as_ref()
+                    .map(|i| i.manifest.version_code as i32)
+                    .unwrap_or(1),
+            ),
+        ),
+        (
+            "longVersionCode",
+            V::I64(
+                installed
+                    .as_ref()
+                    .map(|i| i.manifest.version_code)
+                    .unwrap_or(1),
+            ),
+        ),
+    ] {
+        if let Some(fidx) = vm
+            .field_index_of("Landroid/content/pm/PackageInfo;", field)
+            .map(|g| vm.canon_field(g))
+        {
+            pseudo_set(vm, h, fidx, value);
+        }
+    }
+    let vn = installed
+        .as_ref()
+        .and_then(|i| i.manifest.version_name.clone())
+        .unwrap_or_default();
+    let vv = jstr(vm, &vn);
+    pseudo_set(vm, h, P_META, vv);
+    if let Some(fidx) = vm
+        .field_index_of("Landroid/content/pm/PackageInfo;", "versionName")
+        .map(|g| vm.canon_field(g))
+    {
+        pseudo_set(vm, h, fidx, vv);
+    }
+    if let Some(fidx) = vm
+        .field_index_of("Landroid/content/pm/PackageInfo;", "applicationInfo")
+        .map(|g| vm.canon_field(g))
+    {
+        let ai = host(vm, "Landroid/content/pm/ApplicationInfo;", HostState::Empty);
+        if let V::Ref(ah) = ai {
+            pseudo_set(vm, ah, P_COMPONENT, pv);
+        }
+        pseudo_set(vm, h, fidx, ai);
+    }
+    V::Ref(h)
+}
+
+fn send_package_added(vm: &mut Vm, pkg: &str) {
+    let intent = host(vm, "Landroid/content/Intent;", HostState::Map(vec![]));
+    if let V::Ref(ih) = intent {
+        let action = jstr(vm, "android.intent.action.PACKAGE_ADDED");
+        pseudo_set(vm, ih, P_ACTION, action);
+        let uri = host(
+            vm,
+            "Landroid/net/Uri;",
+            HostState::StrBuf(format!("package:{pkg}")),
+        );
+        pseudo_set(vm, ih, P_DATA, uri);
+    }
+    send_action_broadcast(vm, "android.intent.action.PACKAGE_ADDED", intent);
+}
+
+fn install_guest_apk(vm: &mut Vm, guest: &str) -> std::result::Result<(), String> {
+    let path = super::io::fspath(vm, guest);
+    let bytes = std::fs::read(&path).map_err(|e| e.to_string())?;
+    let home = std::env::var_os("HOME").ok_or_else(|| "missing HOME".to_string())?;
+    let store = ovelo_apk::install::InstallStore::open(
+        std::path::PathBuf::from(home).join(".ovelo").join("store"),
+    )
+    .map_err(|e| e.to_string())?;
+    let info = ovelo_apk::inspect_apk(&bytes).map_err(|e| e.to_string())?;
+    let rec = ovelo_apk::install_apk(&store, &bytes).map_err(|e| e.to_string())?;
+    if let Some(act) = info.manifest.launcher_activity {
+        let pkg = info.manifest.package.clone();
+        vm.installed_launchers.retain(|(p, _)| *p != pkg);
+        vm.installed_launchers.push((pkg, act));
+    }
+    vm.installed_apk_paths
+        .insert(info.manifest.package.clone(), rec.apk_path);
+    Ok(())
+}
+
+fn send_install_result(vm: &mut Vm, session_id: i32, pkg: &str, status: i32, msg: &str) {
+    let intent = host(vm, "Landroid/content/Intent;", HostState::Map(vec![]));
+    if let V::Ref(ih) = intent {
+        let action = jstr(vm, "org.fdroid.install.SessionInstallManager.install");
+        pseudo_set(vm, ih, P_ACTION, action);
+        for (key, val) in [
+            ("android.content.pm.extra.SESSION_ID", V::I32(session_id)),
+            ("android.content.pm.extra.STATUS", V::I32(status)),
+        ] {
+            let k = jstr(vm, key);
+            intent_map_put(vm, ih, k, val);
+        }
+        let k = jstr(vm, "android.content.pm.extra.PACKAGE_NAME");
+        let v = jstr(vm, pkg);
+        intent_map_put(vm, ih, k, v);
+        let k = jstr(vm, "android.content.pm.extra.STATUS_MESSAGE");
+        let v = jstr(vm, msg);
+        intent_map_put(vm, ih, k, v);
+    }
+    send_action_broadcast(
+        vm,
+        "org.fdroid.install.SessionInstallManager.install",
+        intent,
+    );
+}
+
+fn send_action_broadcast(vm: &mut Vm, action: &str, intent: V) {
+    let receivers = vm.broadcast_receivers.clone();
+    for (receiver, ctx, actions) in receivers {
+        if actions.iter().any(|a| a == action) {
+            let _ = vm.call_virtual(receiver, "onReceive", &[V::Ref(ctx), intent]);
+        }
+    }
+}
+
+fn deliver_pending_broadcast(vm: &mut Vm, sender: u32) {
+    let pending = pseudo_get(vm, sender, P_DATA).unwrap_or(V::Ref(0));
+    let intent = match pending {
+        V::Ref(ph) => pseudo_get(vm, ph, P_DATA).unwrap_or(V::Ref(0)),
+        _ => V::Ref(0),
+    };
+    let action = match intent {
+        V::Ref(ih) => pseudo_get(vm, ih, P_ACTION).and_then(|a| sv(vm, a)),
+        _ => None,
+    };
+    if let Some(action) = action {
+        send_action_broadcast(vm, &action, intent);
+    }
+}
+
 pub(crate) fn call(
     vm: &mut Vm,
     class: &str,
@@ -520,7 +679,10 @@ pub(crate) fn call(
         textutils_call(vm, name, args)?
     } else if class == "Landroid/text/Html;" {
         match name {
-            "fromHtml" => Some(Some(args[0])),
+            "fromHtml" => {
+                let text = html_text(&sv(vm, args[0]).unwrap_or_default());
+                Some(Some(jstr(vm, &text)))
+            }
             "toHtml" => Some(Some(jstr(vm, &sv(vm, args[0]).unwrap_or_default()))),
             "escapeHtml" => Some(Some(jstr(
                 vm,
@@ -530,6 +692,54 @@ pub(crate) fn call(
                     .replace('<', "&lt;")
                     .replace('>', "&gt;"),
             ))),
+            _ => None,
+        }
+    } else if class == "Landroid/text/format/DateUtils;" {
+        match name {
+            "getRelativeTimeSpanString" => {
+                let start = if matches!(args.first(), Some(V::Ref(h)) if *h != 0) {
+                    1
+                } else {
+                    0
+                };
+                let time = args.get(start).copied().map(i64v).unwrap_or(0);
+                let now = args
+                    .get(start + 1)
+                    .copied()
+                    .filter(|v| !matches!(v, V::Ref(_)))
+                    .map(i64v)
+                    .unwrap_or_else(now_ms);
+                let diff = now - time;
+                let future = diff < 0;
+                let mut rest = diff.unsigned_abs() / 1000;
+                let (n, unit) = if rest < 60 {
+                    (0, "minute")
+                } else {
+                    rest /= 60;
+                    if rest < 60 {
+                        (rest.max(1), "minute")
+                    } else {
+                        rest /= 60;
+                        if rest < 24 {
+                            (rest.max(1), "hour")
+                        } else {
+                            rest /= 24;
+                            if rest < 7 {
+                                (rest.max(1), "day")
+                            } else {
+                                ((rest / 7).max(1), "week")
+                            }
+                        }
+                    }
+                };
+                let plural = if n == 1 { "" } else { "s" };
+                let text = if future {
+                    format!("in {n} {unit}{plural}")
+                } else {
+                    format!("{n} {unit}{plural} ago")
+                };
+                Some(Some(jstr(vm, &text)))
+            }
             _ => None,
         }
     } else if class == "Landroid/net/ConnectivityManager;"
@@ -705,12 +915,40 @@ pub(crate) fn call(
         }
     } else if class == "Landroid/content/IntentFilter;" {
         match name {
-            "addAction" | "addCategory" | "addDataScheme" | "addDataType" | "addDataAuthority"
+            "<init>" => {
+                if let (Some(V::Ref(h)), Some(action)) =
+                    (args.first().copied(), args.get(1).copied())
+                {
+                    if sv(vm, action).is_some() {
+                        pseudo_set(vm, h, P_DATA, action);
+                    }
+                }
+                Some(None)
+            }
+            "addAction" => {
+                if let (Some(V::Ref(h)), Some(action)) =
+                    (args.first().copied(), args.get(1).copied())
+                {
+                    if pseudo_get(vm, h, P_DATA).is_none() {
+                        pseudo_set(vm, h, P_DATA, action);
+                    }
+                }
+                Some(None)
+            }
+            "addCategory" | "addDataScheme" | "addDataType" | "addDataAuthority"
             | "addDataPath" | "setPriority" => Some(None),
+            "getAction" => Some(Some(
+                args.first()
+                    .copied()
+                    .and_then(|v| match v {
+                        V::Ref(h) => pseudo_get(vm, h, P_DATA),
+                        _ => None,
+                    })
+                    .unwrap_or(V::Ref(0)),
+            )),
             "matchAction" | "hasAction" | "hasCategory" => Some(Some(V::I32(1))),
             "match" => Some(Some(V::I32(0))),
             "countActions" | "countCategories" => Some(Some(V::I32(0))),
-            "getAction" => Some(Some(V::Ref(0))),
             "create" => Some(Some(host(vm, class, HostState::Empty))),
             "describeContents" | "writeToParcel" => Some(None),
             _ => None,
@@ -1558,6 +1796,144 @@ pub(crate) fn call(
             }
             _ => None,
         }
+    } else if class == "Landroid/content/IntentSender;" {
+        match name {
+            // Sending a broadcast PendingIntent delivers its stored Intent
+            // to registered receivers; activity senders stay no-ops.
+            "send" | "sendIntent" => {
+                if let Some(V::Ref(h)) = args.first().copied() {
+                    deliver_pending_broadcast(vm, h);
+                }
+                Some(None)
+            }
+            "getTargetPackage" | "getCreatorPackage" => Some(Some(V::Ref(0))),
+            _ => None,
+        }
+    } else if class == "Landroid/content/pm/PackageInstaller$SessionParams;" {
+        match name {
+            "<init>" => Some(None),
+            "setAppPackageName" => {
+                if let Some(V::Ref(h)) = args.first().copied() {
+                    pseudo_set(
+                        vm,
+                        h,
+                        P_COMPONENT,
+                        args.get(1).copied().unwrap_or(V::Ref(0)),
+                    );
+                }
+                Some(None)
+            }
+            n if n.starts_with("set") => Some(None),
+            _ => None,
+        }
+    } else if class == "Landroid/content/pm/PackageInstaller;" {
+        match name {
+            "createSession" => {
+                static NEXT: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(1);
+                let id = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                let pkg = args
+                    .get(1)
+                    .copied()
+                    .and_then(|v| match v {
+                        V::Ref(h) => pseudo_get(vm, h, P_COMPONENT).and_then(|p| sv(vm, p)),
+                        _ => None,
+                    })
+                    .or_else(|| vm.guest_package.clone())
+                    .unwrap_or_default();
+                vm.install_sessions.insert(id, pkg);
+                Some(Some(V::I32(id)))
+            }
+            "openSession" => {
+                let id = args.get(1).map(|v| i32v(*v)).unwrap_or(0);
+                let s = host(
+                    vm,
+                    "Landroid/content/pm/PackageInstaller$Session;",
+                    HostState::Empty,
+                );
+                if let V::Ref(h) = s {
+                    pseudo_set(vm, h, P_FLAGS, V::I32(id));
+                    let path = jstr(vm, &format!("/cache/ovelo-install-{id}.apk"));
+                    pseudo_set(vm, h, P_DATA, path);
+                }
+                Some(Some(s))
+            }
+            "getSessionInfo" => Some(Some(host(
+                vm,
+                "Landroid/content/pm/PackageInstaller$SessionInfo;",
+                HostState::Empty,
+            ))),
+            "mySessions" => Some(Some(host(
+                vm,
+                "Ljava/util/ArrayList;",
+                HostState::List(vec![]),
+            ))),
+            "abandonSession" => {
+                let id = args.get(1).map(|v| i32v(*v)).unwrap_or(0);
+                vm.install_sessions.remove(&id);
+                Some(None)
+            }
+            _ => None,
+        }
+    } else if class == "Landroid/content/pm/PackageInstaller$Session;" {
+        match name {
+            "openWrite" => {
+                let guest = args
+                    .first()
+                    .copied()
+                    .and_then(|v| match v {
+                        V::Ref(h) => pseudo_get(vm, h, P_DATA).and_then(|p| sv(vm, p)),
+                        _ => None,
+                    })
+                    .unwrap_or_else(|| "/cache/ovelo-install.apk".into());
+                let path = super::io::fspath(vm, &guest);
+                if let Some(parent) = path.parent() {
+                    let _ = std::fs::create_dir_all(parent);
+                }
+                let file = std::fs::File::create(path).ok();
+                match file {
+                    Some(f) => Some(Some(host(
+                        vm,
+                        "Ljava/io/FileOutputStream;",
+                        HostState::File(f),
+                    ))),
+                    None => match vm.throw_builtin("Ljava/io/IOException;", "openWrite failed") {
+                        E::Throw(t) => {
+                            vm.host_throw = Some(t);
+                            Some(None)
+                        }
+                        E::Vm(e) => return Err(E::Vm(e)),
+                    },
+                }
+            }
+            "fsync" | "close" => Some(None),
+            "commit" => {
+                let this = args.first().copied().and_then(|v| match v {
+                    V::Ref(h) => Some(h),
+                    _ => None,
+                });
+                let (id, guest) = this
+                    .map(|h| {
+                        (
+                            pseudo_get(vm, h, P_FLAGS).map(i32v).unwrap_or(0),
+                            pseudo_get(vm, h, P_DATA)
+                                .and_then(|p| sv(vm, p))
+                                .unwrap_or_default(),
+                        )
+                    })
+                    .unwrap_or_default();
+                let pkg = vm.install_sessions.get(&id).cloned().unwrap_or_default();
+                let ok = install_guest_apk(vm, &guest).is_ok();
+                let _ = std::fs::remove_file(super::io::fspath(vm, &guest));
+                let status = if ok { 0 } else { 1 };
+                send_install_result(vm, id, &pkg, status, if ok { "" } else { "install failed" });
+                if ok {
+                    send_package_added(vm, &pkg);
+                }
+                Some(None)
+            }
+            "requestUserPreapproval" => Some(None),
+            _ => None,
+        }
     } else if class == "Landroid/app/PendingIntent;" {
         match name {
             "getActivity" | "getService" | "getForegroundService" | "getBroadcast" => {
@@ -1591,11 +1967,16 @@ pub(crate) fn call(
             }
             "send" | "sendAndReturnResult" => Some(None),
             "cancel" => Some(None),
-            "getIntentSender"
-            | "getCreatorPackage"
-            | "getCreatorUid"
-            | "getCreatorUserHandle"
-            | "getIntent" => Some(Some(V::Ref(0))),
+            "getIntentSender" => {
+                let sender = host(vm, "Landroid/content/IntentSender;", HostState::Empty);
+                if let (V::Ref(sh), Some(V::Ref(ph))) = (sender, args.first().copied()) {
+                    pseudo_set(vm, sh, P_DATA, V::Ref(ph));
+                }
+                Some(Some(sender))
+            }
+            "getCreatorPackage" | "getCreatorUid" | "getCreatorUserHandle" | "getIntent" => {
+                Some(Some(V::Ref(0)))
+            }
             _ => None,
         }
     } else if class == "Landroid/content/ClipData;" || class == "Landroid/content/ClipboardManager;"
@@ -3515,6 +3896,19 @@ fn uri_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 _ => String::new(),
             };
             Some(Some(jstr(vm, &sc)))
+        }
+        "getSchemeSpecificPart" => {
+            let part = text
+                .split_once(':')
+                .map(|(_, rest)| {
+                    rest.trim_start_matches('/')
+                        .split(['?', '#'])
+                        .next()
+                        .unwrap_or("")
+                })
+                .unwrap_or("")
+                .to_string();
+            Some(Some(jstr(vm, &part)))
         }
         "getHost" | "getAuthority" | "getEncodedAuthority" => {
             let h = text
@@ -5783,10 +6177,31 @@ fn context_call(
                     | "reloadResources"
             ) {
                 Some(Some(V::I32(0)))
-            } else if name.starts_with("create")
-                || name == "getDisplay"
-                || name == "registerReceiver"
-            {
+            } else if name == "registerReceiver" {
+                let receiver = args.get(1).copied().and_then(|v| match v {
+                    V::Ref(h) if h != 0 => Some(h),
+                    _ => None,
+                });
+                let actions = args
+                    .get(2)
+                    .copied()
+                    .and_then(|v| match v {
+                        V::Ref(h) => pseudo_get(vm, h, P_DATA).and_then(|a| sv(vm, a)),
+                        _ => None,
+                    })
+                    .into_iter()
+                    .collect();
+                if let (Some(V::Ref(ctx)), Some(r)) = (args.first().copied(), receiver) {
+                    vm.broadcast_receivers.retain(|(old, _, _)| *old != r);
+                    vm.broadcast_receivers.push((r, ctx, actions));
+                }
+                Some(Some(V::Ref(0)))
+            } else if name == "unregisterReceiver" {
+                if let Some(V::Ref(r)) = args.get(1).copied() {
+                    vm.broadcast_receivers.retain(|(old, _, _)| *old != r);
+                }
+                Some(None)
+            } else if name.starts_with("create") || name == "getDisplay" {
                 Some(Some(V::Ref(0)))
             } else {
                 Some(None)
@@ -6328,12 +6743,153 @@ fn item_info_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
                 ))),
             }
         }
+        "getLongVersionCode" => Some(Some(pseudo_get(vm, h, P_FLAGS).unwrap_or(V::I64(1)))),
         _ => None,
     })
 }
 
+#[allow(clippy::collapsible_match)]
+fn html_text(input: &str) -> String {
+    let mut out = String::new();
+    let mut chars = input.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c == '<' {
+            if chars.peek() == Some(&'!') {
+                chars.next();
+                if chars.peek() == Some(&'-') {
+                    chars.next();
+                    if chars.peek() == Some(&'-') {
+                        chars.next();
+                        let mut dashes = 0;
+                        for c in chars.by_ref() {
+                            if c == '-' {
+                                dashes += 1;
+                            } else if c == '>' && dashes >= 2 {
+                                break;
+                            } else {
+                                dashes = 0;
+                            }
+                        }
+                        continue;
+                    }
+                }
+                for c in chars.by_ref() {
+                    if c == '>' {
+                        break;
+                    }
+                }
+                continue;
+            }
+            let mut tag = String::new();
+            let mut quote = None;
+            for c in chars.by_ref() {
+                if let Some(q) = quote {
+                    if c == q {
+                        quote = None;
+                    }
+                } else if c == '"' || c == '\'' {
+                    quote = Some(c);
+                } else if c == '>' {
+                    break;
+                } else {
+                    tag.push(c.to_ascii_lowercase());
+                }
+            }
+            let name = tag
+                .trim_start_matches('/')
+                .split_whitespace()
+                .next()
+                .unwrap_or("")
+                .trim_end_matches('/');
+            match name {
+                "br" => out.push('\n'),
+                "p" | "div" | "li" | "ul" | "ol" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" => {
+                    if !out.is_empty() && !out.ends_with('\n') {
+                        out.push('\n');
+                    }
+                }
+                _ => {}
+            }
+            continue;
+        }
+        if c == '&' {
+            let mut ent = String::new();
+            let mut done = false;
+            for c in chars.by_ref() {
+                if c == ';' {
+                    done = true;
+                    break;
+                }
+                if !c.is_ascii_alphanumeric() && c != '#' {
+                    ent.push(c);
+                    break;
+                }
+                ent.push(c);
+                if ent.len() > 12 {
+                    break;
+                }
+            }
+            if done {
+                let decoded = match ent.as_str() {
+                    "amp" => Some('&'),
+                    "lt" => Some('<'),
+                    "gt" => Some('>'),
+                    "quot" => Some('"'),
+                    "apos" => Some('\''),
+                    "nbsp" => Some(' '),
+                    _ if ent.starts_with("#x") || ent.starts_with("#X") => {
+                        u32::from_str_radix(&ent[2..], 16)
+                            .ok()
+                            .and_then(char::from_u32)
+                    }
+                    _ if ent.starts_with('#') => {
+                        ent[1..].parse::<u32>().ok().and_then(char::from_u32)
+                    }
+                    _ => None,
+                };
+                if let Some(c) = decoded {
+                    out.push(c);
+                    continue;
+                }
+                out.push('&');
+                out.push_str(&ent);
+                out.push(';');
+            } else {
+                out.push('&');
+                out.push_str(&ent);
+            }
+            continue;
+        }
+        out.push(c);
+    }
+    out.split('\n')
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 fn pm_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     Ok(match name {
+        "getSystemAvailableFeatures" => {
+            let names = [
+                "android.hardware.touchscreen",
+                "android.hardware.touchscreen.multitouch",
+                "android.hardware.wifi",
+            ];
+            let vals = names
+                .iter()
+                .map(|name| {
+                    let fv = host(vm, "Landroid/content/pm/FeatureInfo;", HostState::Empty);
+                    if let V::Ref(h) = fv {
+                        let name_v = jstr(vm, name);
+                        pseudo_set(vm, h, P_DATA, name_v);
+                    }
+                    fv
+                })
+                .collect();
+            Some(Some(arr(vm, "Landroid/content/pm/FeatureInfo;", vals)))
+        }
         "getPackageInfo" => {
             // Unknown package names must throw NameNotFoundException —
             // callers like fossify's isPackageInstalled probe sibling
@@ -6341,30 +6897,22 @@ fn pm_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             let want = args.iter().skip(1).find_map(|a| sv(vm, *a));
             let mine = vm.guest_package.clone().unwrap_or_default();
             if let Some(w) = want.as_deref() {
-                if w != mine && !w.starts_with("android") && !w.starts_with("com.android") {
+                if w != mine
+                    && !vm.installed_apk_paths.contains_key(w)
+                    && !w.starts_with("android")
+                    && !w.starts_with("com.android")
+                {
                     return Err(vm.throw_builtin(
                         "Landroid/content/pm/PackageManager$NameNotFoundException;",
                         w,
                     ));
                 }
             }
-            let h = vm.alloc_host("Landroid/content/pm/PackageInfo;", HostState::Empty);
-            let pkg = vm.guest_package.clone().unwrap_or_else(|| "app".into());
-            let pv = jstr(vm, &pkg);
-            pseudo_set(vm, h, P_ACTION, pv);
-            if let Some(fidx) = vm
-                .field_index_of("Landroid/content/pm/PackageInfo;", "packageName")
-                .map(|g| vm.canon_field(g))
-            {
-                pseudo_set(vm, h, fidx, pv);
-            }
-            if let Some(fidx) = vm
-                .field_index_of("Landroid/content/pm/PackageInfo;", "versionCode")
-                .map(|g| vm.canon_field(g))
-            {
-                pseudo_set(vm, h, fidx, V::I32(1));
-            }
-            Some(Some(V::Ref(h)))
+            let pkg = want
+                .clone()
+                .or(vm.guest_package.clone())
+                .unwrap_or_else(|| "app".into());
+            Some(Some(mint_package_info(vm, &pkg)))
         }
         "getApplicationInfo" => Some(Some(app_info(vm))),
         "getActivityInfo"
@@ -6548,12 +7096,22 @@ fn pm_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 }
             }
             "getApplicationLabel" => Some(Some(jstr(vm, "app"))),
+            "getInstalledPackages" => {
+                let vals = vm
+                    .installed_apk_paths
+                    .keys()
+                    .cloned()
+                    .collect::<Vec<_>>()
+                    .into_iter()
+                    .map(|pkg| mint_package_info(vm, &pkg))
+                    .collect();
+                Some(Some(host(vm, "Ljava/util/List;", HostState::List(vals))))
+            }
             "queryIntentActivities"
             | "queryIntentActivityOptions"
             | "queryIntentServices"
             | "queryIntentContentProviders"
             | "queryBroadcastReceivers"
-            | "getInstalledPackages"
             | "getInstalledApplications"
             | "getPackagesHoldingPermissions"
             | "getPreferredPackages" => {
@@ -6565,8 +7123,17 @@ fn pm_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                     .unwrap_or(true);
                 Some(Some(V::I32(if g { 0 } else { -1 })))
             }
-            "hasSystemFeature"
-            | "isInstantApp"
+            "hasSystemFeature" => {
+                let feature = args.get(1).and_then(|v| sv(vm, *v)).unwrap_or_default();
+                let yes = matches!(
+                    feature.as_str(),
+                    "android.hardware.touchscreen"
+                        | "android.hardware.touchscreen.multitouch"
+                        | "android.hardware.wifi"
+                );
+                Some(Some(V::I32(yes as i32)))
+            }
+            "isInstantApp"
             | "isPackageSuspended"
             | "canRequestPackageInstalls"
             | "hasSigningCertificate"

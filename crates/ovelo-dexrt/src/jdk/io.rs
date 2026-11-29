@@ -893,6 +893,13 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
         Some(&V::Ref(h)) => h,
         _ => 0,
     };
+    let first_array_len = match args.get(1) {
+        Some(&V::Ref(h)) => match vm.heap.get(h) {
+            Some(Obj::Array { data, .. }) => Some(data.len()),
+            _ => None,
+        },
+        _ => None,
+    };
     // `Writer.write(String)` is a concrete JDK default that delegates to
     // `write(String, off, len)`. Gson's AppendableWriter is a dex Writer
     // subclass which overrides only the ranged overload, so host dispatch
@@ -1033,6 +1040,8 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 if args.len() > 3 {
                     off = i64v(args[2]).max(0) as usize;
                     want = i64v(args[3]).max(0) as usize;
+                } else if args.len() == 2 {
+                    want = first_array_len.unwrap_or(usize::MAX);
                 }
                 let avail = data.len() - *pos;
                 if avail == 0 && want != 0 {
@@ -5983,7 +5992,7 @@ pub(crate) fn install(vm: &mut Vm) {
 
 /// The guest path a stream ctor argument points at: `File` (Path host),
 /// `String`, or `Uri`/`file:` string. None for other objects.
-fn stream_arg_path(vm: &Vm, v: V) -> Option<String> {
+pub(crate) fn stream_arg_path(vm: &Vm, v: V) -> Option<String> {
     let V::Ref(h) = v else { return None };
     let raw = match vm.heap.get(h) {
         Some(Obj::Str(s)) => s.clone(),
