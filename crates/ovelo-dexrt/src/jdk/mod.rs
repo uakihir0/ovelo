@@ -973,6 +973,17 @@ pub(crate) fn fmt_f64(f: f64) -> String {
     }
 }
 
+/// Java `Float.toString`: shortest decimal round-tripping the f32,
+/// not the exact binary value widened to f64 (`1.07`, not
+/// `1.0700000524520874`).
+pub(crate) fn fmt_f32(f: f32) -> String {
+    if f == f.trunc() && f.is_finite() && f.abs() < 1e15 {
+        format!("{f:.1}")
+    } else {
+        format!("{f}")
+    }
+}
+
 /// Java toString semantics for any value; guest Instances run their own
 /// `toString` when one exists.
 pub(crate) fn v_to_s(vm: &mut Vm, v: V) -> String {
@@ -980,7 +991,7 @@ pub(crate) fn v_to_s(vm: &mut Vm, v: V) -> String {
         V::Ref(0) => "null".to_string(),
         V::I32(i) => i.to_string(),
         V::I64(i) => i.to_string(),
-        V::F32(f) => fmt_f64(f as f64),
+        V::F32(f) => fmt_f32(f),
         V::F64(f) => fmt_f64(f),
         V::Ref(h) => match vm.heap.get(h) {
             Some(Obj::Str(t)) => t.clone(),
