@@ -344,13 +344,19 @@ impl TextView {
     }
 
     fn measure_text(&self, max_w: Option<i32>) -> Size {
-        let shown = self.shown_text();
+        let single_line = self.max_lines == Some(1);
+        let transformed = singleline_transformed(self.shown_text(), single_line);
+        let shown = transformed.as_ref();
         let box_w = if self.checked.is_some() {
             28 + if shown.is_empty() { 0 } else { 8 }
         } else {
             0
         };
-        let text_max_w = max_w.map(|w| (w - box_w).max(0));
+        let text_max_w = if single_line {
+            None
+        } else {
+            max_w.map(|w| (w - box_w).max(0))
+        };
         let t = ovelo_ui::layout(
             shown,
             TextStyle {
@@ -370,6 +376,18 @@ impl TextView {
             w: t.width + pl + pr + box_w,
             h: (text_h + pt + pb).max(if self.checked.is_some() { 28 } else { 0 }),
         }
+    }
+}
+
+fn singleline_transformed(text: &str, single_line: bool) -> std::borrow::Cow<'_, str> {
+    if single_line && (text.contains('\n') || text.contains('\r')) {
+        std::borrow::Cow::Owned(
+            text.chars()
+                .map(|c| if c == '\n' || c == '\r' { ' ' } else { c })
+                .collect(),
+        )
+    } else {
+        std::borrow::Cow::Borrowed(text)
     }
 }
 
@@ -483,14 +501,15 @@ impl Drawable for TextView {
                 );
             }
         }
-        let shown = self.shown_text();
+        let single_line = self.max_lines == Some(1);
+        let transformed = singleline_transformed(self.shown_text(), single_line);
+        let shown = transformed.as_ref();
         let compound_w = if self.checked.is_some() && !shown.is_empty() {
             36
         } else {
             0
         };
         let avail = (s.w - self.view.padding.0 - self.view.padding.2 - compound_w).max(0);
-        let single_line = self.max_lines == Some(1);
         let owned;
         let shown = if single_line && self.ellipsize != 0 {
             owned =
