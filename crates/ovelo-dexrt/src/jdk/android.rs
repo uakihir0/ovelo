@@ -4974,13 +4974,28 @@ fn host_open_file_intent(vm: &mut Vm, intent: u32) -> bool {
         }
         return false;
     }
+    // Desktop opening is limited to passive document/media types. In
+    // particular HTML/SVG, scripts, executables, app bundles and macOS
+    // web-location files must never become host-code execution through an
+    // implicit Android intent.
+    let ext = real
+        .extension()
+        .map(|e| e.to_string_lossy().to_ascii_lowercase())
+        .unwrap_or_default();
+    if !matches!(
+        ext.as_str(),
+        "png" | "jpg" | "jpeg" | "gif" | "webp" | "bmp" | "txt" | "md" | "csv" | "log" | "pdf"
+    ) {
+        return false;
+    }
     std::process::Command::new("open")
         .arg(&real)
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
-        .spawn()
-        .is_ok()
+        .output()
+        .map(|out| out.status.success())
+        .unwrap_or(false)
 }
 
 fn intent_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<V>>> {
