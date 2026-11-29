@@ -1171,12 +1171,15 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
     // then the inflated `text`/`hint` attributes. A Reference resolves
     // through the arsc string table.
     let text = match pseudo_get(vm, h, P_TEXT) {
-        Some(V::Ref(th)) if th != 0 => s(vm, th),
-        Some(V::I32(id)) if id > 0 => vm
-            .apk_res
-            .as_ref()
-            .and_then(|r| r.string_of(id as u32))
-            .map(|s| s.to_string()),
+        Some(V::Ref(th)) if th != 0 => Some(s(vm, th).unwrap_or_default()),
+        Some(V::I32(id)) if id > 0 => Some(
+            vm.apk_res
+                .as_ref()
+                .and_then(|r| r.string_of(id as u32))
+                .map(|s| s.to_string())
+                .unwrap_or_default(),
+        ),
+        Some(_) => Some(String::new()),
         _ => None,
     }
     .or_else(|| {
