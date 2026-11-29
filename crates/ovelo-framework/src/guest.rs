@@ -1277,7 +1277,11 @@ impl GuestUi {
                     if lp == 0 {
                         return Ok(None);
                     }
-                    if let Some(rc) = ui.borrow().views.get(&this).cloned() {
+                    if let Some(rc) = ui
+                        .try_borrow()
+                        .ok()
+                        .and_then(|ui| ui.views.get(&this).cloned())
+                    {
                         let (w, h) = vm.layout_params_dims(lp);
                         let mut g = rc.borrow_mut();
                         let v = g.view_mut();
