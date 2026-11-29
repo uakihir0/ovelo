@@ -4943,6 +4943,23 @@ fn provider_uri_data_path(vm: &mut Vm, uri_v: V, uri: &str) -> Option<String> {
     sv(vm, value)
 }
 
+fn provider_uri_bytes(vm: &mut Vm, uri_v: V, uri: &str) -> Option<Vec<u8>> {
+    let ph = vm
+        .provider_authorities
+        .get(content_authority(uri))
+        .copied()?;
+    let mode = jstr(vm, "r");
+    let fd = vm.call_virtual(ph, "openFile", &[uri_v, mode]).ok()??;
+    let V::Ref(fd) = fd else { return None };
+    match vm.heap.get(fd) {
+        Some(Obj::Host {
+            state: HostState::Bytes(b, _),
+            ..
+        }) => Some(b.as_ref().clone()),
+        _ => None,
+    }
+}
+
 fn host_open_file_intent(vm: &mut Vm, intent: u32) -> bool {
     let Some(uri_v) = pseudo_get(vm, intent, P_DATA) else {
         return false;
@@ -4954,8 +4971,40 @@ fn host_open_file_intent(vm: &mut Vm, intent: u32) -> bool {
     if crate::dbg_flag("OVELO_CONTENTDBG") {
         eprintln!("[content] view-open uri={uri:?} logical={logical:?}");
     }
-    let Some(logical) = logical else { return false };
-    let path = io::fspath(vm, &logical);
+    let path = if let Some(logical) = logical {
+        io::fspath(vm, &logical)
+    } else {
+        let Some(bytes) = provider_uri_bytes(vm, uri_v, &uri) else {
+            return false;
+        };
+        let ext = db::pct_dec(uri.rsplit('/').next().unwrap_or(""))
+            .rsplit_once('.')
+            .map(|(_, e)| e.to_string())
+            .unwrap_or_default();
+        let mut digest = 0xcbf29ce484222325u64;
+        for b in uri
+            .as_bytes()
+            .iter()
+            .chain(bytes.len().to_le_bytes().iter())
+        {
+            digest = (digest ^ u64::from(*b)).wrapping_mul(0x100000001b3);
+        }
+        let digest = format!("{digest:016x}");
+        let dir = vm.external_root.join(".ovelo-open-cache");
+        if std::fs::create_dir_all(&dir).is_err() {
+            return false;
+        }
+        let name = if ext.is_empty() {
+            digest
+        } else {
+            format!("{digest}.{ext}")
+        };
+        let cache = dir.join(name);
+        if std::fs::write(&cache, bytes).is_err() {
+            return false;
+        }
+        cache
+    };
     if !path.is_file() {
         return false;
     }
