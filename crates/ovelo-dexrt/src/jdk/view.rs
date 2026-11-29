@@ -64,6 +64,7 @@ const P_LONG_LISTENER: u32 = u32::MAX - 71;
 const P_FOCUS_LISTENER: u32 = u32::MAX - 72;
 const P_KEY_LISTENER: u32 = u32::MAX - 73;
 const P_ATTACH_LISTENER: u32 = u32::MAX - 74;
+const P_EDITOR_LISTENER: u32 = u32::MAX - 75;
 /// The `Context` a view was constructed with — read by `getContext`.
 /// pub(crate): `call_builtin` sets it for host-registered ctors too.
 pub(crate) const P_CONTEXT: u32 = u32::MAX - 18;
@@ -3724,12 +3725,14 @@ pub(crate) fn call(
         | "setOnLongClickListener"
         | "setOnFocusChangeListener"
         | "setOnKeyListener"
+        | "setOnEditorActionListener"
         | "setOnAttachStateChangeListener"
         | "addOnAttachStateChangeListener" => {
             let key = match name {
                 "setOnLongClickListener" => P_LONG_LISTENER,
                 "setOnFocusChangeListener" => P_FOCUS_LISTENER,
                 "setOnKeyListener" => P_KEY_LISTENER,
+                "setOnEditorActionListener" => P_EDITOR_LISTENER,
                 "setOnAttachStateChangeListener" | "addOnAttachStateChangeListener" => {
                     P_ATTACH_LISTENER
                 }
@@ -9452,6 +9455,23 @@ pub(crate) fn dispatch_key(
         .rev()
         .find_map(|r| focused_edit_text(vm, *r, 0));
     if let Some(view) = focused_edit {
+        if action == 0 && keycode == 66 {
+            if let Some(V::Ref(listener)) = pseudo_get(vm, view, P_EDITOR_LISTENER) {
+                if listener != 0 {
+                    let handled = vm
+                        .call_virtual(
+                            listener,
+                            "onEditorAction",
+                            &[V::Ref(view), V::I32(6), V::Ref(evt)],
+                        )?
+                        .map(|v| i32v(v) != 0)
+                        .unwrap_or(false);
+                    if handled {
+                        return Ok(true);
+                    }
+                }
+            }
+        }
         if action == 0 {
             let mut text = pseudo_get(vm, view, P_TEXT)
                 .or_else(|| attr_find(vm, view, "text"))
