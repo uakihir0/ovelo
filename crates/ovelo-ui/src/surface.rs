@@ -278,17 +278,10 @@ impl Surface {
             let mut inside = inverse;
             let mut winding = 0i32;
             let mut at = 0usize;
-            let mut prev_x: Option<f32> = None;
+            let mut span_start = inside.then_some(clip.x as f32 - 0.5);
             while at < xs.len() {
                 let x = xs[at].0;
-                if inside {
-                    if let Some(lx) = prev_x {
-                        let (l, r) = ((lx - 0.5).ceil() as i32, (x - 0.5).floor() as i32);
-                        for px in l.max(clip.x)..=r.min(clip.x1 - 1) {
-                            self.src_over(px, y, c);
-                        }
-                    }
-                }
+                let was_inside = inside;
                 let mut delta = 0i32;
                 let mut crossings = 0i32;
                 while at < xs.len() && xs[at].0 == x {
@@ -304,7 +297,25 @@ impl Surface {
                     winding += delta;
                     inside = (winding != 0) != inverse;
                 }
-                prev_x = Some(x);
+                if !was_inside && inside {
+                    span_start = Some(x);
+                } else if was_inside && !inside {
+                    if let Some(lx) = span_start.take() {
+                        let (l, r) = ((lx - 0.5).ceil() as i32, (x - 0.5).floor() as i32);
+                        for px in l.max(clip.x)..=r.min(clip.x1 - 1) {
+                            self.src_over(px, y, c);
+                        }
+                    }
+                }
+            }
+            if inside {
+                if let Some(lx) = span_start {
+                    let x = clip.x1 as f32 + 0.5;
+                    let (l, r) = ((lx - 0.5).ceil() as i32, (x - 0.5).floor() as i32);
+                    for px in l.max(clip.x)..=r.min(clip.x1 - 1) {
+                        self.src_over(px, y, c);
+                    }
+                }
             }
         }
     }
@@ -621,6 +632,20 @@ mod tests {
             false,
             Color::srgb(255, 0, 0),
         );
+    }
+
+    #[test]
+    fn float_fill_does_not_recomposite_internal_boundaries() {
+        let mut s = Surface::new(20, 10).unwrap();
+        let left = vec![0.0, 0.0, 10.5, 0.0, 10.5, 10.0, 0.0, 10.0];
+        let right = vec![10.5, 0.0, 20.0, 0.0, 20.0, 10.0, 10.5, 10.0];
+        s.fill_polys_f32(
+            &[left, right],
+            false,
+            false,
+            Color::from_srgb8(255, 0, 0, 128),
+        );
+        assert_eq!(s.pixel(9, 5).a, s.pixel(10, 5).a);
     }
 
     #[test]
