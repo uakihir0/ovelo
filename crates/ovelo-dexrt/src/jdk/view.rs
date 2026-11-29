@@ -1818,7 +1818,7 @@ fn set_adapter_row_text(vm: &mut Vm, row: u32, text: V, depth: u32) -> bool {
     }
     let desc = class_of(vm, V::Ref(row));
     if desc.contains("TextView") || vm.extends_named(&desc, "TextView") {
-        pseudo_set(vm, row, P_TEXT, text);
+        set_text_value(vm, row, text);
         return true;
     }
     for child in children(vm, row) {
@@ -1984,7 +1984,7 @@ fn refresh_adapter_view(vm: &mut Vm, view: u32) {
                     _ => None,
                 };
                 if let Some(target) = text_target {
-                    pseudo_set(vm, target, P_TEXT, text_v);
+                    set_text_value(vm, target, text_v);
                 } else {
                     set_adapter_row_text(vm, row_h, text_v, 0);
                 }
