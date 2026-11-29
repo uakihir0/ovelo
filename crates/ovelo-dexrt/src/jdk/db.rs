@@ -962,67 +962,68 @@ fn img_dims(p: &std::path::Path) -> (i64, i64) {
     (0, 0)
 }
 
-/// Build `SELECT …` for `query*` overloads: scan args for
-/// (table, columns[], selection, selectionArgs[], groupBy, having,
-/// orderBy, limit) in order.
+/// Build `SELECT …` for `query*` overloads. These overloads carry many
+/// nullable string slots; scanning only non-null values collapses the
+/// positions and misreads `orderBy` as the selection when groupBy/having
+/// are null. Parse the fixed Android argument layout instead.
 fn build_query(vm: &Vm, args: &[V]) -> Option<(String, V)> {
-    let mut strings = Vec::new();
-    let mut arrays = Vec::new();
-    for a in &args[1..] {
-        match a {
-            V::Ref(0) => {}
-            V::Ref(h) if matches!(vm.heap.get(*h), Some(Obj::Array { .. })) => arrays.push(*a),
-            V::Ref(h) if s(vm, *h).is_some() => strings.push(s(vm, *h).unwrap_or_default()),
-            _ => {}
+    let string_at = |i: usize| -> String {
+        match args.get(i).copied() {
+            Some(V::Ref(h)) if h != 0 => s(vm, h).unwrap_or_default(),
+            _ => String::new(),
         }
+    };
+    let mut p = 1usize;
+    // queryWithFactory(cursorFactory, distinct, table, …) prepends a
+    // factory object and both query variants may prepend `distinct`.
+    if matches!(args.get(p), Some(V::Ref(h)) if *h != 0 && s(vm, *h).is_none()) {
+        p += 1;
     }
-    let table = strings.first()?.clone();
-    let col_list = arrays
-        .first()
-        .and_then(|a| match a {
-            V::Ref(h) => match vm.heap.get(*h) {
-                Some(Obj::Array { data, .. }) => Some(
-                    data.iter()
-                        .filter_map(|v| sv(vm, *v))
-                        .collect::<Vec<_>>()
-                        .join(", "),
-                ),
-                _ => None,
-            },
-            _ => None,
-        })
-        .filter(|c| !c.is_empty())
-        .unwrap_or_else(|| "*".to_string());
+    if matches!(args.get(p), Some(V::I32(_))) {
+        p += 1;
+    }
+    let table = string_at(p);
+    if table.is_empty() {
+        return None;
+    }
+    let col_list = match args.get(p + 1).copied() {
+        Some(V::Ref(h)) if h != 0 => match vm.heap.get(h) {
+            Some(Obj::Array { data, .. }) => data
+                .iter()
+                .filter_map(|v| sv(vm, *v))
+                .collect::<Vec<_>>()
+                .join(", "),
+            _ => String::new(),
+        },
+        _ => String::new(),
+    };
+    let col_list = if col_list.is_empty() {
+        "*".to_string()
+    } else {
+        col_list
+    };
+    let selection = string_at(p + 2);
+    let group_by = string_at(p + 4);
+    let having = string_at(p + 5);
+    let order_by = string_at(p + 6);
+    let limit = string_at(p + 7);
     let mut sql = format!("SELECT {col_list} FROM \"{table}\"");
-    // strings after table: selection, groupBy, having, orderBy, limit.
-    let rest = &strings[1..];
-    if let Some(sel) = rest.first() {
-        if !sel.is_empty() {
-            sql.push_str(&format!(" WHERE {sel}"));
-        }
+    if !selection.is_empty() {
+        sql.push_str(&format!(" WHERE {selection}"));
     }
-    let mut tail = rest.iter().skip(1);
-    if let Some(g) = tail.next() {
-        if !g.is_empty() {
-            sql.push_str(&format!(" GROUP BY {g}"));
-        }
-        if let Some(h) = tail.next() {
-            if !h.is_empty() {
-                sql.push_str(&format!(" HAVING {h}"));
-            }
-            if let Some(o) = tail.next() {
-                if !o.is_empty() {
-                    sql.push_str(&format!(" ORDER BY {o}"));
-                }
-                if let Some(l) = tail.next() {
-                    if !l.is_empty() {
-                        sql.push_str(&format!(" LIMIT {l}"));
-                    }
-                }
-            }
-        }
+    if !group_by.is_empty() {
+        sql.push_str(&format!(" GROUP BY {group_by}"));
     }
-    let bind_v = arrays.get(1).copied().unwrap_or(V::Ref(0));
+    if !having.is_empty() {
+        sql.push_str(&format!(" HAVING {having}"));
+    }
+    if !order_by.is_empty() {
+        sql.push_str(&format!(" ORDER BY {order_by}"));
+    }
+    if !limit.is_empty() {
+        sql.push_str(&format!(" LIMIT {limit}"));
+    }
+    let bind_v = args.get(p + 3).copied().unwrap_or(V::Ref(0));
     Some((sql, bind_v))
 }
 
