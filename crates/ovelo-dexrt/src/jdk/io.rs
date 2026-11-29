@@ -2671,8 +2671,8 @@ fn format_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
         "toPattern" | "toLocalizedPattern" => Some(Some(match args.first().copied() {
             Some(V::Ref(this)) => pattern_of(vm, this)
                 .map(|p| jstr(vm, &p))
-                .unwrap_or(V::Ref(0)),
-            _ => V::Ref(0),
+                .unwrap_or_else(|| jstr(vm, "")),
+            _ => jstr(vm, ""),
         })),
         "getTimeZone" => Some(Some(host(
             vm,
