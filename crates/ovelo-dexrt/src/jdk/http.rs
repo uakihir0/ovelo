@@ -1248,7 +1248,18 @@ pub(crate) fn install(vm: &mut Vm) {
                 match vm.invoke_no_host(midx, a.to_vec(), InvokeKind::Virtual) {
                     Ok(v) => Ok(v),
                     Err(E::Vm(e)) => Err(e),
-                    Err(E::Throw(_)) => Ok(Some(V::F32(0.0))),
+                    Err(E::Throw(t)) => {
+                        let nav_key = matches!(
+                            a.get(1),
+                            Some(V::Ref(h))
+                                if *h != 0 && vm.dbg_class_of(*h) == "Landroidx/navigation3/ui/AnimatedSceneKey;"
+                        );
+                        if nav_key {
+                            return Ok(Some(V::F32(0.0)));
+                        }
+                        vm.host_throw = Some(t);
+                        Ok(Some(V::F32(0.0)))
+                    }
                 }
             })),
         );
