@@ -210,6 +210,26 @@ fn blocking_fetch(spec: HttpSpec) -> Option<HttpResp> {
     }
 }
 
+/// blocking_fetch while the cooperative VM continues its queued work.
+/// Coil `execute` is called from UI coroutines; sleeping here would freeze
+/// input and rendering for every icon response.
+fn blocking_fetch_pumped(vm: &mut Vm, spec: HttpSpec) -> Option<HttpResp> {
+    let ticket = spawn_fetch(spec);
+    let deadline = now_ms() + 30_000;
+    loop {
+        if let Some(r) = take_result(ticket) {
+            return r.ok();
+        }
+        if now_ms() > deadline {
+            slots().lock().unwrap().remove(&ticket);
+            return None;
+        }
+        if vm.drain_nested_runnables(8) == 0 {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+}
+
 fn park_or_block(vm: &mut Vm, call_h: u32, ticket: u64) -> Result<Option<V>> {
     let deadline = now_ms() + 30_000;
     loop {
