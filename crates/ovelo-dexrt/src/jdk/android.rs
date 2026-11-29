@@ -1589,19 +1589,18 @@ pub(crate) fn call(
                         _ => 0,
                     }
                     .max(0);
-                    if ms <= 500 && !vm.thread_runnables.contains(&vm.cur_runnable) {
-                        std::thread::sleep(std::time::Duration::from_millis(ms as u64));
-                        return Ok(Some(None));
-                    }
-                    let due = (now_ms().saturating_add(ms)).max(0) as u64;
-                    if vm.cur_runnable != 0 {
-                        if vm.slept_once.remove(&vm.cur_runnable) {
-                            return Ok(Some(None));
+                    let deadline = now_ms().saturating_add(ms) as u64;
+                    while (now_ms() as u64) < deadline {
+                        let remain = deadline.saturating_sub(now_ms() as u64);
+                        match vm.park_drain_within(remain.min(5)) {
+                            Ok(()) => {}
+                            Err(crate::E::Vm(e)) if e.cause() == "ovelo.park" => {
+                                std::thread::sleep(std::time::Duration::from_millis(1));
+                            }
+                            Err(e) => return Err(e),
                         }
-                        vm.slept_once.insert(vm.cur_runnable);
-                        vm.sleep_until.insert(vm.cur_runnable, due);
                     }
-                    return Err(crate::E::Vm(crate::err("ovelo.park")));
+                    return Ok(Some(None));
                 }
                 Some(None)
             }
