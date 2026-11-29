@@ -44,6 +44,7 @@ pub(crate) fn call(
                 .read(true)
                 .write(true)
                 .create(true)
+                .truncate(false)
                 .open(path)
                 .ok();
             if let Some(file) = file {
