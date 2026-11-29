@@ -7953,7 +7953,13 @@ fn resources_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
                 pseudo_set(vm, h, view::P_TA_ITEMS, items);
                 Some(Some(V::Ref(h)))
             }
-            "obtainAttributes" => Some(Some(view::typed_array(vm, args))),
+            "obtainAttributes" => {
+                let ta = view::typed_array(vm, args);
+                if let V::Ref(h) = ta {
+                    pseudo_set(vm, h, view::P_TA_XML_ONLY, V::I32(1));
+                }
+                Some(Some(ta))
+            }
             "getResourceName" => Some(Some(
                 match vm.apk_res.as_ref().and_then(|r| {
                     r.resource_name(i64v(args.get(1).copied().unwrap_or(V::I32(0))) as u32)

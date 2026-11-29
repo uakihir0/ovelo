@@ -168,6 +168,8 @@ pub(crate) const P_TA_DEF_ATTR: u32 = 0xFFFD_FFFC;
 pub(crate) const P_TA_DEF_RES: u32 = 0xFFFD_FFFB;
 /// Pseudo key: direct item values for `Resources.obtainTypedArray`.
 pub(crate) const P_TA_ITEMS: u32 = u32::MAX - 900;
+/// Pseudo key: `Resources.obtainAttributes` only exposes explicit XML attrs.
+pub(crate) const P_TA_XML_ONLY: u32 = u32::MAX - 901;
 /// Pseudo key: the `AttributeSet` a view was inflated with (for
 /// `getLayoutParams` re-parse).
 const P_ATTRS: u32 = 0xFFFD_FFFA;
@@ -523,6 +525,9 @@ fn styled_int_attr(vm: &Vm, h: u32, name: &str, attr_id: u32) -> Option<i32> {
         Some(V::I32(s)) if s > 0 => s as u32,
         _ => return None,
     };
+    if pseudo_get(vm, h, P_TA_XML_ONLY).is_some() {
+        return None;
+    }
     let res = vm.apk_res.as_ref()?;
     let mut ev = res.style_item(style, attr_id)?.clone();
     for _ in 0..8 {
