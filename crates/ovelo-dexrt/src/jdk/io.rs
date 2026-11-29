@@ -2802,6 +2802,14 @@ fn format_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
                         state: HostState::Millis(m),
                         ..
                     }) => Some(*m),
+                    Some(Obj::Host {
+                        state: HostState::Slot(V::I64(m)),
+                        ..
+                    }) => Some(*m),
+                    Some(Obj::Host {
+                        state: HostState::Slot(V::I32(m)),
+                        ..
+                    }) => Some(i64::from(*m)),
                     _ => None,
                 },
                 _ => None,
