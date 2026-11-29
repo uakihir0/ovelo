@@ -203,6 +203,12 @@ pub(crate) fn call(
                     },
                     _ => Some(Vec::new()),
                 }
+            } else if class == "Lorg/apache/commons/io/input/XmlStreamReader;" {
+                stream_arg_path(vm, arg).and_then(|p| {
+                    std::fs::read(fspath(vm, &p))
+                        .ok()
+                        .map(|b| String::from_utf8_lossy(&b).encode_utf16().collect())
+                })
             } else if class == "Ljava/io/InputStreamReader;" {
                 match arg {
                     V::Ref(h) => match vm.heap.get(h) {
