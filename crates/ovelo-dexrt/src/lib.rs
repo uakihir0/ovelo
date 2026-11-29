@@ -2547,6 +2547,9 @@ impl Vm {
     pub fn has_queued_runnables(&self) -> bool {
         !self.pending_runnables.is_empty()
             || !self.delayed_runnables.is_empty()
+            || !self.coroutine_sleepers.is_empty()
+            || !self.coroutine_ready.is_empty()
+            || !self.worker_waiters.is_empty()
             || !self.frame_callbacks.is_empty()
     }
 
@@ -2751,6 +2754,9 @@ impl Vm {
         roots.push(self.byteorder_h.get());
         roots.push(self.byteorder_big_h.get());
         roots.extend(self.parked_runnables.keys().copied());
+        roots.extend(self.coroutine_sleepers.keys().copied());
+        roots.extend(self.coroutine_ready.iter().copied());
+        roots.extend(self.worker_waiters.keys().copied());
         roots.extend(self.thread_runnables.iter().copied());
         roots.extend(self.runnable_thread.values().copied());
         roots.extend(self.parked_thread_runnable.keys().copied());
@@ -2916,19 +2922,23 @@ impl Vm {
         }
         native::check_all_zones("drain");
         let now = jdk::now_ms() as u64;
+        let due_coroutines: Vec<_> = self
+            .coroutine_sleepers
+            .iter()
+            .filter_map(|(r, due)| (*due <= now).then_some(*r))
+            .collect();
+        for r in due_coroutines {
+            self.coroutine_sleepers.remove(&r);
+            self.coroutine_ready.insert(r);
+        }
         let due: Vec<_> = self
             .delayed_runnables
             .extract_if(.., |(_, _, t)| *t <= now)
             .collect();
-        for (r, on_main, due_ms) in due {
+        for (r, on_main, _) in due {
             self.unparkable_delayed.remove(&r);
             self.unparkable_delayed_due.remove(&r);
             self.deadline_woke.insert(r);
-            if self.coroutine_sleepers.get(&r) == Some(&due_ms) {
-                self.coroutine_sleepers.remove(&r);
-                self.coroutine_ready.insert(r);
-                continue;
-            }
             self.pending_runnables.push_back((r, on_main));
         }
         self.draining = true;
@@ -3097,6 +3107,15 @@ impl Vm {
                 }
             }
             match &out {
+                Err(e) if e.cause() == "ovelo.park" && self.worker_coroutines.contains_key(&r) => {
+                    // A suspended coroutine already owns its wake slot in
+                    // `coroutine_sleepers`; it must not also occupy the
+                    // ordinary delayed-post queue, where duplicate posts
+                    // of the same Runnable are indistinguishable from the
+                    // wake notification.
+                    self.sleep_until.remove(&r);
+                    self.park_waiters.remove(&r);
+                }
                 Err(e)
                     if e.cause() == "ovelo.park"
                         && self.thread_runnables.contains(&r)
