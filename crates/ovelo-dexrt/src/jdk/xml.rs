@@ -261,6 +261,22 @@ fn parse_text_xml(input: &str) -> Vec<TextXmlEvent> {
                     }
                 }
             }
+            quick_xml::events::Event::GeneralRef(e) => {
+                let text = if let Ok(Some(ch)) = e.resolve_char_ref() {
+                    Some(ch.to_string())
+                } else if let Ok(name) = e.xml10_content() {
+                    quick_xml::escape::resolve_predefined_entity(&name).map(str::to_string)
+                } else {
+                    None
+                };
+                if let Some(text) = text {
+                    if let Some(TextXmlEvent::Text(prev)) = out.last_mut() {
+                        prev.push_str(&text);
+                    } else {
+                        out.push(TextXmlEvent::Text(text));
+                    }
+                }
+            }
             quick_xml::events::Event::CData(e) => {
                 if let Ok(text) = e.decode() {
                     if !text.is_empty() {
