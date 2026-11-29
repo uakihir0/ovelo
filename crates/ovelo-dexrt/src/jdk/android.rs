@@ -4655,13 +4655,18 @@ fn dialog_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             }
             None
         }
+        "setTitle" => {
+            if let Some(V::Ref(this)) = args.first().copied() {
+                view::dialog_set_title(vm, this, args.get(1).copied().unwrap_or(V::Ref(0)));
+            }
+            None
+        }
         "create"
         | "onCreate"
         | "onStart"
         | "onStop"
         | "onAttachedToWindow"
         | "onDetachedFromWindow"
-        | "setTitle"
         | "setCanceledOnTouchOutside"
         | "setOnCancelListener"
         | "setOnDismissListener"

@@ -12008,6 +12008,13 @@ pub(crate) fn alert_builder_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<
 /// keeps its custom view inside the obfuscated AlertController fields
 /// rather than calling Dialog.setContentView, so scan the dialog object
 /// for the detached view it built and attach that as a centered layer.
+pub(crate) fn dialog_set_title(vm: &mut Vm, dialog: u32, value: V) {
+    pseudo_set(vm, dialog, P_DIALOG_TITLE, value);
+    if matches!(pseudo_get(vm, dialog, P_POPUP_ROOT), Some(V::Ref(h)) if h != 0) {
+        dialog_show(vm, dialog);
+    }
+}
+
 pub(crate) fn dialog_show(vm: &mut Vm, dialog: u32) {
     dialog_dismiss(vm, dialog);
     let explicit = match pseudo_get(vm, dialog, P_CONTENT) {
