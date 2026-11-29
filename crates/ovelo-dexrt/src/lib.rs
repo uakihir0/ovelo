@@ -3268,6 +3268,11 @@ impl Vm {
         jdk::view::set_hint_text(self, view, value);
     }
 
+    /// Store live view text together with its resolved display string.
+    pub fn set_view_text(&mut self, view: u32, value: V) {
+        jdk::view::set_text_value(self, view, value);
+    }
+
     /// LayoutParams object currently attached to a view.
     pub fn view_layout_params(&self, view: u32) -> Option<u32> {
         jdk::view::view_layout_params(self, view)

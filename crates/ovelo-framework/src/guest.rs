@@ -1199,12 +1199,7 @@ impl GuestUi {
                 "(Ljava/lang/CharSequence;)V",
                 |ui, vm, a| {
                     let this = ref_arg(a, 0)?;
-                    ovelo_dexrt::pseudo_set(
-                        vm,
-                        this,
-                        ovelo_dexrt::P_TEXT,
-                        a.get(1).copied().unwrap_or(V::Ref(0)),
-                    );
+                    vm.set_view_text(this, a.get(1).copied().unwrap_or(V::Ref(0)));
                     let Some(rc) = ui.views.get(&this).cloned() else {
                         // Dex-inflated (non-GuestView) receiver: the pseudo
                         // text slot is what the inflated-tree renderer reads.
