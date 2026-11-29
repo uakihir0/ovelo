@@ -1580,7 +1580,32 @@ pub(crate) fn call(
                 Some(Some(V::I64(crate::jdk::now_mono_ms())))
             }
             "elapsedRealtimeNanos" | "nanoTime" => Some(Some(V::I64(crate::jdk::now_nanos()))),
-            "sleep" | "setCurrentTimeMillis" => Some(None),
+            "sleep" => {
+                if vm.cur_thread != 0 && vm.cur_thread != vm.main_thread_h {
+                    let ms = match args.first().copied().unwrap_or(V::I64(0)) {
+                        V::I64(m) => m,
+                        V::I32(m) => m as i64,
+                        V::F64(m) => m as i64,
+                        _ => 0,
+                    }
+                    .max(0);
+                    if ms <= 500 && !vm.thread_runnables.contains(&vm.cur_runnable) {
+                        std::thread::sleep(std::time::Duration::from_millis(ms as u64));
+                        return Ok(Some(None));
+                    }
+                    let due = (now_ms().saturating_add(ms)).max(0) as u64;
+                    if vm.cur_runnable != 0 {
+                        if vm.slept_once.remove(&vm.cur_runnable) {
+                            return Ok(Some(None));
+                        }
+                        vm.slept_once.insert(vm.cur_runnable);
+                        vm.sleep_until.insert(vm.cur_runnable, due);
+                    }
+                    return Err(crate::E::Vm(crate::err("ovelo.park")));
+                }
+                Some(None)
+            }
+            "setCurrentTimeMillis" => Some(None),
             _ => None,
         }
     } else if matches!(
