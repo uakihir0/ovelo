@@ -549,6 +549,25 @@ impl ApkResources {
         None
     }
 
+    /// res_id → decoded numeric value without dimension/fraction scaling.
+    /// Layout weights use fractions as their numeric value (`50%` is 0.5),
+    /// unlike `dimen`, which exposes fractions as percentages.
+    pub fn float_value(&self, res_id: u32) -> Option<f32> {
+        let mut cur = res_id;
+        for _ in 0..8 {
+            let v = self.entry_value(cur)?;
+            match v.data_type {
+                0x01 => cur = v.data,
+                0x02 | 0x03 => return None,
+                0x04 => return Some(f32::from_bits(v.data)),
+                0x06 => return Some(complex_to_float(v.data)),
+                0x05 => return Some(typed_px(v)),
+                _ => return Some(v.data as i32 as f32),
+            }
+        }
+        None
+    }
+
     /// Read a file out of the APK zip by its stored path.
     pub fn read(&self, path: &str) -> Option<Vec<u8>> {
         let e = self.entries.iter().find(|e| e.name == path)?;

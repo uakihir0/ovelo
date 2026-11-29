@@ -6691,7 +6691,11 @@ fn lp_weight(vm: &Vm, v: V) -> f32 {
         V::F32(f) => f,
         V::F64(f) => f as f32,
         V::I64(l) => f64::from_bits(l as u64) as f32,
-        V::I32(i) if (i as u32) >> 24 == 0x7f => lp_px(vm, v).unwrap_or(0) as f32,
+        V::I32(i) if (i as u32) >> 24 == 0x7f => vm
+            .apk_res
+            .as_ref()
+            .and_then(|r| r.float_value(i as u32))
+            .unwrap_or(0.0),
         V::I32(i) => f32::from_bits(i as u32),
         _ => 0.0,
     }
@@ -7456,9 +7460,6 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
                         child_measure_spec(ph, pad_h + item.mv, lp_dim("height", "layout_height")),
                     )
                 };
-                if crate::dbg_flag("OVELO_VIEWDBG") {
-                    eprintln!("[viewdbg] weight parent h{this} ch h{} axis_dim={} weight={} old_axis={} axis_total={axis_total} axis_size={axis_size} base_total={base_total} distributable={distributable} new_axis={new_axis} ws={ws:x} hs={hs:x}", item.ch, item.axis_dim, item.weight, item.old_axis);
-                }
                 if vm
                     .call_virtual(item.ch, "measure", &[V::I32(ws), V::I32(hs)])
                     .is_ok()
