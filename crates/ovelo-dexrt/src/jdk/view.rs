@@ -1006,62 +1006,6 @@ fn decode_html_entities(text: &str) -> String {
     out
 }
 
-fn strip_css_rules(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    let mut rest = text;
-    while !rest.is_empty() {
-        if !out.is_empty() {
-            out.push_str(rest);
-            break;
-        }
-        let line_end = rest.find('\n').unwrap_or(rest.len());
-        let line = &rest[..line_end];
-        let trimmed = line.trim_start();
-        let is_rule = trimmed
-            .find('{')
-            .map(|open| {
-                let selector = trimmed[..open].trim();
-                !selector.is_empty()
-                    && selector.len() < 100
-                    && selector.chars().all(|c| {
-                        c.is_ascii_alphanumeric()
-                            || matches!(
-                                c,
-                                '*' | '#'
-                                    | '.'
-                                    | ','
-                                    | ':'
-                                    | '-'
-                                    | '_'
-                                    | '['
-                                    | ']'
-                                    | '='
-                                    | ' '
-                                    | '>'
-                            )
-                    })
-            })
-            .unwrap_or(false);
-        if is_rule && out.is_empty() {
-            if let Some(close) = rest.find('}') {
-                rest = &rest[close + 1..];
-                if rest.starts_with('\n') {
-                    rest = &rest[1..];
-                }
-                continue;
-            }
-        }
-        out.push_str(line);
-        if line_end < rest.len() {
-            out.push('\n');
-            rest = &rest[line_end + 1..];
-        } else {
-            break;
-        }
-    }
-    out
-}
-
 /// Very small HTML-to-visible-text conversion for the runtime's WebView
 /// compatibility surface. It preserves block boundaries and drops markup,
 /// scripts and styles; enough for RSS shownotes and simple data: pages.
@@ -1127,7 +1071,7 @@ fn html_visible_text(html: &str) -> String {
             out.push('\n');
         }
     }
-    let decoded = strip_css_rules(&decode_html_entities(&out));
+    let decoded = decode_html_entities(&out);
     decoded
         .lines()
         .map(str::trim)
