@@ -262,6 +262,59 @@ impl Drawable for AbsView {
     }
 }
 
+/// A dex overlay root whose frame is window-relative rather than
+/// parent-relative. Unlike [`AbsView`], no parent group consumes the
+/// frame, so this wrapper applies the origin itself.
+struct WindowAbsView {
+    inner: SharedView,
+    rect: (i32, i32, i32, i32),
+}
+
+impl Drawable for WindowAbsView {
+    fn measure(&mut self, w: MeasureSpec, h: MeasureSpec) -> Size {
+        let s = Size {
+            w: self.rect.2 - self.rect.0,
+            h: self.rect.3 - self.rect.1,
+        };
+        let _ = self.inner.measure(w, h);
+        self.inner.0.borrow_mut().view_mut().measured = s;
+        s
+    }
+    fn layout(&mut self, _left: i32, _top: i32) {
+        self.inner.layout(self.rect.0, self.rect.1);
+    }
+    fn draw(&mut self, c: &mut ovelo_ui::Canvas) {
+        self.inner.draw(c);
+    }
+    fn invalidate(&mut self) {
+        self.inner.invalidate();
+    }
+    fn is_dirty(&self) -> bool {
+        self.inner.is_dirty()
+    }
+    fn measured(&self) -> Size {
+        Size {
+            w: self.rect.2 - self.rect.0,
+            h: self.rect.3 - self.rect.1,
+        }
+    }
+    fn origin(&self) -> (i32, i32) {
+        self.inner.origin()
+    }
+    fn lp(&self) -> (Length, Length) {
+        self.inner.lp()
+    }
+    fn lp_weight(&self) -> f32 {
+        self.inner.lp_weight()
+    }
+    fn dex_frame(&self) -> Option<(i32, i32, i32, i32)> {
+        Some(self.rect)
+    }
+    fn dispatch_touch(&mut self, down: bool, x: i32, y: i32) -> bool {
+        self.inner.dispatch_touch(down, x, y)
+    }
+}
+
 /// Same-Rc check for a boxed child vs a dex handle's bound view —
 /// matches `SharedView` and `AbsView`-wrapped SharedViews; used by the
 /// removeView bridge and addView dedupe.
@@ -1399,7 +1452,38 @@ impl GuestUi {
             self.attach_pending.push(root);
         }
         if self.guest_content_set {
-            return false;
+            // A host-backed custom content view replaces the materialized
+            // activity tree, but synthetic dialogs/popups still exist only
+            // in dex space. Materialize those independent roots as overlay
+            // layers so they remain visible above the host-backed content.
+            self.dex_live.clear();
+            let mut overlays: Vec<Box<dyn Drawable>> = Vec::new();
+            for overlay_root in vm.popup_view_roots() {
+                if overlay_root == root {
+                    continue;
+                }
+                let Some(rc) = self.materialize_dex(vm, overlay_root) else {
+                    continue;
+                };
+                let frame = vm.dex_view(overlay_root).and_then(|i| i.frame);
+                let view: Box<dyn Drawable> = match frame {
+                    Some((l, t, r, b)) => {
+                        let (pl, pt) = abs_origin(vm, &self.views, vm.dex_parent(overlay_root));
+                        Box::new(WindowAbsView {
+                            inner: SharedView(rc),
+                            rect: (l + pl, t + pt, r + pl, b + pt),
+                        })
+                    }
+                    None => Box::new(SharedView(rc)),
+                };
+                overlays.push(view);
+            }
+            self.root.set_overlays(overlays);
+            self.dex_gen_seen = vm.view_gen;
+            return true;
+        }
+        if !self.root.overlays.is_empty() {
+            self.root.set_overlays(Vec::new());
         }
         self.dex_live.clear();
         let Some(rc) = self.materialize_dex(vm, root) else {

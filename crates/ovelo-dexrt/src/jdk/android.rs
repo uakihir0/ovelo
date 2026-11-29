@@ -1131,6 +1131,8 @@ pub(crate) fn call(
         || class == "Landroid/content/SharedPreferences$Editor;"
     {
         prefs_call(vm, name, args)?
+    } else if class == "Landroid/app/AlertDialog$Builder;" {
+        view::alert_builder_call(vm, name, args)
     } else if desc_is_a(class, "Landroid/app/Dialog;") {
         dialog_call(vm, name, args)?
     } else if desc_is_a(class, "Landroid/content/Context;")

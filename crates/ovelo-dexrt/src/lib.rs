@@ -3319,6 +3319,15 @@ impl Vm {
         jdk::view::dex_view_info(self, h)
     }
 
+    /// Independent popup/dialog roots pending above the activity content.
+    pub fn popup_view_roots(&self) -> Vec<u32> {
+        self.view_roots
+            .iter()
+            .copied()
+            .filter(|h| jdk::view::is_popup_root(self, *h))
+            .collect()
+    }
+
     /// Run the view's guest `onDraw(Canvas)` over a recording canvas
     /// sized `(w, h)` and return the ops for host replay. Empty when
     /// no class in the chain overrides `onDraw` or the call fails.

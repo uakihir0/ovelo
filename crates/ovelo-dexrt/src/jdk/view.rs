@@ -104,6 +104,8 @@ const P_DIALOG_HAS_BUTTONS: u32 = u32::MAX - 56;
 const P_DIALOG_POS_LISTENER: u32 = u32::MAX - 57;
 const P_DIALOG_NEG_LISTENER: u32 = u32::MAX - 58;
 const P_DIALOG_CONTENT: u32 = u32::MAX - 59;
+const P_DIALOG_POS_LABEL: u32 = u32::MAX - 816;
+const P_DIALOG_NEG_LABEL: u32 = u32::MAX - 817;
 /// Dialog cancelable flag (`setCancelable(false)` stores 0).
 const P_DIALOG_CANCELABLE: u32 = u32::MAX - 34;
 /// Toast duration flag (`LENGTH_SHORT`/`LENGTH_LONG`).
@@ -11883,6 +11885,91 @@ pub(crate) fn drain_toasts(vm: &mut Vm) {
     }
 }
 
+/// Framework `AlertDialog.Builder` host surface. The framework builder is
+/// not dex code, so without this its mutator chain is a no-op and `show`
+/// returns null instead of materializing the dialog.
+pub(crate) fn alert_builder_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
+    let this = match args.first() {
+        Some(V::Ref(h)) if *h != 0 => *h,
+        _ => return Some(None),
+    };
+    let builder_result = |vm: &mut Vm, key: u32, value: V| {
+        pseudo_set(vm, this, key, value);
+        Some(Some(V::Ref(this)))
+    };
+    match name {
+        "<init>" => {
+            pseudo_set(
+                vm,
+                this,
+                P_CONTEXT,
+                args.get(1).copied().unwrap_or(V::Ref(0)),
+            );
+            Some(None)
+        }
+        "setView" => builder_result(
+            vm,
+            P_DIALOG_CONTENT,
+            args.get(1).copied().unwrap_or(V::Ref(0)),
+        ),
+        "setPositiveButton" => {
+            pseudo_set(
+                vm,
+                this,
+                P_DIALOG_POS_LABEL,
+                args.get(1).copied().unwrap_or(V::Ref(0)),
+            );
+            pseudo_set(
+                vm,
+                this,
+                P_DIALOG_POS_LISTENER,
+                args.get(2).copied().unwrap_or(V::Ref(0)),
+            );
+            Some(Some(V::Ref(this)))
+        }
+        "setNegativeButton" => {
+            pseudo_set(
+                vm,
+                this,
+                P_DIALOG_NEG_LABEL,
+                args.get(1).copied().unwrap_or(V::Ref(0)),
+            );
+            pseudo_set(
+                vm,
+                this,
+                P_DIALOG_NEG_LISTENER,
+                args.get(2).copied().unwrap_or(V::Ref(0)),
+            );
+            Some(Some(V::Ref(this)))
+        }
+        "create" | "show" => {
+            let dialog = vm.alloc_host("Landroid/app/AlertDialog;", HostState::Empty);
+            dialog_window(vm, dialog);
+            let ctx = pseudo_get(vm, this, P_CONTEXT).unwrap_or(V::Ref(0));
+            set_dialog_ctx(vm, dialog, ctx);
+            for key in [
+                P_DIALOG_CONTENT,
+                P_DIALOG_POS_LISTENER,
+                P_DIALOG_NEG_LISTENER,
+                P_DIALOG_POS_LABEL,
+                P_DIALOG_NEG_LABEL,
+            ] {
+                if let Some(v) = pseudo_get(vm, this, key) {
+                    pseudo_set(vm, dialog, key, v);
+                }
+            }
+            if name == "show" {
+                dialog_show(vm, dialog);
+            }
+            Some(Some(V::Ref(dialog)))
+        }
+        "setTitle" | "setMessage" | "setCancelable" | "setOnCancelListener" => {
+            Some(Some(V::Ref(this)))
+        }
+        _ => None,
+    }
+}
+
 /// Show a framework/appcompat dialog as a host overlay. Dex AlertDialog
 /// keeps its custom view inside the obfuscated AlertController fields
 /// rather than calling Dialog.setContentView, so scan the dialog object
@@ -11891,7 +11978,10 @@ pub(crate) fn dialog_show(vm: &mut Vm, dialog: u32) {
     dialog_dismiss(vm, dialog);
     let explicit = match pseudo_get(vm, dialog, P_CONTENT) {
         Some(V::Ref(h)) if h != 0 => Some(h),
-        _ => None,
+        _ => match pseudo_get(vm, dialog, P_DIALOG_CONTENT) {
+            Some(V::Ref(h)) if h != 0 => Some(h),
+            _ => None,
+        },
     };
     let mut seen = std::collections::HashSet::new();
     let Some(content) =
@@ -11935,10 +12025,18 @@ pub(crate) fn dialog_show(vm: &mut Vm, dialog: u32) {
             attach_at(vm, root, V::Ref(content), None, false, None);
         }
     }
-    let mut pos_listener = 0;
-    let mut neg_listener = 0;
-    let mut pos_label = None;
-    let mut neg_label = None;
+    let mut pos_listener = match pseudo_get(vm, dialog, P_DIALOG_POS_LISTENER) {
+        Some(V::Ref(h)) => h,
+        _ => 0,
+    };
+    let mut neg_listener = match pseudo_get(vm, dialog, P_DIALOG_NEG_LISTENER) {
+        Some(V::Ref(h)) => h,
+        _ => 0,
+    };
+    let mut pos_label =
+        pseudo_get(vm, dialog, P_DIALOG_POS_LABEL).and_then(|v| text_value_string(vm, v));
+    let mut neg_label =
+        pseudo_get(vm, dialog, P_DIALOG_NEG_LABEL).and_then(|v| text_value_string(vm, v));
     dialog_scan_buttons(
         vm,
         dialog,
