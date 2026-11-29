@@ -1479,6 +1479,10 @@ impl GuestUi {
                 overlays.push(view);
             }
             self.root.set_overlays(overlays);
+            self.dex_views
+                .retain(|h, _| self.dex_live.contains(h) || self.views.contains_key(h));
+            self.dex_kids
+                .retain(|h, _| self.dex_live.contains(h) || self.views.contains_key(h));
             self.dex_gen_seen = vm.view_gen;
             return true;
         }
