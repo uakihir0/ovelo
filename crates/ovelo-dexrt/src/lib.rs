@@ -833,10 +833,10 @@ fn framework_theme_color(attr_id: u32, dark: bool) -> Option<u32> {
     }
 }
 
-/// Resolve a theme attribute to an ARGB color — `android.R.attr.windowBackground`
-/// and friends. Chases `?attr` hops through the bound theme and
-/// `@drawable` references to a representative flat color.
-pub fn theme_color(vm: &Vm, attr_id: u32) -> Option<u32> {
+/// Resolve a theme attribute from APK-supplied theme resources to an
+/// ARGB color. Chases `?attr` hops and `@drawable` references without
+/// substituting platform defaults, so callers can prefer app colors.
+pub fn theme_color_apk(vm: &Vm, attr_id: u32) -> Option<u32> {
     if let Some(res) = vm.apk_res.as_ref() {
         let mut cur = attr_id;
         for _ in 0..8 {
@@ -864,15 +864,20 @@ pub fn theme_color(vm: &Vm, attr_id: u32) -> Option<u32> {
                             },
                             ev.data,
                         )
-                    })
-                    .or_else(|| framework_theme_color(attr_id, theme_is_dark(vm)));
+                    });
                 }
                 0x03 => return ev.string.as_deref().and_then(jdk::vector::parse_color),
                 _ => break,
             }
         }
     }
-    framework_theme_color(attr_id, theme_is_dark(vm))
+    None
+}
+
+/// Resolve a theme attribute to an ARGB color, supplying the platform
+/// theme's color when the APK does not carry the referenced resource.
+pub fn theme_color(vm: &Vm, attr_id: u32) -> Option<u32> {
+    theme_color_apk(vm, attr_id).or_else(|| framework_theme_color(attr_id, theme_is_dark(vm)))
 }
 
 /// `theme_color` looked up by attr name (`colorSurface`, …) — used for

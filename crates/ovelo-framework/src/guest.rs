@@ -1549,10 +1549,11 @@ impl GuestUi {
         // (fossify's color settings) re-tints without a remount.
         // `windowBackground` may point at a platform drawable the APK
         // doesn't carry — fall back through the app's own color attrs.
-        let win_bg = ovelo_dexrt::theme_color(vm, 0x0101_0054)
+        let win_bg = ovelo_dexrt::theme_color_apk(vm, 0x0101_0054)
             .or_else(|| ovelo_dexrt::theme_color_named(vm, "colorSurface"))
             .or_else(|| ovelo_dexrt::theme_color_named(vm, "colorBackground"))
-            .or_else(|| ovelo_dexrt::theme_color_named(vm, "colorPrimaryDark"));
+            .or_else(|| ovelo_dexrt::theme_color_named(vm, "colorPrimaryDark"))
+            .or_else(|| ovelo_dexrt::theme_color(vm, 0x0101_0054));
         if let Some(argb) = win_bg {
             self.root.bg = Color::srgb((argb >> 16) as u8, (argb >> 8) as u8, argb as u8);
         }

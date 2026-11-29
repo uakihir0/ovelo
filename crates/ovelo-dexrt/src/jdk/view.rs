@@ -12165,9 +12165,10 @@ pub(crate) fn dialog_show(vm: &mut Vm, dialog: u32) {
             pseudo_set(vm, p, P_IS_VIEW, V::I32(1));
             pseudo_set(vm, p, P_IS_GROUP, V::I32(1));
             pseudo_set(vm, p, P_ORIENTATION, V::I32(1));
-            let bg = crate::theme_color(vm, 0x0101_0054)
+            let bg = crate::theme_color_apk(vm, 0x0101_0054)
                 .or_else(|| crate::theme_color_named(vm, "colorSurface"))
                 .or_else(|| crate::theme_color_named(vm, "colorBackground"))
+                .or_else(|| crate::theme_color(vm, 0x0101_0054))
                 .unwrap_or(0xffff_ffffu32) as i32;
             pseudo_set(vm, p, P_BGCOLOR, V::I32(bg));
             pseudo_set(vm, dialog, P_DIALOG_PANEL, V::Ref(p));
