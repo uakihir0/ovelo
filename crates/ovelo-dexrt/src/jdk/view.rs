@@ -968,6 +968,167 @@ pub(crate) fn frame_set(vm: &mut Vm, h: u32, l: i32, t: i32, r: i32, b: i32) -> 
     changed
 }
 
+fn decode_html_entities(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(pos) = rest.find('&') {
+        out.push_str(&rest[..pos]);
+        rest = &rest[pos..];
+        let Some(end) = rest.find(';') else {
+            out.push_str(rest);
+            return out;
+        };
+        let ent = &rest[1..end];
+        let decoded = match ent {
+            "amp" => Some('&'),
+            "lt" => Some('<'),
+            "gt" => Some('>'),
+            "quot" => Some('"'),
+            "apos" | "#39" => Some('\''),
+            "nbsp" => Some(' '),
+            _ if ent.starts_with("#x") || ent.starts_with("#X") => {
+                u32::from_str_radix(&ent[2..], 16)
+                    .ok()
+                    .and_then(char::from_u32)
+            }
+            _ if ent.starts_with('#') => ent[1..].parse::<u32>().ok().and_then(char::from_u32),
+            _ => None,
+        };
+        if let Some(ch) = decoded {
+            out.push(ch);
+            rest = &rest[end + 1..];
+        } else {
+            out.push('&');
+            rest = &rest[1..];
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+fn strip_css_rules(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while !rest.is_empty() {
+        let line_end = rest.find('\n').unwrap_or(rest.len());
+        let line = &rest[..line_end];
+        let trimmed = line.trim_start();
+        let is_rule = trimmed
+            .find('{')
+            .map(|open| {
+                let selector = trimmed[..open].trim();
+                !selector.is_empty()
+                    && selector.len() < 100
+                    && selector.chars().all(|c| {
+                        c.is_ascii_alphanumeric()
+                            || matches!(
+                                c,
+                                '*' | '#'
+                                    | '.'
+                                    | ','
+                                    | ':'
+                                    | '-'
+                                    | '_'
+                                    | '['
+                                    | ']'
+                                    | '='
+                                    | ' '
+                                    | '>'
+                            )
+                    })
+            })
+            .unwrap_or(false);
+        if is_rule {
+            if let Some(close) = rest.find('}') {
+                rest = &rest[close + 1..];
+                if rest.starts_with('\n') {
+                    rest = &rest[1..];
+                }
+                continue;
+            }
+        }
+        out.push_str(line);
+        if line_end < rest.len() {
+            out.push('\n');
+            rest = &rest[line_end + 1..];
+        } else {
+            break;
+        }
+    }
+    out
+}
+
+/// Very small HTML-to-visible-text conversion for the runtime's WebView
+/// compatibility surface. It preserves block boundaries and drops markup,
+/// scripts and styles; enough for RSS shownotes and simple data: pages.
+fn html_visible_text(html: &str) -> String {
+    let mut out = String::new();
+    let mut chars = html.chars().peekable();
+    let mut skipping: Option<String> = None;
+    while let Some(ch) = chars.next() {
+        if ch != '<' {
+            out.push(ch);
+            continue;
+        }
+        let mut tag = String::new();
+        let mut quote = None;
+        for c in chars.by_ref() {
+            if quote.is_none() && c == '>' {
+                break;
+            }
+            if c == '"' || c == '\'' {
+                quote = if quote == Some(c) { None } else { Some(c) };
+            }
+            if quote.is_none() {
+                tag.push(c);
+            }
+        }
+        let trimmed = tag.trim_start_matches(['/', '!', '?']).trim();
+        let name = trimmed
+            .split_whitespace()
+            .next()
+            .unwrap_or("")
+            .trim_end_matches('/')
+            .to_ascii_lowercase();
+        let closing = tag.trim_start().starts_with('/');
+        if matches!(name.as_str(), "head" | "script" | "style") {
+            skipping = if closing { None } else { Some(name.clone()) };
+            continue;
+        }
+        if skipping.is_some() {
+            continue;
+        }
+        if matches!(
+            name.as_str(),
+            "br" | "p"
+                | "div"
+                | "li"
+                | "ul"
+                | "ol"
+                | "tr"
+                | "table"
+                | "h1"
+                | "h2"
+                | "h3"
+                | "h4"
+                | "blockquote"
+        ) && !out.ends_with('\n')
+        {
+            out.push('\n');
+        }
+    }
+    let decoded = strip_css_rules(&decode_html_entities(&out));
+    decoded
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .collect::<Vec<_>>()
+        .join(
+            "
+",
+        )
+}
+
 /// A layout length: `-1`/`MATCH_PARENT`, `-2`/`WRAP_CONTENT`, px otherwise.
 fn len_v(vm: &Vm, v: V) -> i32 {
     match v {
@@ -3113,6 +3274,22 @@ pub(crate) fn call(
             Some(Some(
                 pseudo_get(vm, this, P_RADIO_CHECKED).unwrap_or(V::I32(-1)),
             ))
+        }
+        "loadData" | "loadDataWithBaseURL"
+            if class.contains("WebView")
+                || vm.assignable_desc(class, "Landroid/webkit/WebView;") =>
+        {
+            let idx = if name == "loadData" { 1 } else { 2 };
+            let html = args
+                .get(idx)
+                .copied()
+                .and_then(|v| sv(vm, v))
+                .unwrap_or_default();
+            let text = html_visible_text(&html);
+            let text_v = jstr(vm, &text);
+            pseudo_set(vm, this, P_TEXT, text_v);
+            mark_layout_requested(vm, this);
+            Some(None)
         }
         "setText" | "setTitle" | "setTextScaleX" => {
             if name != "setTextScaleX" {
