@@ -977,7 +977,7 @@ fn canvas_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
         "drawBitmap" | "drawBitmapMesh" => {
             // (Bitmap, ...) — position from the first two float args or
             // a dest rect; pixels from the Bitmap host state.
-            let (src_w, src_h, rgba) = match arg(args, 1) {
+            let (mut src_w, mut src_h, mut rgba) = match arg(args, 1) {
                 V::Ref(bh) => match vm.heap.get(bh) {
                     Some(Obj::Host {
                         state: HostState::Bitmap { w, h, rgba },
@@ -993,18 +993,44 @@ fn canvas_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
             let mut dw = 0.0f32;
             let mut dh = 0.0f32;
             let mut floats: Vec<f32> = Vec::new();
+            let mut rects: Vec<(f32, f32, f32, f32)> = Vec::new();
             for a in &args[1..] {
                 if let Some(e) = rect_edges_of(vm, *a) {
-                    x = e.0;
-                    y = e.1;
-                    dw = e.2 - e.0;
-                    dh = e.3 - e.1;
+                    rects.push(e);
                 } else {
                     match a {
                         V::F32(f) => floats.push(*f),
                         V::I32(_) | V::F64(_) => floats.push(flt(*a)),
                         _ => {}
                     }
+                }
+            }
+            if let Some(e) = rects.last() {
+                x = e.0;
+                y = e.1;
+                dw = e.2 - e.0;
+                dh = e.3 - e.1;
+            }
+            if rects.len() >= 2 {
+                let (sl, st, sr, sb) = rects[0];
+                let sx = sl.max(0.0).min(src_w as f32) as usize;
+                let sy = st.max(0.0).min(src_h as f32) as usize;
+                let ex = sr.max(0.0).min(src_w as f32) as usize;
+                let ey = sb.max(0.0).min(src_h as f32) as usize;
+                let cw = ex.saturating_sub(sx);
+                let ch = ey.saturating_sub(sy);
+                if cw > 0
+                    && ch > 0
+                    && (sx != 0 || sy != 0 || cw != src_w as usize || ch != src_h as usize)
+                {
+                    let mut cropped = Vec::with_capacity(cw * ch * 4);
+                    for row in sy..sy + ch {
+                        let start = (row * src_w as usize + sx) * 4;
+                        cropped.extend_from_slice(&rgba[start..start + cw * 4]);
+                    }
+                    rgba = std::rc::Rc::new(cropped);
+                    src_w = cw as u32;
+                    src_h = ch as u32;
                 }
             }
             if dw == 0.0 {
