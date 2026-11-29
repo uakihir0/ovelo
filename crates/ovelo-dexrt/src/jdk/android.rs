@@ -520,7 +520,10 @@ pub(crate) fn call(
         textutils_call(vm, name, args)?
     } else if class == "Landroid/text/Html;" {
         match name {
-            "fromHtml" => Some(Some(args[0])),
+            "fromHtml" => {
+                let text = html_text(&sv(vm, args[0]).unwrap_or_default());
+                Some(Some(jstr(vm, &text)))
+            }
             "toHtml" => Some(Some(jstr(vm, &sv(vm, args[0]).unwrap_or_default()))),
             "escapeHtml" => Some(Some(jstr(
                 vm,
@@ -530,6 +533,44 @@ pub(crate) fn call(
                     .replace('<', "&lt;")
                     .replace('>', "&gt;"),
             ))),
+            _ => None,
+        }
+    } else if class == "Landroid/text/format/DateUtils;" {
+        match name {
+            "getRelativeTimeSpanString" => {
+                let time = args.first().copied().map(i64v).unwrap_or(0);
+                let now = args.get(1).copied().map(i64v).unwrap_or_else(now_ms);
+                let diff = now - time;
+                let future = diff < 0;
+                let mut rest = diff.unsigned_abs() / 1000;
+                let (n, unit) = if rest < 60 {
+                    (0, "minute")
+                } else {
+                    rest /= 60;
+                    if rest < 60 {
+                        (rest.max(1), "minute")
+                    } else {
+                        rest /= 60;
+                        if rest < 24 {
+                            (rest.max(1), "hour")
+                        } else {
+                            rest /= 24;
+                            if rest < 7 {
+                                (rest.max(1), "day")
+                            } else {
+                                ((rest / 7).max(1), "week")
+                            }
+                        }
+                    }
+                };
+                let plural = if n == 1 { "" } else { "s" };
+                let text = if future {
+                    format!("in {n} {unit}{plural}")
+                } else {
+                    format!("{n} {unit}{plural} ago")
+                };
+                Some(Some(jstr(vm, &text)))
+            }
             _ => None,
         }
     } else if class == "Landroid/net/ConnectivityManager;"
@@ -6330,6 +6371,101 @@ fn item_info_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
         }
         _ => None,
     })
+}
+
+#[allow(clippy::collapsible_match)]
+fn html_text(input: &str) -> String {
+    let mut out = String::new();
+    let mut chars = input.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c == '<' {
+            let mut tag = String::new();
+            let mut quote = None;
+            for c in chars.by_ref() {
+                if let Some(q) = quote {
+                    if c == q {
+                        quote = None;
+                    }
+                } else if c == '"' || c == '\'' {
+                    quote = Some(c);
+                } else if c == '>' {
+                    break;
+                } else {
+                    tag.push(c.to_ascii_lowercase());
+                }
+            }
+            let name = tag
+                .trim_start_matches('/')
+                .split_whitespace()
+                .next()
+                .unwrap_or("")
+                .trim_end_matches('/');
+            match name {
+                "br" => out.push('\n'),
+                "p" | "div" | "li" | "ul" | "ol" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" => {
+                    if !out.is_empty() && !out.ends_with('\n') {
+                        out.push('\n');
+                    }
+                }
+                _ => {}
+            }
+            continue;
+        }
+        if c == '&' {
+            let mut ent = String::new();
+            let mut done = false;
+            for c in chars.by_ref() {
+                if c == ';' {
+                    done = true;
+                    break;
+                }
+                if !c.is_ascii_alphanumeric() && c != '#' {
+                    ent.push(c);
+                    break;
+                }
+                ent.push(c);
+                if ent.len() > 12 {
+                    break;
+                }
+            }
+            if done {
+                let decoded = match ent.as_str() {
+                    "amp" => Some('&'),
+                    "lt" => Some('<'),
+                    "gt" => Some('>'),
+                    "quot" => Some('"'),
+                    "apos" => Some('\''),
+                    "nbsp" => Some(' '),
+                    _ if ent.starts_with("#x") || ent.starts_with("#X") => {
+                        u32::from_str_radix(&ent[2..], 16)
+                            .ok()
+                            .and_then(char::from_u32)
+                    }
+                    _ if ent.starts_with('#') => {
+                        ent[1..].parse::<u32>().ok().and_then(char::from_u32)
+                    }
+                    _ => None,
+                };
+                if let Some(c) = decoded {
+                    out.push(c);
+                    continue;
+                }
+                out.push('&');
+                out.push_str(&ent);
+                out.push(';');
+            } else {
+                out.push('&');
+                out.push_str(&ent);
+            }
+            continue;
+        }
+        out.push(c);
+    }
+    out.split('\n')
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 fn pm_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
