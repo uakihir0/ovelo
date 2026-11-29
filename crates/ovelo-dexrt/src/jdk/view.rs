@@ -188,8 +188,8 @@ const P_MEAS_H: u32 = 0xFFFD_FFE4;
 /// `getSuggestedMinimum*`.
 const P_MINW: u32 = 0xFFFD_FFDF;
 const P_MINH: u32 = 0xFFFD_FFDE;
-const P_WIDTH_EXACT: u32 = 0xFFFD_FFDD;
-const P_HEIGHT_EXACT: u32 = 0xFFFD_FFDC;
+const P_WIDTH_EXACT: u32 = u32::MAX - 811;
+const P_HEIGHT_EXACT: u32 = u32::MAX - 812;
 /// `LinearLayout.setOrientation` — 0=HORIZONTAL, 1=VERTICAL.
 const P_ORIENTATION: u32 = 0xFFFD_FFDD;
 /// CompoundButton checked state / RadioGroup's checked child id.
