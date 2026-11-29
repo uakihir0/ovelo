@@ -610,7 +610,7 @@ fn themed_selector_color(
     depth: u32,
 ) -> Option<u32> {
     let els = res.document(res_id)?;
-    for el in &els {
+    for el in els.iter() {
         if el.name != "item" {
             continue;
         }

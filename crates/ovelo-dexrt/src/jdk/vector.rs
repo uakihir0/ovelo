@@ -801,7 +801,7 @@ pub(crate) fn drawable_flat_color(rv: RCtx<'_>, res_id: u32) -> Option<u32> {
     let res = rv.res;
     let els = res.document(res_id)?;
     let mut fallback: Option<u32> = None;
-    for el in &els {
+    for el in els.iter() {
         match el.name.as_str() {
             "shape" => {
                 // handled by its <solid> child below

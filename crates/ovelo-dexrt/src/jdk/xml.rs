@@ -24,7 +24,6 @@ const PARSER: &str = "Landroid/content/res/XmlResourceParser;";
 pub(crate) fn parser_or_throw(vm: &mut Vm, res_id: u32) -> Rt<V> {
     match vm.apk_res.as_ref().and_then(|r| r.document(res_id)) {
         Some(elements) => {
-            let elements = Rc::new(elements);
             let events = xml_events(&elements);
             Ok(V::Ref(vm.alloc_host(
                 PARSER,

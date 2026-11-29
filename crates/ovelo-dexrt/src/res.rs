@@ -6,6 +6,8 @@
 //! references found in that XML.
 
 use hashbrown::HashMap;
+use std::cell::RefCell;
+use std::rc::Rc;
 
 use ovelo_apk::arsc::{parse_arsc, EntryValue};
 use ovelo_apk::manifest::{parse_axml, Element};
@@ -47,6 +49,9 @@ pub struct ApkResources {
     /// `<plurals>` res_id → (quantity name, value) items —
     /// `getQuantityString` picks the AOSP bucket for the count.
     plurals: HashMap<u32, Vec<(String, EntryValue)>>,
+    /// Parsed binary XML documents. Layout passes query drawable XML
+    /// every frame, while ZIP entries are immutable after install.
+    documents: RefCell<HashMap<u32, Option<Rc<Vec<Element>>>>>,
 }
 
 impl ApkResources {
@@ -67,6 +72,7 @@ impl ApkResources {
             entry_values: HashMap::new(),
             styles: HashMap::new(),
             plurals: HashMap::new(),
+            documents: RefCell::new(HashMap::new()),
         };
         let arsc = res.read("resources.arsc")?;
         // Non-default config buckets accumulate in pending maps and are
@@ -371,9 +377,14 @@ impl ApkResources {
 
     /// Parse a file-backed resource's binary XML into flat
     /// start-elements (depth-sorted); `None` when it isn't binary XML.
-    pub fn document(&self, res_id: u32) -> Option<Vec<Element>> {
-        let xml = self.read(self.file_path(res_id)?)?;
-        parse_axml(&xml).ok()
+    pub fn document(&self, res_id: u32) -> Option<Rc<Vec<Element>>> {
+        if let Some(cached) = self.documents.borrow().get(&res_id) {
+            return cached.clone();
+        }
+        let xml = self.read(self.file_path(res_id)?);
+        let out = xml.and_then(|xml| parse_axml(&xml).ok()).map(Rc::new);
+        self.documents.borrow_mut().insert(res_id, out.clone());
+        out
     }
 
     /// Named `id` resource → res_id.
