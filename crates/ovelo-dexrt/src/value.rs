@@ -193,6 +193,15 @@ pub enum HostState {
         /// Cursor: index of the current event in `events`.
         pos: usize,
     },
+    /// A namespace-aware text XML pull parser/SAX event stream.
+    TextXml {
+        /// Complete document events.
+        events: std::rc::Rc<Vec<TextXmlEvent>>,
+        /// Cursor: index of the current event in `events`.
+        pos: usize,
+    },
+    /// SAX `Attributes` snapshot for one start-element callback.
+    XmlAttrs(Vec<TextXmlAttr>),
     /// An `android.graphics.Path`: absolute drawing commands in the
     /// path's own coordinate space.
     GraphicsPath(Vec<PathCmd>),
@@ -495,6 +504,55 @@ impl PaintState {
             None => self.argb,
         }
     }
+}
+
+/// One XML attribute in a text document, with both namespace-aware and
+/// qualified names retained for SAX/pull-parser lookup.
+#[derive(Debug, Clone)]
+pub struct TextXmlAttr {
+    /// Local attribute name.
+    pub name: String,
+    /// Qualified source name including any prefix.
+    pub qname: String,
+    /// Namespace URI, empty for unprefixed attributes.
+    pub namespace: String,
+    /// Entity-decoded value.
+    pub value: String,
+}
+
+/// One element in a text XML document.
+#[derive(Debug, Clone)]
+pub struct TextXmlElement {
+    /// Local element name.
+    pub name: String,
+    /// Qualified source name including any prefix.
+    pub qname: String,
+    /// Resolved namespace URI.
+    pub namespace: String,
+    /// Element attributes.
+    pub attrs: Vec<TextXmlAttr>,
+    /// Depth in the document (root element is 0).
+    pub depth: usize,
+}
+
+/// Events for text XML parsing. Prefix mapping events are consumed by SAX
+/// and skipped by pull-parser cursor movement.
+#[derive(Debug, Clone)]
+pub enum TextXmlEvent {
+    /// `XmlPullParser.START_DOCUMENT`.
+    StartDocument,
+    /// Element start.
+    Start(TextXmlElement),
+    /// Character or CDATA data.
+    Text(String),
+    /// Element end.
+    End(TextXmlElement),
+    /// SAX startPrefixMapping.
+    StartPrefixMapping { prefix: String, uri: String },
+    /// SAX endPrefixMapping.
+    EndPrefixMapping { prefix: String },
+    /// `XmlPullParser.END_DOCUMENT`.
+    EndDocument,
 }
 
 /// One `XmlPullParser` event inside an [`HostState::Xml`] stream.

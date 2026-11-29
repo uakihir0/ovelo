@@ -1133,6 +1133,7 @@ impl Vm {
         }
         self.dexes.push(dex);
         jdk::http::install(self);
+        jdk::io::install(self);
         Ok(())
     }
 
@@ -2711,6 +2712,26 @@ impl Vm {
         let was = self.draining;
         self.draining = false;
         let ran = self.drain_runnables_impl(max, true);
+        self.draining = was;
+        self.park_depth -= 1;
+        ran
+    }
+
+    /// Nested bounded drain used by blocking synchronization primitives
+    /// on worker threads. Unlike continuation-style parking this keeps
+    /// the caller's Java stack intact; it is only suitable for short
+    /// waits because the outer frame loop is occupied while it runs.
+    pub(crate) fn drain_nested_runnables(&mut self, max: usize) -> usize {
+        if !self.draining {
+            return self.drain_runnables_impl(max, false);
+        }
+        if self.park_depth >= 8 {
+            return 0;
+        }
+        self.park_depth += 1;
+        let was = self.draining;
+        self.draining = false;
+        let ran = self.drain_runnables_impl(max, false);
         self.draining = was;
         self.park_depth -= 1;
         ran
@@ -4301,6 +4322,7 @@ impl Vm {
             | "Landroid/os/Bundle;"
             | "Landroid/os/BaseBundle;"
             | "Landroid/os/PersistableBundle;"
+            | "Landroid/content/ContentValues;"
             | "Landroid/app/job/JobInfo;"
             | "Landroid/app/job/JobInfo$Builder;"
             | "Landroid/app/job/JobParameters;"
@@ -4976,6 +4998,10 @@ impl Vm {
                 },
                 "J" => match v {
                     V::I32(b) => V::I64(b as i64),
+                    x => x,
+                },
+                _ if desc.starts_with('L') || desc.starts_with('[') => match v {
+                    V::I32(0) => V::Ref(0),
                     x => x,
                 },
                 _ => v,

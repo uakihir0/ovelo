@@ -968,6 +968,149 @@ pub(crate) fn frame_set(vm: &mut Vm, h: u32, l: i32, t: i32, r: i32, b: i32) -> 
     changed
 }
 
+fn decode_html_entities(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(pos) = rest.find('&') {
+        out.push_str(&rest[..pos]);
+        rest = &rest[pos..];
+        let Some(end) = rest.find(';') else {
+            out.push_str(rest);
+            return out;
+        };
+        let ent = &rest[1..end];
+        let decoded = match ent {
+            "amp" => Some('&'),
+            "lt" => Some('<'),
+            "gt" => Some('>'),
+            "quot" => Some('"'),
+            "apos" | "#39" => Some('\''),
+            "nbsp" => Some(' '),
+            _ if ent.starts_with("#x") || ent.starts_with("#X") => {
+                u32::from_str_radix(&ent[2..], 16)
+                    .ok()
+                    .and_then(char::from_u32)
+            }
+            _ if ent.starts_with('#') => ent[1..].parse::<u32>().ok().and_then(char::from_u32),
+            _ => None,
+        };
+        if let Some(ch) = decoded {
+            out.push(ch);
+            rest = &rest[end + 1..];
+        } else {
+            out.push('&');
+            rest = &rest[1..];
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+/// Very small HTML-to-visible-text conversion for the runtime's WebView
+/// compatibility surface. It preserves block boundaries and drops markup,
+/// scripts and styles; enough for RSS shownotes and simple data: pages.
+fn html_visible_text(html: &str) -> String {
+    let mut out = String::new();
+    let mut chars = html.chars().peekable();
+    let mut skipping: Option<String> = None;
+    while let Some(ch) = chars.next() {
+        if ch != '<' {
+            if skipping.is_none() {
+                out.push(ch);
+            }
+            continue;
+        }
+        if skipping.is_none() {
+            let comment: String = chars.clone().take(3).collect();
+            if comment == "!--" {
+                let mut tail = String::new();
+                for c in chars.by_ref() {
+                    tail.push(c);
+                    if tail.ends_with("-->") {
+                        break;
+                    }
+                    if tail.len() > 4 {
+                        tail.remove(0);
+                    }
+                }
+                continue;
+            }
+        }
+        if let Some(hidden) = skipping.clone() {
+            let close = format!("/{hidden}");
+            let ahead: String = chars.clone().take(close.len().max(4)).collect();
+            let lower = ahead.to_ascii_lowercase();
+            let implicit_body = hidden == "head" && lower.starts_with("body");
+            if !implicit_body && !lower.starts_with(&close) {
+                continue;
+            }
+        }
+        let mut tag = String::new();
+        let mut quote = None;
+        for c in chars.by_ref() {
+            if quote.is_none() && c == '>' {
+                break;
+            }
+            if c == '"' || c == '\'' {
+                if quote == Some(c) {
+                    quote = None;
+                } else if quote.is_none() {
+                    quote = Some(c);
+                }
+            }
+            if quote.is_none() {
+                tag.push(c);
+            }
+        }
+        let trimmed = tag.trim_start_matches(['/', '!', '?']).trim();
+        let name = trimmed
+            .split_whitespace()
+            .next()
+            .unwrap_or("")
+            .trim_end_matches('/')
+            .to_ascii_lowercase();
+        let closing = tag.trim_start().starts_with('/');
+        if matches!(name.as_str(), "head" | "script" | "style") {
+            skipping = if closing { None } else { Some(name.clone()) };
+            continue;
+        }
+        if name == "body" && skipping.as_deref() == Some("head") {
+            skipping = None;
+        }
+        if skipping.is_some() {
+            continue;
+        }
+        if matches!(
+            name.as_str(),
+            "br" | "p"
+                | "div"
+                | "li"
+                | "ul"
+                | "ol"
+                | "tr"
+                | "table"
+                | "h1"
+                | "h2"
+                | "h3"
+                | "h4"
+                | "blockquote"
+        ) && !out.ends_with('\n')
+        {
+            out.push('\n');
+        }
+    }
+    let decoded = decode_html_entities(&out);
+    decoded
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .collect::<Vec<_>>()
+        .join(
+            "
+",
+        )
+}
+
 /// A layout length: `-1`/`MATCH_PARENT`, `-2`/`WRAP_CONTENT`, px otherwise.
 fn len_v(vm: &Vm, v: V) -> i32 {
     match v {
@@ -1406,6 +1549,22 @@ fn decode_image(bytes: &[u8]) -> Option<(u32, u32, std::rc::Rc<Vec<u8>>)> {
     Some((w, h, std::rc::Rc::new(rgba.into_raw())))
 }
 
+fn is_array_adapter_desc(vm: &Vm, class: &str) -> bool {
+    class == "Landroid/widget/ArrayAdapter;"
+        || vm.assignable_desc(class, "Landroid/widget/ArrayAdapter;")
+}
+
+fn is_adapter_notify_desc(vm: &Vm, class: &str) -> bool {
+    is_array_adapter_desc(vm, class)
+        || class == "Landroid/widget/BaseAdapter;"
+        || vm.assignable_desc(class, "Landroid/widget/BaseAdapter;")
+}
+
+fn is_recycler_adapter_desc(vm: &Vm, class: &str) -> bool {
+    class.contains("RecyclerView$Adapter")
+        || vm.assignable_desc(class, "Landroidx/recyclerview/widget/RecyclerView$Adapter;")
+}
+
 /// Whether `class`'s methods route here. Any class may produce a view
 /// receiver (dex views resolve inherited methods to `Landroid/view/View;`),
 /// so the receiver's pseudo markers decide for unknown classes.
@@ -1424,6 +1583,14 @@ pub(crate) fn is_viewish(vm: &Vm, class: &str, args: &[V]) -> bool {
             | "Landroidx/appcompat/view/menu/MenuBuilder;"
             | "Landroidx/appcompat/view/menu/MenuItemImpl;"
             | "Landroidx/appcompat/widget/ListPopupWindow;"
+            | "Landroid/widget/AdapterView;"
+            | "Landroid/widget/AbsListView;"
+            | "Landroid/widget/ListView;"
+            | "Landroid/widget/GridView;"
+            | "Landroid/widget/Adapter;"
+            | "Landroid/widget/ListAdapter;"
+            | "Landroid/widget/BaseAdapter;"
+            | "Landroid/widget/ArrayAdapter;"
             | "Landroid/view/ViewTreeObserver;"
             | "Landroid/view/MotionEvent;"
             | "Landroid/view/KeyEvent;"
@@ -1448,6 +1615,8 @@ pub(crate) fn is_viewish(vm: &Vm, class: &str, args: &[V]) -> bool {
             .zip(vm.type_index_of("Landroid/view/View;"))
             .map(|(ci, v)| vm.assignable(ci, v))
             .unwrap_or(false)
+        || is_array_adapter_desc(vm, class)
+        || is_recycler_adapter_desc(vm, class)
     {
         return true;
     }
@@ -1455,6 +1624,234 @@ pub(crate) fn is_viewish(vm: &Vm, class: &str, args: &[V]) -> bool {
         Some(V::Ref(h)) if *h != 0 => pseudo_get(vm, *h, P_IS_VIEW).is_some(),
         _ => false,
     }
+}
+
+const P_ADAPTERVIEW_ADAPTER: u32 = u32::MAX - 800;
+const P_ADAPTERVIEW_ROWS: u32 = u32::MAX - 801;
+const P_ARRAYADAPTER_DATA: u32 = u32::MAX - 802;
+const P_ARRAYADAPTER_VIEWS: u32 = u32::MAX - 803;
+const P_ADAPTERVIEW_ITEM_LISTENER: u32 = u32::MAX - 804;
+const P_ADAPTER_ROW_PARENT: u32 = u32::MAX - 805;
+const P_ADAPTER_ROW_POS: u32 = u32::MAX - 806;
+const P_ADAPTERVIEW_SELECTED_POS: u32 = u32::MAX - 807;
+
+fn list_values(vm: &Vm, h: u32) -> Option<Vec<V>> {
+    match vm.heap.get(h) {
+        Some(Obj::Host {
+            state: HostState::List(items),
+            ..
+        }) => Some(items.clone()),
+        Some(Obj::Array { data, .. }) => Some(data.clone()),
+        _ => None,
+    }
+}
+
+fn array_adapter_data(vm: &mut Vm, adapter: u32) -> Option<u32> {
+    if let Some(V::Ref(data)) = pseudo_get(vm, adapter, P_ARRAYADAPTER_DATA) {
+        if data != 0 {
+            return Some(data);
+        }
+    }
+    // Framework ArrayAdapter constructors receive the backing List. Keep
+    // the object itself rather than copying it: dex subclasses commonly
+    // store the same reference in their own field and read it in getView.
+    let found = if let Some(Obj::Instance { fields, .. }) | Some(Obj::Host { fields, .. }) =
+        vm.heap.get(adapter)
+    {
+        fields
+            .values()
+            .filter_map(|v| match v {
+                V::Ref(h) if *h != 0 => Some(*h),
+                _ => None,
+            })
+            .find(|h| list_values(vm, *h).is_some())
+    } else {
+        None
+    };
+    if let Some(h) = found {
+        pseudo_set(vm, adapter, P_ARRAYADAPTER_DATA, V::Ref(h));
+        return Some(h);
+    }
+    None
+}
+
+fn array_adapter_count(vm: &mut Vm, adapter: u32) -> i32 {
+    array_adapter_data(vm, adapter)
+        .and_then(|h| list_values(vm, h))
+        .map(|v| v.len() as i32)
+        .unwrap_or(0)
+}
+
+fn adapter_track_view(vm: &mut Vm, adapter: u32, view: u32) {
+    let list = match pseudo_get(vm, adapter, P_ARRAYADAPTER_VIEWS) {
+        Some(V::Ref(h)) if h != 0 => h,
+        _ => {
+            let v = host(vm, "Ljava/util/ArrayList;", HostState::List(vec![]));
+            let V::Ref(h) = v else { unreachable!() };
+            pseudo_set(vm, adapter, P_ARRAYADAPTER_VIEWS, V::Ref(h));
+            h
+        }
+    };
+    if let Some(Obj::Host {
+        state: HostState::List(items),
+        ..
+    }) = vm.heap.get_mut(list)
+    {
+        if !items.contains(&V::Ref(view)) {
+            items.push(V::Ref(view));
+        }
+    }
+}
+
+fn refresh_adapter_view(vm: &mut Vm, view: u32) {
+    if let Some(V::Ref(rows)) = pseudo_get(vm, view, P_ADAPTERVIEW_ROWS) {
+        if let Some(items) = list_values(vm, rows) {
+            for row in items {
+                if matches!(row, V::Ref(0)) {
+                    continue;
+                }
+                detach(vm, view, row, true);
+            }
+        }
+    }
+    let adapter = match pseudo_get(vm, view, P_ADAPTERVIEW_ADAPTER) {
+        Some(V::Ref(h)) if h != 0 => h,
+        _ => return,
+    };
+    let row_list_v = host(vm, "Ljava/util/ArrayList;", HostState::List(vec![]));
+    let V::Ref(row_list) = row_list_v else {
+        unreachable!()
+    };
+    pseudo_set(vm, view, P_ADAPTERVIEW_ROWS, V::Ref(row_list));
+    let count = vm
+        .call_virtual(adapter, "getCount", &[])
+        .ok()
+        .flatten()
+        .map(i32v)
+        .unwrap_or_else(|| array_adapter_count(vm, adapter))
+        .clamp(0, 80);
+    if crate::dbg_flag("ADAPTERDBG") {
+        eprintln!("[adapter] refresh view h{view} adapter h{adapter} count={count}");
+    }
+    let view_desc = class_of(vm, V::Ref(view));
+    let positions: Vec<i32> = if view_desc.contains("Spinner")
+        || vm.assignable_desc(&view_desc, "Landroid/widget/Spinner;")
+    {
+        // A closed Spinner shows only its selected row. Materializing every
+        // adapter row here would render the unopened dropdown inline.
+        let pos = pseudo_get(vm, view, P_ADAPTERVIEW_SELECTED_POS)
+            .map(i32v)
+            .or_else(|| {
+                vm.call_virtual(view, "getSelectedItemPosition", &[])
+                    .ok()
+                    .flatten()
+                    .map(i32v)
+            })
+            .unwrap_or(0)
+            .clamp(0, (count - 1).max(0));
+        if count == 0 {
+            Vec::new()
+        } else {
+            vec![pos]
+        }
+    } else {
+        (0..count).collect()
+    };
+    for pos in positions {
+        let row = vm.call_virtual(adapter, "getView", &[V::I32(pos), V::Ref(0), V::Ref(view)]);
+        if crate::dbg_flag("ADAPTERDBG") {
+            eprintln!("[adapter] row{pos}={row:?}");
+        }
+        let row_h = match row {
+            Ok(Some(V::Ref(row_h))) if row_h != 0 => row_h,
+            _ if is_array_adapter_desc(vm, &class_of(vm, V::Ref(adapter))) => {
+                // Framework ArrayAdapter is a host skeleton without dex
+                // getView bytecode. Materialize its simple text row instead
+                // of treating the populated adapter as empty.
+                let row_h = vm.alloc_host("Landroid/widget/TextView;", HostState::Empty);
+                pseudo_set(vm, row_h, P_IS_VIEW, V::I32(1));
+                if let Some(V::Ref(ctx)) = pseudo_get(vm, view, P_CONTEXT) {
+                    pseudo_set(vm, row_h, P_CONTEXT, V::Ref(ctx));
+                }
+                let item = vm
+                    .call_virtual(adapter, "getItem", &[V::I32(pos)])
+                    .ok()
+                    .flatten()
+                    .unwrap_or_else(|| {
+                        array_adapter_data(vm, adapter)
+                            .and_then(|h| list_values(vm, h))
+                            .and_then(|items| items.get(pos as usize).copied())
+                            .unwrap_or(V::Ref(0))
+                    });
+                let text = sv(vm, item).unwrap_or_else(|| match item {
+                    V::Ref(h) if h != 0 => vm
+                        .call_virtual(h, "toString", &[])
+                        .ok()
+                        .flatten()
+                        .and_then(|v| sv(vm, v))
+                        .unwrap_or_else(|| format!("object@{h}")),
+                    V::I32(v) => v.to_string(),
+                    V::I64(v) => v.to_string(),
+                    V::F32(v) => v.to_string(),
+                    V::F64(v) => v.to_string(),
+                    _ => String::new(),
+                });
+                let text_v = jstr(vm, &text);
+                pseudo_set(vm, row_h, P_TEXT, text_v);
+                row_h
+            }
+            _ => continue,
+        };
+        pseudo_set(vm, row_h, P_ADAPTER_ROW_PARENT, V::Ref(view));
+        pseudo_set(vm, row_h, P_ADAPTER_ROW_POS, V::I32(pos));
+        pseudo_set(vm, row_h, P_CLICKABLE, V::I32(1));
+        vm.view_roots.retain(|r| *r != row_h);
+        attach_at(vm, view, V::Ref(row_h), None, false, None);
+        if let Some(Obj::Host {
+            state: HostState::List(items),
+            ..
+        }) = vm.heap.get_mut(row_list)
+        {
+            items.push(V::Ref(row_h));
+        }
+    }
+    mark_layout_requested(vm, view);
+    vm.view_gen = vm.view_gen.wrapping_add(1);
+}
+
+fn adapter_notify_views(vm: &mut Vm, adapter: u32) {
+    let views = match pseudo_get(vm, adapter, P_ARRAYADAPTER_VIEWS) {
+        Some(V::Ref(h)) => list_values(vm, h).unwrap_or_default(),
+        _ => Vec::new(),
+    };
+    if crate::dbg_flag("ADAPTERDBG") {
+        eprintln!("[adapter] notify h{adapter} views={}", views.len());
+    }
+    for v in views {
+        if let V::Ref(view) = v {
+            refresh_adapter_view(vm, view);
+        }
+    }
+}
+
+fn mutate_array_adapter(vm: &mut Vm, adapter: u32, add: Option<Vec<V>>, clear: bool) {
+    let Some(data) = array_adapter_data(vm, adapter) else {
+        adapter_notify_views(vm, adapter);
+        return;
+    };
+    if let Some(Obj::Host {
+        state: HostState::List(items),
+        ..
+    }) = vm.heap.get_mut(data)
+    {
+        if clear {
+            items.clear();
+        }
+        if let Some(mut add) = add {
+            items.append(&mut add);
+        }
+    }
+    adapter_notify_views(vm, adapter);
 }
 
 pub(crate) fn call(
@@ -1469,6 +1866,126 @@ pub(crate) fn call(
         _ => 0,
     };
     Ok(match name {
+        "<init>" if is_array_adapter_desc(vm, class) => {
+            for v in args.iter().skip(1) {
+                if let V::Ref(h) = v {
+                    if *h != 0 && list_values(vm, *h).is_some() {
+                        pseudo_set(vm, this, P_ARRAYADAPTER_DATA, V::Ref(*h));
+                        break;
+                    }
+                }
+            }
+            Some(None)
+        }
+        "setSelection"
+            if class.contains("AdapterView")
+                || class.contains("Spinner")
+                || vm.assignable_desc(class, "Landroid/widget/AdapterView;") =>
+        {
+            if let Some(pos) = args.get(1).copied().map(i32v) {
+                pseudo_set(vm, this, P_ADAPTERVIEW_SELECTED_POS, V::I32(pos));
+                refresh_adapter_view(vm, this);
+            }
+            // Let the dex implementation update its own selection state too.
+            None
+        }
+        "getSelectedItemPosition"
+            if class.contains("AdapterView")
+                || class.contains("Spinner")
+                || vm.assignable_desc(class, "Landroid/widget/AdapterView;") =>
+        {
+            pseudo_get(vm, this, P_ADAPTERVIEW_SELECTED_POS).map(Some)
+        }
+        "setAdapter"
+            if class.contains("RecyclerView")
+                || vm.assignable_desc(class, "Landroidx/recyclerview/widget/RecyclerView;") =>
+        {
+            // Let dex RecyclerView perform its observer bookkeeping, but
+            // remember the association so a later adapter notify can force
+            // another host layout pass. The initial layout often runs while
+            // the asynchronously-loaded adapter is still empty.
+            if let Some(V::Ref(adapter)) = args.get(1).copied() {
+                if adapter != 0 {
+                    pseudo_set(vm, this, P_TARGET, V::Ref(adapter));
+                    adapter_track_view(vm, adapter, this);
+                }
+            }
+            None
+        }
+        "notifyDataSetChanged"
+        | "notifyDataSetInvalidated"
+        | "notifyItemInserted"
+        | "notifyItemRangeInserted"
+        | "notifyItemChanged"
+        | "notifyItemRangeChanged"
+            if is_recycler_adapter_desc(vm, class) =>
+        {
+            if let Some(V::Ref(views)) = pseudo_get(vm, this, P_ARRAYADAPTER_VIEWS) {
+                for view in list_values(vm, views).unwrap_or_default() {
+                    if let V::Ref(view) = view {
+                        mark_layout_requested(vm, view);
+                    }
+                }
+            }
+            // Fall through to the dex implementation; RecyclerView's own
+            // observers still need the notification.
+            None
+        }
+        "setAdapter"
+            if !class.contains("ViewPager")
+                && (class.contains("AdapterView")
+                    || class.contains("ListView")
+                    || class.contains("GridView")
+                    || vm.assignable_desc(class, "Landroid/widget/AdapterView;")) =>
+        {
+            if let Some(V::Ref(adapter)) = args.get(1).copied() {
+                pseudo_set(vm, this, P_ADAPTERVIEW_ADAPTER, V::Ref(adapter));
+                if adapter != 0 {
+                    adapter_track_view(vm, adapter, this);
+                }
+            }
+            let desc = class_of(vm, V::Ref(this));
+            if desc.contains("Spinner") || vm.assignable_desc(&desc, "Landroid/widget/Spinner;") {
+                pseudo_set(vm, this, P_ADAPTERVIEW_SELECTED_POS, V::I32(0));
+            }
+            refresh_adapter_view(vm, this);
+            Some(None)
+        }
+        "getCount" if is_adapter_notify_desc(vm, class) => {
+            Some(Some(V::I32(array_adapter_count(vm, this))))
+        }
+        "getItem" if is_adapter_notify_desc(vm, class) => {
+            let pos = i32v(args.get(1).copied().unwrap_or(V::I32(0))).max(0) as usize;
+            let item = array_adapter_data(vm, this)
+                .and_then(|h| list_values(vm, h))
+                .and_then(|items| items.get(pos).copied())
+                .unwrap_or(V::Ref(0));
+            Some(Some(item))
+        }
+        "clear" if is_array_adapter_desc(vm, class) => {
+            mutate_array_adapter(vm, this, None, true);
+            Some(None)
+        }
+        "add" if is_array_adapter_desc(vm, class) => {
+            let item = args.get(1).copied().unwrap_or(V::Ref(0));
+            mutate_array_adapter(vm, this, Some(vec![item]), false);
+            Some(None)
+        }
+        "addAll" if is_array_adapter_desc(vm, class) => {
+            let values = match args.get(1).copied() {
+                Some(V::Ref(h)) if h != 0 => list_values(vm, h).unwrap_or_default(),
+                Some(v) => vec![v],
+                None => vec![],
+            };
+            mutate_array_adapter(vm, this, Some(values), false);
+            Some(None)
+        }
+        "notifyDataSetChanged" | "notifyDataSetInvalidated"
+            if is_adapter_notify_desc(vm, class) =>
+        {
+            adapter_notify_views(vm, this);
+            Some(None)
+        }
         "onClick" if pseudo_get(vm, this, P_POPUP_OWNER).is_some() => {
             let popup = match pseudo_get(vm, this, P_POPUP_OWNER) {
                 Some(V::Ref(h)) => h,
@@ -2530,7 +3047,7 @@ pub(crate) fn call(
                 None
             })
         }
-        "setAdapter" if class.contains("ViewPager") => {
+        "setAdapter" if class.contains("ViewPager") && !class.contains("ViewPager2") => {
             // Drive the PagerAdapter the way populate() would: count,
             // then instantiateItem per page — androidx attaches each
             // page view to the container itself, so they flow through
@@ -2740,6 +3257,56 @@ pub(crate) fn call(
                 pseudo_get(vm, this, P_RADIO_CHECKED).unwrap_or(V::I32(-1)),
             ))
         }
+        "loadData" | "loadDataWithBaseURL"
+            if class.contains("WebView")
+                || vm.assignable_desc(class, "Landroid/webkit/WebView;") =>
+        {
+            let idx = if name == "loadData" { 1 } else { 2 };
+            let mut html = args
+                .get(idx)
+                .copied()
+                .and_then(|v| sv(vm, v))
+                .unwrap_or_default();
+            let enc_idx = if name == "loadData" { 3 } else { 4 };
+            let encoding = args
+                .get(enc_idx)
+                .copied()
+                .and_then(|v| sv(vm, v))
+                .unwrap_or_default()
+                .to_ascii_lowercase();
+            if name == "loadData" && encoding == "base64" {
+                use base64::Engine as _;
+                if let Ok(bytes) = base64::engine::general_purpose::STANDARD.decode(html.as_bytes())
+                {
+                    html = String::from_utf8_lossy(&bytes).into_owned();
+                }
+            } else if name == "loadData" && html.contains('%') {
+                let b = html.as_bytes();
+                let mut out = Vec::with_capacity(b.len());
+                let mut i = 0;
+                while i < b.len() {
+                    if b[i] == b'%'
+                        && i + 2 < b.len()
+                        && b[i + 1..i + 3].iter().all(u8::is_ascii_hexdigit)
+                    {
+                        out.push(
+                            (b[i + 1] as char).to_digit(16).unwrap_or(0) as u8 * 16
+                                + (b[i + 2] as char).to_digit(16).unwrap_or(0) as u8,
+                        );
+                        i += 3;
+                    } else {
+                        out.push(b[i]);
+                        i += 1;
+                    }
+                }
+                html = String::from_utf8_lossy(&out).into_owned();
+            }
+            let text = html_visible_text(&html);
+            let text_v = jstr(vm, &text);
+            pseudo_set(vm, this, P_TEXT, text_v);
+            mark_layout_requested(vm, this);
+            Some(None)
+        }
         "setText" | "setTitle" | "setTextScaleX" => {
             if name != "setTextScaleX" {
                 pseudo_set(vm, this, P_TEXT, args.get(1).copied().unwrap_or(V::Ref(0)));
@@ -2908,6 +3475,11 @@ pub(crate) fn call(
             }
             Some(None)
         }
+        "setOnItemClickListener" => {
+            let listener = args.get(1).copied().unwrap_or(V::Ref(0));
+            pseudo_set(vm, this, P_ADAPTERVIEW_ITEM_LISTENER, listener);
+            Some(None)
+        }
         "setOnClickListener"
         | "setOnLongClickListener"
         | "setOnFocusChangeListener"
@@ -2934,6 +3506,31 @@ pub(crate) fn call(
             })
         }
         "performClick" | "callOnClick" => {
+            if let Some(V::Ref(parent)) = pseudo_get(vm, this, P_ADAPTER_ROW_PARENT) {
+                if parent != 0 {
+                    if let Some(V::Ref(listener)) =
+                        pseudo_get(vm, parent, P_ADAPTERVIEW_ITEM_LISTENER)
+                    {
+                        if listener != 0 {
+                            let pos = match pseudo_get(vm, this, P_ADAPTER_ROW_POS) {
+                                Some(v) => i32v(v),
+                                None => 0,
+                            };
+                            let _ = vm.call_virtual(
+                                listener,
+                                "onItemClick",
+                                &[
+                                    V::Ref(parent),
+                                    V::Ref(this),
+                                    V::I32(pos),
+                                    V::I64(pos as i64),
+                                ],
+                            );
+                            return Ok(Some(Some(V::I32(1))));
+                        }
+                    }
+                }
+            }
             let has_custom_click_listener =
                 matches!(pseudo_get(vm, this, P_LISTENER), Some(V::Ref(l)) if l != 0);
             if !has_custom_click_listener {
@@ -3663,7 +4260,6 @@ pub(crate) fn call(
         | "setEnabled_true"
         | "setCheckMarkDrawable"
         | "setIndeterminate"
-        | "setOnItemClickListener"
         | "setMinWidth"
         | "setMinHeight"
         | "setMaxWidth"
@@ -5391,7 +5987,12 @@ fn linear_vertical(vm: &Vm, this: u32) -> bool {
         return i32v(v) != 0;
     }
     let desc = class_of(vm, V::Ref(this));
-    if desc.contains("RadioGroup") {
+    if desc.contains("RadioGroup")
+        || desc.contains("AdapterView")
+        || desc.contains("AbsListView")
+        || desc.contains("ListView")
+        || desc.contains("GridView")
+    {
         return true;
     }
     // AndroidX LinearLayoutCompat implements orientation dex-side, so
@@ -5890,7 +6491,29 @@ fn measure_child(
             lp_h = Some(len_v(vm, f));
         }
     }
-    let (lp_w, lp_h) = (lp_w.unwrap_or(-2), lp_h.unwrap_or(-2));
+    let (lp_w, mut lp_h) = (lp_w.unwrap_or(-2), lp_h.unwrap_or(-2));
+    // A match-parent child inside a wrap-content parent contributes its
+    // natural size on the first measure pass. Measuring it exactly as
+    // tall as the already-sized grandparent instead makes wrap-content
+    // AppBarLayouts expand over the whole CoordinatorLayout.
+    let parent_is_collapsing = class_of(vm, V::Ref(parent)).contains("CollapsingToolbarLayout");
+    if lp_h == -1 && parent_is_collapsing {
+        lp_h = -2;
+    }
+    if lp_h == -1 {
+        let mut parent_h = None;
+        if let Some(V::Ref(lp)) = pseudo_get(vm, parent, P_LP) {
+            if lp != 0 {
+                parent_h = lp_field(vm, lp, "height").and_then(|f| lp_px(vm, f));
+            }
+        }
+        if parent_h.is_none() {
+            parent_h = attr_find(vm, parent, "layout_height").map(|f| len_v(vm, f));
+        }
+        if parent_h == Some(-2) {
+            lp_h = -2;
+        }
+    }
     // CoordinatorLayout's scrolling-view behavior gives a match_parent
     // content child the space remaining below the preceding AppBarLayout.
     // The behavior is dex-side and depends on several AndroidX invariants;
@@ -6208,6 +6831,15 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
             } else {
                 paragraphs.len() as i32
             };
+            let max_lines =
+                match attr_find(vm, this, "maxLines").or_else(|| attr_find(vm, this, "lines")) {
+                    Some(V::I32(n)) if n > 0 => Some(n),
+                    Some(V::Ref(r)) => s(vm, r)
+                        .and_then(|t| t.parse::<i32>().ok())
+                        .filter(|n| *n > 0),
+                    _ => None,
+                };
+            let lines = max_lines.map_or(lines, |m| lines.min(m));
             (frame_w + button_w, (line_h * lines).max(button_w))
         };
         // resolveSize semantics on the desired extent (content or
@@ -6244,7 +6876,12 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
     let desc = class_of(vm, V::Ref(this));
     let linear = desc.contains("LinearLayout")
         || desc.contains("RadioGroup")
-        || vm.extends_named(&desc, "LinearLayout");
+        || desc.contains("AdapterView")
+        || desc.contains("AbsListView")
+        || desc.contains("ListView")
+        || desc.contains("GridView")
+        || vm.extends_named(&desc, "LinearLayout")
+        || vm.extends_named(&desc, "AdapterView");
     let linear_v = linear && linear_vertical(vm, this);
     let linear_h = linear && !linear_v;
     let relative = !linear && vm.extends_named(&desc, "RelativeLayout");
@@ -6719,7 +7356,12 @@ fn group_layout_fallback(vm: &mut Vm, this: u32, _l: i32, _t: i32, r: i32, b: i3
     let desc = class_of(vm, V::Ref(this));
     let linear = desc.contains("LinearLayout")
         || desc.contains("RadioGroup")
-        || vm.extends_named(&desc, "LinearLayout");
+        || desc.contains("AdapterView")
+        || desc.contains("AbsListView")
+        || desc.contains("ListView")
+        || desc.contains("GridView")
+        || vm.extends_named(&desc, "LinearLayout")
+        || vm.extends_named(&desc, "AdapterView");
     let linear_h = linear && !linear_vertical(vm, this);
     if !linear && vm.extends_named(&desc, "RelativeLayout") {
         relative_layout_fallback(vm, this, r - _l, b - _t);
@@ -6780,7 +7422,9 @@ fn group_layout_fallback(vm: &mut Vm, this: u32, _l: i32, _t: i32, r: i32, b: i3
             )
         };
         if crate::dbg_flag("OVELO_VIEWDBG") {
-            eprintln!("[viewdbg] groupLayout h{ch} meas={cw}x{chh} at {cl},{ct}");
+            eprintln!(
+                "[viewdbg] groupLayout parent h{this} child h{ch} meas={cw}x{chh} at {cl},{ct}"
+            );
         }
         if let Err(e) = vm.call_virtual(
             ch,
@@ -7358,7 +8002,13 @@ fn lp_class_for(vm: &Vm, parent: u32) -> String {
 fn default_lp(vm: &mut Vm, parent: u32) -> V {
     let lp = lp_class_for(vm, parent);
     let h = vm.alloc_host(&lp, HostState::Empty);
-    lp_ctor(vm, &lp, "(II)V", &[V::Ref(h), V::I32(-2), V::I32(-2)]);
+    let parent_desc = class_of(vm, V::Ref(parent));
+    let width = if parent_desc.contains("LinearLayout") && linear_vertical(vm, parent) {
+        -1
+    } else {
+        -2
+    };
+    lp_ctor(vm, &lp, "(II)V", &[V::Ref(h), V::I32(width), V::I32(-2)]);
     V::Ref(h)
 }
 

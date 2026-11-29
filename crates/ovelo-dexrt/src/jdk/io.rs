@@ -36,6 +36,158 @@ pub(crate) fn call(
         || class == "Ljava/security/cert/X509Certificate;"
     {
         cert_call(vm, class, name, args)
+    } else if class == "Ljava/io/RandomAccessFile;" && name == "<init>" {
+        let arg = args.get(1).copied().unwrap_or(V::Ref(0));
+        if let Some(path) = stream_arg_path(vm, arg) {
+            let path = fspath(vm, &path);
+            let file = std::fs::OpenOptions::new()
+                .read(true)
+                .write(true)
+                .create(true)
+                .truncate(false)
+                .open(&path)
+                .ok();
+            match file {
+                Some(file) => replace_host_state(vm, args[0], class, HostState::File(file)),
+                None => {
+                    return Err(vm.throw_builtin(
+                        "Ljava/io/FileNotFoundException;",
+                        "RandomAccessFile open failed",
+                    ));
+                }
+            }
+        }
+        Some(None)
+    } else if class == "Ljava/io/RandomAccessFile;"
+        && matches!(
+            name,
+            "seek" | "getFilePointer" | "length" | "write" | "close" | "getChannel"
+        )
+    {
+        let mut out = None;
+        let this = match args.first() {
+            Some(V::Ref(h)) => *h,
+            _ => 0,
+        };
+        let write_bytes: Vec<u8> = if name == "write" {
+            if args.len() == 2 && !matches!(args.get(1), Some(V::Ref(_))) {
+                vec![i64v(args[1]) as u8]
+            } else {
+                let arr = match args.get(1) {
+                    Some(V::Ref(h)) => *h,
+                    _ => 0,
+                };
+                let off = args.get(2).map(|v| i64v(*v).max(0) as usize).unwrap_or(0);
+                let len = args
+                    .get(3)
+                    .map(|v| i64v(*v).max(0) as usize)
+                    .unwrap_or(usize::MAX);
+                match vm.heap.get(arr) {
+                    Some(Obj::Array { data, .. }) => data
+                        .iter()
+                        .skip(off)
+                        .take(len)
+                        .map(|v| i64v(*v) as u8)
+                        .collect(),
+                    _ => Vec::new(),
+                }
+            }
+        } else {
+            Vec::new()
+        };
+        if name == "close" {
+            if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(this) {
+                if matches!(state, HostState::File(_)) {
+                    *state = HostState::Empty;
+                }
+            }
+            return Ok(Some(None));
+        }
+        if let Some(Obj::Host {
+            state: HostState::File(f),
+            ..
+        }) = vm.heap.get_mut(this)
+        {
+            use std::io::{Seek, SeekFrom};
+            if name == "getChannel" {
+                let state = f
+                    .try_clone()
+                    .map(HostState::File)
+                    .unwrap_or(HostState::Empty);
+                return Ok(Some(Some(host(
+                    vm,
+                    "Ljava/nio/channels/FileChannel;",
+                    state,
+                ))));
+            }
+            match name {
+                "seek" => {
+                    if let Err(e) = f.seek(SeekFrom::Start(
+                        i64v(args.get(1).copied().unwrap_or(V::I64(0))).max(0) as u64,
+                    )) {
+                        return Err(vm.throw_builtin("Ljava/io/IOException;", &e.to_string()));
+                    }
+                    return Ok(Some(None));
+                }
+                "write" => {
+                    use std::io::Write as _;
+                    if let Err(e) = f.write_all(&write_bytes) {
+                        return Err(vm.throw_builtin("Ljava/io/IOException;", &e.to_string()));
+                    }
+                    return Ok(Some(None));
+                }
+                "close" => return Ok(Some(None)),
+                "getFilePointer" => out = Some(V::I64(f.stream_position().unwrap_or(0) as i64)),
+                "length" => out = Some(V::I64(f.metadata().map(|m| m.len()).unwrap_or(0) as i64)),
+                _ => {}
+            }
+        }
+        Some(out)
+    } else if class == "Ljava/nio/channels/FileChannel;" {
+        match name {
+            "map" => {
+                let this = match args.first() {
+                    Some(V::Ref(h)) => *h,
+                    _ => 0,
+                };
+                let pos = i64v(args.get(2).copied().unwrap_or(V::I64(0))).max(0) as u64;
+                let len = i64v(args.get(3).copied().unwrap_or(V::I64(0))).max(0) as usize;
+                let mut bytes = vec![0u8; len];
+                let mut read_len = 0usize;
+                if let Some(Obj::Host {
+                    state: HostState::File(f),
+                    ..
+                }) = vm.heap.get_mut(this)
+                {
+                    use std::io::{Read, Seek, SeekFrom};
+                    if f.seek(SeekFrom::Start(pos)).is_ok() {
+                        read_len = f.read(&mut bytes).unwrap_or(0);
+                    }
+                }
+                bytes.truncate(read_len);
+                let vals: Vec<V> = bytes.iter().map(|b| V::I32(*b as i8 as i32)).collect();
+                let backing = arr(vm, "B", vals);
+                Some(Some(host(
+                    vm,
+                    "Ljava/nio/MappedByteBuffer;",
+                    HostState::Slot(backing),
+                )))
+            }
+            "close" => {
+                let this = match args.first() {
+                    Some(V::Ref(h)) => *h,
+                    _ => 0,
+                };
+                if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(this) {
+                    if matches!(state, HostState::File(_)) {
+                        *state = HostState::Empty;
+                    }
+                }
+                Some(None)
+            }
+            "force" => Some(None),
+            _ => None,
+        }
     } else if class.ends_with("FileOutputStream;") && name == "<init>" {
         let arg = args.get(1).copied().unwrap_or(V::Ref(0));
         let append = args.get(2).is_some_and(|v| i32v(*v) != 0);
@@ -160,6 +312,12 @@ pub(crate) fn call(
                     },
                     _ => Some(Vec::new()),
                 }
+            } else if class == "Lorg/apache/commons/io/input/XmlStreamReader;" {
+                stream_arg_path(vm, arg).and_then(|p| {
+                    std::fs::read(fspath(vm, &p))
+                        .ok()
+                        .map(|b| String::from_utf8_lossy(&b).encode_utf16().collect())
+                })
             } else if class == "Ljava/io/InputStreamReader;" {
                 match arg {
                     V::Ref(h) => match vm.heap.get(h) {
@@ -179,8 +337,24 @@ pub(crate) fn call(
             };
             match chars {
                 Some(c) => {
-                    if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(this) {
-                        *state = HostState::Chars(std::rc::Rc::new(c), 0, 0);
+                    let state = HostState::Chars(std::rc::Rc::new(c), 0, 0);
+                    let instance = match vm.heap.get(this) {
+                        Some(Obj::Instance { class_idx, fields }) => {
+                            Some((*class_idx, fields.clone()))
+                        }
+                        _ => None,
+                    };
+                    if let Some((class_idx, fields)) = instance {
+                        if let Some(o) = vm.heap.get_mut(this) {
+                            *o = Obj::Host {
+                                class_idx,
+                                desc: class.to_string(),
+                                fields,
+                                state,
+                            };
+                        }
+                    } else if let Some(Obj::Host { state: st, .. }) = vm.heap.get_mut(this) {
+                        *st = state;
                     }
                 }
                 None => {
@@ -1021,7 +1195,26 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                     };
                     eprintln!("[sdbg] {name} {td}#{this} -> {id}#{inner}");
                 }
-                if let Some(v) = vm.call_virtual_rt(inner, name, &args[1..])? {
+                let mut dargs = args[1..].to_vec();
+                if name == "read" && dargs.len() == 1 {
+                    let len = match dargs[0] {
+                        V::Ref(h) => match vm.heap.get(h) {
+                            Some(Obj::Array { data, .. }) => data.len() as i32,
+                            _ => 0,
+                        },
+                        _ => 0,
+                    };
+                    dargs.push(V::I32(0));
+                    dargs.push(V::I32(len));
+                }
+                let delegated = vm.call_virtual_rt(inner, name, &dargs);
+                if crate::dbg_flag("OVELO_STREAMDBG") {
+                    match &delegated {
+                        Ok(v) => eprintln!("[sdbg] delegate {name} inner#{inner} -> {v:?}"),
+                        Err(_) => eprintln!("[sdbg] delegate {name} inner#{inner} -> error"),
+                    }
+                }
+                if let Some(v) = delegated? {
                     if matches!(name, "mark" | "reset" | "close") {
                         return Ok(Some(None));
                     }
@@ -3621,6 +3814,7 @@ fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
         }
     };
     match name {
+        "load" if class.contains("MappedByteBuffer") => Some(Some(args[0])),
         "toString" if class.contains("CharBuffer") => {
             // CharBuffer.toString() yields the remaining chars, not an
             // object identity — `Charset.decode(b).toString()` needs it.
@@ -3777,7 +3971,7 @@ fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
         // guests pool-vs-copy on this (Korge picks a shared pool when
         // a buffer reports non-direct, splitting read/write sites).
         "isDirect" => Some(Some(V::I32(1))),
-        "isReadOnly" => Some(Some(V::I32(0))),
+        "isReadOnly" => Some(Some(V::I32(class.contains("MappedByteBuffer") as i32))),
         "arrayOffset" => Some(Some(V::I32(0))),
         "capacity" => {
             let n = backing(vm)
@@ -5441,6 +5635,150 @@ fn cert_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<
         (_, "getType") => Some(Some(jstr(vm, "X.509"))),
         _ => Some(Some(stub_ret(vm, ""))),
     }
+}
+
+fn xml_stream_ctor(vm: &mut Vm, args: &[V]) -> ovelo_error::Result<Option<V>> {
+    let this = match args.first() {
+        Some(V::Ref(h)) => *h,
+        _ => 0,
+    };
+    let arg = args.get(1).copied().unwrap_or(V::Ref(0));
+    let Some(path) = stream_arg_path(vm, arg) else {
+        return Ok(None);
+    };
+    let Ok(bytes) = std::fs::read(fspath(vm, &path)) else {
+        return Ok(None);
+    };
+    let chars: Vec<u16> = String::from_utf8_lossy(&bytes).encode_utf16().collect();
+    let state = HostState::Chars(std::rc::Rc::new(chars), 0, 0);
+    let instance = match vm.heap.get(this) {
+        Some(Obj::Instance { class_idx, fields }) => Some((*class_idx, fields.clone())),
+        _ => None,
+    };
+    if let Some((class_idx, fields)) = instance {
+        if let Some(o) = vm.heap.get_mut(this) {
+            *o = Obj::Host {
+                class_idx,
+                desc: "Lorg/apache/commons/io/input/XmlStreamReader;".to_string(),
+                fields,
+                state,
+            };
+        }
+    } else if let Some(Obj::Host { state: st, .. }) = vm.heap.get_mut(this) {
+        *st = state;
+    }
+    Ok(None)
+}
+
+fn xml_stream_read(vm: &mut Vm, args: &[V]) -> ovelo_error::Result<Option<V>> {
+    let this = match args.first() {
+        Some(V::Ref(h)) => *h,
+        _ => 0,
+    };
+    let buf = match args.get(1) {
+        Some(V::Ref(h)) => *h,
+        _ => 0,
+    };
+    let off = args.get(2).map(|v| i64v(*v).max(0) as usize).unwrap_or(0);
+    let want = args
+        .get(3)
+        .map(|v| i64v(*v).max(0) as usize)
+        .unwrap_or(usize::MAX);
+    let chunk = match vm.heap.get_mut(this) {
+        Some(Obj::Host {
+            state: HostState::Chars(data, pos, _),
+            ..
+        }) => {
+            if *pos >= data.len() {
+                return Ok(Some(V::I32(-1)));
+            }
+            let n = want.min(data.len() - *pos);
+            let chunk: Vec<u16> = data[*pos..*pos + n].to_vec();
+            *pos += n;
+            chunk
+        }
+        _ => return Ok(Some(V::I32(-1))),
+    };
+    if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(buf) {
+        for (i, c) in chunk.iter().enumerate() {
+            if let Some(slot) = data.get_mut(off + i) {
+                *slot = V::I32(*c as i32);
+            }
+        }
+    }
+    Ok(Some(V::I32(chunk.len() as i32)))
+}
+
+pub(crate) fn install(vm: &mut Vm) {
+    let class = "Lorg/apache/commons/io/input/XmlStreamReader;";
+    let _ = vm.register_host(
+        class,
+        "<init>",
+        "(Ljava/io/File;)V",
+        std::rc::Rc::new(std::cell::RefCell::new(|vm: &mut Vm, a: &[V]| {
+            xml_stream_ctor(vm, a)
+        })) as crate::HostCall,
+    );
+    let _ = vm.register_host(
+        class,
+        "read",
+        "([CII)I",
+        std::rc::Rc::new(std::cell::RefCell::new(|vm: &mut Vm, a: &[V]| {
+            xml_stream_read(vm, a)
+        })) as crate::HostCall,
+    );
+    let _ = vm.register_host(
+        class,
+        "close",
+        "()V",
+        std::rc::Rc::new(std::cell::RefCell::new(|_: &mut Vm, _: &[V]| Ok(None)))
+            as crate::HostCall,
+    );
+
+    // jsoup's StringBuilder pool depends on several layers of ThreadLocal,
+    // SoftReference and lambda plumbing. Keep the observable contract — an
+    // empty builder from borrowBuilder and its string from releaseBuilder —
+    // independent of that fragile plumbing.
+    let jsoup = "Lorg/jsoup/internal/StringUtil;";
+    let _ = vm.register_host(
+        jsoup,
+        "borrowBuilder",
+        "()Ljava/lang/StringBuilder;",
+        std::rc::Rc::new(std::cell::RefCell::new(|vm: &mut Vm, _: &[V]| {
+            Ok(Some(host(
+                vm,
+                "Ljava/lang/StringBuilder;",
+                HostState::StrBuf(String::new()),
+            )))
+        })) as crate::HostCall,
+    );
+    let _ = vm.register_host(
+        jsoup,
+        "releaseBuilder",
+        "(Ljava/lang/StringBuilder;)Ljava/lang/String;",
+        std::rc::Rc::new(std::cell::RefCell::new(|vm: &mut Vm, a: &[V]| {
+            let text = match a.first().copied().unwrap_or(V::Ref(0)) {
+                V::Ref(h) => match vm.heap.get_mut(h) {
+                    Some(Obj::Host {
+                        state: HostState::StrBuf(s),
+                        ..
+                    }) => {
+                        let out = s.clone();
+                        s.clear();
+                        out
+                    }
+                    _ => vm
+                        .call_virtual(h, "toString", &[])
+                        .ok()
+                        .flatten()
+                        .and_then(|v| sv(vm, v))
+                        .unwrap_or_default(),
+                },
+                _ => String::new(),
+            };
+            Ok(Some(jstr(vm, &text)))
+        })) as crate::HostCall,
+    );
 }
 
 /// The guest path a stream ctor argument points at: `File` (Path host),

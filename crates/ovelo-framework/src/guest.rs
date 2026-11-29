@@ -394,7 +394,11 @@ fn dex_len(l: i32) -> Length {
 fn make_dex_view(vm: &Vm, info: &ovelo_dexrt::DexViewInfo, fonts: &Rc<FontSet>) -> GuestView {
     let lp = (dex_len(info.lp_w), dex_len(info.lp_h));
     let dark = Color::srgb(0x20, 0x20, 0x20);
-    if info.is_group {
+    if (info.desc.contains("WebView") || vm.extends_named(&info.desc, "WebView"))
+        && info.text.as_deref().is_some_and(|t| !t.is_empty())
+    {
+        GuestView::Text(TextView::new("", 14.0, dark, fonts.clone()))
+    } else if info.is_group {
         // FrameLayout-style containers (Frame/Relative/Coordinator/
         // DrawerLayout, ConstraintLayout, decor frames…) lay children
         // on top of each other — stacking them vertically pushes every
@@ -1626,7 +1630,11 @@ impl GuestUi {
         // empty and adds the page inside onMeasure/populate, so a
         // view materialized as Plain before children existed must be
         // rebuilt as a Group or its kids stay dropped forever.
-        if info.is_group && !matches!(&*g, GuestView::Group(_)) {
+        let web_text = (info.desc.contains("WebView") || vm.extends_named(&info.desc, "WebView"))
+            && info.text.as_deref().is_some_and(|t| !t.is_empty());
+        if (web_text && !matches!(&*g, GuestView::Text(_)))
+            || (!web_text && info.is_group && !matches!(&*g, GuestView::Group(_)))
+        {
             *g = make_dex_view(vm, &info, &fonts);
         }
         // `g` borrows the view object while `self.materialize_dex`

@@ -39,6 +39,19 @@ pub(crate) struct Db {
     pub tx_failed: bool,
 }
 
+fn cursorish(vm: &Vm, h: u32, depth: usize) -> bool {
+    if depth > 8 || h == 0 {
+        return false;
+    }
+    if pseudo_get(vm, h, P_CUR_COLS).is_some() {
+        return true;
+    }
+    match pseudo_get(vm, h, P_DATA) {
+        Some(V::Ref(inner)) => cursorish(vm, inner, depth + 1),
+        _ => false,
+    }
+}
+
 fn db_dir(vm: &Vm) -> std::path::PathBuf {
     fspath(vm, "/data/local/ovelo/databases")
 }
@@ -1060,6 +1073,24 @@ pub(crate) fn db_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V
         let sql = args.get(1).and_then(|v| sv(vm, *v)).unwrap_or_default();
         let sql: String = sql.chars().take(80).collect();
         eprintln!("[db] {name}(h={h}) {sql}");
+    }
+    if name == "<init>" {
+        if let Some(V::Ref(inner)) = args.get(1).copied() {
+            if inner != h && cursorish(vm, inner, 0) {
+                pseudo_set(vm, h, P_DATA, V::Ref(inner));
+                return Ok(Some(None));
+            }
+        }
+    } else if let Some(V::Ref(inner)) = pseudo_get(vm, h, P_DATA) {
+        if inner != h && inner != 0 && cursorish(vm, inner, 0) {
+            if name == "getWrappedCursor" {
+                return Ok(Some(Some(V::Ref(inner))));
+            }
+            let mut inner_args = Vec::with_capacity(args.len());
+            inner_args.push(V::Ref(inner));
+            inner_args.extend_from_slice(&args[1..]);
+            return db_call(vm, name, &inner_args);
+        }
     }
     // A SQLiteStatement also lands here (database/* dispatch): it
     // carries P_SQL, so it takes the statement path.

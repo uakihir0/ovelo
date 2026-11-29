@@ -11,7 +11,7 @@ pub(crate) mod db;
 pub(crate) mod gfx;
 pub(crate) mod gl;
 pub(crate) mod http;
-mod io;
+pub(crate) mod io;
 pub(crate) mod kser;
 mod lang;
 mod math;
@@ -3685,6 +3685,12 @@ pub(crate) fn host_supers(d: &str) -> &'static [&'static str] {
         "Ljava/net/InetSocketAddress;" => &["Ljava/net/SocketAddress;", OBJ],
         "Ljava/nio/Buffer;" => &[OBJ],
         "Ljava/nio/ByteBuffer;" => &["Ljava/nio/Buffer;", "Ljava/lang/Comparable;", OBJ],
+        "Ljava/nio/MappedByteBuffer;" => &[
+            "Ljava/nio/ByteBuffer;",
+            "Ljava/nio/Buffer;",
+            "Ljava/lang/Comparable;",
+            OBJ,
+        ],
         "Ljava/nio/CharBuffer;" => &[
             "Ljava/nio/Buffer;",
             "Ljava/lang/CharSequence;",

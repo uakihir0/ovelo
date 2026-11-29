@@ -581,6 +581,41 @@ fn response_body(vm: &mut Vm, content_type: &str, bytes: Vec<u8>) -> Result<u32>
     let len = bytes.len();
     let mt = media_type(vm, content_type)?;
 
+    // OkHttp 4 keeps a concrete companion body whose source is a plain
+    // okio Buffer. Prefer it over the Okio facade: some R8 builds inline
+    // or drop Okio.buffer even though Okio.source remains referenced.
+    {
+        if let Ok(buf) = vm.instantiate("Lokio/Buffer;") {
+            let mut wrote = true;
+            for chunk in bytes.chunks(8192) {
+                let vals: Vec<V> = chunk.iter().map(|b| V::I32(*b as i8 as i32)).collect();
+                let arr = arr(vm, "B", vals);
+                wrote = vm
+                    .call_virtual_sig(buf, "write", &["[B"], &[arr])
+                    .ok()
+                    .flatten()
+                    .is_some();
+                if !wrote {
+                    break;
+                }
+            }
+            if wrote {
+                if let Ok(body) = vm.instantiate_with(
+                    "Lokhttp3/ResponseBody$Companion$asResponseBody$1;",
+                    &[V::I64(len as i64), V::Ref(buf)],
+                ) {
+                    let body_desc = "Lokhttp3/ResponseBody$Companion$asResponseBody$1;";
+                    field_set(vm, body, body_desc, "h", V::I64(len as i64));
+                    field_set(vm, body, body_desc, "i", V::Ref(buf));
+                    if httpdbg() {
+                        eprintln!("[http] stream_body direct len={len}");
+                    }
+                    return Ok(body);
+                }
+            }
+        }
+    }
+
     // Build the body over `Okio.source(InputStream)`. The stream keeps
     // the wire bytes in one compact host buffer; okio then copies only
     // the small chunks the app asks for. Materializing the whole body as
@@ -666,10 +701,10 @@ fn response_body(vm: &mut Vm, content_type: &str, bytes: Vec<u8>) -> Result<u32>
     {
         return Ok(0);
     }
-    let buf = vm.instantiate("Lokio/Buffer;")?;
-    let bs = vm.instantiate_with("Lokio/ByteString;", &[V::Ref(arr)])?;
-    vm.call_virtual_sig(buf, "write", &["Lokio/ByteString;"], &[V::Ref(bs)])?;
-    let src = vm.instantiate_with("Lokio/RealBufferedSource;", &[V::Ref(buf)])?;
+    let timeout = vm.instantiate("Lokio/Timeout;")?;
+    let input_source =
+        vm.instantiate_with("Lokio/InputStreamSource;", &[input, V::Ref(timeout)])?;
+    let src = vm.instantiate_with("Lokio/RealBufferedSource;", &[V::Ref(input_source)])?;
     let ct = if content_type.is_empty() {
         V::Ref(0)
     } else {

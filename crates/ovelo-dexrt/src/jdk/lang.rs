@@ -3182,6 +3182,8 @@ fn stack_frames(vm: &mut Vm) -> V {
     arr(vm, "Ljava/lang/StackTraceElement;", frames)
 }
 
+const P_THROW_STACK: u32 = u32::MAX - 1400;
+
 fn throwable_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     let V::Ref(h) = args.first().copied().unwrap_or(V::Ref(0)) else {
         return Ok(None);
@@ -3225,11 +3227,17 @@ fn throwable_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<
             pseudo_set(vm, h, P_TARGET, args[1]);
             Some(Some(args[0]))
         }
-        "fillInStackTrace" => Some(Some(args[0])),
+        "fillInStackTrace" => {
+            let frames = stack_frames(vm);
+            pseudo_set(vm, h, P_THROW_STACK, frames);
+            Some(Some(args[0]))
+        }
         // Real frames — Timber's getTag and kotlin's
         // checkNotNullParameter both index this array; an empty
         // array turns those into first{} crashes / aget AIOOBEs.
-        "getStackTrace" | "getOurStackTrace" => Some(Some(stack_frames(vm))),
+        "getStackTrace" | "getOurStackTrace" => Some(Some(
+            pseudo_get(vm, h, P_THROW_STACK).unwrap_or_else(|| stack_frames(vm)),
+        )),
         "setStackTrace" | "addSuppressed" => Some(None),
         "getSuppressed" => Some(Some(arr(vm, THROWABLE, vec![]))),
         "printStackTrace" => {

@@ -1832,6 +1832,7 @@ dependencies = [
 name = "ovelo-dexrt"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
  "cranelift-codegen",
  "cranelift-frontend",
  "cranelift-jit",
@@ -1844,6 +1845,7 @@ dependencies = [
  "ovelo-apk",
  "ovelo-dex",
  "ovelo-error",
+ "quick-xml",
  "rusqlite",
  "sha1",
  "sha2",
