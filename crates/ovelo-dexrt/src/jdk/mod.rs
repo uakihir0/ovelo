@@ -887,6 +887,7 @@ pub(crate) fn main_dispatcher(vm: &mut Vm) -> V {
     V::Ref(h)
 }
 
+#[allow(unsafe_code)]
 pub(crate) fn run_on_worker(
     vm: &mut Vm,
     r: u32,
@@ -925,14 +926,60 @@ pub(crate) fn run_on_worker(
         t
     });
     vm.cur_runnable = r;
-    let v = if is_message(vm, r) {
-        dispatch_message(vm, r)
-    } else {
-        dispatch_task(vm, r)
+    if !vm.stable_worker_vm {
+        let v = if is_message(vm, r) {
+            dispatch_message(vm, r)
+        } else {
+            dispatch_task(vm, r)
+        };
+        vm.cur_thread = prev;
+        vm.cur_runnable = prev_r;
+        return v;
+    }
+    if !vm.worker_coroutines.contains_key(&r) {
+        let co = crate::WorkerCoroutine::new(|yielder, (ptr, r)| {
+            let vm = unsafe { &mut *ptr };
+            vm.worker_yielders
+                .insert(r, yielder as *const crate::WorkerYielder as usize);
+            let out = if is_message(vm, r) {
+                dispatch_message(vm, r)
+            } else {
+                dispatch_task(vm, r)
+            };
+            vm.worker_yielders.remove(&r);
+            out
+        });
+        vm.worker_coroutines.insert(r, co);
+    }
+    let mut co = vm.worker_coroutines.remove(&r).expect("worker coroutine");
+    let resumed = co.resume((vm as *mut Vm, r));
+    let v = match resumed {
+        corosensei::CoroutineResult::Yield(()) => {
+            vm.worker_coroutines.insert(r, co);
+            Err(crate::err("ovelo.park"))
+        }
+        corosensei::CoroutineResult::Return(out) => out,
     };
     vm.cur_thread = prev;
     vm.cur_runnable = prev_r;
     v
+}
+
+/// Suspend the currently executing worker coroutine until `due` (wall
+/// clock milliseconds). Returns false outside a coroutine activation.
+#[allow(unsafe_code)]
+pub(crate) fn suspend_worker_until(vm: &mut Vm, due: u64) -> bool {
+    let r = vm.cur_runnable;
+    if r == 0 {
+        return false;
+    }
+    let Some(yp) = vm.worker_yielders.get(&r).copied() else {
+        return false;
+    };
+    vm.sleep_until.insert(r, due);
+    let yielder = unsafe { &*(yp as *const crate::WorkerYielder) };
+    let _ = yielder.suspend(());
+    true
 }
 
 /// Run a `Runnable` on the main thread — a `Handler` bound to the main

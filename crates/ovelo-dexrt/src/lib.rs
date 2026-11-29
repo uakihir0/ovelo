@@ -26,6 +26,14 @@ pub use value::{Heap, HostState, Obj, V};
 
 use aot::{AotFn, TRAP_DIV_ZERO, TRAP_REM_ZERO};
 
+/// Input passed when resuming a suspended worker coroutine.
+pub(crate) type WorkerInput = (*mut Vm, u32);
+/// Stackful worker activation. Sleep can yield this coroutine and resume
+/// the exact interpreter stack later instead of re-running the task.
+pub(crate) type WorkerCoroutine =
+    corosensei::Coroutine<WorkerInput, (), std::result::Result<Option<V>, OveloError>>;
+pub(crate) type WorkerYielder = corosensei::Yielder<WorkerInput, ()>;
+
 use hashbrown::HashMap;
 use ovelo_dex::{decode_all, ClassData, ClassDef, DexFile, EncodedMethod, Insn, TryItem};
 use ovelo_error::{ErrorCategory, OveloError, Phase, Result};
@@ -607,6 +615,16 @@ pub struct Vm {
     /// wake at (`Thread.sleep` in worker context writes; the drain
     /// reads when requeueing into `delayed_runnables`).
     pub(crate) sleep_until: HashMap<u32, u64>,
+    /// Suspended stackful activations keyed by their runnable. The raw
+    /// VM pointer inside a coroutine is only dereferenced while that
+    /// coroutine is synchronously resumed from `run_on_worker`.
+    pub(crate) worker_coroutines: HashMap<u32, WorkerCoroutine>,
+    /// Runnable -> its live coroutine yielder while the activation is
+    /// suspended or executing.
+    pub(crate) worker_yielders: HashMap<u32, usize>,
+    /// True only when the VM resides at a stable address for the rest of
+    /// its life. Suspended coroutine frames hold raw references to it.
+    pub(crate) stable_worker_vm: bool,
     /// Runnables whose `sleep_until` deadline came from
     /// `LockSupport.park*`/`Object.wait(ms)` — interruptible waits an
     /// `unpark`/`notify` may cut short, unlike `Thread.sleep`.
@@ -982,6 +1000,15 @@ impl Vm {
             .and_then(|cr| cr.statics.get(&self.canon_field(field_idx)).copied())
     }
 
+    /// Wrap a verified DEX file in a stable heap allocation. Interactive
+    /// runtimes should use this: once a worker coroutine has suspended,
+    /// moving the VM would invalidate the raw activation pointer.
+    pub fn new_boxed(dex: DexFile) -> Result<Box<Self>> {
+        let mut v = Self::new(dex)?;
+        v.stable_worker_vm = true;
+        Ok(Box::new(v))
+    }
+
     /// Wrap a verified DEX file; add more with [`Vm::add_dex`].
     pub fn new(dex: DexFile) -> Result<Self> {
         let mut v = Self {
@@ -1105,6 +1132,9 @@ impl Vm {
             parked_thread_runnable: hashbrown::HashMap::new(),
             cur_runnable: 0,
             sleep_until: HashMap::new(),
+            worker_coroutines: HashMap::new(),
+            worker_yielders: HashMap::new(),
+            stable_worker_vm: false,
             slept_once: hashbrown::HashSet::new(),
             vto_listeners: HashMap::new(),
             vto_predraw: HashMap::new(),

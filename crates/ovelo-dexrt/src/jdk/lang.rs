@@ -2976,17 +2976,16 @@ fn thread_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opt
                     _ => 0,
                 }
                 .max(0);
-                // A spawned Thread's run() IS the loop — restart it at
-                // the top and re-enter: parking yields the drain slice
-                // so frame-scheduler loops (`while { work; sleep(1) }`)
-                // don't captive the worker inside one drain call.
-                // Executor workers instead keep a short real sleep —
-                // parking there re-runs the whole queued task.
+                let due = (now_ms().saturating_add(ms)).max(0) as u64;
+                if ms > 0 && crate::jdk::suspend_worker_until(vm, due) {
+                    return Ok(Some(None));
+                }
+                // Outside a stackful worker activation, preserve the older
+                // bounded real sleep for short executor waits.
                 if ms <= 500 && !vm.thread_runnables.contains(&vm.cur_runnable) {
                     std::thread::sleep(std::time::Duration::from_millis(ms as u64));
                     return Ok(Some(None));
                 }
-                let due = (now_ms().saturating_add(ms)).max(0) as u64;
                 if vm.cur_runnable != 0 {
                     if vm.slept_once.remove(&vm.cur_runnable) {
                         // Re-run past the waited-out deadline — the
