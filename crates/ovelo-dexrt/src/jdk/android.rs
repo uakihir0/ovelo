@@ -4767,8 +4767,18 @@ fn network_call(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &[V]) -> 
                     if cb != 0 {
                         let network = active_network(vm, args[0]);
                         let caps = host(vm, "Landroid/net/NetworkCapabilities;", HostState::Empty);
-                        let _ = vm.call_virtual(cb, "onAvailable", &[network]);
-                        let _ = vm.call_virtual(cb, "onCapabilitiesChanged", &[network, caps]);
+                        if handler_form {
+                            let task = host(vm, "Ljava/lang/Runnable;", HostState::Empty);
+                            if let V::Ref(task_h) = task {
+                                pseudo_set(vm, task_h, crate::jdk::P_NETCB_CALLBACK, V::Ref(cb));
+                                pseudo_set(vm, task_h, crate::jdk::P_NETCB_NETWORK, network);
+                                pseudo_set(vm, task_h, crate::jdk::P_NETCB_CAPS, caps);
+                                vm.enqueue_runnable(task_h, true);
+                            }
+                        } else {
+                            let _ = vm.call_virtual(cb, "onAvailable", &[network]);
+                            let _ = vm.call_virtual(cb, "onCapabilitiesChanged", &[network, caps]);
+                        }
                     }
                 }
             }
@@ -4786,11 +4796,15 @@ fn network_call(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &[V]) -> 
                 P_NET_CAPS
             };
             let bits = match args.first().copied() {
-                Some(V::Ref(this)) => pseudo_get(vm, this, key).map(i32v).unwrap_or(if transport {
-                    1 << 1
-                } else {
-                    (1 << 11) | (1 << 12) | (1 << 16)
-                }),
+                Some(V::Ref(this)) => pseudo_get(vm, this, key).map(i32v).unwrap_or(
+                    if class == "Landroid/net/NetworkRequest;" {
+                        0
+                    } else if transport {
+                        1 << 1
+                    } else {
+                        (1 << 11) | (1 << 12) | (1 << 16)
+                    },
+                ),
                 _ => 0,
             };
             let vals: Vec<V> = (0..31)
