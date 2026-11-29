@@ -7164,48 +7164,33 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
     if kids.is_empty() {
         // Leaf view (TextView/Button with no dex onMeasure): report
         // its intrinsic text extent or wrap_content collapses to 0.
-        let text = match pseudo_get(vm, this, P_TEXT) {
-            Some(V::Ref(th)) if th != 0 => s(vm, th).unwrap_or_default(),
-            Some(V::I32(id)) if id > 0 => vm
+        let resolve_string = |vm: &Vm, v: V| match v {
+            V::Ref(th) if th != 0 => s(vm, th),
+            V::I32(id) if id > 0 => vm
                 .apk_res
                 .as_ref()
                 .and_then(|r| r.string_of(id as u32))
-                .map(|s| s.to_string())
-                .unwrap_or_default(),
-            _ => String::new(),
+                .map(|s| s.to_string()),
+            _ => None,
         };
+        let live_text =
+            pseudo_get(vm, this, P_TEXT).map(|v| resolve_string(vm, v).unwrap_or_default());
+        let hint_text = match pseudo_get(vm, this, P_HINT) {
+            Some(v) => resolve_string(vm, v),
+            _ => None,
+        }
+        .or_else(|| attr_find(vm, this, "hint").and_then(|v| resolve_string(vm, v)));
         // The `android:text` attr lives in P_ATTRS until the dex ctor
-        // calls setText — measure from it or XML-inflated TextViews
-        // wrap to 0 wide.
-        let text = if text.is_empty() {
-            attr_find(vm, this, "text")
-                .and_then(|v| match v {
-                    V::Ref(th) if th != 0 => s(vm, th),
-                    V::I32(id) if id > 0 => vm
-                        .apk_res
-                        .as_ref()
-                        .and_then(|r| r.string_of(id as u32))
-                        .map(|s| s.to_string()),
-                    _ => None,
-                })
-                .or_else(|| match pseudo_get(vm, this, P_HINT) {
-                    Some(V::Ref(th)) if th != 0 => s(vm, th),
-                    _ => None,
-                })
-                .or_else(|| {
-                    attr_find(vm, this, "hint").and_then(|v| match v {
-                        V::Ref(th) if th != 0 => s(vm, th),
-                        V::I32(id) if id > 0 => vm
-                            .apk_res
-                            .as_ref()
-                            .and_then(|r| r.string_of(id as u32))
-                            .map(|s| s.to_string()),
-                        _ => None,
-                    })
-                })
-                .unwrap_or_default()
-        } else {
-            text
+        // calls setText. Once P_TEXT exists it is authoritative even
+        // when empty; only then does the displayed hint supply the
+        // intrinsic measurement size.
+        let text = match live_text {
+            Some(t) if !t.is_empty() => t,
+            Some(_) => hint_text.unwrap_or_default(),
+            None => attr_find(vm, this, "text")
+                .and_then(|v| resolve_string(vm, v))
+                .or(hint_text)
+                .unwrap_or_default(),
         };
         let ts = match pseudo_get(vm, this, P_TSIZE) {
             Some(V::F32(f)) => Some(f),
