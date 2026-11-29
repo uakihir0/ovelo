@@ -1119,6 +1119,59 @@ fn fdroid_download_bytes(vm: &mut Vm, req: u32) -> Result<Option<(Vec<u8>, Optio
     Ok(Some((resp.body, mime)))
 }
 
+/// Complete F-Droid's APK downloader host-side. The app's Ktor/okio
+/// streaming pipeline is much larger than the Coil fetch surface and
+/// currently loses response-body state in completion handlers; the
+/// request itself is still the same authenticated mirror + index-file
+/// contract, so reuse the verified download helper and write the exact
+/// output file the guest downloader was given.
+fn fdroid_download_file(vm: &mut Vm, a: &[V]) -> Result<Option<V>> {
+    let this = match a.first() {
+        Some(V::Ref(h)) if *h != 0 => *h,
+        _ => return Ok(None),
+    };
+    let req = match typed_field_v(vm, this, "Lorg/fdroid/download/DownloadRequest;") {
+        Some(V::Ref(h)) if h != 0 => h,
+        _ => return Ok(None),
+    };
+    let out = match typed_field_v(vm, this, "Ljava/io/File;").or_else(|| {
+        vm.find_field_by_type("Lorg/fdroid/download/Downloader;", "Ljava/io/File;", false)
+            .and_then(|f| vm.get_object_field_gidx(this, f))
+    }) {
+        Some(v @ V::Ref(_)) => v,
+        _ => return Ok(None),
+    };
+    let Some(guest_path) = super::io::stream_arg_path(vm, out) else {
+        return Ok(None);
+    };
+    let Some((body, _)) = fdroid_download_bytes(vm, req)? else {
+        match vm.throw_builtin("Ljava/io/IOException;", "download failed") {
+            E::Throw(t) => {
+                vm.host_throw = Some(t);
+                return Ok(None);
+            }
+            E::Vm(e) => return Err(e),
+        }
+    };
+    let path = super::io::fspath(vm, &guest_path);
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    if std::fs::write(&path, &body).is_err() {
+        match vm.throw_builtin("Ljava/io/IOException;", "download write failed") {
+            E::Throw(t) => {
+                vm.host_throw = Some(t);
+                return Ok(None);
+            }
+            E::Vm(e) => return Err(e),
+        }
+    }
+    if httpdbg() {
+        eprintln!("[http] fdroid apk downloaded {} bytes", body.len());
+    }
+    Ok(None)
+}
+
 /// Fetch an F-Droid `DownloadRequest` icon through the host network
 /// stack and answer Coil's fetcher with its own `SourceFetchResult`.
 /// The app's Ktor pipeline is a large suspend/IO surface; keeping this
@@ -1376,6 +1429,17 @@ pub(crate) fn install(vm: &mut Vm) {
     );
     if httpdbg() {
         eprintln!("[http] registered fdroid coil fetch={ok:?}");
+    }
+    let ok = vm.register_host(
+        "Lorg/fdroid/download/HttpDownloaderV2;",
+        "download",
+        "()V",
+        std::rc::Rc::new(std::cell::RefCell::new(|vm: &mut Vm, a: &[V]| {
+            fdroid_download_file(vm, a)
+        })),
+    );
+    if httpdbg() {
+        eprintln!("[http] registered fdroid apk download={ok:?}");
     }
     // Navigation3 treats a missing z-index as zero when seeding current/target
     // scenes. Preserve that fallback if a transient scene entry is missing.

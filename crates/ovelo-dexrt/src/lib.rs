@@ -236,6 +236,10 @@ pub struct Vm {
     /// `getApplicationIcon` read and decode the APK lazily, so a
     /// non-launcher app doesn't pin every installed APK in memory.
     pub installed_apk_paths: std::collections::BTreeMap<String, std::path::PathBuf>,
+    /// `(receiver, context, actions)` registered through Context.registerReceiver.
+    pub(crate) broadcast_receivers: Vec<(u32, u32, Vec<String>)>,
+    /// PackageInstaller session id → package name.
+    pub(crate) install_sessions: HashMap<i32, String>,
     /// Live interpreter call depth — unbounded guest or builtin
     /// recursion would overflow the native stack; cap it instead.
     depth: u32,
@@ -909,6 +913,8 @@ impl Vm {
             installed_launchers: Vec::new(),
             activity_intent_filters: Vec::new(),
             installed_apk_paths: std::collections::BTreeMap::new(),
+            broadcast_receivers: Vec::new(),
+            install_sessions: HashMap::new(),
             depth: 0,
             stack: Vec::new(),
             throw_sites: HashMap::new(),
