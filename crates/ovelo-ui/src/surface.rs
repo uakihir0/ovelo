@@ -239,11 +239,12 @@ impl Surface {
         let mut min_y = f32::INFINITY;
         let mut max_y = f32::NEG_INFINITY;
         for pts in contours {
+            if !pts.iter().all(|v| v.is_finite()) {
+                continue;
+            }
             for y in pts.iter().skip(1).step_by(2) {
-                if y.is_finite() {
-                    min_y = min_y.min(*y);
-                    max_y = max_y.max(*y);
-                }
+                min_y = min_y.min(*y);
+                max_y = max_y.max(*y);
             }
         }
         if !min_y.is_finite() {
@@ -257,16 +258,13 @@ impl Surface {
             let mut xs: Vec<(f32, i32)> = Vec::new();
             for pts in contours {
                 let n = pts.len() / 2;
-                if n < 3 {
+                if n < 3 || !pts.iter().all(|v| v.is_finite()) {
                     continue;
                 }
                 for i in 0..n {
                     let (x1, y1) = (pts[2 * i], pts[2 * i + 1]);
                     let j = (i + 1) % n;
                     let (x2, y2) = (pts[2 * j], pts[2 * j + 1]);
-                    if ![x1, y1, x2, y2].iter().all(|v| v.is_finite()) {
-                        continue;
-                    }
                     if y1 <= yf && y2 > yf {
                         xs.push((x1 + (yf - y1) * (x2 - x1) / (y2 - y1), 1));
                     } else if y2 <= yf && y1 > yf {
@@ -308,7 +306,7 @@ impl Surface {
                     }
                 }
             }
-            if inside {
+            if inverse && inside {
                 if let Some(lx) = span_start {
                     let x = clip.x1 as f32 + 0.5;
                     let (l, r) = ((lx - 0.5).ceil() as i32, (x - 0.5).floor() as i32);
@@ -632,6 +630,7 @@ mod tests {
             false,
             Color::srgb(255, 0, 0),
         );
+        assert_eq!(s.pixel(3, 3), Color::TRANSPARENT);
     }
 
     #[test]
