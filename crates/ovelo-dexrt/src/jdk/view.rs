@@ -1870,8 +1870,18 @@ fn refresh_adapter_view(vm: &mut Vm, view: u32) {
                 // with, falling back to a bare text row when the resource is
                 // unavailable.
                 let ctx = pseudo_get(vm, view, P_CONTEXT).unwrap_or(V::Ref(0));
-                let inflated = match pseudo_get(vm, adapter, P_ARRAYADAPTER_LAYOUT) {
-                    Some(V::I32(id)) if id != 0 => inflate_res(vm, id as u32, ctx),
+                let layout_id = match pseudo_get(vm, adapter, P_ARRAYADAPTER_LAYOUT) {
+                    Some(V::I32(id)) if id != 0 => Some(id as u32),
+                    _ => None,
+                };
+                let layout_exists = layout_id.is_some_and(|id| {
+                    vm.apk_res
+                        .as_ref()
+                        .and_then(|r| r.layout_elements(id))
+                        .is_some_and(|e| !e.is_empty())
+                });
+                let inflated = match layout_id {
+                    Some(id) if layout_exists => inflate_res(vm, id, ctx),
                     _ => V::Ref(0),
                 };
                 let row_h = match inflated {
