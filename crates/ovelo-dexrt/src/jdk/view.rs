@@ -108,6 +108,7 @@ const P_DIALOG_POS_LABEL: u32 = u32::MAX - 816;
 const P_DIALOG_NEG_LABEL: u32 = u32::MAX - 817;
 const P_DIALOG_TITLE: u32 = u32::MAX - 818;
 const P_DIALOG_MESSAGE: u32 = u32::MAX - 819;
+const P_DIALOG_TITLE_VIEW: u32 = u32::MAX - 820;
 /// Dialog cancelable flag (`setCancelable(false)` stores 0).
 const P_DIALOG_CANCELABLE: u32 = u32::MAX - 34;
 /// Toast duration flag (`LENGTH_SHORT`/`LENGTH_LONG`).
@@ -11971,6 +11972,9 @@ pub(crate) fn alert_builder_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<
                     pseudo_set(vm, dialog, key, v);
                 }
             }
+            if let Some(content) = pseudo_get(vm, this, P_DIALOG_CONTENT) {
+                pseudo_set(vm, dialog, P_CONTENT, content);
+            }
             if name == "show" {
                 dialog_show(vm, dialog);
             }
@@ -12026,14 +12030,12 @@ pub(crate) fn dialog_show(vm: &mut Vm, dialog: u32) {
         pseudo_set(vm, panel, P_IS_VIEW, V::I32(1));
         pseudo_set(vm, panel, P_IS_GROUP, V::I32(1));
         pseudo_set(vm, panel, P_ORIENTATION, V::I32(1));
-        for (text, size) in [(title, 20.0f32), (message, 16.0f32)] {
-            let Some(text) = text else { continue };
+        if let Some(text) = message {
             let tv = vm.alloc_host("Landroid/widget/TextView;", HostState::Empty);
             pseudo_set(vm, tv, P_IS_VIEW, V::I32(1));
             let text_v = jstr(vm, &text);
             pseudo_set(vm, tv, P_TEXT, text_v);
-            pseudo_set(vm, tv, P_TSIZE, V::F32(size));
-            pseudo_set(vm, tv, P_TCOLOR, V::I32(0xffffffffu32 as i32));
+            pseudo_set(vm, tv, P_TSIZE, V::F32(16.0));
             attach_at(vm, panel, V::Ref(tv), None, false, None);
         }
         Some(panel)
@@ -12062,6 +12064,40 @@ pub(crate) fn dialog_show(vm: &mut Vm, dialog: u32) {
             p
         }
     };
+    if let Some(V::Ref(old_title)) = pseudo_get(vm, dialog, P_DIALOG_TITLE_VIEW) {
+        if old_title != 0 {
+            detach(vm, root, V::Ref(old_title), false);
+        }
+        pseudo_set(vm, dialog, P_DIALOG_TITLE_VIEW, V::Ref(0));
+    }
+    if let Some(title) =
+        pseudo_get(vm, dialog, P_DIALOG_TITLE).and_then(|v| text_value_string(vm, v))
+    {
+        let tv = vm.alloc_host("Landroid/widget/TextView;", HostState::Empty);
+        pseudo_set(vm, tv, P_IS_VIEW, V::I32(1));
+        let title_v = jstr(vm, &title);
+        pseudo_set(vm, tv, P_TEXT, title_v);
+        pseudo_set(vm, tv, P_TSIZE, V::F32(20.0));
+        let bg = pseudo_get(vm, root, P_BGCOLOR)
+            .map(|v| color_v(vm, v).unwrap_or(0xffff_ffffu32 as i32) as u32)
+            .unwrap_or(0xffff_ffffu32);
+        let r = (bg >> 16) & 0xff;
+        let g = (bg >> 8) & 0xff;
+        let b = bg & 0xff;
+        let light = r * 299 + g * 587 + b * 114 >= 128_000;
+        pseudo_set(
+            vm,
+            tv,
+            P_TCOLOR,
+            V::I32(if light {
+                0xff00_0000u32
+            } else {
+                0xffff_ffffu32
+            } as i32),
+        );
+        attach_at(vm, root, V::Ref(tv), Some(0), false, None);
+        pseudo_set(vm, dialog, P_DIALOG_TITLE_VIEW, V::Ref(tv));
+    }
     if content != root {
         // `setContentView` can replace the content between shows while
         // the panel object is reused. Drop the prior child or both old
