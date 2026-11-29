@@ -240,8 +240,10 @@ impl Surface {
         let mut max_y = f32::NEG_INFINITY;
         for pts in contours {
             for y in pts.iter().skip(1).step_by(2) {
-                min_y = min_y.min(*y);
-                max_y = max_y.max(*y);
+                if y.is_finite() {
+                    min_y = min_y.min(*y);
+                    max_y = max_y.max(*y);
+                }
             }
         }
         if !min_y.is_finite() {
@@ -262,6 +264,9 @@ impl Surface {
                     let (x1, y1) = (pts[2 * i], pts[2 * i + 1]);
                     let j = (i + 1) % n;
                     let (x2, y2) = (pts[2 * j], pts[2 * j + 1]);
+                    if ![x1, y1, x2, y2].iter().all(|v| v.is_finite()) {
+                        continue;
+                    }
                     if y1 <= yf && y2 > yf {
                         xs.push((x1 + (yf - y1) * (x2 - x1) / (y2 - y1), 1));
                     } else if y2 <= yf && y1 > yf {
@@ -599,6 +604,23 @@ mod tests {
         s2.draw_line(0, 10, 19, 10, 3, g);
         assert_eq!(s2.pixel(10, 10), g);
         assert_eq!(s2.pixel(10, 19), Color::TRANSPARENT);
+    }
+
+    #[test]
+    fn float_fill_ignores_non_finite_edges() {
+        let mut s = Surface::new(8, 8).unwrap();
+        s.fill_polys_f32(
+            &[vec![1.0, 1.0, f32::NAN, 3.0, 1.0, 6.0]],
+            false,
+            false,
+            Color::srgb(255, 0, 0),
+        );
+        s.fill_polys_f32(
+            &[vec![1.0, 1.0, 6.0, 1.0, 1.0, f32::INFINITY]],
+            false,
+            false,
+            Color::srgb(255, 0, 0),
+        );
     }
 
     #[test]
