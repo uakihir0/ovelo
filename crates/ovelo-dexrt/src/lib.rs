@@ -3331,6 +3331,13 @@ impl Vm {
         h != 0 && jdk::pseudo_get(self, h, jdk::view::P_IS_VIEW).is_some()
     }
 
+    /// Whether this view paints through a dex `onDraw`/`dispatchDraw`
+    /// override rather than only through the host widget model.
+    pub fn has_custom_draw(&self, h: u32) -> bool {
+        self.has_dex_virtual(h, "onDraw", &["Landroid/graphics/Canvas;"])
+            || self.has_dex_virtual(h, "dispatchDraw", &["Landroid/graphics/Canvas;"])
+    }
+
     /// Does `h` have a dex-defined override of `name(params)` on its
     /// class chain? Framework containers (RelativeLayout,
     /// FrameLayout, LinearLayout) arrive as skeleton classes with no

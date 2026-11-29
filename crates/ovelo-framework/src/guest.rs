@@ -1299,9 +1299,6 @@ impl GuestUi {
         self.drain_pending_ctors(vm);
         vm.sync_decor_frames(self.root.w, self.root.h);
         self.pump_gl_frames(vm);
-        if self.guest_content_set {
-            return false;
-        }
         let Some(root) = vm.activity_content(activity) else {
             if viewdbg() {
                 eprintln!("[viewdbg] refresh: no content for activity={activity}");
@@ -1319,6 +1316,9 @@ impl GuestUi {
         // can initialize state and then reveal the tree.
         if self.dex_attached.insert(root) && !vm.view_is_attached(root) {
             self.attach_pending.push(root);
+        }
+        if self.guest_content_set {
+            return false;
         }
         self.dex_live.clear();
         let Some(rc) = self.materialize_dex(vm, root) else {
@@ -1432,7 +1432,8 @@ impl GuestUi {
                     .compose_cache
                     .entry(h)
                     .or_insert_with(|| vm.dbg_class_contains(h, "/compose/ui/platform/"));
-            if !has_gl && !compose_view {
+            let custom_draw = !has_gl && !compose_view && vm.has_custom_draw(h);
+            if !has_gl && !compose_view && !custom_draw {
                 continue;
             }
             any_active = true;
@@ -1463,7 +1464,6 @@ impl GuestUi {
                 continue;
             }
             let mut captured_raw = None;
-            let mut captured_seq = -1;
             let ops = if compose_view {
                 let (existing, existing_seq) = {
                     let g = rc.borrow();
@@ -1474,8 +1474,32 @@ impl GuestUi {
                     let captured = vm.guest_draw_ops_raw(h, w, hh);
                     (!captured.is_empty()).then(|| {
                         let raw = Rc::new(captured);
-                        captured_seq = vm.view_invalid_seq(h);
-                        captured_raw = Some((raw.clone(), captured_seq));
+                        let seq = vm.view_invalid_seq(h);
+                        captured_raw = Some((raw.clone(), seq, (w, hh)));
+                        raw
+                    })
+                }) else {
+                    continue;
+                };
+                vm.expand_display_list_ops(&raw)
+            } else if custom_draw {
+                let (existing, existing_seq, existing_size) = {
+                    let g = rc.borrow();
+                    (
+                        g.view().raw_custom_ops.clone(),
+                        g.view().raw_custom_ops_seq,
+                        g.view().raw_custom_ops_size,
+                    )
+                };
+                let valid = existing.is_some()
+                    && existing_seq == vm.view_invalid_seq(h)
+                    && existing_size == (w, hh);
+                let Some(raw) = (if valid { existing } else { None }).or_else(|| {
+                    let captured = vm.guest_draw_ops_raw(h, w, hh);
+                    (!captured.is_empty()).then(|| {
+                        let raw = Rc::new(captured);
+                        let seq = vm.view_invalid_seq(h);
+                        captured_raw = Some((raw.clone(), seq, (w, hh)));
                         raw
                     })
                 }) else {
@@ -1524,9 +1548,10 @@ impl GuestUi {
             }
             let mut g = rc.borrow_mut();
             let v = g.view_mut();
-            if let Some((raw, seq)) = captured_raw {
+            if let Some((raw, seq, size)) = captured_raw {
                 v.raw_custom_ops = Some(raw);
                 v.raw_custom_ops_seq = seq;
+                v.raw_custom_ops_size = size;
             }
             v.custom_ops = if ops.is_empty() {
                 None
