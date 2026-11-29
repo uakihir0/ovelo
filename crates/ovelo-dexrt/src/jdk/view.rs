@@ -1039,10 +1039,9 @@ fn html_visible_text(html: &str) -> String {
         if let Some(hidden) = skipping.clone() {
             let close = format!("/{hidden}");
             let ahead: String = chars.clone().take(close.len().max(4)).collect();
-            let implicit_body =
-                hidden == "head" && ahead[..4.min(ahead.len())].eq_ignore_ascii_case("body");
-            if !implicit_body && !ahead[..close.len().min(ahead.len())].eq_ignore_ascii_case(&close)
-            {
+            let lower = ahead.to_ascii_lowercase();
+            let implicit_body = hidden == "head" && lower.starts_with("body");
+            if !implicit_body && !lower.starts_with(&close) {
                 continue;
             }
         }
