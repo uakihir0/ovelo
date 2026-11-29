@@ -561,6 +561,10 @@ pub(crate) fn rec(vm: &mut Vm, canvas: V, op: CanvasOp) {
 /// A rect-ish arg (`Rect`/`RectF` object) → edges.
 fn rect_edges_of(vm: &Vm, v: V) -> Option<(f32, f32, f32, f32)> {
     let V::Ref(h) = v else { return None };
+    let cls = super::class_of(vm, v);
+    if cls != "Landroid/graphics/Rect;" && cls != "Landroid/graphics/RectF;" {
+        return None;
+    }
     Some(mat_rectf_edges(vm, h))
 }
 
