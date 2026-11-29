@@ -750,6 +750,27 @@ fn view_content_image(
     })
 }
 
+fn themed_widget_style(vm: &Vm, desc: &str) -> Option<u32> {
+    let attr = if vm.extends_named(desc, "CheckBox") {
+        0x0101_006c
+    } else if vm.extends_named(desc, "RadioButton") {
+        0x0101_007e
+    } else if vm.extends_named(desc, "Switch") {
+        0x0101_043f
+    } else if vm.extends_named(desc, "ImageButton") {
+        0x0101_0072
+    } else if vm.extends_named(desc, "EditText") {
+        0x0101_006e
+    } else if vm.extends_named(desc, "Button") {
+        0x0101_0048
+    } else if vm.extends_named(desc, "TextView") {
+        0x0101_0084
+    } else {
+        return None;
+    };
+    theme_style_ref(vm.apk_res.as_ref()?, vm.theme_id, attr)
+}
+
 fn style_attr_color(vm: &Vm, style: u32, attr_id: u32) -> Option<i32> {
     let res = vm.apk_res.as_ref()?;
     let ev = res.style_item(style, attr_id)?;
@@ -781,6 +802,15 @@ fn color_v(vm: &Vm, v: V) -> Option<i32> {
             // string-pool index of the path — NOT a color).
             let mut cur = id as u32;
             for _ in 0..8 {
+                // XML `?attr/x` reaches this point as the bare attr id;
+                // its own table entry is the declaration, not the theme
+                // value, so look through the bound theme before treating
+                // the id as an ordinary resource reference.
+                if res.type_name(cur) == Some("attr") {
+                    if let Some(c) = crate::theme_color_apk(vm, cur) {
+                        return Some(c as i32);
+                    }
+                }
                 // `android.R.color` ids (0x0106xxxx) aren't in the app
                 // table; the framework palette answers for them.
                 let Some(ev) = res.entry_value(cur).cloned() else {
@@ -1270,9 +1300,15 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
                 Some(V::I32(style)) if style > 0 => style_attr_color(vm, style as u32, 0x0101_0098),
                 _ => None,
             })
+            .or_else(|| {
+                themed_widget_style(vm, &desc)
+                    .and_then(|style| style_attr_color(vm, style, 0x0101_0098))
+            })
             // TextView's default style takes its normal color from the
-            // theme when XML/runtime didn't set one. Without this every
-            // theme-colored label falls back to the renderer's black.
+            // theme when XML/runtime didn't set one. Legacy themes can
+            // override `android:textColor` directly; textColorPrimary is
+            // the Material-era fallback.
+            .or_else(|| crate::theme_color_apk(vm, 0x0101_0098).map(|c| c as i32))
             .or_else(|| crate::theme_color(vm, 0x0101_0036).map(|c| c as i32)),
     };
     let bg_color = match pseudo_get(vm, h, P_BGCOLOR) {
@@ -1285,12 +1321,19 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
             None => attr_find(vm, h, "background")
                 .and_then(|v| color_v(vm, v))
                 .or_else(|| match attr_find(vm, h, "style") {
-                    Some(V::I32(style)) if style > 0 => vm
-                        .apk_res
-                        .as_ref()
-                        .and_then(|r| r.attr_id_named("backgroundTint"))
-                        .and_then(|attr| style_attr_color(vm, style as u32, attr)),
+                    Some(V::I32(style)) if style > 0 => {
+                        style_attr_color(vm, style as u32, 0x0101_00d4).or_else(|| {
+                            vm.apk_res
+                                .as_ref()
+                                .and_then(|r| r.attr_id_named("backgroundTint"))
+                                .and_then(|attr| style_attr_color(vm, style as u32, attr))
+                        })
+                    }
                     _ => None,
+                })
+                .or_else(|| {
+                    themed_widget_style(vm, &desc)
+                        .and_then(|style| style_attr_color(vm, style, 0x0101_00d4))
                 }),
         },
     };
