@@ -5209,6 +5209,39 @@ fn context_call(
             // Intent travels with the launch so the target's getIntent
             // sees the caller's extras/URI.
             if let Some(V::Ref(ih)) = args.get(1).copied() {
+                let action = pseudo_get(vm, ih, P_ACTION).and_then(|v| sv(vm, v));
+                if name == "startActivityForResult"
+                    && action.as_deref() == Some("android.intent.action.CREATE_DOCUMENT")
+                {
+                    // macOS has no system SAF picker. Complete the contract
+                    // against the runtime's external-storage root so apps can
+                    // exercise their real create/openOutputStream/write path.
+                    let key = jstr(vm, "android.intent.extra.TITLE");
+                    let title = intent_map_get(vm, ih, key)
+                        .and_then(|v| sv(vm, v))
+                        .filter(|t| !t.is_empty())
+                        .unwrap_or_else(|| "document".into());
+                    let title = title.replace('/', "_");
+                    let doc_id = format!("primary:Documents/{title}");
+                    let uri = format!(
+                        "content://com.android.externalstorage.documents/document/{}",
+                        db::pct_enc(&doc_id)
+                    );
+                    let uh = host(vm, "Landroid/net/Uri;", HostState::StrBuf(uri));
+                    let data = host(vm, "Landroid/content/Intent;", HostState::Map(vec![]));
+                    if let V::Ref(dh) = data {
+                        pseudo_set(vm, dh, P_DATA, uh);
+                    }
+                    let request = args.get(2).map(|v| i32v(*v)).unwrap_or(-1);
+                    if let (V::Ref(caller), true) = (args[0], request >= 0) {
+                        let _ = vm.call_virtual(
+                            caller,
+                            "onActivityResult",
+                            &[V::I32(request), V::I32(-1), data],
+                        );
+                    }
+                    return Ok(Some(Some(V::I32(0))));
+                }
                 let mut desc = None;
                 if let Some(c) = pseudo_get(vm, ih, P_COMPONENT) {
                     desc = match c {
@@ -8794,6 +8827,47 @@ fn graphics_call(
             }
             args[0]
         })),
+        ("Landroid/graphics/Bitmap;", "compress") => {
+            let encoded = (|| {
+                let (w, h, rgba) = bitmap_pixels(vm, args[0])?;
+                if w == 0 || h == 0 {
+                    return None;
+                }
+                let format = gfx::enum_name(vm, args.get(1).copied().unwrap_or(V::I32(0)))
+                    .unwrap_or_else(|| "PNG".into());
+                let quality = i32v(args.get(2).copied().unwrap_or(V::I32(90))).clamp(0, 100) as u8;
+                let mut out = Vec::new();
+                let ok = if format == "JPEG" {
+                    let mut rgb = Vec::with_capacity((w * h * 3) as usize);
+                    for px in rgba.as_chunks::<4>().0 {
+                        rgb.extend_from_slice(&px[..3]);
+                    }
+                    use image::ImageEncoder;
+                    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, quality)
+                        .write_image(&rgb, w, h, image::ExtendedColorType::Rgb8)
+                        .is_ok()
+                } else {
+                    use image::ImageEncoder;
+                    image::codecs::png::PngEncoder::new(&mut out)
+                        .write_image(&rgba, w, h, image::ExtendedColorType::Rgba8)
+                        .is_ok()
+                };
+                ok.then_some(out)
+            })();
+            let mut ok = false;
+            if let (Some(bytes), V::Ref(sh)) = (encoded, args.get(3).copied().unwrap_or(V::I32(0)))
+            {
+                if let Some(Obj::Host {
+                    state: HostState::File(f),
+                    ..
+                }) = vm.heap.get_mut(sh)
+                {
+                    use std::io::Write;
+                    ok = f.write_all(&bytes).is_ok();
+                }
+            }
+            Some(Some(V::I32(ok as i32)))
+        }
         ("Landroid/graphics/Bitmap;", "createBitmap" | "createScaledBitmap") => {
             // createBitmap(w, h, Config, ...) / createScaledBitmap(src, w, h, filter)
             let (w, h, src) = if name == "createScaledBitmap" {
