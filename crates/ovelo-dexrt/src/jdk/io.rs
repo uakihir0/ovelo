@@ -2594,6 +2594,7 @@ fn parse_date_pattern(pat: &str, text: &str) -> Option<i64> {
     let t: Vec<char> = text.trim().chars().collect();
     let (mut pi, mut ti) = (0, 0);
     let (mut y, mut mo, mut d, mut h, mut mi, mut sec, mut milli) = (1970, 1, 1, 0, 0, 0, 0);
+    let (mut h12, mut pm, mut tzoff) = (false, false, 0i64);
     while pi < p.len() {
         let c = p[pi];
         if c == '\'' {
@@ -2631,13 +2632,92 @@ fn parse_date_pattern(pat: &str, text: &str) -> Option<i64> {
         if ti == start {
             return None;
         }
+        if c == 'a' {
+            let word: String = t[ti..t.len().min(ti + 2)].iter().collect();
+            if word.eq_ignore_ascii_case("am") || word.eq_ignore_ascii_case("pm") {
+                pm = word.eq_ignore_ascii_case("pm");
+                ti += 2;
+                pi += n;
+                continue;
+            }
+            return None;
+        }
+        if matches!(c, 'X' | 'x' | 'z') {
+            let rest: String = t[ti..].iter().collect();
+            if rest.starts_with('Z')
+                || rest.to_ascii_uppercase().starts_with("UTC")
+                || rest.to_ascii_uppercase().starts_with("GMT")
+            {
+                ti += if rest.starts_with('Z') { 1 } else { 3 };
+            } else if matches!(rest.as_bytes().first(), Some(b'+') | Some(b'-')) {
+                let sign = if rest.starts_with('-') { -1 } else { 1 };
+                let digits: String = rest[1..]
+                    .chars()
+                    .filter(|c| c.is_ascii_digit())
+                    .take(4)
+                    .collect();
+                if digits.len() < 2 {
+                    return None;
+                }
+                let hh: i64 = digits[..2].parse().ok()?;
+                let mm: i64 = if digits.len() >= 4 {
+                    digits[2..4].parse().ok()?
+                } else {
+                    0
+                };
+                tzoff = sign * (hh * 3_600_000 + mm * 60_000);
+                ti += 1 + rest[1..]
+                    .chars()
+                    .take_while(|c| c.is_ascii_digit() || *c == ':')
+                    .count();
+            } else {
+                return None;
+            }
+            pi += n;
+            continue;
+        }
+        if c == 'M' && n >= 3 {
+            let word: String = t[ti..t.len().min(ti + 3)]
+                .iter()
+                .collect::<String>()
+                .to_ascii_lowercase();
+            let names = [
+                "jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec",
+            ];
+            let idx = names.iter().position(|m| *m == word)?;
+            mo = idx as i64 + 1;
+            ti += 3;
+            pi += n;
+            continue;
+        }
         let v: i64 = t[start..ti].iter().collect::<String>().parse().ok()?;
         match c {
-            'y' => y = if n == 2 && v < 100 { v + 2000 } else { v },
+            'y' => {
+                y = if n == 2 && v < 100 {
+                    let now = crate::jdk::time::ms_fields(
+                        std::time::SystemTime::now()
+                            .duration_since(std::time::UNIX_EPOCH)
+                            .unwrap_or_default()
+                            .as_millis() as i64,
+                    )
+                    .0;
+                    let pivot = now - 80;
+                    v + if pivot % 100 <= v {
+                        (pivot / 100) * 100
+                    } else {
+                        (pivot / 100 + 1) * 100
+                    }
+                } else {
+                    v
+                }
+            }
             'M' => mo = v,
             'd' | 'D' => d = v,
             'H' | 'k' => h = v,
-            'h' | 'K' => h = v,
+            'h' | 'K' => {
+                h = v;
+                h12 = true;
+            }
             'm' => mi = v,
             's' => sec = v,
             'S' => milli = v,
@@ -2646,11 +2726,18 @@ fn parse_date_pattern(pat: &str, text: &str) -> Option<i64> {
         pi += n;
     }
     (1..=12).contains(&mo).then(|| {
+        if h12 {
+            h %= 12;
+            if pm {
+                h += 12;
+            }
+        }
         crate::jdk::time::days_from_civil(y, mo, d) * 86_400_000
             + h * 3_600_000
             + mi * 60_000
             + sec * 1000
             + milli
+            - tzoff
     })
 }
 
