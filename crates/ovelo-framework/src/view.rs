@@ -74,6 +74,10 @@ pub struct View {
     pub lp_h: Length,
     /// Requested LinearLayout weight.
     pub lp_weight: f32,
+    /// Requested margins `(left, top, right, bottom)` in px.
+    pub lp_margins: (i32, i32, i32, i32),
+    /// Requested `layout_gravity` flags (0 = unset/default).
+    pub lp_gravity: i32,
     /// Content's natural size (what `onMeasure` would report for
     /// WRAP_CONTENT / inside AT_MOST caps).
     pub desired: Size,
@@ -122,6 +126,8 @@ impl View {
             lp_w,
             lp_h,
             lp_weight: 0.0,
+            lp_margins: (0, 0, 0, 0),
+            lp_gravity: 0,
             desired,
             measured: Size::default(),
             left: 0,
@@ -177,6 +183,40 @@ fn resolve(desired: i32, spec: MeasureSpec) -> i32 {
     }
 }
 
+fn shrink_spec(spec: MeasureSpec, used: i32) -> MeasureSpec {
+    match spec {
+        MeasureSpec::Exactly(s) => MeasureSpec::Exactly((s - used).max(0)),
+        MeasureSpec::AtMost(s) => MeasureSpec::AtMost((s - used).max(0)),
+        MeasureSpec::Unspecified => MeasureSpec::Unspecified,
+    }
+}
+
+fn horizontal_gravity(gravity: i32) -> i32 {
+    if gravity & 0x800003 == 0x800003 {
+        3
+    } else if gravity & 0x800005 == 0x800005 {
+        5
+    } else {
+        gravity & 0x7
+    }
+}
+
+fn gravity_x(gravity: i32, left: i32, width: i32, child: i32, ml: i32, mr: i32) -> i32 {
+    match horizontal_gravity(gravity) {
+        1 => left + ml + (width - ml - mr - child) / 2,
+        5 => left + width - mr - child,
+        _ => left + ml,
+    }
+}
+
+fn gravity_y(gravity: i32, top: i32, height: i32, child: i32, mt: i32, mb: i32) -> i32 {
+    match gravity & 0x70 {
+        0x10 => top + mt + (height - mt - mb - child) / 2,
+        0x50 => top + height - mb - child,
+        _ => top + mt,
+    }
+}
+
 /// A vertical linear container (`LinearLayout`, vertical orientation):
 /// children stacked top-to-bottom, width = widest child.
 /// `overlay` flips it to FrameLayout-style: every child at the same
@@ -200,6 +240,8 @@ pub struct ViewGroup {
     pub scroll_y: i32,
     /// Linear children flow horizontally instead of vertically.
     pub horizontal: bool,
+    /// Container gravity flags controlling child placement.
+    pub gravity: i32,
 }
 
 impl ViewGroup {
@@ -214,6 +256,7 @@ impl ViewGroup {
             scroll_x: 0,
             scroll_y: 0,
             horizontal: false,
+            gravity: 0,
         }
     }
 
@@ -225,38 +268,43 @@ impl ViewGroup {
     }
 
     /// Vertical linear measure: width = max child width, height = sum of
-    /// child heights, each resolved against the child spec. Overlay
-    /// measure: height = max child height.
+    /// child heights plus margins and padding. Overlay measure uses the
+    /// largest child in both dimensions.
     pub fn measure(&mut self, w: MeasureSpec, h: MeasureSpec) -> Size {
         let horizontal = self.horizontal && !self.overlay;
+        let (pad_l, pad_t, pad_r, pad_b) = self.view.padding;
+        let pad_w = pad_l + pad_r;
+        let pad_h = pad_t + pad_b;
         let mut mw = 0;
         let mut mh = 0;
         let mut total_weight = 0.0;
         for c in &mut self.children {
             let (lp_w, lp_h) = c.lp();
+            let (ml, mt, mr, mb) = c.lp_margins();
             let cs = c.measure(
-                MeasureSpec::for_child(w, lp_w),
-                MeasureSpec::for_child(h, lp_h),
+                MeasureSpec::for_child(shrink_spec(w, pad_w + ml + mr), lp_w),
+                MeasureSpec::for_child(shrink_spec(h, pad_h + mt + mb), lp_h),
             );
             if c.lp_weight() > 0.0 && !self.overlay {
                 total_weight += c.lp_weight();
             }
             if horizontal {
-                mw += cs.w;
-                mh = mh.max(cs.h);
+                mw += cs.w + ml + mr;
+                mh = mh.max(cs.h + mt + mb);
             } else {
-                mw = mw.max(cs.w);
+                mw = mw.max(cs.w + ml + mr);
                 if self.overlay {
-                    mh = mh.max(cs.h);
+                    mh = mh.max(cs.h + mt + mb);
                 } else {
-                    mh += cs.h;
+                    mh += cs.h + mt + mb;
                 }
             }
         }
         if total_weight > 0.0 {
             let axis_spec = if horizontal { w } else { h };
+            let axis_pad = if horizontal { pad_w } else { pad_h };
             let axis_size = match axis_spec {
-                MeasureSpec::Exactly(s) | MeasureSpec::AtMost(s) => Some(s),
+                MeasureSpec::Exactly(s) | MeasureSpec::AtMost(s) => Some((s - axis_pad).max(0)),
                 MeasureSpec::Unspecified => None,
             };
             if let Some(axis_size) = axis_size {
@@ -264,13 +312,15 @@ impl ViewGroup {
                 for c in &self.children {
                     let weight = c.lp_weight();
                     let (lp_w, lp_h) = c.lp();
+                    let (ml, mt, mr, mb) = c.lp_margins();
                     let axis_lp = if horizontal { lp_w } else { lp_h };
                     let measured = c.measured();
                     let axis = if horizontal { measured.w } else { measured.h };
+                    let axis_margin = if horizontal { ml + mr } else { mt + mb };
                     let zero_weighted =
                         weight > 0.0 && matches!(axis_lp, Length::Exact(0) | Length::MatchParent);
                     if weight <= 0.0 || !zero_weighted {
-                        fixed_total += axis;
+                        fixed_total += axis + axis_margin;
                     }
                 }
                 let distributable = (axis_size - fixed_total).max(0);
@@ -280,10 +330,14 @@ impl ViewGroup {
                         continue;
                     }
                     let (lp_w, lp_h) = c.lp();
+                    let (ml, mt, mr, mb) = c.lp_margins();
                     let axis_lp = if horizontal { lp_w } else { lp_h };
                     let measured = c.measured();
                     let old_axis = if horizontal { measured.w } else { measured.h };
-                    let share = (distributable as f32 * weight / total_weight) as i32;
+                    let axis_margin = if horizontal { ml + mr } else { mt + mb };
+                    let share = ((distributable as f32 * weight / total_weight) as i32
+                        - axis_margin)
+                        .max(0);
                     let new_axis = if matches!(axis_lp, Length::Exact(0) | Length::MatchParent) {
                         share
                     } else {
@@ -292,11 +346,11 @@ impl ViewGroup {
                     if horizontal {
                         c.measure(
                             MeasureSpec::Exactly(new_axis.max(0)),
-                            MeasureSpec::for_child(h, lp_h),
+                            MeasureSpec::for_child(shrink_spec(h, pad_h + mt + mb), lp_h),
                         );
                     } else {
                         c.measure(
-                            MeasureSpec::for_child(w, lp_w),
+                            MeasureSpec::for_child(shrink_spec(w, pad_w + ml + mr), lp_w),
                             MeasureSpec::Exactly(new_axis.max(0)),
                         );
                     }
@@ -305,40 +359,95 @@ impl ViewGroup {
                 mh = 0;
                 for c in &self.children {
                     let cs = c.measured();
+                    let (ml, mt, mr, mb) = c.lp_margins();
                     if horizontal {
-                        mw += cs.w;
-                        mh = mh.max(cs.h);
+                        mw += cs.w + ml + mr;
+                        mh = mh.max(cs.h + mt + mb);
                     } else {
-                        mw = mw.max(cs.w);
-                        mh += cs.h;
+                        mw = mw.max(cs.w + ml + mr);
+                        mh += cs.h + mt + mb;
                     }
                 }
             }
         }
-        self.view.desired = Size { w: mw, h: mh };
+        self.view.desired = Size {
+            w: mw + pad_w,
+            h: mh + pad_h,
+        };
         self.view.measure(w, h)
     }
 
-    /// Layout children stacked from (left, top), or all at (left, top)
-    /// for an overlay group.
+    /// Layout children stacked in the content area, honoring margins,
+    /// padding, container gravity, and per-child layout gravity.
     pub fn layout(&mut self, left: i32, top: i32) {
         self.view.layout(left, top);
-        let mut y = top;
-        let mut x = left;
+        let (pad_l, pad_t, pad_r, pad_b) = self.view.padding;
+        let content_left = left + pad_l;
+        let content_top = top + pad_t;
+        let content_w = (self.view.measured.w - pad_l - pad_r).max(0);
+        let content_h = (self.view.measured.h - pad_t - pad_b).max(0);
+        let horizontal = self.horizontal && !self.overlay;
+        let mut axis_total = 0;
+        if !self.overlay {
+            for c in &self.children {
+                let (ml, mt, mr, mb) = c.lp_margins();
+                let cs = c.measured();
+                axis_total += if horizontal {
+                    cs.w + ml + mr
+                } else {
+                    cs.h + mt + mb
+                };
+            }
+        }
+        let mut x = content_left;
+        let mut y = content_top;
+        if horizontal {
+            let extra = (content_w - axis_total).max(0);
+            x += match horizontal_gravity(self.gravity) {
+                1 => extra / 2,
+                5 => extra,
+                _ => 0,
+            };
+        } else if !self.overlay {
+            let extra = (content_h - axis_total).max(0);
+            y += match self.gravity & 0x70 {
+                0x10 => extra / 2,
+                0x50 => extra,
+                _ => 0,
+            };
+        }
         for c in &mut self.children {
+            let (ml, mt, mr, mb) = c.lp_margins();
+            let cs = c.measured();
+            let child_gravity = c.lp_gravity();
+            let gravity = if child_gravity != 0 {
+                child_gravity
+            } else {
+                self.gravity
+            };
             // A guest-laid-out child carries its own rect relative to
             // this parent — stack offsets would double-position it.
             let (cl, ct) = match c.dex_frame() {
                 Some((fl, ft, _, _)) => (left + fl, top + ft),
-                None if self.horizontal && !self.overlay => (x, top),
-                None => (left, y),
+                None if self.overlay => (
+                    gravity_x(gravity, content_left, content_w, cs.w, ml, mr),
+                    gravity_y(gravity, content_top, content_h, cs.h, mt, mb),
+                ),
+                None if horizontal => (
+                    x + ml,
+                    gravity_y(gravity, content_top, content_h, cs.h, mt, mb),
+                ),
+                None => (
+                    gravity_x(gravity, content_left, content_w, cs.w, ml, mr),
+                    y + mt,
+                ),
             };
             c.layout(cl, ct);
             if !self.overlay {
-                if self.horizontal {
-                    x += c.measured().w;
+                if horizontal {
+                    x += cs.w + ml + mr;
                 } else {
-                    y += c.measured().h;
+                    y += cs.h + mt + mb;
                 }
             }
         }

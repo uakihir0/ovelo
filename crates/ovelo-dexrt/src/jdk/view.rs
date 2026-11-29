@@ -201,6 +201,13 @@ const P_SINGLE_LINE: u32 = u32::MAX - 80;
 const P_ELLIPSIZE: u32 = u32::MAX - 81;
 const P_MIN_LINES: u32 = u32::MAX - 82;
 const P_GRAVITY: u32 = u32::MAX - 83;
+/// Absolute margins written through MarginLayoutParams.setMargins —
+/// framework fields can be absent from the app's dex field table when
+/// the app only uses the setter, so these are the canonical fallback.
+const P_LP_ML: u32 = u32::MAX - 84;
+const P_LP_MT: u32 = u32::MAX - 85;
+const P_LP_MR: u32 = u32::MAX - 86;
+const P_LP_MB: u32 = u32::MAX - 87;
 const P_WIDTH_EXACT: u32 = u32::MAX - 811;
 const P_HEIGHT_EXACT: u32 = u32::MAX - 812;
 /// `LinearLayout.setOrientation` — 0=HORIZONTAL, 1=VERTICAL.
@@ -416,6 +423,10 @@ pub struct DexViewInfo {
     pub lp_h: i32,
     /// Requested LinearLayout weight.
     pub lp_weight: f32,
+    /// Requested margins `(left, top, right, bottom)` in px.
+    pub lp_margins: (i32, i32, i32, i32),
+    /// Requested `layout_gravity` flags (0 = unset/default).
+    pub lp_gravity: i32,
     /// `View.VISIBLE` (invisible/gone nodes are skipped by the caller).
     pub visible: bool,
     /// OnClick listener handle (0 = none).
@@ -1376,6 +1387,13 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
     let lp_w = lp_dim_info("width", -1);
     let lp_h = lp_dim_info("height", -2);
     let lp_weight = lp_obj.map(|lp| lp_weight_of(vm, lp)).unwrap_or(0.0);
+    let lp_margins = lp_obj
+        .map(|lp| lp_margins_of(vm, lp))
+        .unwrap_or((0, 0, 0, 0));
+    let lp_gravity = lp_obj
+        .map(|lp| lp_gravity_of(vm, lp))
+        .filter(|g| *g != 0)
+        .unwrap_or_else(|| attr_find(vm, h, "layout_gravity").map(i32v).unwrap_or(0));
     // `android:visibility` is an XML enum: 0=visible, 1=invisible,
     // 2=gone — map to the View constants (0/4/8) the rest of the
     // runtime uses.
@@ -1494,6 +1512,8 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
         lp_w,
         lp_h,
         lp_weight,
+        lp_margins,
+        lp_gravity,
         visible,
         listener,
         frame,
@@ -2492,6 +2512,42 @@ pub(crate) fn call(
         // ---------- inflation ----------
         "<init>" if class.ends_with("LayoutParams;") => {
             lp_ctor(vm, class, sig, args);
+            Some(None)
+        }
+        "setMargins"
+            if class.ends_with("MarginLayoutParams;") || class.ends_with("LayoutParams;") =>
+        {
+            for (name, key, arg) in [
+                ("leftMargin", P_LP_ML, args.get(1)),
+                ("topMargin", P_LP_MT, args.get(2)),
+                ("rightMargin", P_LP_MR, args.get(3)),
+                ("bottomMargin", P_LP_MB, args.get(4)),
+            ] {
+                let Some(v) = arg.copied() else { continue };
+                pseudo_set(vm, this, key, v);
+                let mut hier = hashbrown::HashSet::new();
+                let mut d = class_of(vm, V::Ref(this));
+                for _ in 0..32 {
+                    if !hier.insert(d.clone()) {
+                        break;
+                    }
+                    let Some(next) = vm.super_desc(&d) else { break };
+                    d = next;
+                }
+                let keys: Vec<GIdx> = vm
+                    .field_keys_named(name, "I")
+                    .into_iter()
+                    .filter(|(owner, _)| hier.contains(owner) || owner.ends_with("LayoutParams;"))
+                    .map(|(_, g)| g)
+                    .collect();
+                for g in keys {
+                    if let Some(Obj::Instance { fields, .. }) | Some(Obj::Host { fields, .. }) =
+                        vm.heap.get_mut(this)
+                    {
+                        fields.insert(g, v);
+                    }
+                }
+            }
             Some(None)
         }
         // ---------- Display ----------
@@ -4544,11 +4600,14 @@ pub(crate) fn call(
         "getCompoundPaddingRight" => Some(Some(V::I32(view_padding(vm, this).2))),
         "getCompoundPaddingBottom" => Some(Some(V::I32(view_padding(vm, this).3))),
         "setPadding" | "setPaddingRelative" => {
-            pseudo_set(vm, this, P_PAD_L, V::I32(vint(args.get(1))));
-            pseudo_set(vm, this, P_PAD_T, V::I32(vint(args.get(2))));
-            pseudo_set(vm, this, P_PAD_R, V::I32(vint(args.get(3))));
-            pseudo_set(vm, this, P_PAD_B, V::I32(vint(args.get(4))));
-            mark_layout_requested(vm, this);
+            set_padding_state(
+                vm,
+                this,
+                vint(args.get(1)),
+                vint(args.get(2)),
+                vint(args.get(3)),
+                vint(args.get(4)),
+            );
             Some(None)
         }
         "getScrollX" => Some(Some(V::I32(pint(vm, this, P_SCROLL_X)))),
@@ -4669,8 +4728,7 @@ pub(crate) fn call(
             Some(None)
         }
         "setGravity" => {
-            pseudo_set(vm, this, P_GRAVITY, V::I32(vint(args.get(1))));
-            mark_layout_requested(vm, this);
+            set_gravity_state(vm, this, vint(args.get(1)));
             Some(None)
         }
         "willNotDraw" => Some(Some(V::I32(0))),
@@ -6930,6 +6988,26 @@ pub fn lp_weight_of(vm: &Vm, lp: u32) -> f32 {
         .unwrap_or(0.0)
 }
 
+/// Margins requested by a dex MarginLayoutParams object.
+pub fn lp_margins_of(vm: &Vm, lp: u32) -> (i32, i32, i32, i32) {
+    let margin = |name: &str| {
+        lp_field(vm, lp, name)
+            .and_then(|v| lp_px(vm, v))
+            .unwrap_or(0)
+    };
+    (
+        margin("leftMargin"),
+        margin("topMargin"),
+        margin("rightMargin"),
+        margin("bottomMargin"),
+    )
+}
+
+/// Layout gravity requested by a dex LayoutParams object.
+pub fn lp_gravity_of(vm: &Vm, lp: u32) -> i32 {
+    lp_field_t(vm, lp, "gravity", "I").map(i32v).unwrap_or(0)
+}
+
 fn lp_field_t(vm: &Vm, lp: u32, name: &str, ty: &str) -> Option<V> {
     let fields = match vm.heap.get(lp) {
         Some(Obj::Instance { fields, .. }) | Some(Obj::Host { fields, .. }) => fields,
@@ -6958,6 +7036,10 @@ fn lp_field_t(vm: &Vm, lp: u32, name: &str, ty: &str) -> Option<V> {
                 ("width", "I") => P_LP_WIDTH,
                 ("height", "I") => P_LP_HEIGHT,
                 ("weight", "F") => P_LP_WEIGHT,
+                ("leftMargin", "I") => P_LP_ML,
+                ("topMargin", "I") => P_LP_MT,
+                ("rightMargin", "I") => P_LP_MR,
+                ("bottomMargin", "I") => P_LP_MB,
                 _ => return None,
             };
             pseudo_get(vm, lp, key)
@@ -7046,6 +7128,21 @@ fn padding_component(vm: &Vm, h: u32, exact: &str, relative: Option<&str>, base:
         }
     }
     base.max(0)
+}
+
+/// Runtime `setPadding` state shared by the builtin and host bridge.
+pub(crate) fn set_padding_state(vm: &mut Vm, h: u32, l: i32, t: i32, r: i32, b: i32) {
+    pseudo_set(vm, h, P_PAD_L, V::I32(l));
+    pseudo_set(vm, h, P_PAD_T, V::I32(t));
+    pseudo_set(vm, h, P_PAD_R, V::I32(r));
+    pseudo_set(vm, h, P_PAD_B, V::I32(b));
+    mark_layout_requested(vm, h);
+}
+
+/// Runtime `setGravity` state shared by the builtin and host bridge.
+pub(crate) fn set_gravity_state(vm: &mut Vm, h: u32, gravity: i32) {
+    pseudo_set(vm, h, P_GRAVITY, V::I32(gravity));
+    mark_layout_requested(vm, h);
 }
 
 /// View padding in physical LTR order, including uniform `android:padding`.

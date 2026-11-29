@@ -3368,6 +3368,26 @@ impl Vm {
         jdk::view::lp_weight_of(self, lp)
     }
 
+    /// Margins carried by a dex MarginLayoutParams object.
+    pub fn layout_params_margins(&self, lp: u32) -> (i32, i32, i32, i32) {
+        jdk::view::lp_margins_of(self, lp)
+    }
+
+    /// Gravity carried by a dex LayoutParams object.
+    pub fn layout_params_gravity(&self, lp: u32) -> i32 {
+        jdk::view::lp_gravity_of(self, lp)
+    }
+
+    /// Record runtime padding on a view for both dex readers and host sync.
+    pub fn set_view_padding_state(&mut self, h: u32, l: i32, t: i32, r: i32, b: i32) {
+        jdk::view::set_padding_state(self, h, l, t, r, b);
+    }
+
+    /// Record runtime gravity on a view for both dex readers and host sync.
+    pub fn set_view_gravity_state(&mut self, h: u32, gravity: i32) {
+        jdk::view::set_gravity_state(self, h, gravity);
+    }
+
     /// Record a runtime hint for a text view.
     pub fn set_hint_text(&mut self, view: u32, value: V) {
         jdk::view::set_hint_text(self, view, value);

@@ -142,6 +142,22 @@ impl Drawable for GuestView {
             GuestView::Group(g) => g.lp_weight(),
         }
     }
+    fn lp_margins(&self) -> (i32, i32, i32, i32) {
+        match self {
+            GuestView::Plain(v) => v.lp_margins(),
+            GuestView::Text(t) => t.lp_margins(),
+            GuestView::Btn(b) => b.lp_margins(),
+            GuestView::Group(g) => g.lp_margins(),
+        }
+    }
+    fn lp_gravity(&self) -> i32 {
+        match self {
+            GuestView::Plain(v) => v.lp_gravity(),
+            GuestView::Text(t) => t.lp_gravity(),
+            GuestView::Btn(b) => b.lp_gravity(),
+            GuestView::Group(g) => g.lp_gravity(),
+        }
+    }
     fn dispatch_touch(&mut self, down: bool, x: i32, y: i32) -> bool {
         match self {
             GuestView::Plain(v) => v.dispatch_touch(down, x, y),
@@ -188,6 +204,12 @@ impl Drawable for SharedView {
     }
     fn lp_weight(&self) -> f32 {
         self.0.borrow().lp_weight()
+    }
+    fn lp_margins(&self) -> (i32, i32, i32, i32) {
+        self.0.borrow().lp_margins()
+    }
+    fn lp_gravity(&self) -> i32 {
+        self.0.borrow().lp_gravity()
     }
     fn as_any(&mut self) -> Option<&mut dyn std::any::Any> {
         Some(self)
@@ -251,6 +273,12 @@ impl Drawable for AbsView {
     fn lp_weight(&self) -> f32 {
         self.inner.lp_weight()
     }
+    fn lp_margins(&self) -> (i32, i32, i32, i32) {
+        self.inner.lp_margins()
+    }
+    fn lp_gravity(&self) -> i32 {
+        self.inner.lp_gravity()
+    }
     fn dex_frame(&self) -> Option<(i32, i32, i32, i32)> {
         Some(self.rect)
     }
@@ -306,6 +334,12 @@ impl Drawable for WindowAbsView {
     }
     fn lp_weight(&self) -> f32 {
         self.inner.lp_weight()
+    }
+    fn lp_margins(&self) -> (i32, i32, i32, i32) {
+        self.inner.lp_margins()
+    }
+    fn lp_gravity(&self) -> i32 {
+        self.inner.lp_gravity()
     }
     fn dex_frame(&self) -> Option<(i32, i32, i32, i32)> {
         Some(self.rect)
@@ -543,6 +577,14 @@ fn update_dex_view(g: &mut GuestView, info: &ovelo_dexrt::DexViewInfo) {
             v.lp_weight = info.lp_weight;
             changed = true;
         }
+        if v.lp_margins != info.lp_margins {
+            v.lp_margins = info.lp_margins;
+            changed = true;
+        }
+        if v.lp_gravity != info.lp_gravity {
+            v.lp_gravity = info.lp_gravity;
+            changed = true;
+        }
         let bg = info.bg_color.map(argb);
         if v.background != bg {
             v.background = bg;
@@ -575,6 +617,10 @@ fn update_dex_view(g: &mut GuestView, info: &ovelo_dexrt::DexViewInfo) {
         }
         if gr.horizontal != !info.linear_vertical {
             gr.horizontal = !info.linear_vertical;
+            gr.invalidate();
+        }
+        if gr.gravity != info.gravity {
+            gr.gravity = info.gravity;
             gr.invalidate();
         }
         if gr.scroll_x != info.scroll_x || gr.scroll_y != info.scroll_y {
@@ -1030,6 +1076,8 @@ impl GuestUi {
                             v.lp_h = Length::from_aosp(h);
                         }
                         v.lp_weight = vm.layout_params_weight(lp);
+                        v.lp_margins = vm.layout_params_margins(lp);
+                        v.lp_gravity = vm.layout_params_gravity(lp);
                         drop(c);
                     }
                     // Dedupe a re-added child (move, not duplicate) — the
@@ -1210,6 +1258,62 @@ impl GuestUi {
                 let color = argb(raw);
                 rc.borrow_mut().view_mut().background = Some(color);
                 rc.borrow_mut().view_mut().invalidate();
+                Ok(None)
+            });
+            Self::on(ui, vm, cls, "setPadding", "(IIII)V", |ui, vm, a| {
+                let this = ref_arg(a, 0)?;
+                let vals = [
+                    match a.get(1) {
+                        Some(V::I32(v)) => *v,
+                        _ => return Err(crate::err("guest.arg.type")),
+                    },
+                    match a.get(2) {
+                        Some(V::I32(v)) => *v,
+                        _ => return Err(crate::err("guest.arg.type")),
+                    },
+                    match a.get(3) {
+                        Some(V::I32(v)) => *v,
+                        _ => return Err(crate::err("guest.arg.type")),
+                    },
+                    match a.get(4) {
+                        Some(V::I32(v)) => *v,
+                        _ => return Err(crate::err("guest.arg.type")),
+                    },
+                ];
+                vm.set_view_padding_state(this, vals[0], vals[1], vals[2], vals[3]);
+                if let Some(rc) = ui.views.get(&this).cloned() {
+                    let mut g = rc.borrow_mut();
+                    let v = g.view_mut();
+                    v.padding = (vals[0], vals[1], vals[2], vals[3]);
+                    v.invalidate();
+                }
+                Ok(None)
+            });
+            Self::on(ui, vm, cls, "setGravity", "(I)V", |ui, vm, a| {
+                let this = ref_arg(a, 0)?;
+                let gravity = match a.get(1) {
+                    Some(V::I32(v)) => *v,
+                    _ => return Err(crate::err("guest.arg.type")),
+                };
+                vm.set_view_gravity_state(this, gravity);
+                if let Some(rc) = ui.views.get(&this).cloned() {
+                    let mut g = rc.borrow_mut();
+                    match &mut *g {
+                        GuestView::Group(gr) => {
+                            gr.gravity = gravity;
+                            gr.invalidate();
+                        }
+                        GuestView::Text(tv) => {
+                            tv.gravity = gravity;
+                            tv.invalidate();
+                        }
+                        GuestView::Btn(b) => {
+                            b.tv.gravity = gravity;
+                            b.invalidate();
+                        }
+                        GuestView::Plain(_) => {}
+                    }
+                }
                 Ok(None)
             });
             Self::on(

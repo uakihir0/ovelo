@@ -33,6 +33,14 @@ pub trait Drawable {
     fn lp_weight(&self) -> f32 {
         0.0
     }
+    /// Requested margins `(left, top, right, bottom)` in px.
+    fn lp_margins(&self) -> (i32, i32, i32, i32) {
+        (0, 0, 0, 0)
+    }
+    /// Requested `layout_gravity` flags (0 = unset/default).
+    fn lp_gravity(&self) -> i32 {
+        0
+    }
     /// Dex-assigned frame `(l, t, r, b)` relative to the parent, when
     /// the guest already laid this node out — the parent's `layout`
     /// positions the child at `(left + l, top + t)` instead of its
@@ -176,6 +184,12 @@ impl Drawable for View {
     fn lp_weight(&self) -> f32 {
         self.lp_weight
     }
+    fn lp_margins(&self) -> (i32, i32, i32, i32) {
+        self.lp_margins
+    }
+    fn lp_gravity(&self) -> i32 {
+        self.lp_gravity
+    }
 }
 
 impl Drawable for ViewGroup {
@@ -273,6 +287,12 @@ impl Drawable for ViewGroup {
     }
     fn lp_weight(&self) -> f32 {
         self.view.lp_weight
+    }
+    fn lp_margins(&self) -> (i32, i32, i32, i32) {
+        self.view.lp_margins
+    }
+    fn lp_gravity(&self) -> i32 {
+        self.view.lp_gravity
     }
 }
 
@@ -603,6 +623,12 @@ impl Drawable for TextView {
     fn lp_weight(&self) -> f32 {
         self.view.lp_weight
     }
+    fn lp_margins(&self) -> (i32, i32, i32, i32) {
+        self.view.lp_margins
+    }
+    fn lp_gravity(&self) -> i32 {
+        self.view.lp_gravity
+    }
 }
 
 /// `Button` — TextView with a rounded background and padding.
@@ -718,6 +744,12 @@ impl Drawable for Button {
     }
     fn lp_weight(&self) -> f32 {
         self.tv.lp_weight()
+    }
+    fn lp_margins(&self) -> (i32, i32, i32, i32) {
+        self.tv.lp_margins()
+    }
+    fn lp_gravity(&self) -> i32 {
+        self.tv.lp_gravity()
     }
 }
 
