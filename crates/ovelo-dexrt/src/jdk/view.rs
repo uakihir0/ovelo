@@ -2020,6 +2020,11 @@ pub(crate) fn call(
                                             "onAnimationCancel",
                                             &[target],
                                         );
+                                        let _ = vm.call_virtual(
+                                            old_listener,
+                                            "onAnimationEnd",
+                                            &[target],
+                                        );
                                     }
                                 }
                             }
@@ -2082,9 +2087,17 @@ pub(crate) fn call(
                         }
                     }
                 }
-                if let Some(V::Ref(l)) = pseudo_get(vm, this, P_ANIM_LISTENER) {
+                let listener = pseudo_get(vm, this, P_ANIM_LISTENER).or_else(|| {
+                    if let Some(V::Ref(task_h)) = task {
+                        pseudo_get(vm, task_h, P_ANIM_LISTENER)
+                    } else {
+                        None
+                    }
+                });
+                if let Some(V::Ref(l)) = listener {
                     if l != 0 {
                         let _ = vm.call_virtual(l, "onAnimationCancel", &[target]);
+                        let _ = vm.call_virtual(l, "onAnimationEnd", &[target]);
                     }
                 }
                 Some(None)
