@@ -4074,6 +4074,32 @@ fn latch_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 }
                 return Ok(Some(Some(V::I32((count(vm, this) <= 0) as i32))));
             }
+            let on_worker = vm.cur_thread != 0 && vm.cur_thread != vm.main_thread_h;
+            if on_worker && count(vm, this) > 0 {
+                let bounded_deadline = deadline.min(now.saturating_add(5_000));
+                let mut idle = 0u32;
+                while count(vm, this) > 0 && now_ms() < bounded_deadline {
+                    let ran = vm.drain_nested_runnables(32);
+                    if count(vm, this) <= 0 {
+                        break;
+                    }
+                    if ran == 0 {
+                        idle += 1;
+                        if idle > 2_500 {
+                            break;
+                        }
+                        std::thread::sleep(std::time::Duration::from_millis(1));
+                    } else {
+                        idle = 0;
+                    }
+                }
+                if count(vm, this) <= 0 {
+                    if crate::dbg_flag("LATCHDBG") {
+                        eprintln!("[latch] nested-wake h{this}");
+                    }
+                    return Ok(Some(if timed { Some(V::I32(1)) } else { None }));
+                }
+            }
             if vm.cur_runnable != 0 {
                 let r = vm.cur_runnable;
                 let list = waiters(vm, this);

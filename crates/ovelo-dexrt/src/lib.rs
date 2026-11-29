@@ -2716,6 +2716,26 @@ impl Vm {
         ran
     }
 
+    /// Nested bounded drain used by blocking synchronization primitives
+    /// on worker threads. Unlike continuation-style parking this keeps
+    /// the caller's Java stack intact; it is only suitable for short
+    /// waits because the outer frame loop is occupied while it runs.
+    pub(crate) fn drain_nested_runnables(&mut self, max: usize) -> usize {
+        if !self.draining {
+            return self.drain_runnables_impl(max, false);
+        }
+        if self.park_depth >= 8 {
+            return 0;
+        }
+        self.park_depth += 1;
+        let was = self.draining;
+        self.draining = false;
+        let ran = self.drain_runnables_impl(max, false);
+        self.draining = was;
+        self.park_depth -= 1;
+        ran
+    }
+
     fn drain_runnables_impl(&mut self, max: usize, workers_only: bool) -> usize {
         if self.draining {
             return 0;

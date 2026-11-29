@@ -3378,9 +3378,13 @@ fn uri_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                         if c.is_ascii_alphanumeric() || "-_.~".contains(c) {
                             c.to_string()
                         } else {
-                            let mut b = vec![];
-                            c.encode_utf8(&mut b);
-                            b.iter().map(|x| format!("%{x:02X}")).collect()
+                            let mut b = [0u8; 4];
+                            let encoded = c.encode_utf8(&mut b);
+                            encoded
+                                .as_bytes()
+                                .iter()
+                                .map(|x| format!("%{x:02X}"))
+                                .collect()
                         }
                     })
                     .collect::<String>()
