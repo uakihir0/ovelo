@@ -95,6 +95,14 @@ pub(crate) fn call(
         } else {
             Vec::new()
         };
+        if name == "close" {
+            if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(this) {
+                if matches!(state, HostState::File(_)) {
+                    *state = HostState::Empty;
+                }
+            }
+            return Ok(Some(None));
+        }
         if let Some(Obj::Host {
             state: HostState::File(f),
             ..
@@ -165,7 +173,19 @@ pub(crate) fn call(
                     HostState::Slot(backing),
                 )))
             }
-            "close" | "force" => Some(None),
+            "close" => {
+                let this = match args.first() {
+                    Some(V::Ref(h)) => *h,
+                    _ => 0,
+                };
+                if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(this) {
+                    if matches!(state, HostState::File(_)) {
+                        *state = HostState::Empty;
+                    }
+                }
+                Some(None)
+            }
+            "force" => Some(None),
             _ => None,
         }
     } else if class.ends_with("FileOutputStream;") && name == "<init>" {
