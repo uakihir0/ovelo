@@ -5000,6 +5000,10 @@ impl Vm {
                     V::I32(b) => V::I64(b as i64),
                     x => x,
                 },
+                _ if desc.starts_with('L') || desc.starts_with('[') => match v {
+                    V::I32(0) => V::Ref(0),
+                    x => x,
+                },
                 _ => v,
             };
             out.push(v);

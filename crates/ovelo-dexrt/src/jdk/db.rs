@@ -1083,11 +1083,13 @@ pub(crate) fn db_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V
         }
     } else if let Some(V::Ref(inner)) = pseudo_get(vm, h, P_DATA) {
         if inner != h && inner != 0 && cursorish(vm, inner, 0) {
-            if crate::dbg_flag("OVELO_DBDBG") && matches!(name, "moveToNext" | "getCount" | "close")
-            {
-                eprintln!("[db] delegate cursor {name} h={h} inner={inner}");
+            if name == "getWrappedCursor" {
+                return Ok(Some(Some(V::Ref(inner))));
             }
-            return vm.call_virtual_rt(inner, name, &args[1..]).map(Some);
+            let mut inner_args = Vec::with_capacity(args.len());
+            inner_args.push(V::Ref(inner));
+            inner_args.extend_from_slice(&args[1..]);
+            return db_call(vm, name, &inner_args);
         }
     }
     // A SQLiteStatement also lands here (database/* dispatch): it

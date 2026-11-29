@@ -1075,11 +1075,13 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
             Some(Some(V::I32((added > 0) as i32)))
         }
         "addFirst" | "addLast" | "push" | "offerFirst" | "offerLast" | "offer" => {
+            let stack_push =
+                name == "push" && vm.assignable_desc(&class_of(vm, args[0]), "Ljava/util/Stack;");
             let l = match list_mut(vm, h) {
                 Some(l) => l,
                 None => return Ok(None),
             };
-            if matches!(name, "addFirst" | "push" | "offerFirst") {
+            if matches!(name, "addFirst" | "offerFirst") || (name == "push" && !stack_push) {
                 l.insert(0, args[1]);
             } else {
                 l.push(args[1]);
@@ -1091,11 +1093,15 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
             })
         }
         "removeFirst" | "removeLast" | "pop" | "poll" | "pollFirst" | "pollLast" => {
+            let stack_pop =
+                name == "pop" && vm.assignable_desc(&class_of(vm, args[0]), "Ljava/util/Stack;");
             let l = match list_mut(vm, h) {
                 Some(l) => l,
                 None => return Ok(None),
             };
-            let v = if matches!(name, "removeFirst" | "pop" | "poll" | "pollFirst") {
+            let v = if matches!(name, "removeFirst" | "poll" | "pollFirst")
+                || (name == "pop" && !stack_pop)
+            {
                 if l.is_empty() {
                     V::Ref(0)
                 } else {
@@ -1211,11 +1217,11 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
                 }
             }
         }
-        "element" | "getFirst" | "getLast" | "first" | "last" => {
+        "element" | "getFirst" | "getLast" | "first" | "last" | "lastElement" => {
             if list_len(vm, h).is_none() {
                 return Ok(None);
             }
-            let i = if matches!(name, "getLast" | "last") {
+            let i = if matches!(name, "getLast" | "last" | "lastElement") {
                 list_len(vm, h).unwrap_or(0).wrapping_sub(1)
             } else {
                 0
@@ -1231,7 +1237,9 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
             if list_len(vm, h).is_none() {
                 return Ok(None);
             }
-            let i = if name == "peekLast" {
+            let stack_peek =
+                name == "peek" && vm.assignable_desc(&class_of(vm, args[0]), "Ljava/util/Stack;");
+            let i = if name == "peekLast" || stack_peek {
                 list_len(vm, h).unwrap_or(0).wrapping_sub(1)
             } else {
                 0
