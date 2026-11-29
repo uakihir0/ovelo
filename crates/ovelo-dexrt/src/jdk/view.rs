@@ -12556,7 +12556,7 @@ pub(crate) fn dialog_show(vm: &mut Vm, dialog: u32) {
             pseudo_set(vm, tv, P_IS_VIEW, V::I32(1));
             let text_v = jstr(vm, &text);
             pseudo_set(vm, tv, P_TEXT, text_v);
-            pseudo_set(vm, tv, P_TSIZE, V::F32(16.0));
+            pseudo_set(vm, tv, P_TSIZE, V::F32(14.0));
             attach_at(vm, panel, V::Ref(tv), None, false, None);
         }
         Some(panel)
