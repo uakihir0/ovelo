@@ -5221,7 +5221,18 @@ fn context_call(
                         .and_then(|v| sv(vm, v))
                         .filter(|t| !t.is_empty())
                         .unwrap_or_else(|| "document".into());
-                    let title = title.replace('/', "_");
+                    let base_title = title.replace('/', "_");
+                    let mut title = base_title.clone();
+                    for n in 1..1000 {
+                        let rel = format!("Documents/{title}");
+                        if !vm.external_root.join(&rel).exists() {
+                            break;
+                        }
+                        title = match base_title.rsplit_once('.') {
+                            Some((stem, ext)) => format!("{stem} ({n}).{ext}"),
+                            None => format!("{base_title} ({n})"),
+                        };
+                    }
                     let doc_id = format!("primary:Documents/{title}");
                     let uri = format!(
                         "content://com.android.externalstorage.documents/document/{}",
