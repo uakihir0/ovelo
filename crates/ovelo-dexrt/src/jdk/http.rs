@@ -1214,9 +1214,20 @@ fn glide_into_image_view(vm: &mut Vm, a: &[V]) -> Result<Option<V>> {
             if httpdbg() {
                 eprintln!("[http] glide direct fetch {url}");
             }
+            let mut encoded = String::with_capacity(url.len());
+            for c in url.chars() {
+                if c.is_ascii_alphanumeric() || ":/?#[]@!$&'()*+,;=%-._~".contains(c) {
+                    encoded.push(c);
+                } else {
+                    let mut b = [0u8; 4];
+                    for x in c.encode_utf8(&mut b).as_bytes() {
+                        encoded.push_str(&format!("%{x:02X}"));
+                    }
+                }
+            }
             let ticket = spawn_fetch(HttpSpec {
                 method: "GET".into(),
-                url,
+                url: encoded,
                 headers: vec![("User-Agent".into(), "ovelo".into())],
                 body: vec![],
             });
