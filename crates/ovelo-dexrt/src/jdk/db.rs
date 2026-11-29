@@ -1140,7 +1140,8 @@ pub(crate) fn db_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V
     }
     if class_of(vm, V::Ref(h)) == "Landroid/database/MatrixCursor$RowBuilder;" && name == "add" {
         if let Some(V::Ref(row_h)) = pseudo_get(vm, h, P_MATRIX_ROW) {
-            let (col, value) = if args.len() >= 3 {
+            let named = args.len() >= 3;
+            let (col, value) = if named {
                 let want = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
                 let owner_cols = match pseudo_get(vm, h, P_MATRIX_OWNER) {
                     Some(V::Ref(owner)) => cur_cols(vm, owner),
@@ -1165,7 +1166,9 @@ pub(crate) fn db_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V
                     data[col as usize] = value;
                 }
             }
-            pseudo_set(vm, h, P_MATRIX_COL, V::I32(col + 1));
+            if !named {
+                pseudo_set(vm, h, P_MATRIX_COL, V::I32(col + 1));
+            }
         }
         return Ok(Some(Some(args[0])));
     }
