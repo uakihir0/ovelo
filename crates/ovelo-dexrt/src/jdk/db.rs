@@ -1073,6 +1073,37 @@ pub(crate) fn db_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V
         let sql: String = sql.chars().take(80).collect();
         eprintln!("[db] {name}(h={h}) {sql}");
     }
+    let matrix_cursor = class_of(vm, V::Ref(h)) == "Landroid/database/MatrixCursor;";
+    if matrix_cursor && name == "<init>" {
+        let cols = match args.get(1).copied() {
+            Some(V::Ref(ah)) => match vm.heap.get(ah) {
+                Some(Obj::Array { data, .. }) => data.iter().filter_map(|v| sv(vm, *v)).collect(),
+                _ => Vec::new(),
+            },
+            _ => Vec::new(),
+        };
+        let col_v: Vec<V> = cols.iter().map(|c| jstr(vm, c)).collect();
+        let col_arr = arr(vm, STRING, col_v);
+        let rows_l = host(vm, "Ljava/util/ArrayList;", HostState::List(Vec::new()));
+        pseudo_set(vm, h, P_CUR_COLS, col_arr);
+        pseudo_set(vm, h, P_CUR_ROWS, rows_l);
+        pseudo_set(vm, h, P_CUR_POS, V::I32(-1));
+        return Ok(Some(None));
+    }
+    if matrix_cursor && name == "addRow" {
+        if let Some(row) = args.get(1).copied() {
+            if let Some(V::Ref(rows_h)) = pseudo_get(vm, h, P_CUR_ROWS) {
+                if let Some(Obj::Host {
+                    state: HostState::List(rows),
+                    ..
+                }) = vm.heap.get_mut(rows_h)
+                {
+                    rows.push(row);
+                }
+            }
+        }
+        return Ok(Some(None));
+    }
     if name == "<init>" {
         if let Some(V::Ref(inner)) = args.get(1).copied() {
             if inner != h && cursorish(vm, inner, 0) {
