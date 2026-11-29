@@ -570,7 +570,15 @@ impl Drawable for Button {
         }
     }
     fn measure(&mut self, w: MeasureSpec, h: MeasureSpec) -> Size {
-        self.tv.measure(w, h)
+        let mut s = self.tv.measure(w, h);
+        if matches!(w, MeasureSpec::Unspecified) {
+            s.w = s.w.max(88);
+        }
+        if matches!(h, MeasureSpec::Unspecified) {
+            s.h = s.h.max(48);
+        }
+        self.tv.view.measured = s;
+        s
     }
     fn layout(&mut self, left: i32, top: i32) {
         self.tv.layout(left, top)
