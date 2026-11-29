@@ -8868,13 +8868,22 @@ fn graphics_call(
             let mut ok = false;
             if let (Some(bytes), V::Ref(sh)) = (encoded, args.get(3).copied().unwrap_or(V::I32(0)))
             {
-                if let Some(Obj::Host {
-                    state: HostState::File(f),
-                    ..
-                }) = vm.heap.get_mut(sh)
-                {
-                    use std::io::Write;
-                    ok = f.write_all(&bytes).is_ok();
+                match vm.heap.get_mut(sh) {
+                    Some(Obj::Host {
+                        state: HostState::File(f),
+                        ..
+                    }) => {
+                        use std::io::Write;
+                        ok = f.write_all(&bytes).is_ok();
+                    }
+                    Some(Obj::Host {
+                        state: HostState::Bytes(data, _),
+                        ..
+                    }) => {
+                        std::rc::Rc::make_mut(data).extend_from_slice(&bytes);
+                        ok = true;
+                    }
+                    _ => {}
                 }
             }
             Some(Some(V::I32(ok as i32)))
