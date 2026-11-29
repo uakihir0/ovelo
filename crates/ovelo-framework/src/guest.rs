@@ -1347,8 +1347,13 @@ impl GuestUi {
                                 true
                             })
                             .unwrap_or(false);
+                        // A newer direct write supersedes anything still
+                        // queued for this view; conversely only the newest
+                        // queued write may survive until the next drain.
+                        let mut q = lp_pending.borrow_mut();
+                        q.retain(|pending| pending.0 != this);
                         if !applied {
-                            lp_pending.borrow_mut().push(update);
+                            q.push(update);
                         }
                         Ok(None)
                     }
