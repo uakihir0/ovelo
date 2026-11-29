@@ -193,6 +193,9 @@ const P_MEAS_H: u32 = 0xFFFD_FFE4;
 /// `getSuggestedMinimum*`.
 const P_MINW: u32 = 0xFFFD_FFDF;
 const P_MINH: u32 = 0xFFFD_FFDE;
+/// `ImageView.setMaxWidth`/`setMaxHeight` bounds for wrap_content measurement.
+const P_MAXW: u32 = 0xFFFD_FFCC;
+const P_MAXH: u32 = 0xFFFD_FFCB;
 const P_WIDTH_EXACT: u32 = u32::MAX - 811;
 const P_HEIGHT_EXACT: u32 = u32::MAX - 812;
 /// `LinearLayout.setOrientation` — 0=HORIZONTAL, 1=VERTICAL.
@@ -4507,6 +4510,14 @@ pub(crate) fn call(
             pseudo_set(vm, this, P_MINH, V::I32(vint(args.get(1))));
             Some(None)
         }
+        "setMaxWidth" => {
+            pseudo_set(vm, this, P_MAXW, V::I32(vint(args.get(1))));
+            Some(None)
+        }
+        "setMaxHeight" => {
+            pseudo_set(vm, this, P_MAXH, V::I32(vint(args.get(1))));
+            Some(None)
+        }
         "setOrientation" => {
             pseudo_set(vm, this, P_ORIENTATION, V::I32(vint(args.get(1))));
             Some(None)
@@ -4701,8 +4712,6 @@ pub(crate) fn call(
         | "setIndeterminate"
         | "setMinWidth"
         | "setMinHeight"
-        | "setMaxWidth"
-        | "setMaxHeight"
         | "setIndeterminateDrawableTiled"
         | "setSecondaryProgress"
         | "setMin"
@@ -7323,7 +7332,14 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
                 .collect();
             let real_w = widths.iter().copied().max().unwrap_or(0);
             let button_w = if is_compound { 28 } else { 0 };
-            let avail = (pw & 0x3FFF_FFFF) - pad_w - button_w;
+            let max_w = pseudo_get(vm, this, P_MAXW)
+                .map(i32v)
+                .or_else(|| attr_find(vm, this, "maxWidth").and_then(|v| lp_px(vm, v)))
+                .filter(|m| *m >= 0);
+            let mut avail = (pw & 0x3FFF_FFFF) - pad_w - button_w;
+            if let Some(max_w) = max_w {
+                avail = avail.min(max_w - pad_w - button_w);
+            }
             let frame_w = if avail > 0 { real_w.min(avail) } else { real_w };
             let lines = if frame_w > 0 {
                 widths
@@ -7377,6 +7393,18 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
         if leaf_desc.contains("Button") || vm.extends_named(&leaf_desc, "Button") {
             desired_w = desired_w.max(88);
             desired_h = desired_h.max(48);
+        }
+        for (key, name, width) in [(P_MAXW, "maxWidth", true), (P_MAXH, "maxHeight", false)] {
+            let max = pseudo_get(vm, this, key)
+                .map(i32v)
+                .or_else(|| attr_find(vm, this, name).and_then(|v| lp_px(vm, v)));
+            if let Some(max) = max.filter(|m| *m >= 0) {
+                if width {
+                    desired_w = desired_w.min(max);
+                } else {
+                    desired_h = desired_h.min(max);
+                }
+            }
         }
         pseudo_set(
             vm,
