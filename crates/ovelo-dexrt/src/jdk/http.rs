@@ -1182,10 +1182,83 @@ fn fdroid_coil_fetch(vm: &mut Vm, a: &[V]) -> Result<Option<V>> {
     Ok(Some(V::Ref(out)))
 }
 
+fn glide_into_image_view(vm: &mut Vm, a: &[V]) -> Result<Option<V>> {
+    let this = match a.first() {
+        Some(V::Ref(h)) => *h,
+        _ => 0,
+    };
+    let view = match a.get(1) {
+        Some(V::Ref(h)) => *h,
+        _ => 0,
+    };
+    let model = vm
+        .call_virtual(this, "getModel", &[])
+        .ok()
+        .flatten()
+        .unwrap_or(V::Ref(0));
+    let mut url = sv(vm, model);
+    if url.is_none() {
+        if let V::Ref(m) = model {
+            for name in ["toStringUrl", "toString"] {
+                if let Some(v) = vm.call_virtual(m, name, &[]).ok().flatten() {
+                    url = sv(vm, v);
+                    if url.is_some() {
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    if let Some(url) = url {
+        if url.starts_with("http://") || url.starts_with("https://") {
+            if httpdbg() {
+                eprintln!("[http] glide direct fetch {url}");
+            }
+            let ticket = spawn_fetch(HttpSpec {
+                method: "GET".into(),
+                url,
+                headers: vec![("User-Agent".into(), "ovelo".into())],
+                body: vec![],
+            });
+            vm.coil_jobs.push((ticket, view));
+            let target = host(
+                vm,
+                "Lcom/bumptech/glide/request/target/ViewTarget;",
+                HostState::Empty,
+            );
+            return Ok(Some(target));
+        }
+    }
+    let ci = vm.heap.class_of(this).unwrap_or(GX_NONE);
+    let Some(midx) = vm.find_method_on_chain_sig(ci, "into", &["Landroid/widget/ImageView;"])?
+    else {
+        return Ok(Some(V::Ref(0)));
+    };
+    match vm.invoke_no_host(midx, a.to_vec(), InvokeKind::Virtual) {
+        Ok(v) => Ok(v),
+        Err(E::Vm(e)) => Err(e),
+        Err(E::Throw(t)) => {
+            let d = vm.describe_throw(t);
+            Err(errd("dexrt.exception.uncaught", d))
+        }
+    }
+}
+
 /// Called from `Vm::add_dex` — intercept the single method every
 /// okhttp call path funnels through (`execute`, `enqueue` via
 /// `RealCall$AsyncCall.run`, coil's `await`, Rx wrappers).
 pub(crate) fn install(vm: &mut Vm) {
+    let ok = vm.register_host(
+        "Lcom/bumptech/glide/RequestBuilder;",
+        "into",
+        "(Landroid/widget/ImageView;)Lcom/bumptech/glide/request/target/ViewTarget;",
+        std::rc::Rc::new(std::cell::RefCell::new(|vm: &mut Vm, a: &[V]| {
+            glide_into_image_view(vm, a)
+        })),
+    );
+    if httpdbg() {
+        eprintln!("[http] registered glide image into={ok:?}");
+    }
     for class in [
         "Lokhttp3/internal/connection/RealCall;",
         "Lokhttp3/RealCall;",
