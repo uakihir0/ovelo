@@ -582,7 +582,7 @@ impl ApkResources {
 }
 
 /// AOSP `Res_value::complexToFloat`.
-fn complex_to_float(data: u32) -> f32 {
+pub(crate) fn complex_to_float(data: u32) -> f32 {
     const RADIX_MULTS: [f32; 4] = [0.00390625, 3.051_758e-5, 1.192_093e-7, 4.656_613e-10];
     (data & 0xffff_ff00) as i32 as f32 * RADIX_MULTS[((data >> 4) & 0x3) as usize]
 }

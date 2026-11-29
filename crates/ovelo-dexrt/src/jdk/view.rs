@@ -6691,11 +6691,24 @@ fn lp_weight(vm: &Vm, v: V) -> f32 {
         V::F32(f) => f,
         V::F64(f) => f as f32,
         V::I64(l) => f64::from_bits(l as u64) as f32,
-        V::I32(i) if (i as u32) >> 24 == 0x7f => vm
-            .apk_res
-            .as_ref()
-            .and_then(|r| r.float_value(i as u32))
-            .unwrap_or(0.0),
+        V::I32(i) if (i as u32) >> 24 == 0x7f => {
+            let id = i as u32;
+            vm.apk_res
+                .as_ref()
+                .and_then(|r| r.float_value(id))
+                .or_else(|| {
+                    let ev = theme_attr_entry(vm, id)?;
+                    match ev.data_type {
+                        0x01 => vm.apk_res.as_ref()?.float_value(ev.data),
+                        0x04 => Some(f32::from_bits(ev.data)),
+                        0x06 => Some(crate::res::complex_to_float(ev.data)),
+                        0x05 => Some(crate::res::typed_px(&ev)),
+                        0x10..=0x12 => Some(ev.data as i32 as f32),
+                        _ => None,
+                    }
+                })
+                .unwrap_or(0.0)
+        }
         V::I32(i) => f32::from_bits(i as u32),
         _ => 0.0,
     }
