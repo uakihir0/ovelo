@@ -225,6 +225,85 @@ impl Surface {
         self.fill_polys(&[pts.to_vec()], true, false, c);
     }
 
+    /// Scanline-fill floating-point closed contours together. Fractional
+    /// vertices matter at icon sizes: rounding them first can collapse the
+    /// small opposing loops in morphing vector paths and changes their
+    /// winding topology.
+    pub fn fill_polys_f32(
+        &mut self,
+        contours: &[Vec<f32>],
+        even_odd: bool,
+        inverse: bool,
+        c: Color,
+    ) {
+        let mut min_y = f32::INFINITY;
+        let mut max_y = f32::NEG_INFINITY;
+        for pts in contours {
+            for y in pts.iter().skip(1).step_by(2) {
+                min_y = min_y.min(*y);
+                max_y = max_y.max(*y);
+            }
+        }
+        if !min_y.is_finite() {
+            return;
+        }
+        let clip = *self.clips.last().unwrap();
+        let min_y = (min_y.floor() as i32).max(clip.y);
+        let max_y = (max_y.ceil() as i32).min(clip.y1 - 1);
+        for y in min_y..=max_y {
+            let yf = y as f32 + 0.5;
+            let mut xs: Vec<(f32, i32)> = Vec::new();
+            for pts in contours {
+                let n = pts.len() / 2;
+                if n < 3 {
+                    continue;
+                }
+                for i in 0..n {
+                    let (x1, y1) = (pts[2 * i], pts[2 * i + 1]);
+                    let j = (i + 1) % n;
+                    let (x2, y2) = (pts[2 * j], pts[2 * j + 1]);
+                    if y1 <= yf && y2 > yf {
+                        xs.push((x1 + (yf - y1) * (x2 - x1) / (y2 - y1), 1));
+                    } else if y2 <= yf && y1 > yf {
+                        xs.push((x1 + (yf - y1) * (x2 - x1) / (y2 - y1), -1));
+                    }
+                }
+            }
+            xs.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
+            let mut inside = inverse;
+            let mut winding = 0i32;
+            let mut at = 0usize;
+            let mut prev_x: Option<f32> = None;
+            while at < xs.len() {
+                let x = xs[at].0;
+                if inside {
+                    if let Some(lx) = prev_x {
+                        let (l, r) = ((lx - 0.5).ceil() as i32, (x - 0.5).floor() as i32);
+                        for px in l.max(clip.x)..=r.min(clip.x1 - 1) {
+                            self.src_over(px, y, c);
+                        }
+                    }
+                }
+                let mut delta = 0i32;
+                let mut crossings = 0i32;
+                while at < xs.len() && xs[at].0 == x {
+                    delta += xs[at].1;
+                    crossings += 1;
+                    at += 1;
+                }
+                if even_odd {
+                    if crossings % 2 != 0 {
+                        inside = !inside;
+                    }
+                } else {
+                    winding += delta;
+                    inside = (winding != 0) != inverse;
+                }
+                prev_x = Some(x);
+            }
+        }
+    }
+
     /// Scanline-fill multiple closed contours together. Even-odd mode
     /// toggles at every crossing; winding mode accumulates edge direction,
     /// which lets opposite-oriented inner contours punch holes.

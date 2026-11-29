@@ -867,11 +867,7 @@ fn replay_guest_ops(c: &mut Canvas, ops: &[ovelo_dexrt::CanvasOp]) {
                 }
                 let col = paint(p);
                 if p.style != 1 {
-                    let contours_i: Vec<Vec<i32>> = contours
-                        .iter()
-                        .map(|pts| pts.iter().map(|v| v.round() as i32).collect())
-                        .collect();
-                    c.fill_polys(&contours_i, fill_type % 2 == 1, *fill_type >= 2, col);
+                    c.fill_polys_f32(&contours, fill_type % 2 == 1, *fill_type >= 2, col);
                 }
                 if p.style != 0 {
                     let w = p.stroke_w.max(1.0) as i32;
