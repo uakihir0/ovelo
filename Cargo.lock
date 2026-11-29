@@ -1859,6 +1859,7 @@ dependencies = [
  "ovelo-apk",
  "ovelo-dex",
  "ovelo-error",
+ "ovelo-ui",
  "quick-xml",
  "rusqlite",
  "sha1",
