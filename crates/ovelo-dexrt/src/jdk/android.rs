@@ -4960,6 +4960,13 @@ fn provider_uri_bytes(vm: &mut Vm, uri_v: V, uri: &str) -> Option<Vec<u8>> {
     }
 }
 
+fn host_open_ext_allowed(ext: &str) -> bool {
+    matches!(
+        ext,
+        "png" | "jpg" | "jpeg" | "gif" | "webp" | "bmp" | "txt" | "md" | "csv" | "log" | "pdf"
+    )
+}
+
 fn host_open_file_intent(vm: &mut Vm, intent: u32) -> bool {
     let Some(uri_v) = pseudo_get(vm, intent, P_DATA) else {
         return false;
@@ -4981,8 +4988,11 @@ fn host_open_file_intent(vm: &mut Vm, intent: u32) -> bool {
         let leaf = leaf.split(['?', '#']).next().unwrap_or("");
         let ext = db::pct_dec(leaf)
             .rsplit_once('.')
-            .map(|(_, e)| e.to_string())
+            .map(|(_, e)| e.to_ascii_lowercase())
             .unwrap_or_default();
+        if !host_open_ext_allowed(&ext) {
+            return false;
+        }
         let mut digest = 0xcbf29ce484222325u64;
         for b in uri
             .as_bytes()
@@ -5033,10 +5043,7 @@ fn host_open_file_intent(vm: &mut Vm, intent: u32) -> bool {
         .extension()
         .map(|e| e.to_string_lossy().to_ascii_lowercase())
         .unwrap_or_default();
-    if !matches!(
-        ext.as_str(),
-        "png" | "jpg" | "jpeg" | "gif" | "webp" | "bmp" | "txt" | "md" | "csv" | "log" | "pdf"
-    ) {
+    if !host_open_ext_allowed(&ext) {
         return false;
     }
     std::process::Command::new("open")
