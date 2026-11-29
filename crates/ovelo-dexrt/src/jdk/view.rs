@@ -8425,6 +8425,12 @@ fn build_tree(vm: &mut Vm, elems: &[Element], ctx: V) -> V {
     let mut made: Vec<u32> = Vec::new();
     let mut root = 0u32;
     for el in &expanded {
+        // `<requestFocus/>` is a focus directive nested inside another
+        // widget, not a child view. Treating it as one makes its parent a
+        // group and suppresses the text widget's leaf measurement.
+        if el.name == "requestFocus" {
+            continue;
+        }
         // `<view class="x"/>` encodes the class in an attribute.
         let name = if el.name == "view" {
             match el.android_str("class") {
