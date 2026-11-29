@@ -1417,6 +1417,11 @@ fn is_adapter_notify_desc(vm: &Vm, class: &str) -> bool {
         || vm.assignable_desc(class, "Landroid/widget/BaseAdapter;")
 }
 
+fn is_recycler_adapter_desc(vm: &Vm, class: &str) -> bool {
+    class.contains("RecyclerView$Adapter")
+        || vm.assignable_desc(class, "Landroidx/recyclerview/widget/RecyclerView$Adapter;")
+}
+
 /// Whether `class`'s methods route here. Any class may produce a view
 /// receiver (dex views resolve inherited methods to `Landroid/view/View;`),
 /// so the receiver's pseudo markers decide for unknown classes.
@@ -1468,6 +1473,7 @@ pub(crate) fn is_viewish(vm: &Vm, class: &str, args: &[V]) -> bool {
             .map(|(ci, v)| vm.assignable(ci, v))
             .unwrap_or(false)
         || is_array_adapter_desc(vm, class)
+        || is_recycler_adapter_desc(vm, class)
     {
         return true;
     }
@@ -1668,6 +1674,41 @@ pub(crate) fn call(
                 }
             }
             Some(None)
+        }
+        "setAdapter"
+            if class.contains("RecyclerView")
+                || vm.assignable_desc(class, "Landroidx/recyclerview/widget/RecyclerView;") =>
+        {
+            // Let dex RecyclerView perform its observer bookkeeping, but
+            // remember the association so a later adapter notify can force
+            // another host layout pass. The initial layout often runs while
+            // the asynchronously-loaded adapter is still empty.
+            if let Some(V::Ref(adapter)) = args.get(1).copied() {
+                if adapter != 0 {
+                    pseudo_set(vm, this, P_TARGET, V::Ref(adapter));
+                    adapter_track_view(vm, adapter, this);
+                }
+            }
+            None
+        }
+        "notifyDataSetChanged"
+        | "notifyDataSetInvalidated"
+        | "notifyItemInserted"
+        | "notifyItemRangeInserted"
+        | "notifyItemChanged"
+        | "notifyItemRangeChanged"
+            if is_recycler_adapter_desc(vm, class) =>
+        {
+            if let Some(V::Ref(views)) = pseudo_get(vm, this, P_ARRAYADAPTER_VIEWS) {
+                for view in list_values(vm, views).unwrap_or_default() {
+                    if let V::Ref(view) = view {
+                        mark_layout_requested(vm, view);
+                    }
+                }
+            }
+            // Fall through to the dex implementation; RecyclerView's own
+            // observers still need the notification.
+            None
         }
         "setAdapter"
             if !class.contains("ViewPager")
@@ -6175,7 +6216,29 @@ fn measure_child(
             lp_h = Some(len_v(vm, f));
         }
     }
-    let (lp_w, lp_h) = (lp_w.unwrap_or(-2), lp_h.unwrap_or(-2));
+    let (lp_w, mut lp_h) = (lp_w.unwrap_or(-2), lp_h.unwrap_or(-2));
+    // A match-parent child inside a wrap-content parent contributes its
+    // natural size on the first measure pass. Measuring it exactly as
+    // tall as the already-sized grandparent instead makes wrap-content
+    // AppBarLayouts expand over the whole CoordinatorLayout.
+    let parent_is_collapsing = class_of(vm, V::Ref(parent)).contains("CollapsingToolbarLayout");
+    if lp_h == -1 && parent_is_collapsing {
+        lp_h = -2;
+    }
+    if lp_h == -1 {
+        let mut parent_h = None;
+        if let Some(V::Ref(lp)) = pseudo_get(vm, parent, P_LP) {
+            if lp != 0 {
+                parent_h = lp_field(vm, lp, "height").and_then(|f| lp_px(vm, f));
+            }
+        }
+        if parent_h.is_none() {
+            parent_h = attr_find(vm, parent, "layout_height").map(|f| len_v(vm, f));
+        }
+        if parent_h == Some(-2) {
+            lp_h = -2;
+        }
+    }
     // CoordinatorLayout's scrolling-view behavior gives a match_parent
     // content child the space remaining below the preceding AppBarLayout.
     // The behavior is dex-side and depends on several AndroidX invariants;
@@ -6493,6 +6556,15 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
             } else {
                 paragraphs.len() as i32
             };
+            let max_lines =
+                match attr_find(vm, this, "maxLines").or_else(|| attr_find(vm, this, "lines")) {
+                    Some(V::I32(n)) if n > 0 => Some(n),
+                    Some(V::Ref(r)) => s(vm, r)
+                        .and_then(|t| t.parse::<i32>().ok())
+                        .filter(|n| *n > 0),
+                    _ => None,
+                };
+            let lines = max_lines.map_or(lines, |m| lines.min(m));
             (frame_w + button_w, (line_h * lines).max(button_w))
         };
         // resolveSize semantics on the desired extent (content or
