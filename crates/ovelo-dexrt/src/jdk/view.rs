@@ -4607,6 +4607,7 @@ pub(crate) fn call(
         "setEllipsize" => {
             let arg = args.get(1).copied().unwrap_or(V::Ref(0));
             let mode = match arg {
+                V::Ref(0) => 0,
                 V::Ref(_) => match super::lang::enum_ordinal(vm, arg) {
                     0 => 1,
                     1 => 2,
