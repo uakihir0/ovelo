@@ -1161,6 +1161,12 @@ pub(crate) fn db_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V
                     args.get(1).copied().unwrap_or(V::Ref(0)),
                 )
             };
+            if named && col < 0 {
+                return Err(vm.throw_builtin(
+                    "Ljava/lang/IllegalArgumentException;",
+                    "column does not exist",
+                ));
+            }
             if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(row_h) {
                 if col >= 0 && (col as usize) < data.len() {
                     data[col as usize] = value;
