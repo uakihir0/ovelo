@@ -6946,11 +6946,13 @@ fn context_call(
                         vm.has_dex_virtual(r, "run", &[])
                     );
                 }
-                // `runOnUiThread` is often invoked from a worker callback;
-                // executing it inline would leave Thread.currentThread() on
-                // that worker, and libraries such as Glide reject the whole
-                // load before ever reaching ImageView.setImageDrawable.
-                if let Err(e) = run_on_main(vm, r) {
+                // On Android this is synchronous only when already on the
+                // main thread. Worker calls post after the worker finishes;
+                // inline execution here reverses the app's ordering (Little
+                // File Explorer sets its title before updating the path).
+                if vm.cur_thread != 0 && vm.cur_thread != vm.main_thread_h {
+                    vm.enqueue_runnable(r, true);
+                } else if let Err(e) = run_on_main(vm, r) {
                     // The runnable is the app's UI-commit point — a throw
                     // here means the data never reaches the view. Swallowing
                     // it silently leaves every screen looking "empty for no
