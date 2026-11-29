@@ -1291,7 +1291,60 @@ pub(crate) fn call(
                     },
                     _ => Vec::new(),
                 };
-                if uri.starts_with("content://media/") {
+                let authority = uri
+                    .strip_prefix("content://")
+                    .and_then(|rest| rest.split('/').next())
+                    .unwrap_or("");
+                if let Some(ph) = vm.provider_authorities.get(authority).copied() {
+                    let out = if sig.contains("Landroid/os/Bundle;") {
+                        // query(uri, projection, Bundle, cancellationSignal)
+                        let provider_args: Vec<V> = (1..=4)
+                            .map(|i| args.get(i).copied().unwrap_or(V::Ref(0)))
+                            .collect();
+                        match vm.call_virtual_rt(ph, "query", &provider_args)? {
+                            Some(v) => Some(v),
+                            None => {
+                                let bundle = args.get(3).copied().unwrap_or(V::Ref(0));
+                                let pick = |key: &str| match bundle {
+                                    V::Ref(bh) => match vm.heap.get(bh) {
+                                        Some(Obj::Host {
+                                            state: HostState::Map(m),
+                                            ..
+                                        }) => m.iter().find_map(|(k, v)| {
+                                            (sv(vm, *k).as_deref() == Some(key)).then_some(*v)
+                                        }),
+                                        _ => None,
+                                    },
+                                    _ => None,
+                                };
+                                let selection =
+                                    pick("android:query-arg-sql-selection").unwrap_or(V::Ref(0));
+                                let selection_args = pick("android:query-arg-sql-selection-args")
+                                    .unwrap_or(V::Ref(0));
+                                let sort_order =
+                                    pick("android:query-arg-sql-sort-order").unwrap_or(V::Ref(0));
+                                vm.call_virtual_rt(
+                                    ph,
+                                    "query",
+                                    &[
+                                        args.get(1).copied().unwrap_or(V::Ref(0)),
+                                        args.get(2).copied().unwrap_or(V::Ref(0)),
+                                        selection,
+                                        selection_args,
+                                        sort_order,
+                                    ],
+                                )?
+                            }
+                        }
+                    } else {
+                        // query(uri, projection, selection, selectionArgs, sortOrder)
+                        let provider_args: Vec<V> = (1..=5)
+                            .map(|i| args.get(i).copied().unwrap_or(V::Ref(0)))
+                            .collect();
+                        vm.call_virtual_rt(ph, "query", &provider_args)?
+                    };
+                    Some(Some(out.unwrap_or(V::Ref(0))))
+                } else if uri.starts_with("content://media/") {
                     Some(Some(db::media_cursor(vm, &uri, &projection)))
                 } else if uri.contains("externalstorage.documents") {
                     Some(Some(db::saf_cursor(vm, &uri, &projection)))
@@ -1307,6 +1360,53 @@ pub(crate) fn call(
                 // Glide's local-uri fetcher reads the pixels through a
                 // parcelled descriptor — hand it the file's real bytes.
                 let uri = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+                let authority = uri
+                    .strip_prefix("content://")
+                    .and_then(|rest| rest.split('/').next())
+                    .unwrap_or("");
+                if let Some(ph) = vm.provider_authorities.get(authority).copied() {
+                    let mode = jstr(vm, "r");
+                    let uri_v = args.get(1).copied().unwrap_or(V::Ref(0));
+                    let mut out = if name == "openFileDescriptor" {
+                        None
+                    } else {
+                        vm.call_virtual_rt(ph, "openAssetFile", &[uri_v, mode])?
+                    };
+                    if out.is_none() {
+                        out = vm.call_virtual_rt(ph, "openFile", &[uri_v, mode])?;
+                    }
+                    if let Some(v) = out {
+                        if name != "openFileDescriptor" {
+                            if let V::Ref(fd) = v {
+                                let asset_state = match vm.heap.get(fd) {
+                                    Some(Obj::Host {
+                                        desc,
+                                        state: HostState::Bytes(b, p),
+                                        ..
+                                    }) if desc != "Landroid/content/res/AssetFileDescriptor;" => {
+                                        Some(HostState::Bytes(b.clone(), *p))
+                                    }
+                                    Some(Obj::Host {
+                                        desc,
+                                        state: HostState::Empty,
+                                        ..
+                                    }) if desc != "Landroid/content/res/AssetFileDescriptor;" => {
+                                        Some(HostState::Empty)
+                                    }
+                                    _ => None,
+                                };
+                                if let Some(state) = asset_state {
+                                    return Ok(Some(Some(host(
+                                        vm,
+                                        "Landroid/content/res/AssetFileDescriptor;",
+                                        state,
+                                    ))));
+                                }
+                            }
+                        }
+                        return Ok(Some(Some(v)));
+                    }
+                }
                 let path = media_uri_path(vm, &uri);
                 let bytes = path
                     .as_deref()
@@ -1347,10 +1447,23 @@ pub(crate) fn call(
             "getPersistedUriPermissions" => {
                 Some(Some(host(vm, "Ljava/util/List;", HostState::List(vec![]))))
             }
+            "getType" => {
+                let uri_v = args.get(1).copied().unwrap_or(V::Ref(0));
+                let uri = sv(vm, uri_v).unwrap_or_default();
+                let authority = uri
+                    .strip_prefix("content://")
+                    .and_then(|rest| rest.split('/').next())
+                    .unwrap_or("");
+                if let Some(ph) = vm.provider_authorities.get(authority).copied() {
+                    let out = vm.call_virtual_rt(ph, "getType", &[uri_v])?;
+                    Some(Some(out.unwrap_or(V::Ref(0))))
+                } else {
+                    Some(Some(V::Ref(0)))
+                }
+            }
             "insert"
             | "call"
             | "openFile"
-            | "getType"
             | "getStreamTypes"
             | "takePersistableUriPermission"
             | "loadThumbnail" => Some(Some(V::Ref(0))),
@@ -1365,7 +1478,29 @@ pub(crate) fn call(
                 Some(Some(arr(vm, "Landroid/content/SyncAdapterType;", vec![])))
             }
             "openInputStream" => {
-                let uri = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+                let uri_v = args.get(1).copied().unwrap_or(V::Ref(0));
+                let uri = sv(vm, uri_v).unwrap_or_default();
+                let authority = uri
+                    .strip_prefix("content://")
+                    .and_then(|rest| rest.split('/').next())
+                    .unwrap_or("");
+                if let Some(ph) = vm.provider_authorities.get(authority).copied() {
+                    let mode = jstr(vm, "r");
+                    if let Some(V::Ref(pfd)) = vm.call_virtual_rt(ph, "openFile", &[uri_v, mode])? {
+                        if let Some(Obj::Host {
+                            state: HostState::Bytes(b, _),
+                            ..
+                        }) = vm.heap.get(pfd)
+                        {
+                            let bytes = b.clone();
+                            return Ok(Some(Some(host(
+                                vm,
+                                "Ljava/io/FileInputStream;",
+                                HostState::Bytes(bytes, 0),
+                            ))));
+                        }
+                    }
+                }
                 let Some(bytes) =
                     media_uri_path(vm, &uri).and_then(|p| std::fs::read(io::fspath(vm, &p)).ok())
                 else {
@@ -1913,6 +2048,73 @@ pub(crate) fn call(
         || class == "Landroid/content/res/AssetFileDescriptor;"
     {
         match name {
+            "<init>" if class == "Landroid/content/res/AssetFileDescriptor;" => {
+                let (bytes, start, len) = match args.get(1).copied() {
+                    Some(V::Ref(fd)) => match vm.heap.get(fd) {
+                        Some(Obj::Host {
+                            state: HostState::Bytes(b, _),
+                            ..
+                        }) => (
+                            b.clone(),
+                            i64v(args.get(2).copied().unwrap_or(V::I64(0))).max(0) as usize,
+                            i64v(args.get(3).copied().unwrap_or(V::I64(-1))),
+                        ),
+                        _ => (std::rc::Rc::new(vec![]), 0, -1),
+                    },
+                    _ => (std::rc::Rc::new(vec![]), 0, -1),
+                };
+                let mut slice: Vec<u8> = bytes.iter().skip(start).copied().collect();
+                if len >= 0 {
+                    slice.truncate(len as usize);
+                }
+                if let Some(V::Ref(this)) = args.first().copied() {
+                    if let Some(Obj::Host {
+                        state: st @ HostState::Empty,
+                        ..
+                    }) = vm.heap.get_mut(this)
+                    {
+                        *st = HostState::Bytes(std::rc::Rc::new(slice), 0);
+                    }
+                }
+                Some(None)
+            }
+            "createInputStream" if class == "Landroid/content/res/AssetFileDescriptor;" => {
+                let bytes = match args.first().copied() {
+                    Some(V::Ref(h)) => match vm.heap.get(h) {
+                        Some(Obj::Host {
+                            state: HostState::Bytes(b, _),
+                            ..
+                        }) => b.clone(),
+                        _ => std::rc::Rc::new(vec![]),
+                    },
+                    _ => std::rc::Rc::new(vec![]),
+                };
+                Some(Some(host(
+                    vm,
+                    "Ljava/io/FileInputStream;",
+                    HostState::Bytes(bytes, 0),
+                )))
+            }
+            "open" => {
+                let path = match args.first().copied() {
+                    Some(V::Ref(h)) => match vm.heap.get(h) {
+                        Some(Obj::Host {
+                            state: HostState::Path(p),
+                            ..
+                        }) => Some(p.clone()),
+                        _ => None,
+                    },
+                    _ => None,
+                };
+                let bytes = path
+                    .and_then(|p| std::fs::read(io::fspath(vm, &p)).ok())
+                    .unwrap_or_default();
+                Some(Some(host(
+                    vm,
+                    "Landroid/os/ParcelFileDescriptor;",
+                    HostState::Bytes(std::rc::Rc::new(bytes), 0),
+                )))
+            }
             "getFileDescriptor" => {
                 let (b, p) = match args.first().copied() {
                     Some(V::Ref(h)) => match vm.heap.get(h) {
@@ -4696,6 +4898,164 @@ fn resolve_implicit_activity(vm: &mut Vm, ih: u32) -> Option<String> {
     })
 }
 
+fn content_authority(uri: &str) -> &str {
+    uri.strip_prefix("content://")
+        .and_then(|rest| rest.split('/').next())
+        .unwrap_or("")
+}
+
+fn provider_uri_data_path(vm: &mut Vm, uri_v: V, uri: &str) -> Option<String> {
+    if crate::dbg_flag("OVELO_CONTENTDBG") {
+        eprintln!(
+            "[content] provider-query authority={:?} registered={}",
+            content_authority(uri),
+            vm.provider_authorities.contains_key(content_authority(uri))
+        );
+    }
+    let ph = vm
+        .provider_authorities
+        .get(content_authority(uri))
+        .copied()?;
+    let cursor = vm
+        .call_virtual(
+            ph,
+            "query",
+            &[uri_v, V::Ref(0), V::Ref(0), V::Ref(0), V::Ref(0)],
+        )
+        .ok()??;
+    let V::Ref(cur) = cursor else { return None };
+    if cur == 0 {
+        return None;
+    }
+    let moved = vm.call_virtual(cur, "moveToFirst", &[]).ok()??;
+    if crate::dbg_flag("OVELO_CONTENTDBG") {
+        eprintln!("[content] provider-query cursor=h{cur} moved={moved:?}");
+    }
+    if !matches!(moved, V::I32(1)) {
+        return None;
+    }
+    let col_name = jstr(vm, "_data");
+    let col = match vm.call_virtual(cur, "getColumnIndex", &[col_name]).ok()?? {
+        V::I32(n) if n >= 0 => n,
+        _ => return None,
+    };
+    let value = vm.call_virtual(cur, "getString", &[V::I32(col)]).ok()??;
+    sv(vm, value)
+}
+
+fn provider_uri_bytes(vm: &mut Vm, uri_v: V, uri: &str) -> Option<Vec<u8>> {
+    let ph = vm
+        .provider_authorities
+        .get(content_authority(uri))
+        .copied()?;
+    let mode = jstr(vm, "r");
+    let fd = vm.call_virtual(ph, "openFile", &[uri_v, mode]).ok()??;
+    let V::Ref(fd) = fd else { return None };
+    match vm.heap.get(fd) {
+        Some(Obj::Host {
+            state: HostState::Bytes(b, _),
+            ..
+        }) => Some(b.as_ref().clone()),
+        _ => None,
+    }
+}
+
+fn host_open_ext_allowed(ext: &str) -> bool {
+    matches!(
+        ext,
+        "png" | "jpg" | "jpeg" | "gif" | "webp" | "bmp" | "txt" | "md" | "csv" | "log" | "pdf"
+    )
+}
+
+fn host_open_file_intent(vm: &mut Vm, intent: u32) -> bool {
+    let Some(uri_v) = pseudo_get(vm, intent, P_DATA) else {
+        return false;
+    };
+    let Some(uri) = sv(vm, uri_v) else {
+        return false;
+    };
+    let logical = media_uri_path(vm, &uri).or_else(|| provider_uri_data_path(vm, uri_v, &uri));
+    if crate::dbg_flag("OVELO_CONTENTDBG") {
+        eprintln!("[content] view-open uri={uri:?} logical={logical:?}");
+    }
+    let path = if let Some(logical) = logical {
+        io::fspath(vm, &logical)
+    } else {
+        let Some(bytes) = provider_uri_bytes(vm, uri_v, &uri) else {
+            return false;
+        };
+        let leaf = uri.rsplit('/').next().unwrap_or("");
+        let leaf = leaf.split(['?', '#']).next().unwrap_or("");
+        let ext = db::pct_dec(leaf)
+            .rsplit_once('.')
+            .map(|(_, e)| e.to_ascii_lowercase())
+            .unwrap_or_default();
+        if !host_open_ext_allowed(&ext) {
+            return false;
+        }
+        let mut digest = 0xcbf29ce484222325u64;
+        for b in uri
+            .as_bytes()
+            .iter()
+            .chain(bytes.len().to_le_bytes().iter())
+        {
+            digest = (digest ^ u64::from(*b)).wrapping_mul(0x100000001b3);
+        }
+        let digest = format!("{digest:016x}");
+        let dir = vm.external_root.join(".ovelo-open-cache");
+        if std::fs::create_dir_all(&dir).is_err() {
+            return false;
+        }
+        let name = if ext.is_empty() {
+            digest
+        } else {
+            format!("{digest}.{ext}")
+        };
+        let cache = dir.join(name);
+        if std::fs::write(&cache, bytes).is_err() {
+            return false;
+        }
+        cache
+    };
+    if !path.is_file() {
+        return false;
+    }
+    // VIEW integration is limited to the emulated shared-storage tree:
+    // guests may hand a file to the desktop, but must not use this
+    // implicit-intent fallback as an arbitrary host-file opener.
+    let Ok(root) = vm.external_root.canonicalize() else {
+        return false;
+    };
+    let Ok(real) = path.canonicalize() else {
+        return false;
+    };
+    if !real.starts_with(root) {
+        if crate::dbg_flag("OVELO_CONTENTDBG") {
+            eprintln!("[content] view-open outside-root real={real:?}");
+        }
+        return false;
+    }
+    // Desktop opening is limited to passive document/media types. In
+    // particular HTML/SVG, scripts, executables, app bundles and macOS
+    // web-location files must never become host-code execution through an
+    // implicit Android intent.
+    let ext = real
+        .extension()
+        .map(|e| e.to_string_lossy().to_ascii_lowercase())
+        .unwrap_or_default();
+    if !host_open_ext_allowed(&ext) {
+        return false;
+    }
+    std::process::Command::new("open")
+        .arg(&real)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .output()
+        .map(|out| out.status.success())
+        .unwrap_or(false)
+}
+
 fn intent_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     let V::Ref(h) = args.first().copied().unwrap_or(V::Ref(0)) else {
         return Ok(None);
@@ -6300,6 +6660,12 @@ fn context_call(
                         })
                     });
                     vm.pending_activity = Some((d, clone_intent(vm, ih)));
+                } else if action.as_deref() == Some("android.intent.action.VIEW")
+                    && host_open_file_intent(vm, ih)
+                {
+                    // Desktop integration: when no guest activity can view
+                    // shared-storage content, hand the resolved file to the
+                    // host OS rather than reporting a spurious missing app.
                 } else {
                     // Android resolves the component before dispatch and
                     // throws ActivityNotFoundException synchronously when
@@ -10831,7 +11197,7 @@ pub(crate) fn media_uri_path(vm: &Vm, uri: &str) -> Option<String> {
         return None;
     }
     if let Some(rest) = uri.strip_prefix("file://") {
-        return Some(rest.to_string());
+        return Some(db::pct_dec(rest));
     }
     if uri.starts_with('/') {
         return Some(uri.to_string());

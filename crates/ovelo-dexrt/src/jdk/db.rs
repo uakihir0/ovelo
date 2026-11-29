@@ -26,6 +26,9 @@ pub(crate) const P_DBNAME: u32 = u32::MAX - 34;
 pub(crate) const P_DBVER: u32 = u32::MAX - 35;
 /// Marker: this helper's `onOpen` already ran for the current open.
 pub(crate) const P_DBOPENED: u32 = u32::MAX - 36;
+const P_MATRIX_ROW: u32 = u32::MAX - 1000;
+const P_MATRIX_COL: u32 = u32::MAX - 1001;
+const P_MATRIX_OWNER: u32 = u32::MAX - 1002;
 
 /// One open SQLite database (connection + transaction state).
 pub(crate) struct Db {
@@ -404,6 +407,9 @@ pub(crate) fn media_cursor(vm: &mut Vm, uri: &str, projection: &[String]) -> V {
         };
         for e in rd.flatten() {
             let p = e.path();
+            if e.file_name().to_string_lossy().starts_with('.') {
+                continue;
+            }
             if p.is_dir() {
                 dirs.push(p);
                 continue;
@@ -1072,6 +1078,99 @@ pub(crate) fn db_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V
         let sql = args.get(1).and_then(|v| sv(vm, *v)).unwrap_or_default();
         let sql: String = sql.chars().take(80).collect();
         eprintln!("[db] {name}(h={h}) {sql}");
+    }
+    let matrix_cursor = class_of(vm, V::Ref(h)) == "Landroid/database/MatrixCursor;";
+    if matrix_cursor && name == "<init>" {
+        let cols = match args.get(1).copied() {
+            Some(V::Ref(ah)) => match vm.heap.get(ah) {
+                Some(Obj::Array { data, .. }) => data.iter().filter_map(|v| sv(vm, *v)).collect(),
+                _ => Vec::new(),
+            },
+            _ => Vec::new(),
+        };
+        let col_v: Vec<V> = cols.iter().map(|c| jstr(vm, c)).collect();
+        let col_arr = arr(vm, STRING, col_v);
+        let rows_l = host(vm, "Ljava/util/ArrayList;", HostState::List(Vec::new()));
+        pseudo_set(vm, h, P_CUR_COLS, col_arr);
+        pseudo_set(vm, h, P_CUR_ROWS, rows_l);
+        pseudo_set(vm, h, P_CUR_POS, V::I32(-1));
+        return Ok(Some(None));
+    }
+    if matrix_cursor && name == "addRow" {
+        if let Some(V::Ref(row_h)) = args.get(1).copied() {
+            let cells = match vm.heap.get(row_h) {
+                Some(Obj::Array { data, .. }) => data.clone(),
+                _ => Vec::new(),
+            };
+            let row = arr(vm, OBJ, cells);
+            if let Some(V::Ref(rows_h)) = pseudo_get(vm, h, P_CUR_ROWS) {
+                if let Some(Obj::Host {
+                    state: HostState::List(rows),
+                    ..
+                }) = vm.heap.get_mut(rows_h)
+                {
+                    rows.push(row);
+                }
+            }
+        }
+        return Ok(Some(None));
+    }
+    if matrix_cursor && name == "newRow" {
+        let row = arr(vm, OBJ, vec![V::Ref(0); cur_cols(vm, h).len()]);
+        if let Some(V::Ref(rows_h)) = pseudo_get(vm, h, P_CUR_ROWS) {
+            if let Some(Obj::Host {
+                state: HostState::List(rows),
+                ..
+            }) = vm.heap.get_mut(rows_h)
+            {
+                rows.push(row);
+            }
+        }
+        let builder = host(
+            vm,
+            "Landroid/database/MatrixCursor$RowBuilder;",
+            HostState::Empty,
+        );
+        if let V::Ref(bh) = builder {
+            pseudo_set(vm, bh, P_MATRIX_ROW, row);
+            pseudo_set(vm, bh, P_MATRIX_COL, V::I32(0));
+            pseudo_set(vm, bh, P_MATRIX_OWNER, V::Ref(h));
+        }
+        return Ok(Some(Some(builder)));
+    }
+    if class_of(vm, V::Ref(h)) == "Landroid/database/MatrixCursor$RowBuilder;" && name == "add" {
+        if let Some(V::Ref(row_h)) = pseudo_get(vm, h, P_MATRIX_ROW) {
+            let named = args.len() >= 3;
+            let (col, value) = if named {
+                let want = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+                let owner_cols = match pseudo_get(vm, h, P_MATRIX_OWNER) {
+                    Some(V::Ref(owner)) => cur_cols(vm, owner),
+                    _ => Vec::new(),
+                };
+                (
+                    owner_cols
+                        .iter()
+                        .position(|c| c == &want)
+                        .map(|i| i as i32)
+                        .unwrap_or(-1),
+                    args.get(2).copied().unwrap_or(V::Ref(0)),
+                )
+            } else {
+                (
+                    pseudo_get(vm, h, P_MATRIX_COL).map(i32v).unwrap_or(0),
+                    args.get(1).copied().unwrap_or(V::Ref(0)),
+                )
+            };
+            if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(row_h) {
+                if col >= 0 && (col as usize) < data.len() {
+                    data[col as usize] = value;
+                }
+            }
+            if !named {
+                pseudo_set(vm, h, P_MATRIX_COL, V::I32(col + 1));
+            }
+        }
+        return Ok(Some(Some(args[0])));
     }
     if name == "<init>" {
         if let Some(V::Ref(inner)) = args.get(1).copied() {

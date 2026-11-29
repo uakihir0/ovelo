@@ -525,6 +525,8 @@ pub struct ProviderEntry {
     pub init_order: i64,
     /// `android:initOrder` as a resource reference, when used.
     pub init_order_ref: Option<u32>,
+    /// `android:authorities` (`;`-separated when several).
+    pub authorities: Option<String>,
 }
 
 /// Parse a binary manifest into `ManifestInfo`.
@@ -736,6 +738,7 @@ pub fn parse_manifest(b: &[u8]) -> Result<ManifestInfo> {
                             Some(Value::Reference(r)) => Some(*r),
                             _ => None,
                         },
+                        authorities: el.android_str("authorities").map(str::to_string),
                     });
                     cur_provider = Some(q);
                 }

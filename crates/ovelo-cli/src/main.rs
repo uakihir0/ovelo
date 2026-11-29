@@ -1754,6 +1754,16 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                         match v.instantiate(&desc) {
                             Ok(ph) => {
                                 v.set_provider_context(ph, ovelo_dexrt::V::Ref(app_h));
+                                if let Some(authorities) = &entry.authorities {
+                                    for authority in
+                                        authorities.split(';').filter(|a| !a.is_empty())
+                                    {
+                                        if std::env::var_os("OVELO_CONTENTDBG").is_some() {
+                                            eprintln!("[content] provider {authority} -> h{ph}");
+                                        }
+                                        v.provider_authorities.insert(authority.to_string(), ph);
+                                    }
+                                }
                                 match v.call_virtual(ph, "onCreate", &[]) {
                                     Ok(_) => {
                                         if startup {

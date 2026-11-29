@@ -695,6 +695,8 @@ pub struct Vm {
     pub activity_callers: HashMap<u32, (u32, i32)>,
     /// Theme resource selected while each activity is foregrounded.
     pub activity_themes: HashMap<u32, u32>,
+    /// Installed content-provider authority → live provider handle.
+    pub provider_authorities: HashMap<String, u32>,
     /// Activities whose options menu was already created.
     pub activity_menu_created: hashbrown::HashSet<u32>,
     /// canonical class_idx → `java.lang.Class` mirror handle — Class
@@ -1073,6 +1075,7 @@ impl Vm {
             pending_activity_caller: None,
             activity_callers: HashMap::new(),
             activity_themes: HashMap::new(),
+            provider_authorities: HashMap::new(),
             activity_menu_created: hashbrown::HashSet::new(),
             pending_runnables: std::collections::VecDeque::new(),
             single_executors: hashbrown::HashSet::new(),
@@ -2751,6 +2754,7 @@ impl Vm {
         roots.extend(self.bool_cache.into_iter().filter(|h| *h != 0));
         roots.extend(self.int_cache.into_iter().filter(|h| *h != 0));
         roots.extend(self.activity_back.iter().copied());
+        roots.extend(self.provider_authorities.values().copied());
         roots.extend(self.activity_callers.keys().copied());
         roots.extend(self.activity_callers.values().map(|(caller, _)| *caller));
         if let Some((caller, _)) = self.pending_activity_caller {
