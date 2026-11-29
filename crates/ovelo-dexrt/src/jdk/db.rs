@@ -966,19 +966,17 @@ fn img_dims(p: &std::path::Path) -> (i64, i64) {
 /// nullable string slots; scanning only non-null values collapses the
 /// positions and misreads `orderBy` as the selection when groupBy/having
 /// are null. Parse the fixed Android argument layout instead.
-fn build_query(vm: &Vm, args: &[V]) -> Option<(String, V)> {
+fn build_query(vm: &Vm, args: &[V], with_factory: bool) -> Option<(String, V)> {
     let string_at = |i: usize| -> String {
         match args.get(i).copied() {
             Some(V::Ref(h)) if h != 0 => s(vm, h).unwrap_or_default(),
             _ => String::new(),
         }
     };
-    let mut p = 1usize;
-    // queryWithFactory(cursorFactory, distinct, table, …) prepends a
-    // factory object and both query variants may prepend `distinct`.
-    if matches!(args.get(p), Some(V::Ref(h)) if *h != 0 && s(vm, *h).is_none()) {
-        p += 1;
-    }
+    // queryWithFactory always carries the factory slot, including when
+    // the caller passes null to select the default factory. Both query
+    // variants may then prepend the boolean `distinct` slot.
+    let mut p = 1usize + with_factory as usize;
     if matches!(args.get(p), Some(V::I32(_))) {
         p += 1;
     }
@@ -1394,7 +1392,7 @@ fn sqlite_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             Some(Some(run_query(vm, this, &sql, binds)?))
         }
         "query" | "queryWithFactory" => {
-            let Some((sql, binds)) = build_query(vm, args) else {
+            let Some((sql, binds)) = build_query(vm, args, name.ends_with("Factory")) else {
                 return Ok(None);
             };
             Some(Some(run_query(vm, this, &sql, binds)?))
