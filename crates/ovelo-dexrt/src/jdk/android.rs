@@ -3262,7 +3262,48 @@ fn log_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
         }
         "println" => Some(Some(V::I32(0))),
         "isLoggable" => Some(Some(V::I32(0))),
-        "getStackTraceString" => Some(Some(jstr(vm, ""))),
+        "getStackTraceString" => {
+            let out = match args.first().copied() {
+                Some(V::Ref(th)) if th != 0 => {
+                    let mut msg = vm
+                        .call_virtual(th, "getMessage", &[])
+                        .ok()
+                        .flatten()
+                        .and_then(|v| sv(vm, v))
+                        .unwrap_or_default();
+                    if msg.is_empty() {
+                        if let Some(Obj::Throwable { detail, .. }) = vm.heap.get(th) {
+                            msg = detail.clone();
+                        }
+                    }
+                    let mut out = format!("{}: {msg}", class_of(vm, V::Ref(th)));
+                    if let Ok(Some(V::Ref(frames))) = vm.call_virtual(th, "getStackTrace", &[]) {
+                        if let Some(Obj::Array { data, .. }) = vm.heap.get(frames) {
+                            for frame in data.iter().take(12) {
+                                if let V::Ref(fh) = frame {
+                                    if let Some(Obj::Host {
+                                        state: HostState::StrBuf(cn),
+                                        ..
+                                    }) = vm.heap.get(*fh)
+                                    {
+                                        let mn = pseudo_get(vm, *fh, P_COMPONENT)
+                                            .and_then(|v| sv(vm, v))
+                                            .unwrap_or_default();
+                                        out.push_str(&format!("\n\tat {cn}.{mn}"));
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if let Some(site) = vm.throw_sites.get(&th) {
+                        out.push_str(&format!("\n\tthrown at {site}"));
+                    }
+                    out
+                }
+                _ => String::new(),
+            };
+            Some(Some(jstr(vm, &out)))
+        }
         _ => None,
     }
 }
