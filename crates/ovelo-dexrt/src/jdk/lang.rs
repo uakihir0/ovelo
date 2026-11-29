@@ -970,6 +970,9 @@ fn strbuf(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<V>
                     let hi = i32v(args[3]).max(0) as usize;
                     t.chars().skip(lo).take(hi.saturating_sub(lo)).collect()
                 }
+                // Float append formats the f32 value with Java float
+                // precision; V::F64 is the interpreter's numeric carrier.
+                _ if p.first() == Some(&"F") => fmt_f32(f64v(args[1]) as f32),
                 _ => v_to_s(vm, args[1]),
             };
             if let Some(Obj::Host {
