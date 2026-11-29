@@ -2225,6 +2225,18 @@ impl Vm {
         jdk::view::dispatch_touch(self, x, y, action)
     }
 
+    /// Dispatch a host scroll-wheel delta to the innermost scrollable dex
+    /// container, returning its handle and resulting scroll offsets.
+    pub fn dispatch_scroll(
+        &mut self,
+        x: i32,
+        y: i32,
+        dx: i32,
+        dy: i32,
+    ) -> Result<Option<(u32, i32, i32)>> {
+        jdk::view::dispatch_scroll(self, x, y, dx, dy)
+    }
+
     /// Fire a pending long press while the pointer is still down.
     pub fn poll_long_press(&mut self) -> Result<bool> {
         jdk::view::poll_long_press(self)

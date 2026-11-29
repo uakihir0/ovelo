@@ -9470,6 +9470,138 @@ fn long_press_owner(vm: &Vm, target: u32) -> u32 {
     0
 }
 
+/// Scroll the innermost scrollable container under a pointer, returning
+/// its handle and resulting offsets. This is the runtime fallback for
+/// mouse-wheel input: Android widget code normally implements the gesture
+/// in onTouchEvent, but host-materialized ScrollViews/RecyclerViews do not
+/// execute that implementation for every frame.
+pub(crate) fn dispatch_scroll(
+    vm: &mut Vm,
+    x: i32,
+    y: i32,
+    dx: i32,
+    dy: i32,
+) -> ovelo_error::Result<Option<(u32, i32, i32)>> {
+    fn scrollable(vm: &Vm, h: u32) -> bool {
+        let desc = class_of(vm, V::Ref(h));
+        desc.contains("ScrollView")
+            || desc.contains("RecyclerView")
+            || desc.contains("AbsListView")
+            || desc.contains("ListView")
+            || desc.contains("GridView")
+            || vm.extends_named(&desc, "ScrollView")
+            || vm.extends_named(&desc, "RecyclerView")
+            || vm.extends_named(&desc, "AbsListView")
+    }
+
+    fn collect(vm: &Vm, h: u32, x: i32, y: i32, ox: i32, oy: i32, out: &mut Vec<u32>) {
+        if pint(vm, h, P_VIS) != 0 {
+            return;
+        }
+        let l = ox + pint(vm, h, P_LEFT);
+        let t = oy + pint(vm, h, P_TOP);
+        let r = ox + pint(vm, h, P_RIGHT);
+        let b = oy + pint(vm, h, P_BOTTOM);
+        let inside = x >= l && x < r && y >= t && y < b;
+        if !inside && r > l && b > t {
+            return;
+        }
+        if inside && scrollable(vm, h) {
+            out.push(h);
+        }
+        for c in children(vm, h) {
+            if let V::Ref(ch) = c {
+                if ch != 0 {
+                    collect(
+                        vm,
+                        ch,
+                        x,
+                        y,
+                        l - pint(vm, h, P_SCROLL_X),
+                        t - pint(vm, h, P_SCROLL_Y),
+                        out,
+                    );
+                }
+            }
+        }
+    }
+
+    let mut roots: Vec<u32> = vm.view_roots.clone().into_iter().rev().collect();
+    roots.sort_by_key(|r| {
+        usize::from(!matches!(pseudo_get(vm, *r, P_POPUP_ROOT), Some(V::Ref(o)) if o != 0))
+    });
+    let mut scanned: Vec<u32> = Vec::new();
+    let mut hits = Vec::new();
+    for r in roots {
+        let mut scan_root = r;
+        if pseudo_get(vm, r, P_POPUP_ROOT).is_none() {
+            for _ in 0..64 {
+                match pseudo_get(vm, scan_root, P_PARENT) {
+                    Some(V::Ref(p)) if p != 0 && p != scan_root => scan_root = p,
+                    _ => break,
+                }
+            }
+        }
+        if scanned.contains(&scan_root) {
+            continue;
+        }
+        scanned.push(scan_root);
+        let l = pint(vm, scan_root, P_LEFT);
+        let t = pint(vm, scan_root, P_TOP);
+        let rr = pint(vm, scan_root, P_RIGHT);
+        let b = pint(vm, scan_root, P_BOTTOM);
+        if (rr > l || b > t) && !(x >= l && x < rr && y >= t && y < b) {
+            continue;
+        }
+        collect(vm, scan_root, x, y, 0, 0, &mut hits);
+        if !hits.is_empty() {
+            break;
+        }
+    }
+    if hits.is_empty() {
+        return Ok(None);
+    }
+
+    for h in hits.into_iter().rev() {
+        let desc = class_of(vm, V::Ref(h));
+        let horizontal_only = desc.contains("HorizontalScrollView");
+        let vertical = !horizontal_only && dy.abs() >= dx.abs();
+        let l = pint(vm, h, P_LEFT);
+        let t = pint(vm, h, P_TOP);
+        let viewport_w = (pint(vm, h, P_RIGHT) - l).max(0);
+        let viewport_h = (pint(vm, h, P_BOTTOM) - t).max(0);
+        if viewport_w == 0 || viewport_h == 0 {
+            continue;
+        }
+        let (_pl, _pt, pr, pb) = view_padding(vm, h);
+        let mut content_right = 0;
+        let mut content_bottom = 0;
+        for c in children(vm, h) {
+            if let V::Ref(ch) = c {
+                if ch != 0 {
+                    content_right = content_right.max(pint(vm, ch, P_RIGHT));
+                    content_bottom = content_bottom.max(pint(vm, ch, P_BOTTOM));
+                }
+            }
+        }
+        let max_x = (content_right + pr - viewport_w).max(0);
+        let max_y = (content_bottom + pb - viewport_h).max(0);
+        let old_x = pint(vm, h, P_SCROLL_X);
+        let old_y = pint(vm, h, P_SCROLL_Y);
+        let (new_x, new_y) = if vertical {
+            (old_x, (old_y - dy).clamp(0, max_y))
+        } else {
+            ((old_x - dx).clamp(0, max_x), old_y)
+        };
+        if new_x != old_x || new_y != old_y {
+            pseudo_set(vm, h, P_SCROLL_X, V::I32(new_x));
+            pseudo_set(vm, h, P_SCROLL_Y, V::I32(new_y));
+            return Ok(Some((h, new_x, new_y)));
+        }
+    }
+    Ok(None)
+}
+
 /// Fire an elapsed long press while the pointer remains down. The event
 /// loop calls this on its frame beat because Android posts the long-press
 /// check as a timer rather than waiting for ACTION_UP.
@@ -12552,12 +12684,18 @@ pub(crate) fn dialog_show(vm: &mut Vm, dialog: u32) {
         pseudo_set(vm, panel, P_IS_GROUP, V::I32(1));
         pseudo_set(vm, panel, P_ORIENTATION, V::I32(1));
         if let Some(text) = message {
+            let sv = vm.alloc_host("Landroid/widget/ScrollView;", HostState::Empty);
+            pseudo_set(vm, sv, P_IS_VIEW, V::I32(1));
+            pseudo_set(vm, sv, P_IS_GROUP, V::I32(1));
+            pseudo_set(vm, sv, P_LP_WIDTH, V::I32(-1));
+            pseudo_set(vm, sv, P_LP_HEIGHT, V::I32(-2));
             let tv = vm.alloc_host("Landroid/widget/TextView;", HostState::Empty);
             pseudo_set(vm, tv, P_IS_VIEW, V::I32(1));
             let text_v = jstr(vm, &text);
             pseudo_set(vm, tv, P_TEXT, text_v);
             pseudo_set(vm, tv, P_TSIZE, V::F32(14.0));
-            attach_at(vm, panel, V::Ref(tv), None, false, None);
+            attach_at(vm, sv, V::Ref(tv), None, false, None);
+            attach_at(vm, panel, V::Ref(sv), None, false, None);
         }
         Some(panel)
     });

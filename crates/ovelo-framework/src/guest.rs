@@ -761,6 +761,24 @@ impl GuestUi {
         }
     }
 
+    /// Mirror a dex-dispatched scroll offset into a programmatic host
+    /// view. Dex-materialized trees already resync this state through
+    /// `update_dex_view`; host-backed content needs the direct write.
+    pub fn apply_scroll_state(&mut self, h: u32, sx: i32, sy: i32) {
+        for rc in [self.views.get(&h), self.dex_views.get(&h)]
+            .into_iter()
+            .flatten()
+        {
+            if let GuestView::Group(g) = &mut *rc.borrow_mut() {
+                if g.scroll_x != sx || g.scroll_y != sy {
+                    g.scroll_x = sx;
+                    g.scroll_y = sy;
+                    g.invalidate();
+                }
+            }
+        }
+    }
+
     /// `(listener, view)` pairs queued by click listeners — pump them
     /// through `Vm::call_virtual(l, "onClick", &[Ref(v)])` after touch
     /// dispatch (not inside it, which would re-enter the VM).
