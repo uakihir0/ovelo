@@ -8356,11 +8356,10 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
             // AOSP: the count of attributes that resolved to a value.
             let n = match args.first() {
                 Some(V::Ref(h)) => {
-                    if let Some(V::Ref(items_h)) = pseudo_get(vm, *h, view::P_TA_ITEMS) {
-                        match vm.heap.get(items_h) {
-                            Some(Obj::Array { data, .. }) => data.len() as i32,
-                            _ => 0,
-                        }
+                    if pseudo_get(vm, *h, view::P_TA_ITEMS).is_some() {
+                        // Resource arrays have item indices, not styleable
+                        // attribute indices: AOSP leaves `mIndices` empty.
+                        0
                     } else {
                         let attrs = view::ta_attrs(vm, *h);
                         // Theme-scoped arrays (no AttributeSet) answer `set`
