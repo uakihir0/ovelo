@@ -53,12 +53,41 @@ pub(crate) fn call(
         }
         Some(None)
     } else if class == "Ljava/io/RandomAccessFile;"
-        && matches!(name, "seek" | "getFilePointer" | "length")
+        && matches!(
+            name,
+            "seek" | "getFilePointer" | "length" | "write" | "close"
+        )
     {
         let mut out = None;
         let this = match args.first() {
             Some(V::Ref(h)) => *h,
             _ => 0,
+        };
+        let write_bytes: Vec<u8> = if name == "write" {
+            if args.len() == 2 && !matches!(args.get(1), Some(V::Ref(_))) {
+                vec![i64v(args[1]) as u8]
+            } else {
+                let arr = match args.get(1) {
+                    Some(V::Ref(h)) => *h,
+                    _ => 0,
+                };
+                let off = args.get(2).map(|v| i64v(*v).max(0) as usize).unwrap_or(0);
+                let len = args
+                    .get(3)
+                    .map(|v| i64v(*v).max(0) as usize)
+                    .unwrap_or(usize::MAX);
+                match vm.heap.get(arr) {
+                    Some(Obj::Array { data, .. }) => data
+                        .iter()
+                        .skip(off)
+                        .take(len)
+                        .map(|v| i64v(*v) as u8)
+                        .collect(),
+                    _ => Vec::new(),
+                }
+            }
+        } else {
+            Vec::new()
         };
         if let Some(Obj::Host {
             state: HostState::File(f),
@@ -73,6 +102,12 @@ pub(crate) fn call(
                     ));
                     return Ok(Some(None));
                 }
+                "write" => {
+                    use std::io::Write as _;
+                    let _ = f.write_all(&write_bytes);
+                    return Ok(Some(None));
+                }
+                "close" => return Ok(Some(None)),
                 "getFilePointer" => out = Some(V::I64(f.stream_position().unwrap_or(0) as i64)),
                 "length" => out = Some(V::I64(f.metadata().map(|m| m.len()).unwrap_or(0) as i64)),
                 _ => {}
