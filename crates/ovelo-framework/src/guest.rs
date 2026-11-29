@@ -346,6 +346,11 @@ pub struct GuestUi {
     /// Dex-view-tree handles → materialized host view. Persistent so
     /// per-view state (pressed, listeners) survives frame rebuilds.
     dex_views: HashMap<u32, Rc<RefCell<GuestView>>>,
+    /// Handles materialized solely for popup/dialog overlays. Only this
+    /// subset may be pruned when the overlay closes; ordinary dex children
+    /// can also be inserted into host-backed trees and must remain
+    /// removable through this cache.
+    overlay_dex_handles: HashSet<u32>,
     /// Handles that belonged to the last materialized tree — the GL
     /// frame pump must not drive renderers of detached views.
     dex_live: HashSet<u32>,
@@ -629,6 +634,7 @@ impl GuestUi {
             clicks: Rc::new(RefCell::new(VecDeque::new())),
             click_listeners: HashMap::new(),
             dex_views: HashMap::new(),
+            overlay_dex_handles: HashSet::new(),
             dex_live: HashSet::new(),
             dex_kids: HashMap::new(),
             dex_root: 0,
@@ -1479,10 +1485,17 @@ impl GuestUi {
                 overlays.push(view);
             }
             self.root.set_overlays(overlays);
-            self.dex_views
-                .retain(|h, _| self.dex_live.contains(h) || self.views.contains_key(h));
-            self.dex_kids
-                .retain(|h, _| self.dex_live.contains(h) || self.views.contains_key(h));
+            let current = self.dex_live.clone();
+            for h in self
+                .overlay_dex_handles
+                .difference(&current)
+                .copied()
+                .collect::<Vec<_>>()
+            {
+                self.dex_views.remove(&h);
+                self.dex_kids.remove(&h);
+            }
+            self.overlay_dex_handles = current;
             self.dex_gen_seen = vm.view_gen;
             return true;
         }
