@@ -549,6 +549,26 @@ fn attr_single_line(vm: &Vm, h: u32) -> bool {
     }
 }
 
+fn attr_positive_int(vm: &Vm, h: u32, name: &str) -> Option<i32> {
+    match attr_find(vm, h, name) {
+        Some(V::I32(n)) if n > 0 => {
+            if n >= 0x0100_0000 {
+                vm.apk_res
+                    .as_ref()
+                    .and_then(|r| r.integer_of(n as u32))
+                    .and_then(|v| i32::try_from(v).ok())
+                    .filter(|v| *v > 0)
+            } else {
+                Some(n)
+            }
+        }
+        Some(V::Ref(r)) => s(vm, r)
+            .and_then(|t| t.parse::<i32>().ok())
+            .filter(|n| *n > 0),
+        _ => None,
+    }
+}
+
 /// `@bool/x` (possibly chained) → the boolean it holds.
 fn attr_bool_ref(vm: &Vm, id: u32) -> Option<bool> {
     let res = vm.apk_res.as_ref()?;
@@ -1439,13 +1459,7 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
         || vm.extends_named(&desc, "CompoundButton");
     let icon_only = text.as_deref().is_none_or(str::is_empty);
     let explicit_max_lines =
-        match attr_find(vm, h, "maxLines").or_else(|| attr_find(vm, h, "lines")) {
-            Some(V::I32(n)) if n > 0 => Some(n),
-            Some(V::Ref(r)) => s(vm, r)
-                .and_then(|t| t.parse::<i32>().ok())
-                .filter(|n| *n > 0),
-            _ => None,
-        };
+        attr_positive_int(vm, h, "maxLines").or_else(|| attr_positive_int(vm, h, "lines"));
     let single_line = match pseudo_get(vm, h, P_SINGLE_LINE) {
         Some(v) => i32v(v) != 0,
         None => attr_single_line(vm, h),
@@ -7486,13 +7500,7 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
             } else {
                 paragraphs.len() as i32
             };
-            let attr_positive = |name: &str| match attr_find(vm, this, name) {
-                Some(V::I32(n)) if n > 0 => Some(n),
-                Some(V::Ref(r)) => s(vm, r)
-                    .and_then(|t| t.parse::<i32>().ok())
-                    .filter(|n| *n > 0),
-                _ => None,
-            };
+            let attr_positive = |name: &str| attr_positive_int(vm, this, name);
             let exact_lines = pseudo_get(vm, this, P_EXACT_LINES)
                 .map(i32v)
                 .filter(|n| *n > 0)
