@@ -363,7 +363,7 @@ impl TextView {
         let (pl, pt, pr, pb) = self.view.padding;
         let line_h = t.ascent + t.descent;
         let text_h = match self.max_lines {
-            Some(m) if m > 0 => t.height.min(line_h * m),
+            Some(m) if m > 0 => t.height.min(line_h.saturating_mul(m)),
             _ => t.height,
         };
         Size {
