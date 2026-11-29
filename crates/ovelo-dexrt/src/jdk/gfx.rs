@@ -1031,25 +1031,25 @@ fn canvas_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
         "save" | "saveLayer" | "saveLayerAlpha" => {
             rec(vm, this, CanvasOp::Save);
             if let V::Ref(h) = this {
+                let n = i32v(pseudo_get(vm, h, PK_SAVECNT).unwrap_or(V::I32(1)));
                 canvas_mat_push(vm, h);
                 canvas_clip_push(vm, h);
-                let n = i32v(pseudo_get(vm, h, PK_SAVECNT).unwrap_or(V::I32(0))) + 1;
-                pseudo_set(vm, h, PK_SAVECNT, V::I32(n));
+                pseudo_set(vm, h, PK_SAVECNT, V::I32(n + 1));
                 Some(Some(V::I32(n)))
             } else {
                 Some(Some(V::I32(1)))
             }
         }
         "saveCount" => Some(Some(V::I32(match this {
-            V::Ref(h) => i32v(pseudo_get(vm, h, PK_SAVECNT).unwrap_or(V::I32(0))),
-            _ => 0,
+            V::Ref(h) => i32v(pseudo_get(vm, h, PK_SAVECNT).unwrap_or(V::I32(1))),
+            _ => 1,
         }))),
         "restore" => {
             rec(vm, this, CanvasOp::Restore);
             if let V::Ref(h) = this {
                 canvas_mat_pop(vm, h);
                 canvas_clip_pop(vm, h);
-                let n = i32v(pseudo_get(vm, h, PK_SAVECNT).unwrap_or(V::I32(0)));
+                let n = i32v(pseudo_get(vm, h, PK_SAVECNT).unwrap_or(V::I32(1)));
                 pseudo_set(vm, h, PK_SAVECNT, V::I32((n - 1).max(0)));
             }
             Some(None)
@@ -1061,7 +1061,7 @@ fn canvas_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
         "restoreToCount" => {
             let want = i32v(args.get(1).copied().unwrap_or(V::I32(0))).max(0);
             if let V::Ref(h) = this {
-                let have = i32v(pseudo_get(vm, h, PK_SAVECNT).unwrap_or(V::I32(0)));
+                let have = i32v(pseudo_get(vm, h, PK_SAVECNT).unwrap_or(V::I32(1)));
                 for _ in want..have {
                     canvas_mat_pop(vm, h);
                     canvas_clip_pop(vm, h);
