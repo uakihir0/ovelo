@@ -1741,6 +1741,7 @@ pub(crate) fn call(
         {
             if let Some(pos) = args.get(1).copied().map(i32v) {
                 pseudo_set(vm, this, P_ADAPTERVIEW_SELECTED_POS, V::I32(pos));
+                refresh_adapter_view(vm, this);
             }
             // Let the dex implementation update its own selection state too.
             None
@@ -1799,6 +1800,10 @@ pub(crate) fn call(
                 if adapter != 0 {
                     adapter_track_view(vm, adapter, this);
                 }
+            }
+            let desc = class_of(vm, V::Ref(this));
+            if desc.contains("Spinner") || vm.assignable_desc(&desc, "Landroid/widget/Spinner;") {
+                pseudo_set(vm, this, P_ADAPTERVIEW_SELECTED_POS, V::I32(0));
             }
             refresh_adapter_view(vm, this);
             Some(None)
