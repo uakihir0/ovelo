@@ -1719,6 +1719,9 @@ const P_ADAPTERVIEW_SELECTED_POS: u32 = u32::MAX - 807;
 const P_ARRAYADAPTER_LAYOUT: u32 = u32::MAX - 808;
 const P_ARRAYADAPTER_TEXT_ID: u32 = u32::MAX - 809;
 const P_ARRAYADAPTER_CONTEXT: u32 = u32::MAX - 810;
+const P_LP_WIDTH: u32 = u32::MAX - 813;
+const P_LP_HEIGHT: u32 = u32::MAX - 814;
+const P_LP_WEIGHT: u32 = u32::MAX - 815;
 
 fn list_values(vm: &Vm, h: u32) -> Option<Vec<V>> {
     match vm.heap.get(h) {
@@ -6672,6 +6675,15 @@ fn lp_field_t(vm: &Vm, lp: u32, name: &str, ty: &str) -> Option<V> {
         .filter(|(owner, _)| hier.contains(owner))
         .find_map(|(_, g)| fields.get(g).copied())
         .or_else(|| keys.iter().find_map(|(_, g)| fields.get(g).copied()))
+        .or_else(|| {
+            let key = match (name, ty) {
+                ("width", "I") => P_LP_WIDTH,
+                ("height", "I") => P_LP_HEIGHT,
+                ("weight", "F") => P_LP_WEIGHT,
+                _ => return None,
+            };
+            pseudo_get(vm, lp, key)
+        })
 }
 
 fn lp_px(vm: &Vm, v: V) -> Option<i32> {
@@ -8319,6 +8331,12 @@ fn lp_ctor(vm: &mut Vm, class: &str, sig: &str, args: &[V]) {
         }
     }
     for (name, ty, v) in writes {
+        match (name.as_str(), ty.as_str()) {
+            ("width", "I") => pseudo_set(vm, this, P_LP_WIDTH, v),
+            ("height", "I") => pseudo_set(vm, this, P_LP_HEIGHT, v),
+            ("weight", "F") => pseudo_set(vm, this, P_LP_WEIGHT, v),
+            _ => {}
+        }
         for g in lp_keys(vm, &name, &ty) {
             if let Some(Obj::Instance { fields, .. }) | Some(Obj::Host { fields, .. }) =
                 vm.heap.get_mut(this)
