@@ -531,15 +531,19 @@ fn xml_value_bool(vm: &Vm, v: &Value) -> Option<bool> {
     }
 }
 
-/// `@bool/x` (possibly chained) → the boolean it holds.
 fn attr_single_line(vm: &Vm, h: u32) -> bool {
     match attr_find(vm, h, "singleLine") {
-        Some(V::I32(n)) => n != 0,
+        Some(V::I32(0)) => false,
+        Some(V::I32(1)) => true,
+        // `@bool/false` reaches the inflated AttributeSet as the positive
+        // bool resource id, not as the literal zero it holds.
+        Some(V::I32(n)) if n > 0 => attr_bool_ref(vm, n as u32).unwrap_or(true),
         Some(V::Ref(r)) => s(vm, r).is_some_and(|v| v == "true" || v == "1"),
         _ => false,
     }
 }
 
+/// `@bool/x` (possibly chained) → the boolean it holds.
 fn attr_bool_ref(vm: &Vm, id: u32) -> Option<bool> {
     let res = vm.apk_res.as_ref()?;
     let mut ev = res.entry_value(id)?;
