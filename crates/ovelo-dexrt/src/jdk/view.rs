@@ -8129,8 +8129,57 @@ fn group_layout_fallback(vm: &mut Vm, this: u32, _l: i32, _t: i32, r: i32, b: i3
     // in the parent, or a nested container shifts its children by
     // its own position a second time.
     let parent_gravity = view_gravity(vm, this);
+    let mut axis_total = 0i32;
+    for c in children(vm, this) {
+        let V::Ref(ch) = c else { continue };
+        if ch == 0 || view_is_gone(vm, ch) || pseudo_get(vm, ch, P_POPUP_ROOT).is_some() {
+            continue;
+        }
+        let (ml, mt, mr, mb) = if let Some(V::Ref(lp)) = pseudo_get(vm, ch, P_LP) {
+            if lp != 0 {
+                (
+                    lp_field(vm, lp, "leftMargin")
+                        .and_then(|f| lp_px(vm, f))
+                        .unwrap_or(0),
+                    lp_field(vm, lp, "topMargin")
+                        .and_then(|f| lp_px(vm, f))
+                        .unwrap_or(0),
+                    lp_field(vm, lp, "rightMargin")
+                        .and_then(|f| lp_px(vm, f))
+                        .unwrap_or(0),
+                    lp_field(vm, lp, "bottomMargin")
+                        .and_then(|f| lp_px(vm, f))
+                        .unwrap_or(0),
+                )
+            } else {
+                (0, 0, 0, 0)
+            }
+        } else {
+            (0, 0, 0, 0)
+        };
+        if linear_h {
+            axis_total += (pint(vm, ch, P_MEAS_W) & 0x00FF_FFFF) + ml + mr;
+        } else if linear {
+            axis_total += (pint(vm, ch, P_MEAS_H) & 0x00FF_FFFF) + mt + mb;
+        }
+    }
     let mut cur_t = pad_t;
     let mut cur_l = pad_l;
+    if linear_h {
+        let extra = (r - _l - pad_l - pad_r - axis_total).max(0);
+        cur_l += match horizontal_gravity(parent_gravity) {
+            1 => extra / 2,
+            5 => extra,
+            _ => 0,
+        };
+    } else if linear {
+        let extra = (b - _t - pad_t - pad_b - axis_total).max(0);
+        cur_t += match parent_gravity & 0x70 {
+            0x10 => extra / 2,
+            0x50 => extra,
+            _ => 0,
+        };
+    }
     for c in children(vm, this) {
         let V::Ref(ch) = c else { continue };
         if ch == 0 || view_is_gone(vm, ch) || pseudo_get(vm, ch, P_POPUP_ROOT).is_some() {
