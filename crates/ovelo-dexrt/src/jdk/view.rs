@@ -3691,14 +3691,16 @@ pub(crate) fn call(
             pseudo_get(vm, this, P_HINT).unwrap_or_else(|| jstr(vm, "")),
         )),
         "getText" | "getTitle" => Some(Some({
-            let text = match pseudo_get(vm, this, P_TEXT) {
-                // Android normalizes setText(null) to the empty editable;
-                // getText never exposes a null CharSequence.
-                Some(V::Ref(0)) | Some(V::I32(0)) => String::new(),
-                Some(v) => text_value_string(vm, v).unwrap_or_default(),
-                None => String::new(),
-            };
-            if name == "getText" && is_edit_text(vm, this) {
+            let raw = pseudo_get(vm, this, P_TEXT);
+            let edit = name == "getText" && is_edit_text(vm, this);
+            if edit {
+                let text = match raw {
+                    // Android normalizes setText(null) to the empty editable;
+                    // getText never exposes a null CharSequence.
+                    Some(V::Ref(0)) | Some(V::I32(0)) => String::new(),
+                    Some(v) => text_value_string(vm, v).unwrap_or_default(),
+                    None => String::new(),
+                };
                 let cached = pseudo_get(vm, this, P_EDIT_TEXT_OBJ);
                 let editable = match cached {
                     Some(V::Ref(h)) if h != 0 => V::Ref(h),
@@ -3725,7 +3727,16 @@ pub(crate) fn call(
                 }
                 editable
             } else {
-                jstr(vm, &text)
+                match raw {
+                    Some(V::Ref(0)) | Some(V::I32(0)) | None => jstr(vm, ""),
+                    // TextView.getText returns the CharSequence instance it
+                    // was given; replacing a SpannableString with String breaks
+                    // callers that cast back to Spanned.
+                    Some(v @ V::Ref(_)) => v,
+                    Some(v) => text_value_string(vm, v)
+                        .map(|t| jdynstr(vm, &t))
+                        .unwrap_or_else(|| jstr(vm, "")),
+                }
             }
         })),
         "length" => {
