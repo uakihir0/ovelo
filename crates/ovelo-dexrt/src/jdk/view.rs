@@ -9533,7 +9533,12 @@ pub(crate) fn dispatch_scroll(
     let popup_roots: Vec<u32> = roots
         .iter()
         .copied()
-        .filter(|r| matches!(pseudo_get(vm, *r, P_POPUP_ROOT), Some(V::Ref(o)) if o != 0))
+        .filter(|r| {
+            match pseudo_get(vm, *r, P_POPUP_ROOT) {
+                Some(V::Ref(o)) if o != 0 => !class_of(vm, V::Ref(o)).contains("Toast"),
+                _ => false,
+            }
+        })
         .collect();
     if !popup_roots.is_empty()
         && !popup_roots.iter().any(|r| {
