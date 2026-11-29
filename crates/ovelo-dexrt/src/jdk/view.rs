@@ -9331,6 +9331,7 @@ pub(crate) fn dispatch_touch(
     } else {
         now
     };
+    let held_long = action == 1 && now.saturating_sub(down_time) >= 500;
     pseudo_set(vm, evt, P_ME_DOWN_TIME, V::I64(down_time));
     pseudo_set(vm, evt, P_ME_EVENT_TIME, V::I64(now));
     if action == 1 || action == 3 {
@@ -9396,6 +9397,19 @@ pub(crate) fn dispatch_touch(
         // and `performClick` fires the OnClickListener on ACTION_UP.
         // The deepest ancestor with a listener wins.
         if action == 1 {
+            if held_long {
+                if let Some(V::Ref(l)) = pseudo_get(vm, v, P_LONG_LISTENER) {
+                    if l != 0
+                        && matches!(
+                            vm.call_virtual(l, "onLongClick", &[V::Ref(v)]),
+                            Ok(Some(rv)) if i32v(rv) != 0
+                        )
+                    {
+                        vm.touch_gesture_target = 0;
+                        return Ok(true);
+                    }
+                }
+            }
             let listener = match pseudo_get(vm, v, P_LISTENER) {
                 Some(V::Ref(l)) if l != 0 => Some(l),
                 _ => None,
