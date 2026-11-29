@@ -1260,6 +1260,38 @@ impl GuestUi {
                 rc.borrow_mut().view_mut().invalidate();
                 Ok(None)
             });
+            Self::on(
+                ui,
+                vm,
+                cls,
+                "setLayoutParams",
+                "(Landroid/view/ViewGroup$LayoutParams;)V",
+                |ui, vm, a| {
+                    let this = ref_arg(a, 0)?;
+                    let lp = a.get(1).copied().unwrap_or(V::Ref(0));
+                    vm.set_view_layout_params_state(this, lp);
+                    let V::Ref(lp) = lp else { return Ok(None) };
+                    if lp == 0 {
+                        return Ok(None);
+                    }
+                    if let Some(rc) = ui.views.get(&this).cloned() {
+                        let (w, h) = vm.layout_params_dims(lp);
+                        let mut g = rc.borrow_mut();
+                        let v = g.view_mut();
+                        if let Some(w) = w {
+                            v.lp_w = Length::from_aosp(w);
+                        }
+                        if let Some(h) = h {
+                            v.lp_h = Length::from_aosp(h);
+                        }
+                        v.lp_weight = vm.layout_params_weight(lp);
+                        v.lp_margins = vm.layout_params_margins(lp);
+                        v.lp_gravity = vm.layout_params_gravity(lp);
+                        v.invalidate();
+                    }
+                    Ok(None)
+                },
+            );
             Self::on(ui, vm, cls, "setPadding", "(IIII)V", |ui, vm, a| {
                 let this = ref_arg(a, 0)?;
                 let vals = [

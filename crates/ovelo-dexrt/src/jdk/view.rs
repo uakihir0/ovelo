@@ -4329,12 +4329,10 @@ pub(crate) fn call(
                 );
             }
             let lp = args.get(1).copied().unwrap_or(V::Ref(0));
-            pseudo_set(vm, this, P_LP, lp);
-            lp_resolve_dir_dex(vm, lp);
             // AOSP View.setLayoutParams ends in requestLayout() —
             // ConstraintLayout only rebuilds its widget list while a
             // child reports isLayoutRequested.
-            mark_layout_requested(vm, this);
+            set_layout_params_state(vm, this, lp);
             Some(None)
         }
         "measure" => {
@@ -7128,6 +7126,13 @@ fn padding_component(vm: &Vm, h: u32, exact: &str, relative: Option<&str>, base:
         }
     }
     base.max(0)
+}
+
+/// Runtime `setLayoutParams` state shared by the builtin and host bridge.
+pub(crate) fn set_layout_params_state(vm: &mut Vm, h: u32, lp: V) {
+    pseudo_set(vm, h, P_LP, lp);
+    lp_resolve_dir_dex(vm, lp);
+    mark_layout_requested(vm, h);
 }
 
 /// Runtime `setPadding` state shared by the builtin and host bridge.
