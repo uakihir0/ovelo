@@ -10091,7 +10091,10 @@ fn prefs_file(vm: &mut Vm, file: &str) -> V {
                     .and_then(|x| x.parse::<f32>().ok())
                     .map(V::F32)
             } else if line.starts_with("<string") {
-                pref_strings(line).first().map(|x| jstr(vm, x))
+                line.split_once('>')
+                    .and_then(|(_, rest)| rest.split("</string>").next())
+                    .map(xml_unescape)
+                    .map(|x| jstr(vm, &x))
             } else if line.starts_with("<set") {
                 let items = pref_strings(line)
                     .into_iter()
