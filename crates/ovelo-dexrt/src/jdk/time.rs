@@ -92,7 +92,10 @@ fn parse_rfc1123_date(t: &str) -> Option<i64> {
     .iter()
     .position(|m| parts[start + 1].starts_with(m))
     .map(|i| i as i64 + 1)?;
-    let year: i64 = parts[start + 2].parse().ok()?;
+    let mut year: i64 = parts[start + 2].parse().ok()?;
+    if year < 100 {
+        year += if year >= 70 { 1900 } else { 2000 };
+    }
     let mut tp = parts[start + 3].split(':');
     let (h, mi, sec) = (
         tp.next()?.parse::<i64>().ok()?,
@@ -103,11 +106,24 @@ fn parse_rfc1123_date(t: &str) -> Option<i64> {
         days_from_civil(year, month, day) * 86_400_000 + h * 3_600_000 + mi * 60_000 + sec * 1000;
     if let Some(zone) = parts.get(start + 4) {
         let z = zone.as_bytes();
-        if z.len() == 5 && (z[0] == b'+' || z[0] == b'-') {
-            if let (Ok(zh), Ok(zm)) = (zone[1..3].parse::<i64>(), zone[3..5].parse::<i64>()) {
-                let off = (zh * 60 + zm) * 60_000;
-                ms += if z[0] == b'+' { -off } else { off };
-            }
+        if z.len() == 5 && (z[0] == b'+' || z[0] == b'-') && z[1..].iter().all(u8::is_ascii_digit) {
+            let zh = ((z[1] - b'0') * 10 + z[2] - b'0') as i64;
+            let zm = ((z[3] - b'0') * 10 + z[4] - b'0') as i64;
+            let off = (zh * 60 + zm) * 60_000;
+            ms += if z[0] == b'+' { -off } else { off };
+        } else {
+            let hours = match zone.to_ascii_uppercase().as_str() {
+                "EST" => -5,
+                "EDT" => -4,
+                "CST" => -6,
+                "CDT" => -5,
+                "MST" => -7,
+                "MDT" => -6,
+                "PST" => -8,
+                "PDT" => -7,
+                _ => 0,
+            };
+            ms -= hours * 3_600_000;
         }
     }
     Some(ms)
