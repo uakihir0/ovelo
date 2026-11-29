@@ -432,8 +432,20 @@ pub struct GuestUi {
     /// outside the GuestUi borrow so the constructor callback can always
     /// enqueue; refresh drains it once host mutations are safe.
     ctor_pending: Rc<RefCell<VecDeque<PendingCtor>>>,
+    /// LayoutParams writes re-entered while this bridge is borrowed. The
+    /// dex object remains canonical; these are the host mirror updates to
+    /// apply once control returns to a `&mut GuestUi` method.
+    lp_pending: Rc<RefCell<Vec<PendingLp>>>,
 }
 
+type PendingLp = (
+    u32,
+    Option<Length>,
+    Option<Length>,
+    f32,
+    (i32, i32, i32, i32),
+    i32,
+);
 type CtorMake = Rc<dyn Fn(&GuestUi) -> GuestView>;
 type PendingCtor = (u32, CtorMake);
 
@@ -703,7 +715,31 @@ impl GuestUi {
             gl_active: false,
             pump_captured: HashSet::new(),
             ctor_pending: Rc::new(RefCell::new(VecDeque::new())),
+            lp_pending: Rc::new(RefCell::new(Vec::new())),
         }))
+    }
+
+    /// Apply LayoutParams mirror updates queued by reentrant setters.
+    fn drain_pending_layout_params(&mut self) {
+        let q = self.lp_pending.clone();
+        let pending: Vec<PendingLp> = q.borrow_mut().drain(..).collect();
+        for (this, w, h, weight, margins, gravity) in pending {
+            let Some(rc) = self.views.get(&this).cloned() else {
+                continue;
+            };
+            let mut g = rc.borrow_mut();
+            let v = g.view_mut();
+            if let Some(w) = w {
+                v.lp_w = w;
+            }
+            if let Some(h) = h {
+                v.lp_h = h;
+            }
+            v.lp_weight = weight;
+            v.lp_margins = margins;
+            v.lp_gravity = gravity;
+            v.invalidate();
+        }
     }
 
     /// Bind views whose constructors ran while the bridge was borrowed.
@@ -1237,6 +1273,7 @@ impl GuestUi {
         );
 
         // ---- shared View setters ------------------------------------------
+        let lp_pending = ui.borrow().lp_pending.clone();
         for cls in [
             "Landroid/view/View;",
             "Landroid/view/ViewGroup;",
@@ -1266,37 +1303,55 @@ impl GuestUi {
                 cls,
                 "setLayoutParams",
                 "(Landroid/view/ViewGroup$LayoutParams;)V",
-                |ui, vm, a| {
-                    let this = ref_arg(a, 0)?;
-                    let lp = a.get(1).copied().unwrap_or(V::Ref(0));
-                    // Dex bookkeeping must happen even when this setter is
-                    // re-entered from a layout/size callback with the UI
-                    // bridge already borrowed.
-                    vm.set_view_layout_params_state(this, lp);
-                    let V::Ref(lp) = lp else { return Ok(None) };
-                    if lp == 0 {
-                        return Ok(None);
-                    }
-                    if let Some(rc) = ui
-                        .try_borrow()
-                        .ok()
-                        .and_then(|ui| ui.views.get(&this).cloned())
-                    {
+                {
+                    let lp_pending = lp_pending.clone();
+                    move |ui, vm, a| {
+                        let this = ref_arg(a, 0)?;
+                        let lp = a.get(1).copied().unwrap_or(V::Ref(0));
+                        // Dex bookkeeping must happen even when this setter is
+                        // re-entered from a layout/size callback with the UI
+                        // bridge already borrowed.
+                        vm.set_view_layout_params_state(this, lp);
+                        let V::Ref(lp) = lp else { return Ok(None) };
+                        if lp == 0 {
+                            return Ok(None);
+                        }
                         let (w, h) = vm.layout_params_dims(lp);
-                        let mut g = rc.borrow_mut();
-                        let v = g.view_mut();
-                        if let Some(w) = w {
-                            v.lp_w = Length::from_aosp(w);
+                        let update = (
+                            this,
+                            w.map(Length::from_aosp),
+                            h.map(Length::from_aosp),
+                            vm.layout_params_weight(lp),
+                            vm.layout_params_margins(lp),
+                            vm.layout_params_gravity(lp),
+                        );
+                        let applied = ui
+                            .try_borrow()
+                            .ok()
+                            .and_then(|ui| ui.views.get(&this).cloned())
+                            .map(|rc| {
+                                let Ok(mut g) = rc.try_borrow_mut() else {
+                                    return false;
+                                };
+                                let v = g.view_mut();
+                                if let Some(w) = update.1 {
+                                    v.lp_w = w;
+                                }
+                                if let Some(h) = update.2 {
+                                    v.lp_h = h;
+                                }
+                                v.lp_weight = update.3;
+                                v.lp_margins = update.4;
+                                v.lp_gravity = update.5;
+                                v.invalidate();
+                                true
+                            })
+                            .unwrap_or(false);
+                        if !applied {
+                            lp_pending.borrow_mut().push(update);
                         }
-                        if let Some(h) = h {
-                            v.lp_h = Length::from_aosp(h);
-                        }
-                        v.lp_weight = vm.layout_params_weight(lp);
-                        v.lp_margins = vm.layout_params_margins(lp);
-                        v.lp_gravity = vm.layout_params_gravity(lp);
-                        v.invalidate();
+                        Ok(None)
                     }
-                    Ok(None)
                 },
             );
             Self::on(ui, vm, cls, "setPadding", "(IIII)V", |ui, vm, a| {
@@ -1740,6 +1795,7 @@ impl GuestUi {
                 vm.view_set_frame(h, l - pl, t - pt, l - pl + s.w, t - pt + s.h);
             }
         }
+        self.drain_pending_layout_params();
         if dbg_flag("OVELO_DRAWDBG") {
             eprintln!(
                 "[gldbg] pump views={:?} dex_views={:?}",
