@@ -1305,7 +1305,7 @@ pub(crate) fn call(
                             Some(v) => Some(v),
                             None => {
                                 let bundle = args.get(3).copied().unwrap_or(V::Ref(0));
-                                let mut pick = |key: &str| match bundle {
+                                let pick = |key: &str| match bundle {
                                     V::Ref(bh) => match vm.heap.get(bh) {
                                         Some(Obj::Host {
                                             state: HostState::Map(m),
@@ -2048,6 +2048,53 @@ pub(crate) fn call(
         || class == "Landroid/content/res/AssetFileDescriptor;"
     {
         match name {
+            "<init>" if class == "Landroid/content/res/AssetFileDescriptor;" => {
+                let (bytes, start, len) = match args.get(1).copied() {
+                    Some(V::Ref(fd)) => match vm.heap.get(fd) {
+                        Some(Obj::Host {
+                            state: HostState::Bytes(b, _),
+                            ..
+                        }) => (
+                            b.clone(),
+                            i64v(args.get(2).copied().unwrap_or(V::I64(0))).max(0) as usize,
+                            i64v(args.get(3).copied().unwrap_or(V::I64(-1))),
+                        ),
+                        _ => (std::rc::Rc::new(vec![]), 0, -1),
+                    },
+                    _ => (std::rc::Rc::new(vec![]), 0, -1),
+                };
+                let mut slice: Vec<u8> = bytes.iter().skip(start).copied().collect();
+                if len >= 0 {
+                    slice.truncate(len as usize);
+                }
+                if let Some(V::Ref(this)) = args.first().copied() {
+                    if let Some(Obj::Host {
+                        state: st @ HostState::Empty,
+                        ..
+                    }) = vm.heap.get_mut(this)
+                    {
+                        *st = HostState::Bytes(std::rc::Rc::new(slice), 0);
+                    }
+                }
+                Some(None)
+            }
+            "createInputStream" if class == "Landroid/content/res/AssetFileDescriptor;" => {
+                let bytes = match args.first().copied() {
+                    Some(V::Ref(h)) => match vm.heap.get(h) {
+                        Some(Obj::Host {
+                            state: HostState::Bytes(b, _),
+                            ..
+                        }) => b.clone(),
+                        _ => std::rc::Rc::new(vec![]),
+                    },
+                    _ => std::rc::Rc::new(vec![]),
+                };
+                Some(Some(host(
+                    vm,
+                    "Ljava/io/FileInputStream;",
+                    HostState::Bytes(bytes, 0),
+                )))
+            }
             "open" => {
                 let path = match args.first().copied() {
                     Some(V::Ref(h)) => match vm.heap.get(h) {
