@@ -2150,7 +2150,7 @@ pub(crate) fn call(
         measurespec_call(vm, name, args)
     } else if class == "Landroid/view/ViewConfiguration;" || class == "Landroid/view/Gravity;" {
         viewconfig_call(vm, class, name, args)?
-    } else if view::is_viewish(vm, class, args) {
+    } else if class.ends_with("LayoutParams;") || view::is_viewish(vm, class, args) {
         view::call(vm, class, name, sig, args)?
     } else {
         return Ok(None);

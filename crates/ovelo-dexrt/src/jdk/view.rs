@@ -8270,10 +8270,15 @@ fn lp_ctor(vm: &mut Vm, class: &str, sig: &str, args: &[V]) {
             }
         }
         let _ = class;
-    } else if sig == "(II)V" {
+    } else if sig == "(II)V" || sig == "(IIF)V" {
         for (f, a) in [("width", args.get(1)), ("height", args.get(2))] {
             if let Some(v) = a.copied().and_then(|v| lp_px(vm, v)) {
                 writes.push((f.to_string(), "I".to_string(), V::I32(v)));
+            }
+        }
+        if sig == "(IIF)V" {
+            if let Some(v) = args.get(3).copied() {
+                writes.push(("weight".to_string(), "F".to_string(), v));
             }
         }
     } else if sig.contains("LayoutParams") {
