@@ -3258,6 +3258,11 @@ impl Vm {
         jdk::view::lp_weight_of(self, lp)
     }
 
+    /// Record a runtime hint for a text view.
+    pub fn set_hint_text(&mut self, view: u32, value: V) {
+        jdk::view::set_hint_text(self, view, value);
+    }
+
     /// LayoutParams object currently attached to a view.
     pub fn view_layout_params(&self, view: u32) -> Option<u32> {
         jdk::view::view_layout_params(self, view)
