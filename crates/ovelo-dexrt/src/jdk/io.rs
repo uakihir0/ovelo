@@ -1778,6 +1778,19 @@ pub(crate) fn fspath(vm: &Vm, guest: &str) -> std::path::PathBuf {
             return vm.external_root.clone();
         }
         if let Some(rest) = guest.strip_prefix(&format!("{pre}/")) {
+            // Android/data and Android/obb are app-private even though they
+            // live below shared external storage. Never let one guest reach
+            // another package's subtree through the shared host root.
+            let mut parts = rest.split('/').filter(|p| !p.is_empty());
+            if matches!(parts.next(), Some("Android"))
+                && matches!(parts.next(), Some("data" | "obb"))
+            {
+                if let (Some(owner), Some(pkg)) = (parts.next(), vm.guest_package.as_deref()) {
+                    if owner != pkg {
+                        return under(&vm.guest_root, &format!(".foreign-storage/{rest}"));
+                    }
+                }
+            }
             return under(&vm.external_root, rest);
         }
     }
