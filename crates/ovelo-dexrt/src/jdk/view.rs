@@ -106,6 +106,8 @@ const P_DIALOG_NEG_LISTENER: u32 = u32::MAX - 58;
 const P_DIALOG_CONTENT: u32 = u32::MAX - 59;
 const P_DIALOG_POS_LABEL: u32 = u32::MAX - 816;
 const P_DIALOG_NEG_LABEL: u32 = u32::MAX - 817;
+const P_DIALOG_TITLE: u32 = u32::MAX - 818;
+const P_DIALOG_MESSAGE: u32 = u32::MAX - 819;
 /// Dialog cancelable flag (`setCancelable(false)` stores 0).
 const P_DIALOG_CANCELABLE: u32 = u32::MAX - 34;
 /// Toast duration flag (`LENGTH_SHORT`/`LENGTH_LONG`).
@@ -11907,11 +11909,16 @@ pub(crate) fn alert_builder_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<
             );
             Some(None)
         }
-        "setView" => builder_result(
-            vm,
-            P_DIALOG_CONTENT,
-            args.get(1).copied().unwrap_or(V::Ref(0)),
-        ),
+        "setView" => {
+            let value = match args.get(1).copied().unwrap_or(V::Ref(0)) {
+                V::I32(id) if id > 0 => {
+                    let ctx = pseudo_get(vm, this, P_CONTEXT).unwrap_or(V::Ref(0));
+                    inflate_res(vm, id as u32, ctx)
+                }
+                v => v,
+            };
+            builder_result(vm, P_DIALOG_CONTENT, value)
+        }
         "setPositiveButton" => {
             pseudo_set(
                 vm,
@@ -11953,6 +11960,9 @@ pub(crate) fn alert_builder_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<
                 P_DIALOG_NEG_LISTENER,
                 P_DIALOG_POS_LABEL,
                 P_DIALOG_NEG_LABEL,
+                P_DIALOG_TITLE,
+                P_DIALOG_MESSAGE,
+                P_DIALOG_CANCELABLE,
             ] {
                 if let Some(v) = pseudo_get(vm, this, key) {
                     pseudo_set(vm, dialog, key, v);
@@ -11963,9 +11973,26 @@ pub(crate) fn alert_builder_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<
             }
             Some(Some(V::Ref(dialog)))
         }
-        "setTitle" | "setMessage" | "setCancelable" | "setOnCancelListener" => {
+        "setTitle" => builder_result(
+            vm,
+            P_DIALOG_TITLE,
+            args.get(1).copied().unwrap_or(V::Ref(0)),
+        ),
+        "setMessage" => builder_result(
+            vm,
+            P_DIALOG_MESSAGE,
+            args.get(1).copied().unwrap_or(V::Ref(0)),
+        ),
+        "setCancelable" => {
+            pseudo_set(
+                vm,
+                this,
+                P_DIALOG_CANCELABLE,
+                V::I32(i32v(args.get(1).copied().unwrap_or(V::I32(1)))),
+            );
             Some(Some(V::Ref(this)))
         }
+        "setOnCancelListener" => Some(Some(V::Ref(this))),
         _ => None,
     }
 }
@@ -11984,9 +12011,31 @@ pub(crate) fn dialog_show(vm: &mut Vm, dialog: u32) {
         },
     };
     let mut seen = std::collections::HashSet::new();
-    let Some(content) =
-        explicit.or_else(|| dialog_view_scan(vm, dialog, 0, &mut seen).map(|x| x.0))
-    else {
+    let scanned = dialog_view_scan(vm, dialog, 0, &mut seen).map(|x| x.0);
+    let content = explicit.or(scanned).or_else(|| {
+        let title = pseudo_get(vm, dialog, P_DIALOG_TITLE).and_then(|v| text_value_string(vm, v));
+        let message =
+            pseudo_get(vm, dialog, P_DIALOG_MESSAGE).and_then(|v| text_value_string(vm, v));
+        if title.is_none() && message.is_none() {
+            return None;
+        }
+        let panel = vm.alloc_host("Landroid/widget/LinearLayout;", HostState::Empty);
+        pseudo_set(vm, panel, P_IS_VIEW, V::I32(1));
+        pseudo_set(vm, panel, P_IS_GROUP, V::I32(1));
+        pseudo_set(vm, panel, P_ORIENTATION, V::I32(1));
+        for (text, size) in [(title, 20.0f32), (message, 16.0f32)] {
+            let Some(text) = text else { continue };
+            let tv = vm.alloc_host("Landroid/widget/TextView;", HostState::Empty);
+            pseudo_set(vm, tv, P_IS_VIEW, V::I32(1));
+            let text_v = jstr(vm, &text);
+            pseudo_set(vm, tv, P_TEXT, text_v);
+            pseudo_set(vm, tv, P_TSIZE, V::F32(size));
+            pseudo_set(vm, tv, P_TCOLOR, V::I32(0xffffffffu32 as i32));
+            attach_at(vm, panel, V::Ref(tv), None, false, None);
+        }
+        Some(panel)
+    });
+    let Some(content) = content else {
         return;
     };
     // AlertDialog normally wraps custom content in the appcompat decor:
