@@ -9590,6 +9590,13 @@ pub(crate) fn dispatch_scroll(
         if viewport_w == 0 || viewport_h == 0 {
             continue;
         }
+        if vm.has_dex_virtual(h, "scrollBy", &["I", "I"]) {
+            let (step_x, step_y) = if vertical { (0, -dy) } else { (-dx, 0) };
+            if step_x != 0 || step_y != 0 {
+                vm.call_virtual(h, "scrollBy", &[V::I32(step_x), V::I32(step_y)])?;
+                return Ok(Some((h, pint(vm, h, P_SCROLL_X), pint(vm, h, P_SCROLL_Y))));
+            }
+        }
         let (_pl, _pt, pr, pb) = view_padding(vm, h);
         let mut content_right = 0;
         let mut content_bottom = 0;
