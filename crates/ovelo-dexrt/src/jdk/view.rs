@@ -11744,8 +11744,11 @@ pub(crate) fn register_menu_overrides(vm: &mut Vm) {
                 .and_then(|f| vm.get_object_field_gidx(this, f));
             if let Some(V::Ref(set)) = set {
                 if set != 0 {
-                    if let Ok(Some(v)) = vm.call_virtual(set, "remove", &[V::Ref(node)]) {
-                        return Ok(Some(v));
+                    if let Some(items) = list_mut(vm, set) {
+                        if let Some(pos) = items.iter().position(|v| *v == V::Ref(node)) {
+                            items.remove(pos);
+                            return Ok(Some(V::I32(1)));
+                        }
                     }
                 }
             }
