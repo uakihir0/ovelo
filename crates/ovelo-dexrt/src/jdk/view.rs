@@ -188,6 +188,8 @@ const P_MEAS_H: u32 = 0xFFFD_FFE4;
 /// `getSuggestedMinimum*`.
 const P_MINW: u32 = 0xFFFD_FFDF;
 const P_MINH: u32 = 0xFFFD_FFDE;
+const P_WIDTH_EXACT: u32 = 0xFFFD_FFDD;
+const P_HEIGHT_EXACT: u32 = 0xFFFD_FFDC;
 /// `LinearLayout.setOrientation` — 0=HORIZONTAL, 1=VERTICAL.
 const P_ORIENTATION: u32 = 0xFFFD_FFDD;
 /// CompoundButton checked state / RadioGroup's checked child id.
@@ -4387,6 +4389,14 @@ pub(crate) fn call(
             mark_layout_requested(vm, this);
             Some(None)
         }
+        "setWidth" => {
+            pseudo_set(vm, this, P_WIDTH_EXACT, V::I32(vint(args.get(1))));
+            Some(None)
+        }
+        "setHeight" => {
+            pseudo_set(vm, this, P_HEIGHT_EXACT, V::I32(vint(args.get(1))));
+            Some(None)
+        }
         "setMinimumWidth" => {
             pseudo_set(vm, this, P_MINW, V::I32(vint(args.get(1))));
             Some(None)
@@ -7176,8 +7186,20 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
         // drawable intrinsic): AT_MOST → min(desired, spec). A leaf's
         // requested minimum is part of that desired extent — otherwise
         // wrap_content ignores android:minWidth/minHeight entirely.
-        let desired_w = (cw + pad_w).max(min_dim(vm, this, P_MINW, "minWidth"));
+        let mut desired_w = (cw + pad_w).max(min_dim(vm, this, P_MINW, "minWidth"));
         let mut desired_h = (chh + pad_h).max(min_dim(vm, this, P_MINH, "minHeight"));
+        if let Some(w) = pseudo_get(vm, this, P_WIDTH_EXACT)
+            .map(i32v)
+            .filter(|w| *w > 0)
+        {
+            desired_w = w;
+        }
+        if let Some(h) = pseudo_get(vm, this, P_HEIGHT_EXACT)
+            .map(i32v)
+            .filter(|h| *h > 0)
+        {
+            desired_h = h;
+        }
         // Text input widgets inherit a touch-target minimum from their
         // platform background/style. That minimum lives in framework
         // constructor state this runtime does not fully materialize, so
