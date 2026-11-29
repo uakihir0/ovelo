@@ -604,6 +604,39 @@ pub(crate) fn call(
                 _ => return None,
             })
         }
+        fn ext_of(mime: &str) -> Option<&'static str> {
+            Some(match mime {
+                "image/jpeg" => "jpg",
+                "image/png" => "png",
+                "image/gif" => "gif",
+                "image/webp" => "webp",
+                "image/bmp" => "bmp",
+                "image/svg+xml" => "svg",
+                "audio/mpeg" => "mp3",
+                "audio/mp4" => "m4a",
+                "audio/aac" => "aac",
+                "audio/ogg" => "ogg",
+                "audio/opus" => "opus",
+                "audio/wav" => "wav",
+                "audio/flac" => "flac",
+                "video/mp4" => "mp4",
+                "video/x-matroska" => "mkv",
+                "video/webm" => "webm",
+                "video/x-msvideo" => "avi",
+                "video/quicktime" => "mov",
+                "text/plain" => "txt",
+                "text/html" => "html",
+                "text/css" => "css",
+                "text/xml" => "xml",
+                "application/json" => "json",
+                "application/pdf" => "pdf",
+                "application/zip" => "zip",
+                "application/gzip" => "gz",
+                "application/x-tar" => "tar",
+                "application/vnd.android.package-archive" => "apk",
+                _ => return None,
+            })
+        }
         match name {
             "getSingleton" => Some(Some(host(vm, class, HostState::Empty))),
             "getMimeTypeFromExtension" => {
@@ -619,20 +652,7 @@ pub(crate) fn call(
                 let mime = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0)))
                     .unwrap_or_default()
                     .to_ascii_lowercase();
-                let ext = [
-                    ("image/jpeg", "jpg"),
-                    ("image/png", "png"),
-                    ("image/gif", "gif"),
-                    ("image/webp", "webp"),
-                    ("audio/mpeg", "mp3"),
-                    ("video/mp4", "mp4"),
-                    ("text/plain", "txt"),
-                    ("application/pdf", "pdf"),
-                    ("application/vnd.android.package-archive", "apk"),
-                ]
-                .iter()
-                .find(|(m, _)| *m == mime)
-                .map(|(_, e)| *e);
+                let ext = ext_of(&mime);
                 Some(Some(match ext {
                     Some(e) => jdynstr(vm, e),
                     None => V::Ref(0),
@@ -642,20 +662,7 @@ pub(crate) fn call(
                 let mime = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0)))
                     .unwrap_or_default()
                     .to_ascii_lowercase();
-                Some(Some(V::I32(
-                    [
-                        "image/jpeg",
-                        "image/png",
-                        "image/gif",
-                        "image/webp",
-                        "audio/mpeg",
-                        "video/mp4",
-                        "text/plain",
-                        "application/pdf",
-                        "application/vnd.android.package-archive",
-                    ]
-                    .contains(&mime.as_str()) as i32,
-                )))
+                Some(Some(V::I32(ext_of(&mime).is_some() as i32)))
             }
             "hasExtension" => {
                 let ext = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0)))
