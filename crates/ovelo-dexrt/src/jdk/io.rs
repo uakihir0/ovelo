@@ -36,6 +36,48 @@ pub(crate) fn call(
         || class == "Ljava/security/cert/X509Certificate;"
     {
         cert_call(vm, class, name, args)
+    } else if class == "Ljava/io/RandomAccessFile;" && name == "<init>" {
+        let arg = args.get(1).copied().unwrap_or(V::Ref(0));
+        if let Some(path) = stream_arg_path(vm, arg) {
+            let path = fspath(vm, &path);
+            let file = std::fs::OpenOptions::new()
+                .read(true)
+                .write(true)
+                .create(true)
+                .open(path)
+                .ok();
+            if let Some(file) = file {
+                replace_host_state(vm, args[0], class, HostState::File(file));
+            }
+        }
+        Some(None)
+    } else if class == "Ljava/io/RandomAccessFile;"
+        && matches!(name, "seek" | "getFilePointer" | "length")
+    {
+        let mut out = None;
+        let this = match args.first() {
+            Some(V::Ref(h)) => *h,
+            _ => 0,
+        };
+        if let Some(Obj::Host {
+            state: HostState::File(f),
+            ..
+        }) = vm.heap.get_mut(this)
+        {
+            use std::io::{Seek, SeekFrom};
+            match name {
+                "seek" => {
+                    let _ = f.seek(SeekFrom::Start(
+                        i64v(args.get(1).copied().unwrap_or(V::I64(0))).max(0) as u64,
+                    ));
+                    return Ok(Some(None));
+                }
+                "getFilePointer" => out = Some(V::I64(f.stream_position().unwrap_or(0) as i64)),
+                "length" => out = Some(V::I64(f.metadata().map(|m| m.len()).unwrap_or(0) as i64)),
+                _ => {}
+            }
+        }
+        Some(out)
     } else if class.ends_with("FileOutputStream;") && name == "<init>" {
         let arg = args.get(1).copied().unwrap_or(V::Ref(0));
         let append = args.get(2).is_some_and(|v| i32v(*v) != 0);
