@@ -468,6 +468,18 @@ pub(crate) fn call(
         }
     } else if class == "Landroid/util/JsonReader;" {
         jsonreader_call(vm, name, args)
+    } else if class == "Landroid/os/StatFs;" {
+        match name {
+            "<init>" | "restat" => Some(None),
+            "getAvailableBlocksLong" | "getFreeBlocksLong" => Some(Some(V::I64(262_144))),
+            "getAvailableBlocks" | "getFreeBlocks" => Some(Some(V::I32(262_144))),
+            "getBlockSizeLong" => Some(Some(V::I64(4_096))),
+            "getBlockSize" => Some(Some(V::I32(4_096))),
+            "getAvailableBytes" | "getFreeBytes" => Some(Some(V::I64(1_i64 << 30))),
+            "getTotalBytes" | "getBlockCountLong" => Some(Some(V::I64(16_i64 << 30))),
+            "getBlockCount" => Some(Some(V::I32(4_194_304))),
+            _ => None,
+        }
     } else if class == "Landroid/util/Size;" {
         // Size's width/height are private final fields in the framework;
         // keep them as pseudo state because the constructor receiver can

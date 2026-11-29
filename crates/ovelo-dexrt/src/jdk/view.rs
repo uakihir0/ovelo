@@ -1481,6 +1481,9 @@ const P_ADAPTERVIEW_ADAPTER: u32 = u32::MAX - 800;
 const P_ADAPTERVIEW_ROWS: u32 = u32::MAX - 801;
 const P_ARRAYADAPTER_DATA: u32 = u32::MAX - 802;
 const P_ARRAYADAPTER_VIEWS: u32 = u32::MAX - 803;
+const P_ADAPTERVIEW_ITEM_LISTENER: u32 = u32::MAX - 804;
+const P_ADAPTER_ROW_PARENT: u32 = u32::MAX - 805;
+const P_ADAPTER_ROW_POS: u32 = u32::MAX - 806;
 
 fn list_values(vm: &Vm, h: u32) -> Option<Vec<V>> {
     match vm.heap.get(h) {
@@ -1591,6 +1594,9 @@ fn refresh_adapter_view(vm: &mut Vm, view: u32) {
         if row_h == 0 {
             continue;
         }
+        pseudo_set(vm, row_h, P_ADAPTER_ROW_PARENT, V::Ref(view));
+        pseudo_set(vm, row_h, P_ADAPTER_ROW_POS, V::I32(pos));
+        pseudo_set(vm, row_h, P_CLICKABLE, V::I32(1));
         vm.view_roots.retain(|r| *r != row_h);
         attach_at(vm, view, V::Ref(row_h), None, false, None);
         if let Some(Obj::Host {
@@ -3153,6 +3159,11 @@ pub(crate) fn call(
             }
             Some(None)
         }
+        "setOnItemClickListener" => {
+            let listener = args.get(1).copied().unwrap_or(V::Ref(0));
+            pseudo_set(vm, this, P_ADAPTERVIEW_ITEM_LISTENER, listener);
+            Some(None)
+        }
         "setOnClickListener"
         | "setOnLongClickListener"
         | "setOnFocusChangeListener"
@@ -3179,6 +3190,31 @@ pub(crate) fn call(
             })
         }
         "performClick" | "callOnClick" => {
+            if let Some(V::Ref(parent)) = pseudo_get(vm, this, P_ADAPTER_ROW_PARENT) {
+                if parent != 0 {
+                    if let Some(V::Ref(listener)) =
+                        pseudo_get(vm, parent, P_ADAPTERVIEW_ITEM_LISTENER)
+                    {
+                        if listener != 0 {
+                            let pos = match pseudo_get(vm, this, P_ADAPTER_ROW_POS) {
+                                Some(v) => i32v(v),
+                                None => 0,
+                            };
+                            let _ = vm.call_virtual(
+                                listener,
+                                "onItemClick",
+                                &[
+                                    V::Ref(parent),
+                                    V::Ref(this),
+                                    V::I32(pos),
+                                    V::I64(pos as i64),
+                                ],
+                            );
+                            return Ok(Some(Some(V::I32(1))));
+                        }
+                    }
+                }
+            }
             let has_custom_click_listener =
                 matches!(pseudo_get(vm, this, P_LISTENER), Some(V::Ref(l)) if l != 0);
             if !has_custom_click_listener {
@@ -3908,7 +3944,6 @@ pub(crate) fn call(
         | "setEnabled_true"
         | "setCheckMarkDrawable"
         | "setIndeterminate"
-        | "setOnItemClickListener"
         | "setMinWidth"
         | "setMinHeight"
         | "setMaxWidth"

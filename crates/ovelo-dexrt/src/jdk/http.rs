@@ -666,10 +666,10 @@ fn response_body(vm: &mut Vm, content_type: &str, bytes: Vec<u8>) -> Result<u32>
     {
         return Ok(0);
     }
-    let buf = vm.instantiate("Lokio/Buffer;")?;
-    let bs = vm.instantiate_with("Lokio/ByteString;", &[V::Ref(arr)])?;
-    vm.call_virtual_sig(buf, "write", &["Lokio/ByteString;"], &[V::Ref(bs)])?;
-    let src = vm.instantiate_with("Lokio/RealBufferedSource;", &[V::Ref(buf)])?;
+    let timeout = vm.instantiate("Lokio/Timeout;")?;
+    let input_source =
+        vm.instantiate_with("Lokio/InputStreamSource;", &[input, V::Ref(timeout)])?;
+    let src = vm.instantiate_with("Lokio/RealBufferedSource;", &[V::Ref(input_source)])?;
     let ct = if content_type.is_empty() {
         V::Ref(0)
     } else {

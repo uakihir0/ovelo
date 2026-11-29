@@ -1021,7 +1021,26 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                     };
                     eprintln!("[sdbg] {name} {td}#{this} -> {id}#{inner}");
                 }
-                if let Some(v) = vm.call_virtual_rt(inner, name, &args[1..])? {
+                let mut dargs = args[1..].to_vec();
+                if name == "read" && dargs.len() == 1 {
+                    let len = match dargs[0] {
+                        V::Ref(h) => match vm.heap.get(h) {
+                            Some(Obj::Array { data, .. }) => data.len() as i32,
+                            _ => 0,
+                        },
+                        _ => 0,
+                    };
+                    dargs.push(V::I32(0));
+                    dargs.push(V::I32(len));
+                }
+                let delegated = vm.call_virtual_rt(inner, name, &dargs);
+                if crate::dbg_flag("OVELO_STREAMDBG") {
+                    match &delegated {
+                        Ok(v) => eprintln!("[sdbg] delegate {name} inner#{inner} -> {v:?}"),
+                        Err(_) => eprintln!("[sdbg] delegate {name} inner#{inner} -> error"),
+                    }
+                }
+                if let Some(v) = delegated? {
                     if matches!(name, "mark" | "reset" | "close") {
                         return Ok(Some(None));
                     }
