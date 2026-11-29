@@ -297,14 +297,31 @@ fn layout_lines(vm: &Vm, this: u32) -> Vec<(String, f32)> {
     let mut lines: Vec<(String, f32)> = Vec::new();
     for seg in text.split('\n') {
         let (mut cur, mut cur_w) = (String::new(), 0f32);
+        let mut break_ix = 0usize;
+        let mut break_w = 0f32;
         for ch in seg.chars() {
             let cw = gfx::measure_text(&ch.to_string(), size);
             if !cur.is_empty() && cur_w + cw > maxw {
-                lines.push((std::mem::take(&mut cur), cur_w));
-                cur_w = 0.0;
+                if break_ix > 0 && break_ix < cur.chars().count() {
+                    let mut it: Vec<char> = cur.chars().collect();
+                    let rest: String = it.split_off(break_ix).iter().collect();
+                    cur = it.into_iter().collect();
+                    lines.push((cur.trim_end().to_string(), break_w));
+                    cur = rest.trim_start().to_string();
+                    cur_w = gfx::measure_text(&cur, size);
+                } else {
+                    lines.push((std::mem::take(&mut cur), cur_w));
+                    cur_w = 0.0;
+                }
+                break_ix = 0;
+                break_w = 0.0;
             }
             cur.push(ch);
             cur_w += cw;
+            if ch.is_whitespace() || ch == '-' {
+                break_ix = cur.chars().count();
+                break_w = cur_w;
+            }
         }
         lines.push((cur, cur_w));
     }
