@@ -47,8 +47,14 @@ pub(crate) fn call(
                 .truncate(false)
                 .open(&path)
                 .ok();
-            if let Some(file) = file {
-                replace_host_state(vm, args[0], class, HostState::File(file));
+            match file {
+                Some(file) => replace_host_state(vm, args[0], class, HostState::File(file)),
+                None => {
+                    return Err(vm.throw_builtin(
+                        "Ljava/io/FileNotFoundException;",
+                        "RandomAccessFile open failed",
+                    ));
+                }
             }
         }
         Some(None)
@@ -97,14 +103,18 @@ pub(crate) fn call(
             use std::io::{Seek, SeekFrom};
             match name {
                 "seek" => {
-                    let _ = f.seek(SeekFrom::Start(
+                    if let Err(e) = f.seek(SeekFrom::Start(
                         i64v(args.get(1).copied().unwrap_or(V::I64(0))).max(0) as u64,
-                    ));
+                    )) {
+                        return Err(vm.throw_builtin("Ljava/io/IOException;", &e.to_string()));
+                    }
                     return Ok(Some(None));
                 }
                 "write" => {
                     use std::io::Write as _;
-                    let _ = f.write_all(&write_bytes);
+                    if let Err(e) = f.write_all(&write_bytes) {
+                        return Err(vm.throw_builtin("Ljava/io/IOException;", &e.to_string()));
+                    }
                     return Ok(Some(None));
                 }
                 "close" => return Ok(Some(None)),
