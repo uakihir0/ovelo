@@ -1038,8 +1038,11 @@ fn html_visible_text(html: &str) -> String {
         }
         if let Some(hidden) = skipping.clone() {
             let close = format!("/{hidden}");
-            let ahead: String = chars.clone().take(close.len()).collect();
-            if !ahead.eq_ignore_ascii_case(&close) {
+            let ahead: String = chars.clone().take(close.len().max(4)).collect();
+            let implicit_body =
+                hidden == "head" && ahead[..4.min(ahead.len())].eq_ignore_ascii_case("body");
+            if !implicit_body && !ahead[..close.len().min(ahead.len())].eq_ignore_ascii_case(&close)
+            {
                 continue;
             }
         }
@@ -1071,6 +1074,9 @@ fn html_visible_text(html: &str) -> String {
         if matches!(name.as_str(), "head" | "script" | "style") {
             skipping = if closing { None } else { Some(name.clone()) };
             continue;
+        }
+        if name == "body" && skipping.as_deref() == Some("head") {
+            skipping = None;
         }
         if skipping.is_some() {
             continue;
