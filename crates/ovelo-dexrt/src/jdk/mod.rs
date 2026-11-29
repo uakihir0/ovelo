@@ -995,50 +995,55 @@ pub(crate) fn v_to_s(vm: &mut Vm, v: V) -> String {
         V::F64(f) => fmt_f64(f),
         V::Ref(h) => match vm.heap.get(h) {
             Some(Obj::Str(t)) => t.clone(),
-            Some(Obj::Host { desc, state, .. }) => match state {
-                HostState::StrBuf(t) | HostState::Path(t) | HostState::Regex(t) => t.clone(),
-                HostState::Slot(inner) => {
-                    if desc == "Ljava/lang/Boolean;" {
-                        // String.valueOf(Boolean) — "true"/"false", not 0/1.
-                        if matches!(inner, V::I32(0)) {
-                            "false".to_string()
+            Some(Obj::Host { desc, state, .. }) => {
+                if desc == "Ljava/math/BigInteger;" {
+                    return math::big_integer_to_string(vm, h, 10);
+                }
+                match state {
+                    HostState::StrBuf(t) | HostState::Path(t) | HostState::Regex(t) => t.clone(),
+                    HostState::Slot(inner) => {
+                        if desc == "Ljava/lang/Boolean;" {
+                            // String.valueOf(Boolean) — "true"/"false", not 0/1.
+                            if matches!(inner, V::I32(0)) {
+                                "false".to_string()
+                            } else {
+                                "true".to_string()
+                            }
+                        } else if desc == "Ljava/math/BigDecimal;" {
+                            math::fmt_bd(match inner {
+                                V::F64(f) => *f,
+                                V::F32(f) => *f as f64,
+                                V::I64(i) => *i as f64,
+                                V::I32(i) => *i as f64,
+                                _ => 0.0,
+                            })
                         } else {
-                            "true".to_string()
+                            v_to_s(vm, *inner)
                         }
-                    } else if desc == "Ljava/math/BigDecimal;" {
-                        math::fmt_bd(match inner {
-                            V::F64(f) => *f,
-                            V::F32(f) => *f as f64,
-                            V::I64(i) => *i as f64,
-                            V::I32(i) => *i as f64,
-                            _ => 0.0,
+                    }
+                    HostState::Millis(ms) => time::date_to_string(*ms),
+                    HostState::List(l) => {
+                        let parts: Vec<String> = l.iter().map(|e| shallow_s(vm, *e)).collect();
+                        format!("[{}]", parts.join(", "))
+                    }
+                    HostState::Map(m) => {
+                        let parts: Vec<String> = m
+                            .iter()
+                            .map(|(k, v)| format!("{}={}", shallow_s(vm, *k), shallow_s(vm, *v)))
+                            .collect();
+                        format!("{{{}}}", parts.join(", "))
+                    }
+                    _ => {
+                        // `new String(x)` and other P_DATA-backed mirrors
+                        // keep their real text in the field table — s()
+                        // reads it; the identity string is the last resort.
+                        s(vm, h).unwrap_or_else(|| {
+                            let d = desc.trim_start_matches('L').trim_end_matches(';');
+                            format!("{d}@{h:x}")
                         })
-                    } else {
-                        v_to_s(vm, *inner)
                     }
                 }
-                HostState::Millis(ms) => time::date_to_string(*ms),
-                HostState::List(l) => {
-                    let parts: Vec<String> = l.iter().map(|e| shallow_s(vm, *e)).collect();
-                    format!("[{}]", parts.join(", "))
-                }
-                HostState::Map(m) => {
-                    let parts: Vec<String> = m
-                        .iter()
-                        .map(|(k, v)| format!("{}={}", shallow_s(vm, *k), shallow_s(vm, *v)))
-                        .collect();
-                    format!("{{{}}}", parts.join(", "))
-                }
-                _ => {
-                    // `new String(x)` and other P_DATA-backed mirrors
-                    // keep their real text in the field table — s()
-                    // reads it; the identity string is the last resort.
-                    s(vm, h).unwrap_or_else(|| {
-                        let d = desc.trim_start_matches('L').trim_end_matches(';');
-                        format!("{d}@{h:x}")
-                    })
-                }
-            },
+            }
             Some(Obj::Instance { .. }) => match vm.call_virtual(h, "toString", &[]) {
                 Ok(Some(r)) => sv(vm, r).unwrap_or_else(|| format!("object@{h:x}")),
                 _ => format!("object@{h:x}"),

@@ -244,14 +244,49 @@ fn mag_to_radix(mag: &[u8], radix: u32) -> String {
     digits.iter().rev().collect()
 }
 
-fn parse_mag_radix(text: &str, radix: u32) -> (i32, Vec<u8>) {
+pub(crate) fn big_integer_to_string(vm: &Vm, h: u32, radix: u32) -> String {
+    let (sign, mag) = bi_parts(vm, h).unwrap_or((0, Vec::new()));
+    let mut text = mag_to_radix(&mag, radix.clamp(2, 36));
+    if sign < 0 && text != "0" {
+        text.insert(0, '-');
+    }
+    text
+}
+
+fn unicode_decimal_digit(c: char) -> Option<u32> {
+    let n = c as u32;
+    for zero in [
+        0x0660, 0x06f0, 0x0966, 0x09e6, 0x0a66, 0x0ae6, 0x0b66, 0x0be6, 0x0c66, 0x0ce6, 0x0d66,
+        0x0de6, 0x0e50, 0x0ed0, 0x0f20, 0x1040, 0x1090, 0x17e0, 0x1810, 0x1946, 0x19d0, 0x1b50,
+        0x1bb0, 0x1c40, 0x1c50, 0xa620, 0xa8d0, 0xa900, 0xa9d0, 0xa9f0, 0xaa50, 0xabf0, 0xff10,
+        0x104a0, 0x10d30, 0x11066, 0x110f0, 0x11136, 0x111d0, 0x112d0, 0x11366, 0x11450, 0x114d0,
+        0x11650, 0x116c0, 0x11730, 0x118e0, 0x11950, 0x11c50, 0x11d50, 0x11da0, 0x16a60, 0x16ac0,
+        0x16b50, 0x1d7ce, 0x1e140, 0x1e2f0, 0x1e4f0, 0x1e950, 0x1fbf0,
+    ] {
+        if (zero..zero + 10).contains(&n) {
+            return Some(n - zero);
+        }
+    }
+    None
+}
+
+fn parse_digit(c: char, radix: u32) -> Option<u32> {
+    c.to_digit(radix)
+        .or_else(|| unicode_decimal_digit(c).filter(|d| *d < radix))
+}
+
+fn parse_mag_radix(text: &str, radix: u32) -> Result<(i32, Vec<u8>), ()> {
     let (negative, text) = text
         .strip_prefix('-')
         .map_or((false, text), |rest| (true, rest));
+    let digits = text.trim_start_matches('+');
+    if digits.is_empty() {
+        return Err(());
+    }
     let mut mag = vec![0u8];
-    for c in text.trim_start_matches('+').chars() {
-        let Some(d) = c.to_digit(radix) else {
-            continue;
+    for c in digits.chars() {
+        let Some(d) = parse_digit(c, radix) else {
+            return Err(());
         };
         let mut carry = d;
         for b in mag.iter_mut().rev() {
@@ -272,7 +307,7 @@ fn parse_mag_radix(text: &str, radix: u32) -> (i32, Vec<u8>) {
     } else {
         1
     };
-    (sign, mag)
+    Ok((sign, mag))
 }
 
 fn set_bi(vm: &mut Vm, h: u32, sign: i32, mag: Vec<u8>) {
@@ -343,7 +378,8 @@ pub(crate) fn call(
                                 _ => Vec::new(),
                             };
                             if signum < 0 {
-                                (-1, complement_magnitude(&bytes))
+                                let mag = trim_mag(bytes);
+                                (if mag.is_empty() { 0 } else { -1 }, mag)
                             } else if signum == 0 {
                                 (0, Vec::new())
                             } else {
@@ -372,7 +408,15 @@ pub(crate) fn call(
                                 .map(|v| i32v(*v) as u32)
                                 .unwrap_or(10)
                                 .clamp(2, 36);
-                            parse_mag_radix(&text, radix)
+                            match parse_mag_radix(&text, radix) {
+                                Ok(parsed) => parsed,
+                                Err(()) => {
+                                    return Err(vm.throw_builtin(
+                                        "Ljava/lang/NumberFormatException;",
+                                        "invalid BigInteger digit",
+                                    ));
+                                }
+                            }
                         }
                         None => (0, Vec::new()),
                     };
@@ -387,22 +431,11 @@ pub(crate) fn call(
                 Some(None)
             }
             "toString" => {
-                let (sign, mag) = match this {
-                    V::Ref(h) => bi_parts(vm, h).unwrap_or((0, Vec::new())),
-                    _ => (0, Vec::new()),
+                let radix = args.get(1).map(|v| i32v(*v) as u32).unwrap_or(10);
+                let text = match this {
+                    V::Ref(h) => big_integer_to_string(vm, h, radix),
+                    _ => "0".into(),
                 };
-                let radix = args
-                    .get(1)
-                    .map(|v| i32v(*v) as u32)
-                    .unwrap_or(10)
-                    .clamp(2, 36);
-                let mut text = mag_to_radix(&mag, radix);
-                if crate::dbg_flag("OVELO_MATHDBG") {
-                    eprintln!("[mathdbg] BigInteger text sign={sign} maglen={} radix={radix} text={text:?}", mag.len());
-                }
-                if sign < 0 && text != "0" {
-                    text.insert(0, '-');
-                }
                 Some(Some(jdynstr(vm, &text)))
             }
             "intValue" => {
