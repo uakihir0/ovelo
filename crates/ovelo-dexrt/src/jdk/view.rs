@@ -443,6 +443,8 @@ pub struct DexViewInfo {
     pub max_lines: Option<i32>,
     /// `android:ellipsize` mode: 1 start, 2 middle, 3/4 end.
     pub ellipsize: i32,
+    /// `android:singleLine` transformation/horizontal-scroll behavior.
+    pub single_line: bool,
     /// Horizontal scroll offset (`scrollTo`/`setScrollX`).
     pub scroll_x: i32,
     /// Vertical scroll offset (`scrollTo`/`setScrollY`).
@@ -1447,6 +1449,7 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
             Some(V::I32(n)) => n,
             _ => 0,
         },
+        single_line: attr_single_line(vm, h),
         compound_checked: if is_compound {
             Some(matches!(pseudo_get(vm, h, P_CHECKED), Some(V::I32(v)) if v != 0))
         } else {

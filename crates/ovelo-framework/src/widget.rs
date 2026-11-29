@@ -297,6 +297,8 @@ pub struct TextView {
     pub max_lines: Option<i32>,
     /// `android:ellipsize` mode: 1 start, 2 middle, 3/4 end.
     pub ellipsize: i32,
+    /// `android:singleLine` transformation/horizontal-scroll behavior.
+    pub single_line: bool,
     /// CompoundButton checked state; `Some` reserves and draws the
     /// button-box affordance even when the label is empty.
     pub checked: Option<bool>,
@@ -315,6 +317,7 @@ impl TextView {
             gravity: 0,
             max_lines: None,
             ellipsize: 0,
+            single_line: false,
             checked: None,
         };
         v.view.desired = v.measure_text(None);
@@ -344,7 +347,7 @@ impl TextView {
     }
 
     fn measure_text(&self, max_w: Option<i32>) -> Size {
-        let single_line = self.max_lines == Some(1);
+        let single_line = self.single_line;
         let transformed = singleline_transformed(self.shown_text(), single_line);
         let shown = transformed.as_ref();
         let box_w = if self.checked.is_some() {
@@ -501,7 +504,7 @@ impl Drawable for TextView {
                 );
             }
         }
-        let single_line = self.max_lines == Some(1);
+        let single_line = self.single_line;
         let transformed = singleline_transformed(self.shown_text(), single_line);
         let shown = transformed.as_ref();
         let compound_w = if self.checked.is_some() && !shown.is_empty() {

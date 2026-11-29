@@ -618,6 +618,10 @@ fn update_dex_view(g: &mut GuestView, info: &ovelo_dexrt::DexViewInfo) {
             tv.ellipsize = info.ellipsize;
             tv.invalidate();
         }
+        if tv.single_line != info.single_line {
+            tv.single_line = info.single_line;
+            tv.invalidate();
+        }
         if tv.checked != info.compound_checked {
             tv.checked = info.compound_checked;
             tv.set_text(tv.text.clone());
