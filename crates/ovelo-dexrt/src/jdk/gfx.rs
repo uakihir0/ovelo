@@ -512,6 +512,10 @@ fn bitmap_fonts<R>(f: impl FnOnce(&ovelo_ui::FontSet) -> R) -> R {
             ] {
                 fonts.load_file(path);
             }
+            fonts.load_dirs(&[
+                "/System/Library/Fonts",
+                "/System/Library/Fonts/Supplemental",
+            ]);
             *cell.borrow_mut() = Some(fonts);
         }
         f(cell.borrow().as_ref().expect("bitmap font set"))
