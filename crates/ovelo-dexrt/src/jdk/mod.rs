@@ -709,8 +709,10 @@ fn dispatch_task(vm: &mut Vm, r: u32) -> std::result::Result<Option<V>, ovelo_er
             return Ok(None);
         }
         if crate::jdk::android::async_task_cancelled(vm, task) {
-            let out = crate::jdk::android::call_async_task_cancelled(vm, task, V::Ref(0));
-            rt_out(vm, out)?;
+            let done = vm.alloc_host("Ljava/lang/Runnable;", HostState::Empty);
+            pseudo_set(vm, done, P_ASYNC_TASK, V::Ref(task));
+            pseudo_set(vm, done, P_ASYNC_RESULT, V::Ref(0));
+            vm.enqueue_runnable(done, true);
             return Ok(None);
         }
         let params = pseudo_get(vm, r, P_ASYNC_PARAMS).unwrap_or(V::Ref(0));
