@@ -765,28 +765,89 @@ pub fn check_zones(tag: &str) {
     native::check_all_zones(tag)
 }
 
+/// Whether the application theme inherits from a dark framework theme.
+/// Framework style resources are not packaged in the APK, so the normal
+/// parent walk stops at their ids; recognize the public AOSP style ids.
+pub fn theme_is_dark(vm: &Vm) -> bool {
+    let Some(res) = vm.apk_res.as_ref() else {
+        return false;
+    };
+    let mut cur = vm.theme_id;
+    for _ in 0..24 {
+        match cur {
+            // Theme.Black, Theme.Holo dark, Theme.DeviceDefault dark, and
+            // Theme.Material dark families.
+            0x0103_0008..=0x0103_000a
+            | 0x0103_006b..=0x0103_006d
+            | 0x0103_006f..=0x0103_0072
+            | 0x0103_0077..=0x0103_0078
+            | 0x0103_007b
+            | 0x0103_007d..=0x0103_007f
+            | 0x0103_0128..=0x0103_012a
+            | 0x0103_012e..=0x0103_0131
+            | 0x0103_0136..=0x0103_0137
+            | 0x0103_013a
+            | 0x0103_013c..=0x0103_013e
+            | 0x0103_01dd
+            | 0x0103_01df
+            | 0x0103_01e1
+            | 0x0103_01e3
+            | 0x0103_0223..=0x0103_0236 => return true,
+            // Theme.Light, Holo/DeviceDefault light, Material light.
+            0x0103_000c..=0x0103_006a
+            | 0x0103_006e
+            | 0x0103_0073..=0x0103_0076
+            | 0x0103_0079..=0x0103_007a
+            | 0x0103_007c
+            | 0x0103_00f0..=0x0103_00f1
+            | 0x0103_0119
+            | 0x0103_012b..=0x0103_012d
+            | 0x0103_0132..=0x0103_0135
+            | 0x0103_0138..=0x0103_0139
+            | 0x0103_013b
+            | 0x0103_013f
+            | 0x0103_01de
+            | 0x0103_01e0
+            | 0x0103_01e2
+            | 0x0103_01e4
+            | 0x0103_0237..=0x0103_0246 => return false,
+            _ => {}
+        }
+        match res.style_parent(cur) {
+            Some(parent) if parent != 0 && parent != cur => cur = parent,
+            _ => return false,
+        }
+    }
+    false
+}
+
+fn framework_theme_color(attr_id: u32, dark: bool) -> Option<u32> {
+    match attr_id {
+        0x0101_0031 | 0x0101_0054 | 0x0101_005e => {
+            Some(if dark { 0xff30_3030 } else { 0xfffa_fafa })
+        }
+        0x0101_0036 => Some(if dark { 0xdeff_ffff } else { 0xde00_0000 }),
+        0x0101_0038 => Some(if dark { 0xb3ff_ffff } else { 0x8a00_0000 }),
+        0x0101_009a => Some(if dark { 0x80ff_ffff } else { 0x8000_0000 }),
+        _ => None,
+    }
+}
+
 /// Resolve a theme attribute to an ARGB color — `android.R.attr.windowBackground`
 /// and friends. Chases `?attr` hops through the bound theme and
 /// `@drawable` references to a representative flat color.
 pub fn theme_color(vm: &Vm, attr_id: u32) -> Option<u32> {
-    let res = vm.apk_res.as_ref()?;
-    let mut cur = attr_id;
-    for _ in 0..8 {
-        let ev = res.style_item(vm.theme_id, cur).cloned()?;
-        match ev.data_type {
-            0x02 => cur = ev.data,
-            0x1c..=0x1f | 0x10 | 0x11 => return Some(ev.data),
-            0x01 => {
-                return jdk::vector::resolve_ref_color(
-                    jdk::vector::RCtx {
-                        res,
-                        theme: vm.theme_id,
-                        depth: 0,
-                    },
-                    ev.data,
-                )
-                .or_else(|| {
-                    jdk::vector::drawable_flat_color(
+    if let Some(res) = vm.apk_res.as_ref() {
+        let mut cur = attr_id;
+        for _ in 0..8 {
+            let Some(ev) = res.style_item(vm.theme_id, cur).cloned() else {
+                break;
+            };
+            match ev.data_type {
+                0x02 => cur = ev.data,
+                0x1c..=0x1f | 0x10 | 0x11 => return Some(ev.data),
+                0x01 => {
+                    return jdk::vector::resolve_ref_color(
                         jdk::vector::RCtx {
                             res,
                             theme: vm.theme_id,
@@ -794,13 +855,24 @@ pub fn theme_color(vm: &Vm, attr_id: u32) -> Option<u32> {
                         },
                         ev.data,
                     )
-                });
+                    .or_else(|| {
+                        jdk::vector::drawable_flat_color(
+                            jdk::vector::RCtx {
+                                res,
+                                theme: vm.theme_id,
+                                depth: 0,
+                            },
+                            ev.data,
+                        )
+                    })
+                    .or_else(|| framework_theme_color(attr_id, theme_is_dark(vm)));
+                }
+                0x03 => return ev.string.as_deref().and_then(jdk::vector::parse_color),
+                _ => break,
             }
-            0x03 => return ev.string.as_deref().and_then(jdk::vector::parse_color),
-            _ => return None,
         }
     }
-    None
+    framework_theme_color(attr_id, theme_is_dark(vm))
 }
 
 /// `theme_color` looked up by attr name (`colorSurface`, …) — used for
