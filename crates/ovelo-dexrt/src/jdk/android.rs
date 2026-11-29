@@ -1591,13 +1591,13 @@ pub(crate) fn call(
                     .max(0);
                     let deadline = now_ms().saturating_add(ms) as u64;
                     while (now_ms() as u64) < deadline {
-                        let remain = deadline.saturating_sub(now_ms() as u64);
-                        match vm.park_drain_within(remain.min(5)) {
-                            Ok(()) => {}
-                            Err(crate::E::Vm(e)) if e.cause() == "ovelo.park" => {
-                                std::thread::sleep(std::time::Duration::from_millis(1));
-                            }
-                            Err(e) => return Err(e),
+                        // A sleeping worker must not run main-loop callbacks
+                        // ahead of their turn (they would inherit the worker
+                        // identity). Other workers can make progress while
+                        // this Java stack stays blocked at the sleep call.
+                        if vm.drain_worker_runnables(16) == 0 {
+                            let remain = deadline.saturating_sub(now_ms() as u64);
+                            std::thread::sleep(std::time::Duration::from_millis(remain.min(5)));
                         }
                     }
                     return Ok(Some(None));
