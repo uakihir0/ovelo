@@ -955,10 +955,19 @@ pub(crate) fn run_on_worker(
     let resumed = co.resume((vm as *mut Vm, r));
     let v = match resumed {
         corosensei::CoroutineResult::Yield(()) => {
+            let due = vm.sleep_until.get(&r).copied().unwrap_or(0);
+            vm.coroutine_sleepers.insert(r, due);
             vm.worker_coroutines.insert(r, co);
             Err(crate::err("ovelo.park"))
         }
-        corosensei::CoroutineResult::Return(out) => out,
+        corosensei::CoroutineResult::Return(out) => {
+            if let Some(waiting) = vm.worker_waiters.remove(&r) {
+                for on_main in waiting {
+                    vm.pending_runnables.push_back((r, on_main));
+                }
+            }
+            out
+        }
     };
     vm.cur_thread = prev;
     vm.cur_runnable = prev_r;

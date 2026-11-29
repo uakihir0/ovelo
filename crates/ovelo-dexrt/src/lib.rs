@@ -622,6 +622,14 @@ pub struct Vm {
     /// Runnable -> its live coroutine yielder while the activation is
     /// suspended or executing.
     pub(crate) worker_yielders: HashMap<u32, usize>,
+    /// Runnables whose delayed queue slot is their coroutine sleep wake.
+    pub(crate) coroutine_sleepers: HashMap<u32, u64>,
+    /// Sleeping coroutine runnables whose wake slot reached the front of
+    /// the live queue. Other posts of the same Runnable wait for the
+    /// current activation to finish rather than resuming it early.
+    pub(crate) coroutine_ready: hashbrown::HashSet<u32>,
+    /// Runnable -> executions submitted while its coroutine was asleep.
+    pub(crate) worker_waiters: HashMap<u32, std::collections::VecDeque<bool>>,
     /// True only when the VM resides at a stable address for the rest of
     /// its life. Suspended coroutine frames hold raw references to it.
     pub(crate) stable_worker_vm: bool,
@@ -1134,6 +1142,9 @@ impl Vm {
             sleep_until: HashMap::new(),
             worker_coroutines: HashMap::new(),
             worker_yielders: HashMap::new(),
+            coroutine_sleepers: HashMap::new(),
+            coroutine_ready: hashbrown::HashSet::new(),
+            worker_waiters: HashMap::new(),
             stable_worker_vm: false,
             slept_once: hashbrown::HashSet::new(),
             vto_listeners: HashMap::new(),
@@ -2909,10 +2920,15 @@ impl Vm {
             .delayed_runnables
             .extract_if(.., |(_, _, t)| *t <= now)
             .collect();
-        for (r, on_main, _) in due {
+        for (r, on_main, due_ms) in due {
             self.unparkable_delayed.remove(&r);
             self.unparkable_delayed_due.remove(&r);
             self.deadline_woke.insert(r);
+            if self.coroutine_sleepers.get(&r) == Some(&due_ms) {
+                self.coroutine_sleepers.remove(&r);
+                self.coroutine_ready.insert(r);
+                continue;
+            }
             self.pending_runnables.push_back((r, on_main));
         }
         self.draining = true;
@@ -3018,35 +3034,48 @@ impl Vm {
         }
         let mut ran = 0usize;
         for _ in 0..max {
-            // Android normally gives workers their own threads. On this
-            // cooperative VM strict FIFO is not fair: Compose re-posts
-            // enough main-queue work that a queued IO worker can remain
-            // behind it indefinitely. Alternate sides when both are
-            // present; fall back to whichever side has work.
-            let idx = if workers_only {
-                self.pending_runnables
-                    .iter()
-                    .position(|(_, on_main)| !on_main)
+            // A coroutine wake slot is not a fresh queued execution:
+            // resume it ahead of duplicate posts of the same object so
+            // those posts start only after the current activation ends.
+            let (r, on_main) = if let Some(r) = self.coroutine_ready.iter().next().copied() {
+                self.coroutine_ready.remove(&r);
+                (r, false)
             } else {
-                let preferred = self.pending_runnables.iter().position(|(_, on_main)| {
-                    if self.sched_prefer_worker {
-                        !on_main
-                    } else {
-                        *on_main
-                    }
-                });
-                preferred.or_else(|| {
-                    self.pending_runnables.iter().position(|(_, on_main)| {
+                // Android normally gives workers their own threads. On this
+                // cooperative VM strict FIFO is not fair: Compose re-posts
+                // enough main-queue work that a queued IO worker can remain
+                // behind it indefinitely. Alternate sides when both are
+                // present; fall back to whichever side has work.
+                let idx = if workers_only {
+                    self.pending_runnables
+                        .iter()
+                        .position(|(_, on_main)| !on_main)
+                } else {
+                    let preferred = self.pending_runnables.iter().position(|(_, on_main)| {
                         if self.sched_prefer_worker {
-                            *on_main
-                        } else {
                             !on_main
+                        } else {
+                            *on_main
                         }
+                    });
+                    preferred.or_else(|| {
+                        self.pending_runnables.iter().position(|(_, on_main)| {
+                            if self.sched_prefer_worker {
+                                *on_main
+                            } else {
+                                !on_main
+                            }
+                        })
                     })
-                })
-            };
-            let Some((r, on_main)) = idx.and_then(|i| self.pending_runnables.remove(i)) else {
-                break;
+                };
+                let Some((r, on_main)) = idx.and_then(|i| self.pending_runnables.remove(i)) else {
+                    break;
+                };
+                if !on_main && self.worker_coroutines.contains_key(&r) {
+                    self.worker_waiters.entry(r).or_default().push_back(on_main);
+                    continue;
+                }
+                (r, on_main)
             };
             self.sched_prefer_worker = on_main;
             let out = if on_main {
