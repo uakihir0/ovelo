@@ -5669,6 +5669,51 @@ pub(crate) fn install(vm: &mut Vm) {
         std::rc::Rc::new(std::cell::RefCell::new(|_: &mut Vm, _: &[V]| Ok(None)))
             as crate::HostCall,
     );
+
+    // jsoup's StringBuilder pool depends on several layers of ThreadLocal,
+    // SoftReference and lambda plumbing. Keep the observable contract — an
+    // empty builder from borrowBuilder and its string from releaseBuilder —
+    // independent of that fragile plumbing.
+    let jsoup = "Lorg/jsoup/internal/StringUtil;";
+    let _ = vm.register_host(
+        jsoup,
+        "borrowBuilder",
+        "()Ljava/lang/StringBuilder;",
+        std::rc::Rc::new(std::cell::RefCell::new(|vm: &mut Vm, _: &[V]| {
+            Ok(Some(host(
+                vm,
+                "Ljava/lang/StringBuilder;",
+                HostState::StrBuf(String::new()),
+            )))
+        })) as crate::HostCall,
+    );
+    let _ = vm.register_host(
+        jsoup,
+        "releaseBuilder",
+        "(Ljava/lang/StringBuilder;)Ljava/lang/String;",
+        std::rc::Rc::new(std::cell::RefCell::new(|vm: &mut Vm, a: &[V]| {
+            let text = match a.first().copied().unwrap_or(V::Ref(0)) {
+                V::Ref(h) => match vm.heap.get_mut(h) {
+                    Some(Obj::Host {
+                        state: HostState::StrBuf(s),
+                        ..
+                    }) => {
+                        let out = s.clone();
+                        s.clear();
+                        out
+                    }
+                    _ => vm
+                        .call_virtual(h, "toString", &[])
+                        .ok()
+                        .flatten()
+                        .and_then(|v| sv(vm, v))
+                        .unwrap_or_default(),
+                },
+                _ => String::new(),
+            };
+            Ok(Some(jstr(vm, &text)))
+        })) as crate::HostCall,
+    );
 }
 
 /// The guest path a stream ctor argument points at: `File` (Path host),
