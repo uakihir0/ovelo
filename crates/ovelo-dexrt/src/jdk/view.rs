@@ -6686,6 +6686,17 @@ fn lp_field_t(vm: &Vm, lp: u32, name: &str, ty: &str) -> Option<V> {
         })
 }
 
+fn lp_weight(vm: &Vm, v: V) -> f32 {
+    match v {
+        V::F32(f) => f,
+        V::F64(f) => f as f32,
+        V::I64(l) => f64::from_bits(l as u64) as f32,
+        V::I32(i) if (i as u32) >> 24 == 0x7f => lp_px(vm, v).unwrap_or(0) as f32,
+        V::I32(i) => f32::from_bits(i as u32),
+        _ => 0.0,
+    }
+}
+
 fn lp_px(vm: &Vm, v: V) -> Option<i32> {
     let i = match v {
         V::I32(i) => i,
@@ -7338,13 +7349,7 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
                 _ => 0,
             };
             let weight = lp_field_t(vm, lp_obj, "weight", "F")
-                .map(|v| match v {
-                    V::F32(f) => f,
-                    V::F64(f) => f as f32,
-                    V::I32(i) => f32::from_bits(i as u32),
-                    V::I64(l) => f64::from_bits(l as u64) as f32,
-                    _ => 0.0,
-                })
+                .map(|v| lp_weight(vm, v))
                 .or_else(|| {
                     lp_field(vm, lp_obj, "weight")
                         .or_else(|| attr_find(vm, ch, "layout_weight"))
@@ -7451,6 +7456,9 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
                         child_measure_spec(ph, pad_h + item.mv, lp_dim("height", "layout_height")),
                     )
                 };
+                if crate::dbg_flag("OVELO_VIEWDBG") {
+                    eprintln!("[viewdbg] weight parent h{this} ch h{} axis_dim={} weight={} old_axis={} axis_total={axis_total} axis_size={axis_size} base_total={base_total} distributable={distributable} new_axis={new_axis} ws={ws:x} hs={hs:x}", item.ch, item.axis_dim, item.weight, item.old_axis);
+                }
                 if vm
                     .call_virtual(item.ch, "measure", &[V::I32(ws), V::I32(hs)])
                     .is_ok()
@@ -8323,7 +8331,7 @@ fn lp_ctor(vm: &mut Vm, class: &str, sig: &str, args: &[V]) {
             }
             // Relative margins live on pseudos — carry them too (AOSP
             // copies startMargin/endMargin in the copy ctor).
-            for key in [P_MSTART, P_MEND] {
+            for key in [P_MSTART, P_MEND, P_LP_WIDTH, P_LP_HEIGHT, P_LP_WEIGHT] {
                 if let Some(v) = src_fields.get(&(key as u64)).copied() {
                     pseudo_set(vm, this, key, v);
                 }
