@@ -496,6 +496,81 @@ fn bitmap_mutate(vm: &mut Vm, dst_h: u32, f: impl FnOnce(&mut Vec<u8>, u32, u32)
     }
 }
 
+fn bitmap_fonts<R>(f: impl FnOnce(&ovelo_ui::FontSet) -> R) -> R {
+    thread_local! {
+        static FONTS: std::cell::RefCell<Option<ovelo_ui::FontSet>> =
+            const { std::cell::RefCell::new(None) };
+    }
+    FONTS.with(|cell| {
+        if cell.borrow().is_none() {
+            let mut fonts = ovelo_ui::FontSet::new();
+            for path in [
+                "/System/Library/Fonts/Supplemental/Arial.ttf",
+                "/System/Library/Fonts/Helvetica.ttc",
+                "/System/Library/Fonts/HelveticaNeue.ttc",
+                "/System/Library/Fonts/Geneva.ttf",
+            ] {
+                fonts.load_file(path);
+            }
+            *cell.borrow_mut() = Some(fonts);
+        }
+        f(cell.borrow().as_ref().expect("bitmap font set"))
+    })
+}
+
+fn raster_text_to_bitmap(
+    vm: &mut Vm,
+    dst_h: u32,
+    text: &str,
+    x: f32,
+    y: f32,
+    paint: PaintState,
+    m: [f32; 6],
+) {
+    if text.is_empty() {
+        return;
+    }
+    let scale = ((m[0] * m[0] + m[3] * m[3]).sqrt()).max(0.01);
+    let size = (paint.text_size * scale).max(1.0);
+    let glyphs = bitmap_fonts(|fonts| fonts.shaped_run(text, size)).unwrap_or_default();
+    if glyphs.is_empty() {
+        return;
+    }
+    let width: f32 = glyphs.iter().map(|g| g.x_adv).sum();
+    let (mut pen, base) = mat_point(m, x, y);
+    match paint.align {
+        1 => pen -= width / 2.0,
+        2 => pen -= width,
+        _ => {}
+    }
+    let argb = paint.draw_argb();
+    bitmap_mutate(vm, dst_h, |out, bw, bh| {
+        let mut pen = pen;
+        for g in &glyphs {
+            let gx0 = (pen + g.x_off).round() as i32 + g.bmp.xmin;
+            let gy0 = base.round() as i32 - g.y_off.round() as i32 - g.bmp.ymin - g.bmp.h as i32;
+            for gy in 0..g.bmp.h {
+                let yy = gy0 + gy as i32;
+                if yy < 0 || yy >= bh as i32 {
+                    continue;
+                }
+                for gx in 0..g.bmp.w {
+                    let xx = gx0 + gx as i32;
+                    if xx < 0 || xx >= bw as i32 {
+                        continue;
+                    }
+                    let cov = g.bmp.cov[gy * g.bmp.w + gx];
+                    if cov != 0 {
+                        let i = ((yy as u32 * bw + xx as u32) * 4) as usize;
+                        blend_px_coverage(out, i, argb, u32::from(cov), 255);
+                    }
+                }
+            }
+            pen += g.x_adv;
+        }
+    });
+}
+
 fn raster_shape_to_bitmap(vm: &mut Vm, dst_h: u32, op: &CanvasOp) {
     let px = |out: &mut [u8], bw: u32, x: i32, y: i32, argb: i32| {
         blend_px(out, ((y as u32 * bw + x as u32) * 4) as usize, argb);
@@ -661,6 +736,13 @@ pub(crate) fn rec(vm: &mut Vm, canvas: V, op: CanvasOp) {
         if let Some(V::Ref(th)) = pseudo_get(vm, h, PK_TARGET) {
             if th != 0 {
                 raster_shape_to_bitmap(vm, th, &op);
+            }
+        }
+    }
+    if let CanvasOp::Text { text, x, y, paint } = &op {
+        if let Some(V::Ref(th)) = pseudo_get(vm, h, PK_TARGET) {
+            if th != 0 {
+                raster_text_to_bitmap(vm, th, text, *x, *y, *paint, mat_read(vm, h));
             }
         }
     }
