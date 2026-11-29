@@ -1186,7 +1186,11 @@ impl GuestUi {
         }
 
         // ---- TextView setters ---------------------------------------------
-        for cls in ["Landroid/widget/TextView;", "Landroid/widget/Button;"] {
+        for cls in [
+            "Landroid/widget/TextView;",
+            "Landroid/widget/EditText;",
+            "Landroid/widget/Button;",
+        ] {
             Self::on(
                 ui,
                 vm,
@@ -1195,16 +1199,15 @@ impl GuestUi {
                 "(Ljava/lang/CharSequence;)V",
                 |ui, vm, a| {
                     let this = ref_arg(a, 0)?;
+                    ovelo_dexrt::pseudo_set(
+                        vm,
+                        this,
+                        ovelo_dexrt::P_TEXT,
+                        a.get(1).copied().unwrap_or(V::Ref(0)),
+                    );
                     let Some(rc) = ui.views.get(&this).cloned() else {
-                        // Dex-inflated (non-GuestView) receiver: record the
-                        // argument on the pseudo text slot so the inflated-
-                        // tree renderer still sees the string.
-                        ovelo_dexrt::pseudo_set(
-                            vm,
-                            this,
-                            ovelo_dexrt::P_TEXT,
-                            a.get(1).copied().unwrap_or(V::Ref(0)),
-                        );
+                        // Dex-inflated (non-GuestView) receiver: the pseudo
+                        // text slot is what the inflated-tree renderer reads.
                         ovelo_dexrt::mark_layout_requested(vm, this);
                         return Ok(None);
                     };
