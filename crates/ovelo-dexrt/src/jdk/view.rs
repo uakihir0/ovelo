@@ -9533,11 +9533,9 @@ pub(crate) fn dispatch_scroll(
     let popup_roots: Vec<u32> = roots
         .iter()
         .copied()
-        .filter(|r| {
-            match pseudo_get(vm, *r, P_POPUP_ROOT) {
-                Some(V::Ref(o)) if o != 0 => !class_of(vm, V::Ref(o)).contains("Toast"),
-                _ => false,
-            }
+        .filter(|r| match pseudo_get(vm, *r, P_POPUP_ROOT) {
+            Some(V::Ref(o)) if o != 0 => !class_of(vm, V::Ref(o)).contains("Toast"),
+            _ => false,
         })
         .collect();
     if !popup_roots.is_empty()
@@ -9595,7 +9593,7 @@ pub(crate) fn dispatch_scroll(
         if viewport_w == 0 || viewport_h == 0 {
             continue;
         }
-        if vm.has_dex_virtual(h, "scrollBy", &["I", "I"]) {
+        if (!vertical || !horizontal_only) && vm.has_dex_virtual(h, "scrollBy", &["I", "I"]) {
             let (step_x, step_y) = if vertical { (0, -dy) } else { (-dx, 0) };
             if step_x != 0 || step_y != 0 {
                 vm.call_virtual(h, "scrollBy", &[V::I32(step_x), V::I32(step_y)])?;
