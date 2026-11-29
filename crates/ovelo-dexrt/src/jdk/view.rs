@@ -8002,7 +8002,13 @@ fn lp_class_for(vm: &Vm, parent: u32) -> String {
 fn default_lp(vm: &mut Vm, parent: u32) -> V {
     let lp = lp_class_for(vm, parent);
     let h = vm.alloc_host(&lp, HostState::Empty);
-    lp_ctor(vm, &lp, "(II)V", &[V::Ref(h), V::I32(-2), V::I32(-2)]);
+    let parent_desc = class_of(vm, V::Ref(parent));
+    let width = if parent_desc.contains("LinearLayout") && linear_vertical(vm, parent) {
+        -1
+    } else {
+        -2
+    };
+    lp_ctor(vm, &lp, "(II)V", &[V::Ref(h), V::I32(width), V::I32(-2)]);
     V::Ref(h)
 }
 
