@@ -4977,7 +4977,9 @@ fn host_open_file_intent(vm: &mut Vm, intent: u32) -> bool {
         let Some(bytes) = provider_uri_bytes(vm, uri_v, &uri) else {
             return false;
         };
-        let ext = db::pct_dec(uri.rsplit('/').next().unwrap_or(""))
+        let leaf = uri.rsplit('/').next().unwrap_or("");
+        let leaf = leaf.split(['?', '#']).next().unwrap_or("");
+        let ext = db::pct_dec(leaf)
             .rsplit_once('.')
             .map(|(_, e)| e.to_string())
             .unwrap_or_default();
