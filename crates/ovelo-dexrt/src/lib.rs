@@ -575,9 +575,9 @@ pub struct Vm {
     /// to raise as a guest exception (host callbacks themselves cannot
     /// return `E::Throw`).
     pub(crate) host_throw: Option<u32>,
-    /// Current system clipboard text (`ClipboardManager` is service-like
+    /// Current system clipboard clip (`ClipboardManager` is service-like
     /// state even when each getSystemService call returns a fresh object).
-    pub(crate) clipboard_text: Option<String>,
+    pub(crate) clipboard_clip: Option<u32>,
     /// Set while the drain loop replays `pending_host_retry` — lets a
     /// bridged method tell a retried invocation from a fresh one
     /// (the builtin fallback already ran the dex side).
@@ -1012,7 +1012,7 @@ impl Vm {
             surface_cbs: Vec::new(),
             pending_host_retry: Vec::new(),
             host_throw: None,
-            clipboard_text: None,
+            clipboard_clip: None,
             in_host_retry: false,
             surface_sizes: HashMap::new(),
             thread_runnables: hashbrown::HashSet::new(),
@@ -2645,6 +2645,7 @@ impl Vm {
         ]);
         roots.extend(self.view_roots.iter().copied());
         roots.extend(self.prefs_files.values().copied());
+        roots.extend(self.clipboard_clip);
         // Interned enum constants are VM-lifetime singletons (like JVM
         // enum consts) — leaving them unrooted lets the sweep reclaim
         // the handle and `alloc` recycle it for an unrelated object,

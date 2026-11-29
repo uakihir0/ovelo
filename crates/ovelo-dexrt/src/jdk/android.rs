@@ -33,6 +33,10 @@ const P_PLAY_SPEED: u32 = u32::MAX - 331;
 const P_PLAY_ACTIONS: u32 = u32::MAX - 332;
 const P_NET_CAPS: u32 = u32::MAX - 334;
 const P_NET_TRANSPORTS: u32 = u32::MAX - 335;
+const P_CLIP_LABEL: u32 = u32::MAX - 821;
+const P_CLIP_TEXT: u32 = u32::MAX - 822;
+const P_CLIP_URI: u32 = u32::MAX - 823;
+const P_CLIP_INTENT: u32 = u32::MAX - 824;
 
 fn flt32(v: V) -> f32 {
     f64v(v) as f32
@@ -559,6 +563,76 @@ fn deliver_pending_broadcast(vm: &mut Vm, sender: u32) {
     if let Some(action) = action {
         send_action_broadcast(vm, &action, intent);
     }
+}
+
+fn new_clip_item(vm: &mut Vm, text: V, uri: V, intent: V) -> u32 {
+    let item = vm.alloc_host("Landroid/content/ClipData$Item;", HostState::Empty);
+    pseudo_set(vm, item, P_CLIP_TEXT, text);
+    pseudo_set(vm, item, P_CLIP_URI, uri);
+    pseudo_set(vm, item, P_CLIP_INTENT, intent);
+    item
+}
+
+fn new_clip_data(vm: &mut Vm, label: V, item: u32) -> V {
+    let clip = vm.alloc_host(
+        "Landroid/content/ClipData;",
+        HostState::List(vec![V::Ref(item)]),
+    );
+    pseudo_set(vm, clip, P_CLIP_LABEL, label);
+    V::Ref(clip)
+}
+
+fn clip_items(vm: &Vm, clip: u32) -> Vec<u32> {
+    match vm.heap.get(clip) {
+        Some(Obj::Host {
+            state: HostState::List(items),
+            ..
+        }) => items
+            .iter()
+            .filter_map(|v| match v {
+                V::Ref(h) if *h != 0 => Some(*h),
+                _ => None,
+            })
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+fn clip_text_value(vm: &Vm, clip: u32) -> Option<V> {
+    clip_items(vm, clip)
+        .first()
+        .and_then(|item| pseudo_get(vm, *item, P_CLIP_TEXT))
+        .filter(|v| *v != V::Ref(0))
+}
+
+fn clip_mime_types(vm: &Vm, clip: u32) -> Vec<&'static str> {
+    let mut out = Vec::new();
+    if let Some(item) = clip_items(vm, clip).first().copied() {
+        if pseudo_get(vm, item, P_CLIP_TEXT).is_some_and(|v| v != V::Ref(0)) {
+            out.push("text/plain");
+        }
+        if pseudo_get(vm, item, P_CLIP_URI).is_some_and(|v| v != V::Ref(0)) {
+            out.push("text/uri-list");
+        }
+        if pseudo_get(vm, item, P_CLIP_INTENT).is_some_and(|v| v != V::Ref(0)) {
+            out.push("vnd.android.intent");
+        }
+    }
+    out
+}
+
+fn clip_description(vm: &mut Vm, clip: u32) -> V {
+    let desc = vm.alloc_host("Landroid/content/ClipDescription;", HostState::Empty);
+    let label = pseudo_get(vm, clip, P_CLIP_LABEL).unwrap_or(V::Ref(0));
+    pseudo_set(vm, desc, P_CLIP_LABEL, label);
+    let types: Vec<V> = clip_mime_types(vm, clip)
+        .into_iter()
+        .map(|mime| jstr(vm, mime))
+        .collect();
+    if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(desc) {
+        *state = HostState::List(types);
+    }
+    V::Ref(desc)
 }
 
 pub(crate) fn call(
@@ -2087,103 +2161,201 @@ pub(crate) fn call(
         class,
         "Landroid/content/ClipData;"
             | "Landroid/content/ClipData$Item;"
+            | "Landroid/content/ClipDescription;"
             | "Landroid/content/ClipboardManager;"
             | "Landroid/text/ClipboardManager;"
     ) {
         match name {
-            "newPlainText" | "newUri" | "newIntent" => {
-                let text = args.get(1).copied().unwrap_or(V::Ref(0));
-                Some(Some(host(
+            "newPlainText" => {
+                let item = new_clip_item(
                     vm,
-                    "Landroid/content/ClipData;",
-                    HostState::Slot(text),
+                    args.get(1).copied().unwrap_or(V::Ref(0)),
+                    V::Ref(0),
+                    V::Ref(0),
+                );
+                Some(Some(new_clip_data(
+                    vm,
+                    args.first().copied().unwrap_or(V::Ref(0)),
+                    item,
+                )))
+            }
+            "newRawUri" => {
+                let item = new_clip_item(
+                    vm,
+                    V::Ref(0),
+                    args.get(1).copied().unwrap_or(V::Ref(0)),
+                    V::Ref(0),
+                );
+                Some(Some(new_clip_data(
+                    vm,
+                    args.first().copied().unwrap_or(V::Ref(0)),
+                    item,
+                )))
+            }
+            "newUri" => {
+                let item = new_clip_item(
+                    vm,
+                    V::Ref(0),
+                    args.get(2).copied().unwrap_or(V::Ref(0)),
+                    V::Ref(0),
+                );
+                Some(Some(new_clip_data(
+                    vm,
+                    args.get(1).copied().unwrap_or(V::Ref(0)),
+                    item,
+                )))
+            }
+            "newIntent" => {
+                let item = new_clip_item(
+                    vm,
+                    V::Ref(0),
+                    V::Ref(0),
+                    args.get(1).copied().unwrap_or(V::Ref(0)),
+                );
+                Some(Some(new_clip_data(
+                    vm,
+                    args.first().copied().unwrap_or(V::Ref(0)),
+                    item,
                 )))
             }
             "setPrimaryClip" => {
-                let text_v = match args.get(1).copied() {
-                    Some(V::Ref(h)) => match vm.heap.get(h) {
-                        Some(Obj::Host {
-                            state: HostState::Slot(v),
-                            ..
-                        }) => Some(*v),
-                        _ => None,
-                    },
+                vm.clipboard_clip = match args.get(1).copied() {
+                    Some(V::Ref(h)) if h != 0 => Some(h),
                     _ => None,
                 };
-                if let Some(v) = text_v {
-                    vm.clipboard_text = Some(cs_text_arg(vm, v));
-                }
                 Some(None)
             }
             "setText" => {
-                let text = args
-                    .get(1)
-                    .copied()
-                    .map(|v| cs_text_arg(vm, v))
-                    .unwrap_or_default();
-                vm.clipboard_text = Some(text);
+                let item = new_clip_item(vm, args[1], V::Ref(0), V::Ref(0));
+                let label = jstr(vm, "text");
+                if let V::Ref(clip) = new_clip_data(vm, label, item) {
+                    vm.clipboard_clip = Some(clip);
+                }
                 Some(None)
             }
             "clearPrimaryClip" => {
-                vm.clipboard_text = None;
+                vm.clipboard_clip = None;
                 Some(None)
             }
-            "getPrimaryClip" => {
-                let clip = vm.clipboard_text.clone().map(|text| {
-                    let text_v = jdynstr(vm, &text);
-                    host(vm, "Landroid/content/ClipData;", HostState::Slot(text_v))
-                });
-                Some(Some(clip.unwrap_or(V::Ref(0))))
-            }
+            "getPrimaryClip" => Some(Some(V::Ref(vm.clipboard_clip.unwrap_or(0)))),
             "getText" => {
                 if class == "Landroid/content/ClipData$Item;" {
-                    let value = match args.first().copied() {
-                        Some(V::Ref(h)) => match vm.heap.get(h) {
-                            Some(Obj::Host {
-                                state: HostState::Slot(v),
-                                ..
-                            }) => *v,
-                            _ => V::Ref(0),
-                        },
-                        _ => V::Ref(0),
+                    let this = match args.first().copied() {
+                        Some(V::Ref(h)) => h,
+                        _ => 0,
                     };
-                    Some(Some(value))
+                    Some(Some(pseudo_get(vm, this, P_CLIP_TEXT).unwrap_or(V::Ref(0))))
                 } else {
-                    let text = vm.clipboard_text.clone().unwrap_or_default();
-                    Some(Some(jdynstr(vm, &text)))
+                    let text = vm
+                        .clipboard_clip
+                        .and_then(|clip| clip_text_value(vm, clip))
+                        .unwrap_or(V::Ref(0));
+                    Some(Some(text))
                 }
             }
-            "getPrimaryClipDescription" => Some(Some(V::Ref(0))),
-            "hasPrimaryClip" | "hasText" => Some(Some(V::I32(vm.clipboard_text.is_some() as i32))),
+            "getUri" => {
+                let this = match args.first().copied() {
+                    Some(V::Ref(h)) => h,
+                    _ => 0,
+                };
+                Some(Some(pseudo_get(vm, this, P_CLIP_URI).unwrap_or(V::Ref(0))))
+            }
+            "getIntent" => {
+                let this = match args.first().copied() {
+                    Some(V::Ref(h)) => h,
+                    _ => 0,
+                };
+                Some(Some(
+                    pseudo_get(vm, this, P_CLIP_INTENT).unwrap_or(V::Ref(0)),
+                ))
+            }
+            "getPrimaryClipDescription" => {
+                let desc = vm.clipboard_clip.map(|clip| clip_description(vm, clip));
+                Some(Some(desc.unwrap_or(V::Ref(0))))
+            }
+            "hasPrimaryClip" => Some(Some(V::I32(vm.clipboard_clip.is_some() as i32))),
+            "hasText" => {
+                let has = vm
+                    .clipboard_clip
+                    .and_then(|clip| clip_text_value(vm, clip))
+                    .is_some_and(|v| v != V::Ref(0));
+                Some(Some(V::I32(has as i32)))
+            }
             "getItemCount" => {
                 let count = match args.first().copied() {
-                    Some(V::Ref(h)) => match vm.heap.get(h) {
-                        Some(Obj::Host {
-                            state: HostState::Slot(_),
-                            ..
-                        }) => 1,
-                        _ => 0,
-                    },
+                    Some(V::Ref(h)) => clip_items(vm, h).len() as i32,
                     _ => 0,
                 };
                 Some(Some(V::I32(count)))
             }
             "getItemAt" => {
-                let text_v = match args.first().copied() {
-                    Some(V::Ref(h)) => match vm.heap.get(h) {
-                        Some(Obj::Host {
-                            state: HostState::Slot(v),
-                            ..
-                        }) => *v,
-                        _ => V::Ref(0),
-                    },
+                let item = match args.first().copied() {
+                    Some(V::Ref(h)) => clip_items(vm, h)
+                        .get(i32v(args.get(1).copied().unwrap_or(V::I32(0))).max(0) as usize)
+                        .copied()
+                        .unwrap_or(0),
+                    _ => 0,
+                };
+                Some(Some(V::Ref(item)))
+            }
+            "hasMimeType" => {
+                let wanted = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+                let this = match args.first().copied() {
+                    Some(V::Ref(h)) => h,
+                    _ => 0,
+                };
+                let has = match vm.heap.get(this) {
+                    Some(Obj::Host {
+                        state: HostState::List(types),
+                        ..
+                    }) => types.iter().any(|v| {
+                        sv(vm, *v).is_some_and(|mime| {
+                            mime == wanted
+                                || (wanted.ends_with("/*")
+                                    && mime.starts_with(wanted.trim_end_matches('*')))
+                        })
+                    }),
+                    _ => false,
+                };
+                Some(Some(V::I32(has as i32)))
+            }
+            "getMimeTypeCount" => {
+                let this = match args.first().copied() {
+                    Some(V::Ref(h)) => h,
+                    _ => 0,
+                };
+                let count = match vm.heap.get(this) {
+                    Some(Obj::Host {
+                        state: HostState::List(types),
+                        ..
+                    }) => types.len() as i32,
+                    _ => 0,
+                };
+                Some(Some(V::I32(count)))
+            }
+            "getMimeType" => {
+                let this = match args.first().copied() {
+                    Some(V::Ref(h)) => h,
+                    _ => 0,
+                };
+                let index = i32v(args.get(1).copied().unwrap_or(V::I32(0))).max(0) as usize;
+                let value = match vm.heap.get(this) {
+                    Some(Obj::Host {
+                        state: HostState::List(types),
+                        ..
+                    }) => types.get(index).copied().unwrap_or(V::Ref(0)),
                     _ => V::Ref(0),
                 };
-                Some(Some(host(
-                    vm,
-                    "Landroid/content/ClipData$Item;",
-                    HostState::Slot(text_v),
-                )))
+                Some(Some(value))
+            }
+            "getLabel" => {
+                let this = match args.first().copied() {
+                    Some(V::Ref(h)) => h,
+                    _ => 0,
+                };
+                Some(Some(
+                    pseudo_get(vm, this, P_CLIP_LABEL).unwrap_or(V::Ref(0)),
+                ))
             }
             _ => None,
         }
