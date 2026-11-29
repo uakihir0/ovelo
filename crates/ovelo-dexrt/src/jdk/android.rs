@@ -629,6 +629,18 @@ fn clip_text_value(vm: &Vm, clip: u32) -> Option<V> {
         .filter(|v| *v != V::Ref(0))
 }
 
+fn clip_coerced_text_value(vm: &mut Vm, clip: u32) -> Option<V> {
+    if let Some(text) = clip_text_value(vm, clip) {
+        return Some(text);
+    }
+    let uri = clip_items(vm, clip)
+        .first()
+        .and_then(|item| pseudo_get(vm, *item, P_CLIP_URI))
+        .filter(|v| *v != V::Ref(0))?;
+    let text = v_to_s(vm, uri);
+    Some(jdynstr(vm, &text))
+}
+
 fn clip_mime_types(vm: &Vm, clip: u32) -> Vec<&'static str> {
     let mut out = Vec::new();
     if let Some(item) = clip_items(vm, clip).first().copied() {
@@ -2276,7 +2288,7 @@ pub(crate) fn call(
                 } else {
                     let text = vm
                         .clipboard_clip
-                        .and_then(|clip| clip_text_value(vm, clip))
+                        .and_then(|clip| clip_coerced_text_value(vm, clip))
                         .unwrap_or(V::Ref(0));
                     Some(Some(text))
                 }
@@ -2305,7 +2317,7 @@ pub(crate) fn call(
             "hasText" => {
                 let has = vm
                     .clipboard_clip
-                    .and_then(|clip| clip_text_value(vm, clip))
+                    .and_then(|clip| clip_coerced_text_value(vm, clip))
                     .is_some_and(|v| v != V::Ref(0));
                 Some(Some(V::I32(has as i32)))
             }
