@@ -8661,7 +8661,9 @@ fn graphics_call(
             c,
             "getBounds" | "copyBounds" | "setBounds" | "mutate" | "getIntrinsicWidth"
             | "getIntrinsicHeight" | "invalidateSelf" | "setAlpha" | "setColorFilter"
-            | "getOpacity" | "setVisible" | "isVisible" | "getCallback" | "setCallback",
+            | "getOpacity" | "setVisible" | "isVisible" | "getCallback" | "setCallback"
+            | "setColor" | "setCornerRadius" | "setCornerRadii" | "setStroke" | "setShape"
+            | "setSize" | "setOrientation" | "setColors" | "setGradientType" | "setUseLevel",
         ) if c.ends_with("Drawable;")
             || vm.assignable_desc(c, "Landroid/graphics/drawable/Drawable;") =>
         {
@@ -8711,6 +8713,15 @@ fn graphics_call(
                     Some(None)
                 }
                 "mutate" => Some(Some(V::Ref(h))),
+                "setColor" => {
+                    pseudo_set(
+                        vm,
+                        h,
+                        P_DRAW_COLOR,
+                        args.get(1).copied().unwrap_or(V::I32(0)),
+                    );
+                    Some(None)
+                }
                 "getIntrinsicWidth" => {
                     // BitmapDrawable: intrinsic size is the bitmap's;
                     // bounds and -1 (unspecified) come after that.

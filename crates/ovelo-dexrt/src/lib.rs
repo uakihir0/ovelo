@@ -5237,6 +5237,24 @@ impl Vm {
                         }
                     }
                 }
+                // DEX call sites often name an app subclass while the
+                // implementation is a framework method inherited from its
+                // superclass chain (`subclassOfGradientDrawable.setColor`).
+                // The receiver's runtime class is that same subclass, so
+                // the exact-owner and runtime retries above still miss the
+                // framework builtin. Walk the declared superclass chain and
+                // retry with each ancestor descriptor before stubbing.
+                let mut ancestor = self.super_desc(&class);
+                for _ in 0..32 {
+                    let Some(desc) = ancestor else { break };
+                    if desc == class {
+                        break;
+                    }
+                    if let Some(r) = jdk::call(self, &desc, &name, &sig, args)? {
+                        return Ok(r);
+                    }
+                    ancestor = self.super_desc(&desc);
+                }
                 // A method whose class isn't in this DEX is a framework
                 // stub: the host models the base behavior, so return the
                 // proto's default (None for void) instead of failing —
