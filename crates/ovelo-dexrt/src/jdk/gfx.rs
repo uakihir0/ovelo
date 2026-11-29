@@ -1028,7 +1028,7 @@ fn canvas_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
         // and the host's own bracket restore would then pop a guest
         // save instead, leaking the view's translate into its siblings.
         "restoreToCount" => {
-            let want = i32v(args.first().copied().unwrap_or(V::I32(0))).max(0);
+            let want = i32v(args.get(1).copied().unwrap_or(V::I32(0))).max(0);
             if let V::Ref(h) = this {
                 let have = i32v(pseudo_get(vm, h, PK_SAVECNT).unwrap_or(V::I32(0)));
                 for _ in want..have {
