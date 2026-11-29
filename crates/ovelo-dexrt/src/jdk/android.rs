@@ -6743,6 +6743,7 @@ fn item_info_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
                 ))),
             }
         }
+        "getLongVersionCode" => Some(Some(pseudo_get(vm, h, P_FLAGS).unwrap_or(V::I64(1)))),
         _ => None,
     })
 }
