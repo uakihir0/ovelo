@@ -2649,7 +2649,10 @@ fn rendernode_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>>
             pseudo_set(vm, rh, PK_RECCANVAS, V::Ref(ch));
             Some(Some(V::Ref(ch)))
         }
-        "endRecording" | "endRecordingAndDisplayList" | "end" => Some(None),
+        "endRecording" | "endRecordingAndDisplayList" | "end" => {
+            vm.display_list_gen += 1;
+            Some(None)
+        }
         "hasDisplayList" | "isValid" => {
             // discardDisplayList drops the recording — answering
             // "valid" here would let Compose skip the re-record and
@@ -2665,6 +2668,7 @@ fn rendernode_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>>
         "discardDisplayList" | "clearDisplayList" => {
             if let V::Ref(rh) = arg(args, 0) {
                 pseudo_set(vm, rh, PK_RECCANVAS, V::Ref(0));
+                vm.display_list_gen += 1;
             }
             Some(None)
         }
@@ -2684,18 +2688,21 @@ fn rendernode_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>>
                 };
                 pseudo_set(vm, rh, PK_RN_LEFT, V::I32(i32v(l)));
                 pseudo_set(vm, rh, PK_RN_TOP, V::I32(i32v(t)));
+                vm.display_list_gen += 1;
             }
             Some(Some(V::I32(1)))
         }
         "setLeft" => {
             if let V::Ref(rh) = arg(args, 0) {
                 pseudo_set(vm, rh, PK_RN_LEFT, arg(args, 1));
+                vm.display_list_gen += 1;
             }
             Some(Some(V::I32(1)))
         }
         "setTop" => {
             if let V::Ref(rh) = arg(args, 0) {
                 pseudo_set(vm, rh, PK_RN_TOP, arg(args, 1));
+                vm.display_list_gen += 1;
             }
             Some(Some(V::I32(1)))
         }
@@ -2703,6 +2710,7 @@ fn rendernode_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>>
             if let V::Ref(rh) = arg(args, 0) {
                 let cur = pseudo_get(vm, rh, PK_RN_LEFT).unwrap_or(V::I32(0));
                 pseudo_set(vm, rh, PK_RN_LEFT, V::I32(i32v(cur) + i32v(arg(args, 1))));
+                vm.display_list_gen += 1;
             }
             Some(Some(V::I32(1)))
         }
@@ -2710,6 +2718,7 @@ fn rendernode_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>>
             if let V::Ref(rh) = arg(args, 0) {
                 let cur = pseudo_get(vm, rh, PK_RN_TOP).unwrap_or(V::I32(0));
                 pseudo_set(vm, rh, PK_RN_TOP, V::I32(i32v(cur) + i32v(arg(args, 1))));
+                vm.display_list_gen += 1;
             }
             Some(Some(V::I32(1)))
         }
@@ -2739,6 +2748,7 @@ fn rendernode_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>>
                     _ => 1.0,
                 };
                 pseudo_set(vm, rh, PK_RN_ALPHA, V::F32(alpha.clamp(0.0, 1.0)));
+                vm.display_list_gen += 1;
             }
             Some(Some(V::I32(1)))
         }

@@ -1733,6 +1733,16 @@ impl GuestUi {
             if captured_raw.is_some() {
                 captured_now.insert(h);
             }
+            let recaptured = captured_raw.is_some();
+            let dl_gen = vm.display_list_gen();
+            let display_stale = !recaptured && {
+                let g = rc.borrow();
+                let v = g.view();
+                v.raw_custom_ops.as_ref().is_some_and(|raw| {
+                    raw.iter()
+                        .any(|op| matches!(op, ovelo_dexrt::CanvasOp::Nested { .. }))
+                }) && v.raw_custom_ops_display_gen != dl_gen
+            };
             let mut g = rc.borrow_mut();
             let v = g.view_mut();
             if let Some((raw, seq, size)) = captured_raw {
@@ -1745,9 +1755,14 @@ impl GuestUi {
             } else {
                 Some(Rc::new(ops))
             };
-            // New GL content must mark the view dirty or the next
-            // traversal skips the draw entirely.
-            v.invalidate();
+            v.raw_custom_ops_display_gen = dl_gen;
+            // GL renderers produce a fresh frame on every pump. Custom
+            // and Compose draws are capture-on-invalidate instead: when
+            // their cached sequence is current, dirtying them here would
+            // redraw the whole window forever even though nothing changed.
+            if has_gl || recaptured || display_stale {
+                v.invalidate();
+            }
         }
         self.gl_active = any_active;
         self.gl_probe_gen = vm.view_gen;
@@ -1805,14 +1820,19 @@ impl GuestUi {
         vm.dump_node_tree(h);
         let valid_size = ow > 0 && oh > 0 && !vm.compose_measure_active(h);
         let cur_seq = vm.view_invalid_seq(h);
-        let (cached_raw, cached_seq, cached_size) = {
+        let (cached_raw, cached_seq, cached_size, cached_display_gen) = {
             let g = rc.borrow();
             (
                 g.view().raw_custom_ops.clone(),
                 g.view().raw_custom_ops_seq,
                 g.view().raw_custom_ops_size,
+                g.view().raw_custom_ops_display_gen,
             )
         };
+        let cached_nested = cached_raw.as_ref().is_some_and(|raw| {
+            raw.iter()
+                .any(|op| matches!(op, ovelo_dexrt::CanvasOp::Nested { .. }))
+        });
         let cache_fresh = cached_raw.is_some()
             && cached_size == (ow, oh)
             && (cached_seq == cur_seq || self.pump_captured.contains(&h));
@@ -1855,6 +1875,8 @@ impl GuestUi {
         // recurses into children — different cells, no aliasing.
         update_dex_view(&mut g, &info);
         if let Some((raw_ops, ops, recaptured)) = ops {
+            let dl_gen = vm.display_list_gen();
+            let display_stale = !recaptured && cached_nested && cached_display_gen != dl_gen;
             let v = g.view_mut();
             v.raw_custom_ops = if raw_ops.is_empty() {
                 None
@@ -1863,6 +1885,7 @@ impl GuestUi {
             };
             v.raw_custom_ops_seq = vm.view_invalid_seq(h);
             v.raw_custom_ops_size = (ow, oh);
+            v.raw_custom_ops_display_gen = dl_gen;
             v.custom_ops = if ops.is_empty() {
                 None
             } else {
@@ -1872,7 +1895,7 @@ impl GuestUi {
             // onDraw runs during materialize, mid-traversal) must mark
             // the view dirty or the frame that carries them never
             // repaints — the window stays at its clear color.
-            if recaptured {
+            if recaptured || display_stale {
                 v.invalidate();
             }
         }
