@@ -2589,6 +2589,71 @@ pub(crate) fn simple_format(vm: &mut Vm, fmt: &str, args: &[V]) -> String {
     out
 }
 
+fn parse_date_pattern(pat: &str, text: &str) -> Option<i64> {
+    let p: Vec<char> = pat.chars().collect();
+    let t: Vec<char> = text.trim().chars().collect();
+    let (mut pi, mut ti) = (0, 0);
+    let (mut y, mut mo, mut d, mut h, mut mi, mut sec, mut milli) = (1970, 1, 1, 0, 0, 0, 0);
+    while pi < p.len() {
+        let c = p[pi];
+        if c == '\'' {
+            pi += 1;
+            while pi < p.len() && p[pi] != '\'' {
+                if t.get(ti) != Some(&p[pi]) {
+                    return None;
+                }
+                pi += 1;
+                ti += 1;
+            }
+            pi += 1;
+            continue;
+        }
+        if !c.is_ascii_alphabetic() {
+            if t.get(ti) != Some(&c) {
+                return None;
+            }
+            pi += 1;
+            ti += 1;
+            continue;
+        }
+        let mut n = 1;
+        while pi + n < p.len() && p[pi + n] == c {
+            n += 1;
+        }
+        let next_numeric = p
+            .get(pi + n)
+            .is_some_and(|nc| nc.is_ascii_alphabetic() && *nc != '\'');
+        let start = ti;
+        let limit = if next_numeric { n } else { usize::MAX };
+        while ti < t.len() && t[ti].is_ascii_digit() && ti - start < limit {
+            ti += 1;
+        }
+        if ti == start {
+            return None;
+        }
+        let v: i64 = t[start..ti].iter().collect::<String>().parse().ok()?;
+        match c {
+            'y' => y = if n == 2 && v < 100 { v + 2000 } else { v },
+            'M' => mo = v,
+            'd' | 'D' => d = v,
+            'H' | 'k' => h = v,
+            'h' | 'K' => h = v,
+            'm' => mi = v,
+            's' => sec = v,
+            'S' => milli = v,
+            _ => {}
+        }
+        pi += n;
+    }
+    (1..=12).contains(&mo).then(|| {
+        crate::jdk::time::days_from_civil(y, mo, d) * 86_400_000
+            + h * 3_600_000
+            + mi * 60_000
+            + sec * 1000
+            + milli
+    })
+}
+
 // ---------------------------------------------------------------------
 // java.text.Format family
 
@@ -2646,11 +2711,13 @@ fn format_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
         }
         "parse" => {
             let t = sv(vm, *args.get(1).unwrap_or(&V::Ref(0))).unwrap_or_default();
-            Some(Some(host(
-                vm,
-                "Ljava/util/Date;",
-                HostState::Millis(crate::jdk::time::parse_date(&t)),
-            )))
+            let ms = match args.first().copied() {
+                Some(V::Ref(this)) => pattern_of(vm, this)
+                    .and_then(|p| parse_date_pattern(&p, &t))
+                    .unwrap_or_else(|| crate::jdk::time::parse_date(&t)),
+                _ => crate::jdk::time::parse_date(&t),
+            };
+            Some(Some(host(vm, "Ljava/util/Date;", HostState::Millis(ms))))
         }
         "applyPattern" | "applyLocalizedPattern" => {
             if let (Some(V::Ref(this)), Some(pat)) = (
