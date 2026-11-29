@@ -197,6 +197,11 @@ const P_RADIO_CHECKED: u32 = 0xFFFD_FFDB;
 const P_CLICKABLE: u32 = u32::MAX - 600;
 /// View alpha (`setAlpha`/XML alpha); zero-alpha views must not paint.
 const P_ALPHA: u32 = u32::MAX - 603;
+const P_ANIM_TARGET: u32 = u32::MAX - 604;
+const P_ANIM_ALPHA: u32 = u32::MAX - 605;
+const P_ANIM_START: u32 = u32::MAX - 606;
+const P_ANIM_END: u32 = u32::MAX - 607;
+const P_ANIM_DURATION: u32 = u32::MAX - 608;
 /// TextWatcher objects registered through `addTextChangedListener`.
 const P_TEXT_WATCHERS: u32 = u32::MAX - 601;
 /// CompoundButton/RadioGroup `OnCheckedChangeListener`.
@@ -1628,6 +1633,7 @@ pub(crate) fn is_viewish(vm: &Vm, class: &str, args: &[V]) -> bool {
             | "Landroid/view/WindowMetrics;"
             | "Landroid/view/WindowInsets;"
             | "Landroid/view/Choreographer;"
+            | "Landroid/view/ViewPropertyAnimator;"
             | "Landroid/graphics/Insets;"
     ) || class.ends_with("LayoutParams;")
         || desc_is_a(class, VIEW)
@@ -1904,6 +1910,81 @@ pub(crate) fn call(
             }
             Some(None)
         }
+        _ if class == "Landroid/view/ViewPropertyAnimator;" => match name {
+            "alpha" => {
+                let alpha = match args.get(1).copied().unwrap_or(V::F32(1.0)) {
+                    V::F32(f) => f,
+                    V::I32(bits) => f32::from_bits(bits as u32),
+                    V::I64(bits) => f64::from_bits(bits as u64) as f32,
+                    V::F64(f) => f as f32,
+                    _ => 1.0,
+                };
+                pseudo_set(vm, this, P_ANIM_ALPHA, V::F32(alpha));
+                Some(Some(args[0]))
+            }
+            "setDuration" => {
+                pseudo_set(
+                    vm,
+                    this,
+                    P_ANIM_DURATION,
+                    V::I64(args.get(1).copied().map(i64v).unwrap_or(0)),
+                );
+                Some(Some(args[0]))
+            }
+            "withStartAction" => {
+                pseudo_set(
+                    vm,
+                    this,
+                    P_ANIM_START,
+                    args.get(1).copied().unwrap_or(V::Ref(0)),
+                );
+                Some(Some(args[0]))
+            }
+            "withEndAction" => {
+                pseudo_set(
+                    vm,
+                    this,
+                    P_ANIM_END,
+                    args.get(1).copied().unwrap_or(V::Ref(0)),
+                );
+                Some(Some(args[0]))
+            }
+            "setInterpolator" | "setListener" | "withLayer" | "setUpdateListener" => {
+                Some(Some(args[0]))
+            }
+            "start" => {
+                if let Some(V::Ref(r)) = pseudo_get(vm, this, P_ANIM_START) {
+                    if r != 0 {
+                        vm.enqueue_runnable(r, true);
+                    }
+                }
+                if let (Some(V::Ref(target)), Some(V::F32(alpha))) = (
+                    pseudo_get(vm, this, P_ANIM_TARGET),
+                    pseudo_get(vm, this, P_ANIM_ALPHA),
+                ) {
+                    if target != 0 {
+                        pseudo_set(vm, target, P_ALPHA, V::F32(alpha));
+                        mark_layout_requested(vm, target);
+                    }
+                }
+                if let Some(V::Ref(r)) = pseudo_get(vm, this, P_ANIM_END) {
+                    if r != 0 {
+                        let delay = pseudo_get(vm, this, P_ANIM_DURATION).map(i64v).unwrap_or(0);
+                        vm.enqueue_runnable_delayed(r, true, delay);
+                    }
+                }
+                Some(None)
+            }
+            "cancel" => {
+                if let Some(V::Ref(r)) = pseudo_get(vm, this, P_ANIM_END) {
+                    if r != 0 {
+                        vm.remove_runnable(r);
+                    }
+                }
+                Some(None)
+            }
+            _ => None,
+        },
         "setSelection"
             if class.contains("AdapterView")
                 || class.contains("Spinner")
@@ -3723,11 +3804,13 @@ pub(crate) fn call(
             }
             Some(Some(V::I32(1)))
         }
-        "animate" => Some(Some(host(
-            vm,
-            "Landroid/view/ViewPropertyAnimator;",
-            HostState::Empty,
-        ))),
+        "animate" => {
+            let v = host(vm, "Landroid/view/ViewPropertyAnimator;", HostState::Empty);
+            if let V::Ref(anim) = v {
+                pseudo_set(vm, anim, P_ANIM_TARGET, V::Ref(this));
+            }
+            Some(Some(v))
+        }
         "getLayoutParams" => {
             let lp = layout_params(vm, this);
             if crate::dbg_flag("OVELO_VIEWDBG") {
