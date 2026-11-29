@@ -202,6 +202,7 @@ const P_ANIM_ALPHA: u32 = u32::MAX - 605;
 const P_ANIM_START: u32 = u32::MAX - 606;
 const P_ANIM_END: u32 = u32::MAX - 607;
 const P_ANIM_DURATION: u32 = u32::MAX - 608;
+const P_ANIM_LISTENER: u32 = u32::MAX - 609;
 /// TextWatcher objects registered through `addTextChangedListener`.
 const P_TEXT_WATCHERS: u32 = u32::MAX - 601;
 /// CompoundButton/RadioGroup `OnCheckedChangeListener`.
@@ -1949,10 +1950,23 @@ pub(crate) fn call(
                 );
                 Some(Some(args[0]))
             }
-            "setInterpolator" | "setListener" | "withLayer" | "setUpdateListener" => {
+            "setListener" => {
+                pseudo_set(
+                    vm,
+                    this,
+                    P_ANIM_LISTENER,
+                    args.get(1).copied().unwrap_or(V::Ref(0)),
+                );
                 Some(Some(args[0]))
             }
+            "setInterpolator" | "withLayer" | "setUpdateListener" => Some(Some(args[0])),
             "start" => {
+                let target = pseudo_get(vm, this, P_ANIM_TARGET).unwrap_or(V::Ref(0));
+                if let Some(V::Ref(l)) = pseudo_get(vm, this, P_ANIM_LISTENER) {
+                    if l != 0 {
+                        let _ = vm.call_virtual(l, "onAnimationStart", &[target]);
+                    }
+                }
                 if let Some(V::Ref(r)) = pseudo_get(vm, this, P_ANIM_START) {
                     if r != 0 {
                         vm.enqueue_runnable(r, true);
@@ -1973,9 +1987,20 @@ pub(crate) fn call(
                         vm.enqueue_runnable_delayed(r, true, delay);
                     }
                 }
+                if let Some(V::Ref(l)) = pseudo_get(vm, this, P_ANIM_LISTENER) {
+                    if l != 0 {
+                        let _ = vm.call_virtual(l, "onAnimationEnd", &[target]);
+                    }
+                }
                 Some(None)
             }
             "cancel" => {
+                if let Some(V::Ref(l)) = pseudo_get(vm, this, P_ANIM_LISTENER) {
+                    if l != 0 {
+                        let target = pseudo_get(vm, this, P_ANIM_TARGET).unwrap_or(V::Ref(0));
+                        let _ = vm.call_virtual(l, "onAnimationCancel", &[target]);
+                    }
+                }
                 if let Some(V::Ref(r)) = pseudo_get(vm, this, P_ANIM_END) {
                     if r != 0 {
                         vm.remove_runnable(r);
