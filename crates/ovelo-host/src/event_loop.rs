@@ -164,7 +164,13 @@ impl ApplicationHandler for HostWindow {
         }
     }
 
-    fn about_to_wait(&mut self, _el: &ActiveEventLoop) {
+    fn about_to_wait(&mut self, el: &ActiveEventLoop) {
+        // `WaitUntil` is not a repeating timer: once the original deadline
+        // is behind us winit wakes immediately for every iteration. Arm
+        // the next beat each time or the event loop busy-spins forever.
+        el.set_control_flow(winit::event_loop::ControlFlow::WaitUntil(
+            std::time::Instant::now() + std::time::Duration::from_millis(16),
+        ));
         if let Some(mut h) = self.vsync_hook.take() {
             h(self);
             self.vsync_hook = Some(h);
