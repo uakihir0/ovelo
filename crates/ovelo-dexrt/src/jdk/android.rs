@@ -1296,18 +1296,53 @@ pub(crate) fn call(
                     .and_then(|rest| rest.split('/').next())
                     .unwrap_or("");
                 if let Some(ph) = vm.provider_authorities.get(authority).copied() {
-                    let provider_args: Vec<V> = if sig.contains("Landroid/os/Bundle;") {
+                    let out = if sig.contains("Landroid/os/Bundle;") {
                         // query(uri, projection, Bundle, cancellationSignal)
-                        (1..=4)
+                        let provider_args: Vec<V> = (1..=4)
                             .map(|i| args.get(i).copied().unwrap_or(V::Ref(0)))
-                            .collect()
+                            .collect();
+                        match vm.call_virtual_rt(ph, "query", &provider_args)? {
+                            Some(v) => Some(v),
+                            None => {
+                                let bundle = args.get(3).copied().unwrap_or(V::Ref(0));
+                                let mut pick = |key: &str| match bundle {
+                                    V::Ref(bh) => match vm.heap.get(bh) {
+                                        Some(Obj::Host {
+                                            state: HostState::Map(m),
+                                            ..
+                                        }) => m.iter().find_map(|(k, v)| {
+                                            (sv(vm, *k).as_deref() == Some(key)).then_some(*v)
+                                        }),
+                                        _ => None,
+                                    },
+                                    _ => None,
+                                };
+                                let selection =
+                                    pick("android:query-arg-selection").unwrap_or(V::Ref(0));
+                                let selection_args =
+                                    pick("android:query-arg-selection-args").unwrap_or(V::Ref(0));
+                                let sort_order =
+                                    pick("android:query-arg-sort-order").unwrap_or(V::Ref(0));
+                                vm.call_virtual_rt(
+                                    ph,
+                                    "query",
+                                    &[
+                                        args.get(1).copied().unwrap_or(V::Ref(0)),
+                                        args.get(2).copied().unwrap_or(V::Ref(0)),
+                                        selection,
+                                        selection_args,
+                                        sort_order,
+                                    ],
+                                )?
+                            }
+                        }
                     } else {
                         // query(uri, projection, selection, selectionArgs, sortOrder)
-                        (1..=5)
+                        let provider_args: Vec<V> = (1..=5)
                             .map(|i| args.get(i).copied().unwrap_or(V::Ref(0)))
-                            .collect()
+                            .collect();
+                        vm.call_virtual_rt(ph, "query", &provider_args)?
                     };
-                    let out = vm.call_virtual_rt(ph, "query", &provider_args)?;
                     Some(Some(out.unwrap_or(V::Ref(0))))
                 } else if uri.starts_with("content://media/") {
                     Some(Some(db::media_cursor(vm, &uri, &projection)))
