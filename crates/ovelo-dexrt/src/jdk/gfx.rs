@@ -1462,6 +1462,10 @@ fn canvas_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
                 V::Ref(h) => pseudo_get(vm, h, PK_TARGET),
                 _ => None,
             };
+            let clip = match this {
+                V::Ref(h) => canvas_clip_read(vm, h),
+                _ => None,
+            };
             match target {
                 Some(V::Ref(th)) if th != 0 => {
                     if sig.contains("Landroid/graphics/Matrix;") {
@@ -1487,9 +1491,13 @@ fn canvas_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
                                 android::bitmap_dims(vm, V::Ref(th)).1,
                             );
                         }
-                        bitmap_blit_affine(vm, th, total, (src_w, src_h), &rgba);
+                        raster_bitmap_clipped(vm, th, clip, |vm| {
+                            bitmap_blit_affine(vm, th, total, (src_w, src_h), &rgba);
+                        });
                     } else {
-                        bitmap_blit(vm, th, (x, y, dw, dh), (src_w, src_h), &rgba);
+                        raster_bitmap_clipped(vm, th, clip, |vm| {
+                            bitmap_blit(vm, th, (x, y, dw, dh), (src_w, src_h), &rgba);
+                        });
                     }
                 }
                 _ => rec(
