@@ -4410,6 +4410,7 @@ impl Vm {
                 HostState::Slot(V::I64(0x9E3779B97F4A7C15_u64 as i64))
             }
             "Ljava/math/BigDecimal;" => HostState::Slot(V::F64(0.0)),
+            "Ljava/math/BigInteger;" => HostState::List(Vec::new()),
             "Ljava/lang/Integer;"
             | "Ljava/lang/Long;"
             | "Ljava/lang/Short;"

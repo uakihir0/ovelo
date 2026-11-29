@@ -188,6 +188,101 @@ fn rounding_obj(vm: &mut Vm, mode: i32) -> V {
     )
 }
 
+fn bi_parts(vm: &Vm, h: u32) -> Option<(i32, Vec<u8>)> {
+    match vm.heap.get(h) {
+        Some(Obj::Host {
+            desc,
+            state: HostState::List(parts),
+            ..
+        }) if desc == "Ljava/math/BigInteger;" => {
+            let sign = parts.first().map(|v| i32v(*v)).unwrap_or(0);
+            let bytes = parts.iter().skip(1).map(|v| i32v(*v) as u8).collect();
+            Some((sign, bytes))
+        }
+        _ => None,
+    }
+}
+
+fn trim_mag(mut bytes: Vec<u8>) -> Vec<u8> {
+    let first_zero = bytes.iter().position(|b| *b != 0).unwrap_or(bytes.len());
+    bytes.drain(..first_zero);
+    bytes
+}
+
+fn complement_magnitude(bytes: &[u8]) -> Vec<u8> {
+    let mut out: Vec<u8> = bytes.iter().map(|b| !b).collect();
+    for b in out.iter_mut().rev() {
+        let (v, carry) = b.overflowing_add(1);
+        *b = v;
+        if !carry {
+            break;
+        }
+    }
+    trim_mag(out)
+}
+
+fn mag_to_radix(mag: &[u8], radix: u32) -> String {
+    if mag.is_empty() {
+        return "0".into();
+    }
+    let mut cur = mag.to_vec();
+    let mut digits = Vec::new();
+    while !cur.is_empty() {
+        let mut carry = 0u32;
+        let mut q = Vec::with_capacity(cur.len());
+        for b in cur {
+            let n = (carry << 8) | u32::from(b);
+            let d = n / radix;
+            if d != 0 || !q.is_empty() {
+                q.push(d as u8);
+            }
+            carry = n % radix;
+        }
+        digits.push(std::char::from_digit(carry, radix).unwrap_or('0'));
+        cur = q;
+    }
+    digits.iter().rev().collect()
+}
+
+fn parse_mag_radix(text: &str, radix: u32) -> (i32, Vec<u8>) {
+    let (negative, text) = text
+        .strip_prefix('-')
+        .map_or((false, text), |rest| (true, rest));
+    let mut mag = vec![0u8];
+    for c in text.trim_start_matches('+').chars() {
+        let Some(d) = c.to_digit(radix) else {
+            continue;
+        };
+        let mut carry = d;
+        for b in mag.iter_mut().rev() {
+            let n = u32::from(*b) * radix + carry;
+            *b = n as u8;
+            carry = n >> 8;
+        }
+        while carry != 0 {
+            mag.insert(0, carry as u8);
+            carry >>= 8;
+        }
+    }
+    let mag = trim_mag(mag);
+    let sign = if mag.is_empty() {
+        0
+    } else if negative {
+        -1
+    } else {
+        1
+    };
+    (sign, mag)
+}
+
+fn set_bi(vm: &mut Vm, h: u32, sign: i32, mag: Vec<u8>) {
+    if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(h) {
+        let mut parts = vec![V::I32(sign)];
+        parts.extend(mag.into_iter().map(|b| V::I32(i32::from(b))));
+        *state = HostState::List(parts);
+    }
+}
+
 pub(crate) fn call(
     vm: &mut Vm,
     class: &str,
@@ -222,6 +317,124 @@ pub(crate) fn call(
                 Some(Some(rounding_obj(vm, mode)))
             }
             "toString" => Some(Some(jdynstr(vm, "MathContext"))),
+            _ => None,
+        });
+    }
+    if class == "Ljava/math/BigInteger;" {
+        let this = args.first().copied().unwrap_or(V::Ref(0));
+        if crate::dbg_flag("OVELO_MATHDBG") {
+            eprintln!(
+                "[mathdbg] BigInteger.{name} argc={} args={args:?}",
+                args.len()
+            );
+        }
+        return Ok(match name {
+            "<init>" => {
+                if let V::Ref(h) = this {
+                    let (sign, mag) = match args.get(1).copied() {
+                        Some(V::I32(signum)) => {
+                            let bytes = match args.get(2).copied() {
+                                Some(V::Ref(ah)) => match vm.heap.get(ah) {
+                                    Some(Obj::Array { data, .. }) => {
+                                        data.iter().map(|v| i32v(*v) as u8).collect::<Vec<_>>()
+                                    }
+                                    _ => Vec::new(),
+                                },
+                                _ => Vec::new(),
+                            };
+                            if signum < 0 {
+                                (-1, complement_magnitude(&bytes))
+                            } else if signum == 0 {
+                                (0, Vec::new())
+                            } else {
+                                let mag = trim_mag(bytes);
+                                (if mag.is_empty() { 0 } else { 1 }, mag)
+                            }
+                        }
+                        Some(V::Ref(ah)) if matches!(vm.heap.get(ah), Some(Obj::Array { .. })) => {
+                            let bytes = match vm.heap.get(ah) {
+                                Some(Obj::Array { data, .. }) => {
+                                    data.iter().map(|v| i32v(*v) as u8).collect::<Vec<_>>()
+                                }
+                                _ => Vec::new(),
+                            };
+                            if bytes.first().is_some_and(|b| b & 0x80 != 0) {
+                                (-1, complement_magnitude(&bytes))
+                            } else {
+                                let mag = trim_mag(bytes);
+                                (if mag.is_empty() { 0 } else { 1 }, mag)
+                            }
+                        }
+                        Some(v) => {
+                            let text = sv(vm, v).unwrap_or_else(|| "0".into());
+                            let radix = args
+                                .get(2)
+                                .map(|v| i32v(*v) as u32)
+                                .unwrap_or(10)
+                                .clamp(2, 36);
+                            parse_mag_radix(&text, radix)
+                        }
+                        None => (0, Vec::new()),
+                    };
+                    if crate::dbg_flag("OVELO_MATHDBG") {
+                        eprintln!(
+                            "[mathdbg] BigInteger init sign={sign} maglen={} mag={mag:?}",
+                            mag.len()
+                        );
+                    }
+                    set_bi(vm, h, sign, mag);
+                }
+                Some(None)
+            }
+            "toString" => {
+                let (sign, mag) = match this {
+                    V::Ref(h) => bi_parts(vm, h).unwrap_or((0, Vec::new())),
+                    _ => (0, Vec::new()),
+                };
+                let radix = args
+                    .get(1)
+                    .map(|v| i32v(*v) as u32)
+                    .unwrap_or(10)
+                    .clamp(2, 36);
+                let mut text = mag_to_radix(&mag, radix);
+                if crate::dbg_flag("OVELO_MATHDBG") {
+                    eprintln!("[mathdbg] BigInteger text sign={sign} maglen={} radix={radix} text={text:?}", mag.len());
+                }
+                if sign < 0 && text != "0" {
+                    text.insert(0, '-');
+                }
+                Some(Some(jdynstr(vm, &text)))
+            }
+            "intValue" => {
+                let (sign, mag) = match this {
+                    V::Ref(h) => bi_parts(vm, h).unwrap_or((0, Vec::new())),
+                    _ => (0, Vec::new()),
+                };
+                let mut n = 0u32;
+                for b in mag.iter().rev().take(4).rev() {
+                    n = (n << 8) | u32::from(*b);
+                }
+                Some(Some(V::I32(if sign < 0 {
+                    (n as i32).wrapping_neg()
+                } else {
+                    n as i32
+                })))
+            }
+            "longValue" => {
+                let (sign, mag) = match this {
+                    V::Ref(h) => bi_parts(vm, h).unwrap_or((0, Vec::new())),
+                    _ => (0, Vec::new()),
+                };
+                let mut n = 0u64;
+                for b in mag.iter().rev().take(8).rev() {
+                    n = (n << 8) | u64::from(*b);
+                }
+                Some(Some(V::I64(if sign < 0 {
+                    (n as i64).wrapping_neg()
+                } else {
+                    n as i64
+                })))
+            }
             _ => None,
         });
     }

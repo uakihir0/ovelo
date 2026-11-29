@@ -2059,6 +2059,9 @@ fn universal(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &[V]) -> Rt<
     // UUID implements these object operations from its 128-bit value in
     // the collections module; the generic identity/object-id versions
     // would make equal UUIDs and serialized UUID strings unusable.
+    if class == "Ljava/math/BigInteger;" && name == "toString" {
+        return Ok(None);
+    }
     if matches!(
         class,
         "Ljava/util/UUID;" | "Ljava/math/BigDecimal;" | "Landroid/graphics/Point;"

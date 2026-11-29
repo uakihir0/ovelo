@@ -5012,6 +5012,7 @@ fn digest_new(algorithm: &str) -> Option<DigestState> {
     let alg = algorithm.to_ascii_uppercase().replace('-', "");
     match alg.as_str() {
         "SHA1" => Some(DigestState::Sha1(sha1::Sha1::new())),
+        "MD5" => Some(DigestState::Md5(md5::Md5::new())),
         "SHA224" => None,
         "SHA256" => Some(DigestState::Sha256(sha2::Sha256::new())),
         "SHA384" => Some(DigestState::Sha384(sha2::Sha384::new())),
@@ -5022,6 +5023,7 @@ fn digest_new(algorithm: &str) -> Option<DigestState> {
 
 fn digest_like(state: &DigestState) -> DigestState {
     match state {
+        DigestState::Md5(_) => DigestState::Md5(md5::Md5::new()),
         DigestState::Sha1(_) => DigestState::Sha1(sha1::Sha1::new()),
         DigestState::Sha256(_) => DigestState::Sha256(sha2::Sha256::new()),
         DigestState::Sha384(_) => DigestState::Sha384(sha2::Sha384::new()),
@@ -5031,6 +5033,7 @@ fn digest_like(state: &DigestState) -> DigestState {
 
 fn digest_algorithm(state: &DigestState) -> (&'static str, i32) {
     match state {
+        DigestState::Md5(_) => ("MD5", 16),
         DigestState::Sha1(_) => ("SHA-1", 20),
         DigestState::Sha256(_) => ("SHA-256", 32),
         DigestState::Sha384(_) => ("SHA-384", 48),
@@ -5040,6 +5043,7 @@ fn digest_algorithm(state: &DigestState) -> (&'static str, i32) {
 
 fn digest_update(state: &mut DigestState, bytes: &[u8]) {
     match state {
+        DigestState::Md5(d) => d.update(bytes),
         DigestState::Sha1(d) => d.update(bytes),
         DigestState::Sha256(d) => d.update(bytes),
         DigestState::Sha384(d) => d.update(bytes),
@@ -5049,6 +5053,7 @@ fn digest_update(state: &mut DigestState, bytes: &[u8]) {
 
 fn digest_finish(state: &mut DigestState) -> Vec<u8> {
     match state {
+        DigestState::Md5(d) => d.finalize_reset().to_vec(),
         DigestState::Sha1(d) => d.finalize_reset().to_vec(),
         DigestState::Sha256(d) => d.finalize_reset().to_vec(),
         DigestState::Sha384(d) => d.finalize_reset().to_vec(),
