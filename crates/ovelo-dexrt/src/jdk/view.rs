@@ -1490,6 +1490,7 @@ const P_ARRAYADAPTER_VIEWS: u32 = u32::MAX - 803;
 const P_ADAPTERVIEW_ITEM_LISTENER: u32 = u32::MAX - 804;
 const P_ADAPTER_ROW_PARENT: u32 = u32::MAX - 805;
 const P_ADAPTER_ROW_POS: u32 = u32::MAX - 806;
+const P_ADAPTERVIEW_SELECTED_POS: u32 = u32::MAX - 807;
 
 fn list_values(vm: &Vm, h: u32) -> Option<Vec<V>> {
     match vm.heap.get(h) {
@@ -1595,11 +1596,14 @@ fn refresh_adapter_view(vm: &mut Vm, view: u32) {
     {
         // A closed Spinner shows only its selected row. Materializing every
         // adapter row here would render the unopened dropdown inline.
-        let pos = vm
-            .call_virtual(view, "getSelectedItemPosition", &[])
-            .ok()
-            .flatten()
+        let pos = pseudo_get(vm, view, P_ADAPTERVIEW_SELECTED_POS)
             .map(i32v)
+            .or_else(|| {
+                vm.call_virtual(view, "getSelectedItemPosition", &[])
+                    .ok()
+                    .flatten()
+                    .map(i32v)
+            })
             .unwrap_or(0)
             .clamp(0, (count - 1).max(0));
         if count == 0 {
@@ -1729,6 +1733,24 @@ pub(crate) fn call(
                 }
             }
             Some(None)
+        }
+        "setSelection"
+            if class.contains("AdapterView")
+                || class.contains("Spinner")
+                || vm.assignable_desc(class, "Landroid/widget/AdapterView;") =>
+        {
+            if let Some(pos) = args.get(1).copied().map(i32v) {
+                pseudo_set(vm, this, P_ADAPTERVIEW_SELECTED_POS, V::I32(pos));
+            }
+            // Let the dex implementation update its own selection state too.
+            None
+        }
+        "getSelectedItemPosition"
+            if class.contains("AdapterView")
+                || class.contains("Spinner")
+                || vm.assignable_desc(class, "Landroid/widget/AdapterView;") =>
+        {
+            pseudo_get(vm, this, P_ADAPTERVIEW_SELECTED_POS).map(Some)
         }
         "setAdapter"
             if class.contains("RecyclerView")
