@@ -381,8 +381,10 @@ pub struct DexViewInfo {
     pub desc: String,
     /// The node accepts children (`P_IS_GROUP` or children present).
     pub is_group: bool,
-    /// Text (`setText`/`android:text`/`hint`), resolved to a string.
+    /// Text (`setText`/`android:text`), resolved to a string.
     pub text: Option<String>,
+    /// Hint (`setHint`/`android:hint`), resolved to a string.
+    pub hint: Option<String>,
     /// `android:textSize` in px, when set.
     pub text_size: Option<f32>,
     /// `android:textColor` / `setTextColor` as ARGB, when set.
@@ -1168,7 +1170,7 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
     // Text: a setText'd jstr first (a live value wins over the xml attr),
     // then the inflated `text`/`hint` attributes. A Reference resolves
     // through the arsc string table.
-    let mut text = match pseudo_get(vm, h, P_TEXT) {
+    let text = match pseudo_get(vm, h, P_TEXT) {
         Some(V::Ref(th)) if th != 0 => s(vm, th),
         Some(V::I32(id)) if id > 0 => vm
             .apk_res
@@ -1188,29 +1190,26 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
             _ => None,
         })
     });
-    if text.as_deref().is_none_or(str::is_empty) {
-        text = match pseudo_get(vm, h, P_HINT) {
-            Some(V::Ref(th)) if th != 0 => s(vm, th),
-            Some(V::I32(id)) if id > 0 => vm
+    let hint = match pseudo_get(vm, h, P_HINT) {
+        Some(V::Ref(th)) if th != 0 => s(vm, th),
+        Some(V::I32(id)) if id > 0 => vm
+            .apk_res
+            .as_ref()
+            .and_then(|r| r.string_of(id as u32))
+            .map(|s| s.to_string()),
+        _ => None,
+    }
+    .or_else(|| {
+        attr_find(vm, h, "hint").and_then(|v| match v {
+            V::Ref(th) => s(vm, th),
+            V::I32(id) if id > 0 => vm
                 .apk_res
                 .as_ref()
                 .and_then(|r| r.string_of(id as u32))
                 .map(|s| s.to_string()),
             _ => None,
-        }
-        .or_else(|| {
-            attr_find(vm, h, "hint").and_then(|v| match v {
-                V::Ref(th) => s(vm, th),
-                V::I32(id) if id > 0 => vm
-                    .apk_res
-                    .as_ref()
-                    .and_then(|r| r.string_of(id as u32))
-                    .map(|s| s.to_string()),
-                _ => None,
-            })
         })
-        .or(text);
-    }
+    });
     let text_size = match pseudo_get(vm, h, P_TSIZE) {
         Some(V::F32(f)) => Some(f),
         Some(V::I32(b)) => Some(f32::from_bits(b as u32)),
@@ -1355,6 +1354,7 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
         desc,
         is_group,
         text,
+        hint,
         text_size,
         text_color,
         bg_color,
@@ -6673,6 +6673,11 @@ pub(crate) fn lp_field(vm: &Vm, lp: u32, name: &str) -> Option<V> {
     lp_field_t(vm, lp, name, "I")
 }
 
+/// Record a runtime hint for a text view.
+pub fn set_hint_text(vm: &mut Vm, view: u32, value: V) {
+    pseudo_set(vm, view, P_HINT, value);
+}
+
 /// LayoutParams object currently attached to a view.
 pub fn view_layout_params(vm: &Vm, view: u32) -> Option<u32> {
     match pseudo_get(vm, view, P_LP) {
@@ -7173,17 +7178,23 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
         // calls setText — measure from it or XML-inflated TextViews
         // wrap to 0 wide.
         let text = if text.is_empty() {
-            attr_find(vm, this, "text")
-                .or_else(|| attr_find(vm, this, "hint"))
-                .map(|v| match v {
-                    V::Ref(th) if th != 0 => s(vm, th).unwrap_or_default(),
-                    V::I32(id) if id > 0 => vm
-                        .apk_res
-                        .as_ref()
-                        .and_then(|r| r.string_of(id as u32))
-                        .map(|s| s.to_string())
-                        .unwrap_or_default(),
-                    _ => String::new(),
+            let live_hint = match pseudo_get(vm, this, P_HINT) {
+                Some(V::Ref(th)) if th != 0 => s(vm, th),
+                _ => None,
+            };
+            live_hint
+                .or_else(|| {
+                    attr_find(vm, this, "text")
+                        .or_else(|| attr_find(vm, this, "hint"))
+                        .and_then(|v| match v {
+                            V::Ref(th) if th != 0 => s(vm, th),
+                            V::I32(id) if id > 0 => vm
+                                .apk_res
+                                .as_ref()
+                                .and_then(|r| r.string_of(id as u32))
+                                .map(|s| s.to_string()),
+                            _ => None,
+                        })
                 })
                 .unwrap_or_default()
         } else {
@@ -7497,7 +7508,7 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
                 let share = (distributable as f32 * item.weight / wsum) as i32;
                 let zero_weighted = matches!(item.axis_dim, -1 | 0);
                 let new_axis = if zero_weighted {
-                    share
+                    (share - item.margin).max(0)
                 } else {
                     item.old_axis + share
                 };

@@ -526,6 +526,10 @@ fn update_dex_view(g: &mut GuestView, info: &ovelo_dexrt::DexViewInfo) {
         }
     }
     if let Some(tv) = g.text_mut() {
+        let hint = info.hint.clone().unwrap_or_default();
+        if tv.hint != hint {
+            tv.set_hint(hint);
+        }
         if let Some(t) = &info.text {
             if tv.text != *t {
                 tv.set_text(t.clone());
@@ -740,14 +744,16 @@ impl GuestUi {
                 Size::default(),
             ))
         });
-        Self::ctor(ui, vm, "Landroid/widget/TextView;", |ui| {
-            GuestView::Text(TextView::new(
-                "",
-                16.0,
-                Color::srgb(0x20, 0x20, 0x20),
-                ui.fonts.clone(),
-            ))
-        });
+        for cls in ["Landroid/widget/TextView;", "Landroid/widget/EditText;"] {
+            Self::ctor(ui, vm, cls, |ui| {
+                GuestView::Text(TextView::new(
+                    "",
+                    16.0,
+                    Color::srgb(0x20, 0x20, 0x20),
+                    ui.fonts.clone(),
+                ))
+            });
+        }
         Self::ctor(ui, vm, "Landroid/widget/Button;", |ui| {
             GuestView::Btn(Button::new(
                 "",
@@ -1234,6 +1240,30 @@ impl GuestUi {
                     })?;
                     tv.set_text(text);
                     ovelo_dexrt::mark_layout_requested(vm, this);
+                    Ok(None)
+                },
+            );
+            Self::on(
+                ui,
+                vm,
+                cls,
+                "setHint",
+                "(Ljava/lang/CharSequence;)V",
+                |ui, vm, a| {
+                    let this = ref_arg(a, 0)?;
+                    let hint_v = a.get(1).copied().unwrap_or(V::Ref(0));
+                    vm.set_hint_text(this, hint_v);
+                    let hint = match hint_v {
+                        V::Ref(h) => vm.heap().str_val(h).unwrap_or("").to_string(),
+                        V::I32(0) => String::new(),
+                        _ => return Err(crate::err("guest.arg.type")),
+                    };
+                    if let Some(rc) = ui.views.get(&this).cloned() {
+                        let mut g = rc.borrow_mut();
+                        if let Some(tv) = g.text_mut() {
+                            tv.set_hint(hint);
+                        }
+                    }
                     Ok(None)
                 },
             );

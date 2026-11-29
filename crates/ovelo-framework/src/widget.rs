@@ -282,6 +282,8 @@ pub struct TextView {
     pub view: View,
     /// Text content.
     pub text: String,
+    /// Hint shown while text is empty.
+    pub hint: String,
     /// Text color.
     pub color: Color,
     /// Font set shared with the root.
@@ -304,6 +306,7 @@ impl TextView {
         let mut v = Self {
             view: View::new(Length::WrapContent, Length::WrapContent, Size::default()),
             text: text.into(),
+            hint: String::new(),
             color,
             fonts,
             text_size,
@@ -322,15 +325,31 @@ impl TextView {
         self.view.invalidate();
     }
 
+    /// `setHint` — shown only while the editable text is empty.
+    pub fn set_hint(&mut self, hint: impl Into<String>) {
+        self.hint = hint.into();
+        self.view.desired = self.measure_text(None);
+        self.view.invalidate();
+    }
+
+    fn shown_text(&self) -> &str {
+        if self.text.is_empty() {
+            &self.hint
+        } else {
+            &self.text
+        }
+    }
+
     fn measure_text(&self, max_w: Option<i32>) -> Size {
+        let shown = self.shown_text();
         let box_w = if self.checked.is_some() {
-            28 + if self.text.is_empty() { 0 } else { 8 }
+            28 + if shown.is_empty() { 0 } else { 8 }
         } else {
             0
         };
         let text_max_w = max_w.map(|w| (w - box_w).max(0));
         let t = ovelo_ui::layout(
-            &self.text,
+            shown,
             TextStyle {
                 size_px: self.text_size,
             },
@@ -407,13 +426,14 @@ impl Drawable for TextView {
                 );
             }
         }
-        let compound_w = if self.checked.is_some() && !self.text.is_empty() {
+        let shown = self.shown_text();
+        let compound_w = if self.checked.is_some() && !shown.is_empty() {
             36
         } else {
             0
         };
         let t = ovelo_ui::layout(
-            &self.text,
+            shown,
             TextStyle {
                 size_px: self.text_size,
             },
@@ -439,7 +459,7 @@ impl Drawable for TextView {
         };
         let mut baseline = vy + t.ascent;
         for line in lines {
-            let seg = &self.text[line.range.0..line.range.1];
+            let seg = &shown[line.range.0..line.range.1];
             // Horizontal gravity: 1 center, 5 right/end, else left.
             // Centering happens in the text area after the compound
             // button affordance, not across it.
@@ -450,10 +470,10 @@ impl Drawable for TextView {
                 0x5 => self.view.left + s.w - pr - line.width,
                 _ => self.view.left + pl + compound_w,
             };
-            if dbg_flag("OVELO_POSDBG") && !self.text.is_empty() {
+            if dbg_flag("OVELO_POSDBG") && !shown.is_empty() {
                 eprintln!(
                     "[posdbg] text {:?} view {},{} {:?} grav={:x} lines={} draw at {},{} size {}",
-                    self.text,
+                    shown,
                     self.view.left,
                     self.view.top,
                     s,
