@@ -1296,19 +1296,17 @@ pub(crate) fn call(
                     .and_then(|rest| rest.split('/').next())
                     .unwrap_or("");
                 if let Some(ph) = vm.provider_authorities.get(authority).copied() {
-                    let out = vm
-                        .call_virtual(
-                            ph,
-                            "query",
-                            &[
-                                args.get(1).copied().unwrap_or(V::Ref(0)),
-                                args.get(2).copied().unwrap_or(V::Ref(0)),
-                                args.get(3).copied().unwrap_or(V::Ref(0)),
-                                args.get(4).copied().unwrap_or(V::Ref(0)),
-                                args.get(5).copied().unwrap_or(V::Ref(0)),
-                            ],
-                        )
-                        .map_err(E::Vm)?;
+                    let out = vm.call_virtual_rt(
+                        ph,
+                        "query",
+                        &[
+                            args.get(1).copied().unwrap_or(V::Ref(0)),
+                            args.get(2).copied().unwrap_or(V::Ref(0)),
+                            args.get(3).copied().unwrap_or(V::Ref(0)),
+                            args.get(4).copied().unwrap_or(V::Ref(0)),
+                            args.get(5).copied().unwrap_or(V::Ref(0)),
+                        ],
+                    )?;
                     Some(Some(out.unwrap_or(V::Ref(0))))
                 } else if uri.starts_with("content://media/") {
                     Some(Some(db::media_cursor(vm, &uri, &projection)))
@@ -1332,13 +1330,11 @@ pub(crate) fn call(
                     .unwrap_or("");
                 if let Some(ph) = vm.provider_authorities.get(authority).copied() {
                     let mode = jstr(vm, "r");
-                    let out = vm
-                        .call_virtual(
-                            ph,
-                            "openFile",
-                            &[args.get(1).copied().unwrap_or(V::Ref(0)), mode],
-                        )
-                        .map_err(E::Vm)?;
+                    let out = vm.call_virtual_rt(
+                        ph,
+                        "openFile",
+                        &[args.get(1).copied().unwrap_or(V::Ref(0)), mode],
+                    )?;
                     if let Some(v) = out {
                         return Ok(Some(Some(v)));
                     }
@@ -1391,7 +1387,7 @@ pub(crate) fn call(
                     .and_then(|rest| rest.split('/').next())
                     .unwrap_or("");
                 if let Some(ph) = vm.provider_authorities.get(authority).copied() {
-                    let out = vm.call_virtual(ph, "getType", &[uri_v]).map_err(E::Vm)?;
+                    let out = vm.call_virtual_rt(ph, "getType", &[uri_v])?;
                     Some(Some(out.unwrap_or(V::Ref(0))))
                 } else {
                     Some(Some(V::Ref(0)))
@@ -1422,10 +1418,7 @@ pub(crate) fn call(
                     .unwrap_or("");
                 if let Some(ph) = vm.provider_authorities.get(authority).copied() {
                     let mode = jstr(vm, "r");
-                    if let Some(V::Ref(pfd)) = vm
-                        .call_virtual(ph, "openFile", &[uri_v, mode])
-                        .map_err(E::Vm)?
-                    {
+                    if let Some(V::Ref(pfd)) = vm.call_virtual_rt(ph, "openFile", &[uri_v, mode])? {
                         if let Some(Obj::Host {
                             state: HostState::Bytes(b, _),
                             ..
