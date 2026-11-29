@@ -321,6 +321,11 @@ impl ViewGroup {
                         weight > 0.0 && matches!(axis_lp, Length::Exact(0) | Length::MatchParent);
                     if weight <= 0.0 || !zero_weighted {
                         fixed_total += axis + axis_margin;
+                    } else {
+                        // Margins sit outside a zero-sized weighted child's
+                        // share, but still consume part of the distributable
+                        // parent extent.
+                        fixed_total += axis_margin;
                     }
                 }
                 let distributable = (axis_size - fixed_total).max(0);
@@ -334,10 +339,7 @@ impl ViewGroup {
                     let axis_lp = if horizontal { lp_w } else { lp_h };
                     let measured = c.measured();
                     let old_axis = if horizontal { measured.w } else { measured.h };
-                    let axis_margin = if horizontal { ml + mr } else { mt + mb };
-                    let share = ((distributable as f32 * weight / total_weight) as i32
-                        - axis_margin)
-                        .max(0);
+                    let share = (distributable as f32 * weight / total_weight) as i32;
                     let new_axis = if matches!(axis_lp, Length::Exact(0) | Length::MatchParent) {
                         share
                     } else {
