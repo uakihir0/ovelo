@@ -194,8 +194,8 @@ const P_MEAS_H: u32 = 0xFFFD_FFE4;
 const P_MINW: u32 = 0xFFFD_FFDF;
 const P_MINH: u32 = 0xFFFD_FFDE;
 /// `ImageView.setMaxWidth`/`setMaxHeight` bounds for wrap_content measurement.
-const P_MAXW: u32 = 0xFFFD_FFD9;
-const P_MAXH: u32 = 0xFFFD_FFD8;
+const P_MAXW: u32 = 0xFFFD_FFCC;
+const P_MAXH: u32 = 0xFFFD_FFCB;
 const P_WIDTH_EXACT: u32 = u32::MAX - 811;
 const P_HEIGHT_EXACT: u32 = u32::MAX - 812;
 /// `LinearLayout.setOrientation` — 0=HORIZONTAL, 1=VERTICAL.
