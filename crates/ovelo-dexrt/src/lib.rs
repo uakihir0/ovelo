@@ -322,6 +322,8 @@ pub struct Vm {
     pub(crate) touch_gesture_target: u32,
     pub(crate) touch_gesture_x: i32,
     pub(crate) touch_gesture_y: i32,
+    pub(crate) touch_gesture_long_owner: u32,
+    pub(crate) touch_gesture_long_attempted: bool,
     pub(crate) touch_gesture_long_fired: bool,
     pub(crate) touch_gesture_long_canceled: bool,
     /// Interned host enum constants, keyed (desc, ordinal) — so
@@ -949,6 +951,8 @@ impl Vm {
             touch_gesture_target: 0,
             touch_gesture_x: 0,
             touch_gesture_y: 0,
+            touch_gesture_long_owner: 0,
+            touch_gesture_long_attempted: false,
             touch_gesture_long_fired: false,
             touch_gesture_long_canceled: false,
             enum_cache: HashMap::new(),

@@ -9032,13 +9032,30 @@ fn view_or_descendant(vm: &Vm, ancestor: u32, mut view: u32) -> bool {
     false
 }
 
+fn long_press_owner(vm: &Vm, target: u32) -> u32 {
+    let mut v = target;
+    for _ in 0..32 {
+        if v == 0 {
+            break;
+        }
+        if matches!(pseudo_get(vm, v, P_LONG_LISTENER), Some(V::Ref(l)) if l != 0) {
+            return v;
+        }
+        v = match pseudo_get(vm, v, P_PARENT) {
+            Some(V::Ref(p)) => p,
+            _ => break,
+        };
+    }
+    0
+}
+
 /// Fire an elapsed long press while the pointer remains down. The event
 /// loop calls this on its frame beat because Android posts the long-press
 /// check as a timer rather than waiting for ACTION_UP.
 pub(crate) fn poll_long_press(vm: &mut Vm) -> ovelo_error::Result<bool> {
     if vm.touch_gesture_target == 0
         || vm.touch_gesture_down_time < 0
-        || vm.touch_gesture_long_fired
+        || vm.touch_gesture_long_attempted
         || vm.touch_gesture_long_canceled
     {
         return Ok(false);
@@ -9353,12 +9370,14 @@ pub(crate) fn dispatch_touch(
     if action == 0 {
         vm.touch_gesture_x = x;
         vm.touch_gesture_y = y;
+        vm.touch_gesture_long_owner = long_press_owner(vm, target);
+        vm.touch_gesture_long_attempted = false;
         vm.touch_gesture_long_fired = false;
         vm.touch_gesture_long_canceled = false;
     } else if action == 2 {
         vm.touch_gesture_x = x;
         vm.touch_gesture_y = y;
-        let t = vm.touch_gesture_target;
+        let t = vm.touch_gesture_long_owner;
         if t != 0 {
             let (tx, ty) = abs_origin(vm, t);
             let tw = pint(vm, t, P_RIGHT) - pint(vm, t, P_LEFT);
@@ -9369,7 +9388,7 @@ pub(crate) fn dispatch_touch(
         }
     }
     let held_long = (action == 1 || action == 2)
-        && !vm.touch_gesture_long_fired
+        && !vm.touch_gesture_long_attempted
         && !vm.touch_gesture_long_canceled
         && now.saturating_sub(down_time) >= 500;
     pseudo_set(vm, evt, P_ME_DOWN_TIME, V::I64(down_time));
@@ -9443,17 +9462,23 @@ pub(crate) fn dispatch_touch(
             let inside = x >= vx && x < vx + vw && y >= vy && y < vy + vh;
             if inside {
                 if let Some(V::Ref(l)) = pseudo_get(vm, v, P_LONG_LISTENER) {
-                    if l != 0
-                        && matches!(
-                            vm.call_virtual(l, "onLongClick", &[V::Ref(v)]),
-                            Ok(Some(rv)) if i32v(rv) != 0
-                        )
-                    {
-                        vm.touch_gesture_long_fired = true;
-                        return Ok(true);
+                    if l != 0 {
+                        let lr = vm.call_virtual(l, "onLongClick", &[V::Ref(v)]);
+                        vm.touch_gesture_long_attempted = true;
+                        if matches!(lr, Ok(Some(rv)) if i32v(rv) != 0) {
+                            vm.touch_gesture_long_fired = true;
+                            return Ok(true);
+                        }
                     }
                 }
             }
+        }
+        if action == 1 && vm.touch_gesture_long_fired {
+            vm.touch_gesture_target = 0;
+            return Ok(true);
+        }
+        if action == 0 && vm.touch_gesture_long_owner == v && v != 0 {
+            return Ok(true);
         }
         if action == 1 {
             let listener = match pseudo_get(vm, v, P_LISTENER) {
