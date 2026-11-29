@@ -4758,7 +4758,7 @@ pub(crate) fn clock_pattern(pat: &str, ms: i64) -> String {
         "Friday",
         "Saturday",
     ];
-    let (y, mo, d, h24, mi, s, _) = time::ms_fields(ms);
+    let (y, mo, d, h24, mi, s, msf) = time::ms_fields(ms);
     let dow = ((ms.div_euclid(86_400_000) + 4).rem_euclid(7)) as usize; // 0=Sun
     let chars: Vec<char> = pat.chars().collect();
     let mut out = String::new();
@@ -4839,6 +4839,9 @@ pub(crate) fn clock_pattern(pat: &str, ms: i64) -> String {
             'k' => num(if h24 == 0 { 24 } else { h24 }),
             'm' => num(mi),
             's' => num(s),
+            'S' => format!("{msf:03}"),
+            'X' | 'x' => "Z".to_string(),
+            'z' => "UTC".to_string(),
             _ => c.to_string().repeat(n),
         });
         i += n;
