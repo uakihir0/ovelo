@@ -3429,10 +3429,15 @@ fn uri_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
         ))),
         "encode" | "decode" => {
             let t = sv(vm, args[0]).unwrap_or_default();
+            let allow = args
+                .get(1)
+                .copied()
+                .and_then(|v| sv(vm, v))
+                .unwrap_or_default();
             let out = if name == "encode" {
                 t.chars()
                     .map(|c| {
-                        if c.is_ascii_alphanumeric() || "-_.~".contains(c) {
+                        if c.is_ascii_alphanumeric() || "-_.~".contains(c) || allow.contains(c) {
                             c.to_string()
                         } else {
                             let mut b = [0u8; 4];

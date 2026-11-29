@@ -76,8 +76,48 @@ pub(crate) fn date_to_string(ms: i64) -> String {
 }
 
 /// Parse ISO-ish "yyyy-MM-dd[ HH:mm:ss]" → epoch ms, 0 on failure.
+fn parse_rfc1123_date(t: &str) -> Option<i64> {
+    let parts: Vec<&str> = t.split_whitespace().collect();
+    if parts.len() < 5 {
+        return None;
+    }
+    let start = usize::from(parts[0].ends_with(','));
+    if parts.len() < start + 4 {
+        return None;
+    }
+    let day: i64 = parts[start].parse().ok()?;
+    let month = [
+        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+    ]
+    .iter()
+    .position(|m| parts[start + 1].starts_with(m))
+    .map(|i| i as i64 + 1)?;
+    let year: i64 = parts[start + 2].parse().ok()?;
+    let mut tp = parts[start + 3].split(':');
+    let (h, mi, sec) = (
+        tp.next()?.parse::<i64>().ok()?,
+        tp.next()?.parse::<i64>().ok()?,
+        tp.next().and_then(|x| x.parse::<i64>().ok()).unwrap_or(0),
+    );
+    let mut ms =
+        days_from_civil(year, month, day) * 86_400_000 + h * 3_600_000 + mi * 60_000 + sec * 1000;
+    if let Some(zone) = parts.get(start + 4) {
+        let z = zone.as_bytes();
+        if z.len() == 5 && (z[0] == b'+' || z[0] == b'-') {
+            if let (Ok(zh), Ok(zm)) = (zone[1..3].parse::<i64>(), zone[3..5].parse::<i64>()) {
+                let off = (zh * 60 + zm) * 60_000;
+                ms += if z[0] == b'+' { -off } else { off };
+            }
+        }
+    }
+    Some(ms)
+}
+
 pub(crate) fn parse_date(t: &str) -> i64 {
     let t = t.trim();
+    if let Some(ms) = parse_rfc1123_date(t) {
+        return ms;
+    }
     let (date, time) = t.split_once([' ', 'T']).unwrap_or((t, ""));
     let mut dp = date.split('-');
     let (y, mo, d) = (
