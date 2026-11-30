@@ -1448,9 +1448,45 @@ pub(crate) fn call(
                     )))
                 }
             }
-            // SAF permission list: no persisted grants — guests iterate it.
             "getPersistedUriPermissions" => {
-                Some(Some(host(vm, "Ljava/util/List;", HostState::List(vec![]))))
+                // macOS has no scoped-storage picker or system-enforced
+                // SAF boundary. Treat the existing top-level shared-storage
+                // directories as already granted so apps use their normal
+                // Android 11+ DocumentFile paths instead of looping on a
+                // permission prompt the desktop cannot present.
+                if vm.saf_uri_permissions.is_empty() {
+                    if let Ok(entries) = std::fs::read_dir(&vm.external_root) {
+                        for ent in entries.flatten() {
+                            if ent.file_type().map(|t| t.is_dir()).unwrap_or(false) {
+                                let name = ent.file_name().to_string_lossy().into_owned();
+                                if !name.starts_with('.') {
+                                    vm.saf_uri_permissions.push(format!(
+                                        "content://com.android.externalstorage.documents/tree/primary%3A{name}"
+                                    ));
+                                }
+                            }
+                        }
+                    }
+                }
+                let grants = vm.saf_uri_permissions.clone();
+                let mut items = vec![];
+                for grant in grants {
+                    let uri = host(vm, "Landroid/net/Uri;", HostState::StrBuf(grant));
+                    let perm = host(vm, "Landroid/content/UriPermission;", HostState::Empty);
+                    if let (V::Ref(ph), V::Ref(uh)) = (perm, uri) {
+                        pseudo_set(vm, ph, P_DATA, V::Ref(uh));
+                        items.push(V::Ref(ph));
+                    }
+                }
+                Some(Some(host(vm, "Ljava/util/List;", HostState::List(items))))
+            }
+            "takePersistableUriPermission" => {
+                if let Some(uri) = args.get(1).and_then(|v| sv(vm, *v)) {
+                    if !vm.saf_uri_permissions.contains(&uri) {
+                        vm.saf_uri_permissions.push(uri);
+                    }
+                }
+                Some(None)
             }
             "getType" => {
                 let uri_v = args.get(1).copied().unwrap_or(V::Ref(0));
@@ -1466,12 +1502,9 @@ pub(crate) fn call(
                     Some(Some(V::Ref(0)))
                 }
             }
-            "insert"
-            | "call"
-            | "openFile"
-            | "getStreamTypes"
-            | "takePersistableUriPermission"
-            | "loadThumbnail" => Some(Some(V::Ref(0))),
+            "insert" | "call" | "openFile" | "getStreamTypes" | "loadThumbnail" => {
+                Some(Some(V::Ref(0)))
+            }
             "delete"
             | "update"
             | "bulkInsert"
@@ -2420,6 +2453,18 @@ pub(crate) fn call(
             "getCreatorPackage" | "getCreatorUid" | "getCreatorUserHandle" | "getIntent" => {
                 Some(Some(V::Ref(0)))
             }
+            _ => None,
+        }
+    } else if class == "Landroid/content/UriPermission;" {
+        match name {
+            "getUri" => {
+                let this = match args.first().copied() {
+                    Some(V::Ref(h)) => h,
+                    _ => 0,
+                };
+                Some(Some(pseudo_get(vm, this, P_DATA).unwrap_or(V::Ref(0))))
+            }
+            "isReadPermission" | "isWritePermission" => Some(Some(V::I32(1))),
             _ => None,
         }
     } else if matches!(
@@ -4703,7 +4748,23 @@ fn uri_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             HostState::StrBuf("".into()),
         ))),
         "writeToParcel" | "describeContents" => Some(None),
-        "equals" | "hashCode" | "compareTo" => Some(Some(V::I32(0))),
+        "equals" | "hashCode" | "compareTo" => {
+            let other = match args.get(1).copied() {
+                Some(V::Ref(h)) if h != 0 => s(vm, h).unwrap_or_default(),
+                _ => String::new(),
+            };
+            Some(Some(V::I32(match name {
+                "equals" => (!other.is_empty() && text == other) as i32,
+                "hashCode" => text
+                    .chars()
+                    .fold(0i32, |h, c| h.wrapping_mul(31).wrapping_add(c as i32)),
+                _ => match text.cmp(&other) {
+                    std::cmp::Ordering::Less => -1,
+                    std::cmp::Ordering::Equal => 0,
+                    std::cmp::Ordering::Greater => 1,
+                },
+            })))
+        }
         "normalizeScheme" => Some(Some(args[0])),
         _ => None,
     })
@@ -6634,6 +6695,39 @@ fn context_call(
                         db::pct_enc(&doc_id)
                     );
                     let uh = host(vm, "Landroid/net/Uri;", HostState::StrBuf(uri));
+                    let data = host(vm, "Landroid/content/Intent;", HostState::Map(vec![]));
+                    if let V::Ref(dh) = data {
+                        pseudo_set(vm, dh, P_DATA, uh);
+                    }
+                    let request = args.get(2).map(|v| i32v(*v)).unwrap_or(-1);
+                    if let (V::Ref(caller), true) = (args[0], request >= 0) {
+                        let _ = vm.call_virtual(
+                            caller,
+                            "onActivityResult",
+                            &[V::I32(request), V::I32(-1), data],
+                        );
+                    }
+                    return Ok(Some(Some(V::I32(0))));
+                }
+                if name == "startActivityForResult"
+                    && action.as_deref() == Some("android.intent.action.OPEN_DOCUMENT_TREE")
+                {
+                    // No system DocumentsUI exists on macOS. Complete the
+                    // tree-picker contract against the runtime's external
+                    // storage provider using the initial URI the caller
+                    // requested; fossify then takes a persisted grant.
+                    let key = jstr(vm, "android.provider.extra.INITIAL_URI");
+                    let initial = intent_map_get(vm, ih, key).and_then(|v| sv(vm, v));
+                    let doc_id = initial
+                        .as_deref()
+                        .map(|u| db::saf_doc_rel(u).0)
+                        .filter(|id| !id.is_empty())
+                        .unwrap_or_else(|| "primary:".into());
+                    let tree = format!(
+                        "content://com.android.externalstorage.documents/tree/{}",
+                        db::pct_enc(&doc_id)
+                    );
+                    let uh = host(vm, "Landroid/net/Uri;", HostState::StrBuf(tree));
                     let data = host(vm, "Landroid/content/Intent;", HostState::Map(vec![]));
                     if let V::Ref(dh) = data {
                         pseudo_set(vm, dh, P_DATA, uh);
