@@ -117,9 +117,15 @@ impl<'a> Canvas<'a> {
         self.dy += dy;
     }
 
-    /// `drawColor` — fill the current clip.
+    /// `drawColor` — source-over fill of the current clip.
     pub fn draw_color(&mut self, c: Color) {
-        self.surf.clear(c);
+        let r = Rect::new(0, 0, self.surf.width() as i32, self.surf.height() as i32);
+        self.surf.fill_rect(r, c);
+    }
+
+    /// Porter-Duff CLEAR — replace the current clip with transparency.
+    pub fn clear_color(&mut self) {
+        self.surf.clear(Color::TRANSPARENT);
     }
 
     /// Shaped advance width of `text` at `size_px` — for callers that

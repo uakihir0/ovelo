@@ -946,12 +946,18 @@ fn replay_guest_ops(c: &mut Canvas, ops: &[ovelo_dexrt::CanvasOp]) {
                     (b - t).max(0.0) as i32,
                 ))
             }
-            O::Color { argb, .. } => c.draw_color(Color::from_srgb8(
-                (argb >> 16) as u8,
-                (argb >> 8) as u8,
-                *argb as u8,
-                (argb >> 24) as u8,
-            )),
+            O::Color { argb, clear } => {
+                if *clear {
+                    c.clear_color();
+                } else {
+                    c.draw_color(Color::from_srgb8(
+                        (argb >> 16) as u8,
+                        (argb >> 8) as u8,
+                        *argb as u8,
+                        (argb >> 24) as u8,
+                    ));
+                }
+            }
             O::Rect {
                 l,
                 t,

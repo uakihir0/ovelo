@@ -853,23 +853,44 @@ fn raster_shape_to_bitmap(vm: &mut Vm, dst_h: u32, op: &CanvasOp, m: [f32; 6]) {
             for yy in y0..y1 {
                 for xx in x0..x1 {
                     let (x, y) = inv_mat_point(m, xx as f32 + 0.5, yy as f32 + 0.5);
-                    let cx = if x < l + rx {
-                        l + rx
-                    } else if x > r - rx {
-                        r - rx
-                    } else {
-                        x
+                    let inside = |l: f32, t: f32, r: f32, b: f32, rx: f32, ry: f32| {
+                        if x < l || x > r || y < t || y > b {
+                            return false;
+                        }
+                        let cx = if x < l + rx {
+                            l + rx
+                        } else if x > r - rx {
+                            r - rx
+                        } else {
+                            x
+                        };
+                        let cy = if y < t + ry {
+                            t + ry
+                        } else if y > b - ry {
+                            b - ry
+                        } else {
+                            y
+                        };
+                        let dx = (x - cx) / rx.max(0.1);
+                        let dy = (y - cy) / ry.max(0.1);
+                        dx * dx + dy * dy <= 1.0
                     };
-                    let cy = if y < t + ry {
-                        t + ry
-                    } else if y > b - ry {
-                        b - ry
+                    let outer = inside(*l, *t, *r, *b, rx, ry);
+                    let draw = if paint.style == 1 {
+                        let sw = paint.stroke_w.max(1.0);
+                        outer
+                            && !inside(
+                                l + sw / 2.0,
+                                t + sw / 2.0,
+                                r - sw / 2.0,
+                                b - sw / 2.0,
+                                (rx - sw / 2.0).max(0.1),
+                                (ry - sw / 2.0).max(0.1),
+                            )
                     } else {
-                        y
+                        outer
                     };
-                    let dx = (x - cx) / rx;
-                    let dy = (y - cy) / ry;
-                    if x >= *l && x <= *r && y >= *t && y <= *b && dx * dx + dy * dy <= 1.0 {
+                    if draw {
                         px(out, bw, xx, yy, paint.draw_argb());
                     }
                 }
@@ -3584,7 +3605,7 @@ fn guest_draw_ops_impl(vm: &mut Vm, view: u32, w: i32, h: i32, expand: bool) -> 
         .ok()
         .flatten()
         .is_some();
-    let drawable_draw = if !has && !has_dd {
+    let drawable_draw = if !has && !has_dd && surface_op.is_none() {
         let has_draw = |vm: &Vm, d: u32| {
             vm.heap.class_of(d).is_some_and(|dci| {
                 vm.find_method_on_chain_sig(dci, "draw", &["Landroid/graphics/Canvas;"])
