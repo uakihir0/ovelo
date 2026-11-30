@@ -7944,6 +7944,9 @@ fn context_call(
             }
             Some(None)
         }
+        // Activity-private preferences: the exact backing file name is
+        // not observable through the API, only persistence is.
+        "getPreferences" => Some(Some(prefs_file(vm, "activity"))),
         "setIntent"
         | "requestWindowFeature"
         | "setTitle"
