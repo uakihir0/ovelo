@@ -4430,7 +4430,10 @@ extern "C" fn sh_dlopen(path: usize, mode: i32) -> usize {
 extern "C" fn sh_dlsym(handle: usize, name: usize) -> usize {
     let n = crate::jni::cstr_ro(name as u64);
     if handle == 0xE610 || handle == 0xE620 {
-        return builtin_shim(&n).or_else(|| host_dlsym(&n)).unwrap_or(0);
+        return builtin_shim(&n)
+            .or_else(|| host_dlsym(&n))
+            .map(|p| host_thunk(p))
+            .unwrap_or(0);
     }
     if let Some(p) = builtin_shim(&n) {
         return p;
@@ -6290,9 +6293,13 @@ fn builtin_shim(name: &str) -> Option<usize> {
         #[cfg(target_os = "macos")]
         "eglBindAPI" | "eglSwapInterval" | "eglTerminate" | "eglDestroyContext"
         | "eglDestroySurface" | "eglDestroySync" | "eglWaitClient" | "eglWaitGL"
-        | "eglSurfaceAttrib" | "eglQuerySurface" | "eglQueryContext" | "eglGetSyncAttrib" => {
-            sh_egl_success as *const () as usize
-        }
+        | "eglSurfaceAttrib" => sh_egl_success as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "eglQuerySurface" => sh_egl_query_surface as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "eglQueryContext" => sh_egl_query_context as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "eglGetSyncAttrib" | "eglGetSyncAttribKHR" => sh_egl_get_sync_attrib as *const () as usize,
         #[cfg(target_os = "macos")]
         "eglGetProcAddress" => sh_egl_get_proc as *const () as usize,
         #[cfg(target_os = "macos")]
