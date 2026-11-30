@@ -372,6 +372,15 @@ pub struct Vm {
     /// Installed-APK resource index for `LayoutInflater.inflate` — `None`
     /// degrades inflation to bare placeholder views.
     pub apk_res: Option<Box<res::ApkResources>>,
+    /// Latest document URL loaded into each guest `WebView` handle.
+    pub(crate) webview_documents: HashMap<u32, String>,
+    /// Most recent WebView that loaded a document. HashMap iteration is
+    /// unordered, so foreground selection must not derive from the map.
+    pub(crate) webview_primary: Option<u32>,
+    /// FIFO of `loadUrl`/`evaluateJavascript` requests awaiting the host
+    /// browser overlay. Values are the raw Android URL strings, including
+    /// `javascript:` pseudo-URLs.
+    pub(crate) webview_requests: Vec<(u32, String)>,
     /// Guest SQLite connections by database name
     /// (`android.database.sqlite` — see `jdk::db`).
     pub(crate) dbs: HashMap<String, std::rc::Rc<std::cell::RefCell<jdk::db::Db>>>,
@@ -1108,6 +1117,9 @@ impl Vm {
             clock_views: Vec::new(),
             toast_overlays: Vec::new(),
             apk_res: None,
+            webview_documents: HashMap::new(),
+            webview_primary: None,
+            webview_requests: Vec::new(),
             dbs: HashMap::new(),
             db_handles: HashMap::new(),
             obj_db: HashMap::new(),
@@ -2762,6 +2774,98 @@ impl Vm {
     /// Reentrant-safe; `max` bounds total runnables per drain so a
     /// self-rescheduling queue can't wedge the caller forever. Returns
     /// how many runnables completed — re-parked workers don't count.
+    /// Whether a later visible sibling subtree overlaps this WebView.
+    ///
+    /// Native browser views cannot be composited inside the software-rendered
+    /// Android hierarchy. This gives the host a conservative hide/show signal
+    /// for drawers and similar overlapping containers: frames are relative to
+    /// parents, so the check walks the ancestor chain and tests only nodes
+    /// that follow the WebView's branch in Android z-order.
+    pub fn webview_occluded(&self, webview: u32) -> bool {
+        fn abs_frame(vm: &Vm, h: u32, depth: usize) -> Option<(i32, i32, i32, i32)> {
+            if depth > 64 {
+                return None;
+            }
+            let info = vm.dex_view(h)?;
+            let (l, t, r, b) = info.frame?;
+            if info.parent == 0 {
+                return Some((l, t, r, b));
+            }
+            let (pl, pt, _, _) = abs_frame(vm, info.parent, depth + 1)?;
+            Some((l + pl, t + pt, r + pl, b + pt))
+        }
+        fn intersects(a: (i32, i32, i32, i32), b: (i32, i32, i32, i32)) -> bool {
+            a.0 < b.2 && a.2 > b.0 && a.1 < b.3 && a.3 > b.1
+        }
+        fn occluding_subtree(vm: &Vm, h: u32, rect: (i32, i32, i32, i32), depth: usize) -> bool {
+            if depth > 96 {
+                return false;
+            }
+            let Some(info) = vm.dex_view(h) else {
+                return false;
+            };
+            if !info.visible {
+                return false;
+            }
+            let here = abs_frame(vm, h, 0);
+            let overlaps = here.is_some_and(|f| intersects(f, rect));
+            let substantive = info.bg_color.is_some_and(|c| (c as u32) >> 24 != 0)
+                || info.text.is_some()
+                || info.image.is_some();
+            if overlaps && substantive {
+                return true;
+            }
+            overlaps
+                && info
+                    .children
+                    .iter()
+                    .any(|child| occluding_subtree(vm, *child, rect, depth + 1))
+        }
+
+        let Some(info) = self.dex_view(webview) else {
+            return true;
+        };
+        if !info.visible {
+            return true;
+        }
+        let Some(rect) = abs_frame(self, webview, 0) else {
+            return false;
+        };
+        let mut child = webview;
+        let mut parent = info.parent;
+        for _ in 0..64 {
+            if parent == 0 {
+                break;
+            }
+            let Some(pinfo) = self.dex_view(parent) else {
+                break;
+            };
+            if let Some(pos) = pinfo.children.iter().position(|h| *h == child) {
+                for sibling in pinfo.children.iter().skip(pos + 1) {
+                    if occluding_subtree(self, *sibling, rect, 0) {
+                        return true;
+                    }
+                }
+            }
+            child = parent;
+            parent = pinfo.parent;
+        }
+        false
+    }
+
+    /// Drain WebView navigation/script requests in guest order.
+    pub fn drain_webview_requests(&mut self) -> Vec<(u32, String)> {
+        std::mem::take(&mut self.webview_requests)
+    }
+
+    /// The most recently used WebView and its current document URL.
+    /// HTML5 games generally create exactly one browser view; javascript
+    /// pseudo-loads do not replace the document tracked here.
+    pub fn primary_webview_document(&self) -> Option<(u32, String)> {
+        self.webview_primary
+            .and_then(|h| self.webview_documents.get(&h).map(|url| (h, url.clone())))
+    }
+
     /// Stop-the-world mark-sweep GC. Only safe between dex activations —
     /// live interpreter frames hold their refs in Rust locals, so this
     /// no-ops while dex code is in flight (`depth`/`stack`/`draining`).

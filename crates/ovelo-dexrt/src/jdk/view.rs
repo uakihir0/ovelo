@@ -3916,6 +3916,37 @@ pub(crate) fn call(
                 pseudo_get(vm, this, P_RADIO_CHECKED).unwrap_or(V::I32(-1)),
             ))
         }
+        "getSettings"
+            if class.contains("WebView")
+                || vm.assignable_desc(class, "Landroid/webkit/WebView;") =>
+        {
+            Some(Some(host(
+                vm,
+                "Landroid/webkit/WebSettings;",
+                HostState::Empty,
+            )))
+        }
+        "loadUrl" | "evaluateJavascript"
+            if class.contains("WebView")
+                || vm.assignable_desc(class, "Landroid/webkit/WebView;") =>
+        {
+            let url = args
+                .get(1)
+                .copied()
+                .and_then(|v| sv(vm, v))
+                .unwrap_or_default();
+            if !url.is_empty() {
+                if crate::dbg_flag("WEBVIEW") {
+                    eprintln!("[webview] h{this} {name} {url}");
+                }
+                if !url.starts_with("javascript:") {
+                    vm.webview_documents.insert(this, url.clone());
+                    vm.webview_primary = Some(this);
+                }
+                vm.webview_requests.push((this, url));
+            }
+            Some(None)
+        }
         "loadData" | "loadDataWithBaseURL"
             if class.contains("WebView")
                 || vm.assignable_desc(class, "Landroid/webkit/WebView;") =>

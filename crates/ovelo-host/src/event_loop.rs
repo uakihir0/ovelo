@@ -57,6 +57,8 @@ pub struct HostWindow {
     modifier_sides: u8,
     /// Whether the primary pointer is currently down.
     pointer_down: bool,
+    /// Native WebKit overlay for HTML5 `WebView` content.
+    webview: crate::WebViewOverlay,
 }
 
 impl HostWindow {
@@ -76,6 +78,7 @@ impl HostWindow {
             modifiers: winit::keyboard::ModifiersState::empty(),
             modifier_sides: 0,
             pointer_down: false,
+            webview: crate::WebViewOverlay::new(),
         }
     }
 
@@ -92,6 +95,13 @@ impl HostWindow {
     /// Drain queued key events.
     pub fn take_keys(&mut self) -> Vec<crate::KeyInput> {
         self.key_q.drain(..).collect()
+    }
+
+    /// Synchronize the native browser overlay for Android WebView content.
+    pub fn sync_webview(&mut self, visible: bool, requests: Vec<crate::WebViewRequest>) {
+        if let Some(window) = &self.window {
+            self.webview.sync(window, visible, requests);
+        }
     }
 
     /// One-pointer motion event at `cursor`.

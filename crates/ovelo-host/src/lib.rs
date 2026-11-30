@@ -30,6 +30,8 @@ mod window;
 
 pub use event_loop::{run, HostWindow};
 pub use frame::{ColorSpace, Frame, SurfaceRegistry};
+pub mod webview;
+
 pub use ime::{map_winit as map_ime_event, ImeEvent, InputConnection};
 pub use input::{
     android_keycode, android_meta_state, map_key_input, KeyInput, MotionAction, MotionEvent,
@@ -37,6 +39,7 @@ pub use input::{
 };
 pub use launch::{bundle_layout, LaunchRecord};
 pub use present::{Layer, Presenter};
+pub use webview::{WebViewOverlay, WebViewRequest};
 pub use window::{map_host_key, HostApp, HostKey};
 
 pub use ovelo_error;
