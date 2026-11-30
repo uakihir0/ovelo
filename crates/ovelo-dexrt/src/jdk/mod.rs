@@ -2166,7 +2166,10 @@ fn universal(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &[V]) -> Rt<
     }
     if matches!(
         class,
-        "Ljava/util/UUID;" | "Ljava/math/BigDecimal;" | "Landroid/graphics/Point;"
+        "Ljava/util/UUID;"
+            | "Ljava/math/BigDecimal;"
+            | "Landroid/graphics/Point;"
+            | "Landroid/net/Uri;"
     ) && matches!(name, "toString" | "hashCode" | "equals")
     {
         return Ok(None);

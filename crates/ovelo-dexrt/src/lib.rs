@@ -405,6 +405,10 @@ pub struct Vm {
     /// Accepted JobScheduler jobs `(JobInfo, ComponentName, due_ms)`
     /// waiting for a between-callback service dispatch.
     pub(crate) pending_jobs: Vec<(u32, u32, i64)>,
+    /// Last wall-clock execution of each job service. Android batches
+    /// system jobs instead of allowing a zero-latency job chain to spin
+    /// the process; use the same policy for repeated immediate work.
+    pub(crate) last_job_runs: hashbrown::HashMap<String, i64>,
     /// The Activity/theme res id (`android:theme` from the manifest) that
     /// theme-scoped `obtainStyledAttributes` resolves attributes against.
     pub theme_id: u32,
@@ -591,6 +595,8 @@ pub struct Vm {
     /// Current system clipboard clip (`ClipboardManager` is service-like
     /// state even when each getSystemService call returns a fresh object).
     pub(crate) clipboard_clip: Option<u32>,
+    pub(crate) saf_uri_permissions: Vec<String>,
+    pub(crate) saf_uri_permissions_loaded: bool,
     /// Set while the drain loop replays `pending_host_retry` — lets a
     /// bridged method tell a retried invocation from a fresh one
     /// (the builtin fallback already ran the dex side).
@@ -1104,6 +1110,7 @@ impl Vm {
             service_stop_pending: hashbrown::HashSet::new(),
             pending_destroy: Vec::new(),
             pending_jobs: Vec::new(),
+            last_job_runs: hashbrown::HashMap::new(),
             theme_id: 0,
             total_steps: 0,
             pending_activity: None,
@@ -1134,6 +1141,8 @@ impl Vm {
             pending_host_retry: Vec::new(),
             host_throw: None,
             clipboard_clip: None,
+            saf_uri_permissions: Vec::new(),
+            saf_uri_permissions_loaded: false,
             in_host_retry: false,
             surface_sizes: HashMap::new(),
             thread_runnables: hashbrown::HashSet::new(),
