@@ -128,6 +128,11 @@ impl<'a> Canvas<'a> {
         self.surf.clear(Color::TRANSPARENT);
     }
 
+    /// Porter-Duff SRC — replace the current clip with `c`.
+    pub fn replace_color(&mut self, c: Color) {
+        self.surf.clear(c);
+    }
+
     /// Shaped advance width of `text` at `size_px` — for callers that
     /// center text (Paint.Align.CENTER) before `draw_text`.
     pub fn measure(&self, text: &str, size_px: f32) -> f32 {

@@ -300,6 +300,8 @@ pub enum CanvasOp {
         argb: i32,
         /// Porter-Duff CLEAR: erase destination pixels.
         clear: bool,
+        /// Porter-Duff SRC / GL clear: replace destination pixels.
+        replace: bool,
     },
     /// `drawRect` (all rect-typed overloads flatten to edges).
     Rect {

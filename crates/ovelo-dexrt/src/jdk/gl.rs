@@ -592,6 +592,7 @@ fn to_ops(st: &GlState) -> Vec<CanvasOp> {
             ops.push(CanvasOp::Color {
                 argb: p.colors.first().copied().unwrap_or(0xFF00_0000) as i32,
                 clear: false,
+                replace: true,
             });
             continue;
         }

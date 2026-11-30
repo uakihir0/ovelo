@@ -761,9 +761,24 @@ fn raster_shape_to_bitmap(vm: &mut Vm, dst_h: u32, op: &CanvasOp, m: [f32; 6]) {
         blend_px(out, ((y as u32 * bw + x as u32) * 4) as usize, argb);
     };
     match op {
-        CanvasOp::Color { argb, clear } => bitmap_mutate(vm, dst_h, |out, _, _| {
+        CanvasOp::Color {
+            argb,
+            clear,
+            replace,
+        } => bitmap_mutate(vm, dst_h, |out, _, _| {
             if *clear {
                 out.fill(0);
+            } else if *replace {
+                let a = (*argb as u32 >> 24) as u8;
+                let px = [
+                    (*argb as u32 >> 16) as u8,
+                    (*argb as u32 >> 8) as u8,
+                    *argb as u8,
+                    a,
+                ];
+                for chunk in out.as_chunks_mut::<4>().0 {
+                    chunk.copy_from_slice(&px);
+                }
             } else {
                 for i in (0..out.len()).step_by(4) {
                     blend_px(&mut out[..], i, *argb);
@@ -843,7 +858,18 @@ fn raster_shape_to_bitmap(vm: &mut Vm, dst_h: u32, op: &CanvasOp, m: [f32; 6]) {
             ry,
             paint,
         } => bitmap_mutate(vm, dst_h, |out, bw, bh| {
-            let (bl, bt, br, bb) = mat_bbox(m, *l, *t, *r, *b);
+            let outer_half = if paint.style == 1 {
+                paint.stroke_w.max(1.0) / 2.0
+            } else {
+                0.0
+            };
+            let (bl, bt, br, bb) = mat_bbox(
+                m,
+                l - outer_half,
+                t - outer_half,
+                r + outer_half,
+                b + outer_half,
+            );
             let x0 = bl.floor().max(0.0) as i32;
             let y0 = bt.floor().max(0.0) as i32;
             let x1 = br.ceil().min(bw as f32) as i32;
@@ -875,7 +901,14 @@ fn raster_shape_to_bitmap(vm: &mut Vm, dst_h: u32, op: &CanvasOp, m: [f32; 6]) {
                         let dy = (y - cy) / ry.max(0.1);
                         dx * dx + dy * dy <= 1.0
                     };
-                    let outer = inside(*l, *t, *r, *b, rx, ry);
+                    let outer = inside(
+                        l - outer_half,
+                        t - outer_half,
+                        r + outer_half,
+                        b + outer_half,
+                        rx + outer_half,
+                        ry + outer_half,
+                    );
                     let draw = if paint.style == 1 {
                         let sw = paint.stroke_w.max(1.0);
                         outer
@@ -1290,6 +1323,8 @@ fn canvas_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
                     argb: i32v(arg(args, 1)),
                     clear: args.len() > 2
                         && enum_name(vm, arg(args, 2)).as_deref() == Some("CLEAR"),
+                    replace: args.len() > 2
+                        && enum_name(vm, arg(args, 2)).as_deref() == Some("SRC"),
                 },
             );
             Some(None)
@@ -1302,6 +1337,7 @@ fn canvas_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
                 CanvasOp::Color {
                     argb: p.argb,
                     clear: false,
+                    replace: false,
                 },
             );
             Some(None)
@@ -3801,9 +3837,14 @@ fn scale_op_alpha(op: &CanvasOp, alpha: f32) -> CanvasOp {
         return op.clone();
     }
     match op.clone() {
-        CanvasOp::Color { argb, clear } => CanvasOp::Color {
+        CanvasOp::Color {
+            argb,
+            clear,
+            replace,
+        } => CanvasOp::Color {
             argb: scale_argb_alpha(argb, alpha),
             clear,
+            replace,
         },
         CanvasOp::Rect { l, t, r, b, paint } => CanvasOp::Rect {
             l,
