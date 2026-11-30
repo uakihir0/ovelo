@@ -680,6 +680,11 @@ pub(crate) fn call(
 ) -> Rt<Option<Option<V>>> {
     Ok(if class == "Landroid/util/Log;" {
         log_call(vm, name, args)
+    } else if class == "Landroid/window/OnBackInvokedDispatcher;" {
+        match name {
+            "registerOnBackInvokedCallback" | "unregisterOnBackInvokedCallback" => Some(None),
+            _ => None,
+        }
     } else if class == "Landroid/webkit/MimeTypeMap;" {
         fn mime_of(ext: &str) -> Option<&'static str> {
             Some(match ext {
@@ -7204,6 +7209,11 @@ fn context_call(
         "getLayoutInflater" | "getMenuInflater" => {
             Some(Some(view::inflater(vm, args.first().copied())))
         }
+        "getOnBackInvokedDispatcher" => Some(Some(host(
+            vm,
+            "Landroid/window/OnBackInvokedDispatcher;",
+            HostState::Empty,
+        ))),
         "getWindowManager"
         | "getActionBar"
         | "getFragmentManager"
