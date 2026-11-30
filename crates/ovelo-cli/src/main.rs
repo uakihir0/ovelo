@@ -1457,6 +1457,57 @@ fn run_initializer(
     }
 }
 
+/// Extract the APK asset tree for a native browser overlay and translate
+/// one Android WebView URL into a host request. JavaScript pseudo-URLs are
+/// returned separately by the caller because they do not need extraction.
+fn webview_file_request(
+    vm: &ovelo_dexrt::Vm,
+    data_dir: &std::path::Path,
+    url: &str,
+) -> Option<ovelo_host::WebViewRequest> {
+    let asset = url
+        .strip_prefix("file:///android_asset/")?
+        .split(['?', '#'])
+        .next()
+        .unwrap_or_default();
+    if asset.is_empty() {
+        return None;
+    }
+    let res = vm.apk_res.as_ref()?;
+    let root = data_dir.join("files/webview-assets");
+    for zip_path in res.asset_paths() {
+        let Some(rel) = zip_path.strip_prefix("assets/") else {
+            continue;
+        };
+        // APK entries are app-controlled, but never let an archive path
+        // escape the extraction root when mirrored onto the host FS.
+        if rel
+            .split('/')
+            .any(|part| part.is_empty() || part == "." || part == "..")
+        {
+            continue;
+        }
+        let Some(bytes) = res.read(zip_path) else {
+            continue;
+        };
+        let out = root.join(rel);
+        if std::fs::read(&out).ok().as_deref() == Some(bytes.as_slice()) {
+            continue;
+        }
+        if let Some(parent) = out.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        if std::fs::write(&out, bytes).is_err() {
+            return None;
+        }
+    }
+    Some(ovelo_host::WebViewRequest::LoadFile {
+        key: url.to_string(),
+        index: root.join(asset),
+        root,
+    })
+}
+
 fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
     #[cfg(target_os = "macos")]
     rustzone::publish();
@@ -1909,6 +1960,11 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
     let mut dex_frame = 0u32;
     let mut dex_grab = false;
     let mut focus_sent_for: Option<u32> = None;
+    // Some androidx DrawerLayout versions animate close through dex code
+    // that the host bridge cannot yet drive to completion. Game lifecycle
+    // scripts are therefore retained as a narrow fallback signal: the
+    // generic sibling-occlusion result remains the primary z-order input.
+    let mut webview_script_visible: Option<bool> = None;
     ovelo_host::run(win, move |w| {
         let mut dead = false;
         for key in w.take_keys() {
@@ -2129,6 +2185,30 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                 let _ = vm.call_virtual(*this, "onWindowFocusChanged", &[ovelo_dexrt::V::I32(1)]);
                 focus_sent_for = Some(*this);
             }
+        }
+        if let Some((vm, _)) = &mut guest {
+            let events = vm.drain_webview_requests();
+            let mut requests = Vec::new();
+            for (_, url) in events {
+                if let Some(script) = url.strip_prefix("javascript:") {
+                    if script.starts_with("pauseGame") {
+                        webview_script_visible = Some(false);
+                    } else if script.starts_with("resumeGame") || script.starts_with("ppreset") {
+                        webview_script_visible = Some(true);
+                    }
+                    requests.push(ovelo_host::WebViewRequest::Script(script.to_string()));
+                } else {
+                    if let Some(req) = webview_file_request(vm, &data_dir, &url) {
+                        requests.push(req);
+                    } else {
+                        requests.push(ovelo_host::WebViewRequest::LoadUrl(url));
+                    }
+                }
+            }
+            let webview_visible = vm
+                .primary_webview_document()
+                .is_some_and(|(h, _)| webview_script_visible.unwrap_or(!vm.webview_occluded(h)));
+            w.sync_webview(webview_visible, requests);
         }
         let mut u = ui2.borrow_mut();
         if let Ok(prod) = w.presenter().producer(sid) {

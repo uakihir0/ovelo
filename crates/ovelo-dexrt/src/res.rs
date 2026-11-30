@@ -568,6 +568,16 @@ impl ApkResources {
         None
     }
 
+    /// Zip paths below `assets/` — host browser shims extract this tree
+    /// because WKWebView cannot read Android's virtual asset namespace.
+    pub fn asset_paths(&self) -> Vec<&str> {
+        self.entries
+            .iter()
+            .map(|e| e.name.as_str())
+            .filter(|n| n.starts_with("assets/"))
+            .collect()
+    }
+
     /// Read a file out of the APK zip by its stored path.
     pub fn read(&self, path: &str) -> Option<Vec<u8>> {
         let e = self.entries.iter().find(|e| e.name == path)?;
