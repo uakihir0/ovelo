@@ -2161,9 +2161,15 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
         // Apps that inflate layout xml (setContentView(res)) live in the
         // VM's dex view tree — materialize it into drawable host views.
         if let Some((vm, this)) = &mut guest {
-            if pop_finished_activity(vm, this) {
-                ui2.borrow_mut().invalidate_dex_tree();
-                println!("activity finished — restoring previous");
+            if vm.is_finishing(*this) {
+                if pop_finished_activity(vm, this) {
+                    ui2.borrow_mut().invalidate_dex_tree();
+                    println!("activity finished — restoring previous");
+                } else {
+                    // Finishing the root activity terminates an Android
+                    // application; there is no prior activity to restore.
+                    w.request_exit();
+                }
             }
             // One lock for the whole tick — drain_runnables, GC and
             // the layout pass all touch the heap between invokes, and
