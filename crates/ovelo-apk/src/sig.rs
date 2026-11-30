@@ -585,11 +585,13 @@ fn der_oid(b: &[u8], start: usize, end: usize) -> Result<Vec<u8>> {
 
 const OID_SIGNED_DATA: &[u8] = &[0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x07, 0x02];
 const OID_SHA1: &[u8] = &[0x2b, 0x0e, 0x03, 0x02, 0x1a];
+const OID_MD5: &[u8] = &[0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x02, 0x05];
 const OID_SHA256: &[u8] = &[0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x01];
 const OID_SHA512: &[u8] = &[0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x03];
 const OID_SHA384: &[u8] = &[0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x02];
 const OID_RSA: &[u8] = &[0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x01];
 const OID_RSA_SHA1: &[u8] = &[0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x05];
+const OID_RSA_MD5: &[u8] = &[0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x04];
 const OID_RSA_SHA256: &[u8] = &[0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x0b];
 const OID_RSA_SHA384: &[u8] = &[0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x0c];
 const OID_RSA_SHA512: &[u8] = &[0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x0d];
@@ -611,6 +613,9 @@ fn digest_for_oid(oid: &[u8], data: &[u8]) -> Option<Vec<u8>> {
     } else if oid == OID_SHA1 {
         use sha1::Sha1;
         Some(Sha1::digest(data).to_vec())
+    } else if oid == OID_MD5 {
+        use md5::Md5;
+        Some(Md5::digest(data).to_vec())
     } else {
         None
     }
@@ -855,7 +860,8 @@ fn verify_v1_signer(
     }
     use rsa::pkcs8::DecodePublicKey;
     // Digest alg inside SignerInfo and the signature alg must agree.
-    let dig_ok = [OID_SHA256, OID_SHA384, OID_SHA1, OID_SHA512].contains(&digest_oid.as_slice());
+    let dig_ok =
+        [OID_SHA256, OID_SHA384, OID_SHA1, OID_SHA512, OID_MD5].contains(&digest_oid.as_slice());
     if !dig_ok {
         return Err(sig_err("sig.v1.digest_alg"));
     }
@@ -865,7 +871,8 @@ fn verify_v1_signer(
         || (sig_alg_oid == OID_RSA_SHA256 && digest_oid == OID_SHA256)
         || (sig_alg_oid == OID_RSA_SHA384 && digest_oid == OID_SHA384)
         || (sig_alg_oid == OID_RSA_SHA1 && digest_oid == OID_SHA1)
-        || (sig_alg_oid == OID_RSA_SHA512 && digest_oid == OID_SHA512);
+        || (sig_alg_oid == OID_RSA_SHA512 && digest_oid == OID_SHA512)
+        || (sig_alg_oid == OID_RSA_MD5 && digest_oid == OID_MD5);
     if !rsa_ok {
         return Err(sig_err("sig.v1.alg.unsupported"));
     }
@@ -888,6 +895,14 @@ fn verify_v1_signer(
             key.verify(
                 rsa::Pkcs1v15Sign::new::<Sha1>(),
                 &Sha1::digest(&msg),
+                signature,
+            )
+            .is_ok()
+        } else if digest_oid == OID_MD5 {
+            use md5::Md5;
+            key.verify(
+                rsa::Pkcs1v15Sign::new::<Md5>(),
+                &Md5::digest(&msg),
                 signature,
             )
             .is_ok()
