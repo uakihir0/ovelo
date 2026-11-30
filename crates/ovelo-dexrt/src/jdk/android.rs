@@ -5546,7 +5546,11 @@ pub(crate) fn drain_jobs(vm: &mut Vm) {
         // of the same service so a bad chain cannot monopolize the VM.
         if let Some(last) = vm.last_job_runs.get(&desc).copied() {
             if now - last < 1000 {
-                vm.pending_jobs.push((jh, ch, last + 1000));
+                // `now_ms` is a wall clock. If the host clock moves
+                // backwards, `last + 1000` can be far in the future;
+                // rate-limit from the current reading in that case.
+                let due = if now < last { now + 1000 } else { last + 1000 };
+                vm.pending_jobs.push((jh, ch, due));
                 continue;
             }
         }
