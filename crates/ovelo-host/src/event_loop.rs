@@ -59,6 +59,8 @@ pub struct HostWindow {
     pointer_down: bool,
     /// Native WebKit overlay for HTML5 `WebView` content.
     webview: crate::WebViewOverlay,
+    /// Set when the guest's root activity has finished.
+    exit_requested: bool,
 }
 
 impl HostWindow {
@@ -79,6 +81,7 @@ impl HostWindow {
             modifier_sides: 0,
             pointer_down: false,
             webview: crate::WebViewOverlay::new(),
+            exit_requested: false,
         }
     }
 
@@ -95,6 +98,11 @@ impl HostWindow {
     /// Drain queued key events.
     pub fn take_keys(&mut self) -> Vec<crate::KeyInput> {
         self.key_q.drain(..).collect()
+    }
+
+    /// Ask the event loop to close after the current driver beat.
+    pub fn request_exit(&mut self) {
+        self.exit_requested = true;
     }
 
     /// Drain completed evaluateJavascript results in request order.
@@ -268,6 +276,10 @@ impl ApplicationHandler for HostWindow {
         if let Some(mut h) = self.vsync_hook.take() {
             h(self);
             self.vsync_hook = Some(h);
+        }
+        if self.exit_requested {
+            el.exit();
+            return;
         }
         let Ok(Some(presented)) = self.presenter.display(self.surface_id) else {
             return;
