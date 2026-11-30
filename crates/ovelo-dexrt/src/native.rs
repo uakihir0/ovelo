@@ -2175,7 +2175,7 @@ extern "C" fn sh_eventfd(_init: u32, flags: i32) -> i32 {
         fn getsockname(fd: i32, addr: *mut std::ffi::c_void, len: *mut u32) -> i32;
         fn connect(fd: i32, addr: *const std::ffi::c_void, len: u32) -> i32;
         fn close(fd: i32) -> i32;
-        fn fcntl(fd: i32, cmd: i32, arg: i32) -> i32;
+        fn fcntl(fd: i32, cmd: i32, ...) -> i32;
     }
     #[repr(C)]
     #[derive(Clone, Copy)]
@@ -2213,7 +2213,7 @@ extern "C" fn sh_eventfd(_init: u32, flags: i32) -> i32 {
     if flags & 0x800 != 0 {
         // EFD_NONBLOCK has Linux O_NONBLOCK's bit layout.
         unsafe {
-            let cur = fcntl(fd, 3, 0); // F_GETFL
+            let cur = fcntl(fd, 3); // F_GETFL
             if cur >= 0 {
                 // The guest flag uses Linux O_NONBLOCK (0x800); Darwin's
                 // O_NONBLOCK bit is 0x4.
@@ -4207,7 +4207,7 @@ fn looper_wake_fds() -> (i32, i32) {
     *WAKE.get_or_init(|| {
         unsafe extern "C" {
             fn pipe(fds: *mut i32) -> i32;
-            fn fcntl(fd: i32, cmd: i32, arg: i32) -> i32;
+            fn fcntl(fd: i32, cmd: i32, ...) -> i32;
         }
         let mut fds = [-1, -1];
         if unsafe { pipe(fds.as_mut_ptr()) } != 0 {
@@ -4215,7 +4215,7 @@ fn looper_wake_fds() -> (i32, i32) {
         }
         for fd in fds {
             unsafe {
-                let cur = fcntl(fd, 3, 0);
+                let cur = fcntl(fd, 3);
                 if cur >= 0 {
                     fcntl(fd, 4, cur | 0x4);
                 }
