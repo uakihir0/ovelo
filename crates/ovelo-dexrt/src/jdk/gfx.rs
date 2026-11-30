@@ -1320,7 +1320,10 @@ fn canvas_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
                 vm,
                 this,
                 CanvasOp::Color {
-                    argb: i32v(arg(args, 1)),
+                    argb: match arg(args, 1) {
+                        V::I64(l) if l & 0x3f == 0 => (l >> 32) as i32,
+                        v => i32v(v),
+                    },
                     clear: args.len() > 2
                         && enum_name(vm, arg(args, 2)).as_deref() == Some("CLEAR"),
                     replace: args.len() > 2
@@ -3844,7 +3847,7 @@ fn scale_op_alpha(op: &CanvasOp, alpha: f32) -> CanvasOp {
         } => CanvasOp::Color {
             argb: scale_argb_alpha(argb, alpha),
             clear,
-            replace,
+            replace: replace && alpha >= 1.0,
         },
         CanvasOp::Rect { l, t, r, b, paint } => CanvasOp::Rect {
             l,
