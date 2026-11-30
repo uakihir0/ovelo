@@ -208,6 +208,10 @@ mod macos {
                         unsafe {
                             let _ = wv.loadHTMLString_baseURL(&html, base_url.as_deref());
                         }
+                        // Inline HTML replaces the current document. Keep no
+                        // navigation key cached, or loading the previous URL
+                        // again is mistaken for a duplicate request.
+                        self.loaded_key = None;
                     }
                     WebViewRequest::Script {
                         source,
