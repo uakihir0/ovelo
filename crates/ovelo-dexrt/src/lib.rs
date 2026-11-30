@@ -50,6 +50,14 @@ pub fn native_input_push(x: i32, y: i32, action: i32) {
     let _ = (x, y, action);
 }
 
+/// Queue a host key press/release for native (`ANativeActivity`) input consumers.
+pub fn native_key_push(action: i32, keycode: i32, repeat: i32) {
+    #[cfg(target_os = "macos")]
+    native::native_key_push(action, keycode, repeat);
+    #[cfg(not(target_os = "macos"))]
+    let _ = (action, keycode, repeat);
+}
+
 /// Cached `std::env::var_os(name).is_some()` — debug flags are fixed at
 /// process start, but the interpreter consulted getenv once per
 /// instruction (`aget`/`sget`/`iget` sites) and per dispatch.

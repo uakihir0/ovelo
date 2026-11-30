@@ -5111,9 +5111,12 @@ extern "C" fn sh_alooper_poll_once(
 #[cfg(target_os = "macos")]
 #[derive(Clone, Copy)]
 struct NativeInputEvent {
+    event_type: i32,
     action: i32,
     x: f32,
     y: f32,
+    keycode: i32,
+    repeat: i32,
 }
 
 #[cfg(target_os = "macos")]
@@ -5167,15 +5170,10 @@ pub(crate) fn native_input_queue_create() -> usize {
 }
 
 #[cfg(target_os = "macos")]
-pub(crate) fn native_input_push(x: i32, y: i32, action: i32) {
+fn native_input_push_event(ev: NativeInputEvent) {
     unsafe extern "C" {
         fn write(fd: i32, buf: *const c_void, len: usize) -> isize;
     }
-    let ev = NativeInputEvent {
-        action,
-        x: x as f32,
-        y: y as f32,
-    };
     let mut writes = Vec::new();
     for q in INPUT_QUEUES.lock().unwrap().values_mut() {
         let wake = q.pending.is_empty();
@@ -5185,7 +5183,10 @@ pub(crate) fn native_input_push(x: i32, y: i32, action: i32) {
         }
     }
     if crate::dbg_flag("OVELO_NATIVEDBG") && !writes.is_empty() {
-        eprintln!("[input] push action={action} x={x} y={y}");
+        eprintln!(
+            "[input] push type={} action={} x={} y={} key={}",
+            ev.event_type, ev.action, ev.x, ev.y, ev.keycode
+        );
     }
     for fd in writes {
         if fd >= 0 {
@@ -5195,6 +5196,30 @@ pub(crate) fn native_input_push(x: i32, y: i32, action: i32) {
             }
         }
     }
+}
+
+#[cfg(target_os = "macos")]
+pub(crate) fn native_input_push(x: i32, y: i32, action: i32) {
+    native_input_push_event(NativeInputEvent {
+        event_type: 2,
+        action,
+        x: x as f32,
+        y: y as f32,
+        keycode: 0,
+        repeat: 0,
+    });
+}
+
+#[cfg(target_os = "macos")]
+pub(crate) fn native_key_push(action: i32, keycode: i32, repeat: i32) {
+    native_input_push_event(NativeInputEvent {
+        event_type: 1,
+        action,
+        x: 0.0,
+        y: 0.0,
+        keycode,
+        repeat,
+    });
 }
 
 #[cfg(target_os = "macos")]
@@ -5272,8 +5297,8 @@ fn input_event(event: usize) -> Option<NativeInputEvent> {
 }
 
 #[cfg(target_os = "macos")]
-extern "C" fn sh_input_event_type(_event: usize) -> i32 {
-    2 // AINPUT_EVENT_TYPE_MOTION
+extern "C" fn sh_input_event_type(event: usize) -> i32 {
+    input_event(event).map(|e| e.event_type).unwrap_or(2)
 }
 
 #[cfg(target_os = "macos")]
@@ -5286,6 +5311,21 @@ extern "C" fn sh_motion_axis(event: usize, axis: i32, _pointer: usize) -> f32 {
     input_event(event)
         .map(|e| if axis == 1 { e.y } else { e.x })
         .unwrap_or(0.0)
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_key_action(event: usize) -> i32 {
+    input_event(event).map(|e| e.action).unwrap_or(1)
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_key_code(event: usize) -> i32 {
+    input_event(event).map(|e| e.keycode).unwrap_or(0)
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_key_repeat(event: usize) -> i32 {
+    input_event(event).map(|e| e.repeat).unwrap_or(0)
 }
 
 #[cfg(target_os = "macos")]
@@ -8370,10 +8410,7 @@ fn builtin_shim(name: &str) -> Option<usize> {
         | "AConfiguration_getUiModeNight"
         | "AConfiguration_getUiModeType"
         | "AAssetDir_getNextFileName"
-        | "AKeyEvent_getAction"
-        | "AKeyEvent_getKeyCode"
-        | "AKeyEvent_getMetaState"
-        | "AKeyEvent_getRepeatCount" => sh_zero as *const () as usize,
+        | "AKeyEvent_getMetaState" => sh_zero as *const () as usize,
         #[cfg(target_os = "macos")]
         "AInputQueue_attachLooper" => sh_input_attach_looper as *const () as usize,
         #[cfg(target_os = "macos")]
@@ -8386,6 +8423,12 @@ fn builtin_shim(name: &str) -> Option<usize> {
         "AInputQueue_preDispatchEvent" => sh_input_predispatch as *const () as usize,
         #[cfg(target_os = "macos")]
         "AInputEvent_getType" => sh_input_event_type as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "AKeyEvent_getAction" => sh_key_action as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "AKeyEvent_getKeyCode" => sh_key_code as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "AKeyEvent_getRepeatCount" => sh_key_repeat as *const () as usize,
         #[cfg(target_os = "macos")]
         "AMotionEvent_getAction" => sh_motion_action as *const () as usize,
         #[cfg(target_os = "macos")]

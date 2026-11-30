@@ -1918,6 +1918,7 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                 if std::env::var_os("OVELO_KEYDBG").is_some() {
                     eprintln!("[keydbg] host a{action} code{keycode} u{unicode} repeat{repeat}");
                 }
+                ovelo_dexrt::native_key_push(action, keycode, i32::from(repeat));
                 let _ = sup.supervise("key", move || {
                     vm.dispatch_key(action, keycode, unicode, repeat)
                 });
