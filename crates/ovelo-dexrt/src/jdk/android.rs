@@ -1457,16 +1457,20 @@ pub(crate) fn call(
                 // SAF boundary. Treat the existing top-level shared-storage
                 // directories as already granted so apps use their normal
                 // Android 11+ DocumentFile paths instead of looping on a
-                // permission prompt the desktop cannot present.
-                if vm.saf_uri_permissions.is_empty() {
-                    if let Ok(entries) = std::fs::read_dir(&vm.external_root) {
-                        for ent in entries.flatten() {
-                            if ent.file_type().map(|t| t.is_dir()).unwrap_or(false) {
-                                let name = ent.file_name().to_string_lossy().into_owned();
-                                if !name.starts_with('.') {
-                                    vm.saf_uri_permissions.push(format!(
-                                        "content://com.android.externalstorage.documents/tree/primary%3A{name}"
-                                    ));
+                // permission prompt the desktop cannot present. Seeding is
+                // idempotent: a grant taken before the first query must not
+                // suppress the shared-storage defaults.
+                if let Ok(entries) = std::fs::read_dir(&vm.external_root) {
+                    for ent in entries.flatten() {
+                        if ent.file_type().map(|t| t.is_dir()).unwrap_or(false) {
+                            let name = ent.file_name().to_string_lossy().into_owned();
+                            if !name.starts_with('.') {
+                                let uri = format!(
+                                    "content://com.android.externalstorage.documents/tree/{}",
+                                    db::pct_enc(&format!("primary:{name}"))
+                                );
+                                if !vm.saf_uri_permissions.contains(&uri) {
+                                    vm.saf_uri_permissions.push(uri);
                                 }
                             }
                         }
