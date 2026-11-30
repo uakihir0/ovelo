@@ -40,6 +40,12 @@ extern "C" {
     fn memmove(d: *mut c_void, s: *const c_void, n: usize) -> *mut c_void;
     fn vsnprintf(s: *mut i8, n: usize, fmt: *const i8, ap: *mut c_void) -> i32;
     fn open(path: *const i8, flags: i32, ...) -> i32;
+    #[cfg(target_os = "macos")]
+    fn stat(path: *const i8, out: *mut u8) -> i32;
+    #[cfg(target_os = "macos")]
+    fn lstat(path: *const i8, out: *mut u8) -> i32;
+    #[cfg(target_os = "macos")]
+    fn fstat(fd: i32, out: *mut u8) -> i32;
     fn abort() -> !;
     #[cfg(target_os = "macos")]
     fn pthread_threadid_np(t: usize, id: *mut u64) -> i32;
@@ -1483,9 +1489,9 @@ pub fn install_crash_dump() {
                             m[off + i] = b"0123456789abcdef"[(v >> ((15 - i) * 4)) & 0xf];
                         }
                     };
-                    put(14, x30);
-                    put(30, fp);
-                    for (k, off) in [(0usize, 50usize), (1, 68)] {
+                    put(15, x30);
+                    put(35, fp);
+                    for (k, off) in [(0usize, 55usize), (1, 75)] {
                         if fp != 0
                             && fp.is_multiple_of(8)
                             && safe_read_u32(fp + 16 * k + 8).is_some()
@@ -3088,6 +3094,65 @@ extern "C" fn sh_open(path: *const i8, flags: i32, mode: i32) -> i32 {
 }
 extern "C" fn sh_open2(path: *const i8, flags: i32) -> i32 {
     unsafe { open(path, guest_oflags(flags)) }
+}
+
+/// Copy a Darwin `struct stat` into Android/AArch64's asm-generic
+/// layout. The Linux version is 128 bytes while Darwin's is 144; passing
+/// a guest buffer directly to host `stat` overwrites 16 bytes past the
+/// Linux struct and corrupts the caller's stack.
+#[cfg(target_os = "macos")]
+unsafe fn convert_guest_stat(host: *const u8, guest: *mut u8) {
+    unsafe fn r32(p: *const u8, off: usize) -> u32 {
+        (p.add(off) as *const u32).read_unaligned()
+    }
+    unsafe fn r64(p: *const u8, off: usize) -> u64 {
+        (p.add(off) as *const u64).read_unaligned()
+    }
+    unsafe fn w32(p: *mut u8, off: usize, v: u32) {
+        (p.add(off) as *mut u32).write_unaligned(v)
+    }
+    unsafe fn w64(p: *mut u8, off: usize, v: u64) {
+        (p.add(off) as *mut u64).write_unaligned(v)
+    }
+    std::ptr::write_bytes(guest, 0, 128);
+    w64(guest, 0, r64(host, 0)); // dev
+    w64(guest, 8, r64(host, 8)); // ino
+    w32(guest, 16, r32(host, 4)); // mode
+    w32(guest, 20, r32(host, 6) & 0xffff); // nlink
+    w32(guest, 24, r32(host, 16)); // uid
+    w32(guest, 28, r32(host, 20)); // gid
+    w64(guest, 32, r64(host, 24)); // rdev
+    w64(guest, 48, r64(host, 96)); // size
+    w32(guest, 56, r32(host, 112)); // blksize
+    w64(guest, 64, r64(host, 104)); // blocks
+    for (go, ho) in [(72, 32), (88, 48), (104, 64)] {
+        w64(guest, go, r64(host, ho));
+        w64(guest, go + 8, r64(host, ho + 8));
+    }
+}
+
+#[cfg(target_os = "macos")]
+unsafe fn guest_stat_result(rc: i32, host: &[u8; 144], out: *mut u8) -> i32 {
+    if rc == 0 {
+        convert_guest_stat(host.as_ptr(), out);
+    }
+    rc
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_stat(path: *const i8, out: *mut u8) -> i32 {
+    let mut host = [0u8; 144];
+    unsafe { guest_stat_result(stat(path, host.as_mut_ptr()), &host, out) }
+}
+#[cfg(target_os = "macos")]
+extern "C" fn sh_lstat(path: *const i8, out: *mut u8) -> i32 {
+    let mut host = [0u8; 144];
+    unsafe { guest_stat_result(lstat(path, host.as_mut_ptr()), &host, out) }
+}
+#[cfg(target_os = "macos")]
+extern "C" fn sh_fstat(fd: i32, out: *mut u8) -> i32 {
+    let mut host = [0u8; 144];
+    unsafe { guest_stat_result(fstat(fd, host.as_mut_ptr()), &host, out) }
 }
 /// `memcpy`/`memset` resolved through `host_dlsym` run blind: a guest
 /// with a bad dst or length writes straight into host heap. Wrapping
@@ -7986,6 +8051,12 @@ fn builtin_shim(name: &str) -> Option<usize> {
         "pthread_create" => sh_pthread_create as *const () as usize,
         "__open_2" => sh_open2 as *const () as usize,
         "open" => sh_open as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "stat" | "stat64" => sh_stat as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "lstat" | "lstat64" => sh_lstat as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "fstat" | "fstat64" => sh_fstat as *const () as usize,
         "__system_property_get" => sh_system_property_get as *const () as usize,
         "sched_getaffinity" => sh_getaffinity as *const () as usize,
         "lseek64" => lseek as *const () as usize,
