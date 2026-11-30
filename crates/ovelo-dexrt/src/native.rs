@@ -4290,10 +4290,10 @@ extern "C" fn sh_egl_query_string(_d: usize, name: i32) -> usize {
     static VERSION: &[u8] = b"1.5 ovelo ";
     static EXTS: &[u8] = b"EGL_KHR_create_context EGL_KHR_surfaceless_context ";
     let s = match name {
-        0x3053 => CLIENT_APIS,
-        0x3054 => VENDOR,
-        0x3055 => VERSION,
-        0x3056 => EXTS,
+        0x3053 => VENDOR,
+        0x3054 => VERSION,
+        0x3055 => EXTS,
+        0x308D => CLIENT_APIS,
         _ => EMPTY,
     };
     s.as_ptr() as usize
