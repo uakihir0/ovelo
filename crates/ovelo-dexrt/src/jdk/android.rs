@@ -37,6 +37,8 @@ const P_CLIP_LABEL: u32 = u32::MAX - 821;
 const P_CLIP_TEXT: u32 = u32::MAX - 822;
 const P_CLIP_URI: u32 = u32::MAX - 823;
 const P_CLIP_INTENT: u32 = u32::MAX - 824;
+const P_MEDIA_PREPARED: u32 = u32::MAX - 825;
+const P_MEDIA_COMPLETION: u32 = u32::MAX - 826;
 
 fn flt32(v: V) -> f32 {
     f64v(v) as f32
@@ -1020,6 +1022,7 @@ pub(crate) fn call(
     } else if class == "Landroid/content/ComponentName;" {
         component_call(vm, name, args)?
     } else if class == "Landroid/media/MediaRecorder;"
+        || class == "Landroid/media/MediaPlayer;"
         || class.starts_with("Landroid/media/Audio")
         || class.starts_with("Landroid/media/session/PlaybackState")
         || class == "Landroid/media/MediaMetadataRetriever;"
@@ -4095,7 +4098,7 @@ fn audio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
             );
             Some(Some(args[0]))
         }
-        "setAudioAttributes" | "setOffloadedPlayback" | "setPerformanceMode" => Some(Some(args[0])),
+        "setOffloadedPlayback" | "setPerformanceMode" => Some(Some(args[0])),
         "setWillPauseWhenDucked" | "setAcceptsDelayedFocusGain" => Some(Some(args[0])),
         "setOnAudioFocusChangeListener" => Some(Some(args[0])),
         "build" if class == "Landroid/media/AudioFocusRequest$Builder;" => Some(Some(host(
@@ -4118,6 +4121,35 @@ fn audio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
         }
         "getEmbeddedPicture" if class == "Landroid/media/MediaMetadataRetriever;" => {
             Some(Some(V::Ref(0)))
+        }
+        "setDataSource" if class == "Landroid/media/MediaMetadataRetriever;" => {
+            let path = if args.len() >= 3 {
+                sv(vm, args.get(2).copied().unwrap_or(V::Ref(0)))
+                    .and_then(|uri| media_uri_path(vm, &uri))
+            } else {
+                sv(vm, args.get(1).copied().unwrap_or(V::Ref(0)))
+                    .and_then(|uri| media_uri_path(vm, &uri))
+            };
+            if let Some(path) = path {
+                let pv = jstr(vm, &path);
+                pseudo_set(vm, this, P_DATA, pv);
+            }
+            Some(None)
+        }
+        "extractMetadata" | "extractMetadataAtTime"
+            if class == "Landroid/media/MediaMetadataRetriever;" =>
+        {
+            let key = args.get(1).map(|v| i32v(*v)).unwrap_or(-1);
+            if key != 9 {
+                return Ok(Some(Some(V::Ref(0))));
+            }
+            let guest = pseudo_get(vm, this, P_DATA)
+                .and_then(|v| sv(vm, v))
+                .unwrap_or_default();
+            let Some(ms) = audio_file_duration_ms(vm, &guest) else {
+                return Ok(Some(Some(V::Ref(0))));
+            };
+            Some(Some(jstr(vm, &ms.to_string())))
         }
         "build" if class == "Landroid/media/AudioFormat$Builder;" => {
             let v = host(vm, "Landroid/media/AudioFormat;", HostState::Empty);
@@ -4203,6 +4235,185 @@ fn audio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
             }
             Some(None)
         }
+        "setAudioSource" | "setOutputFormat" | "setAudioEncoder"
+            if class == "Landroid/media/MediaRecorder;" =>
+        {
+            Some(None)
+        }
+        "setAudioSamplingRate" if class == "Landroid/media/MediaRecorder;" => {
+            pseudo_set(
+                vm,
+                this,
+                P_AUDIO_SAMPLE_RATE,
+                args.get(1).copied().unwrap_or(V::I32(0)),
+            );
+            Some(None)
+        }
+        "setAudioEncodingBitRate" | "setAudioChannels" | "setMaxDuration" | "setMaxFileSize"
+            if class == "Landroid/media/MediaRecorder;" =>
+        {
+            Some(None)
+        }
+        "setOutputFile" if class == "Landroid/media/MediaRecorder;" => {
+            if let Some(path) = io::stream_arg_path(vm, args.get(1).copied().unwrap_or(V::Ref(0))) {
+                let pv = jstr(vm, &path);
+                pseudo_set(vm, this, P_DATA, pv);
+            }
+            Some(None)
+        }
+        "prepare" if class == "Landroid/media/MediaRecorder;" => Some(None),
+        "start" if class == "Landroid/media/MediaRecorder;" => {
+            pseudo_set(vm, this, P_AUDIO_START_MS, V::I64(now_ms()));
+            pseudo_set(vm, this, P_PLAY_POSITION, V::I64(0));
+            pseudo_set(vm, this, P_AUDIO_PLAYING, V::I32(1));
+            Some(None)
+        }
+        "pause" if class == "Landroid/media/MediaRecorder;" => {
+            if pseudo_i64(vm, this, P_AUDIO_PLAYING) != 0 {
+                let elapsed = recorder_elapsed_ms(vm, this);
+                pseudo_set(vm, this, P_PLAY_POSITION, V::I64(elapsed));
+                pseudo_set(vm, this, P_AUDIO_PLAYING, V::I32(0));
+            }
+            Some(None)
+        }
+        "resume" if class == "Landroid/media/MediaRecorder;" => {
+            if pseudo_i64(vm, this, P_AUDIO_PLAYING) == 0 {
+                pseudo_set(vm, this, P_AUDIO_START_MS, V::I64(now_ms()));
+                pseudo_set(vm, this, P_AUDIO_PLAYING, V::I32(1));
+            }
+            Some(None)
+        }
+        "stop" if class == "Landroid/media/MediaRecorder;" => {
+            finish_media_recording(vm, this);
+            Some(None)
+        }
+        "reset" if class == "Landroid/media/MediaRecorder;" => {
+            pseudo_set(vm, this, P_AUDIO_PLAYING, V::I32(0));
+            pseudo_set(vm, this, P_PLAY_POSITION, V::I64(0));
+            pseudo_set(vm, this, P_DATA, V::Ref(0));
+            Some(None)
+        }
+        "release" if class == "Landroid/media/MediaRecorder;" => {
+            if pseudo_i64(vm, this, P_AUDIO_PLAYING) != 0 {
+                finish_media_recording(vm, this);
+            }
+            Some(None)
+        }
+        "getMaxAmplitude" if class == "Landroid/media/MediaRecorder;" => Some(Some(V::I32(
+            if pseudo_i64(vm, this, P_AUDIO_PLAYING) != 0 {
+                // No microphone device is exposed in the desktop sandbox;
+                // report a low ambient level rather than a dead zero so
+                // recorder visualizations keep animating.
+                1200
+            } else {
+                0
+            },
+        ))),
+        "setDataSource" if class == "Landroid/media/MediaPlayer;" => {
+            let path = if args.len() >= 3 {
+                sv(vm, args.get(2).copied().unwrap_or(V::Ref(0)))
+                    .and_then(|uri| media_uri_path(vm, &uri))
+            } else {
+                sv(vm, args.get(1).copied().unwrap_or(V::Ref(0)))
+                    .and_then(|uri| media_uri_path(vm, &uri))
+            };
+            if let Some(path) = path {
+                let duration = audio_file_duration_ms(vm, &path).unwrap_or(0) as i64;
+                pseudo_set(vm, this, P_AUDIO_BUFFER_SIZE, V::I64(duration));
+                let pv = jstr(vm, &path);
+                pseudo_set(vm, this, P_DATA, pv);
+            }
+            Some(None)
+        }
+        "setWakeMode"
+        | "setAudioAttributes"
+        | "setAudioStreamType"
+        | "setVolume"
+        | "setLooping"
+        | "setScreenOnWhilePlaying"
+            if class == "Landroid/media/MediaPlayer;" =>
+        {
+            Some(None)
+        }
+        "setOnPreparedListener" if class == "Landroid/media/MediaPlayer;" => {
+            pseudo_set(
+                vm,
+                this,
+                P_MEDIA_PREPARED,
+                args.get(1).copied().unwrap_or(V::Ref(0)),
+            );
+            Some(None)
+        }
+        "setOnCompletionListener" if class == "Landroid/media/MediaPlayer;" => {
+            pseudo_set(
+                vm,
+                this,
+                P_MEDIA_COMPLETION,
+                args.get(1).copied().unwrap_or(V::Ref(0)),
+            );
+            Some(None)
+        }
+        "prepare" if class == "Landroid/media/MediaPlayer;" => Some(None),
+        "prepareAsync" if class == "Landroid/media/MediaPlayer;" => {
+            if let Some(V::Ref(listener)) = pseudo_get(vm, this, P_MEDIA_PREPARED) {
+                if listener != 0 {
+                    let _ = vm.call_virtual(listener, "onPrepared", &[V::Ref(this)]);
+                }
+            }
+            Some(None)
+        }
+        "start" if class == "Landroid/media/MediaPlayer;" => {
+            if pseudo_i64(vm, this, P_AUDIO_PLAYING) == 0 {
+                let duration = pseudo_i64(vm, this, P_AUDIO_BUFFER_SIZE).max(0);
+                if duration > 0 && pseudo_i64(vm, this, P_PLAY_POSITION) >= duration {
+                    pseudo_set(vm, this, P_PLAY_POSITION, V::I64(0));
+                }
+                pseudo_set(vm, this, P_AUDIO_START_MS, V::I64(now_ms()));
+                pseudo_set(vm, this, P_AUDIO_PLAYING, V::I32(1));
+            }
+            Some(None)
+        }
+        "pause" if class == "Landroid/media/MediaPlayer;" => {
+            let pos = media_player_position_ms(vm, this);
+            pseudo_set(vm, this, P_PLAY_POSITION, V::I64(pos));
+            pseudo_set(vm, this, P_AUDIO_PLAYING, V::I32(0));
+            Some(None)
+        }
+        "stop" if class == "Landroid/media/MediaPlayer;" => {
+            pseudo_set(vm, this, P_AUDIO_PLAYING, V::I32(0));
+            pseudo_set(vm, this, P_PLAY_POSITION, V::I64(0));
+            Some(None)
+        }
+        "reset" if class == "Landroid/media/MediaPlayer;" => {
+            pseudo_set(vm, this, P_AUDIO_PLAYING, V::I32(0));
+            pseudo_set(vm, this, P_PLAY_POSITION, V::I64(0));
+            pseudo_set(vm, this, P_AUDIO_BUFFER_SIZE, V::I64(0));
+            pseudo_set(vm, this, P_DATA, V::Ref(0));
+            Some(None)
+        }
+        "release" if class == "Landroid/media/MediaPlayer;" => {
+            pseudo_set(vm, this, P_AUDIO_PLAYING, V::I32(0));
+            Some(None)
+        }
+        "seekTo" if class == "Landroid/media/MediaPlayer;" => {
+            let pos = i64v(args.get(1).copied().unwrap_or(V::I64(0))).max(0);
+            pseudo_set(vm, this, P_PLAY_POSITION, V::I64(pos));
+            if pseudo_i64(vm, this, P_AUDIO_PLAYING) != 0 {
+                pseudo_set(vm, this, P_AUDIO_START_MS, V::I64(now_ms()));
+            }
+            Some(None)
+        }
+        "getCurrentPosition" if class == "Landroid/media/MediaPlayer;" => Some(Some(V::I32(
+            media_player_position_ms(vm, this).min(i32::MAX as i64) as i32,
+        ))),
+        "getDuration" if class == "Landroid/media/MediaPlayer;" => Some(Some(V::I32(
+            pseudo_i64(vm, this, P_AUDIO_BUFFER_SIZE).min(i32::MAX as i64) as i32,
+        ))),
+        "isPlaying" if class == "Landroid/media/MediaPlayer;" => {
+            let _ = media_player_position_ms(vm, this);
+            Some(Some(V::I32(pseudo_i64(vm, this, P_AUDIO_PLAYING) as i32)))
+        }
+        "setAudioAttributes" => Some(Some(args[0])),
         "pause" | "stop" | "flush" => {
             if name != "flush" {
                 audio_update_consumed(vm, this);
@@ -4369,6 +4580,204 @@ fn audio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
         "getAudioFormat" => Some(Some(pseudo_get(vm, this, P_TARGET).unwrap_or(V::Ref(0)))),
         _ => None,
     })
+}
+
+fn audio_file_duration_ms(vm: &Vm, guest_path: &str) -> Option<u64> {
+    if guest_path.is_empty() {
+        return None;
+    }
+    let data = std::fs::read(io::fspath(vm, guest_path)).ok()?;
+    wav_duration_ms(&data).or_else(|| mp4_duration_ms(&data))
+}
+
+fn wav_duration_ms(data: &[u8]) -> Option<u64> {
+    if data.len() < 12 || &data[..4] != b"RIFF" || &data[8..12] != b"WAVE" {
+        return None;
+    }
+    let mut off = 12usize;
+    let mut byte_rate = 0u64;
+    let mut data_len = 0u64;
+    while off + 8 <= data.len() {
+        let tag = &data[off..off + 4];
+        let len = u32::from_le_bytes(data[off + 4..off + 8].try_into().ok()?) as usize;
+        let body = off + 8;
+        if body + len > data.len() {
+            break;
+        }
+        if tag == b"fmt " && len >= 12 {
+            byte_rate = u32::from_le_bytes(data[body + 8..body + 12].try_into().ok()?) as u64;
+        } else if tag == b"data" {
+            data_len = len as u64;
+        }
+        off = body + len + (len & 1);
+    }
+    if byte_rate > 0 && data_len > 0 {
+        Some(data_len * 1000 / byte_rate)
+    } else {
+        None
+    }
+}
+
+fn mp4_duration_ms(data: &[u8]) -> Option<u64> {
+    mp4_box_duration(data, 0, data.len(), 0)
+}
+
+fn mp4_box_duration(data: &[u8], mut off: usize, end: usize, depth: u8) -> Option<u64> {
+    if depth > 6 {
+        return None;
+    }
+    while off + 8 <= end.min(data.len()) {
+        let mut len = u32::from_be_bytes(data[off..off + 4].try_into().ok()?) as u64;
+        let tag = &data[off + 4..off + 8];
+        let mut header = 8usize;
+        if len == 1 {
+            if off + 16 > data.len() {
+                return None;
+            }
+            len = u64::from_be_bytes(data[off + 8..off + 16].try_into().ok()?);
+            header = 16;
+        } else if len == 0 {
+            len = (end - off) as u64;
+        }
+        if len < header as u64 || off + len as usize > data.len() {
+            return None;
+        }
+        let body = off + header;
+        let box_end = off + len as usize;
+        if tag == b"mvhd" && body + 20 <= box_end {
+            let version = data[body];
+            let (timescale, duration) = if version == 1 {
+                if body + 32 > box_end {
+                    return None;
+                }
+                (
+                    u32::from_be_bytes(data[body + 20..body + 24].try_into().ok()?) as u64,
+                    u64::from_be_bytes(data[body + 24..body + 32].try_into().ok()?),
+                )
+            } else {
+                (
+                    u32::from_be_bytes(data[body + 12..body + 16].try_into().ok()?) as u64,
+                    u32::from_be_bytes(data[body + 16..body + 20].try_into().ok()?) as u64,
+                )
+            };
+            return duration.checked_mul(1000)?.checked_div(timescale);
+        }
+        if matches!(
+            tag,
+            b"moov" | b"trak" | b"mdia" | b"minf" | b"stbl" | b"edts"
+        ) {
+            if let Some(found) = mp4_box_duration(data, body, box_end, depth + 1) {
+                return Some(found);
+            }
+        }
+        off = box_end;
+    }
+    None
+}
+
+fn media_player_position_ms(vm: &mut Vm, this: u32) -> i64 {
+    let duration = pseudo_i64(vm, this, P_AUDIO_BUFFER_SIZE).max(0);
+    let base = pseudo_i64(vm, this, P_PLAY_POSITION).max(0);
+    let mut pos = base;
+    if pseudo_i64(vm, this, P_AUDIO_PLAYING) != 0 {
+        pos += (now_ms() - pseudo_i64(vm, this, P_AUDIO_START_MS)).max(0);
+    }
+    if duration > 0 && pos >= duration && pseudo_i64(vm, this, P_AUDIO_PLAYING) != 0 {
+        pos = duration;
+        pseudo_set(vm, this, P_PLAY_POSITION, V::I64(duration));
+        pseudo_set(vm, this, P_AUDIO_PLAYING, V::I32(0));
+        if let Some(V::Ref(listener)) = pseudo_get(vm, this, P_MEDIA_COMPLETION) {
+            if listener != 0 {
+                let _ = vm.call_virtual(listener, "onCompletion", &[V::Ref(this)]);
+            }
+        }
+    }
+    if duration > 0 {
+        pos.min(duration)
+    } else {
+        pos
+    }
+}
+
+fn recorder_elapsed_ms(vm: &Vm, this: u32) -> i64 {
+    let elapsed = pseudo_i64(vm, this, P_PLAY_POSITION).max(0);
+    if pseudo_i64(vm, this, P_AUDIO_PLAYING) == 0 {
+        return elapsed;
+    }
+    elapsed + (now_ms() - pseudo_i64(vm, this, P_AUDIO_START_MS)).max(0)
+}
+
+fn finish_media_recording(vm: &mut Vm, this: u32) {
+    let elapsed = recorder_elapsed_ms(vm, this).max(250);
+    pseudo_set(vm, this, P_AUDIO_PLAYING, V::I32(0));
+    pseudo_set(vm, this, P_PLAY_POSITION, V::I64(elapsed));
+    let guest = pseudo_get(vm, this, P_DATA)
+        .and_then(|v| sv(vm, v))
+        .unwrap_or_default();
+    if guest.is_empty() {
+        return;
+    }
+    let path = io::fspath(vm, &guest);
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    let rate = pseudo_i64(vm, this, P_AUDIO_SAMPLE_RATE).clamp(8_000, 48_000) as u32;
+    write_silent_recording(&path, elapsed as u64, rate);
+}
+
+fn silent_wav(duration_ms: u64, sample_rate: u32) -> Vec<u8> {
+    let frames = (sample_rate as u64 * duration_ms / 1000).max(1);
+    let data_len = u32::try_from(frames.saturating_mul(2)).unwrap_or(u32::MAX - 44);
+    let mut out = Vec::with_capacity(data_len as usize + 44);
+    out.extend_from_slice(b"RIFF");
+    out.extend_from_slice(&(36u32.saturating_add(data_len)).to_le_bytes());
+    out.extend_from_slice(b"WAVEfmt ");
+    out.extend_from_slice(&16u32.to_le_bytes());
+    out.extend_from_slice(&1u16.to_le_bytes()); // PCM
+    out.extend_from_slice(&1u16.to_le_bytes()); // mono
+    out.extend_from_slice(&sample_rate.to_le_bytes());
+    out.extend_from_slice(&(sample_rate.saturating_mul(2)).to_le_bytes());
+    out.extend_from_slice(&2u16.to_le_bytes());
+    out.extend_from_slice(&16u16.to_le_bytes());
+    out.extend_from_slice(b"data");
+    out.extend_from_slice(&data_len.to_le_bytes());
+    out.resize(out.len() + data_len as usize, 0);
+    out
+}
+
+fn write_silent_recording(path: &std::path::Path, duration_ms: u64, sample_rate: u32) {
+    let wav = silent_wav(duration_ms, sample_rate);
+    let ext = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    if matches!(ext.as_str(), "m4a" | "mp4" | "aac" | "3gp") {
+        let stamp = format!("ovelo-rec-{}-{}", std::process::id(), now_ms());
+        let dir = path.parent().unwrap_or_else(|| std::path::Path::new("."));
+        let input = dir.join(format!("{stamp}.wav"));
+        let encoded = dir.join(format!("{stamp}.out"));
+        if std::fs::write(&input, &wav).is_ok() {
+            let ok = std::process::Command::new("afconvert")
+                .arg("-f")
+                .arg("m4af")
+                .arg("-d")
+                .arg("aac")
+                .arg("-b")
+                .arg("128000")
+                .arg(&input)
+                .arg(&encoded)
+                .output()
+                .is_ok_and(|out| out.status.success() && encoded.is_file());
+            if ok && std::fs::rename(&encoded, path).is_ok() {
+                let _ = std::fs::remove_file(&input);
+                return;
+            }
+        }
+        let _ = std::fs::remove_file(&input);
+        let _ = std::fs::remove_file(&encoded);
+    }
+    let _ = std::fs::write(path, wav);
 }
 
 fn mint_notification(vm: &mut Vm) -> V {

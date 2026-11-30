@@ -4,6 +4,11 @@
 use super::*;
 use crate::value::{HostState, Obj, V};
 
+const P_TIMER_TARGET: u32 = u32::MAX - 827;
+const P_TIMER_PERIOD: u32 = u32::MAX - 828;
+const P_TIMER_CANCELLED: u32 = u32::MAX - 829;
+const P_TIMER_WRAPPER: u32 = u32::MAX - 830;
+
 fn stream_items(vm: &Vm, v: V) -> Vec<V> {
     match v {
         V::Ref(h) => match vm.heap.get(h) {
@@ -41,17 +46,105 @@ pub(crate) fn call(
     Ok(
         if class == "Ljava/util/Timer;" || class == "Ljava/util/TimerTask;" {
             match name {
-                "schedule" | "scheduleAtFixedRate" => {
-                    // Run the task inline once — deterministic single-threaded model.
-                    if let Some(V::Ref(r)) = args.get(1).copied() {
-                        let _ = vm.call_virtual(r, "run", &[]);
+                "schedule" | "scheduleAtFixedRate" if class == "Ljava/util/Timer;" => {
+                    let Some(V::Ref(task)) = args.get(1).copied() else {
+                        return Ok(Some(None));
+                    };
+                    let delay = i64num(args.get(2).copied().unwrap_or(V::I64(0))).max(0);
+                    let period = if name == "scheduleAtFixedRate" {
+                        i64num(args.get(3).copied().unwrap_or(V::I64(0))).max(0)
+                    } else {
+                        0
+                    };
+                    let wrapper = host(vm, "Ljava/util/TimerTask;", HostState::Empty);
+                    let V::Ref(wrapper_h) = wrapper else {
+                        return Ok(Some(None));
+                    };
+                    pseudo_set(vm, wrapper_h, P_TIMER_TARGET, V::Ref(task));
+                    pseudo_set(vm, wrapper_h, P_TIMER_PERIOD, V::I64(period));
+                    pseudo_set(vm, task, P_TIMER_WRAPPER, V::Ref(wrapper_h));
+                    let timer_receiver = match args.first().copied() {
+                        Some(V::Ref(h)) => h,
+                        _ => 0,
+                    };
+                    let timers = match pseudo_get(vm, timer_receiver, P_DATA) {
+                        Some(v @ V::Ref(h)) if h != 0 => v,
+                        _ => {
+                            let list = host(vm, "Ljava/util/ArrayList;", HostState::List(vec![]));
+                            if let V::Ref(timer_h) = args[0] {
+                                pseudo_set(vm, timer_h, P_DATA, list);
+                            }
+                            list
+                        }
+                    };
+                    if let V::Ref(list_h) = timers {
+                        if let Some(Obj::Host {
+                            state: HostState::List(items),
+                            ..
+                        }) = vm.heap.get_mut(list_h)
+                        {
+                            items.push(V::Ref(wrapper_h));
+                        }
+                    }
+                    vm.enqueue_runnable_delayed(wrapper_h, false, delay);
+                    Some(None)
+                }
+                "run" if class == "Ljava/util/TimerTask;" => {
+                    let this = match args.first().copied() {
+                        Some(V::Ref(h)) => h,
+                        _ => 0,
+                    };
+                    if pseudo_get(vm, this, P_TIMER_CANCELLED).is_some() {
+                        return Ok(Some(None));
+                    }
+                    if let Some(V::Ref(target)) = pseudo_get(vm, this, P_TIMER_TARGET) {
+                        if target != 0 {
+                            let _ = vm.call_virtual(target, "run", &[]);
+                        }
+                    }
+                    let period = pseudo_get(vm, this, P_TIMER_PERIOD)
+                        .map(i64num)
+                        .unwrap_or(0);
+                    if period > 0 && pseudo_get(vm, this, P_TIMER_CANCELLED).is_none() {
+                        vm.enqueue_runnable_delayed(this, false, period);
                     }
                     Some(None)
                 }
-                "cancel" | "purge" => Some(match name {
-                    "purge" => Some(V::I32(0)),
-                    _ => None,
-                }),
+                "cancel" if class == "Ljava/util/TimerTask;" => {
+                    let this = match args.first().copied() {
+                        Some(V::Ref(h)) => h,
+                        _ => 0,
+                    };
+                    if let Some(V::Ref(wrapper)) = pseudo_get(vm, this, P_TIMER_WRAPPER) {
+                        pseudo_set(vm, wrapper, P_TIMER_CANCELLED, V::I32(1));
+                        vm.remove_runnable(wrapper);
+                    } else {
+                        pseudo_set(vm, this, P_TIMER_CANCELLED, V::I32(1));
+                        vm.remove_runnable(this);
+                    }
+                    Some(None)
+                }
+                "cancel" if class == "Ljava/util/Timer;" => {
+                    if let Some(V::Ref(timer_h)) = args.first().copied() {
+                        if let Some(V::Ref(list_h)) = pseudo_get(vm, timer_h, P_DATA) {
+                            let wrappers = match vm.heap.get(list_h) {
+                                Some(Obj::Host {
+                                    state: HostState::List(items),
+                                    ..
+                                }) => items.clone(),
+                                _ => vec![],
+                            };
+                            for item in wrappers {
+                                if let V::Ref(wrapper) = item {
+                                    pseudo_set(vm, wrapper, P_TIMER_CANCELLED, V::I32(1));
+                                    vm.remove_runnable(wrapper);
+                                }
+                            }
+                        }
+                    }
+                    Some(None)
+                }
+                "purge" => Some(Some(V::I32(0))),
                 "scheduledExecutionTime" => Some(Some(V::I64(now_ms()))),
                 _ => None,
             }
