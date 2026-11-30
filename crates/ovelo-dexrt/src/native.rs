@@ -4250,7 +4250,10 @@ extern "C" fn sh_egl_get_proc(name: usize) -> usize {
 }
 
 #[cfg(target_os = "macos")]
-pub(crate) static NATIVE_GL_FRAME: LazyLock<Mutex<Option<(Vec<u8>, i32, i32)>>> =
+type NativeGlFrame = Option<(Vec<u8>, i32, i32)>;
+
+#[cfg(target_os = "macos")]
+pub(crate) static NATIVE_GL_FRAME: LazyLock<Mutex<NativeGlFrame>> =
     LazyLock::new(|| Mutex::new(None));
 
 #[cfg(target_os = "macos")]

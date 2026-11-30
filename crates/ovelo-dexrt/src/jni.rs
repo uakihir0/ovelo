@@ -2276,7 +2276,7 @@ pub(crate) fn load_native_lib(vm: &mut Vm, arg: &str, absolute: bool) -> Option<
         return vm
             .natives
             .iter()
-            .find_map(|l| cands.iter().any(|c| l.name == *c).then(|| l.base()));
+            .find_map(|l| cands.contains(&l.name).then(|| l.base()));
     };
     if !libs.is_empty() {
         eprintln!("[jni] deps loaded: {}", libs.len());
