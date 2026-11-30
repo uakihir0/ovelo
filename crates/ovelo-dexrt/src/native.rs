@@ -3102,6 +3102,9 @@ extern "C" fn sh_open2(path: *const i8, flags: i32) -> i32 {
 /// Linux struct and corrupts the caller's stack.
 #[cfg(target_os = "macos")]
 unsafe fn convert_guest_stat(host: *const u8, guest: *mut u8) {
+    unsafe fn r16(p: *const u8, off: usize) -> u16 {
+        (p.add(off) as *const u16).read_unaligned()
+    }
     unsafe fn r32(p: *const u8, off: usize) -> u32 {
         (p.add(off) as *const u32).read_unaligned()
     }
@@ -3115,13 +3118,13 @@ unsafe fn convert_guest_stat(host: *const u8, guest: *mut u8) {
         (p.add(off) as *mut u64).write_unaligned(v)
     }
     std::ptr::write_bytes(guest, 0, 128);
-    w64(guest, 0, r64(host, 0)); // dev
+    w64(guest, 0, u64::from(r32(host, 0))); // dev
     w64(guest, 8, r64(host, 8)); // ino
-    w32(guest, 16, r32(host, 4)); // mode
-    w32(guest, 20, r32(host, 6) & 0xffff); // nlink
+    w32(guest, 16, u32::from(r16(host, 4))); // mode
+    w32(guest, 20, u32::from(r16(host, 6))); // nlink
     w32(guest, 24, r32(host, 16)); // uid
     w32(guest, 28, r32(host, 20)); // gid
-    w64(guest, 32, r64(host, 24)); // rdev
+    w64(guest, 32, u64::from(r32(host, 24))); // rdev
     w64(guest, 48, r64(host, 96)); // size
     w32(guest, 56, r32(host, 112)); // blksize
     w64(guest, 64, r64(host, 104)); // blocks
