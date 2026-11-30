@@ -1899,7 +1899,7 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
     let ui2 = ui.clone();
     let mut dex_frame = 0u32;
     let mut dex_grab = false;
-    let mut initial_focus_sent = false;
+    let mut focus_sent_for: Option<u32> = None;
     ovelo_host::run(win, move |w| {
         let mut dead = false;
         for key in w.take_keys() {
@@ -2106,12 +2106,12 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                     vm.view_window_attached(h);
                 }
             }
-            if !initial_focus_sent {
+            if focus_sent_for != Some(*this) {
                 // Views have been given their first attach chance, and
-                // the window is already open. Games gate unpause/start
-                // behavior on this initial focus callback.
+                // the window is already open. Activities use focus to
+                // unpause; a newly foregrounded activity needs it too.
                 let _ = vm.call_virtual(*this, "onWindowFocusChanged", &[ovelo_dexrt::V::I32(1)]);
-                initial_focus_sent = true;
+                focus_sent_for = Some(*this);
             }
         }
         let mut u = ui2.borrow_mut();
