@@ -642,7 +642,11 @@ fn sax_attrs_impl(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
         "getLength" => Some(V::I32(attrs.len() as i32)),
         "getValue" => {
             let value = if let Some(V::I32(i)) = args.get(1) {
-                attrs.get((*i).max(0) as usize).map(|a| a.value.clone())
+                if *i >= 0 {
+                    attrs.get(*i as usize).map(|a| a.value.clone())
+                } else {
+                    None
+                }
             } else if args.len() >= 3 {
                 let uri = args.get(1).and_then(|v| sv(vm, *v)).unwrap_or_default();
                 let local = args.get(2).and_then(|v| sv(vm, *v)).unwrap_or_default();
