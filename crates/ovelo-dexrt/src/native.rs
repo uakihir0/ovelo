@@ -588,7 +588,14 @@ extern "C" fn sh_pthread_create(
         }
     }
     let b = Box::into_raw(Box::new((entry, arg)));
-    let r = unsafe { pthread_create(tid, attr, tramp, b as *mut c_void) };
+    // Bionic and Darwin pthread_attr_t layouts differ. Treating the
+    // guest attr as a Darwin attr makes Rust/std thread spawns fail
+    // with EINVAL; default attributes are the closest portable subset.
+    let _ = attr;
+    let r = unsafe { pthread_create(tid, std::ptr::null(), tramp, b as *mut c_void) };
+    if crate::dbg_flag("OVELO_NATIVEDBG") {
+        eprintln!("[native-activity] pthread_create entry={entry:#x} rc={r}");
+    }
     if r != 0 {
         unsafe { drop(Box::from_raw(b)) }
     }
@@ -4112,6 +4119,14 @@ extern "C" fn sh_one(_a: usize, _b: usize, _c: usize, _d: usize) -> usize {
 }
 
 #[cfg(target_os = "macos")]
+extern "C" fn sh_alooper_for_thread() -> usize {
+    if crate::dbg_flag("OVELO_NATIVEDBG") {
+        eprintln!("[native-activity] ALooper_forThread");
+    }
+    1
+}
+
+#[cfg(target_os = "macos")]
 extern "C" fn sh_window_width(_w: usize) -> i32 {
     360
 }
@@ -5793,9 +5808,11 @@ fn builtin_shim(name: &str) -> Option<usize> {
         #[cfg(target_os = "macos")]
         "ANativeWindow_getHeight" => sh_window_height as *const () as usize,
         #[cfg(target_os = "macos")]
-        "AConfiguration_new" | "AConfiguration_copy" | "ALooper_forThread" | "ALooper_prepare" => {
+        "AConfiguration_new" | "AConfiguration_copy" | "ALooper_prepare" => {
             sh_one as *const () as usize
         }
+        #[cfg(target_os = "macos")]
+        "ALooper_forThread" => sh_alooper_for_thread as *const () as usize,
         #[cfg(target_os = "macos")]
         "AConfiguration_delete"
         | "AConfiguration_fromAssetManager"

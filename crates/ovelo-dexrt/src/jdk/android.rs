@@ -742,6 +742,7 @@ fn native_activity_on_create(vm: &mut Vm, activity: u32) {
             (72, 0),
         ],
     );
+    eprintln!("[native-activity] calling {libname} entry={entry:#x} act={act:#x}");
     let iargs = [act as u64, 0, 0, 0, 0, 0, 0, 0];
     let fargs = [0f64; 8];
     let (rc, _) = crate::jni::with_vm(vm, |_| crate::jni::call_native(entry, &iargs, &fargs, &[]));
