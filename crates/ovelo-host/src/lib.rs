@@ -32,7 +32,8 @@ pub use event_loop::{run, HostWindow};
 pub use frame::{ColorSpace, Frame, SurfaceRegistry};
 pub use ime::{map_winit as map_ime_event, ImeEvent, InputConnection};
 pub use input::{
-    android_keycode, map_key_input, KeyInput, MotionAction, MotionEvent, PointerState, Translator,
+    android_keycode, android_meta_state, map_key_input, KeyInput, MotionAction, MotionEvent,
+    PointerState, Translator,
 };
 pub use launch::{bundle_layout, LaunchRecord};
 pub use present::{Layer, Presenter};

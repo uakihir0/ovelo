@@ -15,6 +15,7 @@ const START_TAG: i32 = 2;
 const END_TAG: i32 = 3;
 
 const PARSER: &str = "Landroid/content/res/XmlResourceParser;";
+const P_XML_HANDLER: u64 = 0xFFFD_FEE8;
 
 /// `Resources.getXml(resId)` — a pull parser over the resource's binary
 /// XML; throws `Resources.NotFoundException` for ids that aren't
@@ -291,15 +292,54 @@ fn parse_text_xml(input: &str) -> Vec<TextXmlEvent> {
     out
 }
 
-fn read_reader_text(vm: &mut Vm, h: u32) -> Option<String> {
+fn read_stream_bytes(vm: &mut Vm, h: u32) -> Option<Vec<u8>> {
     let direct = match vm.heap.get(h) {
+        Some(Obj::Host {
+            state: HostState::Bytes(data, pos),
+            ..
+        }) => Some((data.clone(), *pos, data.len())),
+        _ => None,
+    };
+    if let Some((data, pos, len)) = direct {
+        let start = pos.min(len);
+        let out = data[start..].to_vec();
+        if let Some(Obj::Host {
+            state: HostState::Bytes(_, p, ..),
+            ..
+        }) = vm.heap.get_mut(h)
+        {
+            *p = len;
+        }
+        return Some(out);
+    }
+    let V::Ref(buf) = arr(vm, "B", vec![V::I32(0); 8192]) else {
+        return None;
+    };
+    let mut out = Vec::new();
+    for _ in 0..16384 {
+        let n = match vm.call_virtual(h, "read", &[V::Ref(buf), V::I32(0), V::I32(8192)]) {
+            Ok(Some(V::I32(n))) if n > 0 => n as usize,
+            _ => break,
+        };
+        if let Some(Obj::Array { data, .. }) = vm.heap.get(buf) {
+            out.extend(data.iter().take(n).map(|v| i32v(*v) as u8));
+        }
+        if out.len() > 64 * 1024 * 1024 {
+            break;
+        }
+    }
+    Some(out)
+}
+
+fn read_reader_text(vm: &mut Vm, h: u32) -> Option<String> {
+    let direct_chars = match vm.heap.get(h) {
         Some(Obj::Host {
             state: HostState::Chars(data, pos, _),
             ..
         }) => Some((data.clone(), *pos)),
         _ => None,
     };
-    if let Some((data, pos)) = direct {
+    if let Some((data, pos)) = direct_chars {
         if let Some(Obj::Host {
             state: HostState::Chars(_, p, _),
             ..
@@ -308,6 +348,29 @@ fn read_reader_text(vm: &mut Vm, h: u32) -> Option<String> {
             *p = data.len();
         }
         return String::from_utf16(&data[pos.min(data.len())..]).ok();
+    }
+    if let Some(bytes) = read_stream_bytes(vm, h) {
+        if !bytes.is_empty() {
+            if bytes.starts_with(&[0xff, 0xfe]) {
+                let units: Vec<u16> = bytes[2..]
+                    .as_chunks::<2>()
+                    .0
+                    .iter()
+                    .map(|c| u16::from_le_bytes(*c))
+                    .collect();
+                return String::from_utf16(&units).ok();
+            }
+            if bytes.starts_with(&[0xfe, 0xff]) {
+                let units: Vec<u16> = bytes[2..]
+                    .as_chunks::<2>()
+                    .0
+                    .iter()
+                    .map(|c| u16::from_be_bytes(*c))
+                    .collect();
+                return String::from_utf16(&units).ok();
+            }
+            return String::from_utf8(bytes).ok();
+        }
     }
     match pseudo_get(vm, h, P_DATA) {
         Some(V::Ref(inner)) if inner != 0 && inner != h => read_reader_text(vm, inner),
@@ -578,7 +641,13 @@ fn sax_attrs_impl(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
     Some(match name {
         "getLength" => Some(V::I32(attrs.len() as i32)),
         "getValue" => {
-            let value = if args.len() >= 3 {
+            let value = if let Some(V::I32(i)) = args.get(1) {
+                if *i >= 0 {
+                    attrs.get(*i as usize).map(|a| a.value.clone())
+                } else {
+                    None
+                }
+            } else if args.len() >= 3 {
                 let uri = args.get(1).and_then(|v| sv(vm, *v)).unwrap_or_default();
                 let local = args.get(2).and_then(|v| sv(vm, *v)).unwrap_or_default();
                 attrs
@@ -738,6 +807,27 @@ pub(crate) fn sax_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
         ("Ljavax/xml/parsers/SAXParserFactory;", "setNamespaceAware")
         | ("Ljavax/xml/parsers/SAXParserFactory;", "setValidating")
         | ("Ljavax/xml/parsers/SAXParserFactory;", "setFeature") => Some(None),
+        ("Ljavax/xml/parsers/SAXParser;", "getXMLReader") => {
+            Some(Some(host(vm, "Lorg/xml/sax/XMLReader;", HostState::Empty)))
+        }
+        ("Lorg/xml/sax/XMLReader;", "setContentHandler") => {
+            if let (Some(V::Ref(this)), Some(handler)) =
+                (args.first().copied(), args.get(1).copied())
+            {
+                pseudo_set(vm, this, P_XML_HANDLER, handler);
+            }
+            Some(None)
+        }
+        ("Lorg/xml/sax/XMLReader;", "parse") => {
+            if let (Some(V::Ref(this)), Some(V::Ref(source))) =
+                (args.first().copied(), args.get(1).copied())
+            {
+                if let Some(V::Ref(handler)) = pseudo_get(vm, this, P_XML_HANDLER) {
+                    sax_parse(vm, source, handler)?;
+                }
+            }
+            Some(None)
+        }
         ("Ljavax/xml/parsers/SAXParser;", "parse") => {
             if let (Some(V::Ref(source)), Some(V::Ref(handler))) =
                 (args.get(1).copied(), args.get(2).copied())

@@ -5,7 +5,8 @@
 //! (calendar month grids, charts, game HUDs) draw actual pixels.
 
 use super::{
-    android, f64v, fields_mut, host, i32v, jstr, params, pseudo_get, pseudo_set, s, sv, P_DATA,
+    android, f64v, fields_mut, host, i32v, jstr, params, pseudo_get, pseudo_set, s, sv,
+    P_BITMAP_SLOT, P_BOUNDS, P_DATA,
 };
 use crate::value::{CanvasOp, HostState, Obj, PaintState, PathCmd, V};
 use crate::{Rt, Vm};
@@ -20,12 +21,12 @@ const PK_BOLD: u32 = 0xFFFD_FF05;
 /// Paint → ColorFilter handle; ColorFilter → packed ARGB tint.
 const PK_CFILTER: u32 = 0xFFFD_FF06;
 const PK_CFCOLOR: u32 = 0xFFFD_FF07;
-const PK_CW: u32 = 0xFFFD_FF10;
-const PK_CH: u32 = 0xFFFD_FF11;
+pub(crate) const PK_CW: u32 = 0xFFFD_FF10;
+pub(crate) const PK_CH: u32 = 0xFFFD_FF11;
 /// `new Canvas(bitmap)`: the backing bitmap handle — drawBitmap
 /// composites pixels into it instead of only recording ops (Glide's
 /// transform path draws into a pooled Bitmap this way).
-const PK_TARGET: u32 = 0xFFFD_FF12;
+pub(crate) const PK_TARGET: u32 = 0xFFFD_FF12;
 const PK_SAVECNT: u32 = 0xFFFD_FF13;
 /// RenderNode → the recording canvas produced by beginRecording.
 const PK_RECCANVAS: u32 = 0xFFFD_FF14;
@@ -761,9 +762,28 @@ fn raster_shape_to_bitmap(vm: &mut Vm, dst_h: u32, op: &CanvasOp, m: [f32; 6]) {
         blend_px(out, ((y as u32 * bw + x as u32) * 4) as usize, argb);
     };
     match op {
-        CanvasOp::Color { argb } => bitmap_mutate(vm, dst_h, |out, _, _| {
-            for i in (0..out.len()).step_by(4) {
-                blend_px(&mut out[..], i, *argb);
+        CanvasOp::Color {
+            argb,
+            clear,
+            replace,
+        } => bitmap_mutate(vm, dst_h, |out, _, _| {
+            if *clear {
+                out.fill(0);
+            } else if *replace {
+                let a = (*argb as u32 >> 24) as u8;
+                let px = [
+                    (*argb as u32 >> 16) as u8,
+                    (*argb as u32 >> 8) as u8,
+                    *argb as u8,
+                    a,
+                ];
+                for chunk in out.as_chunks_mut::<4>().0 {
+                    chunk.copy_from_slice(&px);
+                }
+            } else {
+                for i in (0..out.len()).step_by(4) {
+                    blend_px(&mut out[..], i, *argb);
+                }
             }
         }),
         CanvasOp::Rect { l, t, r, b, paint } => bitmap_mutate(vm, dst_h, |out, bw, bh| {
@@ -825,6 +845,127 @@ fn raster_shape_to_bitmap(vm: &mut Vm, dst_h: u32, op: &CanvasOp, m: [f32; 6]) {
                         d <= *r
                     };
                     if inside {
+                        px(out, bw, xx, yy, paint.draw_argb());
+                    }
+                }
+            }
+        }),
+        CanvasOp::RoundRect {
+            l,
+            t,
+            r,
+            b,
+            rx,
+            ry,
+            paint,
+        } => bitmap_mutate(vm, dst_h, |out, bw, bh| {
+            let outer_half = if paint.style == 1 {
+                paint.stroke_w.max(1.0) / 2.0
+            } else {
+                0.0
+            };
+            let (bl, bt, br, bb) = mat_bbox(
+                m,
+                l - outer_half,
+                t - outer_half,
+                r + outer_half,
+                b + outer_half,
+            );
+            let x0 = bl.floor().max(0.0) as i32;
+            let y0 = bt.floor().max(0.0) as i32;
+            let x1 = br.ceil().min(bw as f32) as i32;
+            let y1 = bb.ceil().min(bh as f32) as i32;
+            let rx = rx.max(0.1);
+            let ry = ry.max(0.1);
+            for yy in y0..y1 {
+                for xx in x0..x1 {
+                    let (x, y) = inv_mat_point(m, xx as f32 + 0.5, yy as f32 + 0.5);
+                    let inside = |l: f32, t: f32, r: f32, b: f32, rx: f32, ry: f32| {
+                        if x < l || x > r || y < t || y > b {
+                            return false;
+                        }
+                        let cx = if x < l + rx {
+                            l + rx
+                        } else if x > r - rx {
+                            r - rx
+                        } else {
+                            x
+                        };
+                        let cy = if y < t + ry {
+                            t + ry
+                        } else if y > b - ry {
+                            b - ry
+                        } else {
+                            y
+                        };
+                        let dx = (x - cx) / rx.max(0.1);
+                        let dy = (y - cy) / ry.max(0.1);
+                        dx * dx + dy * dy <= 1.0
+                    };
+                    let outer = inside(
+                        l - outer_half,
+                        t - outer_half,
+                        r + outer_half,
+                        b + outer_half,
+                        rx + outer_half,
+                        ry + outer_half,
+                    );
+                    let draw = if paint.style == 1 {
+                        let sw = paint.stroke_w.max(1.0);
+                        outer
+                            && !inside(
+                                l + sw / 2.0,
+                                t + sw / 2.0,
+                                r - sw / 2.0,
+                                b - sw / 2.0,
+                                (rx - sw / 2.0).max(0.1),
+                                (ry - sw / 2.0).max(0.1),
+                            )
+                    } else {
+                        outer
+                    };
+                    if draw {
+                        px(out, bw, xx, yy, paint.draw_argb());
+                    }
+                }
+            }
+        }),
+        CanvasOp::Line {
+            x0,
+            y0,
+            x1,
+            y1,
+            paint,
+        } => bitmap_mutate(vm, dst_h, |out, bw, bh| {
+            let half = paint.stroke_w.max(1.0) / 2.0;
+            let (bl, bt, br, bb) = mat_bbox(
+                m,
+                x0.min(*x1) - half,
+                y0.min(*y1) - half,
+                x0.max(*x1) + half,
+                y0.max(*y1) + half,
+            );
+            let xx0 = bl.floor().max(0.0) as i32;
+            let yy0 = bt.floor().max(0.0) as i32;
+            let xx1 = br.ceil().min(bw as f32) as i32;
+            let yy1 = bb.ceil().min(bh as f32) as i32;
+            let dx = x1 - x0;
+            let dy = y1 - y0;
+            let len2 = dx * dx + dy * dy;
+            for yy in yy0..yy1 {
+                for xx in xx0..xx1 {
+                    let (x, y) = inv_mat_point(m, xx as f32 + 0.5, yy as f32 + 0.5);
+                    let u = if len2 <= f32::EPSILON {
+                        0.0
+                    } else {
+                        ((x - x0) * dx + (y - y0) * dy) / len2
+                    };
+                    let u = u.clamp(0.0, 1.0);
+                    let px0 = x0 + u * dx;
+                    let py0 = y0 + u * dy;
+                    let ddx = x - px0;
+                    let ddy = y - py0;
+                    if ddx * ddx + ddy * ddy <= half * half {
                         px(out, bw, xx, yy, paint.draw_argb());
                     }
                 }
@@ -901,13 +1042,21 @@ pub(crate) fn rec(vm: &mut Vm, canvas: V, op: CanvasOp) {
         if let Some(V::Ref(th)) = pseudo_get(vm, h, PK_TARGET) {
             if th != 0 {
                 raster_bitmap_clipped(vm, th, clip, |vm| {
-                    bitmap_blit(
-                        vm,
-                        th,
-                        (*x, *y, *w as f32, *dh as f32),
-                        (*src_w, *src_h),
-                        rgba,
-                    );
+                    let cm = mat_read(vm, h);
+                    let sx_scale = *w as f32 / (*src_w).max(1) as f32;
+                    let sy_scale = *dh as f32 / (*src_h).max(1) as f32;
+                    let local = [sx_scale, 0.0, *x, 0.0, sy_scale, *y];
+                    if cm == [1.0, 0.0, 0.0, 0.0, 1.0, 0.0] {
+                        bitmap_blit(
+                            vm,
+                            th,
+                            (*x, *y, *w as f32, *dh as f32),
+                            (*src_w, *src_h),
+                            rgba,
+                        );
+                    } else {
+                        bitmap_blit_affine(vm, th, mat_mul(cm, local), (*src_w, *src_h), rgba);
+                    }
                 });
             }
         }
@@ -931,8 +1080,10 @@ pub(crate) fn rec(vm: &mut Vm, canvas: V, op: CanvasOp) {
         op,
         CanvasOp::Color { .. }
             | CanvasOp::Rect { .. }
+            | CanvasOp::RoundRect { .. }
             | CanvasOp::Circle { .. }
             | CanvasOp::Oval { .. }
+            | CanvasOp::Line { .. }
     ) {
         if let Some(V::Ref(th)) = pseudo_get(vm, h, PK_TARGET) {
             if th != 0 {
@@ -1170,14 +1321,29 @@ fn canvas_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
                 vm,
                 this,
                 CanvasOp::Color {
-                    argb: i32v(arg(args, 1)),
+                    argb: match arg(args, 1) {
+                        V::I64(l) if l & 0x3f == 0 => (l >> 32) as i32,
+                        v => i32v(v),
+                    },
+                    clear: args.len() > 2
+                        && enum_name(vm, arg(args, 2)).as_deref() == Some("CLEAR"),
+                    replace: args.len() > 2
+                        && enum_name(vm, arg(args, 2)).as_deref() == Some("SRC"),
                 },
             );
             Some(None)
         }
         "drawPaint" => {
             let p = ps(vm, args);
-            rec(vm, this, CanvasOp::Color { argb: p.argb });
+            rec(
+                vm,
+                this,
+                CanvasOp::Color {
+                    argb: p.argb,
+                    clear: false,
+                    replace: false,
+                },
+            );
             Some(None)
         }
         "drawRenderNode" => {
@@ -1524,7 +1690,25 @@ fn canvas_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
                         });
                     } else {
                         raster_bitmap_clipped(vm, th, clip, |vm| {
-                            bitmap_blit(vm, th, (x, y, dw, dh), (src_w, src_h), &rgba);
+                            let canvas = match this {
+                                V::Ref(h) => mat_read(vm, h),
+                                _ => [1.0, 0.0, 0.0, 0.0, 1.0, 0.0],
+                            };
+                            let local = [
+                                dw / (src_w.max(1) as f32),
+                                0.0,
+                                x,
+                                0.0,
+                                dh / (src_h.max(1) as f32),
+                                y,
+                            ];
+                            bitmap_blit_affine(
+                                vm,
+                                th,
+                                mat_mul(canvas, local),
+                                (src_w, src_h),
+                                &rgba,
+                            );
                         });
                     }
                 }
@@ -1545,8 +1729,13 @@ fn canvas_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
             }
             Some(None)
         }
-        // No-op or non-recordable transforms: scale/rotate/skew/
-        // concat/clipPath/drawPicture/drawVertices/drawPatch.
+        "drawPicture" => {
+            if let V::Ref(ph) = arg(args, 1) {
+                picture_replay(vm, this, ph, args.get(2).copied());
+            }
+            Some(None)
+        }
+        // No-op or non-recordable transforms: clipPath/drawVertices/drawPatch.
         _ => None,
     })
 }
@@ -2395,11 +2584,36 @@ fn mat_rectf_edges(vm: &Vm, h: u32) -> (f32, f32, f32, f32) {
             _ => None,
         }
     };
+    let is_rect = super::class_of(vm, V::Ref(h)) == "Landroid/graphics/Rect;";
     (
-        read("left").unwrap_or_else(|| android::rect_edges(vm, h).0 as f32),
-        read("top").unwrap_or_else(|| android::rect_edges(vm, h).1 as f32),
-        read("right").unwrap_or_else(|| android::rect_edges(vm, h).2 as f32),
-        read("bottom").unwrap_or_else(|| android::rect_edges(vm, h).3 as f32),
+        read("left").unwrap_or_else(|| {
+            if is_rect {
+                android::rect_edges(vm, h).0 as f32
+            } else {
+                super::rectf_edges(vm, h).0
+            }
+        }),
+        read("top").unwrap_or_else(|| {
+            if is_rect {
+                android::rect_edges(vm, h).1 as f32
+            } else {
+                super::rectf_edges(vm, h).1
+            }
+        }),
+        read("right").unwrap_or_else(|| {
+            if is_rect {
+                android::rect_edges(vm, h).2 as f32
+            } else {
+                super::rectf_edges(vm, h).2
+            }
+        }),
+        read("bottom").unwrap_or_else(|| {
+            if is_rect {
+                android::rect_edges(vm, h).3 as f32
+            } else {
+                super::rectf_edges(vm, h).3
+            }
+        }),
     )
 }
 
@@ -3047,6 +3261,246 @@ fn path_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     })
 }
 
+/// Clone the recorded operation stream and intrinsic size behind an
+/// `android.graphics.Picture`.
+fn picture_recording(vm: &Vm, picture: u32) -> Option<(i32, i32, Vec<CanvasOp>)> {
+    let V::Ref(ch) = pseudo_get(vm, picture, PK_RECCANVAS)? else {
+        return None;
+    };
+    let ops = match vm.heap.get(ch) {
+        Some(Obj::Host {
+            state: HostState::CanvasOps(ops),
+            ..
+        }) => ops.clone(),
+        _ => return None,
+    };
+    Some((
+        i32v(pseudo_get(vm, ch, PK_CW).unwrap_or(V::I32(0))),
+        i32v(pseudo_get(vm, ch, PK_CH).unwrap_or(V::I32(0))),
+        ops,
+    ))
+}
+
+fn canvas_replay_op(vm: &mut Vm, canvas: V, op: CanvasOp) {
+    if let V::Ref(h) = canvas {
+        match &op {
+            CanvasOp::Save => {
+                canvas_mat_push(vm, h);
+                canvas_clip_push(vm, h);
+            }
+            CanvasOp::Restore => {
+                canvas_mat_pop(vm, h);
+                canvas_clip_pop(vm, h);
+            }
+            CanvasOp::Translate { dx, dy } => {
+                let cur = mat_read(vm, h);
+                mat_write(vm, h, mat_mul(cur, mat_op("Translate", *dx, *dy, 0.0, 0.0)));
+            }
+            CanvasOp::Matrix { m } => {
+                let cur = mat_read(vm, h);
+                mat_write(vm, h, mat_mul(cur, *m));
+            }
+            CanvasOp::ClipRect { l, t, r, b } => canvas_clip_intersect(vm, h, *l, *t, *r, *b),
+            _ => {}
+        }
+    }
+    rec(vm, canvas, op);
+}
+
+/// Rasterize a Picture into a bitmap. `ImageView` materialization needs
+/// pixels, while Picture is a display-list format used by svg-android and
+/// other pre-vector-drawable libraries.
+pub(crate) fn picture_bitmap(
+    vm: &mut Vm,
+    picture: u32,
+) -> Option<(u32, u32, std::rc::Rc<Vec<u8>>)> {
+    let (w, h, ops) = picture_recording(vm, picture)?;
+    if w <= 0 || h <= 0 {
+        return None;
+    }
+    let V::Ref(bmp) = host(
+        vm,
+        "Landroid/graphics/Bitmap;",
+        HostState::Bitmap {
+            w: w as u32,
+            h: h as u32,
+            rgba: std::rc::Rc::new(vec![0; (w * h * 4) as usize]),
+        },
+    ) else {
+        return None;
+    };
+    let V::Ref(canvas) = host(vm, "Landroid/graphics/Canvas;", HostState::Empty) else {
+        return None;
+    };
+    pseudo_set(vm, canvas, PK_TARGET, V::Ref(bmp));
+    pseudo_set(vm, canvas, PK_CW, V::I32(w));
+    pseudo_set(vm, canvas, PK_CH, V::I32(h));
+    for op in ops {
+        canvas_replay_op(vm, V::Ref(canvas), op);
+    }
+    android::bitmap_pixels(vm, V::Ref(bmp))
+}
+
+fn picture_replay(vm: &mut Vm, canvas: V, picture: u32, dst: Option<V>) {
+    if let Some((iw, ih, ops)) = picture_recording(vm, picture) {
+        let rect = dst.and_then(|rv| rect_edges_of(vm, rv));
+        if let (Some((l, t, r, b)), true, true) = (rect, iw > 0, ih > 0) {
+            canvas_replay_op(vm, canvas, CanvasOp::Save);
+            canvas_replay_op(vm, canvas, CanvasOp::Translate { dx: l, dy: t });
+            canvas_replay_op(
+                vm,
+                canvas,
+                CanvasOp::Matrix {
+                    m: [(r - l) / iw as f32, 0.0, 0.0, 0.0, (b - t) / ih as f32, 0.0],
+                },
+            );
+            for op in ops {
+                canvas_replay_op(vm, canvas, op);
+            }
+            canvas_replay_op(vm, canvas, CanvasOp::Restore);
+        } else {
+            // Picture playback is isolated from the destination canvas:
+            // transforms or clips inside the recording must not leak into
+            // drawing that follows drawPicture.
+            canvas_replay_op(vm, canvas, CanvasOp::Save);
+            for op in ops {
+                canvas_replay_op(vm, canvas, op);
+            }
+            canvas_replay_op(vm, canvas, CanvasOp::Restore);
+        }
+        return;
+    }
+    if let Some(V::Ref(bh)) = pseudo_get(vm, picture, P_BITMAP_SLOT) {
+        if let Some((sw, sh, rgba)) = android::bitmap_pixels(vm, V::Ref(bh)) {
+            let (mut x, mut y, mut dw, mut dh) = (0.0, 0.0, sw as f32, sh as f32);
+            if let Some(rv) = dst {
+                if let Some((l, t, r, b)) = rect_edges_of(vm, rv) {
+                    (x, y, dw, dh) = (l, t, r - l, b - t);
+                }
+            }
+            canvas_replay_op(
+                vm,
+                canvas,
+                CanvasOp::Bitmap {
+                    x,
+                    y,
+                    w: dw.max(0.0) as u32,
+                    h: dh.max(0.0) as u32,
+                    src_w: sw,
+                    src_h: sh,
+                    rgba,
+                    paint: PaintState::default(),
+                },
+            );
+        }
+    }
+}
+
+fn picture_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+    Ok(match name {
+        "<init>" => Some(None),
+        "beginRecording" => {
+            let V::Ref(ph) = arg(args, 0) else {
+                return Ok(Some(Some(V::Ref(0))));
+            };
+            let V::Ref(ch) = host(
+                vm,
+                "Landroid/graphics/Canvas;",
+                HostState::CanvasOps(Vec::new()),
+            ) else {
+                return Ok(Some(Some(V::Ref(0))));
+            };
+            let (w, h) = (i32v(arg(args, 1)), i32v(arg(args, 2)));
+            pseudo_set(vm, ch, PK_CW, V::I32(w));
+            pseudo_set(vm, ch, PK_CH, V::I32(h));
+            pseudo_set(vm, ph, PK_CW, V::I32(w));
+            pseudo_set(vm, ph, PK_CH, V::I32(h));
+            pseudo_set(vm, ph, PK_RECCANVAS, V::Ref(ch));
+            if crate::dbg_flag("OVELO_PICDBG") {
+                eprintln!("[picdbg] begin h{ph} canvas h{ch} {w}x{h} args={args:?}");
+            }
+            Some(Some(V::Ref(ch)))
+        }
+        "endRecording" => {
+            if crate::dbg_flag("OVELO_PICDBG") {
+                eprintln!("[picdbg] endcall {:?}", arg(args, 0));
+            }
+            if let V::Ref(ph) = arg(args, 0) {
+                if let Some((w, h, rgba)) = picture_bitmap(vm, ph) {
+                    if crate::dbg_flag("OVELO_PICDBG") {
+                        let nz = rgba.as_chunks::<4>().0.iter().filter(|p| p[3] != 0).count();
+                        eprintln!("[picdbg] end h{ph} {w}x{h} nonzero={nz}");
+                    }
+                    let V::Ref(bmp) = host(
+                        vm,
+                        "Landroid/graphics/Bitmap;",
+                        HostState::Bitmap { w, h, rgba },
+                    ) else {
+                        return Ok(Some(None));
+                    };
+                    pseudo_set(vm, ph, P_BITMAP_SLOT, V::Ref(bmp));
+                }
+            }
+            vm.display_list_gen += 1;
+            Some(None)
+        }
+        "getWidth" => Some(Some(V::I32(match arg(args, 0) {
+            V::Ref(ph) => i32v(pseudo_get(vm, ph, PK_CW).unwrap_or(V::I32(0))),
+            _ => 0,
+        }))),
+        "getHeight" => Some(Some(V::I32(match arg(args, 0) {
+            V::Ref(ph) => i32v(pseudo_get(vm, ph, PK_CH).unwrap_or(V::I32(0))),
+            _ => 0,
+        }))),
+        "draw" => {
+            if let (V::Ref(ph), canvas) = (arg(args, 0), arg(args, 1)) {
+                picture_replay(vm, canvas, ph, None);
+            }
+            Some(None)
+        }
+        _ => return Ok(None),
+    })
+}
+
+fn picturedrawable_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+    Ok(match name {
+        "<init>" | "setPicture" => {
+            if let (V::Ref(dh), V::Ref(ph)) = (arg(args, 0), arg(args, 1)) {
+                pseudo_set(vm, dh, P_BITMAP_SLOT, V::Ref(ph));
+            }
+            Some(None)
+        }
+        "getPicture" => Some(Some(match arg(args, 0) {
+            V::Ref(dh) => pseudo_get(vm, dh, P_BITMAP_SLOT).unwrap_or(V::Ref(0)),
+            _ => V::Ref(0),
+        })),
+        "draw" => {
+            if let (V::Ref(dh), canvas) = (arg(args, 0), arg(args, 1)) {
+                if let Some(V::Ref(ph)) = pseudo_get(vm, dh, P_BITMAP_SLOT) {
+                    let bounds = match pseudo_get(vm, dh, P_BOUNDS) {
+                        Some(V::Ref(rh)) if rh != 0 => Some(rect_edges_of(vm, V::Ref(rh))),
+                        _ => None,
+                    };
+                    if let Some(Some((l, t, r, b))) = bounds {
+                        // AOSP PictureDrawable clips to its bounds and
+                        // translates the picture; it does not scale the
+                        // picture to the destination rectangle.
+                        canvas_replay_op(vm, canvas, CanvasOp::Save);
+                        canvas_replay_op(vm, canvas, CanvasOp::ClipRect { l, t, r, b });
+                        canvas_replay_op(vm, canvas, CanvasOp::Translate { dx: l, dy: t });
+                        picture_replay(vm, canvas, ph, None);
+                        canvas_replay_op(vm, canvas, CanvasOp::Restore);
+                    } else {
+                        picture_replay(vm, canvas, ph, None);
+                    }
+                }
+            }
+            Some(None)
+        }
+        _ => return Ok(None),
+    })
+}
+
 /// `android.graphics.RenderNode` display-list shell. Recording draws
 /// into a host Canvas and drawRenderNode splices those recorded ops
 /// into the destination canvas at the point of playback.
@@ -3219,6 +3673,8 @@ pub(crate) fn call(
         "Landroid/graphics/Canvas;"
         | "Landroid/graphics/RecordingCanvas;"
         | "Landroid/view/DisplayListCanvas;" => canvas_call(vm, name, sig, args),
+        "Landroid/graphics/Picture;" => picture_call(vm, name, args),
+        "Landroid/graphics/drawable/PictureDrawable;" => picturedrawable_call(vm, name, args),
         "Landroid/graphics/Path;" => path_call(vm, name, args),
         "Landroid/graphics/PathMeasure;" => pathmeasure_call(vm, name, args),
         "Landroid/graphics/RenderNode;" | "Landroid/view/RenderNode;" => {
@@ -3378,6 +3834,26 @@ fn guest_draw_ops_impl(vm: &mut Vm, view: u32, w: i32, h: i32, expand: bool) -> 
     if pseudo_get(vm, view, super::gl::P_GLES_RENDERER).is_some() {
         return super::gl::gl_frame(vm, view, w, h);
     }
+    // A software SurfaceHolder posts a bitmap from unlockCanvasAndPost.
+    // Keep it as the backing layer and still run any custom onDraw the
+    // SurfaceView subclass may define above it.
+    let surface_op = super::view::surface_bitmap(vm, view).and_then(|bh| {
+        super::android::bitmap_pixels(vm, V::Ref(bh)).map(|(sw, sh, rgba)| {
+            if crate::dbg_flag("OVELO_DRAWDBG") {
+                eprintln!("[surfacedbg] present view h{view} bmp h{bh} {sw}x{sh}");
+            }
+            CanvasOp::Bitmap {
+                x: 0.0,
+                y: 0.0,
+                w: w.max(1) as u32,
+                h: h.max(1) as u32,
+                src_w: sw,
+                src_h: sh,
+                rgba,
+                paint: PaintState::default(),
+            }
+        })
+    });
     // A native-renderer surface (Godot's GLThread) swaps into the
     // readback stash — present those pixels on the surface's view.
     if let Some((px, sw, sh)) = super::gl::swap_frame() {
@@ -3416,7 +3892,7 @@ fn guest_draw_ops_impl(vm: &mut Vm, view: u32, w: i32, h: i32, expand: bool) -> 
         .ok()
         .flatten()
         .is_some();
-    let drawable_draw = if !has && !has_dd {
+    let drawable_draw = if !has && !has_dd && surface_op.is_none() {
         let has_draw = |vm: &Vm, d: u32| {
             vm.heap.class_of(d).is_some_and(|dci| {
                 vm.find_method_on_chain_sig(dci, "draw", &["Landroid/graphics/Canvas;"])
@@ -3439,7 +3915,7 @@ fn guest_draw_ops_impl(vm: &mut Vm, view: u32, w: i32, h: i32, expand: bool) -> 
             _ => None,
         }) {
             Some(d) if has_draw(vm, d) => Some(d),
-            _ => return Vec::new(),
+            _ => return surface_op.into_iter().collect(),
         }
     } else {
         None
@@ -3552,11 +4028,15 @@ fn guest_draw_ops_impl(vm: &mut Vm, view: u32, w: i32, h: i32, expand: bool) -> 
             ..
         }) => {
             let raw = ops.clone();
-            if expand {
+            let mut out = if expand {
                 expand_nested(vm, &raw, &mut Vec::new())
             } else {
                 raw
+            };
+            if let Some(op) = surface_op {
+                out.insert(0, op);
             }
+            out
         }
         _ => Vec::new(),
     }
@@ -3608,8 +4088,14 @@ fn scale_op_alpha(op: &CanvasOp, alpha: f32) -> CanvasOp {
         return op.clone();
     }
     match op.clone() {
-        CanvasOp::Color { argb } => CanvasOp::Color {
+        CanvasOp::Color {
+            argb,
+            clear,
+            replace,
+        } => CanvasOp::Color {
             argb: scale_argb_alpha(argb, alpha),
+            clear,
+            replace: replace && alpha >= 1.0,
         },
         CanvasOp::Rect { l, t, r, b, paint } => CanvasOp::Rect {
             l,

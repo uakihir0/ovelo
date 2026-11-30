@@ -750,6 +750,32 @@ fn native_activity_on_create(vm: &mut Vm, activity: u32) {
     let fargs = [0f64; 8];
     let (rc, _) = crate::jni::with_vm(vm, |_| crate::jni::call_native(entry, &iargs, &fargs, &[]));
     eprintln!("[native-activity] {libname} onCreate -> {rc:#x}");
+
+    let mut call_cb = |slot: usize, label: &str, second: u64| {
+        let cb = unsafe { ((callbacks + slot * 8) as *const u64).read_unaligned() };
+        if cb == 0 {
+            eprintln!("[native-activity] {label} missing");
+            return;
+        }
+        let args = [act as u64, second, 0, 0, 0, 0, 0, 0];
+        let (crc, _) = crate::jni::with_vm(vm, |_| {
+            crate::jni::call_native(cb as usize, &args, &fargs, &[])
+        });
+        eprintln!("[native-activity] {label} -> {crc:#x}");
+    };
+    call_cb(0, "onStart", 0);
+    call_cb(1, "onResume", 0);
+    let input_cb = unsafe { ((callbacks + 11 * 8) as *const u64).read_unaligned() };
+    let input_queue = if input_cb != 0 {
+        crate::native::native_input_queue_create()
+    } else {
+        0
+    };
+    call_cb(11, "onInputQueueCreated", input_queue as u64);
+    let window = crate::native::guest_malloc(64);
+    unsafe { std::ptr::write_bytes(window as *mut u8, 0, 64) };
+    call_cb(7, "onNativeWindowCreated", window as u64);
+    call_cb(6, "onWindowFocusChanged", 1);
 }
 
 fn saf_permissions_path(vm: &Vm) -> std::path::PathBuf {
@@ -804,6 +830,20 @@ pub(crate) fn call(
     sig: &str,
     args: &[V],
 ) -> Rt<Option<Option<V>>> {
+    // Picture and its canvas playback have real implementations in gfx;
+    // the broad setter/getter/draw fallbacks below must not swallow them.
+    if matches!(
+        (class, name),
+        ("Landroid/graphics/Picture;", "draw")
+            | ("Landroid/graphics/Picture;", "getWidth")
+            | ("Landroid/graphics/Picture;", "getHeight")
+            | ("Landroid/graphics/drawable/PictureDrawable;", "setPicture")
+            | ("Landroid/graphics/drawable/PictureDrawable;", "getPicture")
+            | ("Landroid/graphics/drawable/PictureDrawable;", "draw")
+            | ("Landroid/graphics/Canvas;", "drawPicture")
+    ) {
+        return Ok(None);
+    }
     if name == "onCreate" {
         if let Some(V::Ref(h)) = args.first().copied() {
             if class_of(vm, V::Ref(h)) == "Landroid/app/NativeActivity;" {
@@ -7917,6 +7957,17 @@ fn context_call(
                 }
             }
             Some(None)
+        }
+        // Activity-private preferences are keyed by the activity class name.
+        "getPreferences" => {
+            let cls = crate::jdk::class_of(vm, args[0]);
+            let local = cls
+                .trim_start_matches('L')
+                .trim_end_matches(';')
+                .rsplit(['/', '.'])
+                .next()
+                .unwrap_or("activity");
+            Some(Some(prefs_file(vm, &local.replace('$', "_"))))
         }
         "setIntent"
         | "requestWindowFeature"

@@ -40,6 +40,12 @@ extern "C" {
     fn memmove(d: *mut c_void, s: *const c_void, n: usize) -> *mut c_void;
     fn vsnprintf(s: *mut i8, n: usize, fmt: *const i8, ap: *mut c_void) -> i32;
     fn open(path: *const i8, flags: i32, ...) -> i32;
+    #[cfg(target_os = "macos")]
+    fn stat(path: *const i8, out: *mut u8) -> i32;
+    #[cfg(target_os = "macos")]
+    fn lstat(path: *const i8, out: *mut u8) -> i32;
+    #[cfg(target_os = "macos")]
+    fn fstat(fd: i32, out: *mut u8) -> i32;
     fn abort() -> !;
     #[cfg(target_os = "macos")]
     fn pthread_threadid_np(t: usize, id: *mut u64) -> i32;
@@ -280,6 +286,63 @@ const SLOT_HOST_TPIDR: usize = 4095;
 static TCB_MAP: std::sync::Mutex<Option<hashbrown::HashMap<u64, usize>>> =
     std::sync::Mutex::new(None);
 
+struct GuestTsd {
+    key: usize,
+    offset: usize,
+}
+
+#[cfg(target_arch = "aarch64")]
+static GUEST_TSD: std::sync::OnceLock<GuestTsd> = std::sync::OnceLock::new();
+
+/// A pthread TSD slot holding this thread's guest TCB. Darwin keeps the
+/// pthread structure pointer in TPIDRRO_EL0 and, unlike TPIDR_EL0,
+/// preserves it across syscalls, preemption and signal delivery. The
+/// generated host thunks therefore find the guest TCB through this slot
+/// instead of trusting TPIDR_EL0 to survive a kernel boundary.
+#[cfg(target_arch = "aarch64")]
+fn guest_tsd() -> &'static GuestTsd {
+    GUEST_TSD.get_or_init(|| unsafe {
+        extern "C" {
+            fn pthread_key_create(key: *mut usize, dtor: Option<extern "C" fn(*mut c_void)>)
+                -> i32;
+            fn pthread_setspecific(key: usize, value: usize) -> i32;
+        }
+        let mut key = 0usize;
+        assert_eq!(pthread_key_create(&mut key, None), 0);
+        let magic = 0x6f76_656c_6f5f_7463usize;
+        assert_eq!(pthread_setspecific(key, magic), 0);
+        let mut pthread: usize;
+        core::arch::asm!("mrs {}, tpidrro_el0", out(reg) pthread);
+        // On Darwin the TSD array begins at the pthread structure base:
+        // key N lives at byte offset N*8. Validate that layout rather
+        // than assuming it silently.
+        let mut offset = key * 8;
+        let mut ok = (pthread as *const usize).byte_add(offset).read() == magic;
+        if !ok {
+            for scan in (0..0x1000).step_by(8) {
+                if (pthread as *const usize).byte_add(scan).read() == magic {
+                    offset = scan;
+                    ok = true;
+                    break;
+                }
+            }
+        }
+        assert!(ok, "could not locate pthread TSD slot");
+        assert_eq!(pthread_setspecific(key, 0), 0);
+        GuestTsd { key, offset }
+    })
+}
+
+#[cfg(target_arch = "aarch64")]
+fn bind_guest_tcb(tcb: *mut u64) {
+    extern "C" {
+        fn pthread_setspecific(key: usize, value: usize) -> i32;
+    }
+    unsafe {
+        pthread_setspecific(guest_tsd().key, tcb as usize);
+    }
+}
+
 /// This thread's guest TCB block — created on first use, leaked
 /// (threads outlive VM windows; freeing under a live TPIDR would be
 /// worse than the leak).
@@ -289,7 +352,10 @@ pub(crate) fn guest_tcb() -> *mut u64 {
     let mut g = TCB_MAP.lock().unwrap();
     let m = g.get_or_insert_with(hashbrown::HashMap::new);
     if let Some(&p) = m.get(&tid) {
-        return p as *mut u64;
+        let tcb = p as *mut u64;
+        drop(g);
+        bind_guest_tcb(tcb);
+        return tcb;
     }
     let tcb = Box::leak(Box::new([0u64; TCB_WORDS]));
     tcb[0] = tcb.as_ptr() as u64; // TLS_SLOT_SELF
@@ -317,7 +383,10 @@ pub(crate) fn guest_tcb() -> *mut u64 {
             break;
         }
     }
-    tcb.as_ptr() as *mut u64
+    let ptr = tcb.as_ptr() as *mut u64;
+    drop(g);
+    bind_guest_tcb(ptr);
+    ptr
 }
 
 /// (tcb, tid) pairs appended at TCB creation; never removed.
@@ -817,43 +886,49 @@ mod thunk {
             for _ in 0..10 {
                 ins.extend_from_slice(&[0xA8C1_2E2A, 0xA881_2D2A]);
             }
+            let tsd_offset = super::guest_tsd().offset;
+            assert_eq!(tsd_offset % 8, 0);
+            assert!(tsd_offset / 8 < 4096);
+            let ldr_tcb = 0xF940_0000u32 | (((tsd_offset / 8) as u32) << 10) | (29 << 5) | 29;
             ins.extend_from_slice(&[
                 0xAA1D_03F0, // 24: mov x16, x29 — guest fp
-                0xD53B_D05D, // 25: mrs x29, tpidr_el0 — this thread's TCB
-                0xF93F_EFB0, // 26: str x16, [x29, #0x7fd8] — guest fp
-                0xF93F_FBBE, // 27: str x30, [x29, #0x7ff0] — guest call site
-                0x9103_03F0, // 28: add x16, sp, #192 — guest sp at thunk entry
-                0xF93F_EBB0, // 29: str x16, [x29, #0x7fd0] — guest sp
-                0xF97F_FFB0, // 30: ldr x16, [x29, #0x7ff8] — saved host TPIDR
-                0xD51B_D050, // 31: msr tpidr_el0, x16
+                0xD53B_D07D, // 25: mrs x29, tpidrro_el0 — host pthread struct
+                ldr_tcb,     // 26: ldr x29, [x29, #tsd] — this thread's TCB
+                0xF93F_EFB0, // 27: str x16, [x29, #0x7fd8] — guest fp
+                0xF93F_FBBE, // 28: str x30, [x29, #0x7ff0] — guest call site
+                0x9103_03F0, // 29: add x16, sp, #192 — guest sp at thunk entry
+                0xF93F_EBB0, // 30: str x16, [x29, #0x7fd0] — guest sp
+                0xF97F_FFB0, // 31: ldr x16, [x29, #0x7ff8] — saved host TPIDR
+                0xD51B_D050, // 32: msr tpidr_el0, x16
             ]);
-            ins.extend_from_slice(&trace_stores(at, 128, 6, 16)); // 32-33: TRACE[6]=swap val
+            ins.extend_from_slice(&trace_stores(at, 132, 6, 16)); // 33-34: TRACE[6]=swap val
             ins.extend_from_slice(&[
-                0x5800_0210, // 34: ldr x16, +64 -> target literal at byte 200
-                0xF93F_F7B0, // 35: str x16, [x29, #0x7fe8] — import target
-                0xF97F_F3B1, // 36: ldr x17, [x29, #0x7fe0] — in-call depth
-                0x9100_0631, // 37: add x17, x17, #1
-                0xF93F_F3B1, // 38: str x17, [x29, #0x7fe0]
-                0xD63F_0200, // 39: blr x16
-                0xD51B_D05D, // 40: msr tpidr_el0, x29 — back to guest TCB
-                0xF97F_F3B1, // 41: ldr x17, [x29, #0x7fe0] — depth--
-                0xD100_0631, // 42: sub x17, x17, #1
-                0xF93F_F3B1, // 43: str x17, [x29, #0x7fe0]
+                0x5800_0230, // 35: ldr x16, +68 -> target literal at byte 208
+                0xF93F_F7B0, // 36: str x16, [x29, #0x7fe8] — import target
+                0xF97F_F3B1, // 37: ldr x17, [x29, #0x7fe0] — in-call depth
+                0x9100_0631, // 38: add x17, x17, #1
+                0xF93F_F3B1, // 39: str x17, [x29, #0x7fe0]
+                0xD63F_0200, // 40: blr x16
+                0xD51B_D05D, // 41: msr tpidr_el0, x29 — back to guest TCB
+                0xF97F_F3B1, // 42: ldr x17, [x29, #0x7fe0] — depth--
+                0xD100_0631, // 43: sub x17, x17, #1
+                0xF93F_F3B1, // 44: str x17, [x29, #0x7fe0]
             ]);
-            ins.extend_from_slice(&trace_stores(at, 176, 7, 29)); // 44-45: TRACE[7]=restore val
+            ins.extend_from_slice(&trace_stores(at, 180, 7, 29)); // 45-46: TRACE[7]=restore val
             ins.extend_from_slice(&[
-                0xA94A_7BFD, // 46: ldp x29,x30,[sp,#168]
-                0x9103_03FF, // 47: add sp, sp, #192
-                0xD65F_03C0, // 48: ret
-                0xD503_201F, // 49: pad before literal
+                0xA94A_7BFD, // 47: ldp x29,x30,[sp,#168]
+                0x9103_03FF, // 48: add sp, sp, #192
+                0xD65F_03C0, // 49: ret
+                0xD503_201F, // 50: padding to the aligned literal
+                0xD503_201F, // 51: pad
             ]);
-            debug_assert_eq!(ins.len(), 50);
+            debug_assert_eq!(ins.len(), 52);
             for (i, ins) in ins.iter().enumerate() {
                 w.add(i).write_volatile(*ins);
             }
-            // Target literal at byte 200, reached by `ldr x16, +64` from
-            // insn 34 (byte 136).
-            let lit = (at + 200) as *mut usize;
+            // Target literal at byte 208, reached by `ldr x16, +68` from
+            // insn 35 (byte 140). Keep the host pointer write 8-byte aligned.
+            let lit = (at + 208) as *mut usize;
             lit.write_volatile(target);
             pthread_jit_write_protect_np(1);
             sys_icache_invalidate(at as *mut c_void, SLOT);
@@ -1414,9 +1489,9 @@ pub fn install_crash_dump() {
                             m[off + i] = b"0123456789abcdef"[(v >> ((15 - i) * 4)) & 0xf];
                         }
                     };
-                    put(14, x30);
-                    put(30, fp);
-                    for (k, off) in [(0usize, 50usize), (1, 68)] {
+                    put(15, x30);
+                    put(35, fp);
+                    for (k, off) in [(0usize, 55usize), (1, 75)] {
                         if fp != 0
                             && fp.is_multiple_of(8)
                             && safe_read_u32(fp + 16 * k + 8).is_some()
@@ -2109,6 +2184,47 @@ extern "C" fn sh_clock_gettime(clock: i32, ts: usize) -> i32 {
     unsafe { clock_gettime(darwin_clock_id(clock), ts as *mut std::ffi::c_void) }
 }
 
+extern "C" fn sh_clock_nanosleep(clock: i32, flags: i32, req: usize, rem: usize) -> i32 {
+    unsafe extern "C" {
+        fn nanosleep(req: *const c_void, rem: *mut c_void) -> i32;
+    }
+    if req == 0 {
+        return 22; // EINVAL
+    }
+    let mut rel = unsafe {
+        (
+            (req as *const u64).read_unaligned(),
+            ((req + 8) as *const u64).read_unaligned(),
+        )
+    };
+    if rel.1 >= 1_000_000_000 {
+        return 22;
+    }
+    if flags & 1 != 0 {
+        let mut now = [0u64; 2];
+        if sh_clock_gettime(clock, now.as_mut_ptr() as usize) != 0 {
+            return 22;
+        }
+        let sec = rel.0 as i64 - now[0] as i64;
+        let nsec = rel.1 as i64 - now[1] as i64;
+        let total = sec * 1_000_000_000 + nsec;
+        if total <= 0 {
+            return 0;
+        }
+        rel = (
+            (total / 1_000_000_000) as u64,
+            (total % 1_000_000_000) as u64,
+        );
+    }
+    let reqbuf = [rel.0, rel.1];
+    let rc = unsafe { nanosleep(reqbuf.as_ptr() as *const c_void, rem as *mut c_void) };
+    if rc == 0 {
+        0
+    } else {
+        unsafe { *__error() }
+    }
+}
+
 extern "C" fn sh_clock_getres(clock: i32, ts: usize) -> i32 {
     unsafe extern "C" {
         fn clock_getres(clock: i32, ts: *mut std::ffi::c_void) -> i32;
@@ -2127,6 +2243,18 @@ extern "C" fn sh_getrandom(buf: usize, len: usize, _flags: u32) -> isize {
     len as isize
 }
 
+extern "C" fn sh_syscall(num: isize, a1: usize, a2: usize, a3: usize) -> isize {
+    // aarch64 Linux/Android SYS_getrandom. The getrandom crate probes and
+    // then uses this raw syscall rather than the libc function.
+    if num == 278 {
+        return sh_getrandom(a1, a2, a3 as u32);
+    }
+    unsafe { *__error() = 38 }; // Linux ENOSYS
+    -1
+}
+
+static EVENTFDS: LazyLock<Mutex<HashSet<i32>>> = LazyLock::new(|| Mutex::new(HashSet::new()));
+
 extern "C" fn sh_eventfd(_init: u32, flags: i32) -> i32 {
     unsafe extern "C" {
         fn socket(domain: i32, typ: i32, protocol: i32) -> i32;
@@ -2134,7 +2262,7 @@ extern "C" fn sh_eventfd(_init: u32, flags: i32) -> i32 {
         fn getsockname(fd: i32, addr: *mut std::ffi::c_void, len: *mut u32) -> i32;
         fn connect(fd: i32, addr: *const std::ffi::c_void, len: u32) -> i32;
         fn close(fd: i32) -> i32;
-        fn fcntl(fd: i32, cmd: i32, arg: i32) -> i32;
+        fn fcntl(fd: i32, cmd: i32, ...) -> i32;
     }
     #[repr(C)]
     #[derive(Clone, Copy)]
@@ -2172,7 +2300,7 @@ extern "C" fn sh_eventfd(_init: u32, flags: i32) -> i32 {
     if flags & 0x800 != 0 {
         // EFD_NONBLOCK has Linux O_NONBLOCK's bit layout.
         unsafe {
-            let cur = fcntl(fd, 3, 0); // F_GETFL
+            let cur = fcntl(fd, 3); // F_GETFL
             if cur >= 0 {
                 // The guest flag uses Linux O_NONBLOCK (0x800); Darwin's
                 // O_NONBLOCK bit is 0x4.
@@ -2180,7 +2308,87 @@ extern "C" fn sh_eventfd(_init: u32, flags: i32) -> i32 {
             }
         }
     }
+    EVENTFDS.lock().unwrap().insert(fd);
     fd
+}
+
+#[cfg(target_os = "macos")]
+fn host_msg_flags(flags: i32) -> i32 {
+    let mut out = flags & 0xf; // OOB/PEEK/DONTROUTE/EOR are stable low bits
+    if flags & 0x40 != 0 {
+        out |= 0x80; // Linux MSG_DONTWAIT -> Darwin
+    }
+    out
+}
+
+extern "C" fn sh_read(fd: i32, buf: usize, count: usize) -> isize {
+    let rc = unsafe { read(fd, buf as *mut c_void, count) };
+    #[cfg(target_os = "macos")]
+    if rc < 0 {
+        set_linux_errno(unsafe { *__error() });
+    }
+    rc
+}
+
+extern "C" fn sh_recv(fd: i32, buf: usize, len: usize, flags: i32) -> isize {
+    unsafe extern "C" {
+        fn recv(fd: i32, buf: *mut u8, len: usize, flags: i32) -> isize;
+    }
+    #[cfg(target_os = "macos")]
+    let flags = host_msg_flags(flags);
+    let rc = unsafe { recv(fd, buf as *mut u8, len, flags) };
+    #[cfg(target_os = "macos")]
+    if rc < 0 {
+        set_linux_errno(unsafe { *__error() });
+    }
+    rc
+}
+
+extern "C" fn sh_send(fd: i32, buf: usize, len: usize, flags: i32) -> isize {
+    unsafe extern "C" {
+        fn send(fd: i32, buf: *const std::ffi::c_void, len: usize, flags: i32) -> isize;
+    }
+    #[cfg(target_os = "macos")]
+    let flags = host_msg_flags(flags);
+    let rc = unsafe { send(fd, buf as *const std::ffi::c_void, len, flags) };
+    #[cfg(target_os = "macos")]
+    if rc < 0 {
+        set_linux_errno(unsafe { *__error() });
+    }
+    rc
+}
+
+extern "C" fn sh_write(fd: i32, buf: usize, count: usize) -> isize {
+    unsafe extern "C" {
+        fn recv(fd: i32, buf: *mut u8, len: usize, flags: i32) -> isize;
+    }
+    if EVENTFDS.lock().unwrap().contains(&fd) {
+        // Linux eventfd coalesces repeated wakeups into one readable counter.
+        // The UDP stand-in queues datagrams instead, so discard stale wakeups
+        // before writing another one; otherwise the socket eventually fills
+        // and every later Tokio wakeup is lost.
+        let mut scratch = [0u8; 64];
+        loop {
+            let n = unsafe { recv(fd, scratch.as_mut_ptr(), scratch.len(), 0x80) }; // MSG_DONTWAIT
+            if n <= 0 {
+                break;
+            }
+        }
+    }
+    let rc = unsafe { write(fd, buf as *const c_void, count) };
+    #[cfg(target_os = "macos")]
+    if rc < 0 {
+        set_linux_errno(unsafe { *__error() });
+    }
+    rc
+}
+
+extern "C" fn sh_close(fd: i32) -> i32 {
+    unsafe extern "C" {
+        fn close(fd: i32) -> i32;
+    }
+    EVENTFDS.lock().unwrap().remove(&fd);
+    unsafe { close(fd) }
 }
 
 extern "C" fn sh_pipe2(fds_out: usize, _flags: i32) -> i32 {
@@ -2199,6 +2407,528 @@ extern "C" fn sh_pipe2(fds_out: usize, _flags: i32) -> i32 {
     r
 }
 
+extern "C" fn sh_socket(domain: i32, typ: i32, protocol: i32) -> i32 {
+    unsafe extern "C" {
+        fn socket(domain: i32, typ: i32, protocol: i32) -> i32;
+        fn fcntl(fd: i32, cmd: i32, ...) -> i32;
+    }
+    const LINUX_SOCK_NONBLOCK: i32 = 0x800;
+    const LINUX_SOCK_CLOEXEC: i32 = 0x8_0000;
+    let base_type = typ & 0xf;
+    let host_domain = if domain == 10 { 30 } else { domain }; // Linux AF_INET6
+    let fd = unsafe { socket(host_domain, base_type, protocol) };
+    if fd >= 0 {
+        if typ & LINUX_SOCK_CLOEXEC != 0 {
+            unsafe { fcntl(fd, 2, 1) }; // F_SETFD, FD_CLOEXEC
+        }
+        if typ & LINUX_SOCK_NONBLOCK != 0 {
+            let cur = unsafe { fcntl(fd, 3) }; // F_GETFL
+            if cur >= 0 {
+                unsafe { fcntl(fd, 4, cur | 0x4) }; // F_SETFL, Darwin O_NONBLOCK
+            }
+        }
+    }
+    fd
+}
+
+/// Copy a host sockaddr into the Linux layout expected by the guest.
+#[cfg(target_os = "macos")]
+fn linux_sockaddr_from_host(host: usize, len: usize) -> Option<Vec<u8>> {
+    if host == 0 || len == 0 {
+        return None;
+    }
+    let family = unsafe { ((host + 1) as *const u8).read() };
+    if family == 2 && len >= 16 {
+        let mut out = vec![0u8; 16];
+        out[0] = 2;
+        unsafe {
+            std::ptr::copy_nonoverlapping((host + 2) as *const u8, out.as_mut_ptr().add(2), 14)
+        };
+        return Some(out);
+    }
+    if family == 30 && len >= 28 {
+        let mut out = vec![0u8; 28];
+        out[0] = 10; // Linux AF_INET6
+        unsafe {
+            std::ptr::copy_nonoverlapping((host + 2) as *const u8, out.as_mut_ptr().add(2), 26)
+        };
+        return Some(out);
+    }
+    let mut out = vec![0u8; len.max(2)];
+    if len >= 2 {
+        unsafe {
+            std::ptr::copy_nonoverlapping((host + 2) as *const u8, out.as_mut_ptr().add(2), len - 2)
+        };
+    }
+    Some(out)
+}
+
+/// Android's addrinfo order matches Darwin (canonname before addr), but its
+/// AF_INET6 value and sockaddr layout do not. Copy host results while
+/// translating those platform details.
+#[cfg(target_os = "macos")]
+extern "C" fn sh_getaddrinfo(node: usize, service: usize, hints: usize, out: usize) -> i32 {
+    unsafe extern "C" {
+        fn getaddrinfo(node: usize, service: usize, hints: usize, out: usize) -> i32;
+        fn freeaddrinfo(ai: usize);
+    }
+    if out == 0 {
+        return -1;
+    }
+    let mut host_hints = [0u8; 48];
+    let hints_ptr = if hints != 0 {
+        unsafe {
+            std::ptr::copy_nonoverlapping(hints as *const u8, host_hints.as_mut_ptr(), 48);
+            if (host_hints.as_ptr().add(4) as *const i32).read_unaligned() == 10 {
+                (host_hints.as_mut_ptr().add(4) as *mut i32).write_unaligned(30);
+            }
+        }
+        host_hints.as_ptr() as usize
+    } else {
+        0
+    };
+    let mut host_result = 0usize;
+    let rc = unsafe {
+        getaddrinfo(
+            node,
+            service,
+            hints_ptr,
+            &mut host_result as *mut usize as usize,
+        )
+    };
+    if rc != 0 {
+        unsafe { (out as *mut usize).write_unaligned(0) };
+        return rc;
+    }
+
+    let mut guest_head = 0usize;
+    let mut guest_tail = 0usize;
+    let mut at = host_result;
+    while at != 0 {
+        let flags = unsafe { (at as *const i32).read_unaligned() };
+        let family = unsafe { ((at + 4) as *const i32).read_unaligned() };
+        let socktype = unsafe { ((at + 8) as *const i32).read_unaligned() };
+        let protocol = unsafe { ((at + 12) as *const i32).read_unaligned() };
+        let addrlen = unsafe { ((at + 16) as *const u32).read_unaligned() } as usize;
+        let canon = unsafe { ((at + 24) as *const usize).read_unaligned() };
+        let addr = unsafe { ((at + 32) as *const usize).read_unaligned() };
+        let next = unsafe { ((at + 40) as *const usize).read_unaligned() };
+
+        let node_ptr = sh_calloc(1, 48) as usize;
+        if node_ptr == 0 {
+            break;
+        }
+        unsafe {
+            (node_ptr as *mut i32).write_unaligned(flags);
+            ((node_ptr + 4) as *mut i32).write_unaligned(if family == 30 { 10 } else { family });
+            ((node_ptr + 8) as *mut i32).write_unaligned(socktype);
+            ((node_ptr + 12) as *mut i32).write_unaligned(protocol);
+        }
+        if let Some(sa) = linux_sockaddr_from_host(addr, addrlen) {
+            let sa_ptr = sh_calloc(1, sa.len()) as usize;
+            if sa_ptr != 0 {
+                unsafe {
+                    std::ptr::copy_nonoverlapping(sa.as_ptr(), sa_ptr as *mut u8, sa.len());
+                    ((node_ptr + 16) as *mut u32).write_unaligned(sa.len() as u32);
+                    ((node_ptr + 32) as *mut usize).write_unaligned(sa_ptr);
+                }
+            }
+        }
+        if canon != 0 {
+            let len = unsafe { strlen(canon as *const i8) } + 1;
+            let canon_ptr = sh_calloc(1, len) as usize;
+            if canon_ptr != 0 {
+                unsafe {
+                    std::ptr::copy_nonoverlapping(canon as *const u8, canon_ptr as *mut u8, len);
+                    ((node_ptr + 24) as *mut usize).write_unaligned(canon_ptr);
+                }
+            }
+        }
+        if guest_head == 0 {
+            guest_head = node_ptr;
+        } else {
+            unsafe { ((guest_tail + 40) as *mut usize).write_unaligned(node_ptr) };
+        }
+        guest_tail = node_ptr;
+        at = next;
+    }
+    unsafe {
+        freeaddrinfo(host_result);
+        (out as *mut usize).write_unaligned(guest_head);
+    }
+    if guest_head == 0 {
+        -1
+    } else {
+        0
+    }
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_freeaddrinfo(mut ai: usize) {
+    while ai != 0 {
+        let next = unsafe { ((ai + 40) as *const usize).read_unaligned() };
+        let canon = unsafe { ((ai + 24) as *const usize).read_unaligned() };
+        let addr = unsafe { ((ai + 32) as *const usize).read_unaligned() };
+        if addr != 0 {
+            sh_free(addr as *mut c_void);
+        }
+        if canon != 0 {
+            sh_free(canon as *mut c_void);
+        }
+        sh_free(ai as *mut c_void);
+        ai = next;
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn host_sockopt(level: i32, opt: i32) -> (i32, i32) {
+    if level == 1 {
+        // Linux SOL_SOCKET
+        let mapped = match opt {
+            2 => 0x4,    // SO_REUSEADDR
+            3 => 0x1008, // SO_TYPE
+            4 => 0x1007, // SO_ERROR
+            5 => 0x10,   // SO_DONTROUTE
+            6 => 0x20,   // SO_BROADCAST
+            7 => 0x1001, // SO_SNDBUF
+            8 => 0x1002, // SO_RCVBUF
+            9 => 0x8,    // SO_KEEPALIVE
+            10 => 0x100, // SO_OOBINLINE
+            13 => 0x80,  // SO_LINGER
+            15 => 0x200, // SO_REUSEPORT
+            _ => opt,
+        };
+        return (0xffff, mapped);
+    }
+    if level == 6 {
+        // TCP_KEEP* differ; TCP_USER_TIMEOUT has no Darwin equivalent.
+        let mapped = match opt {
+            4 => 0x10,
+            5 => 0x101,
+            6 => 0x102,
+            _ => opt,
+        };
+        return (level, mapped);
+    }
+    (level, opt)
+}
+
+extern "C" fn sh_setsockopt(fd: i32, level: i32, opt: i32, value: usize, len: u32) -> i32 {
+    unsafe extern "C" {
+        fn setsockopt(fd: i32, level: i32, opt: i32, value: usize, len: u32) -> i32;
+    }
+    if level == 6 && opt == 18 {
+        return 0; // TCP_USER_TIMEOUT is advisory here and absent on Darwin
+    }
+    let (level, opt) = host_sockopt(level, opt);
+    let rc = unsafe { setsockopt(fd, level, opt, value, len) };
+    if rc < 0 {
+        set_linux_errno(unsafe { *__error() });
+    }
+    rc
+}
+
+extern "C" fn sh_getsockopt(fd: i32, level: i32, opt: i32, value: usize, len: usize) -> i32 {
+    unsafe extern "C" {
+        fn getsockopt(fd: i32, level: i32, opt: i32, value: usize, len: usize) -> i32;
+    }
+    let linux_level = level;
+    let linux_opt = opt;
+    let (level, opt) = host_sockopt(level, opt);
+    let rc = unsafe { getsockopt(fd, level, opt, value, len) };
+    if rc < 0 {
+        set_linux_errno(unsafe { *__error() });
+    } else if linux_level == 1 && linux_opt == 4 && value != 0 {
+        // SO_ERROR carries an errno value whose numbering also differs.
+        let err = unsafe { (value as *const i32).read_unaligned() };
+        unsafe { (value as *mut i32).write_unaligned(linux_errno(err)) };
+    }
+    rc
+}
+
+#[cfg(target_os = "macos")]
+fn linux_errno(host: i32) -> i32 {
+    match host {
+        35 => 11,  // EAGAIN/EWOULDBLOCK
+        36 => 115, // EINPROGRESS
+        47 => 97,  // EAFNOSUPPORT
+        48 => 98,  // EADDRINUSE
+        49 => 99,  // EADDRNOTAVAIL
+        50 => 100, // ENETDOWN
+        51 => 101, // ENETUNREACH
+        52 => 102, // ENETRESET
+        53 => 103, // ECONNABORTED
+        54 => 104, // ECONNRESET
+        55 => 105, // ENOBUFS
+        56 => 106, // EISCONN
+        57 => 107, // ENOTCONN
+        60 => 110, // ETIMEDOUT
+        61 => 111, // ECONNREFUSED
+        64 => 112, // EHOSTDOWN
+        65 => 113, // EHOSTUNREACH
+        _ => host,
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn set_linux_errno(host: i32) {
+    unsafe { *__error() = linux_errno(host) };
+}
+
+extern "C" fn sh_connect(fd: i32, addr: usize, len: u32) -> i32 {
+    unsafe extern "C" {
+        fn connect(fd: i32, addr: *const std::ffi::c_void, len: u32) -> i32;
+    }
+    if addr == 0 || len < 4 {
+        let rc = unsafe { connect(fd, addr as *const std::ffi::c_void, len) };
+        if rc < 0 {
+            set_linux_errno(unsafe { *__error() });
+        }
+        return rc;
+    }
+    let family = unsafe { (addr as *const u16).read_unaligned() };
+    if family == 2 && len >= 16 {
+        // Linux sockaddr_in has no length byte; Darwin puts len/family in
+        // the first two bytes. The remaining fields are already aligned.
+        let mut host = [0u8; 16];
+        host[0] = 16;
+        host[1] = 2;
+        unsafe {
+            std::ptr::copy_nonoverlapping((addr + 2) as *const u8, host.as_mut_ptr().add(2), 14);
+        }
+        let rc = unsafe { connect(fd, host.as_ptr() as *const std::ffi::c_void, 16) };
+        if rc < 0 {
+            set_linux_errno(unsafe { *__error() });
+        }
+        return rc;
+    }
+    if family == 10 && len >= 28 {
+        // Linux AF_INET6 is 10, Darwin AF_INET6 is 30.
+        let mut host = [0u8; 28];
+        host[0] = 28;
+        host[1] = 30;
+        unsafe {
+            std::ptr::copy_nonoverlapping((addr + 2) as *const u8, host.as_mut_ptr().add(2), 26);
+        }
+        let rc = unsafe { connect(fd, host.as_ptr() as *const std::ffi::c_void, 28) };
+        if rc < 0 {
+            set_linux_errno(unsafe { *__error() });
+        }
+        return rc;
+    }
+    let rc = unsafe { connect(fd, addr as *const std::ffi::c_void, len) };
+    if rc < 0 {
+        set_linux_errno(unsafe { *__error() });
+    }
+    rc
+}
+
+extern "C" fn sh_socketpair(domain: i32, typ: i32, protocol: i32, fds_out: usize) -> i32 {
+    unsafe extern "C" {
+        fn socketpair(domain: i32, typ: i32, protocol: i32, fds: *mut i32) -> i32;
+        fn fcntl(fd: i32, cmd: i32, ...) -> i32;
+    }
+    const LINUX_SOCK_NONBLOCK: i32 = 0x800;
+    const LINUX_SOCK_CLOEXEC: i32 = 0x8_0000;
+    let mut fds = [-1, -1];
+    let rc = unsafe { socketpair(domain, typ & 0xf, protocol, fds.as_mut_ptr()) };
+    if rc != 0 {
+        return rc;
+    }
+    for fd in fds {
+        if typ & LINUX_SOCK_CLOEXEC != 0 {
+            unsafe { fcntl(fd, 2, 1) }; // F_SETFD, FD_CLOEXEC
+        }
+        if typ & LINUX_SOCK_NONBLOCK != 0 {
+            let cur = unsafe { fcntl(fd, 3) }; // F_GETFL
+            if cur >= 0 {
+                unsafe { fcntl(fd, 4, cur | 0x4) }; // F_SETFL, Darwin O_NONBLOCK
+            }
+        }
+    }
+    if fds_out != 0 {
+        unsafe {
+            ((fds_out as *mut i32).add(0)).write_unaligned(fds[0]);
+            ((fds_out as *mut i32).add(1)).write_unaligned(fds[1]);
+        }
+    }
+    0
+}
+
+/// Minimal Linux epoll facade backed by kqueue. Rust/Tokio creates an epoll
+/// instance while constructing even a blocking reqwest client, so returning
+/// failure here prevents all Mojang asset downloads in Torch.
+#[cfg(target_os = "macos")]
+#[allow(clippy::type_complexity)]
+static EPOLL_INTERESTS: LazyLock<Mutex<HashMap<(i32, i32), (u32, u64)>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+
+#[cfg(target_os = "macos")]
+fn kqueue_change(epfd: i32, fd: i32, filter: i16, flags: u16, udata: u64) -> i32 {
+    unsafe extern "C" {
+        fn kevent(
+            kq: i32,
+            changelist: *const u8,
+            nchanges: i32,
+            eventlist: *mut u8,
+            nevents: i32,
+            timeout: usize,
+        ) -> i32;
+    }
+    let mut ev = [0u8; 32];
+    unsafe {
+        (ev.as_mut_ptr() as *mut usize).write_unaligned(fd as usize);
+        (ev.as_mut_ptr().add(8) as *mut i16).write_unaligned(filter);
+        (ev.as_mut_ptr().add(10) as *mut u16).write_unaligned(flags);
+        (ev.as_mut_ptr().add(24) as *mut usize).write_unaligned(udata as usize);
+        kevent(epfd, ev.as_ptr(), 1, std::ptr::null_mut(), 0, 0)
+    }
+}
+
+extern "C" fn sh_epoll_create1(_flags: i32) -> i32 {
+    unsafe extern "C" {
+        fn kqueue() -> i32;
+    }
+    unsafe { kqueue() }
+}
+
+extern "C" fn sh_epoll_ctl(epfd: i32, op: i32, fd: i32, event: usize) -> i32 {
+    const EPOLL_CTL_ADD: i32 = 1;
+    const EPOLL_CTL_DEL: i32 = 2;
+    const EPOLL_CTL_MOD: i32 = 3;
+    if op == EPOLL_CTL_DEL {
+        EPOLL_INTERESTS.lock().unwrap().remove(&(epfd, fd));
+        kqueue_change(epfd, fd, -1, 0x2, 0);
+        kqueue_change(epfd, fd, -2, 0x2, 0);
+        return 0;
+    }
+    if event == 0 || (op != EPOLL_CTL_ADD && op != EPOLL_CTL_MOD) {
+        return -1;
+    }
+    let events = unsafe { (event as *const u32).read_unaligned() };
+    let data = unsafe { ((event + 8) as *const u64).read_unaligned() };
+    EPOLL_INTERESTS
+        .lock()
+        .unwrap()
+        .insert((epfd, fd), (events, data));
+    let mut kflags = 0x1 | 0x4; // EV_ADD|EV_ENABLE
+    if events & 0x8000_0000 != 0 {
+        kflags |= 0x20; // EPOLLET -> EV_CLEAR
+    }
+    if events & 0x4000_0000 != 0 {
+        kflags |= 0x10; // EPOLLONESHOT -> EV_ONESHOT
+    }
+    let mut rc = 0;
+    if events & 0x3 != 0 {
+        // EPOLLIN/EPOLLPRI
+        rc |= kqueue_change(epfd, fd, -1, kflags, data);
+    }
+    if events & 0x4 != 0 {
+        // EPOLLOUT
+        rc |= kqueue_change(epfd, fd, -2, kflags, data);
+    }
+    rc
+}
+
+extern "C" fn sh_epoll_wait(epfd: i32, events_out: usize, maxevents: i32, timeout_ms: i32) -> i32 {
+    unsafe extern "C" {
+        fn kevent(
+            kq: i32,
+            changelist: *const u8,
+            nchanges: i32,
+            eventlist: *mut u8,
+            nevents: i32,
+            timeout: usize,
+        ) -> i32;
+    }
+    if events_out == 0 || maxevents <= 0 {
+        return -1;
+    }
+    let max = maxevents.min(1024) as usize;
+    let mut host_events = vec![0u8; max * 32];
+    let mut ts = [0usize; 2];
+    let timeout = if timeout_ms < 0 {
+        0usize
+    } else {
+        ts[0] = (timeout_ms / 1000) as usize;
+        ts[1] = ((timeout_ms % 1000) * 1_000_000) as usize;
+        ts.as_ptr() as usize
+    };
+    let n = unsafe {
+        kevent(
+            epfd,
+            std::ptr::null(),
+            0,
+            host_events.as_mut_ptr(),
+            max as i32,
+            timeout,
+        )
+    };
+    if n <= 0 {
+        return n;
+    }
+    for i in 0..n as usize {
+        let at = host_events.as_ptr() as usize + i * 32;
+        let filter = unsafe { ((at + 8) as *const i16).read_unaligned() };
+        let flags = unsafe { ((at + 10) as *const u16).read_unaligned() };
+        let udata = unsafe { ((at + 24) as *const usize).read_unaligned() } as u64;
+        let mut out = 0u32;
+        if filter == -1 {
+            out |= 0x1; // EPOLLIN
+        }
+        if filter == -2 {
+            out |= 0x4; // EPOLLOUT
+        }
+        if flags & 0x4000 != 0 {
+            out |= 0x8; // EV_ERROR -> EPOLLERR
+        }
+        if flags & 0x8000 != 0 {
+            out |= 0x10; // EV_EOF -> EPOLLHUP
+        }
+        let dst = events_out + i * 16;
+        unsafe {
+            (dst as *mut u32).write_unaligned(out);
+            ((dst + 8) as *mut u64).write_unaligned(udata);
+        }
+    }
+    n
+}
+
+extern "C" fn sh_fcntl(fd: i32, cmd: i32, arg: i32) -> i32 {
+    unsafe extern "C" {
+        fn fcntl(fd: i32, cmd: i32, ...) -> i32;
+    }
+    const LINUX_F_DUPFD_CLOEXEC: i32 = 1030;
+    const DARWIN_F_DUPFD_CLOEXEC: i32 = 67;
+    if cmd == LINUX_F_DUPFD_CLOEXEC {
+        return unsafe { fcntl(fd, DARWIN_F_DUPFD_CLOEXEC, arg) };
+    }
+    if cmd == 4 {
+        // F_SETFL: translate the status bits Linux callers may change.
+        let mut host = 0;
+        if arg & 0x400 != 0 {
+            host |= 0x8; // O_APPEND
+        }
+        if arg & 0x800 != 0 {
+            host |= 0x4; // O_NONBLOCK
+        }
+        return unsafe { fcntl(fd, cmd, host) };
+    }
+    let rc = unsafe { fcntl(fd, cmd, arg) };
+    if cmd == 3 && rc >= 0 {
+        // F_GETFL: hand Linux/Bionic flag values back to the guest.
+        let mut guest = rc & 0x3;
+        if rc & 0x8 != 0 {
+            guest |= 0x400;
+        }
+        if rc & 0x4 != 0 {
+            guest |= 0x800;
+        }
+        return guest;
+    }
+    rc
+}
+
 extern "C" fn sh_dup2(oldfd: i32, newfd: i32) -> i32 {
     // android-activity dup2()s stdout/stderr into a logcat pipe. ovelo's
     // android-log shim already writes to the host stderr, and hiding all
@@ -2213,9 +2943,6 @@ extern "C" fn sh_dup2(oldfd: i32, newfd: i32) -> i32 {
     unsafe { dup2(oldfd, newfd) }
 }
 
-extern "C" fn sh_neg1() -> i64 {
-    -1
-}
 #[cfg(target_os = "macos")]
 extern "C" fn sh_gettid() -> i32 {
     unsafe {
@@ -2253,7 +2980,17 @@ extern "C" fn sh_strncpy_chk2(
     }
     unsafe { strncpy(d, s, n) }
 }
-extern "C" fn sh_system_property_get(_name: *const i8, value: *mut i8) -> i32 {
+extern "C" fn sh_system_property_get(name: *const i8, value: *mut i8) -> i32 {
+    let n = crate::jni::cstr_ro(name as u64);
+    if crate::dbg_flag("OVELO_NATIVEDBG") {
+        eprintln!("[sysprop] get {n}");
+    }
+    if n == "ro.build.version.sdk" {
+        unsafe {
+            std::ptr::copy_nonoverlapping(c"36".as_ptr() as *const u8, value as *mut u8, 3);
+        }
+        return 2;
+    }
     unsafe { *value = 0 };
     0
 }
@@ -2357,6 +3094,68 @@ extern "C" fn sh_open(path: *const i8, flags: i32, mode: i32) -> i32 {
 }
 extern "C" fn sh_open2(path: *const i8, flags: i32) -> i32 {
     unsafe { open(path, guest_oflags(flags)) }
+}
+
+/// Copy a Darwin `struct stat` into Android/AArch64's asm-generic
+/// layout. The Linux version is 128 bytes while Darwin's is 144; passing
+/// a guest buffer directly to host `stat` overwrites 16 bytes past the
+/// Linux struct and corrupts the caller's stack.
+#[cfg(target_os = "macos")]
+unsafe fn convert_guest_stat(host: *const u8, guest: *mut u8) {
+    unsafe fn r16(p: *const u8, off: usize) -> u16 {
+        (p.add(off) as *const u16).read_unaligned()
+    }
+    unsafe fn r32(p: *const u8, off: usize) -> u32 {
+        (p.add(off) as *const u32).read_unaligned()
+    }
+    unsafe fn r64(p: *const u8, off: usize) -> u64 {
+        (p.add(off) as *const u64).read_unaligned()
+    }
+    unsafe fn w32(p: *mut u8, off: usize, v: u32) {
+        (p.add(off) as *mut u32).write_unaligned(v)
+    }
+    unsafe fn w64(p: *mut u8, off: usize, v: u64) {
+        (p.add(off) as *mut u64).write_unaligned(v)
+    }
+    std::ptr::write_bytes(guest, 0, 128);
+    w64(guest, 0, u64::from(r32(host, 0))); // dev
+    w64(guest, 8, r64(host, 8)); // ino
+    w32(guest, 16, u32::from(r16(host, 4))); // mode
+    w32(guest, 20, u32::from(r16(host, 6))); // nlink
+    w32(guest, 24, r32(host, 16)); // uid
+    w32(guest, 28, r32(host, 20)); // gid
+    w64(guest, 32, u64::from(r32(host, 24))); // rdev
+    w64(guest, 48, r64(host, 96)); // size
+    w32(guest, 56, r32(host, 112)); // blksize
+    w64(guest, 64, r64(host, 104)); // blocks
+    for (go, ho) in [(72, 32), (88, 48), (104, 64)] {
+        w64(guest, go, r64(host, ho));
+        w64(guest, go + 8, r64(host, ho + 8));
+    }
+}
+
+#[cfg(target_os = "macos")]
+unsafe fn guest_stat_result(rc: i32, host: &[u8; 144], out: *mut u8) -> i32 {
+    if rc == 0 {
+        convert_guest_stat(host.as_ptr(), out);
+    }
+    rc
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_stat(path: *const i8, out: *mut u8) -> i32 {
+    let mut host = [0u8; 144];
+    unsafe { guest_stat_result(stat(path, host.as_mut_ptr()), &host, out) }
+}
+#[cfg(target_os = "macos")]
+extern "C" fn sh_lstat(path: *const i8, out: *mut u8) -> i32 {
+    let mut host = [0u8; 144];
+    unsafe { guest_stat_result(lstat(path, host.as_mut_ptr()), &host, out) }
+}
+#[cfg(target_os = "macos")]
+extern "C" fn sh_fstat(fd: i32, out: *mut u8) -> i32 {
+    let mut host = [0u8; 144];
+    unsafe { guest_stat_result(fstat(fd, host.as_mut_ptr()), &host, out) }
 }
 /// `memcpy`/`memset` resolved through `host_dlsym` run blind: a guest
 /// with a bad dst or length writes straight into host heap. Wrapping
@@ -4144,6 +4943,433 @@ fn sl_start_pump() {
     });
 }
 
+#[cfg(target_os = "macos")]
+type LooperFdEntry = (i32, i32, usize, usize);
+
+static LOOPER_FDS: LazyLock<Mutex<HashMap<i32, LooperFdEntry>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+
+#[cfg(target_os = "macos")]
+fn looper_wake_fds() -> (i32, i32) {
+    static WAKE: OnceLock<(i32, i32)> = OnceLock::new();
+    *WAKE.get_or_init(|| {
+        unsafe extern "C" {
+            fn pipe(fds: *mut i32) -> i32;
+            fn fcntl(fd: i32, cmd: i32, ...) -> i32;
+        }
+        let mut fds = [-1, -1];
+        if unsafe { pipe(fds.as_mut_ptr()) } != 0 {
+            return (-1, -1);
+        }
+        for fd in fds {
+            unsafe {
+                let cur = fcntl(fd, 3);
+                if cur >= 0 {
+                    fcntl(fd, 4, cur | 0x4);
+                }
+            }
+        }
+        (fds[0], fds[1])
+    })
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_alooper_wake(_looper: usize) {
+    unsafe extern "C" {
+        fn write(fd: i32, buf: *const c_void, len: usize) -> isize;
+    }
+    let (_, wake) = looper_wake_fds();
+    if wake >= 0 {
+        let b = [1u8];
+        unsafe {
+            write(wake, b.as_ptr() as *const c_void, 1);
+        }
+    }
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_alooper_add_fd(
+    _looper: usize,
+    fd: i32,
+    ident: i32,
+    events: i32,
+    cb: usize,
+    data: usize,
+) -> i32 {
+    if fd < 0 {
+        return -1;
+    }
+    LOOPER_FDS
+        .lock()
+        .unwrap()
+        .insert(fd, (ident, events, cb, data));
+    if crate::dbg_flag("OVELO_NATIVEDBG") {
+        eprintln!("[alooper] addFd fd={fd} ident={ident} events={events}");
+    }
+    1
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_alooper_poll_once(
+    timeout: i32,
+    out_fd: usize,
+    out_events: usize,
+    out_data: usize,
+) -> i32 {
+    unsafe extern "C" {
+        fn poll(fds: *mut c_void, nfds: u32, timeout: i32) -> i32;
+    }
+    #[repr(C)]
+    struct PollFd {
+        fd: i32,
+        events: i16,
+        revents: i16,
+    }
+    let regs: Vec<(i32, i32, usize, usize)> = LOOPER_FDS
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|(fd, (ident, _, cb, data))| (*fd, *ident, *cb, *data))
+        .collect();
+    if regs.is_empty() {
+        static EMPTY_POLLS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        if crate::dbg_flag("OVELO_NATIVEDBG")
+            && EMPTY_POLLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 8
+        {
+            eprintln!("[alooper] poll empty timeout={timeout}");
+        }
+    }
+    static POLLS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    if crate::dbg_flag("OVELO_NATIVEDBG")
+        && POLLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 12
+    {
+        eprintln!("[alooper] poll timeout={timeout} fds={regs:?}");
+    }
+    let mut pfds: Vec<PollFd> = regs
+        .iter()
+        .map(|(fd, ..)| PollFd {
+            fd: *fd,
+            events: 1, // POLLIN
+            revents: 0,
+        })
+        .collect();
+    let (wake_read, _) = looper_wake_fds();
+    if wake_read >= 0 {
+        pfds.push(PollFd {
+            fd: wake_read,
+            events: 1,
+            revents: 0,
+        });
+    }
+    let rc = unsafe { poll(pfds.as_mut_ptr() as *mut c_void, pfds.len() as u32, timeout) };
+    if rc <= 0 {
+        return if rc == 0 { -3 } else { -1 };
+    }
+    if wake_read >= 0
+        && pfds
+            .last()
+            .is_some_and(|p| p.fd == wake_read && p.revents & 1 != 0)
+    {
+        unsafe extern "C" {
+            fn read(fd: i32, buf: *mut c_void, len: usize) -> isize;
+        }
+        let mut buf = [0u8; 64];
+        unsafe {
+            read(wake_read, buf.as_mut_ptr() as *mut c_void, buf.len());
+        }
+        return -1; // ALOOPER_POLL_WAKE
+    }
+    for (p, (_, ident, cb, data)) in pfds.iter().zip(regs.iter()) {
+        if p.revents & 1 != 0 {
+            if *cb != 0 {
+                let args = [p.fd as u64, 1, *data as u64, 0, 0, 0, 0, 0];
+                let fargs = [0f64; 8];
+                let (keep, _) = crate::jni::call_native(*cb, &args, &fargs, &[]);
+                if keep == 0 {
+                    LOOPER_FDS.lock().unwrap().remove(&p.fd);
+                }
+                return -3;
+            }
+            if out_fd != 0 {
+                unsafe { (out_fd as *mut i32).write_unaligned(p.fd) };
+            }
+            if out_events != 0 {
+                unsafe { (out_events as *mut i32).write_unaligned(1) };
+            }
+            if out_data != 0 {
+                unsafe { (out_data as *mut usize).write_unaligned(*data) };
+            }
+            if crate::dbg_flag("OVELO_NATIVEDBG") {
+                eprintln!("[alooper] ready fd={} ident={ident}", p.fd);
+            }
+            return *ident;
+        }
+    }
+    -3
+}
+
+#[cfg(target_os = "macos")]
+#[derive(Clone, Copy)]
+struct NativeInputEvent {
+    event_type: i32,
+    action: i32,
+    x: f32,
+    y: f32,
+    keycode: i32,
+    repeat: i32,
+    meta_state: i32,
+}
+
+#[cfg(target_os = "macos")]
+struct NativeInputQueue {
+    read_fd: i32,
+    write_fd: i32,
+    pending: std::collections::VecDeque<NativeInputEvent>,
+}
+
+#[cfg(target_os = "macos")]
+static INPUT_QUEUES: LazyLock<Mutex<HashMap<usize, NativeInputQueue>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+#[cfg(target_os = "macos")]
+static INPUT_EVENTS: LazyLock<Mutex<HashMap<usize, NativeInputEvent>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+
+#[cfg(target_os = "macos")]
+fn input_pipe() -> (i32, i32) {
+    unsafe extern "C" {
+        fn pipe(fds: *mut i32) -> i32;
+        fn fcntl(fd: i32, cmd: i32, ...) -> i32;
+    }
+    let mut fds = [-1, -1];
+    if unsafe { pipe(fds.as_mut_ptr()) } != 0 {
+        return (-1, -1);
+    }
+    for fd in fds {
+        unsafe {
+            let cur = fcntl(fd, 3);
+            if cur >= 0 {
+                fcntl(fd, 4, cur | 0x4);
+            }
+        }
+    }
+    (fds[0], fds[1])
+}
+
+#[cfg(target_os = "macos")]
+pub(crate) fn native_input_queue_create() -> usize {
+    let q = guest_malloc(32);
+    let (read_fd, write_fd) = input_pipe();
+    INPUT_QUEUES.lock().unwrap().insert(
+        q,
+        NativeInputQueue {
+            read_fd,
+            write_fd,
+            pending: std::collections::VecDeque::new(),
+        },
+    );
+    q
+}
+
+#[cfg(target_os = "macos")]
+static NATIVE_HOST_SCALE: std::sync::atomic::AtomicU64 =
+    std::sync::atomic::AtomicU64::new(1.0f64.to_bits());
+
+#[cfg(target_os = "macos")]
+fn native_host_scale() -> f64 {
+    f64::from_bits(NATIVE_HOST_SCALE.load(std::sync::atomic::Ordering::Relaxed))
+}
+
+#[cfg(target_os = "macos")]
+fn native_input_scale() -> f32 {
+    (native_window_scale() as f64 / native_host_scale().max(0.01)) as f32
+}
+
+#[cfg(target_os = "macos")]
+fn native_window_scale() -> i32 {
+    std::env::var("OVELO_NATIVE_SCALE")
+        .ok()
+        .and_then(|v| v.parse::<i32>().ok())
+        .unwrap_or(3)
+        .clamp(1, 4)
+}
+
+#[cfg(target_os = "macos")]
+fn native_input_push_event(ev: NativeInputEvent) {
+    unsafe extern "C" {
+        fn write(fd: i32, buf: *const c_void, len: usize) -> isize;
+    }
+    let mut writes = Vec::new();
+    for q in INPUT_QUEUES.lock().unwrap().values_mut() {
+        let wake = q.pending.is_empty();
+        q.pending.push_back(ev);
+        if wake {
+            writes.push(q.write_fd);
+        }
+    }
+    if crate::dbg_flag("OVELO_NATIVEDBG") && !writes.is_empty() {
+        eprintln!(
+            "[input] push type={} action={} x={} y={} key={}",
+            ev.event_type, ev.action, ev.x, ev.y, ev.keycode
+        );
+    }
+    for fd in writes {
+        if fd >= 0 {
+            let b = [1u8];
+            unsafe {
+                write(fd, b.as_ptr() as *const c_void, 1);
+            }
+        }
+    }
+}
+
+#[cfg(target_os = "macos")]
+pub(crate) fn native_input_push(x: i32, y: i32, action: i32) {
+    let scale = native_input_scale();
+    native_input_push_event(NativeInputEvent {
+        event_type: 2,
+        action,
+        x: x as f32 * scale,
+        y: y as f32 * scale,
+        keycode: 0,
+        repeat: 0,
+        meta_state: 0,
+    });
+}
+
+#[cfg(target_os = "macos")]
+pub(crate) fn native_key_push(action: i32, keycode: i32, repeat: i32, meta_state: i32) {
+    native_input_push_event(NativeInputEvent {
+        event_type: 1,
+        action,
+        x: 0.0,
+        y: 0.0,
+        keycode,
+        repeat,
+        meta_state,
+    });
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_input_attach_looper(
+    queue: usize,
+    _looper: usize,
+    ident: i32,
+    cb: usize,
+    data: usize,
+) {
+    if let Some(q) = INPUT_QUEUES.lock().unwrap().get(&queue) {
+        if q.read_fd >= 0 {
+            LOOPER_FDS
+                .lock()
+                .unwrap()
+                .insert(q.read_fd, (ident, 1, cb, data));
+        }
+    }
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_input_detach_looper(queue: usize) {
+    if let Some(q) = INPUT_QUEUES.lock().unwrap().get(&queue) {
+        LOOPER_FDS.lock().unwrap().remove(&q.read_fd);
+    }
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_input_get_event(queue: usize, out: usize) -> i32 {
+    static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0x7100_0000);
+    let ev = {
+        let mut queues = INPUT_QUEUES.lock().unwrap();
+        let Some(q) = queues.get_mut(&queue) else {
+            return -1;
+        };
+        let Some(ev) = q.pending.pop_front() else {
+            return -1;
+        };
+        if q.pending.is_empty() && q.read_fd >= 0 {
+            unsafe extern "C" {
+                fn read(fd: i32, buf: *mut c_void, len: usize) -> isize;
+            }
+            let mut b = [0u8; 32];
+            unsafe {
+                read(q.read_fd, b.as_mut_ptr() as *mut c_void, b.len());
+            }
+        }
+        ev
+    };
+    if crate::dbg_flag("OVELO_NATIVEDBG") {
+        eprintln!("[input] get action={} x={} y={}", ev.action, ev.x, ev.y);
+    }
+    let id = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    INPUT_EVENTS.lock().unwrap().insert(id, ev);
+    if out != 0 {
+        unsafe { (out as *mut usize).write_unaligned(id) };
+    }
+    0
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_input_finish_event(_queue: usize, event: usize, _handled: i32) {
+    INPUT_EVENTS.lock().unwrap().remove(&event);
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_input_predispatch(_queue: usize, event: usize) -> i32 {
+    let _ = event;
+    0
+}
+
+#[cfg(target_os = "macos")]
+fn input_event(event: usize) -> Option<NativeInputEvent> {
+    INPUT_EVENTS.lock().unwrap().get(&event).copied()
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_input_event_type(event: usize) -> i32 {
+    input_event(event).map(|e| e.event_type).unwrap_or(2)
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_motion_action(event: usize) -> i32 {
+    input_event(event).map(|e| e.action).unwrap_or(0)
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_motion_axis(event: usize, axis: i32, _pointer: usize) -> f32 {
+    input_event(event)
+        .map(|e| if axis == 1 { e.y } else { e.x })
+        .unwrap_or(0.0)
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_key_action(event: usize) -> i32 {
+    input_event(event).map(|e| e.action).unwrap_or(1)
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_key_code(event: usize) -> i32 {
+    input_event(event).map(|e| e.keycode).unwrap_or(0)
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_key_repeat(event: usize) -> i32 {
+    input_event(event).map(|e| e.repeat).unwrap_or(0)
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_key_meta_state(event: usize) -> i32 {
+    input_event(event).map(|e| e.meta_state).unwrap_or(0)
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_input_zero_usize(_event: usize) -> usize {
+    0
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_input_one_usize(_event: usize) -> usize {
+    1
+}
+
 // ---- NDK miscellany: AAsset, ANativeWindow, cxa-abi helpers ----
 
 /// Raw pointer to the running app's ApkResources — set when a native
@@ -4410,12 +5636,1027 @@ extern "C" fn sh_egl_sync(_d: usize, _typ: usize, _attrs: usize) -> usize {
 }
 
 #[cfg(target_os = "macos")]
+fn host_vulkan_lib() -> usize {
+    static LIB: OnceLock<usize> = OnceLock::new();
+    *LIB.get_or_init(|| {
+        for path in [
+            "/opt/homebrew/lib/libvulkan.dylib",
+            "/usr/local/lib/libvulkan.dylib",
+        ] {
+            let c = CString::new(path).unwrap();
+            let h = unsafe { dlopen(c.as_ptr(), 2) } as usize;
+            if h != 0 {
+                return h;
+            }
+        }
+        0
+    })
+}
+
+#[cfg(target_os = "macos")]
+fn host_vulkan_sym(name: &str) -> usize {
+    let h = host_vulkan_lib();
+    if h == 0 {
+        return 0;
+    }
+    let c = CString::new(name).unwrap();
+    unsafe { dlsym(h as *mut c_void, c.as_ptr()) as usize }
+}
+
+#[cfg(target_os = "macos")]
+#[allow(clippy::type_complexity)]
+static VK_MEM_MAPS: LazyLock<Mutex<HashMap<usize, (usize, usize, usize)>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+#[cfg(target_os = "macos")]
+static VK_BUF_MEMS: LazyLock<Mutex<HashMap<usize, (usize, usize)>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+#[cfg(target_os = "macos")]
+static VK_BUF_USAGES: LazyLock<Mutex<HashMap<usize, u32>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+#[cfg(target_os = "macos")]
+static VK_BUF_SIZES: LazyLock<Mutex<HashMap<usize, usize>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+#[cfg(target_os = "macos")]
+static VK_VERTEX_COPIES: LazyLock<Mutex<HashMap<usize, Vec<u8>>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+#[cfg(target_os = "macos")]
+static VK_INDEX_COPIES: LazyLock<Mutex<HashMap<usize, Vec<u8>>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+#[cfg(target_os = "macos")]
+type VkExpansionKey = (usize, usize, u64, u32);
+#[cfg(target_os = "macos")]
+type VkExpansionBuffer = (usize, usize, usize);
+#[cfg(target_os = "macos")]
+type VkIndexBinding = (usize, u64, u32);
+#[cfg(target_os = "macos")]
+static VK_BUF_DEVICES: LazyLock<Mutex<HashMap<usize, usize>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+#[cfg(target_os = "macos")]
+static VK_DEVICE_PHYSICALS: LazyLock<Mutex<HashMap<usize, usize>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+#[cfg(target_os = "macos")]
+static VK_EXPANDED_DRAWS: LazyLock<Mutex<HashSet<(usize, VkExpansionKey)>>> =
+    LazyLock::new(|| Mutex::new(HashSet::new()));
+#[cfg(target_os = "macos")]
+static VK_PENDING_EXPANSIONS: LazyLock<Mutex<HashSet<VkExpansionKey>>> =
+    LazyLock::new(|| Mutex::new(HashSet::new()));
+#[cfg(target_os = "macos")]
+static VK_EXPANSION_BUFFERS: LazyLock<Mutex<HashMap<VkExpansionKey, VkExpansionBuffer>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+#[cfg(target_os = "macos")]
+static VK_CMD_VERTEX_BINDS: LazyLock<Mutex<HashMap<usize, (usize, u64)>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+#[cfg(target_os = "macos")]
+static VK_CMD_INDEX_BINDS: LazyLock<Mutex<HashMap<usize, VkIndexBinding>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+
+/// Read the host-visible bytes backing a Vulkan buffer copy source.
+#[cfg(target_os = "macos")]
+fn vk_mapped_buffer_bytes(buffer: usize, offset: usize, len: usize) -> Option<Vec<u8>> {
+    if len == 0 || len > 16 * 1024 * 1024 {
+        return None;
+    }
+    let (memory, memory_offset) = VK_BUF_MEMS.lock().unwrap().get(&buffer).copied()?;
+    let (mapped, map_offset, map_size) = VK_MEM_MAPS.lock().unwrap().get(&memory).copied()?;
+    if mapped == 0 || memory_offset < map_offset {
+        return None;
+    }
+    let rel = memory_offset.checked_sub(map_offset)?.checked_add(offset)?;
+    if rel.checked_add(len)? > map_size {
+        return None;
+    }
+    let at = mapped.checked_add(rel)?;
+    Some(unsafe { std::slice::from_raw_parts(at as *const u8, len) }.to_vec())
+}
+
+/// MoltenVK in this process does not rasterize indexed draws correctly when
+/// reached through the Android guest's dynamically resolved Vulkan entry
+/// points. Keep the bytes of small vertex/index uploads so the indexed draw
+/// can be expanded to an equivalent non-indexed draw before the render pass.
+#[cfg(target_os = "macos")]
+extern "C" fn sh_vk_create_buffer(device: usize, info: usize, alloc: usize, out: usize) -> i32 {
+    type F = unsafe extern "C" fn(usize, usize, usize, usize) -> i32;
+    let real = host_vulkan_sym("vkCreateBuffer");
+    if real == 0 {
+        return -1;
+    }
+    let f: F = unsafe { std::mem::transmute(real) };
+    let rc = unsafe { f(device, info, alloc, out) };
+    if rc == 0 && info != 0 && out != 0 {
+        let size = unsafe { ((info + 24) as *const u64).read_unaligned() } as usize;
+        let usage = unsafe { ((info + 32) as *const u32).read_unaligned() };
+        let handle = unsafe { (out as *const usize).read_unaligned() };
+        if handle != 0 {
+            VK_BUF_USAGES.lock().unwrap().insert(handle, usage);
+            VK_BUF_SIZES.lock().unwrap().insert(handle, size);
+            VK_BUF_DEVICES.lock().unwrap().insert(handle, device);
+        }
+    }
+    rc
+}
+
+#[cfg(target_os = "macos")]
+fn vk_destroy_shadow(device: usize, buffer: usize, memory: usize) {
+    type Wait = unsafe extern "C" fn(usize) -> i32;
+    type Destroy = unsafe extern "C" fn(usize, usize, usize);
+    type Free = unsafe extern "C" fn(usize, usize, usize);
+    let wait = host_vulkan_sym("vkDeviceWaitIdle");
+    if wait != 0 {
+        let wait: Wait = unsafe { std::mem::transmute(wait) };
+        unsafe {
+            wait(device);
+        }
+    }
+    let destroy = host_vulkan_sym("vkDestroyBuffer");
+    if destroy != 0 {
+        let destroy: Destroy = unsafe { std::mem::transmute(destroy) };
+        unsafe {
+            destroy(device, buffer, 0);
+        }
+    }
+    let free = host_vulkan_sym("vkFreeMemory");
+    if free != 0 {
+        let free: Free = unsafe { std::mem::transmute(free) };
+        unsafe {
+            free(device, memory, 0);
+        }
+    }
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_vk_destroy_buffer(device: usize, buffer: usize, alloc: usize) {
+    type F = unsafe extern "C" fn(usize, usize, usize);
+    VK_BUF_USAGES.lock().unwrap().remove(&buffer);
+    VK_BUF_SIZES.lock().unwrap().remove(&buffer);
+    VK_BUF_MEMS.lock().unwrap().remove(&buffer);
+    VK_BUF_DEVICES.lock().unwrap().remove(&buffer);
+    VK_VERTEX_COPIES.lock().unwrap().remove(&buffer);
+    VK_INDEX_COPIES.lock().unwrap().remove(&buffer);
+    VK_PENDING_EXPANSIONS
+        .lock()
+        .unwrap()
+        .retain(|(v, i, _, _)| *v != buffer && *i != buffer);
+    let shadows: Vec<_> = {
+        let mut all = VK_EXPANSION_BUFFERS.lock().unwrap();
+        let keys: Vec<_> = all
+            .keys()
+            .copied()
+            .filter(|(v, i, _, _)| *v == buffer || *i == buffer)
+            .collect();
+        keys.into_iter()
+            .filter_map(|key| all.remove(&key))
+            .collect()
+    };
+    for (shadow, memory, _) in shadows {
+        vk_destroy_shadow(device, shadow, memory);
+    }
+    let real = host_vulkan_sym("vkDestroyBuffer");
+    if real != 0 {
+        let f: F = unsafe { std::mem::transmute(real) };
+        unsafe { f(device, buffer, alloc) };
+    }
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_vk_map_memory(
+    device: usize,
+    memory: usize,
+    offset: u64,
+    size: u64,
+    flags: u32,
+    out: usize,
+) -> i32 {
+    type F = unsafe extern "C" fn(usize, usize, u64, u64, u32, usize) -> i32;
+    let real = host_vulkan_sym("vkMapMemory");
+    if real == 0 {
+        return -1;
+    }
+    let f: F = unsafe { std::mem::transmute(real) };
+    let rc = unsafe { f(device, memory, offset, size, flags, out) };
+    if rc == 0 && out != 0 {
+        let ptr = unsafe { (out as *const usize).read_unaligned() };
+        VK_MEM_MAPS
+            .lock()
+            .unwrap()
+            .insert(memory, (ptr, offset as usize, size as usize));
+    }
+    rc
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_vk_unmap_memory(device: usize, memory: usize) {
+    type F = unsafe extern "C" fn(usize, usize);
+    VK_MEM_MAPS.lock().unwrap().remove(&memory);
+    let real = host_vulkan_sym("vkUnmapMemory");
+    if real != 0 {
+        let f: F = unsafe { std::mem::transmute(real) };
+        unsafe { f(device, memory) };
+    }
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_vk_bind_buffer_memory(
+    device: usize,
+    buffer: usize,
+    memory: usize,
+    offset: u64,
+) -> i32 {
+    type F = unsafe extern "C" fn(usize, usize, usize, u64) -> i32;
+    let real = host_vulkan_sym("vkBindBufferMemory");
+    if real == 0 {
+        return -1;
+    }
+    let f: F = unsafe { std::mem::transmute(real) };
+    let rc = unsafe { f(device, buffer, memory, offset) };
+    if rc == 0 {
+        VK_BUF_MEMS
+            .lock()
+            .unwrap()
+            .insert(buffer, (memory, offset as usize));
+    }
+    rc
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_vk_cmd_copy_buffer(
+    cmd: usize,
+    src: usize,
+    dst: usize,
+    count: u32,
+    regions: usize,
+) {
+    type F = unsafe extern "C" fn(usize, usize, usize, u32, usize);
+    if count == 1 && regions != 0 {
+        let src_off = unsafe { (regions as *const u64).read_unaligned() } as usize;
+        let dst_off = unsafe { ((regions + 8) as *const u64).read_unaligned() } as usize;
+        let len = unsafe { ((regions + 16) as *const u64).read_unaligned() } as usize;
+        let usage = VK_BUF_USAGES
+            .lock()
+            .unwrap()
+            .get(&dst)
+            .copied()
+            .unwrap_or(0);
+        if dst_off == 0 && len != 0 && (usage & 0xc0) != 0 {
+            if let Some(mut bytes) = vk_mapped_buffer_bytes(src, src_off, len) {
+                if usage & 0x80 != 0 && len.is_multiple_of(32) {
+                    VK_VERTEX_COPIES
+                        .lock()
+                        .unwrap()
+                        .insert(dst, std::mem::take(&mut bytes));
+                } else if usage & 0x40 != 0 && len.is_multiple_of(2) {
+                    VK_INDEX_COPIES.lock().unwrap().insert(dst, bytes);
+                }
+            }
+        }
+    }
+    let real = host_vulkan_sym("vkCmdCopyBuffer");
+    if real != 0 {
+        let f: F = unsafe { std::mem::transmute(real) };
+        unsafe { f(cmd, src, dst, count, regions) };
+    }
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_vk_cmd_begin_render_pass(cmd: usize, info: usize, contents: u32) {
+    type F = unsafe extern "C" fn(usize, usize, u32);
+    VK_EXPANDED_DRAWS.lock().unwrap().retain(|(c, _)| *c != cmd);
+    VK_CMD_VERTEX_BINDS.lock().unwrap().remove(&cmd);
+    VK_CMD_INDEX_BINDS.lock().unwrap().remove(&cmd);
+    // Uploads for indexed geometry are first observed inside a render pass,
+    // where vkCmdUpdateBuffer is invalid. Apply expansions requested by the
+    // previous recording here, before the new pass begins.
+    let pending: Vec<_> = VK_PENDING_EXPANSIONS
+        .lock()
+        .unwrap()
+        .iter()
+        .copied()
+        .collect();
+    for key in pending {
+        if vk_expand_vertices(cmd, key) {
+            VK_EXPANDED_DRAWS.lock().unwrap().insert((cmd, key));
+        }
+    }
+    let real = host_vulkan_sym("vkCmdBeginRenderPass");
+    if real != 0 {
+        let f: F = unsafe { std::mem::transmute(real) };
+        unsafe { f(cmd, info, contents) };
+    }
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_vk_create_device(physical: usize, info: usize, alloc: usize, out: usize) -> i32 {
+    type F = unsafe extern "C" fn(usize, usize, usize, usize) -> i32;
+    let real = host_vulkan_sym("vkCreateDevice");
+    if real == 0 {
+        return -1;
+    }
+    let f: F = unsafe { std::mem::transmute(real) };
+    let rc = unsafe { f(physical, info, alloc, out) };
+    if rc == 0 && out != 0 {
+        let device = unsafe { (out as *const usize).read_unaligned() };
+        VK_DEVICE_PHYSICALS.lock().unwrap().insert(device, physical);
+    }
+    rc
+}
+
+/// Create or resize the private non-indexed vertex stream used for one exact
+/// indexed binding. The shadow buffer is never the application's buffer, so
+/// expanding one draw cannot corrupt another draw sharing the same source.
+#[cfg(target_os = "macos")]
+fn vk_shadow_buffer(key: VkExpansionKey, len: usize) -> Option<usize> {
+    if let Some((buffer, _, capacity)) = VK_EXPANSION_BUFFERS.lock().unwrap().get(&key).copied() {
+        if capacity >= len {
+            return Some(buffer);
+        }
+    }
+    let old = VK_EXPANSION_BUFFERS.lock().unwrap().remove(&key);
+    let device = VK_BUF_DEVICES.lock().unwrap().get(&key.0).copied()?;
+    let physical = VK_DEVICE_PHYSICALS.lock().unwrap().get(&device).copied()?;
+    let create = host_vulkan_sym("vkCreateBuffer");
+    let req_fn = host_vulkan_sym("vkGetBufferMemoryRequirements");
+    let props_fn = host_vulkan_sym("vkGetPhysicalDeviceMemoryProperties");
+    let allocate = host_vulkan_sym("vkAllocateMemory");
+    let bind = host_vulkan_sym("vkBindBufferMemory");
+    if create == 0 || req_fn == 0 || props_fn == 0 || allocate == 0 || bind == 0 {
+        return None;
+    }
+    type Create = unsafe extern "C" fn(usize, usize, usize, usize) -> i32;
+    type Req = unsafe extern "C" fn(usize, usize, usize);
+    type Props = unsafe extern "C" fn(usize, usize);
+    type Alloc = unsafe extern "C" fn(usize, usize, usize, usize) -> i32;
+    type Bind = unsafe extern "C" fn(usize, usize, usize, u64) -> i32;
+    let create: Create = unsafe { std::mem::transmute(create) };
+    let req_fn: Req = unsafe { std::mem::transmute(req_fn) };
+    let props_fn: Props = unsafe { std::mem::transmute(props_fn) };
+    let allocate: Alloc = unsafe { std::mem::transmute(allocate) };
+    let bind: Bind = unsafe { std::mem::transmute(bind) };
+
+    let capacity = len.next_power_of_two().max(4096);
+    let mut info = [0u8; 64];
+    unsafe {
+        (info.as_mut_ptr() as *mut u32).write_unaligned(12);
+        (info.as_mut_ptr().add(24) as *mut u64).write_unaligned(capacity as u64);
+        // vertex buffer | transfer destination
+        (info.as_mut_ptr().add(32) as *mut u32).write_unaligned(0x82);
+    }
+    let mut buffer = 0usize;
+    if unsafe {
+        create(
+            device,
+            info.as_ptr() as usize,
+            0,
+            &mut buffer as *mut usize as usize,
+        )
+    } != 0
+        || buffer == 0
+    {
+        return None;
+    }
+    let mut requirements = [0u8; 32];
+    unsafe { req_fn(device, buffer, requirements.as_mut_ptr() as usize) };
+    let bits = unsafe { (requirements.as_ptr().add(16) as *const u32).read_unaligned() };
+    let mut props = [0u8; 1024];
+    unsafe {
+        std::ptr::write_bytes(props.as_mut_ptr(), 0, props.len());
+        props_fn(physical, props.as_mut_ptr() as usize);
+    }
+    let count = unsafe { (props.as_ptr() as *const u32).read_unaligned() }.min(32);
+    let mut memory_type = None;
+    for i in 0..count as usize {
+        let flags = unsafe { (props.as_ptr().add(4 + i * 8) as *const u32).read_unaligned() };
+        // host visible | host coherent
+        if bits & (1 << i) != 0 && flags & 0x6 == 0x6 {
+            memory_type = Some(i as u32);
+            break;
+        }
+    }
+    let memory_type = memory_type?;
+    let mut alloc_info = [0u8; 40];
+    unsafe {
+        (alloc_info.as_mut_ptr() as *mut u32).write_unaligned(5);
+        (alloc_info.as_mut_ptr().add(16) as *mut u64).write_unaligned(capacity as u64);
+        (alloc_info.as_mut_ptr().add(24) as *mut u32).write_unaligned(memory_type);
+    }
+    let mut memory = 0usize;
+    if unsafe {
+        allocate(
+            device,
+            alloc_info.as_ptr() as usize,
+            0,
+            &mut memory as *mut usize as usize,
+        )
+    } != 0
+        || memory == 0
+    {
+        return None;
+    }
+    if unsafe { bind(device, buffer, memory, 0) } != 0 {
+        return None;
+    }
+    if let Some((old_buffer, old_memory, _)) = old {
+        vk_destroy_shadow(device, old_buffer, old_memory);
+    }
+    VK_EXPANSION_BUFFERS
+        .lock()
+        .unwrap()
+        .insert(key, (buffer, memory, capacity));
+    Some(buffer)
+}
+
+/// Convert the captured indexed stream to an equivalent non-indexed vertex
+/// stream in a private shadow buffer. The conversion is recorded before a
+/// render pass; the draw later rebinds this shadow and emits vkCmdDraw.
+#[cfg(target_os = "macos")]
+fn vk_expand_vertices(cmd: usize, key: VkExpansionKey) -> bool {
+    let (vertex_buffer, index_buffer, index_offset, index_type) = key;
+    let vertices = VK_VERTEX_COPIES
+        .lock()
+        .unwrap()
+        .get(&vertex_buffer)
+        .cloned();
+    let indices = VK_INDEX_COPIES.lock().unwrap().get(&index_buffer).cloned();
+    let (Some(vertices), Some(indices)) = (vertices, indices) else {
+        return false;
+    };
+    let width = match index_type {
+        0 => 2, // VK_INDEX_TYPE_UINT16
+        1 => 4, // VK_INDEX_TYPE_UINT32
+        2 => 1, // VK_INDEX_TYPE_UINT8_KHR
+        _ => return false,
+    };
+    let start = index_offset as usize;
+    if vertices.is_empty()
+        || start >= indices.len()
+        || !(indices.len() - start).is_multiple_of(width)
+        || indices.len() - start == 0
+    {
+        return false;
+    }
+    let index_count = (indices.len() - start) / width;
+    let mut expanded = Vec::with_capacity(index_count * 32);
+    for i in 0..index_count {
+        let at = start + i * width;
+        let index = match width {
+            1 => indices[at] as usize,
+            2 => {
+                (unsafe { ((indices.as_ptr() as usize + at) as *const u16).read_unaligned() })
+                    as usize
+            }
+            _ => {
+                (unsafe { ((indices.as_ptr() as usize + at) as *const u32).read_unaligned() })
+                    as usize
+            }
+        };
+        let at = index.saturating_mul(32);
+        if at + 32 <= vertices.len() {
+            expanded.extend_from_slice(&vertices[at..at + 32]);
+        } else {
+            expanded.resize(expanded.len() + 32, 0);
+        }
+    }
+    let update = host_vulkan_sym("vkCmdUpdateBuffer");
+    let Some(shadow) = vk_shadow_buffer(key, expanded.len()) else {
+        return false;
+    };
+    if update == 0 || expanded.is_empty() {
+        return false;
+    }
+    type Update = unsafe extern "C" fn(usize, usize, u64, usize, usize);
+    let update: Update = unsafe { std::mem::transmute(update) };
+    let mut offset = 0usize;
+    while offset < expanded.len() {
+        let len = (expanded.len() - offset).min(65536);
+        unsafe {
+            update(
+                cmd,
+                shadow,
+                offset as u64,
+                len,
+                expanded.as_ptr().add(offset) as usize,
+            )
+        };
+        offset += len;
+    }
+    let barrier_fn = host_vulkan_sym("vkCmdPipelineBarrier");
+    if barrier_fn != 0 {
+        type Barrier =
+            unsafe extern "C" fn(usize, u32, u32, u32, u32, usize, u32, usize, u32, usize);
+        let barrier_fn: Barrier = unsafe { std::mem::transmute(barrier_fn) };
+        let mut barrier = [0u8; 24];
+        unsafe {
+            (barrier.as_mut_ptr() as *mut u32).write_unaligned(46);
+            (barrier.as_mut_ptr().add(16) as *mut u32).write_unaligned(0x1000);
+            (barrier.as_mut_ptr().add(20) as *mut u32).write_unaligned(0x4);
+            barrier_fn(
+                cmd,
+                0x1000,
+                0x4,
+                0,
+                1,
+                barrier.as_ptr() as usize,
+                0,
+                0,
+                0,
+                0,
+            );
+        }
+    }
+    true
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_vk_cmd_bind_vertex_buffers(
+    cmd: usize,
+    first_binding: u32,
+    count: u32,
+    buffers: usize,
+    offsets: usize,
+) {
+    type F = unsafe extern "C" fn(usize, u32, u32, usize, usize);
+    if first_binding == 0 && count != 0 && buffers != 0 {
+        let buffer = unsafe { (buffers as *const usize).read_unaligned() };
+        let offset = if offsets != 0 {
+            unsafe { (offsets as *const u64).read_unaligned() }
+        } else {
+            0
+        };
+        VK_CMD_VERTEX_BINDS
+            .lock()
+            .unwrap()
+            .insert(cmd, (buffer, offset));
+    }
+    let real = host_vulkan_sym("vkCmdBindVertexBuffers");
+    if real != 0 {
+        let f: F = unsafe { std::mem::transmute(real) };
+        unsafe { f(cmd, first_binding, count, buffers, offsets) };
+    }
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_vk_cmd_bind_index_buffer(cmd: usize, buffer: usize, offset: u64, index_type: u32) {
+    type F = unsafe extern "C" fn(usize, usize, u64, u32);
+    VK_CMD_INDEX_BINDS
+        .lock()
+        .unwrap()
+        .insert(cmd, (buffer, offset, index_type));
+    let real = host_vulkan_sym("vkCmdBindIndexBuffer");
+    if real != 0 {
+        let f: F = unsafe { std::mem::transmute(real) };
+        unsafe { f(cmd, buffer, offset, index_type) };
+    }
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_vk_cmd_draw_indexed(
+    cmd: usize,
+    index_count: u32,
+    instances: u32,
+    first_index: u32,
+    vertex_offset: i32,
+    first_instance: u32,
+) {
+    if vertex_offset == 0 {
+        let (vertex_buffer, vertex_bind_offset) = VK_CMD_VERTEX_BINDS
+            .lock()
+            .unwrap()
+            .get(&cmd)
+            .copied()
+            .unwrap_or((0, 0));
+        let (index_buffer, index_offset, index_type) = VK_CMD_INDEX_BINDS
+            .lock()
+            .unwrap()
+            .get(&cmd)
+            .copied()
+            .unwrap_or((0, 0, 1));
+        let key = (vertex_buffer, index_buffer, index_offset, index_type);
+        let expanded_key = (cmd, key);
+        let expanded = VK_EXPANDED_DRAWS.lock().unwrap().contains(&expanded_key);
+        if vertex_buffer != 0 && index_buffer != 0 && !expanded {
+            let mut pending = VK_PENDING_EXPANSIONS.lock().unwrap();
+            if pending.len() < 64 {
+                pending.insert(key);
+            }
+        }
+        if expanded {
+            let shadow = VK_EXPANSION_BUFFERS
+                .lock()
+                .unwrap()
+                .get(&key)
+                .map(|(buffer, _, _)| *buffer)
+                .unwrap_or(0);
+            type Bind = unsafe extern "C" fn(usize, u32, u32, usize, usize);
+            type Draw = unsafe extern "C" fn(usize, u32, u32, u32, u32);
+            let bind = host_vulkan_sym("vkCmdBindVertexBuffers");
+            let draw = host_vulkan_sym("vkCmdDraw");
+            if shadow != 0 && bind != 0 && draw != 0 {
+                let bind: Bind = unsafe { std::mem::transmute(bind) };
+                let draw: Draw = unsafe { std::mem::transmute(draw) };
+                let buffers = [shadow];
+                let offsets = [0u64];
+                unsafe {
+                    bind(
+                        cmd,
+                        0,
+                        1,
+                        buffers.as_ptr() as usize,
+                        offsets.as_ptr() as usize,
+                    );
+                    draw(cmd, index_count, instances, first_index, first_instance);
+                    let original = [vertex_buffer];
+                    let original_offsets = [vertex_bind_offset];
+                    bind(
+                        cmd,
+                        0,
+                        1,
+                        original.as_ptr() as usize,
+                        original_offsets.as_ptr() as usize,
+                    );
+                }
+                return;
+            }
+        }
+    }
+    type F = unsafe extern "C" fn(usize, u32, u32, u32, i32, u32);
+    let real = host_vulkan_sym("vkCmdDrawIndexed");
+    if real != 0 {
+        let f: F = unsafe { std::mem::transmute(real) };
+        unsafe {
+            f(
+                cmd,
+                index_count,
+                instances,
+                first_index,
+                vertex_offset,
+                first_instance,
+            )
+        };
+    }
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_vk_enumerate_instance_extension_properties(
+    layer: usize,
+    count: usize,
+    props: usize,
+) -> i32 {
+    type EnumExt = unsafe extern "C" fn(usize, usize, usize) -> i32;
+    let real = host_vulkan_sym("vkEnumerateInstanceExtensionProperties");
+    if real == 0 || count == 0 {
+        return -3;
+    }
+    let real: EnumExt = unsafe { std::mem::transmute(real) };
+    let cap = unsafe { (count as *const u32).read_unaligned() };
+    let rc = unsafe { real(layer, count, props) };
+    if props == 0 {
+        if rc == 0 {
+            let n = unsafe { (count as *const u32).read_unaligned() };
+            unsafe { (count as *mut u32).write_unaligned(n + 1) };
+        }
+        return rc;
+    }
+    let written = unsafe { (count as *const u32).read_unaligned() };
+    if written < cap {
+        let at = props + written as usize * 260;
+        unsafe {
+            std::ptr::write_bytes(at as *mut u8, 0, 260);
+            std::ptr::copy_nonoverlapping(
+                c"VK_KHR_android_surface".as_ptr() as *const u8,
+                at as *mut u8,
+                23,
+            );
+            ((at + 256) as *mut u32).write_unaligned(1);
+            (count as *mut u32).write_unaligned(written + 1);
+        }
+        0
+    } else if rc == 0 {
+        5 // VK_INCOMPLETE: no room for the emulated Android surface extension
+    } else {
+        rc
+    }
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_vk_create_instance(info: usize, alloc: usize, out: usize) -> i32 {
+    type CreateInstance = unsafe extern "C" fn(usize, usize, usize) -> i32;
+    let real = host_vulkan_sym("vkCreateInstance");
+    if real == 0 || info == 0 {
+        return -3;
+    }
+    let real: CreateInstance = unsafe { std::mem::transmute(real) };
+    let mut copy = [0u8; 64];
+    unsafe { std::ptr::copy_nonoverlapping(info as *const u8, copy.as_mut_ptr(), 64) };
+    let ext_count = unsafe { (info as *const u8).add(48) as *const u32 };
+    let ext_ptrs = unsafe { (info as *const u8).add(56) as *const usize };
+    let n = unsafe { ext_count.read_unaligned() } as usize;
+    let pp = unsafe { ext_ptrs.read_unaligned() };
+    let mut exts = Vec::with_capacity(n + 1);
+    let mut have_portability = false;
+    for i in 0..n {
+        let p = unsafe { ((pp + i * 8) as *const usize).read_unaligned() };
+        if p == 0 {
+            continue;
+        }
+        let name = crate::jni::cstr_ro(p as u64);
+        if name == "VK_KHR_android_surface" {
+            continue;
+        }
+        have_portability |= name == "VK_KHR_portability_enumeration";
+        exts.push(p);
+    }
+    if !have_portability {
+        exts.push(c"VK_KHR_portability_enumeration".as_ptr() as usize);
+    }
+    exts.push(c"VK_EXT_headless_surface".as_ptr() as usize);
+    exts.push(c"VK_EXT_metal_surface".as_ptr() as usize);
+    unsafe {
+        let old_flags = (copy.as_ptr().add(16) as *const u32).read_unaligned();
+        (copy.as_mut_ptr().add(16) as *mut u32).write_unaligned(old_flags | 1); // enumerate portability
+        (copy.as_mut_ptr().add(48) as *mut u32).write_unaligned(exts.len() as u32);
+        (copy.as_mut_ptr().add(56) as *mut usize).write_unaligned(exts.as_ptr() as usize);
+    }
+    let rc = unsafe { real(copy.as_ptr() as usize, alloc, out) };
+    if crate::dbg_flag("OVELO_NATIVEDBG") || rc != 0 {
+        eprintln!("[vk] create_instance rc={rc} exts={}", exts.len());
+    }
+    rc
+}
+
+#[cfg(target_os = "macos")]
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct MacRect {
+    x: f64,
+    y: f64,
+    w: f64,
+    h: f64,
+}
+
+#[cfg(target_os = "macos")]
+fn objc_call0(obj: usize, sel: usize) -> usize {
+    type Msg = unsafe extern "C" fn(usize, usize) -> usize;
+    let raw = host_dlsym("objc_msgSend").unwrap_or(0);
+    if obj == 0 || sel == 0 || raw == 0 {
+        return 0;
+    }
+    let msg: Msg = unsafe { std::mem::transmute(raw) };
+    unsafe { msg(obj, sel) }
+}
+
+#[cfg(target_os = "macos")]
+fn objc_class(name: &std::ffi::CStr) -> usize {
+    type GetClass = unsafe extern "C" fn(*const i8) -> usize;
+    let raw = host_dlsym("objc_getClass").unwrap_or(0);
+    if raw == 0 {
+        return 0;
+    }
+    let f: GetClass = unsafe { std::mem::transmute(raw) };
+    unsafe { f(name.as_ptr()) }
+}
+
+#[cfg(target_os = "macos")]
+fn objc_sel(name: &std::ffi::CStr) -> usize {
+    type GetSel = unsafe extern "C" fn(*const i8) -> usize;
+    let raw = host_dlsym("sel_registerName").unwrap_or(0);
+    if raw == 0 {
+        return 0;
+    }
+    let f: GetSel = unsafe { std::mem::transmute(raw) };
+    unsafe { f(name.as_ptr()) }
+}
+
+#[cfg(target_os = "macos")]
+fn host_metal_attach_on_main(layer: usize) {
+    type Msg1 = unsafe extern "C" fn(usize, usize, usize) -> usize;
+    type MsgBool = unsafe extern "C" fn(usize, usize, bool);
+    type MsgRectGet = unsafe extern "C" fn(usize, usize) -> MacRect;
+    type MsgRectSet = unsafe extern "C" fn(usize, usize, MacRect);
+    type MsgDoubleGet = unsafe extern "C" fn(usize, usize) -> f64;
+    type MsgDoubleSet = unsafe extern "C" fn(usize, usize, f64);
+    let raw = host_dlsym("objc_msgSend").unwrap_or(0);
+    if raw == 0 || layer == 0 {
+        return;
+    }
+    unsafe {
+        let msg1: Msg1 = std::mem::transmute(raw);
+        let msg_bool: MsgBool = std::mem::transmute(raw);
+        let msg_rect_get: MsgRectGet = std::mem::transmute(raw);
+        let msg_rect_set: MsgRectSet = std::mem::transmute(raw);
+        let msg_double_get: MsgDoubleGet = std::mem::transmute(raw);
+        let msg_double_set: MsgDoubleSet = std::mem::transmute(raw);
+        let app_cls = objc_class(c"NSApplication");
+        let app = objc_call0(app_cls, objc_sel(c"sharedApplication"));
+        let windows = objc_call0(app, objc_sel(c"windows"));
+        let win = objc_call0(windows, objc_sel(c"firstObject"));
+        let view = objc_call0(win, objc_sel(c"contentView"));
+        if view == 0 {
+            return;
+        }
+        let transact = objc_class(c"CATransaction");
+        objc_call0(transact, objc_sel(c"begin"));
+        msg_bool(view, objc_sel(c"setWantsLayer:"), true);
+        let backing = objc_call0(view, objc_sel(c"layer"));
+        if backing != 0 {
+            msg1(backing, objc_sel(c"addSublayer:"), layer);
+        }
+        let bounds = msg_rect_get(view, objc_sel(c"bounds"));
+        msg_rect_set(layer, objc_sel(c"setFrame:"), bounds);
+        let host_scale = msg_double_get(win, objc_sel(c"backingScaleFactor"));
+        NATIVE_HOST_SCALE.store(host_scale.to_bits(), std::sync::atomic::Ordering::Relaxed);
+        let scale = native_window_scale() as f64;
+        msg_double_set(layer, objc_sel(c"setContentsScale:"), scale);
+        objc_call0(transact, objc_sel(c"commit"));
+        objc_call0(transact, objc_sel(c"flush"));
+        if crate::dbg_flag("OVELO_NATIVEDBG") {
+            eprintln!(
+                "[vk] metal layer view={view:#x} layer={layer:#x} frame={}x{} scale={scale}",
+                bounds.w, bounds.h
+            );
+        }
+    }
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn host_metal_attach_queued(layer: *mut c_void) {
+    host_metal_attach_on_main(layer as usize);
+}
+
+#[cfg(target_os = "macos")]
+fn host_metal_layer() -> usize {
+    unsafe extern "C" {
+        fn pthread_main_np() -> i32;
+    }
+    type DispatchAsync = unsafe extern "C" fn(usize, *mut c_void, extern "C" fn(*mut c_void));
+    type MainQueue = unsafe extern "C" fn() -> usize;
+    let cls = objc_class(c"CAMetalLayer");
+    let alloc = objc_call0(cls, objc_sel(c"alloc"));
+    let layer = objc_call0(alloc, objc_sel(c"init"));
+    if layer == 0 {
+        return 0;
+    }
+    if unsafe { pthread_main_np() } != 0 {
+        host_metal_attach_on_main(layer);
+        return layer;
+    }
+    let async_raw = host_dlsym("dispatch_async_f").unwrap_or(0);
+    let queue_raw = host_dlsym("dispatch_get_main_queue").unwrap_or(0);
+    if async_raw != 0 && queue_raw != 0 {
+        unsafe {
+            let dispatch_async: DispatchAsync = std::mem::transmute(async_raw);
+            let main_queue: MainQueue = std::mem::transmute(queue_raw);
+            dispatch_async(main_queue(), layer as *mut c_void, host_metal_attach_queued);
+        }
+    } else {
+        host_metal_attach_on_main(layer);
+    }
+    layer
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_vk_create_android_surface(
+    instance: usize,
+    _info: usize,
+    alloc: usize,
+    out: usize,
+) -> i32 {
+    type CreateMetal = unsafe extern "C" fn(usize, usize, usize, usize) -> i32;
+    let metal = host_vulkan_sym("vkCreateMetalSurfaceEXT");
+    if metal != 0 {
+        let layer = host_metal_layer();
+        if layer != 0 {
+            let metal: CreateMetal = unsafe { std::mem::transmute(metal) };
+            let mut info = [0u8; 32];
+            unsafe {
+                (info.as_mut_ptr() as *mut u32).write_unaligned(1_000_217_000);
+                (info.as_mut_ptr().add(24) as *mut usize).write_unaligned(layer);
+            }
+            let rc = unsafe { metal(instance, info.as_ptr() as usize, alloc, out) };
+            if crate::dbg_flag("OVELO_NATIVEDBG") || rc != 0 {
+                eprintln!("[vk] android surface via metal rc={rc}");
+            }
+            if rc == 0 {
+                return 0;
+            }
+        }
+    }
+    type CreateHeadless = unsafe extern "C" fn(usize, usize, usize, usize) -> i32;
+    let real = host_vulkan_sym("vkCreateHeadlessSurfaceEXT");
+    if real == 0 {
+        return -3;
+    }
+    let real: CreateHeadless = unsafe { std::mem::transmute(real) };
+    let mut info = [0u8; 24];
+    unsafe {
+        (info.as_mut_ptr() as *mut u32).write_unaligned(1_000_256_000);
+    }
+    let rc = unsafe { real(instance, info.as_ptr() as usize, alloc, out) };
+    if crate::dbg_flag("OVELO_NATIVEDBG") || rc != 0 {
+        eprintln!("[vk] android surface via headless rc={rc}");
+    }
+    rc
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_vk_get_instance_proc_addr(instance: usize, name: usize) -> usize {
+    let n = crate::jni::cstr_ro(name as u64);
+    match n.as_str() {
+        "vkGetInstanceProcAddr" => {
+            return host_thunk(sh_vk_get_instance_proc_addr as *const () as usize)
+        }
+        "vkGetDeviceProcAddr" => {
+            return host_thunk(sh_vk_get_device_proc_addr as *const () as usize)
+        }
+        "vkCreateInstance" => return host_thunk(sh_vk_create_instance as *const () as usize),
+        "vkEnumerateInstanceExtensionProperties" => {
+            return host_thunk(sh_vk_enumerate_instance_extension_properties as *const () as usize)
+        }
+        "vkCreateAndroidSurfaceKHR" => {
+            return host_thunk(sh_vk_create_android_surface as *const () as usize)
+        }
+        "vkCreateDevice" => return host_thunk(sh_vk_create_device as *const () as usize),
+        "vkCreateBuffer" => return host_thunk(sh_vk_create_buffer as *const () as usize),
+        "vkDestroyBuffer" => return host_thunk(sh_vk_destroy_buffer as *const () as usize),
+        "vkMapMemory" => return host_thunk(sh_vk_map_memory as *const () as usize),
+        "vkUnmapMemory" => return host_thunk(sh_vk_unmap_memory as *const () as usize),
+        "vkBindBufferMemory" => return host_thunk(sh_vk_bind_buffer_memory as *const () as usize),
+        "vkCmdCopyBuffer" => return host_thunk(sh_vk_cmd_copy_buffer as *const () as usize),
+        "vkCmdBeginRenderPass" => {
+            return host_thunk(sh_vk_cmd_begin_render_pass as *const () as usize)
+        }
+        "vkCmdBindVertexBuffers" => {
+            return host_thunk(sh_vk_cmd_bind_vertex_buffers as *const () as usize)
+        }
+        "vkCmdBindIndexBuffer" => {
+            return host_thunk(sh_vk_cmd_bind_index_buffer as *const () as usize)
+        }
+        "vkCmdDrawIndexed" => return host_thunk(sh_vk_cmd_draw_indexed as *const () as usize),
+        _ => {}
+    }
+    type GetProc = unsafe extern "C" fn(usize, usize) -> usize;
+    let real = host_vulkan_sym("vkGetInstanceProcAddr");
+    if real == 0 {
+        return 0;
+    }
+    let real: GetProc = unsafe { std::mem::transmute(real) };
+    let f = unsafe { real(instance, name) };
+    if f == 0 {
+        0
+    } else {
+        host_thunk(f)
+    }
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_vk_get_device_proc_addr(device: usize, name: usize) -> usize {
+    let n = crate::jni::cstr_ro(name as u64);
+    match n.as_str() {
+        "vkCreateBuffer" => return host_thunk(sh_vk_create_buffer as *const () as usize),
+        "vkDestroyBuffer" => return host_thunk(sh_vk_destroy_buffer as *const () as usize),
+        "vkMapMemory" => return host_thunk(sh_vk_map_memory as *const () as usize),
+        "vkUnmapMemory" => return host_thunk(sh_vk_unmap_memory as *const () as usize),
+        "vkBindBufferMemory" => return host_thunk(sh_vk_bind_buffer_memory as *const () as usize),
+        "vkCmdCopyBuffer" => return host_thunk(sh_vk_cmd_copy_buffer as *const () as usize),
+        "vkCmdBeginRenderPass" => {
+            return host_thunk(sh_vk_cmd_begin_render_pass as *const () as usize)
+        }
+        "vkCmdBindVertexBuffers" => {
+            return host_thunk(sh_vk_cmd_bind_vertex_buffers as *const () as usize)
+        }
+        "vkCmdBindIndexBuffer" => {
+            return host_thunk(sh_vk_cmd_bind_index_buffer as *const () as usize)
+        }
+        "vkCmdDrawIndexed" => return host_thunk(sh_vk_cmd_draw_indexed as *const () as usize),
+        _ => {}
+    }
+    type GetProc = unsafe extern "C" fn(usize, usize) -> usize;
+    let real = host_vulkan_sym("vkGetDeviceProcAddr");
+    if real == 0 {
+        return 0;
+    }
+    let real: GetProc = unsafe { std::mem::transmute(real) };
+    let f = unsafe { real(device, name) };
+    if f == 0 {
+        0
+    } else {
+        host_thunk(f)
+    }
+}
+
+#[cfg(target_os = "macos")]
 extern "C" fn sh_dlopen(path: usize, mode: i32) -> usize {
     let n = if path != 0 {
         crate::jni::cstr_ro(path as u64)
     } else {
         String::new()
     };
+    if crate::dbg_flag("OVELO_NATIVEDBG") {
+        eprintln!("[dlopen] {n}");
+    }
+    if n == "libc.so" || n.ends_with("/libc.so") || n == "libc.so.6" {
+        return 0xE630;
+    }
+    if n.ends_with("libvulkan.so") || n.ends_with("libvulkan.so.1") {
+        return host_vulkan_lib();
+    }
     if n.ends_with("libEGL.so") || n.ends_with("libEGL.so.1") {
         return 0xE610;
     }
@@ -4424,6 +6665,18 @@ extern "C" fn sh_dlopen(path: usize, mode: i32) -> usize {
     }
     let c = std::ffi::CString::new(n).unwrap_or_else(|_| std::ffi::CString::new("").unwrap());
     unsafe { dlopen(c.as_ptr(), mode) as usize }
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_dlclose(_handle: usize) -> i32 {
+    // Guest handles are logical handles (or host libraries intentionally
+    // kept alive for later symbol resolution); do not invalidate either.
+    0
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_dlerror() -> usize {
+    0
 }
 
 #[cfg(target_os = "macos")]
@@ -4436,10 +6689,15 @@ extern "C" fn sh_dlsym(handle: usize, name: usize) -> usize {
             .unwrap_or(0);
     }
     if let Some(p) = builtin_shim(&n) {
-        return p;
+        return host_thunk(p);
     }
     let c = std::ffi::CString::new(n).unwrap_or_else(|_| std::ffi::CString::new("").unwrap());
-    unsafe { dlsym(handle as *mut std::ffi::c_void, c.as_ptr()) as usize }
+    let f = unsafe { dlsym(handle as *mut std::ffi::c_void, c.as_ptr()) as usize };
+    if f == 0 {
+        0
+    } else {
+        host_thunk(f)
+    }
 }
 
 #[cfg(target_os = "macos")]
@@ -4457,12 +6715,12 @@ extern "C" fn sh_alooper_for_thread() -> usize {
 
 #[cfg(target_os = "macos")]
 extern "C" fn sh_window_width(_w: usize) -> i32 {
-    360
+    360 * native_window_scale()
 }
 
 #[cfg(target_os = "macos")]
 extern "C" fn sh_window_height(_w: usize) -> i32 {
-    640
+    640 * native_window_scale()
 }
 
 #[cfg(target_os = "macos")]
@@ -6146,13 +8404,28 @@ fn builtin_shim(name: &str) -> Option<usize> {
         "getauxval" | "__register_atfork" => sh_zero as *const () as usize,
         "prctl" => sh_zero as *const () as usize,
         "sched_setaffinity" => sh_zero as *const () as usize,
-        "syscall" | "clock_nanosleep" | "epoll_create1" | "epoll_ctl" | "epoll_wait" => {
-            sh_neg1 as *const () as usize
-        }
+        "syscall" => sh_syscall as *const () as usize,
+        "epoll_create1" | "epoll_create" => sh_epoll_create1 as *const () as usize,
+        "epoll_ctl" => sh_epoll_ctl as *const () as usize,
+        "epoll_wait" | "epoll_pwait" => sh_epoll_wait as *const () as usize,
+        "clock_nanosleep" => sh_clock_nanosleep as *const () as usize,
         "clock_gettime" => sh_clock_gettime as *const () as usize,
         "clock_getres" => sh_clock_getres as *const () as usize,
         "getrandom" => sh_getrandom as *const () as usize,
+        "socket" => sh_socket as *const () as usize,
+        "socketpair" => sh_socketpair as *const () as usize,
+        "connect" => sh_connect as *const () as usize,
+        "setsockopt" => sh_setsockopt as *const () as usize,
+        "getsockopt" => sh_getsockopt as *const () as usize,
+        "getaddrinfo" => sh_getaddrinfo as *const () as usize,
+        "freeaddrinfo" => sh_freeaddrinfo as *const () as usize,
+        "fcntl" => sh_fcntl as *const () as usize,
         "eventfd" => sh_eventfd as *const () as usize,
+        "read" => sh_read as *const () as usize,
+        "recv" => sh_recv as *const () as usize,
+        "send" => sh_send as *const () as usize,
+        "write" => sh_write as *const () as usize,
+        "close" => sh_close as *const () as usize,
         "pipe2" => sh_pipe2 as *const () as usize,
         "dup2" => sh_dup2 as *const () as usize,
         "gettid" => sh_gettid as *const () as usize,
@@ -6168,6 +8441,12 @@ fn builtin_shim(name: &str) -> Option<usize> {
         "pthread_create" => sh_pthread_create as *const () as usize,
         "__open_2" => sh_open2 as *const () as usize,
         "open" => sh_open as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "stat" | "stat64" => sh_stat as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "lstat" | "lstat64" => sh_lstat as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "fstat" | "fstat64" => sh_fstat as *const () as usize,
         "__system_property_get" => sh_system_property_get as *const () as usize,
         "sched_getaffinity" => sh_getaffinity as *const () as usize,
         "lseek64" => lseek as *const () as usize,
@@ -6211,10 +8490,6 @@ fn builtin_shim(name: &str) -> Option<usize> {
         | "AConfiguration_fromAssetManager"
         | "ALooper_acquire"
         | "ALooper_release"
-        | "ALooper_wake"
-        | "AInputQueue_attachLooper"
-        | "AInputQueue_detachLooper"
-        | "AInputQueue_finishEvent"
         | "AAssetDir_close" => sh_void_n as *const () as usize,
         #[cfg(target_os = "macos")]
         "AConfiguration_getSdkVersion" => sh_sdk_version as *const () as usize,
@@ -6234,22 +8509,43 @@ fn builtin_shim(name: &str) -> Option<usize> {
         | "AConfiguration_getTouchscreen"
         | "AConfiguration_getUiModeNight"
         | "AConfiguration_getUiModeType"
-        | "AAssetDir_getNextFileName"
-        | "AInputQueue_getEvent"
-        | "AInputQueue_preDispatchEvent"
-        | "AInputEvent_getDeviceId"
-        | "AInputEvent_getType"
-        | "AKeyEvent_getAction"
-        | "AKeyEvent_getKeyCode"
-        | "AKeyEvent_getMetaState"
-        | "AKeyEvent_getRepeatCount"
-        | "AMotionEvent_getAction"
-        | "AMotionEvent_getPointerCount"
-        | "AMotionEvent_getPointerId"
-        | "ALooper_pollOnce"
-        | "ALooper_addFd" => sh_zero as *const () as usize,
+        | "AAssetDir_getNextFileName" => sh_zero as *const () as usize,
         #[cfg(target_os = "macos")]
-        "AMotionEvent_getAxisValue" => sh_zero as *const () as usize,
+        "AInputQueue_attachLooper" => sh_input_attach_looper as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "AInputQueue_detachLooper" => sh_input_detach_looper as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "AInputQueue_finishEvent" => sh_input_finish_event as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "AInputQueue_getEvent" => sh_input_get_event as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "AInputQueue_preDispatchEvent" => sh_input_predispatch as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "AInputEvent_getType" => sh_input_event_type as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "AKeyEvent_getAction" => sh_key_action as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "AKeyEvent_getKeyCode" => sh_key_code as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "AKeyEvent_getRepeatCount" => sh_key_repeat as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "AKeyEvent_getMetaState" => sh_key_meta_state as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "AMotionEvent_getAction" => sh_motion_action as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "AMotionEvent_getPointerCount" => sh_input_one_usize as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "AMotionEvent_getPointerId" | "AInputEvent_getDeviceId" => {
+            sh_input_zero_usize as *const () as usize
+        }
+        #[cfg(target_os = "macos")]
+        "ALooper_wake" => sh_alooper_wake as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "ALooper_addFd" => sh_alooper_add_fd as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "ALooper_pollOnce" | "ALooper_pollAll" => sh_alooper_poll_once as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "AMotionEvent_getAxisValue" => sh_motion_axis as *const () as usize,
         #[cfg(target_os = "macos")]
         "AAssetManager_openDir" => sh_one as *const () as usize,
         #[cfg(target_os = "macos")]
@@ -6261,7 +8557,23 @@ fn builtin_shim(name: &str) -> Option<usize> {
         #[cfg(target_os = "macos")]
         "dlopen" => sh_dlopen as *const () as usize,
         #[cfg(target_os = "macos")]
+        "dlclose" => sh_dlclose as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "dlerror" => sh_dlerror as *const () as usize,
+        #[cfg(target_os = "macos")]
         "dlsym" => sh_dlsym as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "vkCreateInstance" => sh_vk_create_instance as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "vkEnumerateInstanceExtensionProperties" => {
+            sh_vk_enumerate_instance_extension_properties as *const () as usize
+        }
+        #[cfg(target_os = "macos")]
+        "vkCreateAndroidSurfaceKHR" => sh_vk_create_android_surface as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "vkGetInstanceProcAddr" => sh_vk_get_instance_proc_addr as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "vkGetDeviceProcAddr" => sh_vk_get_device_proc_addr as *const () as usize,
         #[cfg(target_os = "macos")]
         "eglGetDisplay" | "eglGetPlatformDisplay" => sh_egl_get_display as *const () as usize,
         #[cfg(target_os = "macos")]

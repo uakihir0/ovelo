@@ -51,6 +51,8 @@ const P_HOLDER: u32 = u32::MAX - 46;
 /// Callbacks registered via `SurfaceHolder.addCallback` — Array of Refs
 /// plus a "created" flag so surfaceCreated/surfaceChanged fire once.
 const P_HOLDER_CBS: u32 = u32::MAX - 47;
+/// Bitmap backing a software SurfaceHolder between lock/unlock posts.
+const P_HOLDER_BITMAP: u32 = u32::MAX - 50;
 // Marker keys are pub(crate): `is_instance` consults them so inflated
 // views pass `instanceof View`/`ViewGroup` checks.
 pub(crate) const P_IS_VIEW: u32 = u32::MAX - 14;
@@ -3575,7 +3577,9 @@ pub(crate) fn call(
         }
         "getRenderMode" if class.contains("GLSurfaceView") => Some(Some(V::I32(1))),
         "getHolder" | "getSurface"
-            if class.contains("SurfaceView") || desc_is_a(class, "Landroid/view/SurfaceView;") =>
+            if class.contains("SurfaceView")
+                || desc_is_a(class, "Landroid/view/SurfaceView;")
+                || vm.assignable_desc(class, "Landroid/view/SurfaceView;") =>
         {
             eprintln!("[holder] getHolder called class={class}");
             let h = match pseudo_get(vm, this, P_HOLDER) {
@@ -3634,13 +3638,73 @@ pub(crate) fn call(
             if class.contains("SurfaceHolder")
                 || desc_is_a(class, "Landroid/view/SurfaceHolder;") =>
         {
-            Some(if name == "isCreating" {
-                Some(V::I32(0))
-            } else if name.starts_with("lock") || name == "getSurfaceFrame" {
-                Some(V::Ref(0))
+            if name.starts_with("lock") {
+                let owner = match pseudo_get(vm, this, crate::jdk::P_TARGET) {
+                    Some(V::Ref(h)) if h != 0 => h,
+                    _ => 0,
+                };
+                let (mut sw, mut sh) = if owner != 0 {
+                    frame_size(vm, owner)
+                } else {
+                    (0, 0)
+                };
+                if sw <= 0 || sh <= 0 {
+                    (sw, sh) = (360, 640);
+                }
+                let bmp = match pseudo_get(vm, this, P_HOLDER_BITMAP) {
+                    Some(V::Ref(b))
+                        if b != 0
+                            && crate::jdk::android::bitmap_dims(vm, V::Ref(b))
+                                == (sw as u32, sh as u32) =>
+                    {
+                        b
+                    }
+                    _ => {
+                        let V::Ref(b) = host(
+                            vm,
+                            "Landroid/graphics/Bitmap;",
+                            HostState::Bitmap {
+                                w: sw as u32,
+                                h: sh as u32,
+                                rgba: std::rc::Rc::new(vec![0; (sw * sh * 4) as usize]),
+                            },
+                        ) else {
+                            return Ok(Some(Some(V::Ref(0))));
+                        };
+                        pseudo_set(vm, this, P_HOLDER_BITMAP, V::Ref(b));
+                        b
+                    }
+                };
+                let V::Ref(canvas) = host(vm, "Landroid/graphics/Canvas;", HostState::Empty) else {
+                    return Ok(Some(Some(V::Ref(0))));
+                };
+                if crate::dbg_flag("OVELO_DRAWDBG") {
+                    eprintln!(
+                        "[surfacedbg] lock holder h{this} owner h{owner} bmp h{bmp} {sw}x{sh}"
+                    );
+                }
+                pseudo_set(vm, canvas, crate::jdk::gfx::PK_TARGET, V::Ref(bmp));
+                pseudo_set(vm, canvas, crate::jdk::gfx::PK_CW, V::I32(sw));
+                pseudo_set(vm, canvas, crate::jdk::gfx::PK_CH, V::I32(sh));
+                Some(Some(V::Ref(canvas)))
+            } else if name == "unlockCanvasAndPost" {
+                if let Some(V::Ref(owner)) = pseudo_get(vm, this, crate::jdk::P_TARGET) {
+                    if owner != 0 {
+                        let n = pint(vm, owner, P_INVALID_SEQ);
+                        pseudo_set(vm, owner, P_INVALID_SEQ, V::I32(n.wrapping_add(1)));
+                        if crate::dbg_flag("OVELO_DRAWDBG") {
+                            eprintln!("[surfacedbg] post holder h{this} owner h{owner}");
+                        }
+                    }
+                }
+                Some(None)
+            } else if name == "isCreating" {
+                Some(Some(V::I32(0)))
+            } else if name == "getSurfaceFrame" {
+                Some(Some(V::Ref(0)))
             } else {
-                None
-            })
+                Some(None)
+            }
         }
         "setAdapter" if class.contains("ViewPager") && !class.contains("ViewPager2") => {
             // Drive the PagerAdapter the way populate() would: count,
@@ -9758,6 +9822,32 @@ pub(crate) fn poll_long_press(vm: &mut Vm) -> ovelo_error::Result<bool> {
     dispatch_touch(vm, x, y, 2)
 }
 
+pub(crate) fn frame_size(vm: &Vm, view: u32) -> (i32, i32) {
+    let frame = (
+        pint(vm, view, P_RIGHT) - pint(vm, view, P_LEFT),
+        pint(vm, view, P_BOTTOM) - pint(vm, view, P_TOP),
+    );
+    if frame.0 > 0 && frame.1 > 0 {
+        frame
+    } else {
+        (
+            pint(vm, view, P_MEAS_W) & 0x00FF_FFFF,
+            pint(vm, view, P_MEAS_H) & 0x00FF_FFFF,
+        )
+    }
+}
+
+pub(crate) fn surface_bitmap(vm: &Vm, view: u32) -> Option<u32> {
+    let holder = match pseudo_get(vm, view, P_HOLDER) {
+        Some(V::Ref(h)) if h != 0 => h,
+        _ => return None,
+    };
+    match pseudo_get(vm, holder, P_HOLDER_BITMAP) {
+        Some(V::Ref(b)) if b != 0 => Some(b),
+        _ => None,
+    }
+}
+
 pub(crate) fn dispatch_touch(
     vm: &mut Vm,
     x: i32,
@@ -9770,10 +9860,10 @@ pub(crate) fn dispatch_touch(
     // Child frames are stored in the PARENT's content coordinates
     // (group_layout_fallback), so the hit test must carry each
     // ancestor's absolute origin down the recursion.
-    fn deepest(vm: &Vm, h: u32, x: i32, y: i32, ox: i32, oy: i32) -> Option<u32> {
+    fn collect_hits(vm: &Vm, h: u32, x: i32, y: i32, ox: i32, oy: i32, out: &mut Vec<u32>) {
         // AOSP: INVISIBLE/GONE views can't receive touches.
         if pint(vm, h, P_VIS) != 0 {
-            return None;
+            return;
         }
         let l = ox + pint(vm, h, P_LEFT);
         let t = oy + pint(vm, h, P_TOP);
@@ -9787,35 +9877,39 @@ pub(crate) fn dispatch_touch(
         }
         let inside = x >= l && x < r && y >= t && y < b;
         if !inside && r > l && b > t {
-            return None;
+            return;
         }
-        // Later children draw on top — hit-test them first. A node
-        // with a degenerate frame (r<=l || b<=t — the layout pass
-        // never ran or produced 0×0, e.g. a FragmentContainerView
-        // whose fragment tree was materialized without a real layout)
-        // still descends: its children can carry real frames, and
-        // pruning here leaves the whole subtree untouchable.
+        // Later children draw on top. Collect every overlapping branch rather
+        // than committing to the top-most one: Android continues dispatching
+        // to lower siblings when the overlay does not handle the touch.
         for c in children(vm, h).iter().rev() {
             if let V::Ref(ch) = c {
                 if *ch != 0 {
-                    if let Some(v) = deepest(
+                    collect_hits(
                         vm,
                         *ch,
                         x,
                         y,
                         l - pint(vm, h, P_SCROLL_X),
                         t - pint(vm, h, P_SCROLL_Y),
-                    ) {
-                        return Some(v);
-                    }
+                        out,
+                    );
                 }
             }
         }
-        // A degenerate-frame node claims nothing by itself.
-        if !inside {
-            return None;
+        if inside {
+            out.push(h);
         }
-        Some(h)
+    }
+    fn interactive_view(vm: &Vm, h: u32) -> bool {
+        matches!(pseudo_get(vm, h, P_LISTENER), Some(V::Ref(l)) if l != 0)
+            || matches!(pseudo_get(vm, h, P_TOUCH_L), Some(V::Ref(l)) if l != 0)
+            || pseudo_get(vm, h, P_DIALOG_BUTTON_WHICH).is_some()
+            || pint(vm, h, P_CLICKABLE) != 0
+            || is_edit_text(vm, h)
+            || is_compound_desc(vm, &class_of(vm, V::Ref(h)))
+            || vm.has_dex_virtual(h, "dispatchTouchEvent", &["Landroid/view/MotionEvent;"])
+            || vm.has_dex_virtual(h, "onTouchEvent", &["Landroid/view/MotionEvent;"])
     }
     fn abs_origin(vm: &Vm, v: u32) -> (i32, i32) {
         // Child frames live in the parent's content coordinates: a
@@ -9923,7 +10017,31 @@ pub(crate) fn dispatch_touch(
                 continue;
             }
             // A root's frame is already absolute (screen origin).
-            if let Some(v) = deepest(vm, scan_root, x, y, 0, 0) {
+            let mut hits = Vec::new();
+            collect_hits(vm, scan_root, x, y, 0, 0, &mut hits);
+            if !hits.is_empty() {
+                let mut preferred = None;
+                for hit in hits.iter().copied() {
+                    let mut cur_pref = hit;
+                    for _ in 0..32 {
+                        if class_of(vm, V::Ref(cur_pref)).contains("AndroidComposeView") {
+                            break;
+                        }
+                        let interactive = interactive_view(vm, cur_pref);
+                        if interactive {
+                            preferred = Some(hit);
+                            break;
+                        }
+                        cur_pref = match pseudo_get(vm, cur_pref, P_PARENT) {
+                            Some(V::Ref(p)) if p != 0 && p != cur_pref => p,
+                            _ => break,
+                        };
+                    }
+                    if preferred.is_some() {
+                        break;
+                    }
+                }
+                let v = preferred.unwrap_or(hits[0]);
                 // AndroidComposeView owns hit-testing for its Compose
                 // semantics tree, including embedded classic Android
                 // views. Bypassing it with the host's structural deepest
@@ -9953,11 +10071,7 @@ pub(crate) fn dispatch_touch(
                     if cur_classic == composed {
                         break;
                     }
-                    let interactive = matches!(pseudo_get(vm, cur_classic, P_LISTENER), Some(V::Ref(l)) if l != 0)
-                        || pseudo_get(vm, cur_classic, P_DIALOG_BUTTON_WHICH).is_some()
-                        || pint(vm, cur_classic, P_CLICKABLE) != 0
-                        || is_edit_text(vm, cur_classic)
-                        || is_compound_desc(vm, &class_of(vm, V::Ref(cur_classic)));
+                    let interactive = interactive_view(vm, cur_classic);
                     if interactive {
                         classic_target = cur_classic;
                         break;

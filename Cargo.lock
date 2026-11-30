@@ -1808,6 +1808,7 @@ dependencies = [
  "base64 0.22.1",
  "crc32fast",
  "flate2",
+ "md-5",
  "miniz_oxide 0.8.9",
  "ovelo-error",
  "p256",

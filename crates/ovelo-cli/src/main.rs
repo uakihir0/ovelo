@@ -1491,6 +1491,15 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
     // Launch pipeline: Context → Activity lifecycle (via dexrt when the
     // class is in the DEX) → Presenter → window.
     let data_dir = store.app_dir(&rec.app).join("data");
+    // Native activities run in this process rather than an Android sandbox.
+    // Give apps that support Torch-style storage overrides writable
+    // app-private host directories before any native threads can read them.
+    let native_config = data_dir.join("files/native/config");
+    let native_assets = data_dir.join("files/native/assets");
+    let _ = std::fs::create_dir_all(&native_config);
+    let _ = std::fs::create_dir_all(&native_assets);
+    std::env::set_var("MC_CLIENT_CONFIG_DIR", &native_config);
+    std::env::set_var("MC_ASSET_DIR", &native_assets);
     let _ctx = ovelo_framework::Context::new(rec.app.package.clone(), &data_dir);
     let mut activity = ovelo_framework::Activity::new();
     activity.launch().map_err(|e| {
@@ -1904,11 +1913,17 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
         let mut dead = false;
         for key in w.take_keys() {
             if let Some((vm, _)) = &mut guest {
-                let (action, keycode, unicode, repeat) =
-                    (key.action, key.keycode, key.unicode, key.repeat);
+                let (action, keycode, unicode, repeat, meta_state) = (
+                    key.action,
+                    key.keycode,
+                    key.unicode,
+                    key.repeat,
+                    key.meta_state,
+                );
                 if std::env::var_os("OVELO_KEYDBG").is_some() {
                     eprintln!("[keydbg] host a{action} code{keycode} u{unicode} repeat{repeat}");
                 }
+                ovelo_dexrt::native_key_push(action, keycode, i32::from(repeat), meta_state);
                 let _ = sup.supervise("key", move || {
                     vm.dispatch_key(action, keycode, unicode, repeat)
                 });
@@ -1960,6 +1975,7 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                 ovelo_host::MotionAction::Cancel => 3,
                 _ => continue,
             };
+            ovelo_dexrt::native_input_push(tx, ty, a);
             // The dex view tree is authoritative: when it claims the
             // point the guest framework (OnTouchListener / performClick
             // / onTouchEvent) owns the gesture. The host widget tree —

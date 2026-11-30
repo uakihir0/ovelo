@@ -42,6 +42,22 @@ fn err(cause: &str) -> OveloError {
     OveloError::new(ErrorCategory::DexUnsupported, Phase::DexExec, cause)
 }
 
+/// Queue a host pointer event for native (`ANativeActivity`) input consumers.
+pub fn native_input_push(x: i32, y: i32, action: i32) {
+    #[cfg(target_os = "macos")]
+    native::native_input_push(x, y, action);
+    #[cfg(not(target_os = "macos"))]
+    let _ = (x, y, action);
+}
+
+/// Queue a host key press/release for native (`ANativeActivity`) input consumers.
+pub fn native_key_push(action: i32, keycode: i32, repeat: i32, meta_state: i32) {
+    #[cfg(target_os = "macos")]
+    native::native_key_push(action, keycode, repeat, meta_state);
+    #[cfg(not(target_os = "macos"))]
+    let _ = (action, keycode, repeat, meta_state);
+}
+
 /// Cached `std::env::var_os(name).is_some()` — debug flags are fixed at
 /// process start, but the interpreter consulted getenv once per
 /// instruction (`aget`/`sget`/`iget` sites) and per dispatch.
@@ -108,7 +124,8 @@ fn surface_holder_size(vm: &Vm, holder: u32) -> (i32, i32) {
     };
     vm.dex_view(vh)
         .and_then(|i| i.frame.map(|(l, t, r, b)| (r - l, b - t)))
-        .unwrap_or((0, 0))
+        .filter(|(w, h)| *w > 0 && *h > 0)
+        .unwrap_or_else(|| jdk::view::frame_size(vm, vh))
 }
 
 fn proto_sig(d: &DexFile, pidx: u32) -> Result<String> {
@@ -3017,12 +3034,16 @@ impl Vm {
                 if crate::dbg_flag("OVELO_DRAWDBG") {
                     eprintln!("[gldbg] surfaceCreated+Changed h{holder} cb{cb} {sw}x{sh}");
                 }
-                let _ = self.call_virtual(cb, "surfaceCreated", &[wh]);
-                let _ = self.call_virtual(
+                if let Err(e) = self.call_virtual(cb, "surfaceCreated", &[wh]) {
+                    eprintln!("[surface] surfaceCreated cb{cb} error {e}");
+                }
+                if let Err(e) = self.call_virtual(
                     cb,
                     "surfaceChanged",
                     &[wh, V::I32(0), V::I32(sw), V::I32(sh)],
-                );
+                ) {
+                    eprintln!("[surface] surfaceChanged cb{cb} error {e}");
+                }
                 self.surface_sizes.insert(holder, (sw, sh));
             }
             // Redispatch `surfaceChanged` on registered holders whose owning
@@ -3637,6 +3658,7 @@ impl Vm {
     pub fn has_custom_draw(&self, h: u32) -> bool {
         self.has_dex_virtual(h, "onDraw", &["Landroid/graphics/Canvas;"])
             || self.has_dex_virtual(h, "dispatchDraw", &["Landroid/graphics/Canvas;"])
+            || jdk::view::surface_bitmap(self, h).is_some()
     }
 
     /// Does `h` have a dex-defined override of `name(params)` on its
@@ -7268,7 +7290,25 @@ impl Vm {
                     }
                 }
             }
-            if steps > budget {
+            // Busy worker threads need a much shorter quantum than the
+            // loud-failure budget: a game loop spinning in `run()` must
+            // interleave with UI and surface callbacks instead of owning
+            // the cooperative scheduler for 20M instructions at a time.
+            let quantum = if self.worker_yielders.contains_key(&self.cur_runnable) {
+                100_000
+            } else {
+                budget
+            };
+            if steps > quantum {
+                // A worker coroutine can be descheduled without unwinding
+                // its Java stack. Game loops legitimately spin inside one
+                // `run()` activation, so the budget is a timeslice there —
+                // not a fatal error. Main-thread/deep synchronous activations
+                // still fail loudly because they cannot resume in place.
+                if crate::jdk::suspend_worker_until(self, crate::jdk::now_ms() as u64) {
+                    steps = 0;
+                    continue;
+                }
                 return Err(self.throw_builtin(
                     "Ljava/lang/InternalError;",
                     &format!("instruction budget exceeded at +{pc:04x}"),
@@ -8556,7 +8596,7 @@ impl Vm {
     }
 
     /// Switch payload → case target (code units) or None for default.
-    fn switch_target(&self, table: &[Insn], off: usize, v: i32, packed: bool) -> Rt<Option<u32>> {
+    fn switch_target(&self, table: &[Insn], off: usize, v: i32, packed: bool) -> Rt<Option<i32>> {
         let p = table
             .iter()
             .find(|i| i.offset as usize == off)
@@ -8573,7 +8613,7 @@ impl Vm {
                 return Ok(None);
             }
             let i = 4 + k as usize * 2;
-            return Ok(Some((((raw[i + 1] as i32) << 16) | raw[i] as i32) as u32));
+            return Ok(Some((raw[i + 1] as i32) << 16 | raw[i] as i32));
         }
         if raw.len() < 2 || raw[0] != 0x0200 {
             return vm("dexrt.payload");
@@ -8584,7 +8624,7 @@ impl Vm {
             let key = ((raw[ki + 1] as i32) << 16) | raw[ki] as i32;
             if key == v {
                 let ti = 2 + size * 2 + k * 2;
-                return Ok(Some((((raw[ti + 1] as i32) << 16) | raw[ti] as i32) as u32));
+                return Ok(Some((raw[ti + 1] as i32) << 16 | raw[ti] as i32));
             }
             if key > v {
                 break;
