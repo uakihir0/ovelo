@@ -1102,7 +1102,7 @@ fn verify_v1_signer(
         cert_der: cert_der.to_vec(),
         sig_alg: 0,
         subject,
-        weak_digest: digest_oid == OID_MD5,
+        weak_digest: digest_oid == OID_MD5 || digest_oid == OID_SHA1,
     })
 }
 
