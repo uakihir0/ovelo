@@ -2363,6 +2363,38 @@ extern "C" fn sh_socket(domain: i32, typ: i32, protocol: i32) -> i32 {
     fd
 }
 
+extern "C" fn sh_socketpair(domain: i32, typ: i32, protocol: i32, fds_out: usize) -> i32 {
+    unsafe extern "C" {
+        fn socketpair(domain: i32, typ: i32, protocol: i32, fds: *mut i32) -> i32;
+        fn fcntl(fd: i32, cmd: i32, ...) -> i32;
+    }
+    const LINUX_SOCK_NONBLOCK: i32 = 0x800;
+    const LINUX_SOCK_CLOEXEC: i32 = 0x8_0000;
+    let mut fds = [-1, -1];
+    let rc = unsafe { socketpair(domain, typ & 0xf, protocol, fds.as_mut_ptr()) };
+    if rc != 0 {
+        return rc;
+    }
+    for fd in fds {
+        if typ & LINUX_SOCK_CLOEXEC != 0 {
+            unsafe { fcntl(fd, 2, 1) }; // F_SETFD, FD_CLOEXEC
+        }
+        if typ & LINUX_SOCK_NONBLOCK != 0 {
+            let cur = unsafe { fcntl(fd, 3) }; // F_GETFL
+            if cur >= 0 {
+                unsafe { fcntl(fd, 4, cur | 0x4) }; // F_SETFL, Darwin O_NONBLOCK
+            }
+        }
+    }
+    if fds_out != 0 {
+        unsafe {
+            ((fds_out as *mut i32).add(0)).write_unaligned(fds[0]);
+            ((fds_out as *mut i32).add(1)).write_unaligned(fds[1]);
+        }
+    }
+    0
+}
+
 /// Minimal Linux epoll facade backed by kqueue. Rust/Tokio creates an epoll
 /// instance while constructing even a blocking reqwest client, so returning
 /// failure here prevents all Mojang asset downloads in Torch.
@@ -7575,6 +7607,7 @@ fn builtin_shim(name: &str) -> Option<usize> {
         "clock_getres" => sh_clock_getres as *const () as usize,
         "getrandom" => sh_getrandom as *const () as usize,
         "socket" => sh_socket as *const () as usize,
+        "socketpair" => sh_socketpair as *const () as usize,
         "fcntl" => sh_fcntl as *const () as usize,
         "eventfd" => sh_eventfd as *const () as usize,
         "write" => sh_write as *const () as usize,
