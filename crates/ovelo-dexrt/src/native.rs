@@ -5170,6 +5170,15 @@ pub(crate) fn native_input_queue_create() -> usize {
 }
 
 #[cfg(target_os = "macos")]
+fn native_window_scale() -> i32 {
+    std::env::var("OVELO_NATIVE_SCALE")
+        .ok()
+        .and_then(|v| v.parse::<i32>().ok())
+        .unwrap_or(3)
+        .clamp(1, 4)
+}
+
+#[cfg(target_os = "macos")]
 fn native_input_push_event(ev: NativeInputEvent) {
     unsafe extern "C" {
         fn write(fd: i32, buf: *const c_void, len: usize) -> isize;
@@ -5200,11 +5209,12 @@ fn native_input_push_event(ev: NativeInputEvent) {
 
 #[cfg(target_os = "macos")]
 pub(crate) fn native_input_push(x: i32, y: i32, action: i32) {
+    let scale = native_window_scale() as f32;
     native_input_push_event(NativeInputEvent {
         event_type: 2,
         action,
-        x: x as f32,
-        y: y as f32,
+        x: x as f32 * scale,
+        y: y as f32 * scale,
         keycode: 0,
         repeat: 0,
     });
@@ -6332,7 +6342,6 @@ fn host_metal_attach_on_main(layer: usize) {
     type MsgBool = unsafe extern "C" fn(usize, usize, bool);
     type MsgRectGet = unsafe extern "C" fn(usize, usize) -> MacRect;
     type MsgRectSet = unsafe extern "C" fn(usize, usize, MacRect);
-    type MsgDoubleGet = unsafe extern "C" fn(usize, usize) -> f64;
     type MsgDoubleSet = unsafe extern "C" fn(usize, usize, f64);
     let raw = host_dlsym("objc_msgSend").unwrap_or(0);
     if raw == 0 || layer == 0 {
@@ -6343,7 +6352,6 @@ fn host_metal_attach_on_main(layer: usize) {
         let msg_bool: MsgBool = std::mem::transmute(raw);
         let msg_rect_get: MsgRectGet = std::mem::transmute(raw);
         let msg_rect_set: MsgRectSet = std::mem::transmute(raw);
-        let msg_double_get: MsgDoubleGet = std::mem::transmute(raw);
         let msg_double_set: MsgDoubleSet = std::mem::transmute(raw);
         let app_cls = objc_class(c"NSApplication");
         let app = objc_call0(app_cls, objc_sel(c"sharedApplication"));
@@ -6362,7 +6370,7 @@ fn host_metal_attach_on_main(layer: usize) {
         }
         let bounds = msg_rect_get(view, objc_sel(c"bounds"));
         msg_rect_set(layer, objc_sel(c"setFrame:"), bounds);
-        let scale = msg_double_get(win, objc_sel(c"backingScaleFactor"));
+        let scale = native_window_scale() as f64;
         msg_double_set(layer, objc_sel(c"setContentsScale:"), scale);
         objc_call0(transact, objc_sel(c"commit"));
         objc_call0(transact, objc_sel(c"flush"));
@@ -6615,12 +6623,12 @@ extern "C" fn sh_alooper_for_thread() -> usize {
 
 #[cfg(target_os = "macos")]
 extern "C" fn sh_window_width(_w: usize) -> i32 {
-    360
+    360 * native_window_scale()
 }
 
 #[cfg(target_os = "macos")]
 extern "C" fn sh_window_height(_w: usize) -> i32 {
-    640
+    640 * native_window_scale()
 }
 
 #[cfg(target_os = "macos")]
