@@ -1569,9 +1569,8 @@ pub(crate) fn call(
                     // video frame or placeholder bitmap from the audio bytes.
                     return Err(vm.throw_builtin("Ljava/io/FileNotFoundException;", &uri));
                 }
-                let write_mode = sv(vm, args.get(2).copied().unwrap_or(V::Ref(0)))
-                    .unwrap_or_default()
-                    .contains('w');
+                let fd_mode = sv(vm, args.get(2).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+                let write_mode = fd_mode.contains('w');
                 if bytes.is_empty() && !write_mode {
                     Some(Some(V::Ref(0)))
                 } else {
@@ -1589,7 +1588,21 @@ pub(crate) fn call(
                     } else {
                         HostState::Bytes(std::rc::Rc::new(bytes), 0)
                     };
-                    Some(Some(host(vm, d, state)))
+                    let out = host(vm, d, state);
+                    if let V::Ref(fh) = out {
+                        // Bit 0 append, bit 1 positional read/write (do not
+                        // truncate). FileOutputStream(fd) replays these when
+                        // it opens the host file.
+                        let mut flags = 0;
+                        if fd_mode == "wa" {
+                            flags |= 1;
+                        }
+                        if fd_mode.starts_with("rw") {
+                            flags |= 2;
+                        }
+                        pseudo_set(vm, fh, P_FLAGS, V::I32(flags));
+                    }
+                    Some(Some(out))
                 }
             }
             "getPersistedUriPermissions" => {
@@ -2322,7 +2335,15 @@ pub(crate) fn call(
                     },
                     _ => HostState::Bytes(std::rc::Rc::new(vec![]), 0),
                 };
-                Some(Some(host(vm, "Ljava/io/FileDescriptor;", state)))
+                let out = host(vm, "Ljava/io/FileDescriptor;", state);
+                if let (V::Ref(src), V::Ref(dst)) =
+                    (args.first().copied().unwrap_or(V::Ref(0)), out)
+                {
+                    if let Some(flags) = pseudo_get(vm, src, P_FLAGS) {
+                        pseudo_set(vm, dst, P_FLAGS, flags);
+                    }
+                }
+                Some(Some(out))
             }
             "getStatSize" | "getLength" | "getDeclaredLength" => {
                 let n = match args.first().copied() {
@@ -2361,7 +2382,15 @@ pub(crate) fn call(
                     },
                     _ => HostState::Empty,
                 };
-                Some(Some(host(vm, "Landroid/os/ParcelFileDescriptor;", st)))
+                let out = host(vm, "Landroid/os/ParcelFileDescriptor;", st);
+                if let (V::Ref(src), V::Ref(dst)) =
+                    (args.first().copied().unwrap_or(V::Ref(0)), out)
+                {
+                    if let Some(flags) = pseudo_get(vm, src, P_FLAGS) {
+                        pseudo_set(vm, dst, P_FLAGS, flags);
+                    }
+                }
+                Some(Some(out))
             }
             "close" | "detachFd" | "dup" | "canDetectErrors" => match name {
                 "canDetectErrors" => Some(Some(V::I32(0))),
