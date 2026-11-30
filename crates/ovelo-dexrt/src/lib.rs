@@ -747,6 +747,7 @@ pub struct Vm {
     /// at call time through the normal name dispatch. Indexed by
     /// `mid & !GX_NAMED`; see jni.rs.
     pub(crate) jni_named: Vec<(String, String, String)>,
+    pub(crate) jni_named_fields: Vec<(String, String, String)>,
     /// Exception a native call left pending (Throw/ThrowNew); 0 = none,
     /// `u32::MAX` = thrown without an object handle.
     pub jni_pending_exc: u32,
@@ -1168,6 +1169,7 @@ impl Vm {
             natives: Vec::new(),
             jni_mids: Vec::new(),
             jni_named: Vec::new(),
+            jni_named_fields: Vec::new(),
             jni_fids: Vec::new(),
             jni_pending_exc: 0,
             field_idx_cache: std::cell::RefCell::new(HashMap::new()),
@@ -2351,7 +2353,9 @@ impl Vm {
             // `View.measure`, …). Route it through the builtin
             // dispatcher so host arms still apply when the caller is
             // the host itself rather than a dex invoke site.
-            let desc = self.type_desc_of(ci).unwrap_or_default();
+            let desc = self
+                .type_desc_of(ci)
+                .unwrap_or_else(|_| jdk::class_of(self, V::Ref(this)));
             // Views constructed by dex code (e.g. `TabLayout.TabView`)
             // never passed through `make_view_named`, so P_IS_VIEW is
             // unset and `is_viewish` drops every View builtin —

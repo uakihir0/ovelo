@@ -478,6 +478,14 @@ pub(crate) fn with_guest_tls_at<R>(site: &'static str, f: impl FnOnce() -> R) ->
             *tcb.add(SLOT_HOST_TPIDR) = old as u64;
         }
         core::arch::asm!("msr tpidr_el0, {t}", t = in(reg) tcb as usize);
+        if crate::dbg_flag("OVELO_NATIVEDBG") {
+            let mut probe: usize;
+            core::arch::asm!("mrs {}, tpidr_el0", out(reg) probe);
+            eprintln!(
+                "[tls] {site} set tcb={:#x} probe={probe:#x} old={old:#x}",
+                tcb as usize
+            );
+        }
         TLS_TRACE[8].store(tcb as usize as u64, std::sync::atomic::Ordering::Relaxed);
         // OVELO_TLSPROBE: allocation inside the swapped window — if the
         // crash is malloc's TPIDR-keyed per-thread magazine state, a
@@ -1700,8 +1708,10 @@ pub fn install_crash_dump() {
             sigaction(11, &sa, std::ptr::null_mut());
             sigaction(10, &sa, std::ptr::null_mut()); // SIGBUS — writes to non-writable guest pages
             sigaction(4, &sa, std::ptr::null_mut()); // SIGILL — bad guest insn
-            excport::start();
-            excport::start_watchdog();
+            if std::env::var_os("OVELO_NO_EXCPORT").is_none() {
+                excport::start();
+                excport::start_watchdog();
+            }
         }
         let _ = dladdr as *const (); // keep decl referenced
     }
@@ -2077,6 +2087,92 @@ extern "C" fn sh_assert2(file: *const i8, line: i32, func: *const i8, msg: *cons
 extern "C" fn sh_zero() -> i64 {
     0
 }
+fn darwin_clock_id(clock: i32) -> i32 {
+    match clock {
+        // Linux clock ids differ from Darwin. Translate the ids Rust/Android
+        // binaries commonly use; realtime is zero on both systems.
+        1 | 7 => 6, // MONOTONIC / BOOTTIME -> CLOCK_MONOTONIC
+        2 => 12,    // PROCESS_CPUTIME_ID
+        3 => 16,    // THREAD_CPUTIME_ID
+        4 => 4,     // MONOTONIC_RAW
+        _ => clock,
+    }
+}
+
+extern "C" fn sh_clock_gettime(clock: i32, ts: usize) -> i32 {
+    unsafe extern "C" {
+        fn clock_gettime(clock: i32, ts: *mut std::ffi::c_void) -> i32;
+    }
+    if ts == 0 {
+        return -1;
+    }
+    unsafe { clock_gettime(darwin_clock_id(clock), ts as *mut std::ffi::c_void) }
+}
+
+extern "C" fn sh_clock_getres(clock: i32, ts: usize) -> i32 {
+    unsafe extern "C" {
+        fn clock_getres(clock: i32, ts: *mut std::ffi::c_void) -> i32;
+    }
+    unsafe { clock_getres(darwin_clock_id(clock), ts as *mut std::ffi::c_void) }
+}
+
+extern "C" fn sh_getrandom(buf: usize, len: usize, _flags: u32) -> isize {
+    unsafe extern "C" {
+        fn arc4random_buf(buf: *mut std::ffi::c_void, len: usize);
+    }
+    if buf == 0 && len != 0 {
+        return -1;
+    }
+    unsafe { arc4random_buf(buf as *mut std::ffi::c_void, len) };
+    len as isize
+}
+
+extern "C" fn sh_eventfd(_init: u32, _flags: i32) -> i32 {
+    unsafe extern "C" {
+        fn socketpair(domain: i32, typ: i32, protocol: i32, fds: *mut i32) -> i32;
+        fn close(fd: i32) -> i32;
+    }
+    let mut fds = [-1, -1];
+    // A Unix stream socketpair is close enough to Linux eventfd for the
+    // 8-byte write/read wakeup traffic android-activity uses, and one fd
+    // is bidirectional unlike a pipe end.
+    if unsafe { socketpair(1, 1, 0, fds.as_mut_ptr()) } != 0 {
+        return -1;
+    }
+    unsafe { close(fds[1]) };
+    fds[0]
+}
+
+extern "C" fn sh_pipe2(fds_out: usize, _flags: i32) -> i32 {
+    unsafe extern "C" {
+        fn pipe(fds: *mut i32) -> i32;
+    }
+    if fds_out == 0 {
+        return -1;
+    }
+    let mut fds = [-1, -1];
+    let r = unsafe { pipe(fds.as_mut_ptr()) };
+    if r == 0 {
+        unsafe { ((fds_out as *mut i32).add(0)).write_unaligned(fds[0]) };
+        unsafe { ((fds_out as *mut i32).add(1)).write_unaligned(fds[1]) };
+    }
+    r
+}
+
+extern "C" fn sh_dup2(oldfd: i32, newfd: i32) -> i32 {
+    // android-activity dup2()s stdout/stderr into a logcat pipe. ovelo's
+    // android-log shim already writes to the host stderr, and hiding all
+    // native diagnostics inside that pipe makes bootstrap failures
+    // undebuggable; keep the host descriptors attached instead.
+    if matches!(newfd, 1 | 2) {
+        return newfd;
+    }
+    unsafe extern "C" {
+        fn dup2(oldfd: i32, newfd: i32) -> i32;
+    }
+    unsafe { dup2(oldfd, newfd) }
+}
+
 extern "C" fn sh_neg1() -> i64 {
     -1
 }
@@ -4202,6 +4298,55 @@ extern "C" fn sh_fd_set_chk(fd: i32, set: usize, _set_size: usize) {
 }
 
 #[cfg(target_os = "macos")]
+static PTHREAD_KEYS: LazyLock<Mutex<HashMap<i32, usize>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+#[cfg(target_os = "macos")]
+static PTHREAD_TLS: LazyLock<Mutex<HashMap<(u64, i32), usize>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+#[cfg(target_os = "macos")]
+static NEXT_PTHREAD_KEY: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(1);
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_pthread_key_create(key: usize, destructor: usize) -> i32 {
+    if key == 0 {
+        return 22; // EINVAL
+    }
+    let k = NEXT_PTHREAD_KEY.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    PTHREAD_KEYS.lock().unwrap().insert(k, destructor);
+    unsafe { (key as *mut i32).write_unaligned(k) };
+    0
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_pthread_key_delete(key: i32) -> i32 {
+    PTHREAD_KEYS.lock().unwrap().remove(&key);
+    PTHREAD_TLS.lock().unwrap().retain(|(_, k), _| *k != key);
+    0
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_pthread_getspecific(key: i32) -> usize {
+    PTHREAD_TLS
+        .lock()
+        .unwrap()
+        .get(&(unsafe { mach_thread_id() }, key))
+        .copied()
+        .unwrap_or(0)
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_pthread_setspecific(key: i32, value: usize) -> i32 {
+    if !PTHREAD_KEYS.lock().unwrap().contains_key(&key) {
+        return 22; // EINVAL
+    }
+    PTHREAD_TLS
+        .lock()
+        .unwrap()
+        .insert((unsafe { mach_thread_id() }, key), value);
+    0
+}
+
+#[cfg(target_os = "macos")]
 extern "C" fn sh_setname(_t: usize, _name: usize) -> usize {
     0
 }
@@ -5768,9 +5913,24 @@ fn builtin_shim(name: &str) -> Option<usize> {
         "getauxval" | "__register_atfork" => sh_zero as *const () as usize,
         "prctl" => sh_zero as *const () as usize,
         "sched_setaffinity" => sh_zero as *const () as usize,
-        "syscall" | "clock_nanosleep" | "epoll_create1" | "epoll_ctl" | "epoll_wait"
-        | "eventfd" | "pipe2" => sh_neg1 as *const () as usize,
+        "syscall" | "clock_nanosleep" | "epoll_create1" | "epoll_ctl" | "epoll_wait" => {
+            sh_neg1 as *const () as usize
+        }
+        "clock_gettime" => sh_clock_gettime as *const () as usize,
+        "clock_getres" => sh_clock_getres as *const () as usize,
+        "getrandom" => sh_getrandom as *const () as usize,
+        "eventfd" => sh_eventfd as *const () as usize,
+        "pipe2" => sh_pipe2 as *const () as usize,
+        "dup2" => sh_dup2 as *const () as usize,
         "gettid" => sh_gettid as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "pthread_key_create" => sh_pthread_key_create as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "pthread_key_delete" => sh_pthread_key_delete as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "pthread_getspecific" => sh_pthread_getspecific as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "pthread_setspecific" => sh_pthread_setspecific as *const () as usize,
         #[cfg(target_arch = "aarch64")]
         "pthread_create" => sh_pthread_create as *const () as usize,
         "__open_2" => sh_open2 as *const () as usize,

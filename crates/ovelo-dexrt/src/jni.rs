@@ -684,9 +684,9 @@ pub(crate) fn init_tables() {
         t[28] = crate::native::va_thunk(callv_dispatch as *const () as usize, 2) as u64;
         t[29] = crate::native::host_thunk(new_object_v as *const () as usize) as u64;
         t[30] = crate::native::host_thunk(new_object_a as *const () as usize) as u64;
-        t[7] = crate::native::host_thunk(get_superclass as *const () as usize) as u64;
-        t[8] = crate::native::host_thunk(is_assignable_from as *const () as usize) as u64;
-        for i in [5, 9, 10, 11, 12, 18] {
+        t[10] = crate::native::host_thunk(get_superclass as *const () as usize) as u64;
+        t[11] = crate::native::host_thunk(is_assignable_from as *const () as usize) as u64;
+        for i in [5, 7, 8, 9, 12, 18] {
             t[i] = crate::native::host_thunk(ret0 as *const () as usize) as u64;
         }
     });
@@ -833,6 +833,12 @@ fn call_obj(obj: u64, mid: u64, args: &[V], is_static: bool) -> Option<V> {
         } else {
             v.call_virtual(obj as u32, &name, args)
         };
+        if crate::dbg_flag("OVELO_JNIDBG") {
+            eprintln!(
+                "[jni] call {owner}::{name} obj={obj:#x} -> {:?}",
+                res.as_ref().map(|x| x.is_some())
+            );
+        }
         return res.ok().flatten();
     }
     let kind = if is_static {
@@ -901,11 +907,11 @@ fn find_method_id(clazz: u64, name_p: u64, sig_p: u64) -> u64 {
                 ci.and_then(|ci| v.type_desc_of(ci).ok())
                     .unwrap_or_default()
             });
-            v.jni_named.push((owner, name.clone(), sig.clone()));
+            v.jni_named.push((owner.clone(), name.clone(), sig.clone()));
             let idx = (v.jni_named.len() - 1) as u64;
             v.jni_mids.push(GX_NAMED | idx);
             if crate::dbg_flag("OVELO_JNIDBG") {
-                eprintln!("[jni] GetMethodID named {name}{sig}");
+                eprintln!("[jni] GetMethodID named {owner}::{name}{sig}");
             }
             v.jni_mids.len() as u64
         }
@@ -936,6 +942,17 @@ fn find_field_id(clazz: u64, name_p: u64, sig_p: u64, is_static: bool) -> u64 {
     };
     if let Some(g) = v.find_field_by_name(ci, &name, is_static, Some(&sig)) {
         v.jni_fids.push(g);
+        return v.jni_fids.len() as u64;
+    }
+    if is_static {
+        let owner = desc.unwrap_or_else(|| v.type_desc_of(ci).ok().unwrap_or_default());
+        v.jni_named_fields
+            .push((owner.clone(), name.clone(), sig.clone()));
+        let idx = (v.jni_named_fields.len() - 1) as u64;
+        v.jni_fids.push(GX_NAMED | idx);
+        if crate::dbg_flag("OVELO_JNIDBG") {
+            eprintln!("[jni] GetFieldID named {owner}::{name}{sig}");
+        }
         return v.jni_fids.len() as u64;
     }
     eprintln!("[jni] GetFieldID miss {name}");
@@ -1082,16 +1099,28 @@ extern "C" fn alloc_object(_e: u64, clazz: u64) -> u64 {
 extern "C" fn get_object_class(_e: u64, obj: u64) -> u64 {
     env_enter("get_object_class");
     let mut v = vm();
-    match v.heap.class_of(obj as u32) {
-        Some(ci) => v.class_mirror(ci) as u64,
-        None => 0,
+    if let Some(ci) = v.heap.class_of(obj as u32) {
+        if v.type_desc_of(ci).is_ok() {
+            return v.class_mirror(ci) as u64;
+        }
+    }
+    let desc = crate::jdk::class_of(&v, V::Ref(obj as u32));
+    match crate::jdk::class_obj(&mut v, desc) {
+        V::Ref(h) => h as u64,
+        _ => 0,
     }
 }
 extern "C" fn is_instance_of(_e: u64, obj: u64, clazz: u64) -> u64 {
     env_enter("is_instance_of");
     let v = vm();
-    match (v.heap.class_of(obj as u32), v.heap.class_of(clazz as u32)) {
-        (Some(a), Some(b)) => u64::from(v.assignable(a, b)),
+    // jni-rs type bindings use IsInstanceOf on Class mirrors to verify
+    // type hierarchies. A mirror's runtime class is java.lang.Class, so
+    // use the represented type in that case.
+    let sub = v
+        .class_descriptor_of(obj as u32)
+        .unwrap_or_else(|| crate::jdk::class_of(&v, V::Ref(obj as u32)));
+    match v.class_descriptor_of(clazz as u32) {
+        Some(sup) => u64::from(v.assignable_desc(&sub, &sup)),
         _ => 0,
     }
 }
@@ -1440,11 +1469,22 @@ extern "C" fn is_assignable_from(_e: u64, sub: u64, sup: u64) -> u64 {
     env_enter("is_assignable_from");
     let v = vm();
     match (
-        v.class_for_jclass(sub as u32),
-        v.class_for_jclass(sup as u32),
+        v.class_descriptor_of(sub as u32),
+        v.class_descriptor_of(sup as u32),
     ) {
-        (Some(a), Some(b)) => u64::from(v.assignable(a, b)),
-        _ => 0,
+        (Some(a), Some(b)) => {
+            let r = v.assignable_desc(&a, &b);
+            if crate::dbg_flag("OVELO_JNIDBG") {
+                eprintln!("[jni] IsAssignableFrom {a} -> {b} = {r}");
+            }
+            u64::from(r)
+        }
+        x => {
+            if crate::dbg_flag("OVELO_JNIDBG") {
+                eprintln!("[jni] IsAssignableFrom unresolved {x:?}");
+            }
+            0
+        }
     }
 }
 
@@ -1475,6 +1515,37 @@ fn static_get_v(_clazz: u64, id: u64) -> V {
     let Some(g) = fid_of(id) else {
         return V::I32(0);
     };
+    if g & GX_NAMED != 0 {
+        let mut v = vm();
+        let Some((owner, name, sig)) = v.jni_named_fields.get((g & !GX_NAMED) as usize).cloned()
+        else {
+            return V::I32(0);
+        };
+        if owner == "Landroid/content/Context;" && name.ends_with("_SERVICE") {
+            let service = match name.as_str() {
+                "INPUT_METHOD_SERVICE" => "input_method",
+                "WINDOW_SERVICE" => "window",
+                "CLIPBOARD_SERVICE" => "clipboard",
+                "ACTIVITY_SERVICE" => "activity",
+                "ALARM_SERVICE" => "alarm",
+                "NOTIFICATION_SERVICE" => "notification",
+                "CONNECTIVITY_SERVICE" => "connectivity",
+                "AUDIO_SERVICE" => "audio",
+                "VIBRATOR_SERVICE" => "vibrator",
+                "LAYOUT_INFLATER_SERVICE" => "layout_inflater",
+                "POWER_SERVICE" => "power",
+                "DISPLAY_SERVICE" => "display",
+                "UI_MODE_SERVICE" => "uimode",
+                "JOB_SCHEDULER_SERVICE" => "jobscheduler",
+                _ => "",
+            };
+            return crate::jdk::jstr(&mut v, service);
+        }
+        if sig.starts_with("()") || sig.starts_with('L') {
+            return crate::jdk::stub_ret(&mut v, &sig);
+        }
+        return V::I32(0);
+    }
     vm().sget_pub(g).unwrap_or(V::I32(0))
 }
 fn static_set_v(_clazz: u64, id: u64, val: u64) {
