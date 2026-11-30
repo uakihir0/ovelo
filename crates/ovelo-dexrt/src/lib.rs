@@ -374,6 +374,9 @@ pub struct Vm {
     pub apk_res: Option<Box<res::ApkResources>>,
     /// Latest document URL loaded into each guest `WebView` handle.
     pub(crate) webview_documents: HashMap<u32, String>,
+    /// Most recent WebView that loaded a document. HashMap iteration is
+    /// unordered, so foreground selection must not derive from the map.
+    pub(crate) webview_primary: Option<u32>,
     /// FIFO of `loadUrl`/`evaluateJavascript` requests awaiting the host
     /// browser overlay. Values are the raw Android URL strings, including
     /// `javascript:` pseudo-URLs.
@@ -1115,6 +1118,7 @@ impl Vm {
             toast_overlays: Vec::new(),
             apk_res: None,
             webview_documents: HashMap::new(),
+            webview_primary: None,
             webview_requests: Vec::new(),
             dbs: HashMap::new(),
             db_handles: HashMap::new(),
@@ -2819,7 +2823,7 @@ impl Vm {
         }
 
         let Some(info) = self.dex_view(webview) else {
-            return false;
+            return true;
         };
         if !info.visible {
             return true;
@@ -2858,10 +2862,8 @@ impl Vm {
     /// HTML5 games generally create exactly one browser view; javascript
     /// pseudo-loads do not replace the document tracked here.
     pub fn primary_webview_document(&self) -> Option<(u32, String)> {
-        self.webview_documents
-            .iter()
-            .next()
-            .map(|(h, url)| (*h, url.clone()))
+        self.webview_primary
+            .and_then(|h| self.webview_documents.get(&h).map(|url| (h, url.clone())))
     }
 
     /// Stop-the-world mark-sweep GC. Only safe between dex activations —

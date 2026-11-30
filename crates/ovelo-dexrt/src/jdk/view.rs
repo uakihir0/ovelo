@@ -3941,6 +3941,7 @@ pub(crate) fn call(
                 }
                 if !url.starts_with("javascript:") {
                     vm.webview_documents.insert(this, url.clone());
+                    vm.webview_primary = Some(this);
                 }
                 vm.webview_requests.push((this, url));
             }

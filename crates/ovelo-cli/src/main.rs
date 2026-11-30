@@ -2188,8 +2188,12 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
         }
         if let Some((vm, _)) = &mut guest {
             let events = vm.drain_webview_requests();
+            let active = vm.primary_webview_document().map(|(h, _)| h);
             let mut requests = Vec::new();
-            for (_, url) in events {
+            for (view, url) in events {
+                if active.is_some_and(|h| h != view) {
+                    continue;
+                }
                 if let Some(script) = url.strip_prefix("javascript:") {
                     if script.starts_with("pauseGame") {
                         webview_script_visible = Some(false);
