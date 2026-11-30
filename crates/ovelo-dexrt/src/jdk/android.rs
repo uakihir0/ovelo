@@ -750,6 +750,25 @@ fn native_activity_on_create(vm: &mut Vm, activity: u32) {
     let fargs = [0f64; 8];
     let (rc, _) = crate::jni::with_vm(vm, |_| crate::jni::call_native(entry, &iargs, &fargs, &[]));
     eprintln!("[native-activity] {libname} onCreate -> {rc:#x}");
+
+    let mut call_cb = |slot: usize, label: &str, second: u64| {
+        let cb = unsafe { ((callbacks + slot * 8) as *const u64).read_unaligned() };
+        if cb == 0 {
+            eprintln!("[native-activity] {label} missing");
+            return;
+        }
+        let args = [act as u64, second, 0, 0, 0, 0, 0, 0];
+        let (crc, _) = crate::jni::with_vm(vm, |_| {
+            crate::jni::call_native(cb as usize, &args, &fargs, &[])
+        });
+        eprintln!("[native-activity] {label} -> {crc:#x}");
+    };
+    call_cb(0, "onStart", 0);
+    call_cb(1, "onResume", 0);
+    let window = crate::native::guest_malloc(64);
+    unsafe { std::ptr::write_bytes(window as *mut u8, 0, 64) };
+    call_cb(7, "onNativeWindowCreated", window as u64);
+    call_cb(6, "onWindowFocusChanged", 1);
 }
 
 fn saf_permissions_path(vm: &Vm) -> std::path::PathBuf {

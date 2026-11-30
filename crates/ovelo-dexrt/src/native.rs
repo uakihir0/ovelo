@@ -2109,6 +2109,47 @@ extern "C" fn sh_clock_gettime(clock: i32, ts: usize) -> i32 {
     unsafe { clock_gettime(darwin_clock_id(clock), ts as *mut std::ffi::c_void) }
 }
 
+extern "C" fn sh_clock_nanosleep(clock: i32, flags: i32, req: usize, rem: usize) -> i32 {
+    unsafe extern "C" {
+        fn nanosleep(req: *const c_void, rem: *mut c_void) -> i32;
+    }
+    if req == 0 {
+        return 22; // EINVAL
+    }
+    let mut rel = unsafe {
+        (
+            (req as *const u64).read_unaligned(),
+            ((req + 8) as *const u64).read_unaligned(),
+        )
+    };
+    if rel.1 >= 1_000_000_000 {
+        return 22;
+    }
+    if flags & 1 != 0 {
+        let mut now = [0u64; 2];
+        if sh_clock_gettime(clock, now.as_mut_ptr() as usize) != 0 {
+            return 22;
+        }
+        let sec = rel.0 as i64 - now[0] as i64;
+        let nsec = rel.1 as i64 - now[1] as i64;
+        let total = sec * 1_000_000_000 + nsec;
+        if total <= 0 {
+            return 0;
+        }
+        rel = (
+            (total / 1_000_000_000) as u64,
+            (total % 1_000_000_000) as u64,
+        );
+    }
+    let reqbuf = [rel.0, rel.1];
+    let rc = unsafe { nanosleep(reqbuf.as_ptr() as *const c_void, rem as *mut c_void) };
+    if rc == 0 {
+        0
+    } else {
+        unsafe { *__error() }
+    }
+}
+
 extern "C" fn sh_clock_getres(clock: i32, ts: usize) -> i32 {
     unsafe extern "C" {
         fn clock_getres(clock: i32, ts: *mut std::ffi::c_void) -> i32;
@@ -2253,7 +2294,17 @@ extern "C" fn sh_strncpy_chk2(
     }
     unsafe { strncpy(d, s, n) }
 }
-extern "C" fn sh_system_property_get(_name: *const i8, value: *mut i8) -> i32 {
+extern "C" fn sh_system_property_get(name: *const i8, value: *mut i8) -> i32 {
+    let n = crate::jni::cstr_ro(name as u64);
+    if crate::dbg_flag("OVELO_NATIVEDBG") {
+        eprintln!("[sysprop] get {n}");
+    }
+    if n == "ro.build.version.sdk" {
+        unsafe {
+            std::ptr::copy_nonoverlapping(c"36".as_ptr() as *const u8, value as *mut u8, 3);
+        }
+        return 2;
+    }
     unsafe { *value = 0 };
     0
 }
@@ -4144,6 +4195,114 @@ fn sl_start_pump() {
     });
 }
 
+#[cfg(target_os = "macos")]
+type LooperFdEntry = (i32, i32, usize, usize);
+
+static LOOPER_FDS: LazyLock<Mutex<HashMap<i32, LooperFdEntry>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_alooper_add_fd(
+    _looper: usize,
+    fd: i32,
+    ident: i32,
+    events: i32,
+    cb: usize,
+    data: usize,
+) -> i32 {
+    if fd < 0 {
+        return -1;
+    }
+    LOOPER_FDS
+        .lock()
+        .unwrap()
+        .insert(fd, (ident, events, cb, data));
+    if crate::dbg_flag("OVELO_NATIVEDBG") {
+        eprintln!("[alooper] addFd fd={fd} ident={ident} events={events}");
+    }
+    1
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_alooper_poll_once(
+    timeout: i32,
+    out_fd: usize,
+    out_events: usize,
+    out_data: usize,
+) -> i32 {
+    unsafe extern "C" {
+        fn poll(fds: *mut c_void, nfds: u32, timeout: i32) -> i32;
+    }
+    #[repr(C)]
+    struct PollFd {
+        fd: i32,
+        events: i16,
+        revents: i16,
+    }
+    let regs: Vec<(i32, i32, usize, usize)> = LOOPER_FDS
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|(fd, (ident, _, cb, data))| (*fd, *ident, *cb, *data))
+        .collect();
+    if regs.is_empty() {
+        static EMPTY_POLLS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        if crate::dbg_flag("OVELO_NATIVEDBG")
+            && EMPTY_POLLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 8
+        {
+            eprintln!("[alooper] poll empty timeout={timeout}");
+        }
+        return -3; // ALOOPER_POLL_TIMEOUT
+    }
+    static POLLS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    if crate::dbg_flag("OVELO_NATIVEDBG")
+        && POLLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 12
+    {
+        eprintln!("[alooper] poll timeout={timeout} fds={regs:?}");
+    }
+    let mut pfds: Vec<PollFd> = regs
+        .iter()
+        .map(|(fd, ..)| PollFd {
+            fd: *fd,
+            events: 1, // POLLIN
+            revents: 0,
+        })
+        .collect();
+    let rc = unsafe { poll(pfds.as_mut_ptr() as *mut c_void, pfds.len() as u32, timeout) };
+    if rc <= 0 {
+        return if rc == 0 { -3 } else { -1 };
+    }
+    for (p, (_, ident, cb, data)) in pfds.iter().zip(regs.iter()) {
+        if p.revents & 1 != 0 {
+            if *cb != 0 {
+                let args = [p.fd as u64, 1, *data as u64, 0, 0, 0, 0, 0];
+                let fargs = [0f64; 8];
+                let (keep, _) = with_guest_tls_at("alooper-cb", || {
+                    crate::jni::call_native(*cb, &args, &fargs, &[])
+                });
+                if keep == 0 {
+                    LOOPER_FDS.lock().unwrap().remove(&p.fd);
+                }
+                return -3;
+            }
+            if out_fd != 0 {
+                unsafe { (out_fd as *mut i32).write_unaligned(p.fd) };
+            }
+            if out_events != 0 {
+                unsafe { (out_events as *mut i32).write_unaligned(1) };
+            }
+            if out_data != 0 {
+                unsafe { (out_data as *mut usize).write_unaligned(0) };
+            }
+            if crate::dbg_flag("OVELO_NATIVEDBG") {
+                eprintln!("[alooper] ready fd={} ident={ident}", p.fd);
+            }
+            return *ident;
+        }
+    }
+    -3
+}
+
 // ---- NDK miscellany: AAsset, ANativeWindow, cxa-abi helpers ----
 
 /// Raw pointer to the running app's ApkResources — set when a native
@@ -4410,12 +4569,209 @@ extern "C" fn sh_egl_sync(_d: usize, _typ: usize, _attrs: usize) -> usize {
 }
 
 #[cfg(target_os = "macos")]
+fn host_vulkan_lib() -> usize {
+    static LIB: OnceLock<usize> = OnceLock::new();
+    *LIB.get_or_init(|| {
+        for path in [
+            "/opt/homebrew/lib/libvulkan.dylib",
+            "/usr/local/lib/libvulkan.dylib",
+        ] {
+            let c = CString::new(path).unwrap();
+            let h = unsafe { dlopen(c.as_ptr(), 2) } as usize;
+            if h != 0 {
+                return h;
+            }
+        }
+        0
+    })
+}
+
+#[cfg(target_os = "macos")]
+fn host_vulkan_sym(name: &str) -> usize {
+    let h = host_vulkan_lib();
+    if h == 0 {
+        return 0;
+    }
+    let c = CString::new(name).unwrap();
+    unsafe { dlsym(h as *mut c_void, c.as_ptr()) as usize }
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_vk_enumerate_instance_extension_properties(
+    layer: usize,
+    count: usize,
+    props: usize,
+) -> i32 {
+    type EnumExt = unsafe extern "C" fn(usize, usize, usize) -> i32;
+    let real = host_vulkan_sym("vkEnumerateInstanceExtensionProperties");
+    if real == 0 || count == 0 {
+        return -3;
+    }
+    let real: EnumExt = unsafe { std::mem::transmute(real) };
+    let cap = unsafe { (count as *const u32).read_unaligned() };
+    let rc = unsafe { real(layer, count, props) };
+    if props == 0 {
+        if rc == 0 {
+            let n = unsafe { (count as *const u32).read_unaligned() };
+            unsafe { (count as *mut u32).write_unaligned(n + 1) };
+        }
+        return rc;
+    }
+    let written = unsafe { (count as *const u32).read_unaligned() };
+    if written < cap {
+        let at = props + written as usize * 260;
+        unsafe {
+            std::ptr::write_bytes(at as *mut u8, 0, 260);
+            std::ptr::copy_nonoverlapping(
+                c"VK_KHR_android_surface".as_ptr() as *const u8,
+                at as *mut u8,
+                23,
+            );
+            ((at + 256) as *mut u32).write_unaligned(1);
+            (count as *mut u32).write_unaligned(written + 1);
+        }
+        0
+    } else if rc == 0 {
+        5 // VK_INCOMPLETE: no room for the emulated Android surface extension
+    } else {
+        rc
+    }
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_vk_create_instance(info: usize, alloc: usize, out: usize) -> i32 {
+    type CreateInstance = unsafe extern "C" fn(usize, usize, usize) -> i32;
+    let real = host_vulkan_sym("vkCreateInstance");
+    if real == 0 || info == 0 {
+        return -3;
+    }
+    let real: CreateInstance = unsafe { std::mem::transmute(real) };
+    let mut copy = [0u8; 64];
+    unsafe { std::ptr::copy_nonoverlapping(info as *const u8, copy.as_mut_ptr(), 64) };
+    let ext_count = unsafe { (info as *const u8).add(48) as *const u32 };
+    let ext_ptrs = unsafe { (info as *const u8).add(56) as *const usize };
+    let n = unsafe { ext_count.read_unaligned() } as usize;
+    let pp = unsafe { ext_ptrs.read_unaligned() };
+    let mut exts = Vec::with_capacity(n + 1);
+    let mut have_portability = false;
+    for i in 0..n {
+        let p = unsafe { ((pp + i * 8) as *const usize).read_unaligned() };
+        if p == 0 {
+            continue;
+        }
+        let name = crate::jni::cstr_ro(p as u64);
+        if name == "VK_KHR_android_surface" {
+            continue;
+        }
+        have_portability |= name == "VK_KHR_portability_enumeration";
+        exts.push(p);
+    }
+    if !have_portability {
+        exts.push(c"VK_KHR_portability_enumeration".as_ptr() as usize);
+    }
+    exts.push(c"VK_EXT_headless_surface".as_ptr() as usize);
+    unsafe {
+        let old_flags = (copy.as_ptr().add(16) as *const u32).read_unaligned();
+        (copy.as_mut_ptr().add(16) as *mut u32).write_unaligned(old_flags | 1); // enumerate portability
+        (copy.as_mut_ptr().add(48) as *mut u32).write_unaligned(exts.len() as u32);
+        (copy.as_mut_ptr().add(56) as *mut usize).write_unaligned(exts.as_ptr() as usize);
+    }
+    let rc = unsafe { real(copy.as_ptr() as usize, alloc, out) };
+    if crate::dbg_flag("OVELO_NATIVEDBG") || rc != 0 {
+        eprintln!("[vk] create_instance rc={rc} exts={}", exts.len());
+    }
+    rc
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_vk_create_android_surface(
+    instance: usize,
+    _info: usize,
+    alloc: usize,
+    out: usize,
+) -> i32 {
+    type CreateHeadless = unsafe extern "C" fn(usize, usize, usize, usize) -> i32;
+    let real = host_vulkan_sym("vkCreateHeadlessSurfaceEXT");
+    if real == 0 {
+        return -3;
+    }
+    let real: CreateHeadless = unsafe { std::mem::transmute(real) };
+    let mut info = [0u8; 24];
+    unsafe {
+        (info.as_mut_ptr() as *mut u32).write_unaligned(1_000_256_000);
+    }
+    let rc = unsafe { real(instance, info.as_ptr() as usize, alloc, out) };
+    if crate::dbg_flag("OVELO_NATIVEDBG") || rc != 0 {
+        eprintln!("[vk] android surface via headless rc={rc}");
+    }
+    rc
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_vk_get_instance_proc_addr(instance: usize, name: usize) -> usize {
+    let n = crate::jni::cstr_ro(name as u64);
+    match n.as_str() {
+        "vkGetInstanceProcAddr" => {
+            return host_thunk(sh_vk_get_instance_proc_addr as *const () as usize)
+        }
+        "vkGetDeviceProcAddr" => {
+            return host_thunk(sh_vk_get_device_proc_addr as *const () as usize)
+        }
+        "vkCreateInstance" => return host_thunk(sh_vk_create_instance as *const () as usize),
+        "vkEnumerateInstanceExtensionProperties" => {
+            return host_thunk(sh_vk_enumerate_instance_extension_properties as *const () as usize)
+        }
+        "vkCreateAndroidSurfaceKHR" => {
+            return host_thunk(sh_vk_create_android_surface as *const () as usize)
+        }
+        _ => {}
+    }
+    type GetProc = unsafe extern "C" fn(usize, usize) -> usize;
+    let real = host_vulkan_sym("vkGetInstanceProcAddr");
+    if real == 0 {
+        return 0;
+    }
+    let real: GetProc = unsafe { std::mem::transmute(real) };
+    let f = unsafe { real(instance, name) };
+    if f == 0 {
+        0
+    } else {
+        host_thunk(f)
+    }
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_vk_get_device_proc_addr(device: usize, name: usize) -> usize {
+    type GetProc = unsafe extern "C" fn(usize, usize) -> usize;
+    let real = host_vulkan_sym("vkGetDeviceProcAddr");
+    if real == 0 {
+        return 0;
+    }
+    let real: GetProc = unsafe { std::mem::transmute(real) };
+    let f = unsafe { real(device, name) };
+    if f == 0 {
+        0
+    } else {
+        host_thunk(f)
+    }
+}
+
+#[cfg(target_os = "macos")]
 extern "C" fn sh_dlopen(path: usize, mode: i32) -> usize {
     let n = if path != 0 {
         crate::jni::cstr_ro(path as u64)
     } else {
         String::new()
     };
+    if crate::dbg_flag("OVELO_NATIVEDBG") {
+        eprintln!("[dlopen] {n}");
+    }
+    if n == "libc.so" || n.ends_with("/libc.so") || n == "libc.so.6" {
+        return 0xE630;
+    }
+    if n.ends_with("libvulkan.so") || n.ends_with("libvulkan.so.1") {
+        return host_vulkan_lib();
+    }
     if n.ends_with("libEGL.so") || n.ends_with("libEGL.so.1") {
         return 0xE610;
     }
@@ -4424,6 +4780,18 @@ extern "C" fn sh_dlopen(path: usize, mode: i32) -> usize {
     }
     let c = std::ffi::CString::new(n).unwrap_or_else(|_| std::ffi::CString::new("").unwrap());
     unsafe { dlopen(c.as_ptr(), mode) as usize }
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_dlclose(_handle: usize) -> i32 {
+    // Guest handles are logical handles (or host libraries intentionally
+    // kept alive for later symbol resolution); do not invalidate either.
+    0
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_dlerror() -> usize {
+    0
 }
 
 #[cfg(target_os = "macos")]
@@ -4436,10 +4804,15 @@ extern "C" fn sh_dlsym(handle: usize, name: usize) -> usize {
             .unwrap_or(0);
     }
     if let Some(p) = builtin_shim(&n) {
-        return p;
+        return host_thunk(p);
     }
     let c = std::ffi::CString::new(n).unwrap_or_else(|_| std::ffi::CString::new("").unwrap());
-    unsafe { dlsym(handle as *mut std::ffi::c_void, c.as_ptr()) as usize }
+    let f = unsafe { dlsym(handle as *mut std::ffi::c_void, c.as_ptr()) as usize };
+    if f == 0 {
+        0
+    } else {
+        host_thunk(f)
+    }
 }
 
 #[cfg(target_os = "macos")]
@@ -6146,9 +6519,8 @@ fn builtin_shim(name: &str) -> Option<usize> {
         "getauxval" | "__register_atfork" => sh_zero as *const () as usize,
         "prctl" => sh_zero as *const () as usize,
         "sched_setaffinity" => sh_zero as *const () as usize,
-        "syscall" | "clock_nanosleep" | "epoll_create1" | "epoll_ctl" | "epoll_wait" => {
-            sh_neg1 as *const () as usize
-        }
+        "syscall" | "epoll_create1" | "epoll_ctl" | "epoll_wait" => sh_neg1 as *const () as usize,
+        "clock_nanosleep" => sh_clock_nanosleep as *const () as usize,
         "clock_gettime" => sh_clock_gettime as *const () as usize,
         "clock_getres" => sh_clock_getres as *const () as usize,
         "getrandom" => sh_getrandom as *const () as usize,
@@ -6211,7 +6583,6 @@ fn builtin_shim(name: &str) -> Option<usize> {
         | "AConfiguration_fromAssetManager"
         | "ALooper_acquire"
         | "ALooper_release"
-        | "ALooper_wake"
         | "AInputQueue_attachLooper"
         | "AInputQueue_detachLooper"
         | "AInputQueue_finishEvent"
@@ -6246,8 +6617,11 @@ fn builtin_shim(name: &str) -> Option<usize> {
         | "AMotionEvent_getAction"
         | "AMotionEvent_getPointerCount"
         | "AMotionEvent_getPointerId"
-        | "ALooper_pollOnce"
-        | "ALooper_addFd" => sh_zero as *const () as usize,
+        | "ALooper_wake" => sh_zero as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "ALooper_addFd" => sh_alooper_add_fd as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "ALooper_pollOnce" | "ALooper_pollAll" => sh_alooper_poll_once as *const () as usize,
         #[cfg(target_os = "macos")]
         "AMotionEvent_getAxisValue" => sh_zero as *const () as usize,
         #[cfg(target_os = "macos")]
@@ -6261,7 +6635,23 @@ fn builtin_shim(name: &str) -> Option<usize> {
         #[cfg(target_os = "macos")]
         "dlopen" => sh_dlopen as *const () as usize,
         #[cfg(target_os = "macos")]
+        "dlclose" => sh_dlclose as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "dlerror" => sh_dlerror as *const () as usize,
+        #[cfg(target_os = "macos")]
         "dlsym" => sh_dlsym as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "vkCreateInstance" => sh_vk_create_instance as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "vkEnumerateInstanceExtensionProperties" => {
+            sh_vk_enumerate_instance_extension_properties as *const () as usize
+        }
+        #[cfg(target_os = "macos")]
+        "vkCreateAndroidSurfaceKHR" => sh_vk_create_android_surface as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "vkGetInstanceProcAddr" => sh_vk_get_instance_proc_addr as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "vkGetDeviceProcAddr" => sh_vk_get_device_proc_addr as *const () as usize,
         #[cfg(target_os = "macos")]
         "eglGetDisplay" | "eglGetPlatformDisplay" => sh_egl_get_display as *const () as usize,
         #[cfg(target_os = "macos")]
