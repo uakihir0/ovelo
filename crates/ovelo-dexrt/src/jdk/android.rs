@@ -2290,6 +2290,12 @@ pub(crate) fn call(
                             state: HostState::Bytes(b, _),
                             ..
                         }) => b.clone(),
+                        Some(Obj::Host {
+                            state: HostState::Path(p),
+                            ..
+                        }) => {
+                            std::rc::Rc::new(std::fs::read(io::fspath(vm, p)).unwrap_or_default())
+                        }
                         _ => std::rc::Rc::new(vec![]),
                     },
                     _ => std::rc::Rc::new(vec![]),
