@@ -53,6 +53,7 @@ pub struct HostWindow {
     /// Translated motion events waiting for the driver.
     input_q: VecDeque<MotionEvent>,
     key_q: VecDeque<crate::KeyInput>,
+    modifiers: winit::keyboard::ModifiersState,
     /// Whether the primary pointer is currently down.
     pointer_down: bool,
 }
@@ -71,6 +72,7 @@ impl HostWindow {
             cursor: (0.0, 0.0),
             input_q: VecDeque::new(),
             key_q: VecDeque::new(),
+            modifiers: winit::keyboard::ModifiersState::empty(),
             pointer_down: false,
         }
     }
@@ -140,8 +142,13 @@ impl ApplicationHandler for HostWindow {
                     self.input_q.push_back(self.motion(MotionAction::Move));
                 }
             }
+            WindowEvent::ModifiersChanged(modifiers) => {
+                self.modifiers = modifiers.state();
+            }
             WindowEvent::KeyboardInput { event, .. } => {
-                self.key_q.push_back(crate::map_key_input(&event));
+                let mut key = crate::map_key_input(&event);
+                key.meta_state = crate::android_meta_state(self.modifiers);
+                self.key_q.push_back(key);
             }
             WindowEvent::MouseInput {
                 state: ElementState::Pressed,

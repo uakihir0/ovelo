@@ -1913,12 +1913,17 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
         let mut dead = false;
         for key in w.take_keys() {
             if let Some((vm, _)) = &mut guest {
-                let (action, keycode, unicode, repeat) =
-                    (key.action, key.keycode, key.unicode, key.repeat);
+                let (action, keycode, unicode, repeat, meta_state) = (
+                    key.action,
+                    key.keycode,
+                    key.unicode,
+                    key.repeat,
+                    key.meta_state,
+                );
                 if std::env::var_os("OVELO_KEYDBG").is_some() {
                     eprintln!("[keydbg] host a{action} code{keycode} u{unicode} repeat{repeat}");
                 }
-                ovelo_dexrt::native_key_push(action, keycode, i32::from(repeat));
+                ovelo_dexrt::native_key_push(action, keycode, i32::from(repeat), meta_state);
                 let _ = sup.supervise("key", move || {
                     vm.dispatch_key(action, keycode, unicode, repeat)
                 });

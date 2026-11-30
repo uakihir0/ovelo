@@ -5117,6 +5117,7 @@ struct NativeInputEvent {
     y: f32,
     keycode: i32,
     repeat: i32,
+    meta_state: i32,
 }
 
 #[cfg(target_os = "macos")]
@@ -5231,11 +5232,12 @@ pub(crate) fn native_input_push(x: i32, y: i32, action: i32) {
         y: y as f32 * scale,
         keycode: 0,
         repeat: 0,
+        meta_state: 0,
     });
 }
 
 #[cfg(target_os = "macos")]
-pub(crate) fn native_key_push(action: i32, keycode: i32, repeat: i32) {
+pub(crate) fn native_key_push(action: i32, keycode: i32, repeat: i32, meta_state: i32) {
     native_input_push_event(NativeInputEvent {
         event_type: 1,
         action,
@@ -5243,6 +5245,7 @@ pub(crate) fn native_key_push(action: i32, keycode: i32, repeat: i32) {
         y: 0.0,
         keycode,
         repeat,
+        meta_state,
     });
 }
 
@@ -5350,6 +5353,11 @@ extern "C" fn sh_key_code(event: usize) -> i32 {
 #[cfg(target_os = "macos")]
 extern "C" fn sh_key_repeat(event: usize) -> i32 {
     input_event(event).map(|e| e.repeat).unwrap_or(0)
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_key_meta_state(event: usize) -> i32 {
+    input_event(event).map(|e| e.meta_state).unwrap_or(0)
 }
 
 #[cfg(target_os = "macos")]
@@ -8501,8 +8509,7 @@ fn builtin_shim(name: &str) -> Option<usize> {
         | "AConfiguration_getTouchscreen"
         | "AConfiguration_getUiModeNight"
         | "AConfiguration_getUiModeType"
-        | "AAssetDir_getNextFileName"
-        | "AKeyEvent_getMetaState" => sh_zero as *const () as usize,
+        | "AAssetDir_getNextFileName" => sh_zero as *const () as usize,
         #[cfg(target_os = "macos")]
         "AInputQueue_attachLooper" => sh_input_attach_looper as *const () as usize,
         #[cfg(target_os = "macos")]
@@ -8521,6 +8528,8 @@ fn builtin_shim(name: &str) -> Option<usize> {
         "AKeyEvent_getKeyCode" => sh_key_code as *const () as usize,
         #[cfg(target_os = "macos")]
         "AKeyEvent_getRepeatCount" => sh_key_repeat as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "AKeyEvent_getMetaState" => sh_key_meta_state as *const () as usize,
         #[cfg(target_os = "macos")]
         "AMotionEvent_getAction" => sh_motion_action as *const () as usize,
         #[cfg(target_os = "macos")]
