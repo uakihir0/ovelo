@@ -478,6 +478,14 @@ pub(crate) fn with_guest_tls_at<R>(site: &'static str, f: impl FnOnce() -> R) ->
             *tcb.add(SLOT_HOST_TPIDR) = old as u64;
         }
         core::arch::asm!("msr tpidr_el0, {t}", t = in(reg) tcb as usize);
+        if crate::dbg_flag("OVELO_NATIVEDBG") {
+            let mut probe: usize;
+            core::arch::asm!("mrs {}, tpidr_el0", out(reg) probe);
+            eprintln!(
+                "[tls] {site} set tcb={:#x} probe={probe:#x} old={old:#x}",
+                tcb as usize
+            );
+        }
         TLS_TRACE[8].store(tcb as usize as u64, std::sync::atomic::Ordering::Relaxed);
         // OVELO_TLSPROBE: allocation inside the swapped window — if the
         // crash is malloc's TPIDR-keyed per-thread magazine state, a
@@ -588,7 +596,14 @@ extern "C" fn sh_pthread_create(
         }
     }
     let b = Box::into_raw(Box::new((entry, arg)));
-    let r = unsafe { pthread_create(tid, attr, tramp, b as *mut c_void) };
+    // Bionic and Darwin pthread_attr_t layouts differ. Treating the
+    // guest attr as a Darwin attr makes Rust/std thread spawns fail
+    // with EINVAL; default attributes are the closest portable subset.
+    let _ = attr;
+    let r = unsafe { pthread_create(tid, std::ptr::null(), tramp, b as *mut c_void) };
+    if crate::dbg_flag("OVELO_NATIVEDBG") {
+        eprintln!("[native-activity] pthread_create entry={entry:#x} rc={r}");
+    }
     if r != 0 {
         unsafe { drop(Box::from_raw(b)) }
     }
@@ -1693,8 +1708,10 @@ pub fn install_crash_dump() {
             sigaction(11, &sa, std::ptr::null_mut());
             sigaction(10, &sa, std::ptr::null_mut()); // SIGBUS — writes to non-writable guest pages
             sigaction(4, &sa, std::ptr::null_mut()); // SIGILL — bad guest insn
-            excport::start();
-            excport::start_watchdog();
+            if std::env::var_os("OVELO_NO_EXCPORT").is_none() {
+                excport::start();
+                excport::start_watchdog();
+            }
         }
         let _ = dladdr as *const (); // keep decl referenced
     }
@@ -2070,6 +2087,132 @@ extern "C" fn sh_assert2(file: *const i8, line: i32, func: *const i8, msg: *cons
 extern "C" fn sh_zero() -> i64 {
     0
 }
+fn darwin_clock_id(clock: i32) -> i32 {
+    match clock {
+        // Linux clock ids differ from Darwin. Translate the ids Rust/Android
+        // binaries commonly use; realtime is zero on both systems.
+        1 | 7 => 6, // MONOTONIC / BOOTTIME -> CLOCK_MONOTONIC
+        2 => 12,    // PROCESS_CPUTIME_ID
+        3 => 16,    // THREAD_CPUTIME_ID
+        4 => 4,     // MONOTONIC_RAW
+        _ => clock,
+    }
+}
+
+extern "C" fn sh_clock_gettime(clock: i32, ts: usize) -> i32 {
+    unsafe extern "C" {
+        fn clock_gettime(clock: i32, ts: *mut std::ffi::c_void) -> i32;
+    }
+    if ts == 0 {
+        return -1;
+    }
+    unsafe { clock_gettime(darwin_clock_id(clock), ts as *mut std::ffi::c_void) }
+}
+
+extern "C" fn sh_clock_getres(clock: i32, ts: usize) -> i32 {
+    unsafe extern "C" {
+        fn clock_getres(clock: i32, ts: *mut std::ffi::c_void) -> i32;
+    }
+    unsafe { clock_getres(darwin_clock_id(clock), ts as *mut std::ffi::c_void) }
+}
+
+extern "C" fn sh_getrandom(buf: usize, len: usize, _flags: u32) -> isize {
+    unsafe extern "C" {
+        fn arc4random_buf(buf: *mut std::ffi::c_void, len: usize);
+    }
+    if buf == 0 && len != 0 {
+        return -1;
+    }
+    unsafe { arc4random_buf(buf as *mut std::ffi::c_void, len) };
+    len as isize
+}
+
+extern "C" fn sh_eventfd(_init: u32, flags: i32) -> i32 {
+    unsafe extern "C" {
+        fn socket(domain: i32, typ: i32, protocol: i32) -> i32;
+        fn bind(fd: i32, addr: *const std::ffi::c_void, len: u32) -> i32;
+        fn getsockname(fd: i32, addr: *mut std::ffi::c_void, len: *mut u32) -> i32;
+        fn connect(fd: i32, addr: *const std::ffi::c_void, len: u32) -> i32;
+        fn close(fd: i32) -> i32;
+        fn fcntl(fd: i32, cmd: i32, arg: i32) -> i32;
+    }
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    struct SockaddrIn {
+        len: u8,
+        family: u8,
+        port: u16,
+        addr: u32,
+        zero: [u8; 8],
+    }
+    // Linux eventfd is one descriptor whose writes become readable on
+    // the same descriptor. A UDP socket connected to its own loopback
+    // address has exactly that shape for android-activity's 8-byte wakeups.
+    let fd = unsafe { socket(2, 2, 0) }; // AF_INET, SOCK_DGRAM
+    if fd < 0 {
+        return -1;
+    }
+    let mut addr = SockaddrIn {
+        len: std::mem::size_of::<SockaddrIn>() as u8,
+        family: 2,
+        port: 0,
+        addr: 0x7f00_0001u32.to_be(),
+        zero: [0; 8],
+    };
+    let mut alen = std::mem::size_of::<SockaddrIn>() as u32;
+    let ok = unsafe {
+        bind(fd, &addr as *const _ as *const std::ffi::c_void, alen) == 0
+            && getsockname(fd, &mut addr as *mut _ as *mut std::ffi::c_void, &mut alen) == 0
+            && connect(fd, &addr as *const _ as *const std::ffi::c_void, alen) == 0
+    };
+    if !ok {
+        unsafe { close(fd) };
+        return -1;
+    }
+    if flags & 0x800 != 0 {
+        // EFD_NONBLOCK has Linux O_NONBLOCK's bit layout.
+        unsafe {
+            let cur = fcntl(fd, 3, 0); // F_GETFL
+            if cur >= 0 {
+                // The guest flag uses Linux O_NONBLOCK (0x800); Darwin's
+                // O_NONBLOCK bit is 0x4.
+                fcntl(fd, 4, cur | 0x4); // F_SETFL
+            }
+        }
+    }
+    fd
+}
+
+extern "C" fn sh_pipe2(fds_out: usize, _flags: i32) -> i32 {
+    unsafe extern "C" {
+        fn pipe(fds: *mut i32) -> i32;
+    }
+    if fds_out == 0 {
+        return -1;
+    }
+    let mut fds = [-1, -1];
+    let r = unsafe { pipe(fds.as_mut_ptr()) };
+    if r == 0 {
+        unsafe { ((fds_out as *mut i32).add(0)).write_unaligned(fds[0]) };
+        unsafe { ((fds_out as *mut i32).add(1)).write_unaligned(fds[1]) };
+    }
+    r
+}
+
+extern "C" fn sh_dup2(oldfd: i32, newfd: i32) -> i32 {
+    // android-activity dup2()s stdout/stderr into a logcat pipe. ovelo's
+    // android-log shim already writes to the host stderr, and hiding all
+    // native diagnostics inside that pipe makes bootstrap failures
+    // undebuggable; keep the host descriptors attached instead.
+    if matches!(newfd, 1 | 2) {
+        return newfd;
+    }
+    unsafe extern "C" {
+        fn dup2(oldfd: i32, newfd: i32) -> i32;
+    }
+    unsafe { dup2(oldfd, newfd) }
+}
+
 extern "C" fn sh_neg1() -> i64 {
     -1
 }
@@ -4107,6 +4250,237 @@ extern "C" fn sh_egl_get_proc(name: usize) -> usize {
 }
 
 #[cfg(target_os = "macos")]
+type NativeGlFrame = Option<(Vec<u8>, i32, i32)>;
+
+#[cfg(target_os = "macos")]
+pub(crate) static NATIVE_GL_FRAME: LazyLock<Mutex<NativeGlFrame>> =
+    LazyLock::new(|| Mutex::new(None));
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_egl_success() -> usize {
+    1
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_egl_get_display(_d: usize) -> usize {
+    0xE61
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_egl_initialize(_d: usize, major: usize, minor: usize) -> usize {
+    if major != 0 {
+        unsafe { (major as *mut i32).write_unaligned(1) };
+    }
+    if minor != 0 {
+        unsafe { (minor as *mut i32).write_unaligned(5) };
+    }
+    1
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_egl_error() -> usize {
+    0x3000 // EGL_SUCCESS
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_egl_query_string(_d: usize, name: i32) -> usize {
+    static EMPTY: &[u8] = b" ";
+    static CLIENT_APIS: &[u8] = b"OpenGL_ES ";
+    static VENDOR: &[u8] = b"ovelo ";
+    static VERSION: &[u8] = b"1.5 ovelo ";
+    static EXTS: &[u8] = b"EGL_KHR_create_context EGL_KHR_surfaceless_context ";
+    let s = match name {
+        0x3053 => VENDOR,
+        0x3054 => VERSION,
+        0x3055 => EXTS,
+        0x308D => CLIENT_APIS,
+        _ => EMPTY,
+    };
+    s.as_ptr() as usize
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_egl_choose_config(
+    _d: usize,
+    _attrs: usize,
+    configs: usize,
+    count: i32,
+    num: usize,
+) -> usize {
+    if configs != 0 && count > 0 {
+        unsafe { (configs as *mut usize).write_unaligned(0xE62) };
+    }
+    if num != 0 {
+        unsafe { (num as *mut i32).write_unaligned(1) };
+    }
+    1
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_egl_config_attrib(_d: usize, _cfg: usize, attr: i32, out: usize) -> usize {
+    if out == 0 {
+        return 0;
+    }
+    let v = match attr {
+        0x3020 => 32,
+        0x3021..=0x3024 => 8,
+        0x3025 => 24,
+        0x3026 => 8,
+        0x3033 => 0x5,
+        0x3040 => 0x44, // ES2|ES3 renderable
+        0x3042 => 0x44,
+        _ => 0,
+    };
+    unsafe { (out as *mut i32).write_unaligned(v) };
+    1
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_egl_create_context(_d: usize, _cfg: usize, _share: usize, _attrs: usize) -> usize {
+    0xE63
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_egl_create_surface(_d: usize, _cfg: usize, _win: usize, _attrs: usize) -> usize {
+    0xE64
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_egl_make_current(_d: usize, _draw: usize, _read: usize, _ctx: usize) -> usize {
+    glctx::make_current(360, 640);
+    1
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_egl_swap_buffers(_d: usize, _surface: usize) -> usize {
+    if let Some(frame) = glctx::read_rgba() {
+        *NATIVE_GL_FRAME.lock().unwrap() = Some(frame);
+    }
+    1
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_egl_query_surface(_d: usize, _surface: usize, attr: i32, out: usize) -> usize {
+    if out == 0 {
+        return 0;
+    }
+    let v = match attr {
+        0x3057 => 360, // EGL_WIDTH
+        0x3056 => 640, // EGL_HEIGHT
+        0x3033 => 0x5, // WINDOW|PBUFFER
+        _ => 0,
+    };
+    unsafe { (out as *mut i32).write_unaligned(v) };
+    1
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_egl_query_context(_d: usize, _ctx: usize, attr: i32, out: usize) -> usize {
+    if out == 0 {
+        return 0;
+    }
+    let v = if attr == 0x3098 { 3 } else { 0 }; // EGL_CONTEXT_CLIENT_VERSION
+    unsafe { (out as *mut i32).write_unaligned(v) };
+    1
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_egl_get_sync_attrib(_d: usize, _sync: usize, attr: i32, out: usize) -> usize {
+    if out == 0 {
+        return 0;
+    }
+    let v = if attr == 0x30F1 { 0x30F2 } else { 0 }; // EGL_SYNC_STATUS/SIGNALED
+    unsafe { (out as *mut usize).write_unaligned(v as usize) };
+    1
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_egl_client_wait_sync(
+    _d: usize,
+    _sync: usize,
+    _flags: i32,
+    _timeout: u64,
+) -> usize {
+    0x30A2 // EGL_CONDITION_SATISFIED
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_egl_sync(_d: usize, _typ: usize, _attrs: usize) -> usize {
+    0xE65
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_dlopen(path: usize, mode: i32) -> usize {
+    let n = if path != 0 {
+        crate::jni::cstr_ro(path as u64)
+    } else {
+        String::new()
+    };
+    if n.ends_with("libEGL.so") || n.ends_with("libEGL.so.1") {
+        return 0xE610;
+    }
+    if n.contains("libGLES") {
+        return 0xE620;
+    }
+    let c = std::ffi::CString::new(n).unwrap_or_else(|_| std::ffi::CString::new("").unwrap());
+    unsafe { dlopen(c.as_ptr(), mode) as usize }
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_dlsym(handle: usize, name: usize) -> usize {
+    let n = crate::jni::cstr_ro(name as u64);
+    if handle == 0xE610 || handle == 0xE620 {
+        return builtin_shim(&n)
+            .or_else(|| host_dlsym(&n))
+            .map(host_thunk)
+            .unwrap_or(0);
+    }
+    if let Some(p) = builtin_shim(&n) {
+        return p;
+    }
+    let c = std::ffi::CString::new(n).unwrap_or_else(|_| std::ffi::CString::new("").unwrap());
+    unsafe { dlsym(handle as *mut std::ffi::c_void, c.as_ptr()) as usize }
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_one(_a: usize, _b: usize, _c: usize, _d: usize) -> usize {
+    1
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_alooper_for_thread() -> usize {
+    if crate::dbg_flag("OVELO_NATIVEDBG") {
+        eprintln!("[native-activity] ALooper_forThread");
+    }
+    1
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_window_width(_w: usize) -> i32 {
+    360
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_window_height(_w: usize) -> i32 {
+    640
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_sdk_version(_c: usize) -> i32 {
+    36
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_asset_buffer(asset: usize) -> usize {
+    AASSETS
+        .lock()
+        .unwrap()
+        .get(&asset)
+        .map(|(d, _)| d.as_ptr() as usize)
+        .unwrap_or(0)
+}
+
+#[cfg(target_os = "macos")]
 extern "C" fn sh_void_n(_a: usize, _b: usize, _c: usize, _d: usize) {}
 
 #[cfg(target_os = "macos")]
@@ -4154,6 +4528,55 @@ extern "C" fn sh_fd_set_chk(fd: i32, set: usize, _set_size: usize) {
         sh_chk_fail();
     }
     unsafe { *(set as *mut u64).add(fd as usize / 64) |= 1u64 << (fd as usize % 64) };
+}
+
+#[cfg(target_os = "macos")]
+static PTHREAD_KEYS: LazyLock<Mutex<HashMap<i32, usize>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+#[cfg(target_os = "macos")]
+static PTHREAD_TLS: LazyLock<Mutex<HashMap<(u64, i32), usize>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+#[cfg(target_os = "macos")]
+static NEXT_PTHREAD_KEY: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(1);
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_pthread_key_create(key: usize, destructor: usize) -> i32 {
+    if key == 0 {
+        return 22; // EINVAL
+    }
+    let k = NEXT_PTHREAD_KEY.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    PTHREAD_KEYS.lock().unwrap().insert(k, destructor);
+    unsafe { (key as *mut i32).write_unaligned(k) };
+    0
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_pthread_key_delete(key: i32) -> i32 {
+    PTHREAD_KEYS.lock().unwrap().remove(&key);
+    PTHREAD_TLS.lock().unwrap().retain(|(_, k), _| *k != key);
+    0
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_pthread_getspecific(key: i32) -> usize {
+    PTHREAD_TLS
+        .lock()
+        .unwrap()
+        .get(&(unsafe { mach_thread_id() }, key))
+        .copied()
+        .unwrap_or(0)
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_pthread_setspecific(key: i32, value: usize) -> i32 {
+    if !PTHREAD_KEYS.lock().unwrap().contains_key(&key) {
+        return 22; // EINVAL
+    }
+    PTHREAD_TLS
+        .lock()
+        .unwrap()
+        .insert((unsafe { mach_thread_id() }, key), value);
+    0
 }
 
 #[cfg(target_os = "macos")]
@@ -5720,11 +6143,27 @@ fn builtin_shim(name: &str) -> Option<usize> {
         "__vsnprintf_chk" => sh_vsnprintf_chk as *const () as usize,
         "__errno" => sh_errno as *const () as usize,
         "__assert2" => sh_assert2 as *const () as usize,
-        "getauxval" => sh_zero as *const () as usize,
+        "getauxval" | "__register_atfork" => sh_zero as *const () as usize,
         "prctl" => sh_zero as *const () as usize,
         "sched_setaffinity" => sh_zero as *const () as usize,
-        "syscall" => sh_neg1 as *const () as usize,
+        "syscall" | "clock_nanosleep" | "epoll_create1" | "epoll_ctl" | "epoll_wait" => {
+            sh_neg1 as *const () as usize
+        }
+        "clock_gettime" => sh_clock_gettime as *const () as usize,
+        "clock_getres" => sh_clock_getres as *const () as usize,
+        "getrandom" => sh_getrandom as *const () as usize,
+        "eventfd" => sh_eventfd as *const () as usize,
+        "pipe2" => sh_pipe2 as *const () as usize,
+        "dup2" => sh_dup2 as *const () as usize,
         "gettid" => sh_gettid as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "pthread_key_create" => sh_pthread_key_create as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "pthread_key_delete" => sh_pthread_key_delete as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "pthread_getspecific" => sh_pthread_getspecific as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "pthread_setspecific" => sh_pthread_setspecific as *const () as usize,
         #[cfg(target_arch = "aarch64")]
         "pthread_create" => sh_pthread_create as *const () as usize,
         "__open_2" => sh_open2 as *const () as usize,
@@ -5752,9 +6191,115 @@ fn builtin_shim(name: &str) -> Option<usize> {
         #[cfg(target_os = "macos")]
         "ANativeWindow_fromSurface" => sh_native_window_from_surface as *const () as usize,
         #[cfg(target_os = "macos")]
+        "ANativeActivity_finish" | "ANativeActivity_setWindowFlags" => {
+            sh_void_n as *const () as usize
+        }
+        #[cfg(target_os = "macos")]
+        "ANativeWindow_acquire" | "ANativeWindow_release" => sh_void_n as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "ANativeWindow_getWidth" => sh_window_width as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "ANativeWindow_getHeight" => sh_window_height as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "AConfiguration_new" | "AConfiguration_copy" | "ALooper_prepare" => {
+            sh_one as *const () as usize
+        }
+        #[cfg(target_os = "macos")]
+        "ALooper_forThread" => sh_alooper_for_thread as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "AConfiguration_delete"
+        | "AConfiguration_fromAssetManager"
+        | "ALooper_acquire"
+        | "ALooper_release"
+        | "ALooper_wake"
+        | "AInputQueue_attachLooper"
+        | "AInputQueue_detachLooper"
+        | "AInputQueue_finishEvent"
+        | "AAssetDir_close" => sh_void_n as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "AConfiguration_getSdkVersion" => sh_sdk_version as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "AConfiguration_getCountry"
+        | "AConfiguration_getDensity"
+        | "AConfiguration_getKeyboard"
+        | "AConfiguration_getKeysHidden"
+        | "AConfiguration_getLanguage"
+        | "AConfiguration_getMcc"
+        | "AConfiguration_getMnc"
+        | "AConfiguration_getNavHidden"
+        | "AConfiguration_getNavigation"
+        | "AConfiguration_getOrientation"
+        | "AConfiguration_getScreenLong"
+        | "AConfiguration_getScreenSize"
+        | "AConfiguration_getTouchscreen"
+        | "AConfiguration_getUiModeNight"
+        | "AConfiguration_getUiModeType"
+        | "AAssetDir_getNextFileName"
+        | "AInputQueue_getEvent"
+        | "AInputQueue_preDispatchEvent"
+        | "AInputEvent_getDeviceId"
+        | "AInputEvent_getType"
+        | "AKeyEvent_getAction"
+        | "AKeyEvent_getKeyCode"
+        | "AKeyEvent_getMetaState"
+        | "AKeyEvent_getRepeatCount"
+        | "AMotionEvent_getAction"
+        | "AMotionEvent_getPointerCount"
+        | "AMotionEvent_getPointerId"
+        | "ALooper_pollOnce"
+        | "ALooper_addFd" => sh_zero as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "AMotionEvent_getAxisValue" => sh_zero as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "AAssetManager_openDir" => sh_one as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "AAsset_getBuffer" => sh_asset_buffer as *const () as usize,
+        #[cfg(target_os = "macos")]
         "eglGetCurrentContext" | "eglGetCurrentDisplay" | "eglGetCurrentSurface" => {
             sh_egl_current as *const () as usize
         }
+        #[cfg(target_os = "macos")]
+        "dlopen" => sh_dlopen as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "dlsym" => sh_dlsym as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "eglGetDisplay" | "eglGetPlatformDisplay" => sh_egl_get_display as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "eglInitialize" => sh_egl_initialize as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "eglGetError" => sh_egl_error as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "eglQueryString" => sh_egl_query_string as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "eglChooseConfig" => sh_egl_choose_config as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "eglGetConfigAttrib" => sh_egl_config_attrib as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "eglCreateContext" => sh_egl_create_context as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "eglCreateWindowSurface" | "eglCreatePbufferSurface" | "eglCreatePixmapSurface" => {
+            sh_egl_create_surface as *const () as usize
+        }
+        #[cfg(target_os = "macos")]
+        "eglMakeCurrent" => sh_egl_make_current as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "eglSwapBuffers" => sh_egl_swap_buffers as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "eglCreateSync" | "eglCreateFenceSyncKHR" => sh_egl_sync as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "eglClientWaitSync" | "eglClientWaitSyncKHR" => {
+            sh_egl_client_wait_sync as *const () as usize
+        }
+        #[cfg(target_os = "macos")]
+        "eglBindAPI" | "eglSwapInterval" | "eglTerminate" | "eglDestroyContext"
+        | "eglDestroySurface" | "eglDestroySync" | "eglWaitClient" | "eglWaitGL"
+        | "eglSurfaceAttrib" => sh_egl_success as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "eglQuerySurface" => sh_egl_query_surface as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "eglQueryContext" => sh_egl_query_context as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "eglGetSyncAttrib" | "eglGetSyncAttribKHR" => sh_egl_get_sync_attrib as *const () as usize,
         #[cfg(target_os = "macos")]
         "eglGetProcAddress" => sh_egl_get_proc as *const () as usize,
         #[cfg(target_os = "macos")]
@@ -6741,5 +7286,9 @@ fn apply_relr(
 impl NativeLib {
     pub fn sym(&self, name: &str) -> Option<usize> {
         self.exports.get(name).copied()
+    }
+
+    pub fn base(&self) -> usize {
+        self.map as usize
     }
 }

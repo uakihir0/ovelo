@@ -3938,6 +3938,13 @@ pub(crate) fn host_supers(d: &str) -> &'static [&'static str] {
             "Landroid/content/Context;",
             OBJ,
         ],
+        "Landroid/app/NativeActivity;" => &[
+            "Landroid/app/Activity;",
+            "Landroid/content/ContextThemeWrapper;",
+            "Landroid/content/ContextWrapper;",
+            "Landroid/content/Context;",
+            OBJ,
+        ],
         "Landroid/app/Application;" => &[
             "Landroid/content/ContextWrapper;",
             "Landroid/content/Context;",

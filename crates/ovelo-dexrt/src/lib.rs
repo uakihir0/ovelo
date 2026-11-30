@@ -753,6 +753,7 @@ pub struct Vm {
     /// at call time through the normal name dispatch. Indexed by
     /// `mid & !GX_NAMED`; see jni.rs.
     pub(crate) jni_named: Vec<(String, String, String)>,
+    pub(crate) jni_named_fields: Vec<(String, String, String)>,
     /// Exception a native call left pending (Throw/ThrowNew); 0 = none,
     /// `u32::MAX` = thrown without an object handle.
     pub jni_pending_exc: u32,
@@ -1177,6 +1178,7 @@ impl Vm {
             natives: Vec::new(),
             jni_mids: Vec::new(),
             jni_named: Vec::new(),
+            jni_named_fields: Vec::new(),
             jni_fids: Vec::new(),
             jni_pending_exc: 0,
             field_idx_cache: std::cell::RefCell::new(HashMap::new()),
@@ -1908,6 +1910,22 @@ impl Vm {
     /// `<init>` (a class without one gets `Object.<init>`'s no-op).
     /// Returns the heap handle.
     pub fn instantiate(&mut self, class_desc: &str) -> Result<u32> {
+        // NativeActivity is normally referenced only from the manifest;
+        // unlike ordinary app activities there may be no dex type or
+        // subclass for it. It is still a real host-backed Activity.
+        if class_desc == "Landroid/app/NativeActivity;"
+            && self
+                .type_index_of(class_desc)
+                .and_then(|ty| self.def_of(ty).map(|_| ()))
+                .is_none()
+        {
+            return Ok(self.heap.alloc(Obj::Host {
+                class_idx: u64::MAX,
+                desc: class_desc.to_string(),
+                fields: HashMap::new(),
+                state: HostState::Empty,
+            }));
+        }
         let ty = self
             .type_index_of(class_desc)
             .ok_or_else(|| errd("dexrt.class.missing", class_desc.to_string()))?;
@@ -2348,7 +2366,9 @@ impl Vm {
             // `View.measure`, …). Route it through the builtin
             // dispatcher so host arms still apply when the caller is
             // the host itself rather than a dex invoke site.
-            let desc = self.type_desc_of(ci).unwrap_or_default();
+            let desc = self
+                .type_desc_of(ci)
+                .unwrap_or_else(|_| jdk::class_of(self, V::Ref(this)));
             // Views constructed by dex code (e.g. `TabLayout.TabView`)
             // never passed through `make_view_named`, so P_IS_VIEW is
             // unset and `is_viewish` drops every View builtin —
