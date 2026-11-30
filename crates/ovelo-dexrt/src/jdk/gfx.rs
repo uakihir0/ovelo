@@ -6,7 +6,7 @@
 
 use super::{
     android, f64v, fields_mut, host, i32v, jstr, params, pseudo_get, pseudo_set, s, sv,
-    P_BITMAP_SLOT, P_DATA,
+    P_BITMAP_SLOT, P_BOUNDS, P_DATA,
 };
 use crate::value::{CanvasOp, HostState, Obj, PaintState, PathCmd, V};
 use crate::{Rt, Vm};
@@ -3477,7 +3477,11 @@ fn picturedrawable_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option
         "draw" => {
             if let (V::Ref(dh), canvas) = (arg(args, 0), arg(args, 1)) {
                 if let Some(V::Ref(ph)) = pseudo_get(vm, dh, P_BITMAP_SLOT) {
-                    picture_replay(vm, canvas, ph, None);
+                    let bounds = match pseudo_get(vm, dh, P_BOUNDS) {
+                        Some(V::Ref(rh)) if rh != 0 => Some(V::Ref(rh)),
+                        _ => None,
+                    };
+                    picture_replay(vm, canvas, ph, bounds);
                 }
             }
             Some(None)
