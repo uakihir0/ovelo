@@ -4248,6 +4248,158 @@ extern "C" fn sh_egl_get_proc(name: usize) -> usize {
 }
 
 #[cfg(target_os = "macos")]
+pub(crate) static NATIVE_GL_FRAME: LazyLock<Mutex<Option<(Vec<u8>, i32, i32)>>> =
+    LazyLock::new(|| Mutex::new(None));
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_egl_success() -> usize {
+    1
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_egl_get_display(_d: usize) -> usize {
+    0xE61
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_egl_initialize(_d: usize, major: usize, minor: usize) -> usize {
+    if major != 0 {
+        unsafe { (major as *mut i32).write_unaligned(1) };
+    }
+    if minor != 0 {
+        unsafe { (minor as *mut i32).write_unaligned(5) };
+    }
+    1
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_egl_error() -> usize {
+    0x3000 // EGL_SUCCESS
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_egl_query_string(_d: usize, name: i32) -> usize {
+    static EMPTY: &[u8] = b" ";
+    static CLIENT_APIS: &[u8] = b"OpenGL_ES ";
+    static VENDOR: &[u8] = b"ovelo ";
+    static VERSION: &[u8] = b"1.5 ovelo ";
+    static EXTS: &[u8] = b"EGL_KHR_create_context EGL_KHR_surfaceless_context ";
+    let s = match name {
+        0x3053 => CLIENT_APIS,
+        0x3054 => VENDOR,
+        0x3055 => VERSION,
+        0x3056 => EXTS,
+        _ => EMPTY,
+    };
+    s.as_ptr() as usize
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_egl_choose_config(
+    _d: usize,
+    _attrs: usize,
+    configs: usize,
+    count: i32,
+    num: usize,
+) -> usize {
+    if configs != 0 && count > 0 {
+        unsafe { (configs as *mut usize).write_unaligned(0xE62) };
+    }
+    if num != 0 {
+        unsafe { (num as *mut i32).write_unaligned(1) };
+    }
+    1
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_egl_config_attrib(_d: usize, _cfg: usize, attr: i32, out: usize) -> usize {
+    if out == 0 {
+        return 0;
+    }
+    let v = match attr {
+        0x3020 => 32,
+        0x3021..=0x3024 => 8,
+        0x3025 => 24,
+        0x3026 => 8,
+        0x3033 => 0x5,
+        0x3040 => 0x44, // ES2|ES3 renderable
+        0x3042 => 0x44,
+        _ => 0,
+    };
+    unsafe { (out as *mut i32).write_unaligned(v) };
+    1
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_egl_create_context(_d: usize, _cfg: usize, _share: usize, _attrs: usize) -> usize {
+    0xE63
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_egl_create_surface(_d: usize, _cfg: usize, _win: usize, _attrs: usize) -> usize {
+    0xE64
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_egl_make_current(_d: usize, _draw: usize, _read: usize, _ctx: usize) -> usize {
+    glctx::make_current(360, 640);
+    1
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_egl_swap_buffers(_d: usize, _surface: usize) -> usize {
+    if let Some(frame) = glctx::read_rgba() {
+        *NATIVE_GL_FRAME.lock().unwrap() = Some(frame);
+    }
+    1
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_egl_client_wait_sync(
+    _d: usize,
+    _sync: usize,
+    _flags: i32,
+    _timeout: u64,
+) -> usize {
+    0x30A2 // EGL_CONDITION_SATISFIED
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_egl_sync(_d: usize, _typ: usize, _attrs: usize) -> usize {
+    0xE65
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_dlopen(path: usize, mode: i32) -> usize {
+    let n = if path != 0 {
+        crate::jni::cstr_ro(path as u64)
+    } else {
+        String::new()
+    };
+    if n.ends_with("libEGL.so") || n.ends_with("libEGL.so.1") {
+        return 0xE610;
+    }
+    if n.contains("libGLES") {
+        return 0xE620;
+    }
+    let c = std::ffi::CString::new(n).unwrap_or_else(|_| std::ffi::CString::new("").unwrap());
+    unsafe { dlopen(c.as_ptr(), mode) as usize }
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_dlsym(handle: usize, name: usize) -> usize {
+    let n = crate::jni::cstr_ro(name as u64);
+    if handle == 0xE610 || handle == 0xE620 {
+        return builtin_shim(&n).or_else(|| host_dlsym(&n)).unwrap_or(0);
+    }
+    if let Some(p) = builtin_shim(&n) {
+        return p;
+    }
+    let c = std::ffi::CString::new(n).unwrap_or_else(|_| std::ffi::CString::new("").unwrap());
+    unsafe { dlsym(handle as *mut std::ffi::c_void, c.as_ptr()) as usize }
+}
+
+#[cfg(target_os = "macos")]
 extern "C" fn sh_one(_a: usize, _b: usize, _c: usize, _d: usize) -> usize {
     1
 }
@@ -6064,6 +6216,44 @@ fn builtin_shim(name: &str) -> Option<usize> {
             sh_egl_current as *const () as usize
         }
         #[cfg(target_os = "macos")]
+        "dlopen" => sh_dlopen as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "dlsym" => sh_dlsym as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "eglGetDisplay" | "eglGetPlatformDisplay" => sh_egl_get_display as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "eglInitialize" => sh_egl_initialize as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "eglGetError" => sh_egl_error as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "eglQueryString" => sh_egl_query_string as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "eglChooseConfig" => sh_egl_choose_config as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "eglGetConfigAttrib" => sh_egl_config_attrib as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "eglCreateContext" => sh_egl_create_context as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "eglCreateWindowSurface" | "eglCreatePbufferSurface" | "eglCreatePixmapSurface" => {
+            sh_egl_create_surface as *const () as usize
+        }
+        #[cfg(target_os = "macos")]
+        "eglMakeCurrent" => sh_egl_make_current as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "eglSwapBuffers" => sh_egl_swap_buffers as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "eglCreateSync" | "eglCreateFenceSyncKHR" => sh_egl_sync as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "eglClientWaitSync" | "eglClientWaitSyncKHR" => {
+            sh_egl_client_wait_sync as *const () as usize
+        }
+        #[cfg(target_os = "macos")]
+        "eglBindAPI" | "eglSwapInterval" | "eglTerminate" | "eglDestroyContext"
+        | "eglDestroySurface" | "eglDestroySync" | "eglWaitClient" | "eglWaitGL"
+        | "eglSurfaceAttrib" | "eglQuerySurface" | "eglQueryContext" | "eglGetSyncAttrib" => {
+            sh_egl_success as *const () as usize
+        }
+        #[cfg(target_os = "macos")]
         "eglGetProcAddress" => sh_egl_get_proc as *const () as usize,
         #[cfg(target_os = "macos")]
         "glBindFramebuffer" | "glBindFramebufferEXT" | "glBindFramebufferOES" => {
@@ -7049,5 +7239,9 @@ fn apply_relr(
 impl NativeLib {
     pub fn sym(&self, name: &str) -> Option<usize> {
         self.exports.get(name).copied()
+    }
+
+    pub fn base(&self) -> usize {
+        self.map as usize
     }
 }

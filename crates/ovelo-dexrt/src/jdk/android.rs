@@ -711,9 +711,10 @@ fn native_activity_on_create(vm: &mut Vm, activity: u32) {
     pseudo_set(vm, activity, P_NATIVE_BOOTED, V::I32(1));
     let libname = native_activity_lib_name(vm).unwrap_or_else(|| "main".into());
     let loaded = crate::jni::load_native_lib(vm, &libname, false);
-    let Some(entry) = loaded.and_then(|idx| {
+    let Some(entry) = loaded.and_then(|base| {
         vm.natives
-            .get(idx)
+            .iter()
+            .find(|l| l.base() == base)
             .and_then(|l| l.exports.get("ANativeActivity_onCreate").copied())
     }) else {
         eprintln!("[native-activity] {libname}: ANativeActivity_onCreate missing");

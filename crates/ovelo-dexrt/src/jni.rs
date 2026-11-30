@@ -2273,7 +2273,10 @@ pub(crate) fn load_native_lib(vm: &mut Vm, arg: &str, absolute: bool) -> Option<
         // Soname already mapped (e.g. as a dep of an earlier lib) —
         // JNI_OnLoad runs once per image, so nothing to do.
         eprintln!("[jni] loadLibrary {arg}: already loaded");
-        return None;
+        return vm
+            .natives
+            .iter()
+            .find_map(|l| cands.iter().any(|c| l.name == *c).then(|| l.base()));
     };
     if !libs.is_empty() {
         eprintln!("[jni] deps loaded: {}", libs.len());
@@ -2284,6 +2287,7 @@ pub(crate) fn load_native_lib(vm: &mut Vm, arg: &str, absolute: bool) -> Option<
         "[jni] loaded {path} exports={} onload={onload:?}",
         lib.exports.len()
     );
+    let base = lib.base();
     vm.natives.push(lib);
     if let Some(addr) = onload {
         let iargs = [vm_ptr() as u64, 0, 0, 0, 0, 0, 0, 0];
@@ -2291,7 +2295,7 @@ pub(crate) fn load_native_lib(vm: &mut Vm, arg: &str, absolute: bool) -> Option<
         let (rc, _) = with_vm(vm, |_| call_native(addr, &iargs, &fargs, &[]));
         eprintln!("[jni] JNI_OnLoad -> {rc:#x}");
     }
-    Some(vm.natives.len() - 1)
+    Some(base)
 }
 
 /// Marshal dex args and call the native function. `iargs[0..2]` are the
