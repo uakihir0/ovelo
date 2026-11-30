@@ -710,12 +710,12 @@ fn native_activity_on_create(vm: &mut Vm, activity: u32) {
     }
     pseudo_set(vm, activity, P_NATIVE_BOOTED, V::I32(1));
     let libname = native_activity_lib_name(vm).unwrap_or_else(|| "main".into());
-    crate::jni::load_native_lib(vm, &libname, false);
-    let Some(entry) = vm
-        .natives
-        .iter()
-        .find_map(|l| l.exports.get("ANativeActivity_onCreate").copied())
-    else {
+    let loaded = crate::jni::load_native_lib(vm, &libname, false);
+    let Some(entry) = loaded.and_then(|idx| {
+        vm.natives
+            .get(idx)
+            .and_then(|l| l.exports.get("ANativeActivity_onCreate").copied())
+    }) else {
         eprintln!("[native-activity] {libname}: ANativeActivity_onCreate missing");
         return;
     };

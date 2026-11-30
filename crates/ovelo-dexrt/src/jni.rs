@@ -2207,7 +2207,7 @@ pub(crate) fn native_addr(vm: &Vm, class: &str, name: &str, sig: &str) -> Option
 /// libGDX's loader tries `lib<name>arm64.so` before `lib<name>.so`, so
 /// both spellings are candidates; `load()`'s absolute path reduces to
 /// its basename inside `lib/arm64-v8a/`.
-pub(crate) fn load_native_lib(vm: &mut Vm, arg: &str, absolute: bool) {
+pub(crate) fn load_native_lib(vm: &mut Vm, arg: &str, absolute: bool) -> Option<usize> {
     init_tables();
     let cands: Vec<String> = if absolute {
         let base = arg.rsplit('/').next().unwrap_or(arg);
@@ -2225,7 +2225,7 @@ pub(crate) fn load_native_lib(vm: &mut Vm, arg: &str, absolute: bool) {
         .and_then(|r| cands.iter().find_map(|p| r.read(p).map(|b| (p.clone(), b))));
     let Some((path, bytes)) = found else {
         eprintln!("[jni] loadLibrary {arg}: no arm64 .so in apk");
-        return;
+        return None;
     };
     // libglide-webp's JNI_OnLoad corrupts the host heap (native code
     // shares our address space; crash surfaces in a later host malloc
@@ -2247,7 +2247,7 @@ pub(crate) fn load_native_lib(vm: &mut Vm, arg: &str, absolute: bool) {
     };
     if denied {
         eprintln!("[jni] loadLibrary {arg}: {path} skipped (denylist)");
-        return;
+        return None;
     }
     // DT_NEEDED deps live beside the requested lib in the APK; each
     // dep is mapped before the dependent so its exports are in the
@@ -2264,7 +2264,7 @@ pub(crate) fn load_native_lib(vm: &mut Vm, arg: &str, absolute: bool) {
             Ok(l) => l,
             Err(e) => {
                 eprintln!("[jni] load_so {path}: {e}");
-                return;
+                return None;
             }
         }
     };
@@ -2273,7 +2273,7 @@ pub(crate) fn load_native_lib(vm: &mut Vm, arg: &str, absolute: bool) {
         // Soname already mapped (e.g. as a dep of an earlier lib) —
         // JNI_OnLoad runs once per image, so nothing to do.
         eprintln!("[jni] loadLibrary {arg}: already loaded");
-        return;
+        return None;
     };
     if !libs.is_empty() {
         eprintln!("[jni] deps loaded: {}", libs.len());
@@ -2291,6 +2291,7 @@ pub(crate) fn load_native_lib(vm: &mut Vm, arg: &str, absolute: bool) {
         let (rc, _) = with_vm(vm, |_| call_native(addr, &iargs, &fargs, &[]));
         eprintln!("[jni] JNI_OnLoad -> {rc:#x}");
     }
+    Some(vm.natives.len() - 1)
 }
 
 /// Marshal dex args and call the native function. `iargs[0..2]` are the
