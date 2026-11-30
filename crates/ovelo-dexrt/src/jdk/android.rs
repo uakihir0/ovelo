@@ -3189,8 +3189,10 @@ fn audio_bytes_per_ms(vm: &Vm, h: u32) -> i64 {
 fn audio_update_consumed(vm: &mut Vm, h: u32) {
     if pseudo_i64(vm, h, P_AUDIO_PLAYING) != 0 {
         let elapsed = (now_ms() - pseudo_i64(vm, h, P_AUDIO_START_MS)).max(0);
-        let consumed =
-            pseudo_i64(vm, h, P_AUDIO_CONSUMED_BASE) + elapsed * audio_bytes_per_ms(vm, h);
+        let written = pseudo_i64(vm, h, P_AUDIO_WRITTEN);
+        let consumed = (pseudo_i64(vm, h, P_AUDIO_CONSUMED_BASE)
+            + elapsed * audio_bytes_per_ms(vm, h))
+        .min(written);
         pseudo_set(vm, h, P_AUDIO_CONSUMED_BASE, V::I64(consumed));
         pseudo_set(vm, h, P_AUDIO_START_MS, V::I64(now_ms()));
     }
