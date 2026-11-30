@@ -374,6 +374,10 @@ pub struct Vm {
     pub apk_res: Option<Box<res::ApkResources>>,
     /// Latest document URL loaded into each guest `WebView` handle.
     pub(crate) webview_documents: HashMap<u32, String>,
+    /// Activity that owned each WebView document load. A foregrounded
+    /// activity without this WebView must hide its native overlay even if the
+    /// previous activity's view tree remains allocated.
+    pub(crate) webview_activity: HashMap<u32, u32>,
     /// Most recent WebView that loaded a document. HashMap iteration is
     /// unordered, so foreground selection must not derive from the map.
     pub(crate) webview_primary: Option<u32>,
@@ -1120,6 +1124,7 @@ impl Vm {
             toast_overlays: Vec::new(),
             apk_res: None,
             webview_documents: HashMap::new(),
+            webview_activity: HashMap::new(),
             webview_primary: None,
             webview_requests: Vec::new(),
             dbs: HashMap::new(),
@@ -2871,6 +2876,11 @@ impl Vm {
     /// pseudo-loads do not replace the document tracked here.
     pub fn primary_webview_document(&self) -> Option<(u32, String)> {
         self.webview_primary
+            .filter(|h| {
+                self.webview_activity
+                    .get(h)
+                    .is_none_or(|activity| *activity == self.cur_activity)
+            })
             .and_then(|h| self.webview_documents.get(&h).map(|url| (h, url.clone())))
     }
 
