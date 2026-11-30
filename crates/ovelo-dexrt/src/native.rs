@@ -5748,6 +5748,34 @@ extern "C" fn sh_vk_create_buffer(device: usize, info: usize, alloc: usize, out:
 }
 
 #[cfg(target_os = "macos")]
+fn vk_destroy_shadow(device: usize, buffer: usize, memory: usize) {
+    type Wait = unsafe extern "C" fn(usize) -> i32;
+    type Destroy = unsafe extern "C" fn(usize, usize, usize);
+    type Free = unsafe extern "C" fn(usize, usize, usize);
+    let wait = host_vulkan_sym("vkDeviceWaitIdle");
+    if wait != 0 {
+        let wait: Wait = unsafe { std::mem::transmute(wait) };
+        unsafe {
+            wait(device);
+        }
+    }
+    let destroy = host_vulkan_sym("vkDestroyBuffer");
+    if destroy != 0 {
+        let destroy: Destroy = unsafe { std::mem::transmute(destroy) };
+        unsafe {
+            destroy(device, buffer, 0);
+        }
+    }
+    let free = host_vulkan_sym("vkFreeMemory");
+    if free != 0 {
+        let free: Free = unsafe { std::mem::transmute(free) };
+        unsafe {
+            free(device, memory, 0);
+        }
+    }
+}
+
+#[cfg(target_os = "macos")]
 extern "C" fn sh_vk_destroy_buffer(device: usize, buffer: usize, alloc: usize) {
     type F = unsafe extern "C" fn(usize, usize, usize);
     VK_BUF_USAGES.lock().unwrap().remove(&buffer);
@@ -5760,6 +5788,20 @@ extern "C" fn sh_vk_destroy_buffer(device: usize, buffer: usize, alloc: usize) {
         .lock()
         .unwrap()
         .retain(|(v, i, _, _)| *v != buffer && *i != buffer);
+    let shadows: Vec<_> = {
+        let mut all = VK_EXPANSION_BUFFERS.lock().unwrap();
+        let keys: Vec<_> = all
+            .keys()
+            .copied()
+            .filter(|(v, i, _, _)| *v == buffer || *i == buffer)
+            .collect();
+        keys.into_iter()
+            .filter_map(|key| all.remove(&key))
+            .collect()
+    };
+    for (shadow, memory, _) in shadows {
+        vk_destroy_shadow(device, shadow, memory);
+    }
     let real = host_vulkan_sym("vkDestroyBuffer");
     if real != 0 {
         let f: F = unsafe { std::mem::transmute(real) };
@@ -5919,6 +5961,7 @@ fn vk_shadow_buffer(key: VkExpansionKey, len: usize) -> Option<usize> {
             return Some(buffer);
         }
     }
+    let old = VK_EXPANSION_BUFFERS.lock().unwrap().remove(&key);
     let device = VK_BUF_DEVICES.lock().unwrap().get(&key.0).copied()?;
     let physical = VK_DEVICE_PHYSICALS.lock().unwrap().get(&device).copied()?;
     let create = host_vulkan_sym("vkCreateBuffer");
@@ -6001,6 +6044,9 @@ fn vk_shadow_buffer(key: VkExpansionKey, len: usize) -> Option<usize> {
     }
     if unsafe { bind(device, buffer, memory, 0) } != 0 {
         return None;
+    }
+    if let Some((old_buffer, old_memory, _)) = old {
+        vk_destroy_shadow(device, old_buffer, old_memory);
     }
     VK_EXPANSION_BUFFERS
         .lock()
