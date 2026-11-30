@@ -7944,9 +7944,17 @@ fn context_call(
             }
             Some(None)
         }
-        // Activity-private preferences: the exact backing file name is
-        // not observable through the API, only persistence is.
-        "getPreferences" => Some(Some(prefs_file(vm, "activity"))),
+        // Activity-private preferences are keyed by the activity class name.
+        "getPreferences" => {
+            let cls = crate::jdk::class_of(vm, args[0]);
+            let local = cls
+                .trim_start_matches('L')
+                .trim_end_matches(';')
+                .rsplit(['/', '.'])
+                .next()
+                .unwrap_or("activity");
+            Some(Some(prefs_file(vm, &local.replace('$', "_"))))
+        }
         "setIntent"
         | "requestWindowFeature"
         | "setTitle"
