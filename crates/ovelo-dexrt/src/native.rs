@@ -2309,6 +2309,138 @@ extern "C" fn sh_pipe2(fds_out: usize, _flags: i32) -> i32 {
     r
 }
 
+/// Minimal Linux epoll facade backed by kqueue. Rust/Tokio creates an epoll
+/// instance while constructing even a blocking reqwest client, so returning
+/// failure here prevents all Mojang asset downloads in Torch.
+#[cfg(target_os = "macos")]
+#[allow(clippy::type_complexity)]
+static EPOLL_INTERESTS: LazyLock<Mutex<HashMap<(i32, i32), (u32, u64)>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+
+#[cfg(target_os = "macos")]
+fn kqueue_change(epfd: i32, fd: i32, filter: i16, flags: u16, udata: u64) -> i32 {
+    unsafe extern "C" {
+        fn kevent(
+            kq: i32,
+            changelist: *const u8,
+            nchanges: i32,
+            eventlist: *mut u8,
+            nevents: i32,
+            timeout: usize,
+        ) -> i32;
+    }
+    let mut ev = [0u8; 32];
+    unsafe {
+        (ev.as_mut_ptr() as *mut usize).write_unaligned(fd as usize);
+        (ev.as_mut_ptr().add(8) as *mut i16).write_unaligned(filter);
+        (ev.as_mut_ptr().add(10) as *mut u16).write_unaligned(flags);
+        (ev.as_mut_ptr().add(24) as *mut usize).write_unaligned(udata as usize);
+        kevent(epfd, ev.as_ptr(), 1, std::ptr::null_mut(), 0, 0)
+    }
+}
+
+extern "C" fn sh_epoll_create1(_flags: i32) -> i32 {
+    unsafe extern "C" {
+        fn kqueue() -> i32;
+    }
+    unsafe { kqueue() }
+}
+
+extern "C" fn sh_epoll_ctl(epfd: i32, op: i32, fd: i32, event: usize) -> i32 {
+    const EPOLL_CTL_ADD: i32 = 1;
+    const EPOLL_CTL_DEL: i32 = 2;
+    const EPOLL_CTL_MOD: i32 = 3;
+    if op == EPOLL_CTL_DEL {
+        EPOLL_INTERESTS.lock().unwrap().remove(&(epfd, fd));
+        kqueue_change(epfd, fd, -1, 0x2, 0);
+        kqueue_change(epfd, fd, -2, 0x2, 0);
+        return 0;
+    }
+    if event == 0 || (op != EPOLL_CTL_ADD && op != EPOLL_CTL_MOD) {
+        return -1;
+    }
+    let events = unsafe { (event as *const u32).read_unaligned() };
+    let data = unsafe { ((event + 8) as *const u64).read_unaligned() };
+    EPOLL_INTERESTS
+        .lock()
+        .unwrap()
+        .insert((epfd, fd), (events, data));
+    let mut rc = 0;
+    if events & 0x3 != 0 {
+        // EPOLLIN/EPOLLPRI
+        rc |= kqueue_change(epfd, fd, -1, 0x1 | 0x4, data);
+    }
+    if events & 0x4 != 0 {
+        // EPOLLOUT
+        rc |= kqueue_change(epfd, fd, -2, 0x1 | 0x4, data);
+    }
+    rc
+}
+
+extern "C" fn sh_epoll_wait(epfd: i32, events_out: usize, maxevents: i32, timeout_ms: i32) -> i32 {
+    unsafe extern "C" {
+        fn kevent(
+            kq: i32,
+            changelist: *const u8,
+            nchanges: i32,
+            eventlist: *mut u8,
+            nevents: i32,
+            timeout: usize,
+        ) -> i32;
+    }
+    if events_out == 0 || maxevents <= 0 {
+        return -1;
+    }
+    let max = maxevents.min(1024) as usize;
+    let mut host_events = vec![0u8; max * 32];
+    let mut ts = [0usize; 2];
+    let timeout = if timeout_ms < 0 {
+        0usize
+    } else {
+        ts[0] = (timeout_ms / 1000) as usize;
+        ts[1] = ((timeout_ms % 1000) * 1_000_000) as usize;
+        ts.as_ptr() as usize
+    };
+    let n = unsafe {
+        kevent(
+            epfd,
+            std::ptr::null(),
+            0,
+            host_events.as_mut_ptr(),
+            max as i32,
+            timeout,
+        )
+    };
+    if n <= 0 {
+        return n;
+    }
+    for i in 0..n as usize {
+        let at = host_events.as_ptr() as usize + i * 32;
+        let filter = unsafe { ((at + 8) as *const i16).read_unaligned() };
+        let flags = unsafe { ((at + 10) as *const u16).read_unaligned() };
+        let udata = unsafe { ((at + 24) as *const usize).read_unaligned() } as u64;
+        let mut out = 0u32;
+        if filter == -1 {
+            out |= 0x1; // EPOLLIN
+        }
+        if filter == -2 {
+            out |= 0x4; // EPOLLOUT
+        }
+        if flags & 0x4000 != 0 {
+            out |= 0x8; // EV_ERROR -> EPOLLERR
+        }
+        if flags & 0x8000 != 0 {
+            out |= 0x10; // EV_EOF -> EPOLLHUP
+        }
+        let dst = events_out + i * 16;
+        unsafe {
+            (dst as *mut u32).write_unaligned(out);
+            ((dst + 8) as *mut u64).write_unaligned(udata);
+        }
+    }
+    n
+}
+
 extern "C" fn sh_dup2(oldfd: i32, newfd: i32) -> i32 {
     // android-activity dup2()s stdout/stderr into a logcat pipe. ovelo's
     // android-log shim already writes to the host stderr, and hiding all
@@ -7315,7 +7447,10 @@ fn builtin_shim(name: &str) -> Option<usize> {
         "getauxval" | "__register_atfork" => sh_zero as *const () as usize,
         "prctl" => sh_zero as *const () as usize,
         "sched_setaffinity" => sh_zero as *const () as usize,
-        "syscall" | "epoll_create1" | "epoll_ctl" | "epoll_wait" => sh_neg1 as *const () as usize,
+        "syscall" => sh_neg1 as *const () as usize,
+        "epoll_create1" | "epoll_create" => sh_epoll_create1 as *const () as usize,
+        "epoll_ctl" => sh_epoll_ctl as *const () as usize,
+        "epoll_wait" | "epoll_pwait" => sh_epoll_wait as *const () as usize,
         "clock_nanosleep" => sh_clock_nanosleep as *const () as usize,
         "clock_gettime" => sh_clock_gettime as *const () as usize,
         "clock_getres" => sh_clock_getres as *const () as usize,
