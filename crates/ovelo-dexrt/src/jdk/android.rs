@@ -830,6 +830,20 @@ pub(crate) fn call(
     sig: &str,
     args: &[V],
 ) -> Rt<Option<Option<V>>> {
+    // Picture and its canvas playback have real implementations in gfx;
+    // the broad setter/getter/draw fallbacks below must not swallow them.
+    if matches!(
+        (class, name),
+        ("Landroid/graphics/Picture;", "draw")
+            | ("Landroid/graphics/Picture;", "getWidth")
+            | ("Landroid/graphics/Picture;", "getHeight")
+            | ("Landroid/graphics/drawable/PictureDrawable;", "setPicture")
+            | ("Landroid/graphics/drawable/PictureDrawable;", "getPicture")
+            | ("Landroid/graphics/drawable/PictureDrawable;", "draw")
+            | ("Landroid/graphics/Canvas;", "drawPicture")
+    ) {
+        return Ok(None);
+    }
     if name == "onCreate" {
         if let Some(V::Ref(h)) = args.first().copied() {
             if class_of(vm, V::Ref(h)) == "Landroid/app/NativeActivity;" {
