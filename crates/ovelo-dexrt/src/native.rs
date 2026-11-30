@@ -5696,7 +5696,7 @@ static VK_PENDING_EXPANSIONS: LazyLock<Mutex<HashSet<VkExpansionKey>>> =
 static VK_EXPANSION_BUFFERS: LazyLock<Mutex<HashMap<VkExpansionKey, VkExpansionBuffer>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 #[cfg(target_os = "macos")]
-static VK_CMD_VERTEX_BINDS: LazyLock<Mutex<HashMap<usize, usize>>> =
+static VK_CMD_VERTEX_BINDS: LazyLock<Mutex<HashMap<usize, (usize, u64)>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 #[cfg(target_os = "macos")]
 static VK_CMD_INDEX_BINDS: LazyLock<Mutex<HashMap<usize, VkIndexBinding>>> =
@@ -6118,7 +6118,15 @@ extern "C" fn sh_vk_cmd_bind_vertex_buffers(
     type F = unsafe extern "C" fn(usize, u32, u32, usize, usize);
     if first_binding == 0 && count != 0 && buffers != 0 {
         let buffer = unsafe { (buffers as *const usize).read_unaligned() };
-        VK_CMD_VERTEX_BINDS.lock().unwrap().insert(cmd, buffer);
+        let offset = if offsets != 0 {
+            unsafe { (offsets as *const u64).read_unaligned() }
+        } else {
+            0
+        };
+        VK_CMD_VERTEX_BINDS
+            .lock()
+            .unwrap()
+            .insert(cmd, (buffer, offset));
     }
     let real = host_vulkan_sym("vkCmdBindVertexBuffers");
     if real != 0 {
@@ -6151,12 +6159,12 @@ extern "C" fn sh_vk_cmd_draw_indexed(
     first_instance: u32,
 ) {
     if vertex_offset == 0 {
-        let vertex_buffer = VK_CMD_VERTEX_BINDS
+        let (vertex_buffer, vertex_bind_offset) = VK_CMD_VERTEX_BINDS
             .lock()
             .unwrap()
             .get(&cmd)
             .copied()
-            .unwrap_or(0);
+            .unwrap_or((0, 0));
         let (index_buffer, index_offset, index_type) = VK_CMD_INDEX_BINDS
             .lock()
             .unwrap()
@@ -6197,6 +6205,15 @@ extern "C" fn sh_vk_cmd_draw_indexed(
                         offsets.as_ptr() as usize,
                     );
                     draw(cmd, index_count, instances, first_index, first_instance);
+                    let original = [vertex_buffer];
+                    let original_offsets = [vertex_bind_offset];
+                    bind(
+                        cmd,
+                        0,
+                        1,
+                        original.as_ptr() as usize,
+                        original_offsets.as_ptr() as usize,
+                    );
                 }
                 return;
             }
