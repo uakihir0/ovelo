@@ -3034,12 +3034,16 @@ impl Vm {
                 if crate::dbg_flag("OVELO_DRAWDBG") {
                     eprintln!("[gldbg] surfaceCreated+Changed h{holder} cb{cb} {sw}x{sh}");
                 }
-                let _ = self.call_virtual(cb, "surfaceCreated", &[wh]);
-                let _ = self.call_virtual(
+                if let Err(e) = self.call_virtual(cb, "surfaceCreated", &[wh]) {
+                    eprintln!("[surface] surfaceCreated cb{cb} error {e}");
+                }
+                if let Err(e) = self.call_virtual(
                     cb,
                     "surfaceChanged",
                     &[wh, V::I32(0), V::I32(sw), V::I32(sh)],
-                );
+                ) {
+                    eprintln!("[surface] surfaceChanged cb{cb} error {e}");
+                }
                 self.surface_sizes.insert(holder, (sw, sh));
             }
             // Redispatch `surfaceChanged` on registered holders whose owning
