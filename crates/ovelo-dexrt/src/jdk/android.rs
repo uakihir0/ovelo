@@ -10282,8 +10282,7 @@ fn graphics_call(
                         p[2] = (c & 0xff) as u8;
                         p[3] = ((c >> 24) & 0xff) as u8;
                     }
-                    *rgba = std::rc::Rc::new(px);
-                    vm.view_gen = vm.view_gen.wrapping_add(1);
+                    gfx::bitmap_commit(vm, bh, px);
                 }
             }
             Some(None)
@@ -10364,13 +10363,7 @@ fn graphics_call(
                                     px[d + 3] = ((v >> 24) & 0xFF) as u8;
                                 }
                             }
-                            if let Some(Obj::Host {
-                                state: HostState::Bitmap { rgba: dst, .. },
-                                ..
-                            }) = vm.heap.get_mut(bh)
-                            {
-                                *dst = std::rc::Rc::new(px);
-                            }
+                            gfx::bitmap_commit(vm, bh, px);
                         }
                     }
                 }
@@ -10456,13 +10449,7 @@ fn graphics_call(
                             s += 4;
                         }
                     }
-                    if let Some(Obj::Host {
-                        state: HostState::Bitmap { rgba: dst, .. },
-                        ..
-                    }) = vm.heap.get_mut(bh)
-                    {
-                        *dst = std::rc::Rc::new(px);
-                    }
+                    gfx::bitmap_commit(vm, bh, px);
                 }
             }
             args[0]
@@ -11106,16 +11093,20 @@ fn bitmap_decode_opts(vm: &mut Vm, bytes: &[u8], args: &[V]) -> Option<V> {
             let rgba = img.to_rgba8();
             let (sw, sh) = rgba.dimensions();
             let raw = rgba.into_raw();
-            if let Some(Obj::Host {
-                state: HostState::Bitmap { w, h, rgba: dst },
-                ..
-            }) = vm.heap.get_mut(in_bm)
-            {
-                *dst = std::rc::Rc::new(if (*w, *h) == (sw, sh) {
+            let dims = match vm.heap.get(in_bm) {
+                Some(Obj::Host {
+                    state: HostState::Bitmap { w, h, .. },
+                    ..
+                }) => (*w, *h),
+                _ => (0, 0),
+            };
+            if dims != (0, 0) {
+                let px = if dims == (sw, sh) {
                     raw
                 } else {
-                    scale_rgba(sw, sh, &raw, *w, *h)
-                });
+                    scale_rgba(sw, sh, &raw, dims.0, dims.1)
+                };
+                gfx::bitmap_commit(vm, in_bm, px);
                 return Some(V::Ref(in_bm));
             }
         }

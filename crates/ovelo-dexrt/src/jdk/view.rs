@@ -996,6 +996,15 @@ pub(crate) fn invalid_seq(vm: &Vm, h: u32) -> i32 {
     pint(vm, h, P_INVALID_SEQ)
 }
 
+pub(crate) fn invalidate_bitmap_users(vm: &mut Vm, bitmap: u32) {
+    for h in vm.heap.live_handles() {
+        if pseudo_get(vm, h, P_IMAGE) == Some(V::Ref(bitmap)) {
+            let n = pint(vm, h, P_INVALID_SEQ);
+            pseudo_set(vm, h, P_INVALID_SEQ, V::I32(n.wrapping_add(1)));
+        }
+    }
+}
+
 pub(crate) fn layout_requested(vm: &Vm, h: u32) -> bool {
     pint(vm, h, P_LAYOUT_REQ) != 0
 }

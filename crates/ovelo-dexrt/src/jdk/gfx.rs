@@ -404,6 +404,27 @@ fn mat_max_scale(m: [f32; 6]) -> f32 {
     (((s11 + s22 + disc) / 2.0).sqrt()).max(1.0)
 }
 
+pub(crate) fn bitmap_commit(vm: &mut Vm, dst_h: u32, out: Vec<u8>) {
+    let changed = match vm.heap.get(dst_h) {
+        Some(Obj::Host {
+            state: HostState::Bitmap { rgba, .. },
+            ..
+        }) => rgba.as_ref() != &out,
+        _ => false,
+    };
+    if !changed {
+        return;
+    }
+    if let Some(Obj::Host {
+        state: HostState::Bitmap { rgba: dst, .. },
+        ..
+    }) = vm.heap.get_mut(dst_h)
+    {
+        *dst = std::rc::Rc::new(out);
+    }
+    super::view::invalidate_bitmap_users(vm, dst_h);
+}
+
 fn raster_stroke_to_bitmap(
     vm: &mut Vm,
     dst_h: u32,
@@ -488,14 +509,7 @@ fn raster_stroke_to_bitmap(
             blend_px_coverage(&mut out, pi * 4, paint.draw_argb(), mask.count_ones(), 4);
         }
     }
-    if let Some(Obj::Host {
-        state: HostState::Bitmap { rgba: dst, .. },
-        ..
-    }) = vm.heap.get_mut(dst_h)
-    {
-        *dst = std::rc::Rc::new(out);
-        vm.view_gen = vm.view_gen.wrapping_add(1);
-    }
+    bitmap_commit(vm, dst_h, out);
 }
 
 fn raster_path_to_bitmap(
@@ -565,13 +579,7 @@ fn raster_path_to_bitmap(
             }
         }
     }
-    if let Some(Obj::Host {
-        state: HostState::Bitmap { rgba: dst, .. },
-        ..
-    }) = vm.heap.get_mut(dst_h)
-    {
-        *dst = std::rc::Rc::new(out);
-    }
+    bitmap_commit(vm, dst_h, out);
     if paint.style != 0 {
         raster_stroke_to_bitmap(vm, dst_h, &src_contours, &contours, m, paint);
     }
@@ -587,13 +595,7 @@ fn bitmap_mutate(vm: &mut Vm, dst_h: u32, f: impl FnOnce(&mut Vec<u8>, u32, u32)
     };
     let mut out = base.as_ref().clone();
     f(&mut out, bw, bh);
-    if let Some(Obj::Host {
-        state: HostState::Bitmap { rgba: dst, .. },
-        ..
-    }) = vm.heap.get_mut(dst_h)
-    {
-        *dst = std::rc::Rc::new(out);
-    }
+    bitmap_commit(vm, dst_h, out);
 }
 
 fn bitmap_snapshot(vm: &Vm, dst_h: u32) -> Option<(Vec<u8>, u32, u32)> {
@@ -631,13 +633,7 @@ fn bitmap_restore_outside_clip(vm: &mut Vm, dst_h: u32, before: &[u8], clip: (f3
             out[i..i + 4].copy_from_slice(&before[i..i + 4]);
         }
     }
-    if let Some(Obj::Host {
-        state: HostState::Bitmap { rgba: dst, .. },
-        ..
-    }) = vm.heap.get_mut(dst_h)
-    {
-        *dst = std::rc::Rc::new(out);
-    }
+    bitmap_commit(vm, dst_h, out);
 }
 
 fn raster_bitmap_clipped(
@@ -1632,13 +1628,7 @@ fn bitmap_blit_affine(vm: &mut Vm, dst_h: u32, m: [f32; 6], src_dim: (u32, u32),
             }
         }
     }
-    if let Some(Obj::Host {
-        state: HostState::Bitmap { rgba: dst, .. },
-        ..
-    }) = vm.heap.get_mut(dst_h)
-    {
-        *dst = std::rc::Rc::new(out);
-    }
+    bitmap_commit(vm, dst_h, out);
 }
 
 /// Composite `src` (RGBA8, `sw`x`sh`) scaled into the dest rect
@@ -1691,13 +1681,7 @@ fn bitmap_blit(
             }
         }
     }
-    if let Some(Obj::Host {
-        state: HostState::Bitmap { rgba: dst, .. },
-        ..
-    }) = vm.heap.get_mut(dst_h)
-    {
-        *dst = std::rc::Rc::new(out);
-    }
+    bitmap_commit(vm, dst_h, out);
 }
 
 fn paint_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Option<V>>> {
