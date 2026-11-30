@@ -3359,9 +3359,14 @@ fn picture_replay(vm: &mut Vm, canvas: V, picture: u32, dst: Option<V>) {
             }
             canvas_replay_op(vm, canvas, CanvasOp::Restore);
         } else {
+            // Picture playback is isolated from the destination canvas:
+            // transforms or clips inside the recording must not leak into
+            // drawing that follows drawPicture.
+            canvas_replay_op(vm, canvas, CanvasOp::Save);
             for op in ops {
                 canvas_replay_op(vm, canvas, op);
             }
+            canvas_replay_op(vm, canvas, CanvasOp::Restore);
         }
         return;
     }
