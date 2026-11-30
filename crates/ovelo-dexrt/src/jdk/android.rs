@@ -682,6 +682,13 @@ fn load_saf_permissions(vm: &mut Vm) {
     vm.saf_uri_permissions_loaded = true;
     if let Ok(text) = std::fs::read_to_string(saf_permissions_path(vm)) {
         for uri in text.lines().map(str::trim).filter(|u| !u.is_empty()) {
+            // Top-level shared-storage grants are implicit in the desktop
+            // storage model. Older builds mistakenly persisted them after
+            // merely listing permissions; do not let those stale rows keep
+            // a deleted folder granted.
+            if implicit_top_level_saf_grant(uri) {
+                continue;
+            }
             if !vm.saf_uri_permissions.iter().any(|u| u == uri) {
                 vm.saf_uri_permissions.push(uri.to_string());
             }
@@ -689,13 +696,24 @@ fn load_saf_permissions(vm: &mut Vm) {
     }
 }
 
-fn save_saf_permissions(vm: &Vm) {
+fn persist_saf_permission(vm: &Vm, uri: &str) {
+    use std::io::Write as _;
     let _ = std::fs::create_dir_all(&vm.guest_root);
-    let mut body = vm.saf_uri_permissions.join("\n");
-    if !body.is_empty() {
-        body.push('\n');
+    if let Ok(mut f) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(saf_permissions_path(vm))
+    {
+        let _ = writeln!(f, "{uri}");
     }
-    let _ = std::fs::write(saf_permissions_path(vm), body);
+}
+
+fn implicit_top_level_saf_grant(uri: &str) -> bool {
+    if !uri.starts_with("content://com.android.externalstorage.documents/tree/") {
+        return false;
+    }
+    let (_id, rel) = db::saf_doc_rel(uri);
+    !rel.is_empty() && !rel.contains('/')
 }
 
 pub(crate) fn call(
@@ -1525,8 +1543,8 @@ pub(crate) fn call(
                 load_saf_permissions(vm);
                 if let Some(uri) = args.get(1).and_then(|v| sv(vm, *v)) {
                     if !vm.saf_uri_permissions.contains(&uri) {
+                        persist_saf_permission(vm, &uri);
                         vm.saf_uri_permissions.push(uri);
-                        save_saf_permissions(vm);
                     }
                 }
                 Some(None)
