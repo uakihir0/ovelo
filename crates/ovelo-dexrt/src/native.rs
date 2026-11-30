@@ -4913,6 +4913,252 @@ fn host_vulkan_sym(name: &str) -> usize {
 }
 
 #[cfg(target_os = "macos")]
+static VK_MEM_MAPS: LazyLock<Mutex<HashMap<usize, (usize, usize)>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+#[cfg(target_os = "macos")]
+static VK_BUF_MEMS: LazyLock<Mutex<HashMap<usize, (usize, usize)>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+#[cfg(target_os = "macos")]
+static VK_BUF_USAGES: LazyLock<Mutex<HashMap<usize, u32>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+#[cfg(target_os = "macos")]
+static VK_VERTEX_COPIES: LazyLock<Mutex<HashMap<usize, Vec<u8>>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+#[cfg(target_os = "macos")]
+static VK_INDEX_COPIES: LazyLock<Mutex<HashMap<usize, Vec<u8>>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+#[cfg(target_os = "macos")]
+static VK_LATEST_VERTEX_BUFFER: std::sync::atomic::AtomicUsize =
+    std::sync::atomic::AtomicUsize::new(0);
+#[cfg(target_os = "macos")]
+static VK_LATEST_INDEX_BUFFER: std::sync::atomic::AtomicUsize =
+    std::sync::atomic::AtomicUsize::new(0);
+#[cfg(target_os = "macos")]
+static VK_EXPANDED_COMMANDS: LazyLock<Mutex<HashSet<usize>>> =
+    LazyLock::new(|| Mutex::new(HashSet::new()));
+
+/// Read the host-visible bytes backing a Vulkan buffer copy source.
+#[cfg(target_os = "macos")]
+fn vk_mapped_buffer_bytes(buffer: usize, offset: usize, len: usize) -> Option<Vec<u8>> {
+    if len == 0 || len > 16 * 1024 * 1024 {
+        return None;
+    }
+    let (memory, memory_offset) = VK_BUF_MEMS.lock().unwrap().get(&buffer).copied()?;
+    let (mapped, _) = VK_MEM_MAPS.lock().unwrap().get(&memory).copied()?;
+    if mapped == 0 {
+        return None;
+    }
+    let at = mapped.checked_add(memory_offset)?.checked_add(offset)?;
+    Some(unsafe { std::slice::from_raw_parts(at as *const u8, len) }.to_vec())
+}
+
+/// MoltenVK in this process does not rasterize indexed draws correctly when
+/// reached through the Android guest's dynamically resolved Vulkan entry
+/// points. Keep the bytes of small vertex/index uploads so the indexed draw
+/// can be expanded to an equivalent non-indexed draw before the render pass.
+#[cfg(target_os = "macos")]
+extern "C" fn sh_vk_create_buffer(device: usize, info: usize, alloc: usize, out: usize) -> i32 {
+    type F = unsafe extern "C" fn(usize, usize, usize, usize) -> i32;
+    let real = host_vulkan_sym("vkCreateBuffer");
+    if real == 0 {
+        return -1;
+    }
+    let f: F = unsafe { std::mem::transmute(real) };
+    let rc = unsafe { f(device, info, alloc, out) };
+    if rc == 0 && info != 0 && out != 0 {
+        let usage = unsafe { ((info + 32) as *const u32).read_unaligned() };
+        let handle = unsafe { (out as *const usize).read_unaligned() };
+        if handle != 0 {
+            VK_BUF_USAGES.lock().unwrap().insert(handle, usage);
+        }
+    }
+    rc
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_vk_map_memory(
+    device: usize,
+    memory: usize,
+    offset: u64,
+    size: u64,
+    flags: u32,
+    out: usize,
+) -> i32 {
+    type F = unsafe extern "C" fn(usize, usize, u64, u64, u32, usize) -> i32;
+    let real = host_vulkan_sym("vkMapMemory");
+    if real == 0 {
+        return -1;
+    }
+    let f: F = unsafe { std::mem::transmute(real) };
+    let rc = unsafe { f(device, memory, offset, size, flags, out) };
+    if rc == 0 && out != 0 {
+        let ptr = unsafe { (out as *const usize).read_unaligned() };
+        VK_MEM_MAPS
+            .lock()
+            .unwrap()
+            .insert(memory, (ptr, size as usize));
+    }
+    rc
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_vk_bind_buffer_memory(
+    device: usize,
+    buffer: usize,
+    memory: usize,
+    offset: u64,
+) -> i32 {
+    type F = unsafe extern "C" fn(usize, usize, usize, u64) -> i32;
+    let real = host_vulkan_sym("vkBindBufferMemory");
+    if real == 0 {
+        return -1;
+    }
+    let f: F = unsafe { std::mem::transmute(real) };
+    let rc = unsafe { f(device, buffer, memory, offset) };
+    if rc == 0 {
+        VK_BUF_MEMS
+            .lock()
+            .unwrap()
+            .insert(buffer, (memory, offset as usize));
+    }
+    rc
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_vk_cmd_copy_buffer(
+    cmd: usize,
+    src: usize,
+    dst: usize,
+    count: u32,
+    regions: usize,
+) {
+    type F = unsafe extern "C" fn(usize, usize, usize, u32, usize);
+    if count == 1 && regions != 0 {
+        let src_off = unsafe { (regions as *const u64).read_unaligned() } as usize;
+        let dst_off = unsafe { ((regions + 8) as *const u64).read_unaligned() } as usize;
+        let len = unsafe { ((regions + 16) as *const u64).read_unaligned() } as usize;
+        let usage = VK_BUF_USAGES
+            .lock()
+            .unwrap()
+            .get(&dst)
+            .copied()
+            .unwrap_or(0);
+        if dst_off == 0 && len != 0 && (usage & 0xc0) != 0 {
+            if let Some(mut bytes) = vk_mapped_buffer_bytes(src, src_off, len) {
+                if usage & 0x80 != 0 && len.is_multiple_of(32) {
+                    VK_VERTEX_COPIES
+                        .lock()
+                        .unwrap()
+                        .insert(dst, std::mem::take(&mut bytes));
+                    VK_LATEST_VERTEX_BUFFER.store(dst, std::sync::atomic::Ordering::Relaxed);
+                } else if usage & 0x40 != 0 && len.is_multiple_of(4) {
+                    VK_INDEX_COPIES.lock().unwrap().insert(dst, bytes);
+                    VK_LATEST_INDEX_BUFFER.store(dst, std::sync::atomic::Ordering::Relaxed);
+                }
+            }
+        }
+    }
+    let real = host_vulkan_sym("vkCmdCopyBuffer");
+    if real != 0 {
+        let f: F = unsafe { std::mem::transmute(real) };
+        unsafe { f(cmd, src, dst, count, regions) };
+    }
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_vk_cmd_begin_render_pass(cmd: usize, info: usize, contents: u32) {
+    type F = unsafe extern "C" fn(usize, usize, u32);
+    VK_EXPANDED_COMMANDS.lock().unwrap().remove(&cmd);
+    let vertex_buffer = VK_LATEST_VERTEX_BUFFER.load(std::sync::atomic::Ordering::Relaxed);
+    let index_buffer = VK_LATEST_INDEX_BUFFER.load(std::sync::atomic::Ordering::Relaxed);
+    if vertex_buffer != 0 && index_buffer != 0 {
+        let vertices = VK_VERTEX_COPIES
+            .lock()
+            .unwrap()
+            .get(&vertex_buffer)
+            .cloned();
+        let indices = VK_INDEX_COPIES.lock().unwrap().get(&index_buffer).cloned();
+        if let (Some(vertices), Some(indices)) = (vertices, indices) {
+            if !vertices.is_empty() && indices.len() % 4 == 0 && !indices.is_empty() {
+                let index_count = indices.len() / 4;
+                let mut expanded = Vec::with_capacity(index_count * 32);
+                for i in 0..index_count {
+                    let index = unsafe {
+                        ((indices.as_ptr() as usize + i * 4) as *const u32).read_unaligned()
+                    } as usize;
+                    let at = index.saturating_mul(32);
+                    if at + 32 <= vertices.len() {
+                        expanded.extend_from_slice(&vertices[at..at + 32]);
+                    } else {
+                        expanded.resize(expanded.len() + 32, 0);
+                    }
+                }
+                let update = host_vulkan_sym("vkCmdUpdateBuffer");
+                if update != 0 && !expanded.is_empty() {
+                    type Update = unsafe extern "C" fn(usize, usize, u64, usize, usize);
+                    let update: Update = unsafe { std::mem::transmute(update) };
+                    let mut offset = 0usize;
+                    while offset < expanded.len() {
+                        let len = (expanded.len() - offset).min(65536);
+                        unsafe {
+                            update(
+                                cmd,
+                                vertex_buffer,
+                                offset as u64,
+                                len,
+                                expanded.as_ptr().add(offset) as usize,
+                            )
+                        };
+                        offset += len;
+                    }
+                    VK_EXPANDED_COMMANDS.lock().unwrap().insert(cmd);
+                }
+            }
+        }
+    }
+    let real = host_vulkan_sym("vkCmdBeginRenderPass");
+    if real != 0 {
+        let f: F = unsafe { std::mem::transmute(real) };
+        unsafe { f(cmd, info, contents) };
+    }
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_vk_cmd_draw_indexed(
+    cmd: usize,
+    index_count: u32,
+    instances: u32,
+    first_index: u32,
+    vertex_offset: i32,
+    first_instance: u32,
+) {
+    if vertex_offset == 0 && VK_EXPANDED_COMMANDS.lock().unwrap().contains(&cmd) {
+        type Draw = unsafe extern "C" fn(usize, u32, u32, u32, u32);
+        let draw = host_vulkan_sym("vkCmdDraw");
+        if draw != 0 {
+            let f: Draw = unsafe { std::mem::transmute(draw) };
+            unsafe { f(cmd, index_count, instances, first_index, first_instance) };
+            return;
+        }
+    }
+    type F = unsafe extern "C" fn(usize, u32, u32, u32, i32, u32);
+    let real = host_vulkan_sym("vkCmdDrawIndexed");
+    if real != 0 {
+        let f: F = unsafe { std::mem::transmute(real) };
+        unsafe {
+            f(
+                cmd,
+                index_count,
+                instances,
+                first_index,
+                vertex_offset,
+                first_instance,
+            )
+        };
+    }
+}
+
+#[cfg(target_os = "macos")]
 extern "C" fn sh_vk_enumerate_instance_extension_properties(
     layer: usize,
     count: usize,
@@ -5189,6 +5435,14 @@ extern "C" fn sh_vk_get_instance_proc_addr(instance: usize, name: usize) -> usiz
         "vkCreateAndroidSurfaceKHR" => {
             return host_thunk(sh_vk_create_android_surface as *const () as usize)
         }
+        "vkCreateBuffer" => return host_thunk(sh_vk_create_buffer as *const () as usize),
+        "vkMapMemory" => return host_thunk(sh_vk_map_memory as *const () as usize),
+        "vkBindBufferMemory" => return host_thunk(sh_vk_bind_buffer_memory as *const () as usize),
+        "vkCmdCopyBuffer" => return host_thunk(sh_vk_cmd_copy_buffer as *const () as usize),
+        "vkCmdBeginRenderPass" => {
+            return host_thunk(sh_vk_cmd_begin_render_pass as *const () as usize)
+        }
+        "vkCmdDrawIndexed" => return host_thunk(sh_vk_cmd_draw_indexed as *const () as usize),
         _ => {}
     }
     type GetProc = unsafe extern "C" fn(usize, usize) -> usize;
@@ -5207,6 +5461,18 @@ extern "C" fn sh_vk_get_instance_proc_addr(instance: usize, name: usize) -> usiz
 
 #[cfg(target_os = "macos")]
 extern "C" fn sh_vk_get_device_proc_addr(device: usize, name: usize) -> usize {
+    let n = crate::jni::cstr_ro(name as u64);
+    match n.as_str() {
+        "vkCreateBuffer" => return host_thunk(sh_vk_create_buffer as *const () as usize),
+        "vkMapMemory" => return host_thunk(sh_vk_map_memory as *const () as usize),
+        "vkBindBufferMemory" => return host_thunk(sh_vk_bind_buffer_memory as *const () as usize),
+        "vkCmdCopyBuffer" => return host_thunk(sh_vk_cmd_copy_buffer as *const () as usize),
+        "vkCmdBeginRenderPass" => {
+            return host_thunk(sh_vk_cmd_begin_render_pass as *const () as usize)
+        }
+        "vkCmdDrawIndexed" => return host_thunk(sh_vk_cmd_draw_indexed as *const () as usize),
+        _ => {}
+    }
     type GetProc = unsafe extern "C" fn(usize, usize) -> usize;
     let real = host_vulkan_sym("vkGetDeviceProcAddr");
     if real == 0 {
