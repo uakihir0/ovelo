@@ -4202,6 +4202,44 @@ static LOOPER_FDS: LazyLock<Mutex<HashMap<i32, LooperFdEntry>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
 #[cfg(target_os = "macos")]
+fn looper_wake_fds() -> (i32, i32) {
+    static WAKE: OnceLock<(i32, i32)> = OnceLock::new();
+    *WAKE.get_or_init(|| {
+        unsafe extern "C" {
+            fn pipe(fds: *mut i32) -> i32;
+            fn fcntl(fd: i32, cmd: i32, arg: i32) -> i32;
+        }
+        let mut fds = [-1, -1];
+        if unsafe { pipe(fds.as_mut_ptr()) } != 0 {
+            return (-1, -1);
+        }
+        for fd in fds {
+            unsafe {
+                let cur = fcntl(fd, 3, 0);
+                if cur >= 0 {
+                    fcntl(fd, 4, cur | 0x4);
+                }
+            }
+        }
+        (fds[0], fds[1])
+    })
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_alooper_wake(_looper: usize) {
+    unsafe extern "C" {
+        fn write(fd: i32, buf: *const c_void, len: usize) -> isize;
+    }
+    let (_, wake) = looper_wake_fds();
+    if wake >= 0 {
+        let b = [1u8];
+        unsafe {
+            write(wake, b.as_ptr() as *const c_void, 1);
+        }
+    }
+}
+
+#[cfg(target_os = "macos")]
 extern "C" fn sh_alooper_add_fd(
     _looper: usize,
     fd: i32,
@@ -4252,7 +4290,6 @@ extern "C" fn sh_alooper_poll_once(
         {
             eprintln!("[alooper] poll empty timeout={timeout}");
         }
-        return -3; // ALOOPER_POLL_TIMEOUT
     }
     static POLLS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
     if crate::dbg_flag("OVELO_NATIVEDBG")
@@ -4268,9 +4305,31 @@ extern "C" fn sh_alooper_poll_once(
             revents: 0,
         })
         .collect();
+    let (wake_read, _) = looper_wake_fds();
+    if wake_read >= 0 {
+        pfds.push(PollFd {
+            fd: wake_read,
+            events: 1,
+            revents: 0,
+        });
+    }
     let rc = unsafe { poll(pfds.as_mut_ptr() as *mut c_void, pfds.len() as u32, timeout) };
     if rc <= 0 {
         return if rc == 0 { -3 } else { -1 };
+    }
+    if wake_read >= 0
+        && pfds
+            .last()
+            .is_some_and(|p| p.fd == wake_read && p.revents & 1 != 0)
+    {
+        unsafe extern "C" {
+            fn read(fd: i32, buf: *mut c_void, len: usize) -> isize;
+        }
+        let mut buf = [0u8; 64];
+        unsafe {
+            read(wake_read, buf.as_mut_ptr() as *mut c_void, buf.len());
+        }
+        return -1; // ALOOPER_POLL_WAKE
     }
     for (p, (_, ident, cb, data)) in pfds.iter().zip(regs.iter()) {
         if p.revents & 1 != 0 {
@@ -6614,8 +6673,9 @@ fn builtin_shim(name: &str) -> Option<usize> {
         | "AKeyEvent_getRepeatCount"
         | "AMotionEvent_getAction"
         | "AMotionEvent_getPointerCount"
-        | "AMotionEvent_getPointerId"
-        | "ALooper_wake" => sh_zero as *const () as usize,
+        | "AMotionEvent_getPointerId" => sh_zero as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "ALooper_wake" => sh_alooper_wake as *const () as usize,
         #[cfg(target_os = "macos")]
         "ALooper_addFd" => sh_alooper_add_fd as *const () as usize,
         #[cfg(target_os = "macos")]
