@@ -1219,7 +1219,9 @@ fn va_jargs(params: &[String], va: &mut VaRegs) -> Vec<V> {
     params
         .iter()
         .map(|d| match d.as_str() {
-            "F" | "D" => jval(unsafe { va.next_fp() }, d),
+            // C variadic promotion passes a jfloat as a double.
+            "F" => V::F32(f64::from_bits(unsafe { va.next_fp() }) as f32),
+            "D" => jval(unsafe { va.next_fp() }, d),
             _ => jval(unsafe { va.next_gp() }, d),
         })
         .collect()
@@ -1346,7 +1348,9 @@ fn valist_jargs(params: &[String], va: &mut VaList) -> Vec<V> {
     params
         .iter()
         .map(|d| match d.as_str() {
-            "F" | "D" => jval(unsafe { va.next_fp() }, d),
+            // C variadic promotion passes a jfloat as a double.
+            "F" => V::F32(f64::from_bits(unsafe { va.next_fp() }) as f32),
+            "D" => jval(unsafe { va.next_fp() }, d),
             _ => jval(unsafe { va.next_gp() }, d),
         })
         .collect()
@@ -2258,7 +2262,10 @@ pub(crate) fn dispatch_native(
         match v {
             V::F32(f) => {
                 if fi < 8 {
-                    fargs[fi] = *f as f64;
+                    // AAPCS64 passes jfloat in the low 32 bits of an
+                    // s/d register pair, not as a promoted double bit
+                    // pattern (JNI fixed prototypes are not variadic).
+                    fargs[fi] = f64::from_bits(f.to_bits() as u64);
                     fi += 1;
                 } else {
                     sargs.push(f.to_bits() as u64);
@@ -2287,7 +2294,7 @@ pub(crate) fn dispatch_native(
         "V" => return Ok(None),
         "Z" | "B" | "C" | "S" | "I" => V::I32(x0 as u32 as i32),
         "J" => V::I64(x0 as i64),
-        "F" => V::F32(f64::from_bits(d0) as f32),
+        "F" => V::F32(f32::from_bits(d0 as u32)),
         "D" => V::F64(f64::from_bits(d0)),
         _ => V::Ref(x0 as u32),
     }))
