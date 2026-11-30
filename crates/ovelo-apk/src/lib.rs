@@ -118,6 +118,24 @@ pub fn install_apk(store: &InstallStore, bytes: &[u8]) -> Result<InstallRecord> 
     hashes.sort_unstable();
     let signer = &hashes.join("+");
     let info = inspect_apk(bytes)?;
+    if signers.iter().any(|s| s.weak_digest) {
+        use sha2::Digest;
+        let incoming: String = sha2::Sha256::digest(bytes)
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect();
+        if store
+            .installed()
+            .iter()
+            .any(|r| r.app.package == info.manifest.package && r.apk_sha256 != incoming)
+        {
+            return Err(ovelo_error::OveloError::new(
+                ovelo_error::ErrorCategory::PkgSignature,
+                ovelo_error::Phase::Install,
+                "sig.weak_digest.update",
+            ));
+        }
+    }
     let app = AppId {
         package: info.manifest.package.clone(),
         signer: signer.clone(),

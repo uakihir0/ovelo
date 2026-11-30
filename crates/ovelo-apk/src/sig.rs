@@ -74,6 +74,10 @@ pub struct SignerInfo {
     pub sig_alg: u32,
     /// Certificate subject (display only).
     pub subject: String,
+    /// Verification relied on a legacy digest without collision resistance.
+    /// Such signers may be installed initially, but must not authenticate an
+    /// update as the same publisher.
+    pub weak_digest: bool,
 }
 
 struct Lp<'a> {
@@ -515,6 +519,7 @@ pub fn verify_v2(bytes: &[u8]) -> Result<Vec<SignerInfo>> {
             cert_der: cert0.to_vec(),
             sig_alg: used_alg,
             subject,
+            weak_digest: false,
         });
     }
     Ok(infos)
@@ -1097,6 +1102,7 @@ fn verify_v1_signer(
         cert_der: cert_der.to_vec(),
         sig_alg: 0,
         subject,
+        weak_digest: digest_oid == OID_MD5,
     })
 }
 
