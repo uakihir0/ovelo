@@ -5611,19 +5611,31 @@ static VK_VERTEX_COPIES: LazyLock<Mutex<HashMap<usize, Vec<u8>>>> =
 static VK_INDEX_COPIES: LazyLock<Mutex<HashMap<usize, Vec<u8>>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 #[cfg(target_os = "macos")]
-static VK_LATEST_VERTEX_BUFFER: std::sync::atomic::AtomicUsize =
-    std::sync::atomic::AtomicUsize::new(0);
+type VkExpansionKey = (usize, usize, u64, u32);
 #[cfg(target_os = "macos")]
-static VK_LATEST_INDEX_BUFFER: std::sync::atomic::AtomicUsize =
-    std::sync::atomic::AtomicUsize::new(0);
+type VkExpansionBuffer = (usize, usize, usize);
 #[cfg(target_os = "macos")]
-static VK_EXPANDED_DRAWS: LazyLock<Mutex<HashSet<(usize, usize, usize)>>> =
+type VkIndexBinding = (usize, u64, u32);
+#[cfg(target_os = "macos")]
+static VK_BUF_DEVICES: LazyLock<Mutex<HashMap<usize, usize>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+#[cfg(target_os = "macos")]
+static VK_DEVICE_PHYSICALS: LazyLock<Mutex<HashMap<usize, usize>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+#[cfg(target_os = "macos")]
+static VK_EXPANDED_DRAWS: LazyLock<Mutex<HashSet<(usize, VkExpansionKey)>>> =
     LazyLock::new(|| Mutex::new(HashSet::new()));
+#[cfg(target_os = "macos")]
+static VK_PENDING_EXPANSIONS: LazyLock<Mutex<HashSet<VkExpansionKey>>> =
+    LazyLock::new(|| Mutex::new(HashSet::new()));
+#[cfg(target_os = "macos")]
+static VK_EXPANSION_BUFFERS: LazyLock<Mutex<HashMap<VkExpansionKey, VkExpansionBuffer>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
 #[cfg(target_os = "macos")]
 static VK_CMD_VERTEX_BINDS: LazyLock<Mutex<HashMap<usize, usize>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 #[cfg(target_os = "macos")]
-static VK_CMD_INDEX_BINDS: LazyLock<Mutex<HashMap<usize, usize>>> =
+static VK_CMD_INDEX_BINDS: LazyLock<Mutex<HashMap<usize, VkIndexBinding>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
 /// Read the host-visible bytes backing a Vulkan buffer copy source.
@@ -5665,6 +5677,7 @@ extern "C" fn sh_vk_create_buffer(device: usize, info: usize, alloc: usize, out:
         if handle != 0 {
             VK_BUF_USAGES.lock().unwrap().insert(handle, usage);
             VK_BUF_SIZES.lock().unwrap().insert(handle, size);
+            VK_BUF_DEVICES.lock().unwrap().insert(handle, device);
         }
     }
     rc
@@ -5676,14 +5689,13 @@ extern "C" fn sh_vk_destroy_buffer(device: usize, buffer: usize, alloc: usize) {
     VK_BUF_USAGES.lock().unwrap().remove(&buffer);
     VK_BUF_SIZES.lock().unwrap().remove(&buffer);
     VK_BUF_MEMS.lock().unwrap().remove(&buffer);
+    VK_BUF_DEVICES.lock().unwrap().remove(&buffer);
     VK_VERTEX_COPIES.lock().unwrap().remove(&buffer);
     VK_INDEX_COPIES.lock().unwrap().remove(&buffer);
-    if VK_LATEST_VERTEX_BUFFER.load(std::sync::atomic::Ordering::Relaxed) == buffer {
-        VK_LATEST_VERTEX_BUFFER.store(0, std::sync::atomic::Ordering::Relaxed);
-    }
-    if VK_LATEST_INDEX_BUFFER.load(std::sync::atomic::Ordering::Relaxed) == buffer {
-        VK_LATEST_INDEX_BUFFER.store(0, std::sync::atomic::Ordering::Relaxed);
-    }
+    VK_PENDING_EXPANSIONS
+        .lock()
+        .unwrap()
+        .retain(|(v, i, _, _)| *v != buffer && *i != buffer);
     let real = host_vulkan_sym("vkDestroyBuffer");
     if real != 0 {
         let f: F = unsafe { std::mem::transmute(real) };
@@ -5777,10 +5789,8 @@ extern "C" fn sh_vk_cmd_copy_buffer(
                         .lock()
                         .unwrap()
                         .insert(dst, std::mem::take(&mut bytes));
-                    VK_LATEST_VERTEX_BUFFER.store(dst, std::sync::atomic::Ordering::Relaxed);
-                } else if usage & 0x40 != 0 && len.is_multiple_of(4) {
+                } else if usage & 0x40 != 0 && len.is_multiple_of(2) {
                     VK_INDEX_COPIES.lock().unwrap().insert(dst, bytes);
-                    VK_LATEST_INDEX_BUFFER.store(dst, std::sync::atomic::Ordering::Relaxed);
                 }
             }
         }
@@ -5795,25 +5805,22 @@ extern "C" fn sh_vk_cmd_copy_buffer(
 #[cfg(target_os = "macos")]
 extern "C" fn sh_vk_cmd_begin_render_pass(cmd: usize, info: usize, contents: u32) {
     type F = unsafe extern "C" fn(usize, usize, u32);
-    VK_EXPANDED_DRAWS
-        .lock()
-        .unwrap()
-        .retain(|(c, _, _)| *c != cmd);
+    VK_EXPANDED_DRAWS.lock().unwrap().retain(|(c, _)| *c != cmd);
     VK_CMD_VERTEX_BINDS.lock().unwrap().remove(&cmd);
     VK_CMD_INDEX_BINDS.lock().unwrap().remove(&cmd);
-    let vertex_buffer = VK_LATEST_VERTEX_BUFFER.load(std::sync::atomic::Ordering::Relaxed);
-    let index_buffer = VK_LATEST_INDEX_BUFFER.load(std::sync::atomic::Ordering::Relaxed);
-    let single_pair =
-        VK_VERTEX_COPIES.lock().unwrap().len() == 1 && VK_INDEX_COPIES.lock().unwrap().len() == 1;
-    if single_pair
-        && vertex_buffer != 0
-        && index_buffer != 0
-        && vk_expand_vertices(cmd, vertex_buffer, index_buffer)
-    {
-        VK_EXPANDED_DRAWS
-            .lock()
-            .unwrap()
-            .insert((cmd, vertex_buffer, index_buffer));
+    // Uploads for indexed geometry are first observed inside a render pass,
+    // where vkCmdUpdateBuffer is invalid. Apply expansions requested by the
+    // previous recording here, before the new pass begins.
+    let pending: Vec<_> = VK_PENDING_EXPANSIONS
+        .lock()
+        .unwrap()
+        .iter()
+        .copied()
+        .collect();
+    for key in pending {
+        if vk_expand_vertices(cmd, key) {
+            VK_EXPANDED_DRAWS.lock().unwrap().insert((cmd, key));
+        }
     }
     let real = host_vulkan_sym("vkCmdBeginRenderPass");
     if real != 0 {
@@ -5822,11 +5829,125 @@ extern "C" fn sh_vk_cmd_begin_render_pass(cmd: usize, info: usize, contents: u32
     }
 }
 
-/// Replace a small indexed GUI vertex upload with the equivalent
-/// non-indexed vertex stream. Returns false when the source bytes or the
-/// destination capacity are unsuitable.
 #[cfg(target_os = "macos")]
-fn vk_expand_vertices(cmd: usize, vertex_buffer: usize, index_buffer: usize) -> bool {
+extern "C" fn sh_vk_create_device(physical: usize, info: usize, alloc: usize, out: usize) -> i32 {
+    type F = unsafe extern "C" fn(usize, usize, usize, usize) -> i32;
+    let real = host_vulkan_sym("vkCreateDevice");
+    if real == 0 {
+        return -1;
+    }
+    let f: F = unsafe { std::mem::transmute(real) };
+    let rc = unsafe { f(physical, info, alloc, out) };
+    if rc == 0 && out != 0 {
+        let device = unsafe { (out as *const usize).read_unaligned() };
+        VK_DEVICE_PHYSICALS.lock().unwrap().insert(device, physical);
+    }
+    rc
+}
+
+/// Create or resize the private non-indexed vertex stream used for one exact
+/// indexed binding. The shadow buffer is never the application's buffer, so
+/// expanding one draw cannot corrupt another draw sharing the same source.
+#[cfg(target_os = "macos")]
+fn vk_shadow_buffer(key: VkExpansionKey, len: usize) -> Option<usize> {
+    if let Some((buffer, _, capacity)) = VK_EXPANSION_BUFFERS.lock().unwrap().get(&key).copied() {
+        if capacity >= len {
+            return Some(buffer);
+        }
+    }
+    let device = VK_BUF_DEVICES.lock().unwrap().get(&key.0).copied()?;
+    let physical = VK_DEVICE_PHYSICALS.lock().unwrap().get(&device).copied()?;
+    let create = host_vulkan_sym("vkCreateBuffer");
+    let req_fn = host_vulkan_sym("vkGetBufferMemoryRequirements");
+    let props_fn = host_vulkan_sym("vkGetPhysicalDeviceMemoryProperties");
+    let allocate = host_vulkan_sym("vkAllocateMemory");
+    let bind = host_vulkan_sym("vkBindBufferMemory");
+    if create == 0 || req_fn == 0 || props_fn == 0 || allocate == 0 || bind == 0 {
+        return None;
+    }
+    type Create = unsafe extern "C" fn(usize, usize, usize, usize) -> i32;
+    type Req = unsafe extern "C" fn(usize, usize, usize);
+    type Props = unsafe extern "C" fn(usize, usize);
+    type Alloc = unsafe extern "C" fn(usize, usize, usize, usize) -> i32;
+    type Bind = unsafe extern "C" fn(usize, usize, usize, u64) -> i32;
+    let create: Create = unsafe { std::mem::transmute(create) };
+    let req_fn: Req = unsafe { std::mem::transmute(req_fn) };
+    let props_fn: Props = unsafe { std::mem::transmute(props_fn) };
+    let allocate: Alloc = unsafe { std::mem::transmute(allocate) };
+    let bind: Bind = unsafe { std::mem::transmute(bind) };
+
+    let capacity = len.next_power_of_two().max(4096);
+    let mut info = [0u8; 64];
+    unsafe {
+        (info.as_mut_ptr() as *mut u32).write_unaligned(12);
+        (info.as_mut_ptr().add(24) as *mut u64).write_unaligned(capacity as u64);
+        // vertex buffer | transfer destination
+        (info.as_mut_ptr().add(32) as *mut u32).write_unaligned(0x82);
+    }
+    let mut buffer = 0usize;
+    if unsafe {
+        create(
+            device,
+            info.as_ptr() as usize,
+            0,
+            &mut buffer as *mut usize as usize,
+        )
+    } != 0
+        || buffer == 0
+    {
+        return None;
+    }
+    let mut requirements = [0u8; 32];
+    unsafe { req_fn(device, buffer, requirements.as_mut_ptr() as usize) };
+    let bits = unsafe { (requirements.as_ptr().add(16) as *const u32).read_unaligned() };
+    let props = [0u8; 1024];
+    unsafe { props_fn(physical, props.as_ptr() as usize) };
+    let count = unsafe { (props.as_ptr() as *const u32).read_unaligned() }.min(32);
+    let mut memory_type = None;
+    for i in 0..count as usize {
+        let flags = unsafe { (props.as_ptr().add(4 + i * 8) as *const u32).read_unaligned() };
+        // host visible | host coherent
+        if bits & (1 << i) != 0 && flags & 0x6 == 0x6 {
+            memory_type = Some(i as u32);
+            break;
+        }
+    }
+    let memory_type = memory_type?;
+    let mut alloc_info = [0u8; 40];
+    unsafe {
+        (alloc_info.as_mut_ptr() as *mut u32).write_unaligned(5);
+        (alloc_info.as_mut_ptr().add(16) as *mut u64).write_unaligned(capacity as u64);
+        (alloc_info.as_mut_ptr().add(24) as *mut u32).write_unaligned(memory_type);
+    }
+    let mut memory = 0usize;
+    if unsafe {
+        allocate(
+            device,
+            alloc_info.as_ptr() as usize,
+            0,
+            &mut memory as *mut usize as usize,
+        )
+    } != 0
+        || memory == 0
+    {
+        return None;
+    }
+    if unsafe { bind(device, buffer, memory, 0) } != 0 {
+        return None;
+    }
+    VK_EXPANSION_BUFFERS
+        .lock()
+        .unwrap()
+        .insert(key, (buffer, memory, capacity));
+    Some(buffer)
+}
+
+/// Convert the captured indexed stream to an equivalent non-indexed vertex
+/// stream in a private shadow buffer. The conversion is recorded before a
+/// render pass; the draw later rebinds this shadow and emits vkCmdDraw.
+#[cfg(target_os = "macos")]
+fn vk_expand_vertices(cmd: usize, key: VkExpansionKey) -> bool {
+    let (vertex_buffer, index_buffer, index_offset, index_type) = key;
     let vertices = VK_VERTEX_COPIES
         .lock()
         .unwrap()
@@ -5836,14 +5957,35 @@ fn vk_expand_vertices(cmd: usize, vertex_buffer: usize, index_buffer: usize) -> 
     let (Some(vertices), Some(indices)) = (vertices, indices) else {
         return false;
     };
-    if vertices.is_empty() || indices.len() % 4 != 0 || indices.is_empty() {
+    let width = match index_type {
+        0 => 2, // VK_INDEX_TYPE_UINT16
+        1 => 4, // VK_INDEX_TYPE_UINT32
+        2 => 1, // VK_INDEX_TYPE_UINT8_KHR
+        _ => return false,
+    };
+    let start = index_offset as usize;
+    if vertices.is_empty()
+        || start >= indices.len()
+        || !(indices.len() - start).is_multiple_of(width)
+        || indices.len() - start == 0
+    {
         return false;
     }
-    let index_count = indices.len() / 4;
+    let index_count = (indices.len() - start) / width;
     let mut expanded = Vec::with_capacity(index_count * 32);
     for i in 0..index_count {
-        let index = unsafe { ((indices.as_ptr() as usize + i * 4) as *const u32).read_unaligned() }
-            as usize;
+        let at = start + i * width;
+        let index = match width {
+            1 => indices[at] as usize,
+            2 => {
+                (unsafe { ((indices.as_ptr() as usize + at) as *const u16).read_unaligned() })
+                    as usize
+            }
+            _ => {
+                (unsafe { ((indices.as_ptr() as usize + at) as *const u32).read_unaligned() })
+                    as usize
+            }
+        };
         let at = index.saturating_mul(32);
         if at + 32 <= vertices.len() {
             expanded.extend_from_slice(&vertices[at..at + 32]);
@@ -5851,14 +5993,11 @@ fn vk_expand_vertices(cmd: usize, vertex_buffer: usize, index_buffer: usize) -> 
             expanded.resize(expanded.len() + 32, 0);
         }
     }
-    let capacity = VK_BUF_SIZES
-        .lock()
-        .unwrap()
-        .get(&vertex_buffer)
-        .copied()
-        .unwrap_or(0);
     let update = host_vulkan_sym("vkCmdUpdateBuffer");
-    if update == 0 || expanded.is_empty() || expanded.len() > capacity {
+    let Some(shadow) = vk_shadow_buffer(key, expanded.len()) else {
+        return false;
+    };
+    if update == 0 || expanded.is_empty() {
         return false;
     }
     type Update = unsafe extern "C" fn(usize, usize, u64, usize, usize);
@@ -5869,7 +6008,7 @@ fn vk_expand_vertices(cmd: usize, vertex_buffer: usize, index_buffer: usize) -> 
         unsafe {
             update(
                 cmd,
-                vertex_buffer,
+                shadow,
                 offset as u64,
                 len,
                 expanded.as_ptr().add(offset) as usize,
@@ -5927,7 +6066,10 @@ extern "C" fn sh_vk_cmd_bind_vertex_buffers(
 #[cfg(target_os = "macos")]
 extern "C" fn sh_vk_cmd_bind_index_buffer(cmd: usize, buffer: usize, offset: u64, index_type: u32) {
     type F = unsafe extern "C" fn(usize, usize, u64, u32);
-    VK_CMD_INDEX_BINDS.lock().unwrap().insert(cmd, buffer);
+    VK_CMD_INDEX_BINDS
+        .lock()
+        .unwrap()
+        .insert(cmd, (buffer, offset, index_type));
     let real = host_vulkan_sym("vkCmdBindIndexBuffer");
     if real != 0 {
         let f: F = unsafe { std::mem::transmute(real) };
@@ -5951,26 +6093,47 @@ extern "C" fn sh_vk_cmd_draw_indexed(
             .get(&cmd)
             .copied()
             .unwrap_or(0);
-        let index_buffer = VK_CMD_INDEX_BINDS
+        let (index_buffer, index_offset, index_type) = VK_CMD_INDEX_BINDS
             .lock()
             .unwrap()
             .get(&cmd)
             .copied()
-            .unwrap_or(0);
-        let key = (cmd, vertex_buffer, index_buffer);
-        if vertex_buffer != 0
-            && index_buffer != 0
-            && !VK_EXPANDED_DRAWS.lock().unwrap().contains(&key)
-            && vk_expand_vertices(cmd, vertex_buffer, index_buffer)
-        {
-            VK_EXPANDED_DRAWS.lock().unwrap().insert(key);
+            .unwrap_or((0, 0, 1));
+        let key = (vertex_buffer, index_buffer, index_offset, index_type);
+        let expanded_key = (cmd, key);
+        let expanded = VK_EXPANDED_DRAWS.lock().unwrap().contains(&expanded_key);
+        if vertex_buffer != 0 && index_buffer != 0 && !expanded {
+            let mut pending = VK_PENDING_EXPANSIONS.lock().unwrap();
+            if pending.len() < 64 {
+                pending.insert(key);
+            }
         }
-        if VK_EXPANDED_DRAWS.lock().unwrap().contains(&key) {
+        if expanded {
+            let shadow = VK_EXPANSION_BUFFERS
+                .lock()
+                .unwrap()
+                .get(&key)
+                .map(|(buffer, _, _)| *buffer)
+                .unwrap_or(0);
+            type Bind = unsafe extern "C" fn(usize, u32, u32, usize, usize);
             type Draw = unsafe extern "C" fn(usize, u32, u32, u32, u32);
+            let bind = host_vulkan_sym("vkCmdBindVertexBuffers");
             let draw = host_vulkan_sym("vkCmdDraw");
-            if draw != 0 {
-                let f: Draw = unsafe { std::mem::transmute(draw) };
-                unsafe { f(cmd, index_count, instances, first_index, first_instance) };
+            if shadow != 0 && bind != 0 && draw != 0 {
+                let bind: Bind = unsafe { std::mem::transmute(bind) };
+                let draw: Draw = unsafe { std::mem::transmute(draw) };
+                let buffers = [shadow];
+                let offsets = [0u64];
+                unsafe {
+                    bind(
+                        cmd,
+                        0,
+                        1,
+                        buffers.as_ptr() as usize,
+                        offsets.as_ptr() as usize,
+                    );
+                    draw(cmd, index_count, instances, first_index, first_instance);
+                }
                 return;
             }
         }
@@ -6269,6 +6432,7 @@ extern "C" fn sh_vk_get_instance_proc_addr(instance: usize, name: usize) -> usiz
         "vkCreateAndroidSurfaceKHR" => {
             return host_thunk(sh_vk_create_android_surface as *const () as usize)
         }
+        "vkCreateDevice" => return host_thunk(sh_vk_create_device as *const () as usize),
         "vkCreateBuffer" => return host_thunk(sh_vk_create_buffer as *const () as usize),
         "vkDestroyBuffer" => return host_thunk(sh_vk_destroy_buffer as *const () as usize),
         "vkMapMemory" => return host_thunk(sh_vk_map_memory as *const () as usize),
