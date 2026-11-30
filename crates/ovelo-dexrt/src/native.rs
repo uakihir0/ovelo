@@ -897,7 +897,7 @@ mod thunk {
             ]);
             ins.extend_from_slice(&trace_stores(at, 132, 6, 16)); // 33-34: TRACE[6]=swap val
             ins.extend_from_slice(&[
-                0x5800_0210, // 35: ldr x16, +64 -> target literal at byte 204
+                0x5800_0230, // 35: ldr x16, +68 -> target literal at byte 208
                 0xF93F_F7B0, // 36: str x16, [x29, #0x7fe8] — import target
                 0xF97F_F3B1, // 37: ldr x17, [x29, #0x7fe0] — in-call depth
                 0x9100_0631, // 38: add x17, x17, #1
@@ -913,15 +913,16 @@ mod thunk {
                 0xA94A_7BFD, // 47: ldp x29,x30,[sp,#168]
                 0x9103_03FF, // 48: add sp, sp, #192
                 0xD65F_03C0, // 49: ret
-                0xD503_201F, // 50: pad before literal
+                0xD503_201F, // 50: padding to the aligned literal
+                0xD503_201F, // 51: pad
             ]);
-            debug_assert_eq!(ins.len(), 51);
+            debug_assert_eq!(ins.len(), 52);
             for (i, ins) in ins.iter().enumerate() {
                 w.add(i).write_volatile(*ins);
             }
-            // Target literal at byte 204, reached by `ldr x16, +64` from
-            // insn 35 (byte 140).
-            let lit = (at + 204) as *mut usize;
+            // Target literal at byte 208, reached by `ldr x16, +68` from
+            // insn 35 (byte 140). Keep the host pointer write 8-byte aligned.
+            let lit = (at + 208) as *mut usize;
             lit.write_volatile(target);
             pthread_jit_write_protect_np(1);
             sys_icache_invalidate(at as *mut c_void, SLOT);
