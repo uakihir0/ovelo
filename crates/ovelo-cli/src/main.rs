@@ -1960,6 +1960,7 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                 ovelo_host::MotionAction::Cancel => 3,
                 _ => continue,
             };
+            ovelo_dexrt::native_input_push(tx, ty, a);
             // The dex view tree is authoritative: when it claims the
             // point the guest framework (OnTouchListener / performClick
             // / onTouchEvent) owns the gesture. The host widget tree —

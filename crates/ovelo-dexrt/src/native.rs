@@ -4360,6 +4360,193 @@ extern "C" fn sh_alooper_poll_once(
     -3
 }
 
+#[cfg(target_os = "macos")]
+#[derive(Clone, Copy)]
+struct NativeInputEvent {
+    action: i32,
+    x: f32,
+    y: f32,
+}
+
+#[cfg(target_os = "macos")]
+struct NativeInputQueue {
+    read_fd: i32,
+    write_fd: i32,
+    pending: std::collections::VecDeque<NativeInputEvent>,
+}
+
+#[cfg(target_os = "macos")]
+static INPUT_QUEUES: LazyLock<Mutex<HashMap<usize, NativeInputQueue>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+#[cfg(target_os = "macos")]
+static INPUT_EVENTS: LazyLock<Mutex<HashMap<usize, NativeInputEvent>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+
+#[cfg(target_os = "macos")]
+fn input_pipe() -> (i32, i32) {
+    unsafe extern "C" {
+        fn pipe(fds: *mut i32) -> i32;
+        fn fcntl(fd: i32, cmd: i32, ...) -> i32;
+    }
+    let mut fds = [-1, -1];
+    if unsafe { pipe(fds.as_mut_ptr()) } != 0 {
+        return (-1, -1);
+    }
+    for fd in fds {
+        unsafe {
+            let cur = fcntl(fd, 3);
+            if cur >= 0 {
+                fcntl(fd, 4, cur | 0x4);
+            }
+        }
+    }
+    (fds[0], fds[1])
+}
+
+#[cfg(target_os = "macos")]
+pub(crate) fn native_input_queue_create() -> usize {
+    let q = guest_malloc(32);
+    let (read_fd, write_fd) = input_pipe();
+    INPUT_QUEUES.lock().unwrap().insert(
+        q,
+        NativeInputQueue {
+            read_fd,
+            write_fd,
+            pending: std::collections::VecDeque::new(),
+        },
+    );
+    q
+}
+
+#[cfg(target_os = "macos")]
+pub(crate) fn native_input_push(x: i32, y: i32, action: i32) {
+    unsafe extern "C" {
+        fn write(fd: i32, buf: *const c_void, len: usize) -> isize;
+    }
+    let ev = NativeInputEvent {
+        action,
+        x: x as f32,
+        y: y as f32,
+    };
+    let mut writes = Vec::new();
+    for q in INPUT_QUEUES.lock().unwrap().values_mut() {
+        q.pending.push_back(ev);
+        writes.push(q.write_fd);
+    }
+    if crate::dbg_flag("OVELO_NATIVEDBG") && !writes.is_empty() {
+        eprintln!("[input] push action={action} x={x} y={y}");
+    }
+    for fd in writes {
+        if fd >= 0 {
+            let b = [1u8];
+            unsafe {
+                write(fd, b.as_ptr() as *const c_void, 1);
+            }
+        }
+    }
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_input_attach_looper(
+    queue: usize,
+    _looper: usize,
+    ident: i32,
+    cb: usize,
+    data: usize,
+) {
+    if let Some(q) = INPUT_QUEUES.lock().unwrap().get(&queue) {
+        if q.read_fd >= 0 {
+            LOOPER_FDS
+                .lock()
+                .unwrap()
+                .insert(q.read_fd, (ident, 1, cb, data));
+        }
+    }
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_input_detach_looper(queue: usize) {
+    if let Some(q) = INPUT_QUEUES.lock().unwrap().get(&queue) {
+        LOOPER_FDS.lock().unwrap().remove(&q.read_fd);
+    }
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_input_get_event(queue: usize, out: usize) -> i32 {
+    static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0x7100_0000);
+    let (ev, wake_fd) = {
+        let mut queues = INPUT_QUEUES.lock().unwrap();
+        let Some(q) = queues.get_mut(&queue) else {
+            return -1;
+        };
+        let Some(ev) = q.pending.pop_front() else {
+            return -1;
+        };
+        (ev, q.read_fd)
+    };
+    if wake_fd >= 0 {
+        unsafe extern "C" {
+            fn read(fd: i32, buf: *mut c_void, len: usize) -> isize;
+        }
+        let mut b = [0u8; 32];
+        unsafe {
+            read(wake_fd, b.as_mut_ptr() as *mut c_void, b.len());
+        }
+    }
+    if crate::dbg_flag("OVELO_NATIVEDBG") {
+        eprintln!("[input] get action={} x={} y={}", ev.action, ev.x, ev.y);
+    }
+    let id = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    INPUT_EVENTS.lock().unwrap().insert(id, ev);
+    if out != 0 {
+        unsafe { (out as *mut usize).write_unaligned(id) };
+    }
+    0
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_input_finish_event(_queue: usize, event: usize, _handled: i32) {
+    INPUT_EVENTS.lock().unwrap().remove(&event);
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_input_predispatch(_queue: usize, event: usize) -> i32 {
+    let _ = event;
+    0
+}
+
+#[cfg(target_os = "macos")]
+fn input_event(event: usize) -> Option<NativeInputEvent> {
+    INPUT_EVENTS.lock().unwrap().get(&event).copied()
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_input_event_type(_event: usize) -> i32 {
+    2 // AINPUT_EVENT_TYPE_MOTION
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_motion_action(event: usize) -> i32 {
+    input_event(event).map(|e| e.action).unwrap_or(0)
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_motion_axis(event: usize, axis: i32, _pointer: usize) -> f32 {
+    input_event(event)
+        .map(|e| if axis == 1 { e.y } else { e.x })
+        .unwrap_or(0.0)
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_input_zero_usize(_event: usize) -> usize {
+    0
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_input_one_usize(_event: usize) -> usize {
+    1
+}
+
 // ---- NDK miscellany: AAsset, ANativeWindow, cxa-abi helpers ----
 
 /// Raw pointer to the running app's ApkResources — set when a native
@@ -4785,7 +4972,7 @@ fn objc_sel(name: &std::ffi::CStr) -> usize {
 }
 
 #[cfg(target_os = "macos")]
-fn host_metal_layer_on_main() -> usize {
+fn host_metal_layer() -> usize {
     type Msg1 = unsafe extern "C" fn(usize, usize, usize) -> usize;
     type MsgBool = unsafe extern "C" fn(usize, usize, bool);
     type MsgRectGet = unsafe extern "C" fn(usize, usize) -> MacRect;
@@ -4838,31 +5025,6 @@ fn host_metal_layer_on_main() -> usize {
         }
         layer
     }
-}
-
-#[cfg(target_os = "macos")]
-fn host_metal_layer() -> usize {
-    unsafe extern "C" {
-        fn pthread_main_np() -> i32;
-    }
-    if unsafe { pthread_main_np() } != 0 {
-        return host_metal_layer_on_main();
-    }
-    extern "C" fn make_layer(ctx: *mut c_void) {
-        unsafe { *(ctx as *mut usize) = host_metal_layer_on_main() };
-    }
-    type DispatchSync = unsafe extern "C" fn(usize, *mut c_void, extern "C" fn(*mut c_void));
-    let sync = host_dlsym("dispatch_sync_f").unwrap_or(0);
-    let queue = host_dlsym("_dispatch_main_q").unwrap_or(0);
-    if sync == 0 || queue == 0 {
-        return 0;
-    }
-    let sync: DispatchSync = unsafe { std::mem::transmute(sync) };
-    let mut layer = 0usize;
-    unsafe {
-        sync(queue, &mut layer as *mut usize as *mut c_void, make_layer);
-    }
-    layer
 }
 
 #[cfg(target_os = "macos")]
@@ -6785,9 +6947,6 @@ fn builtin_shim(name: &str) -> Option<usize> {
         | "AConfiguration_fromAssetManager"
         | "ALooper_acquire"
         | "ALooper_release"
-        | "AInputQueue_attachLooper"
-        | "AInputQueue_detachLooper"
-        | "AInputQueue_finishEvent"
         | "AAssetDir_close" => sh_void_n as *const () as usize,
         #[cfg(target_os = "macos")]
         "AConfiguration_getSdkVersion" => sh_sdk_version as *const () as usize,
@@ -6808,17 +6967,30 @@ fn builtin_shim(name: &str) -> Option<usize> {
         | "AConfiguration_getUiModeNight"
         | "AConfiguration_getUiModeType"
         | "AAssetDir_getNextFileName"
-        | "AInputQueue_getEvent"
-        | "AInputQueue_preDispatchEvent"
-        | "AInputEvent_getDeviceId"
-        | "AInputEvent_getType"
         | "AKeyEvent_getAction"
         | "AKeyEvent_getKeyCode"
         | "AKeyEvent_getMetaState"
-        | "AKeyEvent_getRepeatCount"
-        | "AMotionEvent_getAction"
-        | "AMotionEvent_getPointerCount"
-        | "AMotionEvent_getPointerId" => sh_zero as *const () as usize,
+        | "AKeyEvent_getRepeatCount" => sh_zero as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "AInputQueue_attachLooper" => sh_input_attach_looper as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "AInputQueue_detachLooper" => sh_input_detach_looper as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "AInputQueue_finishEvent" => sh_input_finish_event as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "AInputQueue_getEvent" => sh_input_get_event as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "AInputQueue_preDispatchEvent" => sh_input_predispatch as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "AInputEvent_getType" => sh_input_event_type as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "AMotionEvent_getAction" => sh_motion_action as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "AMotionEvent_getPointerCount" => sh_input_one_usize as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "AMotionEvent_getPointerId" | "AInputEvent_getDeviceId" => {
+            sh_input_zero_usize as *const () as usize
+        }
         #[cfg(target_os = "macos")]
         "ALooper_wake" => sh_alooper_wake as *const () as usize,
         #[cfg(target_os = "macos")]
@@ -6826,7 +6998,7 @@ fn builtin_shim(name: &str) -> Option<usize> {
         #[cfg(target_os = "macos")]
         "ALooper_pollOnce" | "ALooper_pollAll" => sh_alooper_poll_once as *const () as usize,
         #[cfg(target_os = "macos")]
-        "AMotionEvent_getAxisValue" => sh_zero as *const () as usize,
+        "AMotionEvent_getAxisValue" => sh_motion_axis as *const () as usize,
         #[cfg(target_os = "macos")]
         "AAssetManager_openDir" => sh_one as *const () as usize,
         #[cfg(target_os = "macos")]

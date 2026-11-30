@@ -42,6 +42,14 @@ fn err(cause: &str) -> OveloError {
     OveloError::new(ErrorCategory::DexUnsupported, Phase::DexExec, cause)
 }
 
+/// Queue a host pointer event for native (`ANativeActivity`) input consumers.
+pub fn native_input_push(x: i32, y: i32, action: i32) {
+    #[cfg(target_os = "macos")]
+    native::native_input_push(x, y, action);
+    #[cfg(not(target_os = "macos"))]
+    let _ = (x, y, action);
+}
+
 /// Cached `std::env::var_os(name).is_some()` — debug flags are fixed at
 /// process start, but the interpreter consulted getenv once per
 /// instruction (`aget`/`sget`/`iget` sites) and per dispatch.
