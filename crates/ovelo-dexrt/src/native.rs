@@ -4972,7 +4972,7 @@ fn objc_sel(name: &std::ffi::CStr) -> usize {
 }
 
 #[cfg(target_os = "macos")]
-fn host_metal_layer() -> usize {
+fn host_metal_attach_on_main(layer: usize) {
     type Msg1 = unsafe extern "C" fn(usize, usize, usize) -> usize;
     type MsgBool = unsafe extern "C" fn(usize, usize, bool);
     type MsgRectGet = unsafe extern "C" fn(usize, usize) -> MacRect;
@@ -4980,8 +4980,8 @@ fn host_metal_layer() -> usize {
     type MsgDoubleGet = unsafe extern "C" fn(usize, usize) -> f64;
     type MsgDoubleSet = unsafe extern "C" fn(usize, usize, f64);
     let raw = host_dlsym("objc_msgSend").unwrap_or(0);
-    if raw == 0 {
-        return 0;
+    if raw == 0 || layer == 0 {
+        return;
     }
     unsafe {
         let msg1: Msg1 = std::mem::transmute(raw);
@@ -4996,18 +4996,12 @@ fn host_metal_layer() -> usize {
         let win = objc_call0(windows, objc_sel(c"firstObject"));
         let view = objc_call0(win, objc_sel(c"contentView"));
         if view == 0 {
-            return 0;
+            return;
         }
         let transact = objc_class(c"CATransaction");
         objc_call0(transact, objc_sel(c"begin"));
         msg_bool(view, objc_sel(c"setWantsLayer:"), true);
         let backing = objc_call0(view, objc_sel(c"layer"));
-        let cls = objc_class(c"CAMetalLayer");
-        let alloc = objc_call0(cls, objc_sel(c"alloc"));
-        let layer = objc_call0(alloc, objc_sel(c"init"));
-        if layer == 0 {
-            return 0;
-        }
         if backing != 0 {
             msg1(backing, objc_sel(c"addSublayer:"), layer);
         }
@@ -5023,8 +5017,43 @@ fn host_metal_layer() -> usize {
                 bounds.w, bounds.h
             );
         }
-        layer
     }
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn host_metal_attach_queued(layer: *mut c_void) {
+    host_metal_attach_on_main(layer as usize);
+}
+
+#[cfg(target_os = "macos")]
+fn host_metal_layer() -> usize {
+    unsafe extern "C" {
+        fn pthread_main_np() -> i32;
+    }
+    type DispatchAsync = unsafe extern "C" fn(usize, *mut c_void, extern "C" fn(*mut c_void));
+    type MainQueue = unsafe extern "C" fn() -> usize;
+    let cls = objc_class(c"CAMetalLayer");
+    let alloc = objc_call0(cls, objc_sel(c"alloc"));
+    let layer = objc_call0(alloc, objc_sel(c"init"));
+    if layer == 0 {
+        return 0;
+    }
+    if unsafe { pthread_main_np() } != 0 {
+        host_metal_attach_on_main(layer);
+        return layer;
+    }
+    let async_raw = host_dlsym("dispatch_async_f").unwrap_or(0);
+    let queue_raw = host_dlsym("dispatch_get_main_queue").unwrap_or(0);
+    if async_raw != 0 && queue_raw != 0 {
+        unsafe {
+            let dispatch_async: DispatchAsync = std::mem::transmute(async_raw);
+            let main_queue: MainQueue = std::mem::transmute(queue_raw);
+            dispatch_async(main_queue(), layer as *mut c_void, host_metal_attach_queued);
+        }
+    } else {
+        host_metal_attach_on_main(layer);
+    }
+    layer
 }
 
 #[cfg(target_os = "macos")]
