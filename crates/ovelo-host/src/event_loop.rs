@@ -103,9 +103,25 @@ impl HostWindow {
     }
 
     /// Synchronize the native browser overlay for Android WebView content.
-    pub fn sync_webview(&mut self, visible: bool, requests: Vec<crate::WebViewRequest>) {
+    pub fn sync_webview(
+        &mut self,
+        visible: bool,
+        requests: Vec<crate::WebViewRequest>,
+        frame_surface: Option<(i32, i32, i32, i32)>,
+    ) {
         if let Some(window) = &self.window {
-            self.webview.sync(window, visible, requests);
+            // Android frames use surface pixels with a top-left origin.
+            // AppKit positions subviews in logical points from bottom-left.
+            let scale = window.scale_factor();
+            let logical_h = window.inner_size().height as f64 / scale;
+            let frame = frame_surface.map(|(l, t, r, b)| {
+                let x = l as f64 / scale;
+                let width = (r - l) as f64 / scale;
+                let height = (b - t) as f64 / scale;
+                let y = logical_h - (b as f64 / scale);
+                (x, y, width, height)
+            });
+            self.webview.sync(window, visible, requests, frame);
         }
     }
 

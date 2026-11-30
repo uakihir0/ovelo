@@ -62,11 +62,12 @@ impl WebViewOverlay {
         window: &winit::window::Window,
         visible: bool,
         requests: Vec<WebViewRequest>,
+        frame: Option<(f64, f64, f64, f64)>,
     ) {
         #[cfg(target_os = "macos")]
-        self.imp.sync(window, visible, requests);
+        self.imp.sync(window, visible, requests, frame);
         #[cfg(not(target_os = "macos"))]
-        let _ = (window, visible, requests);
+        let _ = (window, visible, requests, frame);
     }
 }
 
@@ -83,7 +84,7 @@ mod macos {
     use super::WebViewRequest;
     use objc2::rc::Retained;
     use objc2::MainThreadMarker;
-    use objc2_app_kit::{NSAutoresizingMaskOptions, NSView};
+    use objc2_app_kit::NSView;
     use objc2_foundation::{NSString, NSURLRequest, NSURL};
     use objc2_web_kit::{WKWebView, WKWebViewConfiguration};
     use raw_window_handle::{HasWindowHandle, RawWindowHandle};
@@ -127,10 +128,6 @@ mod macos {
             let config = unsafe { WKWebViewConfiguration::new(mtm) };
             let frame = parent.bounds();
             let wv = unsafe { WKWebView::initWithFrame_configuration(mtm.alloc(), frame, &config) };
-            wv.setAutoresizingMask(
-                NSAutoresizingMaskOptions::ViewWidthSizable
-                    | NSAutoresizingMaskOptions::ViewHeightSizable,
-            );
             wv.setHidden(true);
             parent.addSubview(&wv);
             self.webview = Some(wv.clone());
@@ -148,7 +145,13 @@ mod macos {
             let _ = key;
         }
 
-        pub fn sync(&mut self, window: &Window, visible: bool, requests: Vec<WebViewRequest>) {
+        pub fn sync(
+            &mut self,
+            window: &Window,
+            visible: bool,
+            requests: Vec<WebViewRequest>,
+            frame: Option<(f64, f64, f64, f64)>,
+        ) {
             if self.webview.is_none() && !visible && requests.is_empty() {
                 return;
             }
@@ -218,6 +221,13 @@ mod macos {
                         }
                     }
                 }
+            }
+            if let Some((x, y, width, height)) = frame {
+                use objc2_foundation::{NSPoint, NSRect, NSSize};
+                wv.setFrame(NSRect::new(
+                    NSPoint::new(x, y),
+                    NSSize::new(width.max(1.0), height.max(1.0)),
+                ));
             }
             if visible != self.visible {
                 wv.setHidden(!visible);

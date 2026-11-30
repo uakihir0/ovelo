@@ -2222,10 +2222,12 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                     }
                 }
             }
-            let webview_visible = vm
-                .primary_webview_document()
-                .is_some_and(|(h, _)| webview_script_visible.unwrap_or(!vm.webview_occluded(h)));
-            w.sync_webview(webview_visible, requests);
+            let webview = vm.primary_webview_document();
+            let webview_visible = webview
+                .as_ref()
+                .is_some_and(|(h, _)| webview_script_visible.unwrap_or(!vm.webview_occluded(*h)));
+            let frame = webview.and_then(|(h, _)| vm.view_abs_frame(h));
+            w.sync_webview(webview_visible, requests, frame);
             for result in w.drain_webview_script_results() {
                 let Some(cb) = webview_pending_callbacks.pop_front() else {
                     break;

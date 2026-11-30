@@ -2776,15 +2776,10 @@ impl Vm {
     /// Reentrant-safe; `max` bounds total runnables per drain so a
     /// self-rescheduling queue can't wedge the caller forever. Returns
     /// how many runnables completed — re-parked workers don't count.
-    /// Whether a later visible sibling subtree overlaps this WebView.
-    ///
-    /// Native browser views cannot be composited inside the software-rendered
-    /// Android hierarchy. This gives the host a conservative hide/show signal
-    /// for drawers and similar overlapping containers: frames are relative to
-    /// parents, so the check walks the ancestor chain and tests only nodes
-    /// that follow the WebView's branch in Android z-order.
-    pub fn webview_occluded(&self, webview: u32) -> bool {
-        fn abs_frame(vm: &Vm, h: u32, depth: usize) -> Option<(i32, i32, i32, i32)> {
+    /// Absolute frame of a dex view in window coordinates, following the
+    /// parent-relative Android frame chain.
+    pub fn view_abs_frame(&self, h: u32) -> Option<(i32, i32, i32, i32)> {
+        fn rec(vm: &Vm, h: u32, depth: usize) -> Option<(i32, i32, i32, i32)> {
             if depth > 64 {
                 return None;
             }
@@ -2793,9 +2788,20 @@ impl Vm {
             if info.parent == 0 {
                 return Some((l, t, r, b));
             }
-            let (pl, pt, _, _) = abs_frame(vm, info.parent, depth + 1)?;
+            let (pl, pt, _, _) = rec(vm, info.parent, depth + 1)?;
             Some((l + pl, t + pt, r + pl, b + pt))
         }
+        rec(self, h, 0)
+    }
+
+    /// Whether a later visible sibling subtree overlaps this WebView.
+    ///
+    /// Native browser views cannot be composited inside the software-rendered
+    /// Android hierarchy. This gives the host a conservative hide/show signal
+    /// for drawers and similar overlapping containers: frames are relative to
+    /// parents, so the check walks the ancestor chain and tests only nodes
+    /// that follow the WebView's branch in Android z-order.
+    pub fn webview_occluded(&self, webview: u32) -> bool {
         fn intersects(a: (i32, i32, i32, i32), b: (i32, i32, i32, i32)) -> bool {
             a.0 < b.2 && a.2 > b.0 && a.1 < b.3 && a.3 > b.1
         }
@@ -2809,7 +2815,7 @@ impl Vm {
             if !info.visible {
                 return false;
             }
-            let here = abs_frame(vm, h, 0);
+            let here = vm.view_abs_frame(h);
             let overlaps = here.is_some_and(|f| intersects(f, rect));
             let substantive = info.bg_color.is_some_and(|c| (c as u32) >> 24 != 0)
                 || info.text.is_some()
@@ -2830,7 +2836,7 @@ impl Vm {
         if !info.visible {
             return true;
         }
-        let Some(rect) = abs_frame(self, webview, 0) else {
+        let Some(rect) = self.view_abs_frame(webview) else {
             return false;
         };
         let mut child = webview;
