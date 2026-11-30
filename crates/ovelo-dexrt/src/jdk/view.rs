@@ -3939,11 +3939,23 @@ pub(crate) fn call(
                 if crate::dbg_flag("WEBVIEW") {
                     eprintln!("[webview] h{this} {name} {url}");
                 }
-                if !url.starts_with("javascript:") {
-                    vm.webview_documents.insert(this, url.clone());
-                    vm.webview_primary = Some(this);
+                if name == "evaluateJavascript" {
+                    // evaluateJavascript takes source text, not a URL. Keep
+                    // the host request encoded as a script and carry the
+                    // optional ValueCallback alongside it for completion.
+                    let callback = match args.get(2).copied() {
+                        Some(V::Ref(cb)) if cb != 0 => Some(cb),
+                        _ => None,
+                    };
+                    vm.webview_requests
+                        .push((this, format!("javascript-eval:{url}"), callback));
+                } else {
+                    if !url.starts_with("javascript:") {
+                        vm.webview_documents.insert(this, url.clone());
+                        vm.webview_primary = Some(this);
+                    }
+                    vm.webview_requests.push((this, url, None));
                 }
-                vm.webview_requests.push((this, url));
             }
             Some(None)
         }

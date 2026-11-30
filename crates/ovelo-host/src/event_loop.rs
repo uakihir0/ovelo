@@ -97,6 +97,11 @@ impl HostWindow {
         self.key_q.drain(..).collect()
     }
 
+    /// Drain completed evaluateJavascript results in request order.
+    pub fn drain_webview_script_results(&mut self) -> Vec<Option<String>> {
+        self.webview.drain_script_results()
+    }
+
     /// Synchronize the native browser overlay for Android WebView content.
     pub fn sync_webview(&mut self, visible: bool, requests: Vec<crate::WebViewRequest>) {
         if let Some(window) = &self.window {

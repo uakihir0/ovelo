@@ -380,7 +380,9 @@ pub struct Vm {
     /// FIFO of `loadUrl`/`evaluateJavascript` requests awaiting the host
     /// browser overlay. Values are the raw Android URL strings, including
     /// `javascript:` pseudo-URLs.
-    pub(crate) webview_requests: Vec<(u32, String)>,
+    /// Entries are `(view, url, evaluateJavascript callback)`. The callback
+    /// travels with the request so filtering cannot misalign parallel queues.
+    pub(crate) webview_requests: Vec<(u32, String, Option<u32>)>,
     /// Guest SQLite connections by database name
     /// (`android.database.sqlite` — see `jdk::db`).
     pub(crate) dbs: HashMap<String, std::rc::Rc<std::cell::RefCell<jdk::db::Db>>>,
@@ -2854,7 +2856,7 @@ impl Vm {
     }
 
     /// Drain WebView navigation/script requests in guest order.
-    pub fn drain_webview_requests(&mut self) -> Vec<(u32, String)> {
+    pub fn drain_webview_requests(&mut self) -> Vec<(u32, String, Option<u32>)> {
         std::mem::take(&mut self.webview_requests)
     }
 
