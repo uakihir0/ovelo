@@ -2127,20 +2127,58 @@ extern "C" fn sh_getrandom(buf: usize, len: usize, _flags: u32) -> isize {
     len as isize
 }
 
-extern "C" fn sh_eventfd(_init: u32, _flags: i32) -> i32 {
+extern "C" fn sh_eventfd(_init: u32, flags: i32) -> i32 {
     unsafe extern "C" {
-        fn socketpair(domain: i32, typ: i32, protocol: i32, fds: *mut i32) -> i32;
+        fn socket(domain: i32, typ: i32, protocol: i32) -> i32;
+        fn bind(fd: i32, addr: *const std::ffi::c_void, len: u32) -> i32;
+        fn getsockname(fd: i32, addr: *mut std::ffi::c_void, len: *mut u32) -> i32;
+        fn connect(fd: i32, addr: *const std::ffi::c_void, len: u32) -> i32;
         fn close(fd: i32) -> i32;
+        fn fcntl(fd: i32, cmd: i32, arg: i32) -> i32;
     }
-    let mut fds = [-1, -1];
-    // A Unix stream socketpair is close enough to Linux eventfd for the
-    // 8-byte write/read wakeup traffic android-activity uses, and one fd
-    // is bidirectional unlike a pipe end.
-    if unsafe { socketpair(1, 1, 0, fds.as_mut_ptr()) } != 0 {
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    struct SockaddrIn {
+        len: u8,
+        family: u8,
+        port: u16,
+        addr: u32,
+        zero: [u8; 8],
+    }
+    // Linux eventfd is one descriptor whose writes become readable on
+    // the same descriptor. A UDP socket connected to its own loopback
+    // address has exactly that shape for android-activity's 8-byte wakeups.
+    let fd = unsafe { socket(2, 2, 0) }; // AF_INET, SOCK_DGRAM
+    if fd < 0 {
         return -1;
     }
-    unsafe { close(fds[1]) };
-    fds[0]
+    let mut addr = SockaddrIn {
+        len: std::mem::size_of::<SockaddrIn>() as u8,
+        family: 2,
+        port: 0,
+        addr: 0x7f00_0001u32.to_be(),
+        zero: [0; 8],
+    };
+    let mut alen = std::mem::size_of::<SockaddrIn>() as u32;
+    let ok = unsafe {
+        bind(fd, &addr as *const _ as *const std::ffi::c_void, alen) == 0
+            && getsockname(fd, &mut addr as *mut _ as *mut std::ffi::c_void, &mut alen) == 0
+            && connect(fd, &addr as *const _ as *const std::ffi::c_void, alen) == 0
+    };
+    if !ok {
+        unsafe { close(fd) };
+        return -1;
+    }
+    if flags & 0x800 != 0 {
+        // EFD_NONBLOCK has Linux O_NONBLOCK's bit layout.
+        unsafe {
+            let cur = fcntl(fd, 3, 0); // F_GETFL
+            if cur >= 0 {
+                fcntl(fd, 4, cur | 0x800); // F_SETFL
+            }
+        }
+    }
+    fd
 }
 
 extern "C" fn sh_pipe2(fds_out: usize, _flags: i32) -> i32 {
