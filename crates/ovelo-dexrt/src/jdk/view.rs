@@ -2437,9 +2437,28 @@ pub(crate) fn call(
                 let start_delay = pseudo_get(vm, this, P_ANIM_START_DELAY)
                     .map(i64v)
                     .unwrap_or(0);
+                let mut end_task_h = 0;
+                let task = host(vm, "Lovelo/ViewPropertyAnimatorEnd;", HostState::Empty);
+                if let V::Ref(task_h) = task {
+                    for key in [P_ANIM_TARGET, P_ANIM_ALPHA, P_ANIM_END, P_ANIM_LISTENER] {
+                        if let Some(v) = pseudo_get(vm, this, key) {
+                            pseudo_set(vm, task_h, key, v);
+                        }
+                    }
+                    pseudo_set(vm, task_h, P_ANIM_TASK_MARKER, V::I32(1));
+                    pseudo_set(vm, task_h, P_ANIM_OWNER, V::Ref(this));
+                    pseudo_set(vm, this, P_ANIM_END_TASK, V::Ref(task_h));
+                    if let V::Ref(target_h) = target {
+                        if target_h != 0 {
+                            pseudo_set(vm, target_h, P_ANIM_END_TASK, V::Ref(task_h));
+                        }
+                    }
+                    end_task_h = task_h;
+                }
                 let has_start_callback = matches!(pseudo_get(vm, this, P_ANIM_START), Some(V::Ref(r)) if r != 0)
                     || matches!(pseudo_get(vm, this, P_ANIM_LISTENER), Some(V::Ref(l)) if l != 0);
-                if start_delay > 0 && has_start_callback {
+                let delayed_start = start_delay > 0 && has_start_callback;
+                if delayed_start {
                     let start_task = host(vm, "Lovelo/ViewPropertyAnimatorEnd;", HostState::Empty);
                     if let V::Ref(start_h) = start_task {
                         for key in [P_ANIM_TARGET, P_ANIM_START, P_ANIM_LISTENER] {
@@ -2460,7 +2479,15 @@ pub(crate) fn call(
                         // notify start first.
                         vm.enqueue_runnable_delayed(start_h, true, start_delay);
                     }
+                    if end_task_h != 0 {
+                        vm.enqueue_runnable_delayed(end_task_h, true, duration + start_delay);
+                    }
                 } else {
+                    // Register the end callback before running synchronous
+                    // start callbacks, so cancel() inside one can remove it.
+                    if end_task_h != 0 {
+                        vm.enqueue_runnable_delayed(end_task_h, true, duration + start_delay);
+                    }
                     if let Some(V::Ref(r)) = pseudo_get(vm, this, P_ANIM_START) {
                         if r != 0 {
                             let _ = vm.call_virtual(r, "run", &[]);
@@ -2472,23 +2499,6 @@ pub(crate) fn call(
                         }
                     }
                 }
-                let task = host(vm, "Lovelo/ViewPropertyAnimatorEnd;", HostState::Empty);
-                if let V::Ref(task_h) = task {
-                    for key in [P_ANIM_TARGET, P_ANIM_ALPHA, P_ANIM_END, P_ANIM_LISTENER] {
-                        if let Some(v) = pseudo_get(vm, this, key) {
-                            pseudo_set(vm, task_h, key, v);
-                        }
-                    }
-                    pseudo_set(vm, task_h, P_ANIM_TASK_MARKER, V::I32(1));
-                    pseudo_set(vm, task_h, P_ANIM_OWNER, V::Ref(this));
-                    pseudo_set(vm, this, P_ANIM_END_TASK, V::Ref(task_h));
-                    if let V::Ref(target_h) = target {
-                        if target_h != 0 {
-                            pseudo_set(vm, target_h, P_ANIM_END_TASK, V::Ref(task_h));
-                        }
-                    }
-                    vm.enqueue_runnable_delayed(task_h, true, duration + start_delay);
-                }
                 Some(None)
             }
             "cancel" => {
@@ -2499,32 +2509,18 @@ pub(crate) fn call(
                         pseudo_set(vm, this, P_ANIM_START_TASK, V::Ref(0));
                     }
                 }
-                if let V::Ref(target_h) = target {
-                    if target_h != 0 {
-                        if let Some(V::Ref(start_task)) =
-                            pseudo_get(vm, target_h, P_ANIM_START_TASK)
-                        {
-                            if start_task != 0 {
-                                vm.remove_runnable(start_task);
-                                pseudo_set(vm, target_h, P_ANIM_START_TASK, V::Ref(0));
-                                if let Some(V::Ref(owner)) =
-                                    pseudo_get(vm, start_task, P_ANIM_OWNER)
-                                {
-                                    if owner != 0
-                                        && matches!(pseudo_get(vm, owner, P_ANIM_START_TASK), Some(V::Ref(t)) if t == start_task)
-                                    {
-                                        pseudo_set(vm, owner, P_ANIM_START_TASK, V::Ref(0));
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
                 let mut task = pseudo_get(vm, this, P_ANIM_END_TASK);
                 if task.is_none() {
                     if let V::Ref(target_h) = target {
                         if target_h != 0 {
-                            task = pseudo_get(vm, target_h, P_ANIM_END_TASK);
+                            if let Some(V::Ref(candidate)) =
+                                pseudo_get(vm, target_h, P_ANIM_END_TASK)
+                            {
+                                if matches!(pseudo_get(vm, candidate, P_ANIM_OWNER), Some(V::Ref(owner)) if owner == this)
+                                {
+                                    task = Some(V::Ref(candidate));
+                                }
+                            }
                         }
                     }
                 }
