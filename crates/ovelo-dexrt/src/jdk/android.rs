@@ -974,7 +974,8 @@ pub(crate) fn call(
         intent_call(vm, name, sig, args)?
     } else if class == "Landroid/content/ComponentName;" {
         component_call(vm, name, args)?
-    } else if class.starts_with("Landroid/media/Audio")
+    } else if class == "Landroid/media/MediaRecorder;"
+        || class.starts_with("Landroid/media/Audio")
         || class.starts_with("Landroid/media/session/PlaybackState")
         || class == "Landroid/media/MediaMetadataRetriever;"
     {
@@ -1433,7 +1434,10 @@ pub(crate) fn call(
                     // video frame or placeholder bitmap from the audio bytes.
                     return Err(vm.throw_builtin("Ljava/io/FileNotFoundException;", &uri));
                 }
-                if bytes.is_empty() {
+                let write_mode = sv(vm, args.get(2).copied().unwrap_or(V::Ref(0)))
+                    .unwrap_or_default()
+                    .contains('w');
+                if bytes.is_empty() && !write_mode {
                     Some(Some(V::Ref(0)))
                 } else {
                     let d = if name == "openFileDescriptor" {
