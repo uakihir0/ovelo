@@ -405,6 +405,10 @@ pub struct Vm {
     /// Accepted JobScheduler jobs `(JobInfo, ComponentName, due_ms)`
     /// waiting for a between-callback service dispatch.
     pub(crate) pending_jobs: Vec<(u32, u32, i64)>,
+    /// Last wall-clock execution of each job service. Android batches
+    /// system jobs instead of allowing a zero-latency job chain to spin
+    /// the process; use the same policy for repeated immediate work.
+    pub(crate) last_job_runs: hashbrown::HashMap<String, i64>,
     /// The Activity/theme res id (`android:theme` from the manifest) that
     /// theme-scoped `obtainStyledAttributes` resolves attributes against.
     pub theme_id: u32,
@@ -1103,6 +1107,7 @@ impl Vm {
             service_stop_pending: hashbrown::HashSet::new(),
             pending_destroy: Vec::new(),
             pending_jobs: Vec::new(),
+            last_job_runs: hashbrown::HashMap::new(),
             theme_id: 0,
             total_steps: 0,
             pending_activity: None,

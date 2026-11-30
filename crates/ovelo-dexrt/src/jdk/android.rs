@@ -5538,6 +5538,18 @@ pub(crate) fn drain_jobs(vm: &mut Vm) {
         let Some(desc) = job_service_desc(vm, ch) else {
             continue;
         };
+        // A job may reschedule itself with zero latency (Tasks.org's
+        // RepeatingWorker does this when its next-refresh computation
+        // goes wrong). AOSP JobScheduler batches such work through the
+        // system rather than executing a tight synchronous chain. Keep
+        // the first immediate dispatch prompt, but rate-limit repeats
+        // of the same service so a bad chain cannot monopolize the VM.
+        if let Some(last) = vm.last_job_runs.get(&desc).copied() {
+            if now - last < 1000 {
+                vm.pending_jobs.push((jh, ch, last + 1000));
+                continue;
+            }
+        }
         let sh = match vm.services.get(&desc) {
             Some(&h) => h,
             None => {
@@ -5554,6 +5566,7 @@ pub(crate) fn drain_jobs(vm: &mut Vm) {
             HostState::Map(Vec::new()),
         );
         copy_job_fields(vm, jh, ph);
+        vm.last_job_runs.insert(desc.clone(), now_ms());
         let _ = vm.call_virtual(sh, "onStartJob", &[V::Ref(ph)]);
     }
 }
