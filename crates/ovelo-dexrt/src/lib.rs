@@ -380,10 +380,9 @@ pub struct Vm {
     /// FIFO of `loadUrl`/`evaluateJavascript` requests awaiting the host
     /// browser overlay. Values are the raw Android URL strings, including
     /// `javascript:` pseudo-URLs.
-    pub(crate) webview_requests: Vec<(u32, String)>,
-    /// FIFO of non-null `ValueCallback` handles belonging to encoded
-    /// `javascript-eval:` requests.
-    pub(crate) webview_js_callbacks: std::collections::VecDeque<u32>,
+    /// Entries are `(view, url, evaluateJavascript callback)`. The callback
+    /// travels with the request so filtering cannot misalign parallel queues.
+    pub(crate) webview_requests: Vec<(u32, String, Option<u32>)>,
     /// Guest SQLite connections by database name
     /// (`android.database.sqlite` — see `jdk::db`).
     pub(crate) dbs: HashMap<String, std::rc::Rc<std::cell::RefCell<jdk::db::Db>>>,
@@ -1123,7 +1122,6 @@ impl Vm {
             webview_documents: HashMap::new(),
             webview_primary: None,
             webview_requests: Vec::new(),
-            webview_js_callbacks: std::collections::VecDeque::new(),
             dbs: HashMap::new(),
             db_handles: HashMap::new(),
             obj_db: HashMap::new(),
@@ -2858,13 +2856,8 @@ impl Vm {
     }
 
     /// Drain WebView navigation/script requests in guest order.
-    pub fn drain_webview_requests(&mut self) -> Vec<(u32, String)> {
+    pub fn drain_webview_requests(&mut self) -> Vec<(u32, String, Option<u32>)> {
         std::mem::take(&mut self.webview_requests)
-    }
-
-    /// Drain non-null callbacks associated with evaluateJavascript requests.
-    pub fn drain_webview_js_callbacks(&mut self) -> Vec<u32> {
-        self.webview_js_callbacks.drain(..).collect()
     }
 
     /// The most recently used WebView and its current document URL.

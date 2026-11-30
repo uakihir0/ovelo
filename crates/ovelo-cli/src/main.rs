@@ -2190,20 +2190,20 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
         if let Some((vm, _)) = &mut guest {
             let events = vm.drain_webview_requests();
             let active = vm.primary_webview_document().map(|(h, _)| h);
-            let mut js_callbacks = vm.drain_webview_js_callbacks().into_iter();
             let mut requests = Vec::new();
-            for (view, url) in events {
+            for (view, url, callback) in events {
                 if active.is_some_and(|h| h != view) {
                     continue;
                 }
                 if let Some(script) = url.strip_prefix("javascript-eval:") {
-                    if let Some(cb) = js_callbacks.next() {
+                    let capture_result = callback.is_some();
+                    if let Some(cb) = callback {
                         webview_pending_callbacks.push_back(cb);
-                        requests.push(ovelo_host::WebViewRequest::Script {
-                            source: script.to_string(),
-                            capture_result: true,
-                        });
                     }
+                    requests.push(ovelo_host::WebViewRequest::Script {
+                        source: script.to_string(),
+                        capture_result,
+                    });
                 } else if let Some(script) = url.strip_prefix("javascript:") {
                     if script.starts_with("pauseGame") {
                         webview_script_visible = Some(false);

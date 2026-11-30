@@ -195,8 +195,15 @@ mod macos {
                                 move |obj: *mut AnyObject, err: *mut objc2_foundation::NSError| {
                                     let mut value = None;
                                     if err.is_null() && !obj.is_null() {
-                                        let s = unsafe { &*(obj.cast::<NSString>()) };
-                                        value = Some(s.to_string());
+                                        use objc2::runtime::Bool;
+                                        use objc2::{msg_send, ClassType};
+                                        let is_string: Bool = unsafe {
+                                            msg_send![obj, isKindOfClass: NSString::class()]
+                                        };
+                                        if is_string.as_bool() {
+                                            let s = unsafe { &*(obj.cast::<NSString>()) };
+                                            value = Some(s.to_string());
+                                        }
                                     }
                                     results.borrow_mut().push_back(value);
                                 },
