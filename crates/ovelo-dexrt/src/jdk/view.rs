@@ -996,9 +996,42 @@ pub(crate) fn invalid_seq(vm: &Vm, h: u32) -> i32 {
     pint(vm, h, P_INVALID_SEQ)
 }
 
+fn value_references_bitmap(vm: &Vm, v: V, bitmap: u32) -> bool {
+    let mut seen = hashbrown::HashSet::new();
+    let mut queue = std::collections::VecDeque::from([(v, 0u32)]);
+    while let Some((cur, depth)) = queue.pop_front() {
+        if depth > 8 {
+            continue;
+        }
+        let V::Ref(h) = cur else { continue };
+        if h == bitmap {
+            return true;
+        }
+        if !seen.insert(h) {
+            continue;
+        }
+        match vm.heap.get(h) {
+            Some(Obj::Instance { fields, .. }) | Some(Obj::Host { fields, .. }) => {
+                for f in fields.values() {
+                    queue.push_back((*f, depth + 1));
+                }
+            }
+            Some(Obj::Array { data, .. }) => {
+                for f in data {
+                    queue.push_back((*f, depth + 1));
+                }
+            }
+            _ => {}
+        }
+    }
+    false
+}
+
 pub(crate) fn invalidate_bitmap_users(vm: &mut Vm, bitmap: u32) {
     for h in vm.heap.live_handles() {
-        if pseudo_get(vm, h, P_IMAGE) == Some(V::Ref(bitmap)) {
+        if pseudo_get(vm, h, P_IMAGE)
+            .is_some_and(|image| value_references_bitmap(vm, image, bitmap))
+        {
             let n = pint(vm, h, P_INVALID_SEQ);
             pseudo_set(vm, h, P_INVALID_SEQ, V::I32(n.wrapping_add(1)));
         }
