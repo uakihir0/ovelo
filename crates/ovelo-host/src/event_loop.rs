@@ -148,6 +148,20 @@ impl ApplicationHandler for HostWindow {
             WindowEvent::KeyboardInput { event, .. } => {
                 let mut key = crate::map_key_input(&event);
                 key.meta_state = crate::android_meta_state(self.modifiers);
+                let modifier_bit = match key.keycode {
+                    59 | 60 => 1,
+                    57 | 58 => 2,
+                    113 | 114 => 0x1000,
+                    117 | 118 => 0x10000,
+                    _ => 0,
+                };
+                if modifier_bit != 0 {
+                    if key.action == 0 {
+                        key.meta_state |= modifier_bit;
+                    } else {
+                        key.meta_state &= !modifier_bit;
+                    }
+                }
                 self.key_q.push_back(key);
             }
             WindowEvent::MouseInput {
