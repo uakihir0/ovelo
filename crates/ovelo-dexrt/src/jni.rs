@@ -444,15 +444,25 @@ pub(crate) fn init_tables() {
         t[31] = ef!(get_object_class as *const ());
         t[32] = ef!(is_instance_of as *const ());
         t[33] = ef!(get_method_id as *const ());
+        t[34] = ef!(call_object_method_variadic as *const ());
         t[36] = ef!(call_object_method_a as *const ());
+        t[37] = ef!(call_boolean_method_variadic as *const ());
         t[39] = ef!(call_boolean_method_a as *const ());
+        t[40] = ef!(call_byte_method_variadic as *const ());
         t[42] = ef!(call_byte_method_a as *const ());
+        t[43] = ef!(call_char_method_variadic as *const ());
         t[45] = ef!(call_char_method_a as *const ());
+        t[46] = ef!(call_short_method_variadic as *const ());
         t[48] = ef!(call_short_method_a as *const ());
+        t[49] = ef!(call_int_method_variadic as *const ());
         t[51] = ef!(call_int_method_a as *const ());
+        t[52] = ef!(call_long_method_variadic as *const ());
         t[54] = ef!(call_long_method_a as *const ());
+        t[55] = ef!(call_float_method_variadic as *const ());
         t[57] = ef!(call_float_method_a as *const ());
+        t[58] = ef!(call_double_method_variadic as *const ());
         t[60] = ef!(call_double_method_a as *const ());
+        t[61] = ef!(call_void_method_variadic as *const ());
         t[63] = ef!(call_void_method_a as *const ());
         t[94] = ef!(get_field_id as *const ());
         t[95] = ef!(get_object_field as *const ());
@@ -1125,6 +1135,84 @@ fn jargs(params: &[String], jvalues: u64) -> Vec<V> {
         })
         .collect()
 }
+
+/// Decode variadic JNI arguments captured by the fixed-register shims
+/// below. AArch64 uses independent integer/FP register sequences, and
+/// C variadic promotion passes jfloat as double. Calls with more than
+/// five integer-class variadic arguments spill to the stack and remain
+/// unsupported; the common JNI callback surface fits in registers.
+fn variadic_args(params: &[String], ia: [u64; 5], fa: [f64; 8]) -> Vec<V> {
+    let mut ii = 0usize;
+    let mut fi = 0usize;
+    params
+        .iter()
+        .map(|d| match d.as_str() {
+            "F" => {
+                let v = V::F32(fa.get(fi).copied().unwrap_or(0.0) as f32);
+                fi += 1;
+                v
+            }
+            "D" => {
+                let v = V::F64(fa.get(fi).copied().unwrap_or(0.0));
+                fi += 1;
+                v
+            }
+            ty => {
+                let raw = ia.get(ii).copied().unwrap_or(0);
+                ii += 1;
+                jval(raw, ty)
+            }
+        })
+        .collect()
+}
+
+macro_rules! call_variadic {
+    ($name:ident, $void:literal) => {
+        extern "C" fn $name(
+            _e: u64,
+            obj: u64,
+            mid: u64,
+            i0: u64,
+            i1: u64,
+            i2: u64,
+            i3: u64,
+            i4: u64,
+            f0: f64,
+            f1: f64,
+            f2: f64,
+            f3: f64,
+            f4: f64,
+            f5: f64,
+            f6: f64,
+            f7: f64,
+        ) -> u64 {
+            env_enter(stringify!($name));
+            let Some(g) = mid_of(mid) else { return 0 };
+            let (_, params, _) = method_params(g);
+            let args = variadic_args(
+                &params,
+                [i0, i1, i2, i3, i4],
+                [f0, f1, f2, f3, f4, f5, f6, f7],
+            );
+            let r = call_obj(obj, mid, &args, false).map(v_to_u64).unwrap_or(0);
+            if $void {
+                0
+            } else {
+                r
+            }
+        }
+    };
+}
+call_variadic!(call_object_method_variadic, false);
+call_variadic!(call_boolean_method_variadic, false);
+call_variadic!(call_byte_method_variadic, false);
+call_variadic!(call_char_method_variadic, false);
+call_variadic!(call_short_method_variadic, false);
+call_variadic!(call_int_method_variadic, false);
+call_variadic!(call_long_method_variadic, false);
+call_variadic!(call_float_method_variadic, false);
+call_variadic!(call_double_method_variadic, false);
+call_variadic!(call_void_method_variadic, true);
 
 macro_rules! call_a {
     ($name:ident, $wrap:expr) => {
@@ -2258,7 +2346,10 @@ pub(crate) fn dispatch_native(
         match v {
             V::F32(f) => {
                 if fi < 8 {
-                    fargs[fi] = *f as f64;
+                    // AAPCS64 passes jfloat in the low 32 bits of an
+                    // s/d register pair, not as a promoted double bit
+                    // pattern (JNI fixed prototypes are not variadic).
+                    fargs[fi] = f64::from_bits(f.to_bits() as u64);
                     fi += 1;
                 } else {
                     sargs.push(f.to_bits() as u64);
@@ -2287,7 +2378,7 @@ pub(crate) fn dispatch_native(
         "V" => return Ok(None),
         "Z" | "B" | "C" | "S" | "I" => V::I32(x0 as u32 as i32),
         "J" => V::I64(x0 as i64),
-        "F" => V::F32(f64::from_bits(d0) as f32),
+        "F" => V::F32(f32::from_bits(d0 as u32)),
         "D" => V::F64(f64::from_bits(d0)),
         _ => V::Ref(x0 as u32),
     }))
