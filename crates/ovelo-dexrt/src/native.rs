@@ -5753,7 +5753,8 @@ fn builtin_shim(name: &str) -> Option<usize> {
         "getauxval" | "__register_atfork" => sh_zero as *const () as usize,
         "prctl" => sh_zero as *const () as usize,
         "sched_setaffinity" => sh_zero as *const () as usize,
-        "syscall" | "epoll_create1" | "epoll_ctl" | "epoll_wait" => sh_neg1 as *const () as usize,
+        "syscall" | "clock_nanosleep" | "epoll_create1" | "epoll_ctl" | "epoll_wait"
+        | "eventfd" | "pipe2" => sh_neg1 as *const () as usize,
         "gettid" => sh_gettid as *const () as usize,
         #[cfg(target_arch = "aarch64")]
         "pthread_create" => sh_pthread_create as *const () as usize,
@@ -5835,7 +5836,8 @@ fn builtin_shim(name: &str) -> Option<usize> {
         | "AMotionEvent_getAction"
         | "AMotionEvent_getPointerCount"
         | "AMotionEvent_getPointerId"
-        | "ALooper_pollOnce" => sh_zero as *const () as usize,
+        | "ALooper_pollOnce"
+        | "ALooper_addFd" => sh_zero as *const () as usize,
         #[cfg(target_os = "macos")]
         "AMotionEvent_getAxisValue" => sh_zero as *const () as usize,
         #[cfg(target_os = "macos")]
