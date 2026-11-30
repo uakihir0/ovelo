@@ -765,7 +765,12 @@ fn native_activity_on_create(vm: &mut Vm, activity: u32) {
     };
     call_cb(0, "onStart", 0);
     call_cb(1, "onResume", 0);
-    let input_queue = crate::native::native_input_queue_create();
+    let input_cb = unsafe { ((callbacks + 11 * 8) as *const u64).read_unaligned() };
+    let input_queue = if input_cb != 0 {
+        crate::native::native_input_queue_create()
+    } else {
+        0
+    };
     call_cb(11, "onInputQueueCreated", input_queue as u64);
     let window = crate::native::guest_malloc(64);
     unsafe { std::ptr::write_bytes(window as *mut u8, 0, 64) };
