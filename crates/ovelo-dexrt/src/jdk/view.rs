@@ -4003,6 +4003,23 @@ pub(crate) fn call(
                 }
                 html = String::from_utf8_lossy(&out).into_owned();
             }
+            let base = if name == "loadDataWithBaseURL" {
+                args.get(1)
+                    .copied()
+                    .and_then(|v| sv(vm, v))
+                    .unwrap_or_default()
+            } else {
+                String::new()
+            };
+            if !html.is_empty() {
+                // Unit-separator is invalid in the URL schemes accepted by
+                // Android WebView, so it is safe as an internal encoding.
+                vm.webview_documents
+                    .insert(this, format!("ovelo-html:{base}"));
+                vm.webview_primary = Some(this);
+                vm.webview_requests
+                    .push((this, format!("ovelo-html:{base}\u{1f}{html}"), None));
+            }
             let text = html_visible_text(&html);
             let text_v = jstr(vm, &text);
             pseudo_set(vm, this, P_TEXT, text_v);

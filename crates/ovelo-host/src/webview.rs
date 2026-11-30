@@ -23,6 +23,15 @@ pub enum WebViewRequest {
     },
     /// Load a remote or ordinary local URL.
     LoadUrl(String),
+    /// Load HTML text directly, as `loadData`/`loadDataWithBaseURL` does.
+    LoadHtml {
+        /// HTML source.
+        html: String,
+        /// Optional extracted local base directory.
+        base_file: Option<PathBuf>,
+        /// Optional non-file base URL.
+        base_url: Option<String>,
+    },
     /// Evaluate a `javascript:` URL body in the current page.
     Script {
         /// JavaScript source text.
@@ -176,6 +185,28 @@ mod macos {
                                 }
                                 self.loaded_key = Some(ns.to_string());
                             }
+                        }
+                    }
+                    WebViewRequest::LoadHtml {
+                        html,
+                        base_file,
+                        base_url,
+                    } => {
+                        let html = NSString::from_str(&html);
+                        let file_url = base_file.map(|p| {
+                            let path = NSString::from_str(&p.to_string_lossy());
+                            NSURL::fileURLWithPath_isDirectory(&path, true)
+                        });
+                        let base_url = if let Some(url) = file_url {
+                            Some(url)
+                        } else {
+                            base_url.and_then(|s| {
+                                let ns = NSString::from_str(&s);
+                                NSURL::URLWithString(&ns)
+                            })
+                        };
+                        unsafe {
+                            let _ = wv.loadHTMLString_baseURL(&html, base_url.as_deref());
                         }
                     }
                     WebViewRequest::Script {
