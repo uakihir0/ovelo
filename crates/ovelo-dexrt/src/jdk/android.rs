@@ -671,6 +671,33 @@ fn clip_description(vm: &mut Vm, clip: u32) -> V {
     V::Ref(desc)
 }
 
+fn saf_permissions_path(vm: &Vm) -> std::path::PathBuf {
+    vm.guest_root.join("saf-uri-permissions")
+}
+
+fn load_saf_permissions(vm: &mut Vm) {
+    if vm.saf_uri_permissions_loaded {
+        return;
+    }
+    vm.saf_uri_permissions_loaded = true;
+    if let Ok(text) = std::fs::read_to_string(saf_permissions_path(vm)) {
+        for uri in text.lines().map(str::trim).filter(|u| !u.is_empty()) {
+            if !vm.saf_uri_permissions.iter().any(|u| u == uri) {
+                vm.saf_uri_permissions.push(uri.to_string());
+            }
+        }
+    }
+}
+
+fn save_saf_permissions(vm: &Vm) {
+    let _ = std::fs::create_dir_all(&vm.guest_root);
+    let mut body = vm.saf_uri_permissions.join("\n");
+    if !body.is_empty() {
+        body.push('\n');
+    }
+    let _ = std::fs::write(saf_permissions_path(vm), body);
+}
+
 pub(crate) fn call(
     vm: &mut Vm,
     class: &str,
@@ -1453,6 +1480,7 @@ pub(crate) fn call(
                 }
             }
             "getPersistedUriPermissions" => {
+                load_saf_permissions(vm);
                 // macOS has no scoped-storage picker or system-enforced
                 // SAF boundary. Treat the existing top-level shared-storage
                 // directories as already granted so apps use their normal
@@ -1489,9 +1517,11 @@ pub(crate) fn call(
                 Some(Some(host(vm, "Ljava/util/List;", HostState::List(items))))
             }
             "takePersistableUriPermission" => {
+                load_saf_permissions(vm);
                 if let Some(uri) = args.get(1).and_then(|v| sv(vm, *v)) {
                     if !vm.saf_uri_permissions.contains(&uri) {
                         vm.saf_uri_permissions.push(uri);
+                        save_saf_permissions(vm);
                     }
                 }
                 Some(None)
