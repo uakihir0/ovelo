@@ -2174,7 +2174,9 @@ extern "C" fn sh_eventfd(_init: u32, flags: i32) -> i32 {
         unsafe {
             let cur = fcntl(fd, 3, 0); // F_GETFL
             if cur >= 0 {
-                fcntl(fd, 4, cur | 0x800); // F_SETFL
+                // The guest flag uses Linux O_NONBLOCK (0x800); Darwin's
+                // O_NONBLOCK bit is 0x4.
+                fcntl(fd, 4, cur | 0x4); // F_SETFL
             }
         }
     }
