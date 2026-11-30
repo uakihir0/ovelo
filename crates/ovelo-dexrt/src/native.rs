@@ -280,6 +280,63 @@ const SLOT_HOST_TPIDR: usize = 4095;
 static TCB_MAP: std::sync::Mutex<Option<hashbrown::HashMap<u64, usize>>> =
     std::sync::Mutex::new(None);
 
+struct GuestTsd {
+    key: usize,
+    offset: usize,
+}
+
+#[cfg(target_arch = "aarch64")]
+static GUEST_TSD: std::sync::OnceLock<GuestTsd> = std::sync::OnceLock::new();
+
+/// A pthread TSD slot holding this thread's guest TCB. Darwin keeps the
+/// pthread structure pointer in TPIDRRO_EL0 and, unlike TPIDR_EL0,
+/// preserves it across syscalls, preemption and signal delivery. The
+/// generated host thunks therefore find the guest TCB through this slot
+/// instead of trusting TPIDR_EL0 to survive a kernel boundary.
+#[cfg(target_arch = "aarch64")]
+fn guest_tsd() -> &'static GuestTsd {
+    GUEST_TSD.get_or_init(|| unsafe {
+        extern "C" {
+            fn pthread_key_create(key: *mut usize, dtor: Option<extern "C" fn(*mut c_void)>)
+                -> i32;
+            fn pthread_setspecific(key: usize, value: usize) -> i32;
+        }
+        let mut key = 0usize;
+        assert_eq!(pthread_key_create(&mut key, None), 0);
+        let magic = 0x6f76_656c_6f5f_7463usize;
+        assert_eq!(pthread_setspecific(key, magic), 0);
+        let mut pthread: usize;
+        core::arch::asm!("mrs {}, tpidrro_el0", out(reg) pthread);
+        // On Darwin the TSD array begins at the pthread structure base:
+        // key N lives at byte offset N*8. Validate that layout rather
+        // than assuming it silently.
+        let mut offset = key * 8;
+        let mut ok = (pthread as *const usize).byte_add(offset).read() == magic;
+        if !ok {
+            for scan in (0..0x1000).step_by(8) {
+                if (pthread as *const usize).byte_add(scan).read() == magic {
+                    offset = scan;
+                    ok = true;
+                    break;
+                }
+            }
+        }
+        assert!(ok, "could not locate pthread TSD slot");
+        assert_eq!(pthread_setspecific(key, 0), 0);
+        GuestTsd { key, offset }
+    })
+}
+
+#[cfg(target_arch = "aarch64")]
+fn bind_guest_tcb(tcb: *mut u64) {
+    extern "C" {
+        fn pthread_setspecific(key: usize, value: usize) -> i32;
+    }
+    unsafe {
+        pthread_setspecific(guest_tsd().key, tcb as usize);
+    }
+}
+
 /// This thread's guest TCB block — created on first use, leaked
 /// (threads outlive VM windows; freeing under a live TPIDR would be
 /// worse than the leak).
@@ -289,7 +346,10 @@ pub(crate) fn guest_tcb() -> *mut u64 {
     let mut g = TCB_MAP.lock().unwrap();
     let m = g.get_or_insert_with(hashbrown::HashMap::new);
     if let Some(&p) = m.get(&tid) {
-        return p as *mut u64;
+        let tcb = p as *mut u64;
+        drop(g);
+        bind_guest_tcb(tcb);
+        return tcb;
     }
     let tcb = Box::leak(Box::new([0u64; TCB_WORDS]));
     tcb[0] = tcb.as_ptr() as u64; // TLS_SLOT_SELF
@@ -317,7 +377,10 @@ pub(crate) fn guest_tcb() -> *mut u64 {
             break;
         }
     }
-    tcb.as_ptr() as *mut u64
+    let ptr = tcb.as_ptr() as *mut u64;
+    drop(g);
+    bind_guest_tcb(ptr);
+    ptr
 }
 
 /// (tcb, tid) pairs appended at TCB creation; never removed.
@@ -817,43 +880,48 @@ mod thunk {
             for _ in 0..10 {
                 ins.extend_from_slice(&[0xA8C1_2E2A, 0xA881_2D2A]);
             }
+            let tsd_offset = super::guest_tsd().offset;
+            assert_eq!(tsd_offset % 8, 0);
+            assert!(tsd_offset / 8 < 4096);
+            let ldr_tcb = 0xF940_0000u32 | (((tsd_offset / 8) as u32) << 10) | (29 << 5) | 29;
             ins.extend_from_slice(&[
                 0xAA1D_03F0, // 24: mov x16, x29 — guest fp
-                0xD53B_D05D, // 25: mrs x29, tpidr_el0 — this thread's TCB
-                0xF93F_EFB0, // 26: str x16, [x29, #0x7fd8] — guest fp
-                0xF93F_FBBE, // 27: str x30, [x29, #0x7ff0] — guest call site
-                0x9103_03F0, // 28: add x16, sp, #192 — guest sp at thunk entry
-                0xF93F_EBB0, // 29: str x16, [x29, #0x7fd0] — guest sp
-                0xF97F_FFB0, // 30: ldr x16, [x29, #0x7ff8] — saved host TPIDR
-                0xD51B_D050, // 31: msr tpidr_el0, x16
+                0xD53B_D07D, // 25: mrs x29, tpidrro_el0 — host pthread struct
+                ldr_tcb,     // 26: ldr x29, [x29, #tsd] — this thread's TCB
+                0xF93F_EFB0, // 27: str x16, [x29, #0x7fd8] — guest fp
+                0xF93F_FBBE, // 28: str x30, [x29, #0x7ff0] — guest call site
+                0x9103_03F0, // 29: add x16, sp, #192 — guest sp at thunk entry
+                0xF93F_EBB0, // 30: str x16, [x29, #0x7fd0] — guest sp
+                0xF97F_FFB0, // 31: ldr x16, [x29, #0x7ff8] — saved host TPIDR
+                0xD51B_D050, // 32: msr tpidr_el0, x16
             ]);
-            ins.extend_from_slice(&trace_stores(at, 128, 6, 16)); // 32-33: TRACE[6]=swap val
+            ins.extend_from_slice(&trace_stores(at, 132, 6, 16)); // 33-34: TRACE[6]=swap val
             ins.extend_from_slice(&[
-                0x5800_0210, // 34: ldr x16, +64 -> target literal at byte 200
-                0xF93F_F7B0, // 35: str x16, [x29, #0x7fe8] — import target
-                0xF97F_F3B1, // 36: ldr x17, [x29, #0x7fe0] — in-call depth
-                0x9100_0631, // 37: add x17, x17, #1
-                0xF93F_F3B1, // 38: str x17, [x29, #0x7fe0]
-                0xD63F_0200, // 39: blr x16
-                0xD51B_D05D, // 40: msr tpidr_el0, x29 — back to guest TCB
-                0xF97F_F3B1, // 41: ldr x17, [x29, #0x7fe0] — depth--
-                0xD100_0631, // 42: sub x17, x17, #1
-                0xF93F_F3B1, // 43: str x17, [x29, #0x7fe0]
+                0x5800_0210, // 35: ldr x16, +64 -> target literal at byte 204
+                0xF93F_F7B0, // 36: str x16, [x29, #0x7fe8] — import target
+                0xF97F_F3B1, // 37: ldr x17, [x29, #0x7fe0] — in-call depth
+                0x9100_0631, // 38: add x17, x17, #1
+                0xF93F_F3B1, // 39: str x17, [x29, #0x7fe0]
+                0xD63F_0200, // 40: blr x16
+                0xD51B_D05D, // 41: msr tpidr_el0, x29 — back to guest TCB
+                0xF97F_F3B1, // 42: ldr x17, [x29, #0x7fe0] — depth--
+                0xD100_0631, // 43: sub x17, x17, #1
+                0xF93F_F3B1, // 44: str x17, [x29, #0x7fe0]
             ]);
-            ins.extend_from_slice(&trace_stores(at, 176, 7, 29)); // 44-45: TRACE[7]=restore val
+            ins.extend_from_slice(&trace_stores(at, 180, 7, 29)); // 45-46: TRACE[7]=restore val
             ins.extend_from_slice(&[
-                0xA94A_7BFD, // 46: ldp x29,x30,[sp,#168]
-                0x9103_03FF, // 47: add sp, sp, #192
-                0xD65F_03C0, // 48: ret
-                0xD503_201F, // 49: pad before literal
+                0xA94A_7BFD, // 47: ldp x29,x30,[sp,#168]
+                0x9103_03FF, // 48: add sp, sp, #192
+                0xD65F_03C0, // 49: ret
+                0xD503_201F, // 50: pad before literal
             ]);
-            debug_assert_eq!(ins.len(), 50);
+            debug_assert_eq!(ins.len(), 51);
             for (i, ins) in ins.iter().enumerate() {
                 w.add(i).write_volatile(*ins);
             }
-            // Target literal at byte 200, reached by `ldr x16, +64` from
-            // insn 34 (byte 136).
-            let lit = (at + 200) as *mut usize;
+            // Target literal at byte 204, reached by `ldr x16, +64` from
+            // insn 35 (byte 140).
+            let lit = (at + 204) as *mut usize;
             lit.write_volatile(target);
             pthread_jit_write_protect_np(1);
             sys_icache_invalidate(at as *mut c_void, SLOT);
