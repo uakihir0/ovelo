@@ -4390,7 +4390,7 @@ extern "C" fn sh_egl_get_sync_attrib(_d: usize, _sync: usize, attr: i32, out: us
         return 0;
     }
     let v = if attr == 0x30F1 { 0x30F2 } else { 0 }; // EGL_SYNC_STATUS/SIGNALED
-    unsafe { (out as *mut i32).write_unaligned(v) };
+    unsafe { (out as *mut usize).write_unaligned(v as usize) };
     1
 }
 
