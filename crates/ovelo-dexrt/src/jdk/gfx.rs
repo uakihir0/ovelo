@@ -3478,10 +3478,21 @@ fn picturedrawable_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option
             if let (V::Ref(dh), canvas) = (arg(args, 0), arg(args, 1)) {
                 if let Some(V::Ref(ph)) = pseudo_get(vm, dh, P_BITMAP_SLOT) {
                     let bounds = match pseudo_get(vm, dh, P_BOUNDS) {
-                        Some(V::Ref(rh)) if rh != 0 => Some(V::Ref(rh)),
+                        Some(V::Ref(rh)) if rh != 0 => Some(rect_edges_of(vm, V::Ref(rh))),
                         _ => None,
                     };
-                    picture_replay(vm, canvas, ph, bounds);
+                    if let Some(Some((l, t, r, b))) = bounds {
+                        // AOSP PictureDrawable clips to its bounds and
+                        // translates the picture; it does not scale the
+                        // picture to the destination rectangle.
+                        canvas_replay_op(vm, canvas, CanvasOp::Save);
+                        canvas_replay_op(vm, canvas, CanvasOp::ClipRect { l, t, r, b });
+                        canvas_replay_op(vm, canvas, CanvasOp::Translate { dx: l, dy: t });
+                        picture_replay(vm, canvas, ph, None);
+                        canvas_replay_op(vm, canvas, CanvasOp::Restore);
+                    } else {
+                        picture_replay(vm, canvas, ph, None);
+                    }
                 }
             }
             Some(None)
