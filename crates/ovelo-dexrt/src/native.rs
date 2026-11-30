@@ -5964,8 +5964,11 @@ fn vk_shadow_buffer(key: VkExpansionKey, len: usize) -> Option<usize> {
     let mut requirements = [0u8; 32];
     unsafe { req_fn(device, buffer, requirements.as_mut_ptr() as usize) };
     let bits = unsafe { (requirements.as_ptr().add(16) as *const u32).read_unaligned() };
-    let props = [0u8; 1024];
-    unsafe { props_fn(physical, props.as_ptr() as usize) };
+    let mut props = [0u8; 1024];
+    unsafe {
+        std::ptr::write_bytes(props.as_mut_ptr(), 0, props.len());
+        props_fn(physical, props.as_ptr() as usize);
+    }
     let count = unsafe { (props.as_ptr() as *const u32).read_unaligned() }.min(32);
     let mut memory_type = None;
     for i in 0..count as usize {
