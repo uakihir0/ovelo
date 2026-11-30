@@ -2237,6 +2237,8 @@ extern "C" fn sh_getrandom(buf: usize, len: usize, _flags: u32) -> isize {
     len as isize
 }
 
+static EVENTFDS: LazyLock<Mutex<HashSet<i32>>> = LazyLock::new(|| Mutex::new(HashSet::new()));
+
 extern "C" fn sh_eventfd(_init: u32, flags: i32) -> i32 {
     unsafe extern "C" {
         fn socket(domain: i32, typ: i32, protocol: i32) -> i32;
@@ -2290,7 +2292,36 @@ extern "C" fn sh_eventfd(_init: u32, flags: i32) -> i32 {
             }
         }
     }
+    EVENTFDS.lock().unwrap().insert(fd);
     fd
+}
+
+extern "C" fn sh_write(fd: i32, buf: usize, count: usize) -> isize {
+    unsafe extern "C" {
+        fn recv(fd: i32, buf: *mut u8, len: usize, flags: i32) -> isize;
+    }
+    if EVENTFDS.lock().unwrap().contains(&fd) {
+        // Linux eventfd coalesces repeated wakeups into one readable counter.
+        // The UDP stand-in queues datagrams instead, so discard stale wakeups
+        // before writing another one; otherwise the socket eventually fills
+        // and every later Tokio wakeup is lost.
+        let mut scratch = [0u8; 64];
+        loop {
+            let n = unsafe { recv(fd, scratch.as_mut_ptr(), scratch.len(), 0x80) }; // MSG_DONTWAIT
+            if n <= 0 {
+                break;
+            }
+        }
+    }
+    unsafe { write(fd, buf as *const c_void, count) }
+}
+
+extern "C" fn sh_close(fd: i32) -> i32 {
+    unsafe extern "C" {
+        fn close(fd: i32) -> i32;
+    }
+    EVENTFDS.lock().unwrap().remove(&fd);
+    unsafe { close(fd) }
 }
 
 extern "C" fn sh_pipe2(fds_out: usize, _flags: i32) -> i32 {
@@ -7546,6 +7577,8 @@ fn builtin_shim(name: &str) -> Option<usize> {
         "socket" => sh_socket as *const () as usize,
         "fcntl" => sh_fcntl as *const () as usize,
         "eventfd" => sh_eventfd as *const () as usize,
+        "write" => sh_write as *const () as usize,
+        "close" => sh_close as *const () as usize,
         "pipe2" => sh_pipe2 as *const () as usize,
         "dup2" => sh_dup2 as *const () as usize,
         "gettid" => sh_gettid as *const () as usize,
