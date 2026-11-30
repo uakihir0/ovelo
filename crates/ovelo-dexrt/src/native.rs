@@ -5118,6 +5118,27 @@ extern "C" fn sh_vk_create_buffer(device: usize, info: usize, alloc: usize, out:
 }
 
 #[cfg(target_os = "macos")]
+extern "C" fn sh_vk_destroy_buffer(device: usize, buffer: usize, alloc: usize) {
+    type F = unsafe extern "C" fn(usize, usize, usize);
+    VK_BUF_USAGES.lock().unwrap().remove(&buffer);
+    VK_BUF_SIZES.lock().unwrap().remove(&buffer);
+    VK_BUF_MEMS.lock().unwrap().remove(&buffer);
+    VK_VERTEX_COPIES.lock().unwrap().remove(&buffer);
+    VK_INDEX_COPIES.lock().unwrap().remove(&buffer);
+    if VK_LATEST_VERTEX_BUFFER.load(std::sync::atomic::Ordering::Relaxed) == buffer {
+        VK_LATEST_VERTEX_BUFFER.store(0, std::sync::atomic::Ordering::Relaxed);
+    }
+    if VK_LATEST_INDEX_BUFFER.load(std::sync::atomic::Ordering::Relaxed) == buffer {
+        VK_LATEST_INDEX_BUFFER.store(0, std::sync::atomic::Ordering::Relaxed);
+    }
+    let real = host_vulkan_sym("vkDestroyBuffer");
+    if real != 0 {
+        let f: F = unsafe { std::mem::transmute(real) };
+        unsafe { f(device, buffer, alloc) };
+    }
+}
+
+#[cfg(target_os = "macos")]
 extern "C" fn sh_vk_map_memory(
     device: usize,
     memory: usize,
@@ -5631,6 +5652,7 @@ extern "C" fn sh_vk_get_instance_proc_addr(instance: usize, name: usize) -> usiz
             return host_thunk(sh_vk_create_android_surface as *const () as usize)
         }
         "vkCreateBuffer" => return host_thunk(sh_vk_create_buffer as *const () as usize),
+        "vkDestroyBuffer" => return host_thunk(sh_vk_destroy_buffer as *const () as usize),
         "vkMapMemory" => return host_thunk(sh_vk_map_memory as *const () as usize),
         "vkUnmapMemory" => return host_thunk(sh_vk_unmap_memory as *const () as usize),
         "vkBindBufferMemory" => return host_thunk(sh_vk_bind_buffer_memory as *const () as usize),
@@ -5660,6 +5682,7 @@ extern "C" fn sh_vk_get_device_proc_addr(device: usize, name: usize) -> usize {
     let n = crate::jni::cstr_ro(name as u64);
     match n.as_str() {
         "vkCreateBuffer" => return host_thunk(sh_vk_create_buffer as *const () as usize),
+        "vkDestroyBuffer" => return host_thunk(sh_vk_destroy_buffer as *const () as usize),
         "vkMapMemory" => return host_thunk(sh_vk_map_memory as *const () as usize),
         "vkUnmapMemory" => return host_thunk(sh_vk_unmap_memory as *const () as usize),
         "vkBindBufferMemory" => return host_thunk(sh_vk_bind_buffer_memory as *const () as usize),
