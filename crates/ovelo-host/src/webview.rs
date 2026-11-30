@@ -95,7 +95,10 @@ mod macos {
     use objc2::MainThreadMarker;
     use objc2_app_kit::NSView;
     use objc2_foundation::{NSString, NSURLRequest, NSURL};
-    use objc2_web_kit::{WKWebView, WKWebViewConfiguration};
+    use objc2_web_kit::{
+        WKUserContentController, WKUserScript, WKUserScriptInjectionTime, WKWebView,
+        WKWebViewConfiguration,
+    };
     use raw_window_handle::{HasWindowHandle, RawWindowHandle};
     use std::cell::RefCell;
     use std::collections::VecDeque;
@@ -135,6 +138,40 @@ mod macos {
             let parent = unsafe { &*appkit.ns_view.as_ptr().cast::<NSView>() };
             let mtm = MainThreadMarker::new()?;
             let config = unsafe { WKWebViewConfiguration::new(mtm) };
+            // Android WebViews run on touch devices. Desktop WebKit reports
+            // pointerType=mouse and maxTouchPoints=0, which makes mobile
+            // HTML5 games ignore host clicks even though the events reach the
+            // page. Patch the event instances in a document-start capture
+            // listener before the page's own handlers run.
+            let touch_shim = r#"
+(function() {
+  if (window.__oveloTouchInput) return;
+  window.__oveloTouchInput = true;
+  try { Object.defineProperty(navigator, 'maxTouchPoints', {get: function() { return 1; }}); } catch (_) {}
+  try { if (!('ontouchstart' in window)) window.ontouchstart = null; } catch (_) {}
+  for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel']) {
+    window.addEventListener(type, function(event) {
+      if (event && event.pointerType === 'mouse') {
+        try { Object.defineProperty(event, 'pointerType', {configurable: true, value: 'touch'}); } catch (_) {}
+      }
+    }, true);
+  }
+})();
+"#;
+            let user_controller = unsafe { WKUserContentController::new(mtm) };
+            let source = NSString::from_str(touch_shim);
+            let script = unsafe {
+                WKUserScript::initWithSource_injectionTime_forMainFrameOnly(
+                    mtm.alloc(),
+                    &source,
+                    WKUserScriptInjectionTime::AtDocumentStart,
+                    false,
+                )
+            };
+            unsafe {
+                user_controller.addUserScript(&script);
+                config.setUserContentController(&user_controller);
+            }
             let frame = parent.bounds();
             let wv = unsafe { WKWebView::initWithFrame_configuration(mtm.alloc(), frame, &config) };
             wv.setHidden(true);
