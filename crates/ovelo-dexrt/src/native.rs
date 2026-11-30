@@ -4107,6 +4107,36 @@ extern "C" fn sh_egl_get_proc(name: usize) -> usize {
 }
 
 #[cfg(target_os = "macos")]
+extern "C" fn sh_one(_a: usize, _b: usize, _c: usize, _d: usize) -> usize {
+    1
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_window_width(_w: usize) -> i32 {
+    360
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_window_height(_w: usize) -> i32 {
+    640
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_sdk_version(_c: usize) -> i32 {
+    36
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_asset_buffer(asset: usize) -> usize {
+    AASSETS
+        .lock()
+        .unwrap()
+        .get(&asset)
+        .map(|(d, _)| d.as_ptr() as usize)
+        .unwrap_or(0)
+}
+
+#[cfg(target_os = "macos")]
 extern "C" fn sh_void_n(_a: usize, _b: usize, _c: usize, _d: usize) {}
 
 #[cfg(target_os = "macos")]
@@ -5720,10 +5750,10 @@ fn builtin_shim(name: &str) -> Option<usize> {
         "__vsnprintf_chk" => sh_vsnprintf_chk as *const () as usize,
         "__errno" => sh_errno as *const () as usize,
         "__assert2" => sh_assert2 as *const () as usize,
-        "getauxval" => sh_zero as *const () as usize,
+        "getauxval" | "__register_atfork" => sh_zero as *const () as usize,
         "prctl" => sh_zero as *const () as usize,
         "sched_setaffinity" => sh_zero as *const () as usize,
-        "syscall" => sh_neg1 as *const () as usize,
+        "syscall" | "epoll_create1" | "epoll_ctl" | "epoll_wait" => sh_neg1 as *const () as usize,
         "gettid" => sh_gettid as *const () as usize,
         #[cfg(target_arch = "aarch64")]
         "pthread_create" => sh_pthread_create as *const () as usize,
@@ -5751,6 +5781,67 @@ fn builtin_shim(name: &str) -> Option<usize> {
         "AAsset_close" => sh_asset_close as *const () as usize,
         #[cfg(target_os = "macos")]
         "ANativeWindow_fromSurface" => sh_native_window_from_surface as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "ANativeActivity_finish" | "ANativeActivity_setWindowFlags" => {
+            sh_void_n as *const () as usize
+        }
+        #[cfg(target_os = "macos")]
+        "ANativeWindow_acquire" | "ANativeWindow_release" => sh_void_n as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "ANativeWindow_getWidth" => sh_window_width as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "ANativeWindow_getHeight" => sh_window_height as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "AConfiguration_new" | "AConfiguration_copy" | "ALooper_forThread" | "ALooper_prepare" => {
+            sh_one as *const () as usize
+        }
+        #[cfg(target_os = "macos")]
+        "AConfiguration_delete"
+        | "AConfiguration_fromAssetManager"
+        | "ALooper_acquire"
+        | "ALooper_release"
+        | "ALooper_wake"
+        | "AInputQueue_attachLooper"
+        | "AInputQueue_detachLooper"
+        | "AInputQueue_finishEvent"
+        | "AAssetDir_close" => sh_void_n as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "AConfiguration_getSdkVersion" => sh_sdk_version as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "AConfiguration_getCountry"
+        | "AConfiguration_getDensity"
+        | "AConfiguration_getKeyboard"
+        | "AConfiguration_getKeysHidden"
+        | "AConfiguration_getLanguage"
+        | "AConfiguration_getMcc"
+        | "AConfiguration_getMnc"
+        | "AConfiguration_getNavHidden"
+        | "AConfiguration_getNavigation"
+        | "AConfiguration_getOrientation"
+        | "AConfiguration_getScreenLong"
+        | "AConfiguration_getScreenSize"
+        | "AConfiguration_getTouchscreen"
+        | "AConfiguration_getUiModeNight"
+        | "AConfiguration_getUiModeType"
+        | "AAssetDir_getNextFileName"
+        | "AInputQueue_getEvent"
+        | "AInputQueue_preDispatchEvent"
+        | "AInputEvent_getDeviceId"
+        | "AInputEvent_getType"
+        | "AKeyEvent_getAction"
+        | "AKeyEvent_getKeyCode"
+        | "AKeyEvent_getMetaState"
+        | "AKeyEvent_getRepeatCount"
+        | "AMotionEvent_getAction"
+        | "AMotionEvent_getPointerCount"
+        | "AMotionEvent_getPointerId"
+        | "ALooper_pollOnce" => sh_zero as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "AMotionEvent_getAxisValue" => sh_zero as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "AAssetManager_openDir" => sh_one as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "AAsset_getBuffer" => sh_asset_buffer as *const () as usize,
         #[cfg(target_os = "macos")]
         "eglGetCurrentContext" | "eglGetCurrentDisplay" | "eglGetCurrentSurface" => {
             sh_egl_current as *const () as usize

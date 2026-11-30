@@ -1899,6 +1899,18 @@ impl Vm {
     /// `<init>` (a class without one gets `Object.<init>`'s no-op).
     /// Returns the heap handle.
     pub fn instantiate(&mut self, class_desc: &str) -> Result<u32> {
+        // NativeActivity is normally referenced only from the manifest;
+        // unlike ordinary app activities there may be no dex type or
+        // subclass for it. It is still a real host-backed Activity.
+        if class_desc == "Landroid/app/NativeActivity;" && self.type_index_of(class_desc).is_none()
+        {
+            return Ok(self.heap.alloc(Obj::Host {
+                class_idx: u64::MAX,
+                desc: class_desc.to_string(),
+                fields: HashMap::new(),
+                state: HostState::Empty,
+            }));
+        }
         let ty = self
             .type_index_of(class_desc)
             .ok_or_else(|| errd("dexrt.class.missing", class_desc.to_string()))?;

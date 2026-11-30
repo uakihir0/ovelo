@@ -1,5 +1,6 @@
 //! android.* builtins: Log, TextUtils, Uri, Intent, Context family,
 //! SharedPreferences, Resources, Handler/Looper (inline), PackageManager.
+#![allow(unsafe_code)]
 
 use super::*;
 use crate::value::{
@@ -671,6 +672,82 @@ fn clip_description(vm: &mut Vm, clip: u32) -> V {
     V::Ref(desc)
 }
 
+fn write_u64s(addr: usize, vals: &[(usize, u64)]) {
+    for (off, val) in vals {
+        unsafe { ((addr + off) as *mut u64).write_unaligned(*val) };
+    }
+}
+
+fn guest_cstr(text: &str) -> usize {
+    let p = crate::native::guest_malloc(text.len() + 1);
+    unsafe {
+        std::ptr::copy_nonoverlapping(text.as_ptr(), p as *mut u8, text.len());
+        *((p + text.len()) as *mut u8) = 0;
+    }
+    p
+}
+
+fn native_activity_lib_name(vm: &Vm) -> Option<String> {
+    let xml = vm.apk_res.as_ref()?.read("AndroidManifest.xml")?;
+    let elems = ovelo_apk::manifest::parse_axml(&xml).ok()?;
+    elems.iter().find_map(|e| {
+        if e.name == "meta-data" && e.android_str("name") == Some("android.app.lib_name") {
+            e.android_str("value").map(str::to_string)
+        } else {
+            None
+        }
+    })
+}
+
+/// Bootstrap the NDK `ANativeActivity` contract enough for a native
+/// game library to install its callbacks and start its threads. The
+/// callback table is zero-filled: the native side owns and fills it,
+/// exactly as on Android.
+fn native_activity_on_create(vm: &mut Vm, activity: u32) {
+    const P_NATIVE_BOOTED: u32 = u32::MAX - 603;
+    if pseudo_get(vm, activity, P_NATIVE_BOOTED).is_some() {
+        return;
+    }
+    pseudo_set(vm, activity, P_NATIVE_BOOTED, V::I32(1));
+    let libname = native_activity_lib_name(vm).unwrap_or_else(|| "main".into());
+    crate::jni::load_native_lib(vm, &libname, false);
+    let Some(entry) = vm
+        .natives
+        .iter()
+        .find_map(|l| l.exports.get("ANativeActivity_onCreate").copied())
+    else {
+        eprintln!("[native-activity] {libname}: ANativeActivity_onCreate missing");
+        return;
+    };
+    let callbacks = crate::native::guest_malloc(17 * 8);
+    write_u64s(callbacks, &[(0, 0)]);
+    unsafe { std::ptr::write_bytes(callbacks as *mut u8, 0, 17 * 8) };
+    let pkg = vm.guest_package.clone().unwrap_or_else(|| "app".into());
+    let internal = guest_cstr("/data/local/ovelo/files");
+    let external = guest_cstr(&format!("/storage/emulated/0/Android/data/{pkg}/files"));
+    let act = crate::native::guest_malloc(80);
+    unsafe { std::ptr::write_bytes(act as *mut u8, 0, 80) };
+    write_u64s(
+        act,
+        &[
+            (0, callbacks as u64),
+            (8, crate::jni::vm_ptr() as u64),
+            (16, crate::jni::env_ptr() as u64),
+            (24, activity as u64),
+            (32, internal as u64),
+            (40, external as u64),
+            (48, 36),
+            (56, 0),
+            (64, 1),
+            (72, 0),
+        ],
+    );
+    let iargs = [act as u64, 0, 0, 0, 0, 0, 0, 0];
+    let fargs = [0f64; 8];
+    let (rc, _) = crate::jni::with_vm(vm, |_| crate::jni::call_native(entry, &iargs, &fargs, &[]));
+    eprintln!("[native-activity] {libname} onCreate -> {rc:#x}");
+}
+
 pub(crate) fn call(
     vm: &mut Vm,
     class: &str,
@@ -678,6 +755,14 @@ pub(crate) fn call(
     sig: &str,
     args: &[V],
 ) -> Rt<Option<Option<V>>> {
+    if name == "onCreate" {
+        if let Some(V::Ref(h)) = args.first().copied() {
+            if class_of(vm, V::Ref(h)) == "Landroid/app/NativeActivity;" {
+                native_activity_on_create(vm, h);
+                return Ok(Some(None));
+            }
+        }
+    }
     Ok(if class == "Landroid/util/Log;" {
         log_call(vm, name, args)
     } else if class == "Landroid/window/OnBackInvokedDispatcher;" {
