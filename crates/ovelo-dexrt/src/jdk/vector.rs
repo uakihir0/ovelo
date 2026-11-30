@@ -70,6 +70,7 @@ pub(crate) fn drawable_bitmap(rv: RCtx<'_>, res_id: u32) -> Option<(u32, u32, Rc
     let out = render_vector(rv, res_id)
         .or_else(|| render_adaptive(rv, res_id))
         .or_else(|| render_layer_list(rv, res_id))
+        .or_else(|| render_bitmap_xml(rv, res_id))
         .or_else(|| {
             let bytes = rv.res.file_path(res_id).and_then(|p| rv.res.read(p))?;
             let img = image::load_from_memory(&bytes).ok()?;
@@ -120,6 +121,22 @@ fn render_adaptive(rv: RCtx<'_>, res_id: u32) -> Option<(u32, u32, Rc<Vec<u8>>)>
         blit_scaled(&mut canvas, SZ, &px, w as usize, h as usize, ox, oy, tw, th);
     }
     Some((SZ as u32, SZ as u32, Rc::new(canvas)))
+}
+
+/// Resolve a `<bitmap android:src="..."/>` wrapper to its image pixels.
+fn render_bitmap_xml(rv: RCtx<'_>, res_id: u32) -> Option<(u32, u32, Rc<Vec<u8>>)> {
+    let els = rv.res.document(res_id)?;
+    let root = els.iter().find(|e| e.name == "bitmap")?;
+    let Some(Value::Reference(src)) = root.android("src") else {
+        return None;
+    };
+    drawable_bitmap(
+        RCtx {
+            depth: rv.depth + 1,
+            ..rv
+        },
+        *src,
+    )
 }
 
 /// Nearest-neighbor blit of `src` into `canvas` at (ox,oy) scaled to tw×th.
