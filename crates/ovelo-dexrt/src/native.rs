@@ -4292,7 +4292,7 @@ extern "C" fn sh_alooper_poll_once(
                 unsafe { (out_events as *mut i32).write_unaligned(1) };
             }
             if out_data != 0 {
-                unsafe { (out_data as *mut usize).write_unaligned(0) };
+                unsafe { (out_data as *mut usize).write_unaligned(*data) };
             }
             if crate::dbg_flag("OVELO_NATIVEDBG") {
                 eprintln!("[alooper] ready fd={} ident={ident}", p.fd);
