@@ -727,8 +727,14 @@ impl Drawable for Button {
             );
         }
         // The label draws inside the bg; skip tv's own background pass.
+        // Button already applied the Android view alpha above: TextView is
+        // an implementation detail here, not a child View, so suppress its
+        // own multiplication while the canvas multiplier is active.
         let keep = self.tv.view.background.take();
+        let keep_alpha = self.tv.view.alpha;
+        self.tv.view.alpha = 1.0;
         self.tv.draw(c);
+        self.tv.view.alpha = keep_alpha;
         self.tv.view.background = keep;
     }
     fn invalidate(&mut self) {
