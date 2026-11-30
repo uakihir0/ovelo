@@ -3644,10 +3644,7 @@ pub(crate) fn call(
                     _ => 0,
                 };
                 let (mut sw, mut sh) = if owner != 0 {
-                    (
-                        pint(vm, owner, P_RIGHT) - pint(vm, owner, P_LEFT),
-                        pint(vm, owner, P_BOTTOM) - pint(vm, owner, P_TOP),
-                    )
+                    frame_size(vm, owner)
                 } else {
                     (0, 0)
                 };
