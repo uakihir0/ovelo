@@ -9811,6 +9811,16 @@ pub(crate) fn dispatch_touch(
             out.push(h);
         }
     }
+    fn interactive_view(vm: &Vm, h: u32) -> bool {
+        matches!(pseudo_get(vm, h, P_LISTENER), Some(V::Ref(l)) if l != 0)
+            || matches!(pseudo_get(vm, h, P_TOUCH_L), Some(V::Ref(l)) if l != 0)
+            || pseudo_get(vm, h, P_DIALOG_BUTTON_WHICH).is_some()
+            || pint(vm, h, P_CLICKABLE) != 0
+            || is_edit_text(vm, h)
+            || is_compound_desc(vm, &class_of(vm, V::Ref(h)))
+            || vm.has_dex_virtual(h, "dispatchTouchEvent", &["Landroid/view/MotionEvent;"])
+            || vm.has_dex_virtual(h, "onTouchEvent", &["Landroid/view/MotionEvent;"])
+    }
     fn abs_origin(vm: &Vm, v: u32) -> (i32, i32) {
         // Child frames live in the parent's content coordinates: a
         // scrolled parent shifts every descendant opposite to its
@@ -9927,16 +9937,7 @@ pub(crate) fn dispatch_touch(
                         if class_of(vm, V::Ref(cur_pref)).contains("AndroidComposeView") {
                             break;
                         }
-                        let interactive = matches!(pseudo_get(vm, cur_pref, P_LISTENER), Some(V::Ref(l)) if l != 0)
-                            || pseudo_get(vm, cur_pref, P_DIALOG_BUTTON_WHICH).is_some()
-                            || pint(vm, cur_pref, P_CLICKABLE) != 0
-                            || is_edit_text(vm, cur_pref)
-                            || is_compound_desc(vm, &class_of(vm, V::Ref(cur_pref)))
-                            || vm.has_dex_virtual(
-                                cur_pref,
-                                "onTouchEvent",
-                                &["Landroid/view/MotionEvent;"],
-                            );
+                        let interactive = interactive_view(vm, cur_pref);
                         if interactive {
                             preferred = Some(hit);
                             break;
@@ -9980,16 +9981,7 @@ pub(crate) fn dispatch_touch(
                     if cur_classic == composed {
                         break;
                     }
-                    let interactive = matches!(pseudo_get(vm, cur_classic, P_LISTENER), Some(V::Ref(l)) if l != 0)
-                        || pseudo_get(vm, cur_classic, P_DIALOG_BUTTON_WHICH).is_some()
-                        || pint(vm, cur_classic, P_CLICKABLE) != 0
-                        || is_edit_text(vm, cur_classic)
-                        || is_compound_desc(vm, &class_of(vm, V::Ref(cur_classic)))
-                        || vm.has_dex_virtual(
-                            cur_classic,
-                            "onTouchEvent",
-                            &["Landroid/view/MotionEvent;"],
-                        );
+                    let interactive = interactive_view(vm, cur_classic);
                     if interactive {
                         classic_target = cur_classic;
                         break;
