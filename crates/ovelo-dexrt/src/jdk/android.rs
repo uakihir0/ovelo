@@ -1105,6 +1105,69 @@ pub(crate) fn call(
     } else if class == "Landroid/provider/DocumentsContract;" {
         // SAF URI builders only mint content:// strings — like Uri.parse.
         match name {
+            "createDocument" => {
+                let parent = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+                let mime = sv(vm, args.get(2).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+                let name = sv(vm, args.get(3).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+                let invalid = name.is_empty()
+                    || name == "."
+                    || name == ".."
+                    || name.contains('/')
+                    || name.contains('\\');
+                if invalid {
+                    return Ok(Some(Some(V::Ref(0))));
+                }
+                let (parent_id, rel) = db::saf_doc_rel(&parent);
+                let guest_dir = if rel.is_empty() {
+                    "/storage/emulated/0".to_string()
+                } else {
+                    format!("/storage/emulated/0/{rel}")
+                };
+                let host_dir = io::fspath(vm, &guest_dir);
+                if !host_dir.is_dir() {
+                    return Ok(Some(Some(V::Ref(0))));
+                }
+                let host_child = host_dir.join(&name);
+                let ok = if mime == "vnd.android.document/directory" {
+                    std::fs::create_dir_all(&host_child).is_ok()
+                } else {
+                    std::fs::OpenOptions::new()
+                        .create(true)
+                        .write(true)
+                        .truncate(true)
+                        .open(&host_child)
+                        .is_ok()
+                };
+                if !ok {
+                    return Ok(Some(Some(V::Ref(0))));
+                }
+                let child_id = if parent_id.is_empty() || parent_id.ends_with(':') {
+                    let vol = parent_id
+                        .split_once(':')
+                        .map(|(v, _)| v)
+                        .unwrap_or("primary");
+                    if rel.is_empty() {
+                        format!("{vol}:{name}")
+                    } else {
+                        format!("{vol}:{rel}/{name}")
+                    }
+                } else {
+                    format!("{parent_id}/{name}")
+                };
+                let base = parent
+                    .find("/document/")
+                    .map(|off| parent[..off].to_string())
+                    .unwrap_or(parent);
+                let uri = if base.contains("/tree/") {
+                    format!("{base}/document/{}", db::pct_enc(&child_id))
+                } else {
+                    format!(
+                        "content://com.android.externalstorage.documents/document/{}",
+                        db::pct_enc(&child_id)
+                    )
+                };
+                Some(Some(host(vm, "Landroid/net/Uri;", HostState::StrBuf(uri))))
+            }
             "buildTreeDocumentUri"
             | "buildDocumentUri"
             | "buildDocumentUriUsingTree"
