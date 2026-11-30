@@ -2388,14 +2388,21 @@ extern "C" fn sh_epoll_ctl(epfd: i32, op: i32, fd: i32, event: usize) -> i32 {
         .lock()
         .unwrap()
         .insert((epfd, fd), (events, data));
+    let mut kflags = 0x1 | 0x4; // EV_ADD|EV_ENABLE
+    if events & 0x8000_0000 != 0 {
+        kflags |= 0x20; // EPOLLET -> EV_CLEAR
+    }
+    if events & 0x4000_0000 != 0 {
+        kflags |= 0x10; // EPOLLONESHOT -> EV_ONESHOT
+    }
     let mut rc = 0;
     if events & 0x3 != 0 {
         // EPOLLIN/EPOLLPRI
-        rc |= kqueue_change(epfd, fd, -1, 0x1 | 0x4, data);
+        rc |= kqueue_change(epfd, fd, -1, kflags, data);
     }
     if events & 0x4 != 0 {
         // EPOLLOUT
-        rc |= kqueue_change(epfd, fd, -2, 0x1 | 0x4, data);
+        rc |= kqueue_change(epfd, fd, -2, kflags, data);
     }
     rc
 }
