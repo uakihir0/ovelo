@@ -494,6 +494,7 @@ fn raster_stroke_to_bitmap(
     }) = vm.heap.get_mut(dst_h)
     {
         *dst = std::rc::Rc::new(out);
+        vm.view_gen = vm.view_gen.wrapping_add(1);
     }
 }
 
