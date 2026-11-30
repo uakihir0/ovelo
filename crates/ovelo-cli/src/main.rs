@@ -1360,12 +1360,15 @@ fn run_activity_cbs(vm: &mut ovelo_dexrt::Vm, this: u32, callbacks: &[String]) {
                     "framework"
                 }
             );
-            // ActivityThread reports initial window focus after resume.
+        }
+        dispatch_alc(vm, this, cb);
+        if cb == "onResume" {
+            // Window focus arrives only after the activity resume has
+            // fully completed, including lifecycle observer dispatch.
             // Games use this callback to unpause their main loop before
             // the first user interaction.
             let _ = vm.call_virtual(this, "onWindowFocusChanged", &[ovelo_dexrt::V::I32(1)]);
         }
-        dispatch_alc(vm, this, cb);
     }
 }
 
