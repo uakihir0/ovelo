@@ -194,8 +194,9 @@ mod macos {
                     } => {
                         let html = NSString::from_str(&html);
                         let file_url = base_file.map(|p| {
+                            let is_dir = p.is_dir();
                             let path = NSString::from_str(&p.to_string_lossy());
-                            NSURL::fileURLWithPath_isDirectory(&path, true)
+                            NSURL::fileURLWithPath_isDirectory(&path, is_dir)
                         });
                         let base_url = if let Some(url) = file_url {
                             Some(url)

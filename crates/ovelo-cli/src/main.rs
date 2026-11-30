@@ -1533,7 +1533,11 @@ fn webview_html_request(
             } else {
                 root.join(asset)
             });
-        } else {
+        } else if base.starts_with("http://")
+            || base.starts_with("https://")
+            || base.starts_with("data:")
+            || base.starts_with("about:")
+        {
             base_url = Some(base.to_string());
         }
     }
