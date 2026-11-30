@@ -5,7 +5,8 @@
 //! (calendar month grids, charts, game HUDs) draw actual pixels.
 
 use super::{
-    android, f64v, fields_mut, host, i32v, jstr, params, pseudo_get, pseudo_set, s, sv, P_DATA,
+    android, f64v, fields_mut, host, i32v, jstr, params, pseudo_get, pseudo_set, s, sv,
+    P_BITMAP_SLOT, P_DATA,
 };
 use crate::value::{CanvasOp, HostState, Obj, PaintState, PathCmd, V};
 use crate::{Rt, Vm};
@@ -1728,8 +1729,13 @@ fn canvas_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
             }
             Some(None)
         }
-        // No-op or non-recordable transforms: scale/rotate/skew/
-        // concat/clipPath/drawPicture/drawVertices/drawPatch.
+        "drawPicture" => {
+            if let V::Ref(ph) = arg(args, 1) {
+                picture_replay(vm, this, ph, args.get(2).copied());
+            }
+            Some(None)
+        }
+        // No-op or non-recordable transforms: clipPath/drawVertices/drawPatch.
         _ => None,
     })
 }
@@ -3255,6 +3261,211 @@ fn path_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     })
 }
 
+/// Clone the recorded operation stream and intrinsic size behind an
+/// `android.graphics.Picture`.
+fn picture_recording(vm: &Vm, picture: u32) -> Option<(i32, i32, Vec<CanvasOp>)> {
+    let V::Ref(ch) = pseudo_get(vm, picture, PK_RECCANVAS)? else {
+        return None;
+    };
+    let ops = match vm.heap.get(ch) {
+        Some(Obj::Host {
+            state: HostState::CanvasOps(ops),
+            ..
+        }) => ops.clone(),
+        _ => return None,
+    };
+    Some((
+        i32v(pseudo_get(vm, ch, PK_CW).unwrap_or(V::I32(0))),
+        i32v(pseudo_get(vm, ch, PK_CH).unwrap_or(V::I32(0))),
+        ops,
+    ))
+}
+
+/// Rasterize a Picture into a bitmap. `ImageView` materialization needs
+/// pixels, while Picture is a display-list format used by svg-android and
+/// other pre-vector-drawable libraries.
+pub(crate) fn picture_bitmap(
+    vm: &mut Vm,
+    picture: u32,
+) -> Option<(u32, u32, std::rc::Rc<Vec<u8>>)> {
+    let (w, h, ops) = picture_recording(vm, picture)?;
+    if w <= 0 || h <= 0 {
+        return None;
+    }
+    let V::Ref(bmp) = host(
+        vm,
+        "Landroid/graphics/Bitmap;",
+        HostState::Bitmap {
+            w: w as u32,
+            h: h as u32,
+            rgba: std::rc::Rc::new(vec![0; (w * h * 4) as usize]),
+        },
+    ) else {
+        return None;
+    };
+    let V::Ref(canvas) = host(vm, "Landroid/graphics/Canvas;", HostState::Empty) else {
+        return None;
+    };
+    pseudo_set(vm, canvas, PK_TARGET, V::Ref(bmp));
+    pseudo_set(vm, canvas, PK_CW, V::I32(w));
+    pseudo_set(vm, canvas, PK_CH, V::I32(h));
+    for op in ops {
+        match op {
+            CanvasOp::Save => {
+                canvas_mat_push(vm, canvas);
+                canvas_clip_push(vm, canvas);
+            }
+            CanvasOp::Restore => {
+                canvas_mat_pop(vm, canvas);
+                canvas_clip_pop(vm, canvas);
+            }
+            CanvasOp::Translate { dx, dy } => {
+                let cur = mat_read(vm, canvas);
+                mat_write(
+                    vm,
+                    canvas,
+                    mat_mul(cur, mat_op("Translate", dx, dy, 0.0, 0.0)),
+                );
+            }
+            CanvasOp::Matrix { m } => {
+                let cur = mat_read(vm, canvas);
+                mat_write(vm, canvas, mat_mul(cur, m));
+            }
+            CanvasOp::ClipRect { l, t, r, b } => canvas_clip_intersect(vm, canvas, l, t, r, b),
+            other => rec(vm, V::Ref(canvas), other),
+        }
+    }
+    android::bitmap_pixels(vm, V::Ref(bmp))
+}
+
+fn picture_replay(vm: &mut Vm, canvas: V, picture: u32, dst: Option<V>) {
+    let mut intrinsic = (0, 0);
+    if let Some((w, h, _)) = picture_recording(vm, picture) {
+        intrinsic = (w, h);
+    }
+    if let Some(V::Ref(bh)) = pseudo_get(vm, picture, P_BITMAP_SLOT) {
+        if let Some((sw, sh, rgba)) = android::bitmap_pixels(vm, V::Ref(bh)) {
+            let (mut x, mut y, mut dw, mut dh) = (0.0, 0.0, sw as f32, sh as f32);
+            if let Some(rv) = dst {
+                if let Some((l, t, r, b)) = rect_edges_of(vm, rv) {
+                    (x, y, dw, dh) = (l, t, r - l, b - t);
+                }
+            }
+            rec(
+                vm,
+                canvas,
+                CanvasOp::Bitmap {
+                    x,
+                    y,
+                    w: dw.max(0.0) as u32,
+                    h: dh.max(0.0) as u32,
+                    src_w: sw,
+                    src_h: sh,
+                    rgba,
+                    paint: PaintState::default(),
+                },
+            );
+            return;
+        }
+    }
+    if let Some((_, _, ops)) = picture_recording(vm, picture) {
+        let _ = intrinsic;
+        for op in ops {
+            rec(vm, canvas, op);
+        }
+    }
+}
+
+fn picture_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+    Ok(match name {
+        "<init>" => Some(None),
+        "beginRecording" => {
+            let V::Ref(ph) = arg(args, 0) else {
+                return Ok(Some(Some(V::Ref(0))));
+            };
+            let V::Ref(ch) = host(
+                vm,
+                "Landroid/graphics/Canvas;",
+                HostState::CanvasOps(Vec::new()),
+            ) else {
+                return Ok(Some(Some(V::Ref(0))));
+            };
+            let (w, h) = (i32v(arg(args, 1)), i32v(arg(args, 2)));
+            pseudo_set(vm, ch, PK_CW, V::I32(w));
+            pseudo_set(vm, ch, PK_CH, V::I32(h));
+            pseudo_set(vm, ph, PK_CW, V::I32(w));
+            pseudo_set(vm, ph, PK_CH, V::I32(h));
+            pseudo_set(vm, ph, PK_RECCANVAS, V::Ref(ch));
+            if crate::dbg_flag("OVELO_PICDBG") {
+                eprintln!("[picdbg] begin h{ph} canvas h{ch} {w}x{h}");
+            }
+            Some(Some(V::Ref(ch)))
+        }
+        "endRecording" => {
+            if crate::dbg_flag("OVELO_PICDBG") {
+                eprintln!("[picdbg] endcall {:?}", arg(args, 0));
+            }
+            if let V::Ref(ph) = arg(args, 0) {
+                if let Some((w, h, rgba)) = picture_bitmap(vm, ph) {
+                    if crate::dbg_flag("OVELO_PICDBG") {
+                        let nz = rgba.chunks_exact(4).filter(|p| p[3] != 0).count();
+                        eprintln!("[picdbg] end h{ph} {w}x{h} nonzero={nz}");
+                    }
+                    let V::Ref(bmp) = host(
+                        vm,
+                        "Landroid/graphics/Bitmap;",
+                        HostState::Bitmap { w, h, rgba },
+                    ) else {
+                        return Ok(Some(None));
+                    };
+                    pseudo_set(vm, ph, P_BITMAP_SLOT, V::Ref(bmp));
+                }
+            }
+            vm.display_list_gen += 1;
+            Some(None)
+        }
+        "getWidth" => Some(Some(V::I32(match arg(args, 0) {
+            V::Ref(ph) => i32v(pseudo_get(vm, ph, PK_CW).unwrap_or(V::I32(0))),
+            _ => 0,
+        }))),
+        "getHeight" => Some(Some(V::I32(match arg(args, 0) {
+            V::Ref(ph) => i32v(pseudo_get(vm, ph, PK_CH).unwrap_or(V::I32(0))),
+            _ => 0,
+        }))),
+        "draw" => {
+            if let (V::Ref(ph), canvas) = (arg(args, 0), arg(args, 1)) {
+                picture_replay(vm, canvas, ph, None);
+            }
+            Some(None)
+        }
+        _ => return Ok(None),
+    })
+}
+
+fn picturedrawable_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+    Ok(match name {
+        "<init>" | "setPicture" => {
+            if let (V::Ref(dh), V::Ref(ph)) = (arg(args, 0), arg(args, 1)) {
+                pseudo_set(vm, dh, P_BITMAP_SLOT, V::Ref(ph));
+            }
+            Some(None)
+        }
+        "getPicture" => Some(Some(match arg(args, 0) {
+            V::Ref(dh) => pseudo_get(vm, dh, P_BITMAP_SLOT).unwrap_or(V::Ref(0)),
+            _ => V::Ref(0),
+        })),
+        "draw" => {
+            if let (V::Ref(dh), canvas) = (arg(args, 0), arg(args, 1)) {
+                if let Some(V::Ref(ph)) = pseudo_get(vm, dh, P_BITMAP_SLOT) {
+                    picture_replay(vm, canvas, ph, None);
+                }
+            }
+            Some(None)
+        }
+        _ => return Ok(None),
+    })
+}
+
 /// `android.graphics.RenderNode` display-list shell. Recording draws
 /// into a host Canvas and drawRenderNode splices those recorded ops
 /// into the destination canvas at the point of playback.
@@ -3427,6 +3638,8 @@ pub(crate) fn call(
         "Landroid/graphics/Canvas;"
         | "Landroid/graphics/RecordingCanvas;"
         | "Landroid/view/DisplayListCanvas;" => canvas_call(vm, name, sig, args),
+        "Landroid/graphics/Picture;" => picture_call(vm, name, args),
+        "Landroid/graphics/drawable/PictureDrawable;" => picturedrawable_call(vm, name, args),
         "Landroid/graphics/Path;" => path_call(vm, name, args),
         "Landroid/graphics/PathMeasure;" => pathmeasure_call(vm, name, args),
         "Landroid/graphics/RenderNode;" | "Landroid/view/RenderNode;" => {

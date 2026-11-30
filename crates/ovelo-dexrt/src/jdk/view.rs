@@ -9826,10 +9826,18 @@ pub(crate) fn poll_long_press(vm: &mut Vm) -> ovelo_error::Result<bool> {
 }
 
 pub(crate) fn frame_size(vm: &Vm, view: u32) -> (i32, i32) {
-    (
+    let frame = (
         pint(vm, view, P_RIGHT) - pint(vm, view, P_LEFT),
         pint(vm, view, P_BOTTOM) - pint(vm, view, P_TOP),
-    )
+    );
+    if frame.0 > 0 && frame.1 > 0 {
+        frame
+    } else {
+        (
+            pint(vm, view, P_MEAS_W) & 0x00FF_FFFF,
+            pint(vm, view, P_MEAS_H) & 0x00FF_FFFF,
+        )
+    }
 }
 
 pub(crate) fn surface_bitmap(vm: &Vm, view: u32) -> Option<u32> {
