@@ -8578,7 +8578,7 @@ impl Vm {
     }
 
     /// Switch payload → case target (code units) or None for default.
-    fn switch_target(&self, table: &[Insn], off: usize, v: i32, packed: bool) -> Rt<Option<u32>> {
+    fn switch_target(&self, table: &[Insn], off: usize, v: i32, packed: bool) -> Rt<Option<i32>> {
         let p = table
             .iter()
             .find(|i| i.offset as usize == off)
@@ -8595,7 +8595,7 @@ impl Vm {
                 return Ok(None);
             }
             let i = 4 + k as usize * 2;
-            return Ok(Some((((raw[i + 1] as i32) << 16) | raw[i] as i32) as u32));
+            return Ok(Some((raw[i + 1] as i32) << 16 | raw[i] as i32));
         }
         if raw.len() < 2 || raw[0] != 0x0200 {
             return vm("dexrt.payload");
@@ -8606,7 +8606,7 @@ impl Vm {
             let key = ((raw[ki + 1] as i32) << 16) | raw[ki] as i32;
             if key == v {
                 let ti = 2 + size * 2 + k * 2;
-                return Ok(Some((((raw[ti + 1] as i32) << 16) | raw[ti] as i32) as u32));
+                return Ok(Some((raw[ti + 1] as i32) << 16 | raw[ti] as i32));
             }
             if key > v {
                 break;
