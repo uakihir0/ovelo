@@ -595,6 +595,8 @@ pub struct Vm {
     /// Current system clipboard clip (`ClipboardManager` is service-like
     /// state even when each getSystemService call returns a fresh object).
     pub(crate) clipboard_clip: Option<u32>,
+    pub(crate) saf_uri_permissions: Vec<String>,
+    pub(crate) saf_uri_permissions_loaded: bool,
     /// Set while the drain loop replays `pending_host_retry` — lets a
     /// bridged method tell a retried invocation from a fresh one
     /// (the builtin fallback already ran the dex side).
@@ -1138,6 +1140,8 @@ impl Vm {
             pending_host_retry: Vec::new(),
             host_throw: None,
             clipboard_clip: None,
+            saf_uri_permissions: Vec::new(),
+            saf_uri_permissions_loaded: false,
             in_host_retry: false,
             surface_sizes: HashMap::new(),
             thread_runnables: hashbrown::HashSet::new(),

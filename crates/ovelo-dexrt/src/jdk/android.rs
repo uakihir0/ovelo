@@ -671,6 +671,51 @@ fn clip_description(vm: &mut Vm, clip: u32) -> V {
     V::Ref(desc)
 }
 
+fn saf_permissions_path(vm: &Vm) -> std::path::PathBuf {
+    vm.guest_root.join("saf-uri-permissions")
+}
+
+fn load_saf_permissions(vm: &mut Vm) {
+    if vm.saf_uri_permissions_loaded {
+        return;
+    }
+    vm.saf_uri_permissions_loaded = true;
+    if let Ok(text) = std::fs::read_to_string(saf_permissions_path(vm)) {
+        for uri in text.lines().map(str::trim).filter(|u| !u.is_empty()) {
+            // Top-level shared-storage grants are implicit in the desktop
+            // storage model. Older builds mistakenly persisted them after
+            // merely listing permissions; do not let those stale rows keep
+            // a deleted folder granted.
+            if implicit_top_level_saf_grant(uri) {
+                continue;
+            }
+            if !vm.saf_uri_permissions.iter().any(|u| u == uri) {
+                vm.saf_uri_permissions.push(uri.to_string());
+            }
+        }
+    }
+}
+
+fn persist_saf_permission(vm: &Vm, uri: &str) {
+    use std::io::Write as _;
+    let _ = std::fs::create_dir_all(&vm.guest_root);
+    if let Ok(mut f) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(saf_permissions_path(vm))
+    {
+        let _ = writeln!(f, "{uri}");
+    }
+}
+
+fn implicit_top_level_saf_grant(uri: &str) -> bool {
+    if !uri.starts_with("content://com.android.externalstorage.documents/tree/") {
+        return false;
+    }
+    let (_id, rel) = db::saf_doc_rel(uri);
+    !rel.is_empty() && !rel.contains('/')
+}
+
 pub(crate) fn call(
     vm: &mut Vm,
     class: &str,
@@ -974,7 +1019,8 @@ pub(crate) fn call(
         intent_call(vm, name, sig, args)?
     } else if class == "Landroid/content/ComponentName;" {
         component_call(vm, name, args)?
-    } else if class.starts_with("Landroid/media/Audio")
+    } else if class == "Landroid/media/MediaRecorder;"
+        || class.starts_with("Landroid/media/Audio")
         || class.starts_with("Landroid/media/session/PlaybackState")
         || class == "Landroid/media/MediaMetadataRetriever;"
     {
@@ -1059,6 +1105,101 @@ pub(crate) fn call(
     } else if class == "Landroid/provider/DocumentsContract;" {
         // SAF URI builders only mint content:// strings — like Uri.parse.
         match name {
+            "createDocument" => {
+                let parent = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+                let mime = sv(vm, args.get(2).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+                let name = sv(vm, args.get(3).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+                let invalid = name.is_empty()
+                    || name == "."
+                    || name == ".."
+                    || name.contains('/')
+                    || name.contains('\\');
+                if invalid {
+                    return Ok(Some(Some(V::Ref(0))));
+                }
+                let (parent_id, rel) = db::saf_doc_rel(&parent);
+                let guest_dir = if rel.is_empty() {
+                    "/storage/emulated/0".to_string()
+                } else {
+                    format!("/storage/emulated/0/{rel}")
+                };
+                let host_dir = io::fspath(vm, &guest_dir);
+                if !host_dir.is_dir() {
+                    return Ok(Some(Some(V::Ref(0))));
+                }
+                // ExternalStorageProvider creates a sibling rather than
+                // clobbering an existing document: `a.txt` becomes
+                // `a (1).txt` (and likewise for directories).
+                let mut actual_name = name.clone();
+                if host_dir.join(&actual_name).exists() {
+                    let is_dir = mime == "vnd.android.document/directory";
+                    let (stem, ext) = if is_dir {
+                        (name.clone(), None)
+                    } else {
+                        match name.rsplit_once('.') {
+                            Some((stem, ext)) if !stem.is_empty() => {
+                                (stem.to_string(), Some(ext.to_string()))
+                            }
+                            _ => (name.clone(), None),
+                        }
+                    };
+                    let mut found = false;
+                    for n in 1..1000 {
+                        let candidate = match &ext {
+                            Some(ext) => format!("{stem} ({n}).{ext}"),
+                            None => format!("{stem} ({n})"),
+                        };
+                        if !host_dir.join(&candidate).exists() {
+                            actual_name = candidate;
+                            found = true;
+                            break;
+                        }
+                    }
+                    if !found {
+                        return Ok(Some(Some(V::Ref(0))));
+                    }
+                }
+                let host_child = host_dir.join(&actual_name);
+                let ok = if mime == "vnd.android.document/directory" {
+                    std::fs::create_dir(&host_child).is_ok()
+                } else {
+                    std::fs::OpenOptions::new()
+                        .create_new(true)
+                        .write(true)
+                        .open(&host_child)
+                        .is_ok()
+                };
+                if !ok {
+                    return Ok(Some(Some(V::Ref(0))));
+                }
+                let name = actual_name;
+                let child_id = if parent_id.is_empty() || parent_id.ends_with(':') {
+                    let vol = parent_id
+                        .split_once(':')
+                        .map(|(v, _)| v)
+                        .unwrap_or("primary");
+                    if rel.is_empty() {
+                        format!("{vol}:{name}")
+                    } else {
+                        format!("{vol}:{rel}/{name}")
+                    }
+                } else {
+                    format!("{parent_id}/{name}")
+                };
+                let base = parent
+                    .find("/document/")
+                    .map(|off| parent[..off].to_string())
+                    .unwrap_or(parent);
+                let uri = if base.contains("/tree/") {
+                    format!("{base}/document/{}", db::pct_enc(&child_id))
+                } else {
+                    format!(
+                        "content://com.android.externalstorage.documents/document/{}",
+                        db::pct_enc(&child_id)
+                    )
+                };
+                Some(Some(host(vm, "Landroid/net/Uri;", HostState::StrBuf(uri))))
+            }
             "buildTreeDocumentUri"
             | "buildDocumentUri"
             | "buildDocumentUriUsingTree"
@@ -1433,7 +1574,9 @@ pub(crate) fn call(
                     // video frame or placeholder bitmap from the audio bytes.
                     return Err(vm.throw_builtin("Ljava/io/FileNotFoundException;", &uri));
                 }
-                if bytes.is_empty() {
+                let fd_mode = sv(vm, args.get(2).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+                let write_mode = fd_mode.contains('w');
+                if bytes.is_empty() && !write_mode {
                     Some(Some(V::Ref(0)))
                 } else {
                     let d = if name == "openFileDescriptor" {
@@ -1441,16 +1584,78 @@ pub(crate) fn call(
                     } else {
                         "Landroid/content/res/AssetFileDescriptor;"
                     };
-                    Some(Some(host(
-                        vm,
-                        d,
-                        HostState::Bytes(std::rc::Rc::new(bytes), 0),
-                    )))
+                    // A write descriptor must stay connected to its host
+                    // path. Bytes snapshots are immutable, so writes through
+                    // FileOutputStream(fileDescriptor) otherwise vanish.
+                    let state = if write_mode {
+                        path.map(HostState::Path)
+                            .unwrap_or_else(|| HostState::Bytes(std::rc::Rc::new(bytes), 0))
+                    } else {
+                        HostState::Bytes(std::rc::Rc::new(bytes), 0)
+                    };
+                    let out = host(vm, d, state);
+                    if let V::Ref(fh) = out {
+                        // Bit 0 append, bit 1 positional read/write (do not
+                        // truncate). FileOutputStream(fd) replays these when
+                        // it opens the host file.
+                        let mut flags = 0;
+                        if fd_mode == "wa" {
+                            flags |= 1;
+                        }
+                        if fd_mode == "rw" {
+                            flags |= 2;
+                        }
+                        pseudo_set(vm, fh, P_FLAGS, V::I32(flags));
+                    }
+                    Some(Some(out))
                 }
             }
-            // SAF permission list: no persisted grants — guests iterate it.
             "getPersistedUriPermissions" => {
-                Some(Some(host(vm, "Ljava/util/List;", HostState::List(vec![]))))
+                load_saf_permissions(vm);
+                // macOS has no scoped-storage picker or system-enforced
+                // SAF boundary. Treat the existing top-level shared-storage
+                // directories as already granted so apps use their normal
+                // Android 11+ DocumentFile paths instead of looping on a
+                // permission prompt the desktop cannot present. Seeding is
+                // idempotent: a grant taken before the first query must not
+                // suppress the shared-storage defaults.
+                if let Ok(entries) = std::fs::read_dir(&vm.external_root) {
+                    for ent in entries.flatten() {
+                        if ent.file_type().map(|t| t.is_dir()).unwrap_or(false) {
+                            let name = ent.file_name().to_string_lossy().into_owned();
+                            if !name.starts_with('.') {
+                                let uri = format!(
+                                    "content://com.android.externalstorage.documents/tree/{}",
+                                    db::pct_enc(&format!("primary:{name}"))
+                                );
+                                if !vm.saf_uri_permissions.contains(&uri) {
+                                    vm.saf_uri_permissions.push(uri);
+                                }
+                            }
+                        }
+                    }
+                }
+                let grants = vm.saf_uri_permissions.clone();
+                let mut items = vec![];
+                for grant in grants {
+                    let uri = host(vm, "Landroid/net/Uri;", HostState::StrBuf(grant));
+                    let perm = host(vm, "Landroid/content/UriPermission;", HostState::Empty);
+                    if let (V::Ref(ph), V::Ref(uh)) = (perm, uri) {
+                        pseudo_set(vm, ph, P_DATA, V::Ref(uh));
+                        items.push(V::Ref(ph));
+                    }
+                }
+                Some(Some(host(vm, "Ljava/util/List;", HostState::List(items))))
+            }
+            "takePersistableUriPermission" => {
+                load_saf_permissions(vm);
+                if let Some(uri) = args.get(1).and_then(|v| sv(vm, *v)) {
+                    if !vm.saf_uri_permissions.contains(&uri) {
+                        persist_saf_permission(vm, &uri);
+                        vm.saf_uri_permissions.push(uri);
+                    }
+                }
+                Some(None)
             }
             "getType" => {
                 let uri_v = args.get(1).copied().unwrap_or(V::Ref(0));
@@ -1466,12 +1671,9 @@ pub(crate) fn call(
                     Some(Some(V::Ref(0)))
                 }
             }
-            "insert"
-            | "call"
-            | "openFile"
-            | "getStreamTypes"
-            | "takePersistableUriPermission"
-            | "loadThumbnail" => Some(Some(V::Ref(0))),
+            "insert" | "call" | "openFile" | "getStreamTypes" | "loadThumbnail" => {
+                Some(Some(V::Ref(0)))
+            }
             "delete"
             | "update"
             | "bulkInsert"
@@ -2093,6 +2295,12 @@ pub(crate) fn call(
                             state: HostState::Bytes(b, _),
                             ..
                         }) => b.clone(),
+                        Some(Obj::Host {
+                            state: HostState::Path(p),
+                            ..
+                        }) => {
+                            std::rc::Rc::new(std::fs::read(io::fspath(vm, p)).unwrap_or_default())
+                        }
                         _ => std::rc::Rc::new(vec![]),
                     },
                     _ => std::rc::Rc::new(vec![]),
@@ -2124,21 +2332,29 @@ pub(crate) fn call(
                 )))
             }
             "getFileDescriptor" => {
-                let (b, p) = match args.first().copied() {
+                let state = match args.first().copied() {
                     Some(V::Ref(h)) => match vm.heap.get(h) {
                         Some(Obj::Host {
                             state: HostState::Bytes(b, p),
                             ..
-                        }) => (b.clone(), *p),
-                        _ => (std::rc::Rc::new(vec![]), 0),
+                        }) => HostState::Bytes(b.clone(), *p),
+                        Some(Obj::Host {
+                            state: HostState::Path(p),
+                            ..
+                        }) => HostState::Path(p.clone()),
+                        _ => HostState::Bytes(std::rc::Rc::new(vec![]), 0),
                     },
-                    _ => (std::rc::Rc::new(vec![]), 0),
+                    _ => HostState::Bytes(std::rc::Rc::new(vec![]), 0),
                 };
-                Some(Some(host(
-                    vm,
-                    "Ljava/io/FileDescriptor;",
-                    HostState::Bytes(b, p),
-                )))
+                let out = host(vm, "Ljava/io/FileDescriptor;", state);
+                if let (V::Ref(src), V::Ref(dst)) =
+                    (args.first().copied().unwrap_or(V::Ref(0)), out)
+                {
+                    if let Some(flags) = pseudo_get(vm, src, P_FLAGS) {
+                        pseudo_set(vm, dst, P_FLAGS, flags);
+                    }
+                }
+                Some(Some(out))
             }
             "getStatSize" | "getLength" | "getDeclaredLength" => {
                 let n = match args.first().copied() {
@@ -2147,6 +2363,12 @@ pub(crate) fn call(
                             state: HostState::Bytes(b, _),
                             ..
                         }) => b.len() as i64,
+                        Some(Obj::Host {
+                            state: HostState::Path(p),
+                            ..
+                        }) => std::fs::metadata(io::fspath(vm, p))
+                            .map(|m| m.len() as i64)
+                            .unwrap_or(0),
                         _ => 0,
                     },
                     _ => 0,
@@ -2163,11 +2385,23 @@ pub(crate) fn call(
                             state: HostState::Bytes(b, p),
                             ..
                         }) => HostState::Bytes(b.clone(), *p),
+                        Some(Obj::Host {
+                            state: HostState::Path(p),
+                            ..
+                        }) => HostState::Path(p.clone()),
                         _ => HostState::Empty,
                     },
                     _ => HostState::Empty,
                 };
-                Some(Some(host(vm, "Landroid/os/ParcelFileDescriptor;", st)))
+                let out = host(vm, "Landroid/os/ParcelFileDescriptor;", st);
+                if let (V::Ref(src), V::Ref(dst)) =
+                    (args.first().copied().unwrap_or(V::Ref(0)), out)
+                {
+                    if let Some(flags) = pseudo_get(vm, src, P_FLAGS) {
+                        pseudo_set(vm, dst, P_FLAGS, flags);
+                    }
+                }
+                Some(Some(out))
             }
             "close" | "detachFd" | "dup" | "canDetectErrors" => match name {
                 "canDetectErrors" => Some(Some(V::I32(0))),
@@ -2420,6 +2654,18 @@ pub(crate) fn call(
             "getCreatorPackage" | "getCreatorUid" | "getCreatorUserHandle" | "getIntent" => {
                 Some(Some(V::Ref(0)))
             }
+            _ => None,
+        }
+    } else if class == "Landroid/content/UriPermission;" {
+        match name {
+            "getUri" => {
+                let this = match args.first().copied() {
+                    Some(V::Ref(h)) => h,
+                    _ => 0,
+                };
+                Some(Some(pseudo_get(vm, this, P_DATA).unwrap_or(V::Ref(0))))
+            }
+            "isReadPermission" | "isWritePermission" => Some(Some(V::I32(1))),
             _ => None,
         }
     } else if matches!(
@@ -4703,7 +4949,23 @@ fn uri_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             HostState::StrBuf("".into()),
         ))),
         "writeToParcel" | "describeContents" => Some(None),
-        "equals" | "hashCode" | "compareTo" => Some(Some(V::I32(0))),
+        "equals" | "hashCode" | "compareTo" => {
+            let other = match args.get(1).copied() {
+                Some(V::Ref(h)) if h != 0 => s(vm, h).unwrap_or_default(),
+                _ => String::new(),
+            };
+            Some(Some(V::I32(match name {
+                "equals" => (!other.is_empty() && text == other) as i32,
+                "hashCode" => text
+                    .chars()
+                    .fold(0i32, |h, c| h.wrapping_mul(31).wrapping_add(c as i32)),
+                _ => match text.cmp(&other) {
+                    std::cmp::Ordering::Less => -1,
+                    std::cmp::Ordering::Equal => 0,
+                    std::cmp::Ordering::Greater => 1,
+                },
+            })))
+        }
         "normalizeScheme" => Some(Some(args[0])),
         _ => None,
     })
@@ -6634,6 +6896,39 @@ fn context_call(
                         db::pct_enc(&doc_id)
                     );
                     let uh = host(vm, "Landroid/net/Uri;", HostState::StrBuf(uri));
+                    let data = host(vm, "Landroid/content/Intent;", HostState::Map(vec![]));
+                    if let V::Ref(dh) = data {
+                        pseudo_set(vm, dh, P_DATA, uh);
+                    }
+                    let request = args.get(2).map(|v| i32v(*v)).unwrap_or(-1);
+                    if let (V::Ref(caller), true) = (args[0], request >= 0) {
+                        let _ = vm.call_virtual(
+                            caller,
+                            "onActivityResult",
+                            &[V::I32(request), V::I32(-1), data],
+                        );
+                    }
+                    return Ok(Some(Some(V::I32(0))));
+                }
+                if name == "startActivityForResult"
+                    && action.as_deref() == Some("android.intent.action.OPEN_DOCUMENT_TREE")
+                {
+                    // No system DocumentsUI exists on macOS. Complete the
+                    // tree-picker contract against the runtime's external
+                    // storage provider using the initial URI the caller
+                    // requested; fossify then takes a persisted grant.
+                    let key = jstr(vm, "android.provider.extra.INITIAL_URI");
+                    let initial = intent_map_get(vm, ih, key).and_then(|v| sv(vm, v));
+                    let doc_id = initial
+                        .as_deref()
+                        .map(|u| db::saf_doc_rel(u).0)
+                        .filter(|id| !id.is_empty())
+                        .unwrap_or_else(|| "primary:".into());
+                    let tree = format!(
+                        "content://com.android.externalstorage.documents/tree/{}",
+                        db::pct_enc(&doc_id)
+                    );
+                    let uh = host(vm, "Landroid/net/Uri;", HostState::StrBuf(tree));
                     let data = host(vm, "Landroid/content/Intent;", HostState::Map(vec![]));
                     if let V::Ref(dh) = data {
                         pseudo_set(vm, dh, P_DATA, uh);

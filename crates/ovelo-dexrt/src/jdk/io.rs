@@ -190,13 +190,24 @@ pub(crate) fn call(
         }
     } else if class.ends_with("FileOutputStream;") && name == "<init>" {
         let arg = args.get(1).copied().unwrap_or(V::Ref(0));
-        let append = args.get(2).is_some_and(|v| i32v(*v) != 0);
+        let fd_flags = pseudo_get(
+            vm,
+            match arg {
+                V::Ref(h) => h,
+                _ => 0,
+            },
+            P_FLAGS,
+        )
+        .map(i32v)
+        .unwrap_or(0);
+        let append = args.get(2).is_some_and(|v| i32v(*v) != 0) || fd_flags & 1 != 0;
+        let positional_rw = fd_flags & 2 != 0;
         if let Some(path) = stream_arg_path(vm, arg) {
             let path = fspath(vm, &path);
             let file = std::fs::OpenOptions::new()
                 .write(true)
                 .create(true)
-                .truncate(!append)
+                .truncate(!append && !positional_rw)
                 .append(append)
                 .open(path)
                 .ok();
