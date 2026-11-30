@@ -374,6 +374,10 @@ pub struct Vm {
     pub apk_res: Option<Box<res::ApkResources>>,
     /// Latest document URL loaded into each guest `WebView` handle.
     pub(crate) webview_documents: HashMap<u32, String>,
+    /// Activity that owned each WebView document load. A foregrounded
+    /// activity without this WebView must hide its native overlay even if the
+    /// previous activity's view tree remains allocated.
+    pub(crate) webview_activity: HashMap<u32, u32>,
     /// Most recent WebView that loaded a document. HashMap iteration is
     /// unordered, so foreground selection must not derive from the map.
     pub(crate) webview_primary: Option<u32>,
@@ -1120,6 +1124,7 @@ impl Vm {
             toast_overlays: Vec::new(),
             apk_res: None,
             webview_documents: HashMap::new(),
+            webview_activity: HashMap::new(),
             webview_primary: None,
             webview_requests: Vec::new(),
             dbs: HashMap::new(),
@@ -2776,15 +2781,10 @@ impl Vm {
     /// Reentrant-safe; `max` bounds total runnables per drain so a
     /// self-rescheduling queue can't wedge the caller forever. Returns
     /// how many runnables completed — re-parked workers don't count.
-    /// Whether a later visible sibling subtree overlaps this WebView.
-    ///
-    /// Native browser views cannot be composited inside the software-rendered
-    /// Android hierarchy. This gives the host a conservative hide/show signal
-    /// for drawers and similar overlapping containers: frames are relative to
-    /// parents, so the check walks the ancestor chain and tests only nodes
-    /// that follow the WebView's branch in Android z-order.
-    pub fn webview_occluded(&self, webview: u32) -> bool {
-        fn abs_frame(vm: &Vm, h: u32, depth: usize) -> Option<(i32, i32, i32, i32)> {
+    /// Absolute frame of a dex view in window coordinates, following the
+    /// parent-relative Android frame chain.
+    pub fn view_abs_frame(&self, h: u32) -> Option<(i32, i32, i32, i32)> {
+        fn rec(vm: &Vm, h: u32, depth: usize) -> Option<(i32, i32, i32, i32)> {
             if depth > 64 {
                 return None;
             }
@@ -2793,9 +2793,20 @@ impl Vm {
             if info.parent == 0 {
                 return Some((l, t, r, b));
             }
-            let (pl, pt, _, _) = abs_frame(vm, info.parent, depth + 1)?;
+            let (pl, pt, _, _) = rec(vm, info.parent, depth + 1)?;
             Some((l + pl, t + pt, r + pl, b + pt))
         }
+        rec(self, h, 0)
+    }
+
+    /// Whether a later visible sibling subtree overlaps this WebView.
+    ///
+    /// Native browser views cannot be composited inside the software-rendered
+    /// Android hierarchy. This gives the host a conservative hide/show signal
+    /// for drawers and similar overlapping containers: frames are relative to
+    /// parents, so the check walks the ancestor chain and tests only nodes
+    /// that follow the WebView's branch in Android z-order.
+    pub fn webview_occluded(&self, webview: u32) -> bool {
         fn intersects(a: (i32, i32, i32, i32), b: (i32, i32, i32, i32)) -> bool {
             a.0 < b.2 && a.2 > b.0 && a.1 < b.3 && a.3 > b.1
         }
@@ -2809,7 +2820,7 @@ impl Vm {
             if !info.visible {
                 return false;
             }
-            let here = abs_frame(vm, h, 0);
+            let here = vm.view_abs_frame(h);
             let overlaps = here.is_some_and(|f| intersects(f, rect));
             let substantive = info.bg_color.is_some_and(|c| (c as u32) >> 24 != 0)
                 || info.text.is_some()
@@ -2830,7 +2841,7 @@ impl Vm {
         if !info.visible {
             return true;
         }
-        let Some(rect) = abs_frame(self, webview, 0) else {
+        let Some(rect) = self.view_abs_frame(webview) else {
             return false;
         };
         let mut child = webview;
@@ -2865,6 +2876,11 @@ impl Vm {
     /// pseudo-loads do not replace the document tracked here.
     pub fn primary_webview_document(&self) -> Option<(u32, String)> {
         self.webview_primary
+            .filter(|h| {
+                self.webview_activity
+                    .get(h)
+                    .is_none_or(|activity| *activity == self.cur_activity)
+            })
             .and_then(|h| self.webview_documents.get(&h).map(|url| (h, url.clone())))
     }
 

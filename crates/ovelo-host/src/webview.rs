@@ -23,6 +23,15 @@ pub enum WebViewRequest {
     },
     /// Load a remote or ordinary local URL.
     LoadUrl(String),
+    /// Load HTML text directly, as `loadData`/`loadDataWithBaseURL` does.
+    LoadHtml {
+        /// HTML source.
+        html: String,
+        /// Optional extracted local base directory.
+        base_file: Option<PathBuf>,
+        /// Optional non-file base URL.
+        base_url: Option<String>,
+    },
     /// Evaluate a `javascript:` URL body in the current page.
     Script {
         /// JavaScript source text.
@@ -62,11 +71,12 @@ impl WebViewOverlay {
         window: &winit::window::Window,
         visible: bool,
         requests: Vec<WebViewRequest>,
+        frame: Option<(f64, f64, f64, f64)>,
     ) {
         #[cfg(target_os = "macos")]
-        self.imp.sync(window, visible, requests);
+        self.imp.sync(window, visible, requests, frame);
         #[cfg(not(target_os = "macos"))]
-        let _ = (window, visible, requests);
+        let _ = (window, visible, requests, frame);
     }
 }
 
@@ -83,9 +93,12 @@ mod macos {
     use super::WebViewRequest;
     use objc2::rc::Retained;
     use objc2::MainThreadMarker;
-    use objc2_app_kit::{NSAutoresizingMaskOptions, NSView};
+    use objc2_app_kit::NSView;
     use objc2_foundation::{NSString, NSURLRequest, NSURL};
-    use objc2_web_kit::{WKWebView, WKWebViewConfiguration};
+    use objc2_web_kit::{
+        WKUserContentController, WKUserScript, WKUserScriptInjectionTime, WKWebView,
+        WKWebViewConfiguration,
+    };
     use raw_window_handle::{HasWindowHandle, RawWindowHandle};
     use std::cell::RefCell;
     use std::collections::VecDeque;
@@ -125,12 +138,42 @@ mod macos {
             let parent = unsafe { &*appkit.ns_view.as_ptr().cast::<NSView>() };
             let mtm = MainThreadMarker::new()?;
             let config = unsafe { WKWebViewConfiguration::new(mtm) };
+            // Android WebViews run on touch devices. Desktop WebKit reports
+            // pointerType=mouse and maxTouchPoints=0, which makes mobile
+            // HTML5 games ignore host clicks even though the events reach the
+            // page. Patch the event instances in a document-start capture
+            // listener before the page's own handlers run.
+            let touch_shim = r#"
+(function() {
+  if (window.__oveloTouchInput) return;
+  window.__oveloTouchInput = true;
+  try { Object.defineProperty(navigator, 'maxTouchPoints', {get: function() { return 1; }}); } catch (_) {}
+  try { if (!('ontouchstart' in window)) window.ontouchstart = null; } catch (_) {}
+  for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel']) {
+    window.addEventListener(type, function(event) {
+      if (event && event.pointerType === 'mouse') {
+        try { Object.defineProperty(event, 'pointerType', {configurable: true, value: 'touch'}); } catch (_) {}
+      }
+    }, true);
+  }
+})();
+"#;
+            let user_controller = unsafe { WKUserContentController::new(mtm) };
+            let source = NSString::from_str(touch_shim);
+            let script = unsafe {
+                WKUserScript::initWithSource_injectionTime_forMainFrameOnly(
+                    mtm.alloc(),
+                    &source,
+                    WKUserScriptInjectionTime::AtDocumentStart,
+                    false,
+                )
+            };
+            unsafe {
+                user_controller.addUserScript(&script);
+                config.setUserContentController(&user_controller);
+            }
             let frame = parent.bounds();
             let wv = unsafe { WKWebView::initWithFrame_configuration(mtm.alloc(), frame, &config) };
-            wv.setAutoresizingMask(
-                NSAutoresizingMaskOptions::ViewWidthSizable
-                    | NSAutoresizingMaskOptions::ViewHeightSizable,
-            );
             wv.setHidden(true);
             parent.addSubview(&wv);
             self.webview = Some(wv.clone());
@@ -148,7 +191,13 @@ mod macos {
             let _ = key;
         }
 
-        pub fn sync(&mut self, window: &Window, visible: bool, requests: Vec<WebViewRequest>) {
+        pub fn sync(
+            &mut self,
+            window: &Window,
+            visible: bool,
+            requests: Vec<WebViewRequest>,
+            frame: Option<(f64, f64, f64, f64)>,
+        ) {
             if self.webview.is_none() && !visible && requests.is_empty() {
                 return;
             }
@@ -174,6 +223,33 @@ mod macos {
                                 self.loaded_key = Some(ns.to_string());
                             }
                         }
+                    }
+                    WebViewRequest::LoadHtml {
+                        html,
+                        base_file,
+                        base_url,
+                    } => {
+                        let html = NSString::from_str(&html);
+                        let file_url = base_file.map(|p| {
+                            let is_dir = p.is_dir();
+                            let path = NSString::from_str(&p.to_string_lossy());
+                            NSURL::fileURLWithPath_isDirectory(&path, is_dir)
+                        });
+                        let base_url = if let Some(url) = file_url {
+                            Some(url)
+                        } else {
+                            base_url.and_then(|s| {
+                                let ns = NSString::from_str(&s);
+                                NSURL::URLWithString(&ns)
+                            })
+                        };
+                        unsafe {
+                            let _ = wv.loadHTMLString_baseURL(&html, base_url.as_deref());
+                        }
+                        // Inline HTML replaces the current document. Keep no
+                        // navigation key cached, or loading the previous URL
+                        // again is mistaken for a duplicate request.
+                        self.loaded_key = None;
                     }
                     WebViewRequest::Script {
                         source,
@@ -218,6 +294,13 @@ mod macos {
                         }
                     }
                 }
+            }
+            if let Some((x, y, width, height)) = frame {
+                use objc2_foundation::{NSPoint, NSRect, NSSize};
+                wv.setFrame(NSRect::new(
+                    NSPoint::new(x, y),
+                    NSSize::new(width.max(1.0), height.max(1.0)),
+                ));
             }
             if visible != self.visible {
                 wv.setHidden(!visible);

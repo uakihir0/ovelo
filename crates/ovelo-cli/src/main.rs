@@ -1460,19 +1460,10 @@ fn run_initializer(
 /// Extract the APK asset tree for a native browser overlay and translate
 /// one Android WebView URL into a host request. JavaScript pseudo-URLs are
 /// returned separately by the caller because they do not need extraction.
-fn webview_file_request(
+fn extract_webview_assets(
     vm: &ovelo_dexrt::Vm,
     data_dir: &std::path::Path,
-    url: &str,
-) -> Option<ovelo_host::WebViewRequest> {
-    let asset = url
-        .strip_prefix("file:///android_asset/")?
-        .split(['?', '#'])
-        .next()
-        .unwrap_or_default();
-    if asset.is_empty() {
-        return None;
-    }
+) -> Option<std::path::PathBuf> {
     let res = vm.apk_res.as_ref()?;
     let root = data_dir.join("files/webview-assets");
     for zip_path in res.asset_paths() {
@@ -1501,10 +1492,59 @@ fn webview_file_request(
             return None;
         }
     }
+    Some(root)
+}
+
+fn webview_file_request(
+    vm: &ovelo_dexrt::Vm,
+    data_dir: &std::path::Path,
+    url: &str,
+) -> Option<ovelo_host::WebViewRequest> {
+    let asset = url
+        .strip_prefix("file:///android_asset/")?
+        .split(['?', '#'])
+        .next()
+        .unwrap_or_default();
+    if asset.is_empty() {
+        return None;
+    }
+    let root = extract_webview_assets(vm, data_dir)?;
     Some(ovelo_host::WebViewRequest::LoadFile {
         key: url.to_string(),
         index: root.join(asset),
         root,
+    })
+}
+
+fn webview_html_request(
+    vm: &ovelo_dexrt::Vm,
+    data_dir: &std::path::Path,
+    encoded: &str,
+) -> Option<ovelo_host::WebViewRequest> {
+    let (base, html) = encoded.strip_prefix("ovelo-html:")?.split_once('\u{1f}')?;
+    let mut base_file = None;
+    let mut base_url = None;
+    if !base.is_empty() {
+        if let Some(asset) = base.strip_prefix("file:///android_asset/") {
+            let root = extract_webview_assets(vm, data_dir)?;
+            let asset = asset.split(['?', '#']).next().unwrap_or_default();
+            base_file = Some(if asset.is_empty() {
+                root
+            } else {
+                root.join(asset)
+            });
+        } else if base.starts_with("http://")
+            || base.starts_with("https://")
+            || base.starts_with("data:")
+            || base.starts_with("about:")
+        {
+            base_url = Some(base.to_string());
+        }
+    }
+    Some(ovelo_host::WebViewRequest::LoadHtml {
+        html: html.to_string(),
+        base_file,
+        base_url,
     })
 }
 
@@ -2195,7 +2235,11 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                 if active.is_some_and(|h| h != view) {
                     continue;
                 }
-                if let Some(script) = url.strip_prefix("javascript-eval:") {
+                if url.starts_with("ovelo-html:") {
+                    if let Some(req) = webview_html_request(vm, &data_dir, &url) {
+                        requests.push(req);
+                    }
+                } else if let Some(script) = url.strip_prefix("javascript-eval:") {
                     let capture_result = callback.is_some();
                     if let Some(cb) = callback {
                         webview_pending_callbacks.push_back(cb);
@@ -2222,10 +2266,12 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                     }
                 }
             }
-            let webview_visible = vm
-                .primary_webview_document()
-                .is_some_and(|(h, _)| webview_script_visible.unwrap_or(!vm.webview_occluded(h)));
-            w.sync_webview(webview_visible, requests);
+            let webview = vm.primary_webview_document();
+            let webview_visible = webview
+                .as_ref()
+                .is_some_and(|(h, _)| webview_script_visible.unwrap_or(!vm.webview_occluded(*h)));
+            let frame = webview.and_then(|(h, _)| vm.view_abs_frame(h));
+            w.sync_webview(webview_visible, requests, frame);
             for result in w.drain_webview_script_results() {
                 let Some(cb) = webview_pending_callbacks.pop_front() else {
                     break;
