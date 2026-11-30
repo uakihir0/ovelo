@@ -4430,8 +4430,11 @@ pub(crate) fn native_input_push(x: i32, y: i32, action: i32) {
     };
     let mut writes = Vec::new();
     for q in INPUT_QUEUES.lock().unwrap().values_mut() {
+        let wake = q.pending.is_empty();
         q.pending.push_back(ev);
-        writes.push(q.write_fd);
+        if wake {
+            writes.push(q.write_fd);
+        }
     }
     if crate::dbg_flag("OVELO_NATIVEDBG") && !writes.is_empty() {
         eprintln!("[input] push action={action} x={x} y={y}");
@@ -4474,7 +4477,7 @@ extern "C" fn sh_input_detach_looper(queue: usize) {
 #[cfg(target_os = "macos")]
 extern "C" fn sh_input_get_event(queue: usize, out: usize) -> i32 {
     static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0x7100_0000);
-    let (ev, wake_fd) = {
+    let ev = {
         let mut queues = INPUT_QUEUES.lock().unwrap();
         let Some(q) = queues.get_mut(&queue) else {
             return -1;
@@ -4482,17 +4485,17 @@ extern "C" fn sh_input_get_event(queue: usize, out: usize) -> i32 {
         let Some(ev) = q.pending.pop_front() else {
             return -1;
         };
-        (ev, q.read_fd)
+        if q.pending.is_empty() && q.read_fd >= 0 {
+            unsafe extern "C" {
+                fn read(fd: i32, buf: *mut c_void, len: usize) -> isize;
+            }
+            let mut b = [0u8; 32];
+            unsafe {
+                read(q.read_fd, b.as_mut_ptr() as *mut c_void, b.len());
+            }
+        }
+        ev
     };
-    if wake_fd >= 0 {
-        unsafe extern "C" {
-            fn read(fd: i32, buf: *mut c_void, len: usize) -> isize;
-        }
-        let mut b = [0u8; 32];
-        unsafe {
-            read(wake_fd, b.as_mut_ptr() as *mut c_void, b.len());
-        }
-    }
     if crate::dbg_flag("OVELO_NATIVEDBG") {
         eprintln!("[input] get action={} x={} y={}", ev.action, ev.x, ev.y);
     }
