@@ -4432,7 +4432,7 @@ extern "C" fn sh_dlsym(handle: usize, name: usize) -> usize {
     if handle == 0xE610 || handle == 0xE620 {
         return builtin_shim(&n)
             .or_else(|| host_dlsym(&n))
-            .map(|p| host_thunk(p))
+            .map(host_thunk)
             .unwrap_or(0);
     }
     if let Some(p) = builtin_shim(&n) {
