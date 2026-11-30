@@ -24,7 +24,12 @@ pub enum WebViewRequest {
     /// Load a remote or ordinary local URL.
     LoadUrl(String),
     /// Evaluate a `javascript:` URL body in the current page.
-    Script(String),
+    Script {
+        /// JavaScript source text.
+        source: String,
+        /// Whether the completion must be reported to the guest.
+        capture_result: bool,
+    },
 }
 
 /// Native browser overlay state. API is present on every platform so the CLI
@@ -44,6 +49,14 @@ impl WebViewOverlay {
     }
 
     /// Apply visibility and queued requests for this frame.
+    pub fn drain_script_results(&mut self) -> Vec<Option<String>> {
+        #[cfg(target_os = "macos")]
+        return self.imp.drain_script_results();
+        #[cfg(not(target_os = "macos"))]
+        Vec::new()
+    }
+
+    /// Apply visibility and queued requests.
     pub fn sync(
         &mut self,
         window: &winit::window::Window,
@@ -74,13 +87,17 @@ mod macos {
     use objc2_foundation::{NSString, NSURLRequest, NSURL};
     use objc2_web_kit::{WKWebView, WKWebViewConfiguration};
     use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    use std::cell::RefCell;
+    use std::collections::VecDeque;
     use std::path::PathBuf;
+    use std::rc::Rc;
     use winit::window::Window;
 
     pub struct Imp {
         webview: Option<Retained<WKWebView>>,
         loaded_key: Option<String>,
         visible: bool,
+        script_results: Rc<RefCell<VecDeque<Option<String>>>>,
     }
 
     impl Imp {
@@ -89,7 +106,12 @@ mod macos {
                 webview: None,
                 loaded_key: None,
                 visible: false,
+                script_results: Rc::new(RefCell::new(VecDeque::new())),
             }
+        }
+
+        pub fn drain_script_results(&mut self) -> Vec<Option<String>> {
+            self.script_results.borrow_mut().drain(..).collect()
         }
 
         fn ensure(&mut self, window: &Window) -> Option<Retained<WKWebView>> {
@@ -153,10 +175,39 @@ mod macos {
                             }
                         }
                     }
-                    WebViewRequest::Script(script) => {
-                        let js = NSString::from_str(&script);
-                        unsafe {
-                            wv.evaluateJavaScript_completionHandler(&js, None);
+                    WebViewRequest::Script {
+                        source,
+                        capture_result,
+                    } => {
+                        let source = if capture_result {
+                            let encoded =
+                                serde_json::to_string(&source).unwrap_or_else(|_| "\"\"".into());
+                            format!("(function(){{try{{var r=(0,eval)({});var j=JSON.stringify(r);return j===undefined?null:j}}catch(e){{return null}}}})()", encoded)
+                        } else {
+                            source
+                        };
+                        let js = NSString::from_str(&source);
+                        if capture_result {
+                            use block2::RcBlock;
+                            use objc2::runtime::AnyObject;
+                            let results = self.script_results.clone();
+                            let block = RcBlock::new(
+                                move |obj: *mut AnyObject, err: *mut objc2_foundation::NSError| {
+                                    let mut value = None;
+                                    if err.is_null() && !obj.is_null() {
+                                        let s = unsafe { &*(obj.cast::<NSString>()) };
+                                        value = Some(s.to_string());
+                                    }
+                                    results.borrow_mut().push_back(value);
+                                },
+                            );
+                            unsafe {
+                                wv.evaluateJavaScript_completionHandler(&js, Some(&block));
+                            }
+                        } else {
+                            unsafe {
+                                wv.evaluateJavaScript_completionHandler(&js, None);
+                            }
                         }
                     }
                 }

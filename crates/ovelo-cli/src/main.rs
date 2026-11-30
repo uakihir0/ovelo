@@ -1965,6 +1965,7 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
     // scripts are therefore retained as a narrow fallback signal: the
     // generic sibling-occlusion result remains the primary z-order input.
     let mut webview_script_visible: Option<bool> = None;
+    let mut webview_pending_callbacks = std::collections::VecDeque::new();
     ovelo_host::run(win, move |w| {
         let mut dead = false;
         for key in w.take_keys() {
@@ -2189,18 +2190,30 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
         if let Some((vm, _)) = &mut guest {
             let events = vm.drain_webview_requests();
             let active = vm.primary_webview_document().map(|(h, _)| h);
+            let mut js_callbacks = vm.drain_webview_js_callbacks().into_iter();
             let mut requests = Vec::new();
             for (view, url) in events {
                 if active.is_some_and(|h| h != view) {
                     continue;
                 }
-                if let Some(script) = url.strip_prefix("javascript:") {
+                if let Some(script) = url.strip_prefix("javascript-eval:") {
+                    if let Some(cb) = js_callbacks.next() {
+                        webview_pending_callbacks.push_back(cb);
+                        requests.push(ovelo_host::WebViewRequest::Script {
+                            source: script.to_string(),
+                            capture_result: true,
+                        });
+                    }
+                } else if let Some(script) = url.strip_prefix("javascript:") {
                     if script.starts_with("pauseGame") {
                         webview_script_visible = Some(false);
                     } else if script.starts_with("resumeGame") || script.starts_with("ppreset") {
                         webview_script_visible = Some(true);
                     }
-                    requests.push(ovelo_host::WebViewRequest::Script(script.to_string()));
+                    requests.push(ovelo_host::WebViewRequest::Script {
+                        source: script.to_string(),
+                        capture_result: false,
+                    });
                 } else {
                     if let Some(req) = webview_file_request(vm, &data_dir, &url) {
                         requests.push(req);
@@ -2213,6 +2226,15 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                 .primary_webview_document()
                 .is_some_and(|(h, _)| webview_script_visible.unwrap_or(!vm.webview_occluded(h)));
             w.sync_webview(webview_visible, requests);
+            for result in w.drain_webview_script_results() {
+                let Some(cb) = webview_pending_callbacks.pop_front() else {
+                    break;
+                };
+                let arg = result
+                    .map(|s| ovelo_dexrt::V::Ref(vm.intern_str(&s)))
+                    .unwrap_or(ovelo_dexrt::V::Ref(0));
+                let _ = vm.call_virtual(cb, "onReceiveValue", &[arg]);
+            }
         }
         let mut u = ui2.borrow_mut();
         if let Ok(prod) = w.presenter().producer(sid) {
