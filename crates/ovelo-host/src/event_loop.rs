@@ -54,6 +54,7 @@ pub struct HostWindow {
     input_q: VecDeque<MotionEvent>,
     key_q: VecDeque<crate::KeyInput>,
     modifiers: winit::keyboard::ModifiersState,
+    modifier_sides: u8,
     /// Whether the primary pointer is currently down.
     pointer_down: bool,
 }
@@ -73,6 +74,7 @@ impl HostWindow {
             input_q: VecDeque::new(),
             key_q: VecDeque::new(),
             modifiers: winit::keyboard::ModifiersState::empty(),
+            modifier_sides: 0,
             pointer_down: false,
         }
     }
@@ -156,10 +158,31 @@ impl ApplicationHandler for HostWindow {
                     _ => 0,
                 };
                 if modifier_bit != 0 {
+                    let side_bit = match key.keycode {
+                        59 => 1,
+                        60 => 2,
+                        57 => 4,
+                        58 => 8,
+                        113 => 16,
+                        114 => 32,
+                        117 => 64,
+                        118 => 128,
+                        _ => 0,
+                    };
                     if key.action == 0 {
-                        key.meta_state |= modifier_bit;
+                        self.modifier_sides |= side_bit;
                     } else {
-                        key.meta_state &= !modifier_bit;
+                        self.modifier_sides &= !side_bit;
+                    }
+                    key.meta_state &= !modifier_bit;
+                    let held = match modifier_bit {
+                        1 => self.modifier_sides & 3,
+                        2 => self.modifier_sides & 12,
+                        0x1000 => self.modifier_sides & 48,
+                        _ => self.modifier_sides & 192,
+                    };
+                    if held != 0 {
+                        key.meta_state |= modifier_bit;
                     }
                 }
                 self.key_q.push_back(key);
