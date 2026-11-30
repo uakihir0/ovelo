@@ -1472,11 +1472,16 @@ pub(crate) fn call(
                     } else {
                         "Landroid/content/res/AssetFileDescriptor;"
                     };
-                    Some(Some(host(
-                        vm,
-                        d,
-                        HostState::Bytes(std::rc::Rc::new(bytes), 0),
-                    )))
+                    // A write descriptor must stay connected to its host
+                    // path. Bytes snapshots are immutable, so writes through
+                    // FileOutputStream(fileDescriptor) otherwise vanish.
+                    let state = if write_mode {
+                        path.map(HostState::Path)
+                            .unwrap_or_else(|| HostState::Bytes(std::rc::Rc::new(bytes), 0))
+                    } else {
+                        HostState::Bytes(std::rc::Rc::new(bytes), 0)
+                    };
+                    Some(Some(host(vm, d, state)))
                 }
             }
             "getPersistedUriPermissions" => {
@@ -2195,21 +2200,21 @@ pub(crate) fn call(
                 )))
             }
             "getFileDescriptor" => {
-                let (b, p) = match args.first().copied() {
+                let state = match args.first().copied() {
                     Some(V::Ref(h)) => match vm.heap.get(h) {
                         Some(Obj::Host {
                             state: HostState::Bytes(b, p),
                             ..
-                        }) => (b.clone(), *p),
-                        _ => (std::rc::Rc::new(vec![]), 0),
+                        }) => HostState::Bytes(b.clone(), *p),
+                        Some(Obj::Host {
+                            state: HostState::Path(p),
+                            ..
+                        }) => HostState::Path(p.clone()),
+                        _ => HostState::Bytes(std::rc::Rc::new(vec![]), 0),
                     },
-                    _ => (std::rc::Rc::new(vec![]), 0),
+                    _ => HostState::Bytes(std::rc::Rc::new(vec![]), 0),
                 };
-                Some(Some(host(
-                    vm,
-                    "Ljava/io/FileDescriptor;",
-                    HostState::Bytes(b, p),
-                )))
+                Some(Some(host(vm, "Ljava/io/FileDescriptor;", state)))
             }
             "getStatSize" | "getLength" | "getDeclaredLength" => {
                 let n = match args.first().copied() {
@@ -2218,6 +2223,12 @@ pub(crate) fn call(
                             state: HostState::Bytes(b, _),
                             ..
                         }) => b.len() as i64,
+                        Some(Obj::Host {
+                            state: HostState::Path(p),
+                            ..
+                        }) => std::fs::metadata(io::fspath(vm, p))
+                            .map(|m| m.len() as i64)
+                            .unwrap_or(0),
                         _ => 0,
                     },
                     _ => 0,
@@ -2234,6 +2245,10 @@ pub(crate) fn call(
                             state: HostState::Bytes(b, p),
                             ..
                         }) => HostState::Bytes(b.clone(), *p),
+                        Some(Obj::Host {
+                            state: HostState::Path(p),
+                            ..
+                        }) => HostState::Path(p.clone()),
                         _ => HostState::Empty,
                     },
                     _ => HostState::Empty,
