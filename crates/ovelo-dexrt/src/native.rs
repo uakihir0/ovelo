@@ -4727,6 +4727,7 @@ extern "C" fn sh_vk_create_instance(info: usize, alloc: usize, out: usize) -> i3
         exts.push(c"VK_KHR_portability_enumeration".as_ptr() as usize);
     }
     exts.push(c"VK_EXT_headless_surface".as_ptr() as usize);
+    exts.push(c"VK_EXT_metal_surface".as_ptr() as usize);
     unsafe {
         let old_flags = (copy.as_ptr().add(16) as *const u32).read_unaligned();
         (copy.as_mut_ptr().add(16) as *mut u32).write_unaligned(old_flags | 1); // enumerate portability
@@ -4741,12 +4742,156 @@ extern "C" fn sh_vk_create_instance(info: usize, alloc: usize, out: usize) -> i3
 }
 
 #[cfg(target_os = "macos")]
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct MacRect {
+    x: f64,
+    y: f64,
+    w: f64,
+    h: f64,
+}
+
+#[cfg(target_os = "macos")]
+fn objc_call0(obj: usize, sel: usize) -> usize {
+    type Msg = unsafe extern "C" fn(usize, usize) -> usize;
+    let raw = host_dlsym("objc_msgSend").unwrap_or(0);
+    if obj == 0 || sel == 0 || raw == 0 {
+        return 0;
+    }
+    let msg: Msg = unsafe { std::mem::transmute(raw) };
+    unsafe { msg(obj, sel) }
+}
+
+#[cfg(target_os = "macos")]
+fn objc_class(name: &std::ffi::CStr) -> usize {
+    type GetClass = unsafe extern "C" fn(*const i8) -> usize;
+    let raw = host_dlsym("objc_getClass").unwrap_or(0);
+    if raw == 0 {
+        return 0;
+    }
+    let f: GetClass = unsafe { std::mem::transmute(raw) };
+    unsafe { f(name.as_ptr()) }
+}
+
+#[cfg(target_os = "macos")]
+fn objc_sel(name: &std::ffi::CStr) -> usize {
+    type GetSel = unsafe extern "C" fn(*const i8) -> usize;
+    let raw = host_dlsym("sel_registerName").unwrap_or(0);
+    if raw == 0 {
+        return 0;
+    }
+    let f: GetSel = unsafe { std::mem::transmute(raw) };
+    unsafe { f(name.as_ptr()) }
+}
+
+#[cfg(target_os = "macos")]
+fn host_metal_layer_on_main() -> usize {
+    type Msg1 = unsafe extern "C" fn(usize, usize, usize) -> usize;
+    type MsgBool = unsafe extern "C" fn(usize, usize, bool);
+    type MsgRectGet = unsafe extern "C" fn(usize, usize) -> MacRect;
+    type MsgRectSet = unsafe extern "C" fn(usize, usize, MacRect);
+    type MsgDoubleGet = unsafe extern "C" fn(usize, usize) -> f64;
+    type MsgDoubleSet = unsafe extern "C" fn(usize, usize, f64);
+    let raw = host_dlsym("objc_msgSend").unwrap_or(0);
+    if raw == 0 {
+        return 0;
+    }
+    unsafe {
+        let msg1: Msg1 = std::mem::transmute(raw);
+        let msg_bool: MsgBool = std::mem::transmute(raw);
+        let msg_rect_get: MsgRectGet = std::mem::transmute(raw);
+        let msg_rect_set: MsgRectSet = std::mem::transmute(raw);
+        let msg_double_get: MsgDoubleGet = std::mem::transmute(raw);
+        let msg_double_set: MsgDoubleSet = std::mem::transmute(raw);
+        let app_cls = objc_class(c"NSApplication");
+        let app = objc_call0(app_cls, objc_sel(c"sharedApplication"));
+        let windows = objc_call0(app, objc_sel(c"windows"));
+        let win = objc_call0(windows, objc_sel(c"firstObject"));
+        let view = objc_call0(win, objc_sel(c"contentView"));
+        if view == 0 {
+            return 0;
+        }
+        let transact = objc_class(c"CATransaction");
+        objc_call0(transact, objc_sel(c"begin"));
+        msg_bool(view, objc_sel(c"setWantsLayer:"), true);
+        let backing = objc_call0(view, objc_sel(c"layer"));
+        let cls = objc_class(c"CAMetalLayer");
+        let alloc = objc_call0(cls, objc_sel(c"alloc"));
+        let layer = objc_call0(alloc, objc_sel(c"init"));
+        if layer == 0 {
+            return 0;
+        }
+        if backing != 0 {
+            msg1(backing, objc_sel(c"addSublayer:"), layer);
+        }
+        let bounds = msg_rect_get(view, objc_sel(c"bounds"));
+        msg_rect_set(layer, objc_sel(c"setFrame:"), bounds);
+        let scale = msg_double_get(win, objc_sel(c"backingScaleFactor"));
+        msg_double_set(layer, objc_sel(c"setContentsScale:"), scale);
+        objc_call0(transact, objc_sel(c"commit"));
+        objc_call0(transact, objc_sel(c"flush"));
+        if crate::dbg_flag("OVELO_NATIVEDBG") {
+            eprintln!(
+                "[vk] metal layer view={view:#x} layer={layer:#x} frame={}x{} scale={scale}",
+                bounds.w, bounds.h
+            );
+        }
+        layer
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn host_metal_layer() -> usize {
+    unsafe extern "C" {
+        fn pthread_main_np() -> i32;
+    }
+    if unsafe { pthread_main_np() } != 0 {
+        return host_metal_layer_on_main();
+    }
+    extern "C" fn make_layer(ctx: *mut c_void) {
+        unsafe { *(ctx as *mut usize) = host_metal_layer_on_main() };
+    }
+    type DispatchSync = unsafe extern "C" fn(usize, *mut c_void, extern "C" fn(*mut c_void));
+    let sync = host_dlsym("dispatch_sync_f").unwrap_or(0);
+    let queue = host_dlsym("_dispatch_main_q").unwrap_or(0);
+    if sync == 0 || queue == 0 {
+        return 0;
+    }
+    let sync: DispatchSync = unsafe { std::mem::transmute(sync) };
+    let mut layer = 0usize;
+    unsafe {
+        sync(queue, &mut layer as *mut usize as *mut c_void, make_layer);
+    }
+    layer
+}
+
+#[cfg(target_os = "macos")]
 extern "C" fn sh_vk_create_android_surface(
     instance: usize,
     _info: usize,
     alloc: usize,
     out: usize,
 ) -> i32 {
+    type CreateMetal = unsafe extern "C" fn(usize, usize, usize, usize) -> i32;
+    let metal = host_vulkan_sym("vkCreateMetalSurfaceEXT");
+    if metal != 0 {
+        let layer = host_metal_layer();
+        if layer != 0 {
+            let metal: CreateMetal = unsafe { std::mem::transmute(metal) };
+            let mut info = [0u8; 32];
+            unsafe {
+                (info.as_mut_ptr() as *mut u32).write_unaligned(1_000_217_000);
+                (info.as_mut_ptr().add(24) as *mut usize).write_unaligned(layer);
+            }
+            let rc = unsafe { metal(instance, info.as_ptr() as usize, alloc, out) };
+            if crate::dbg_flag("OVELO_NATIVEDBG") || rc != 0 {
+                eprintln!("[vk] android surface via metal rc={rc}");
+            }
+            if rc == 0 {
+                return 0;
+            }
+        }
+    }
     type CreateHeadless = unsafe extern "C" fn(usize, usize, usize, usize) -> i32;
     let real = host_vulkan_sym("vkCreateHeadlessSurfaceEXT");
     if real == 0 {
