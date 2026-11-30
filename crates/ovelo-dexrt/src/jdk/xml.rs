@@ -332,19 +332,14 @@ fn read_stream_bytes(vm: &mut Vm, h: u32) -> Option<Vec<u8>> {
 }
 
 fn read_reader_text(vm: &mut Vm, h: u32) -> Option<String> {
-    if let Some(bytes) = read_stream_bytes(vm, h) {
-        if !bytes.is_empty() {
-            return String::from_utf8(bytes).ok();
-        }
-    }
-    let direct = match vm.heap.get(h) {
+    let direct_chars = match vm.heap.get(h) {
         Some(Obj::Host {
             state: HostState::Chars(data, pos, _),
             ..
         }) => Some((data.clone(), *pos)),
         _ => None,
     };
-    if let Some((data, pos)) = direct {
+    if let Some((data, pos)) = direct_chars {
         if let Some(Obj::Host {
             state: HostState::Chars(_, p, _),
             ..
@@ -353,6 +348,29 @@ fn read_reader_text(vm: &mut Vm, h: u32) -> Option<String> {
             *p = data.len();
         }
         return String::from_utf16(&data[pos.min(data.len())..]).ok();
+    }
+    if let Some(bytes) = read_stream_bytes(vm, h) {
+        if !bytes.is_empty() {
+            if bytes.starts_with(&[0xff, 0xfe]) {
+                let units: Vec<u16> = bytes[2..]
+                    .as_chunks::<2>()
+                    .0
+                    .iter()
+                    .map(|c| u16::from_le_bytes(*c))
+                    .collect();
+                return String::from_utf16(&units).ok();
+            }
+            if bytes.starts_with(&[0xfe, 0xff]) {
+                let units: Vec<u16> = bytes[2..]
+                    .as_chunks::<2>()
+                    .0
+                    .iter()
+                    .map(|c| u16::from_be_bytes(*c))
+                    .collect();
+                return String::from_utf16(&units).ok();
+            }
+            return String::from_utf8(bytes).ok();
+        }
     }
     match pseudo_get(vm, h, P_DATA) {
         Some(V::Ref(inner)) if inner != 0 && inner != h => read_reader_text(vm, inner),
