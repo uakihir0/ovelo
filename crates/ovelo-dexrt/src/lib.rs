@@ -7290,7 +7290,25 @@ impl Vm {
                     }
                 }
             }
-            if steps > budget {
+            // Busy worker threads need a much shorter quantum than the
+            // loud-failure budget: a game loop spinning in `run()` must
+            // interleave with UI and surface callbacks instead of owning
+            // the cooperative scheduler for 20M instructions at a time.
+            let quantum = if self.worker_yielders.contains_key(&self.cur_runnable) {
+                100_000
+            } else {
+                budget
+            };
+            if steps > quantum {
+                // A worker coroutine can be descheduled without unwinding
+                // its Java stack. Game loops legitimately spin inside one
+                // `run()` activation, so the budget is a timeslice there —
+                // not a fatal error. Main-thread/deep synchronous activations
+                // still fail loudly because they cannot resume in place.
+                if crate::jdk::suspend_worker_until(self, crate::jdk::now_ms() as u64) {
+                    steps = 0;
+                    continue;
+                }
                 return Err(self.throw_builtin(
                     "Ljava/lang/InternalError;",
                     &format!("instruction budget exceeded at +{pc:04x}"),
