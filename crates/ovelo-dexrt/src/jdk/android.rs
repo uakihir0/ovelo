@@ -1132,11 +1132,16 @@ pub(crate) fn call(
                 // `a (1).txt` (and likewise for directories).
                 let mut actual_name = name.clone();
                 if host_dir.join(&actual_name).exists() {
-                    let (stem, ext) = match name.rsplit_once('.') {
-                        Some((stem, ext)) if !stem.is_empty() => {
-                            (stem.to_string(), Some(ext.to_string()))
+                    let is_dir = mime == "vnd.android.document/directory";
+                    let (stem, ext) = if is_dir {
+                        (name.clone(), None)
+                    } else {
+                        match name.rsplit_once('.') {
+                            Some((stem, ext)) if !stem.is_empty() => {
+                                (stem.to_string(), Some(ext.to_string()))
+                            }
+                            _ => (name.clone(), None),
                         }
-                        _ => (name.clone(), None),
                     };
                     let mut found = false;
                     for n in 1..1000 {
