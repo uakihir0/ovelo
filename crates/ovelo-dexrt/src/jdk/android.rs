@@ -1127,20 +1127,47 @@ pub(crate) fn call(
                 if !host_dir.is_dir() {
                     return Ok(Some(Some(V::Ref(0))));
                 }
-                let host_child = host_dir.join(&name);
+                // ExternalStorageProvider creates a sibling rather than
+                // clobbering an existing document: `a.txt` becomes
+                // `a (1).txt` (and likewise for directories).
+                let mut actual_name = name.clone();
+                if host_dir.join(&actual_name).exists() {
+                    let (stem, ext) = match name.rsplit_once('.') {
+                        Some((stem, ext)) if !stem.is_empty() => {
+                            (stem.to_string(), Some(ext.to_string()))
+                        }
+                        _ => (name.clone(), None),
+                    };
+                    let mut found = false;
+                    for n in 1..1000 {
+                        let candidate = match &ext {
+                            Some(ext) => format!("{stem} ({n}).{ext}"),
+                            None => format!("{stem} ({n})"),
+                        };
+                        if !host_dir.join(&candidate).exists() {
+                            actual_name = candidate;
+                            found = true;
+                            break;
+                        }
+                    }
+                    if !found {
+                        return Ok(Some(Some(V::Ref(0))));
+                    }
+                }
+                let host_child = host_dir.join(&actual_name);
                 let ok = if mime == "vnd.android.document/directory" {
-                    std::fs::create_dir_all(&host_child).is_ok()
+                    std::fs::create_dir(&host_child).is_ok()
                 } else {
                     std::fs::OpenOptions::new()
-                        .create(true)
+                        .create_new(true)
                         .write(true)
-                        .truncate(true)
                         .open(&host_child)
                         .is_ok()
                 };
                 if !ok {
                     return Ok(Some(Some(V::Ref(0))));
                 }
+                let name = actual_name;
                 let child_id = if parent_id.is_empty() || parent_id.ends_with(':') {
                     let vol = parent_id
                         .split_once(':')
