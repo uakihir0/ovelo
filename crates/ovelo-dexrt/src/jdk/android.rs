@@ -1597,7 +1597,7 @@ pub(crate) fn call(
                         if fd_mode == "wa" {
                             flags |= 1;
                         }
-                        if fd_mode.starts_with("rw") {
+                        if fd_mode == "rw" {
                             flags |= 2;
                         }
                         pseudo_set(vm, fh, P_FLAGS, V::I32(flags));
