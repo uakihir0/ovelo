@@ -4364,6 +4364,10 @@ fn audio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
         }
         "start" if class == "Landroid/media/MediaPlayer;" => {
             if pseudo_i64(vm, this, P_AUDIO_PLAYING) == 0 {
+                let duration = pseudo_i64(vm, this, P_AUDIO_BUFFER_SIZE).max(0);
+                if duration > 0 && pseudo_i64(vm, this, P_PLAY_POSITION) >= duration {
+                    pseudo_set(vm, this, P_PLAY_POSITION, V::I64(0));
+                }
                 pseudo_set(vm, this, P_AUDIO_START_MS, V::I64(now_ms()));
                 pseudo_set(vm, this, P_AUDIO_PLAYING, V::I32(1));
             }
@@ -4607,7 +4611,11 @@ fn wav_duration_ms(data: &[u8]) -> Option<u64> {
         }
         off = body + len + (len & 1);
     }
-    (byte_rate > 0 && data_len > 0).then_some(data_len * 1000 / byte_rate)
+    if byte_rate > 0 && data_len > 0 {
+        Some(data_len * 1000 / byte_rate)
+    } else {
+        None
+    }
 }
 
 fn mp4_duration_ms(data: &[u8]) -> Option<u64> {
