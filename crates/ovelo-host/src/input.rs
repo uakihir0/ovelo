@@ -100,6 +100,24 @@ pub fn android_keycode(key: &winit::keyboard::Key) -> i32 {
     }
 }
 
+fn android_physical_modifier_keycode(key: &winit::keyboard::PhysicalKey) -> i32 {
+    use winit::keyboard::{KeyCode, PhysicalKey};
+    let PhysicalKey::Code(code) = key else {
+        return 0;
+    };
+    match code {
+        KeyCode::ShiftLeft => 59,
+        KeyCode::ShiftRight => 60,
+        KeyCode::AltLeft => 57,
+        KeyCode::AltRight => 58,
+        KeyCode::ControlLeft => 113,
+        KeyCode::ControlRight => 114,
+        KeyCode::SuperLeft => 117,
+        KeyCode::SuperRight => 118,
+        _ => 0,
+    }
+}
+
 /// Convert winit's logical key event into the small Android-shaped form
 /// consumed by the runtime. Host intercepts (⌘C/V/X) are handled above
 /// this layer; everything else should reach the focused guest view.
@@ -116,7 +134,14 @@ pub fn map_key_input(ev: &winit::event::KeyEvent) -> KeyInput {
         } else {
             1
         },
-        keycode: android_keycode(&ev.logical_key),
+        keycode: {
+            let physical = android_physical_modifier_keycode(&ev.physical_key);
+            if physical != 0 {
+                physical
+            } else {
+                android_keycode(&ev.logical_key)
+            }
+        },
         unicode,
         text,
         repeat: ev.repeat,
