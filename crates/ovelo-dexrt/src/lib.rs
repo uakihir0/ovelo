@@ -1904,7 +1904,11 @@ impl Vm {
         // NativeActivity is normally referenced only from the manifest;
         // unlike ordinary app activities there may be no dex type or
         // subclass for it. It is still a real host-backed Activity.
-        if class_desc == "Landroid/app/NativeActivity;" && self.type_index_of(class_desc).is_none()
+        if class_desc == "Landroid/app/NativeActivity;"
+            && self
+                .type_index_of(class_desc)
+                .and_then(|ty| self.def_of(ty).map(|_| ()))
+                .is_none()
         {
             return Ok(self.heap.alloc(Obj::Host {
                 class_idx: u64::MAX,
