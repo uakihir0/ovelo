@@ -10283,6 +10283,7 @@ fn graphics_call(
                         p[3] = ((c >> 24) & 0xff) as u8;
                     }
                     *rgba = std::rc::Rc::new(px);
+                    vm.view_gen = vm.view_gen.wrapping_add(1);
                 }
             }
             Some(None)
