@@ -2331,6 +2331,14 @@ fn universal(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &[V]) -> Rt<
                 } else {
                     0
                 };
+                // A stackful worker can keep its Java frame intact and
+                // re-check the monitor after a short cooperative sleep.
+                // Spurious wakeups are legal for Object.wait; periodic
+                // ones also let the host frame loop render and notify
+                // render/condition locks instead of deadlocking the VM.
+                if crate::jdk::suspend_worker_until(vm, now_ms().saturating_add(slice) as u64) {
+                    return Ok(Some(None));
+                }
                 let deadline = now_ms().saturating_add(slice) as u64;
                 while (now_ms() as u64) < deadline {
                     if target != 0

@@ -776,16 +776,22 @@ pub(crate) fn gl_frame(vm: &mut Vm, view: u32, w: i32, h: i32) -> Vec<CanvasOp> 
         // actually drew into the host context — a zeroed readback
         // would overlay the recorded prims as a blank bitmap.
         if px.iter().any(|&b| b != 0) {
-            ops.push(CanvasOp::Bitmap {
-                x: 0.0,
-                y: 0.0,
-                w: rw as u32,
-                h: rh as u32,
-                src_w: rw as u32,
-                src_h: rh as u32,
-                rgba: std::rc::Rc::new(px),
-                paint: PaintState::default(),
-            });
+            // The host GL readback is the renderer's background/clear
+            // layer. GLES20 shim primitives are flattened after it, so
+            // an opaque black clear must not cover them.
+            ops.insert(
+                0,
+                CanvasOp::Bitmap {
+                    x: 0.0,
+                    y: 0.0,
+                    w: rw as u32,
+                    h: rh as u32,
+                    src_w: rw as u32,
+                    src_h: rh as u32,
+                    rgba: std::rc::Rc::new(px),
+                    paint: PaintState::default(),
+                },
+            );
         }
     }
     if gl != GL20 {
