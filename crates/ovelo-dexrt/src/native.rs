@@ -2306,6 +2306,52 @@ extern "C" fn sh_eventfd(_init: u32, flags: i32) -> i32 {
     fd
 }
 
+#[cfg(target_os = "macos")]
+fn host_msg_flags(flags: i32) -> i32 {
+    let mut out = flags & 0xf; // OOB/PEEK/DONTROUTE/EOR are stable low bits
+    if flags & 0x40 != 0 {
+        out |= 0x80; // Linux MSG_DONTWAIT -> Darwin
+    }
+    out
+}
+
+extern "C" fn sh_read(fd: i32, buf: usize, count: usize) -> isize {
+    let rc = unsafe { read(fd, buf as *mut c_void, count) };
+    #[cfg(target_os = "macos")]
+    if rc < 0 {
+        set_linux_errno(unsafe { *__error() });
+    }
+    rc
+}
+
+extern "C" fn sh_recv(fd: i32, buf: usize, len: usize, flags: i32) -> isize {
+    unsafe extern "C" {
+        fn recv(fd: i32, buf: *mut u8, len: usize, flags: i32) -> isize;
+    }
+    #[cfg(target_os = "macos")]
+    let flags = host_msg_flags(flags);
+    let rc = unsafe { recv(fd, buf as *mut u8, len, flags) };
+    #[cfg(target_os = "macos")]
+    if rc < 0 {
+        set_linux_errno(unsafe { *__error() });
+    }
+    rc
+}
+
+extern "C" fn sh_send(fd: i32, buf: usize, len: usize, flags: i32) -> isize {
+    unsafe extern "C" {
+        fn send(fd: i32, buf: *const std::ffi::c_void, len: usize, flags: i32) -> isize;
+    }
+    #[cfg(target_os = "macos")]
+    let flags = host_msg_flags(flags);
+    let rc = unsafe { send(fd, buf as *const std::ffi::c_void, len, flags) };
+    #[cfg(target_os = "macos")]
+    if rc < 0 {
+        set_linux_errno(unsafe { *__error() });
+    }
+    rc
+}
+
 extern "C" fn sh_write(fd: i32, buf: usize, count: usize) -> isize {
     unsafe extern "C" {
         fn recv(fd: i32, buf: *mut u8, len: usize, flags: i32) -> isize;
@@ -2323,7 +2369,12 @@ extern "C" fn sh_write(fd: i32, buf: usize, count: usize) -> isize {
             }
         }
     }
-    unsafe { write(fd, buf as *const c_void, count) }
+    let rc = unsafe { write(fd, buf as *const c_void, count) };
+    #[cfg(target_os = "macos")]
+    if rc < 0 {
+        set_linux_errno(unsafe { *__error() });
+    }
+    rc
 }
 
 extern "C" fn sh_close(fd: i32) -> i32 {
@@ -7915,6 +7966,9 @@ fn builtin_shim(name: &str) -> Option<usize> {
         "freeaddrinfo" => sh_freeaddrinfo as *const () as usize,
         "fcntl" => sh_fcntl as *const () as usize,
         "eventfd" => sh_eventfd as *const () as usize,
+        "read" => sh_read as *const () as usize,
+        "recv" => sh_recv as *const () as usize,
+        "send" => sh_send as *const () as usize,
         "write" => sh_write as *const () as usize,
         "close" => sh_close as *const () as usize,
         "pipe2" => sh_pipe2 as *const () as usize,
