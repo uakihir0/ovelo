@@ -3281,6 +3281,32 @@ fn picture_recording(vm: &Vm, picture: u32) -> Option<(i32, i32, Vec<CanvasOp>)>
     ))
 }
 
+fn canvas_replay_op(vm: &mut Vm, canvas: V, op: CanvasOp) {
+    if let V::Ref(h) = canvas {
+        match &op {
+            CanvasOp::Save => {
+                canvas_mat_push(vm, h);
+                canvas_clip_push(vm, h);
+            }
+            CanvasOp::Restore => {
+                canvas_mat_pop(vm, h);
+                canvas_clip_pop(vm, h);
+            }
+            CanvasOp::Translate { dx, dy } => {
+                let cur = mat_read(vm, h);
+                mat_write(vm, h, mat_mul(cur, mat_op("Translate", *dx, *dy, 0.0, 0.0)));
+            }
+            CanvasOp::Matrix { m } => {
+                let cur = mat_read(vm, h);
+                mat_write(vm, h, mat_mul(cur, *m));
+            }
+            CanvasOp::ClipRect { l, t, r, b } => canvas_clip_intersect(vm, h, *l, *t, *r, *b),
+            _ => {}
+        }
+    }
+    rec(vm, canvas, op);
+}
+
 /// Rasterize a Picture into a bitmap. `ImageView` materialization needs
 /// pixels, while Picture is a display-list format used by svg-android and
 /// other pre-vector-drawable libraries.
@@ -3310,38 +3336,34 @@ pub(crate) fn picture_bitmap(
     pseudo_set(vm, canvas, PK_CW, V::I32(w));
     pseudo_set(vm, canvas, PK_CH, V::I32(h));
     for op in ops {
-        match op {
-            CanvasOp::Save => {
-                canvas_mat_push(vm, canvas);
-                canvas_clip_push(vm, canvas);
-            }
-            CanvasOp::Restore => {
-                canvas_mat_pop(vm, canvas);
-                canvas_clip_pop(vm, canvas);
-            }
-            CanvasOp::Translate { dx, dy } => {
-                let cur = mat_read(vm, canvas);
-                mat_write(
-                    vm,
-                    canvas,
-                    mat_mul(cur, mat_op("Translate", dx, dy, 0.0, 0.0)),
-                );
-            }
-            CanvasOp::Matrix { m } => {
-                let cur = mat_read(vm, canvas);
-                mat_write(vm, canvas, mat_mul(cur, m));
-            }
-            CanvasOp::ClipRect { l, t, r, b } => canvas_clip_intersect(vm, canvas, l, t, r, b),
-            other => rec(vm, V::Ref(canvas), other),
-        }
+        canvas_replay_op(vm, V::Ref(canvas), op);
     }
     android::bitmap_pixels(vm, V::Ref(bmp))
 }
 
 fn picture_replay(vm: &mut Vm, canvas: V, picture: u32, dst: Option<V>) {
-    let mut intrinsic = (0, 0);
-    if let Some((w, h, _)) = picture_recording(vm, picture) {
-        intrinsic = (w, h);
+    if let Some((iw, ih, ops)) = picture_recording(vm, picture) {
+        let rect = dst.and_then(|rv| rect_edges_of(vm, rv));
+        if let (Some((l, t, r, b)), true, true) = (rect, iw > 0, ih > 0) {
+            canvas_replay_op(vm, canvas, CanvasOp::Save);
+            canvas_replay_op(vm, canvas, CanvasOp::Translate { dx: l, dy: t });
+            canvas_replay_op(
+                vm,
+                canvas,
+                CanvasOp::Matrix {
+                    m: [(r - l) / iw as f32, 0.0, 0.0, 0.0, (b - t) / ih as f32, 0.0],
+                },
+            );
+            for op in ops {
+                canvas_replay_op(vm, canvas, op);
+            }
+            canvas_replay_op(vm, canvas, CanvasOp::Restore);
+        } else {
+            for op in ops {
+                canvas_replay_op(vm, canvas, op);
+            }
+        }
+        return;
     }
     if let Some(V::Ref(bh)) = pseudo_get(vm, picture, P_BITMAP_SLOT) {
         if let Some((sw, sh, rgba)) = android::bitmap_pixels(vm, V::Ref(bh)) {
@@ -3351,7 +3373,7 @@ fn picture_replay(vm: &mut Vm, canvas: V, picture: u32, dst: Option<V>) {
                     (x, y, dw, dh) = (l, t, r - l, b - t);
                 }
             }
-            rec(
+            canvas_replay_op(
                 vm,
                 canvas,
                 CanvasOp::Bitmap {
@@ -3365,13 +3387,6 @@ fn picture_replay(vm: &mut Vm, canvas: V, picture: u32, dst: Option<V>) {
                     paint: PaintState::default(),
                 },
             );
-            return;
-        }
-    }
-    if let Some((_, _, ops)) = picture_recording(vm, picture) {
-        let _ = intrinsic;
-        for op in ops {
-            rec(vm, canvas, op);
         }
     }
 }
@@ -3397,7 +3412,7 @@ fn picture_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             pseudo_set(vm, ph, PK_CH, V::I32(h));
             pseudo_set(vm, ph, PK_RECCANVAS, V::Ref(ch));
             if crate::dbg_flag("OVELO_PICDBG") {
-                eprintln!("[picdbg] begin h{ph} canvas h{ch} {w}x{h}");
+                eprintln!("[picdbg] begin h{ph} canvas h{ch} {w}x{h} args={args:?}");
             }
             Some(Some(V::Ref(ch)))
         }
@@ -3408,7 +3423,7 @@ fn picture_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             if let V::Ref(ph) = arg(args, 0) {
                 if let Some((w, h, rgba)) = picture_bitmap(vm, ph) {
                     if crate::dbg_flag("OVELO_PICDBG") {
-                        let nz = rgba.chunks_exact(4).filter(|p| p[3] != 0).count();
+                        let nz = rgba.as_chunks::<4>().0.iter().filter(|p| p[3] != 0).count();
                         eprintln!("[picdbg] end h{ph} {w}x{h} nonzero={nz}");
                     }
                     let V::Ref(bmp) = host(
