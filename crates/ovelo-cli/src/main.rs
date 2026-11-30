@@ -1362,13 +1362,6 @@ fn run_activity_cbs(vm: &mut ovelo_dexrt::Vm, this: u32, callbacks: &[String]) {
             );
         }
         dispatch_alc(vm, this, cb);
-        if cb == "onResume" {
-            // Window focus arrives only after the activity resume has
-            // fully completed, including lifecycle observer dispatch.
-            // Games use this callback to unpause their main loop before
-            // the first user interaction.
-            let _ = vm.call_virtual(this, "onWindowFocusChanged", &[ovelo_dexrt::V::I32(1)]);
-        }
     }
 }
 
@@ -1906,6 +1899,7 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
     let ui2 = ui.clone();
     let mut dex_frame = 0u32;
     let mut dex_grab = false;
+    let mut initial_focus_sent = false;
     ovelo_host::run(win, move |w| {
         let mut dead = false;
         for key in w.take_keys() {
@@ -2111,6 +2105,13 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                 if !vm.view_is_attached(h) {
                     vm.view_window_attached(h);
                 }
+            }
+            if !initial_focus_sent {
+                // Views have been given their first attach chance, and
+                // the window is already open. Games gate unpause/start
+                // behavior on this initial focus callback.
+                let _ = vm.call_virtual(*this, "onWindowFocusChanged", &[ovelo_dexrt::V::I32(1)]);
+                initial_focus_sent = true;
             }
         }
         let mut u = ui2.borrow_mut();
