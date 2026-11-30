@@ -2471,6 +2471,41 @@ extern "C" fn sh_epoll_wait(epfd: i32, events_out: usize, maxevents: i32, timeou
     n
 }
 
+extern "C" fn sh_fcntl(fd: i32, cmd: i32, arg: i32) -> i32 {
+    unsafe extern "C" {
+        fn fcntl(fd: i32, cmd: i32, ...) -> i32;
+    }
+    const LINUX_F_DUPFD_CLOEXEC: i32 = 1030;
+    const DARWIN_F_DUPFD_CLOEXEC: i32 = 67;
+    if cmd == LINUX_F_DUPFD_CLOEXEC {
+        return unsafe { fcntl(fd, DARWIN_F_DUPFD_CLOEXEC, arg) };
+    }
+    if cmd == 4 {
+        // F_SETFL: translate the status bits Linux callers may change.
+        let mut host = 0;
+        if arg & 0x400 != 0 {
+            host |= 0x8; // O_APPEND
+        }
+        if arg & 0x800 != 0 {
+            host |= 0x4; // O_NONBLOCK
+        }
+        return unsafe { fcntl(fd, cmd, host) };
+    }
+    let rc = unsafe { fcntl(fd, cmd, arg) };
+    if cmd == 3 && rc >= 0 {
+        // F_GETFL: hand Linux/Bionic flag values back to the guest.
+        let mut guest = rc & 0x3;
+        if rc & 0x8 != 0 {
+            guest |= 0x400;
+        }
+        if rc & 0x4 != 0 {
+            guest |= 0x800;
+        }
+        return guest;
+    }
+    rc
+}
+
 extern "C" fn sh_dup2(oldfd: i32, newfd: i32) -> i32 {
     // android-activity dup2()s stdout/stderr into a logcat pipe. ovelo's
     // android-log shim already writes to the host stderr, and hiding all
@@ -7509,6 +7544,7 @@ fn builtin_shim(name: &str) -> Option<usize> {
         "clock_getres" => sh_clock_getres as *const () as usize,
         "getrandom" => sh_getrandom as *const () as usize,
         "socket" => sh_socket as *const () as usize,
+        "fcntl" => sh_fcntl as *const () as usize,
         "eventfd" => sh_eventfd as *const () as usize,
         "pipe2" => sh_pipe2 as *const () as usize,
         "dup2" => sh_dup2 as *const () as usize,
