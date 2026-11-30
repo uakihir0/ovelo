@@ -9770,10 +9770,10 @@ pub(crate) fn dispatch_touch(
     // Child frames are stored in the PARENT's content coordinates
     // (group_layout_fallback), so the hit test must carry each
     // ancestor's absolute origin down the recursion.
-    fn deepest(vm: &Vm, h: u32, x: i32, y: i32, ox: i32, oy: i32) -> Option<u32> {
+    fn collect_hits(vm: &Vm, h: u32, x: i32, y: i32, ox: i32, oy: i32, out: &mut Vec<u32>) {
         // AOSP: INVISIBLE/GONE views can't receive touches.
         if pint(vm, h, P_VIS) != 0 {
-            return None;
+            return;
         }
         let l = ox + pint(vm, h, P_LEFT);
         let t = oy + pint(vm, h, P_TOP);
@@ -9787,35 +9787,29 @@ pub(crate) fn dispatch_touch(
         }
         let inside = x >= l && x < r && y >= t && y < b;
         if !inside && r > l && b > t {
-            return None;
+            return;
         }
-        // Later children draw on top — hit-test them first. A node
-        // with a degenerate frame (r<=l || b<=t — the layout pass
-        // never ran or produced 0×0, e.g. a FragmentContainerView
-        // whose fragment tree was materialized without a real layout)
-        // still descends: its children can carry real frames, and
-        // pruning here leaves the whole subtree untouchable.
+        // Later children draw on top. Collect every overlapping branch rather
+        // than committing to the top-most one: Android continues dispatching
+        // to lower siblings when the overlay does not handle the touch.
         for c in children(vm, h).iter().rev() {
             if let V::Ref(ch) = c {
                 if *ch != 0 {
-                    if let Some(v) = deepest(
+                    collect_hits(
                         vm,
                         *ch,
                         x,
                         y,
                         l - pint(vm, h, P_SCROLL_X),
                         t - pint(vm, h, P_SCROLL_Y),
-                    ) {
-                        return Some(v);
-                    }
+                        out,
+                    );
                 }
             }
         }
-        // A degenerate-frame node claims nothing by itself.
-        if !inside {
-            return None;
+        if inside {
+            out.push(h);
         }
-        Some(h)
     }
     fn abs_origin(vm: &Vm, v: u32) -> (i32, i32) {
         // Child frames live in the parent's content coordinates: a
@@ -9923,7 +9917,40 @@ pub(crate) fn dispatch_touch(
                 continue;
             }
             // A root's frame is already absolute (screen origin).
-            if let Some(v) = deepest(vm, scan_root, x, y, 0, 0) {
+            let mut hits = Vec::new();
+            collect_hits(vm, scan_root, x, y, 0, 0, &mut hits);
+            if !hits.is_empty() {
+                let mut preferred = None;
+                for hit in hits.iter().copied() {
+                    let mut cur_pref = hit;
+                    for _ in 0..32 {
+                        if class_of(vm, V::Ref(cur_pref)).contains("AndroidComposeView") {
+                            break;
+                        }
+                        let interactive = matches!(pseudo_get(vm, cur_pref, P_LISTENER), Some(V::Ref(l)) if l != 0)
+                            || pseudo_get(vm, cur_pref, P_DIALOG_BUTTON_WHICH).is_some()
+                            || pint(vm, cur_pref, P_CLICKABLE) != 0
+                            || is_edit_text(vm, cur_pref)
+                            || is_compound_desc(vm, &class_of(vm, V::Ref(cur_pref)))
+                            || vm.has_dex_virtual(
+                                cur_pref,
+                                "onTouchEvent",
+                                &["Landroid/view/MotionEvent;"],
+                            );
+                        if interactive {
+                            preferred = Some(hit);
+                            break;
+                        }
+                        cur_pref = match pseudo_get(vm, cur_pref, P_PARENT) {
+                            Some(V::Ref(p)) if p != 0 && p != cur_pref => p,
+                            _ => break,
+                        };
+                    }
+                    if preferred.is_some() {
+                        break;
+                    }
+                }
+                let v = preferred.unwrap_or(hits[0]);
                 // AndroidComposeView owns hit-testing for its Compose
                 // semantics tree, including embedded classic Android
                 // views. Bypassing it with the host's structural deepest
@@ -9957,7 +9984,12 @@ pub(crate) fn dispatch_touch(
                         || pseudo_get(vm, cur_classic, P_DIALOG_BUTTON_WHICH).is_some()
                         || pint(vm, cur_classic, P_CLICKABLE) != 0
                         || is_edit_text(vm, cur_classic)
-                        || is_compound_desc(vm, &class_of(vm, V::Ref(cur_classic)));
+                        || is_compound_desc(vm, &class_of(vm, V::Ref(cur_classic)))
+                        || vm.has_dex_virtual(
+                            cur_classic,
+                            "onTouchEvent",
+                            &["Landroid/view/MotionEvent;"],
+                        );
                     if interactive {
                         classic_target = cur_classic;
                         break;
