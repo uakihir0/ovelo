@@ -298,6 +298,8 @@ pub enum CanvasOp {
     Color {
         /// Packed ARGB.
         argb: i32,
+        /// Porter-Duff CLEAR: erase destination pixels.
+        clear: bool,
     },
     /// `drawRect` (all rect-typed overloads flatten to edges).
     Rect {
