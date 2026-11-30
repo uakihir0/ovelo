@@ -2237,6 +2237,16 @@ extern "C" fn sh_getrandom(buf: usize, len: usize, _flags: u32) -> isize {
     len as isize
 }
 
+extern "C" fn sh_syscall(num: isize, a1: usize, a2: usize, a3: usize) -> isize {
+    // aarch64 Linux/Android SYS_getrandom. The getrandom crate probes and
+    // then uses this raw syscall rather than the libc function.
+    if num == 278 {
+        return sh_getrandom(a1, a2, a3 as u32);
+    }
+    unsafe { *__error() = 38 }; // Linux ENOSYS
+    -1
+}
+
 static EVENTFDS: LazyLock<Mutex<HashSet<i32>>> = LazyLock::new(|| Mutex::new(HashSet::new()));
 
 extern "C" fn sh_eventfd(_init: u32, flags: i32) -> i32 {
@@ -2348,7 +2358,8 @@ extern "C" fn sh_socket(domain: i32, typ: i32, protocol: i32) -> i32 {
     const LINUX_SOCK_NONBLOCK: i32 = 0x800;
     const LINUX_SOCK_CLOEXEC: i32 = 0x8_0000;
     let base_type = typ & 0xf;
-    let fd = unsafe { socket(domain, base_type, protocol) };
+    let host_domain = if domain == 10 { 30 } else { domain }; // Linux AF_INET6
+    let fd = unsafe { socket(host_domain, base_type, protocol) };
     if fd >= 0 {
         if typ & LINUX_SOCK_CLOEXEC != 0 {
             unsafe { fcntl(fd, 2, 1) }; // F_SETFD, FD_CLOEXEC
@@ -2361,6 +2372,298 @@ extern "C" fn sh_socket(domain: i32, typ: i32, protocol: i32) -> i32 {
         }
     }
     fd
+}
+
+/// Copy a host sockaddr into the Linux layout expected by the guest.
+#[cfg(target_os = "macos")]
+fn linux_sockaddr_from_host(host: usize, len: usize) -> Option<Vec<u8>> {
+    if host == 0 || len == 0 {
+        return None;
+    }
+    let family = unsafe { ((host + 1) as *const u8).read() };
+    if family == 2 && len >= 16 {
+        let mut out = vec![0u8; 16];
+        out[0] = 2;
+        unsafe {
+            std::ptr::copy_nonoverlapping((host + 2) as *const u8, out.as_mut_ptr().add(2), 14)
+        };
+        return Some(out);
+    }
+    if family == 30 && len >= 28 {
+        let mut out = vec![0u8; 28];
+        out[0] = 10; // Linux AF_INET6
+        unsafe {
+            std::ptr::copy_nonoverlapping((host + 2) as *const u8, out.as_mut_ptr().add(2), 26)
+        };
+        return Some(out);
+    }
+    let mut out = vec![0u8; len.max(2)];
+    if len >= 2 {
+        unsafe {
+            std::ptr::copy_nonoverlapping((host + 2) as *const u8, out.as_mut_ptr().add(2), len - 2)
+        };
+    }
+    Some(out)
+}
+
+/// Android's addrinfo order matches Darwin (canonname before addr), but its
+/// AF_INET6 value and sockaddr layout do not. Copy host results while
+/// translating those platform details.
+#[cfg(target_os = "macos")]
+extern "C" fn sh_getaddrinfo(node: usize, service: usize, hints: usize, out: usize) -> i32 {
+    unsafe extern "C" {
+        fn getaddrinfo(node: usize, service: usize, hints: usize, out: usize) -> i32;
+        fn freeaddrinfo(ai: usize);
+    }
+    if out == 0 {
+        return -1;
+    }
+    let mut host_hints = [0u8; 48];
+    let hints_ptr = if hints != 0 {
+        unsafe {
+            std::ptr::copy_nonoverlapping(hints as *const u8, host_hints.as_mut_ptr(), 48);
+            if (host_hints.as_ptr().add(4) as *const i32).read_unaligned() == 10 {
+                (host_hints.as_mut_ptr().add(4) as *mut i32).write_unaligned(30);
+            }
+        }
+        host_hints.as_ptr() as usize
+    } else {
+        0
+    };
+    let mut host_result = 0usize;
+    let rc = unsafe {
+        getaddrinfo(
+            node,
+            service,
+            hints_ptr,
+            &mut host_result as *mut usize as usize,
+        )
+    };
+    if rc != 0 {
+        unsafe { (out as *mut usize).write_unaligned(0) };
+        return rc;
+    }
+
+    let mut guest_head = 0usize;
+    let mut guest_tail = 0usize;
+    let mut at = host_result;
+    while at != 0 {
+        let flags = unsafe { (at as *const i32).read_unaligned() };
+        let family = unsafe { ((at + 4) as *const i32).read_unaligned() };
+        let socktype = unsafe { ((at + 8) as *const i32).read_unaligned() };
+        let protocol = unsafe { ((at + 12) as *const i32).read_unaligned() };
+        let addrlen = unsafe { ((at + 16) as *const u32).read_unaligned() } as usize;
+        let canon = unsafe { ((at + 24) as *const usize).read_unaligned() };
+        let addr = unsafe { ((at + 32) as *const usize).read_unaligned() };
+        let next = unsafe { ((at + 40) as *const usize).read_unaligned() };
+
+        let node_ptr = sh_calloc(1, 48) as usize;
+        if node_ptr == 0 {
+            break;
+        }
+        unsafe {
+            (node_ptr as *mut i32).write_unaligned(flags);
+            ((node_ptr + 4) as *mut i32).write_unaligned(if family == 30 { 10 } else { family });
+            ((node_ptr + 8) as *mut i32).write_unaligned(socktype);
+            ((node_ptr + 12) as *mut i32).write_unaligned(protocol);
+        }
+        if let Some(sa) = linux_sockaddr_from_host(addr, addrlen) {
+            let sa_ptr = sh_calloc(1, sa.len()) as usize;
+            if sa_ptr != 0 {
+                unsafe {
+                    std::ptr::copy_nonoverlapping(sa.as_ptr(), sa_ptr as *mut u8, sa.len());
+                    ((node_ptr + 16) as *mut u32).write_unaligned(sa.len() as u32);
+                    ((node_ptr + 32) as *mut usize).write_unaligned(sa_ptr);
+                }
+            }
+        }
+        if canon != 0 {
+            let len = unsafe { strlen(canon as *const i8) } + 1;
+            let canon_ptr = sh_calloc(1, len) as usize;
+            if canon_ptr != 0 {
+                unsafe {
+                    std::ptr::copy_nonoverlapping(canon as *const u8, canon_ptr as *mut u8, len);
+                    ((node_ptr + 24) as *mut usize).write_unaligned(canon_ptr);
+                }
+            }
+        }
+        if guest_head == 0 {
+            guest_head = node_ptr;
+        } else {
+            unsafe { ((guest_tail + 40) as *mut usize).write_unaligned(node_ptr) };
+        }
+        guest_tail = node_ptr;
+        at = next;
+    }
+    unsafe {
+        freeaddrinfo(host_result);
+        (out as *mut usize).write_unaligned(guest_head);
+    }
+    if guest_head == 0 {
+        -1
+    } else {
+        0
+    }
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_freeaddrinfo(mut ai: usize) {
+    while ai != 0 {
+        let next = unsafe { ((ai + 40) as *const usize).read_unaligned() };
+        let canon = unsafe { ((ai + 24) as *const usize).read_unaligned() };
+        let addr = unsafe { ((ai + 32) as *const usize).read_unaligned() };
+        if addr != 0 {
+            sh_free(addr as *mut c_void);
+        }
+        if canon != 0 {
+            sh_free(canon as *mut c_void);
+        }
+        sh_free(ai as *mut c_void);
+        ai = next;
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn host_sockopt(level: i32, opt: i32) -> (i32, i32) {
+    if level == 1 {
+        // Linux SOL_SOCKET
+        let mapped = match opt {
+            2 => 0x4,    // SO_REUSEADDR
+            3 => 0x1008, // SO_TYPE
+            4 => 0x1007, // SO_ERROR
+            5 => 0x10,   // SO_DONTROUTE
+            6 => 0x20,   // SO_BROADCAST
+            7 => 0x1001, // SO_SNDBUF
+            8 => 0x1002, // SO_RCVBUF
+            9 => 0x8,    // SO_KEEPALIVE
+            10 => 0x100, // SO_OOBINLINE
+            13 => 0x80,  // SO_LINGER
+            15 => 0x200, // SO_REUSEPORT
+            _ => opt,
+        };
+        return (0xffff, mapped);
+    }
+    if level == 6 {
+        // TCP_KEEP* differ; TCP_USER_TIMEOUT has no Darwin equivalent.
+        let mapped = match opt {
+            4 => 0x10,
+            5 => 0x101,
+            6 => 0x102,
+            _ => opt,
+        };
+        return (level, mapped);
+    }
+    (level, opt)
+}
+
+extern "C" fn sh_setsockopt(fd: i32, level: i32, opt: i32, value: usize, len: u32) -> i32 {
+    unsafe extern "C" {
+        fn setsockopt(fd: i32, level: i32, opt: i32, value: usize, len: u32) -> i32;
+    }
+    if level == 6 && opt == 18 {
+        return 0; // TCP_USER_TIMEOUT is advisory here and absent on Darwin
+    }
+    let (level, opt) = host_sockopt(level, opt);
+    let rc = unsafe { setsockopt(fd, level, opt, value, len) };
+    if rc < 0 {
+        set_linux_errno(unsafe { *__error() });
+    }
+    rc
+}
+
+extern "C" fn sh_getsockopt(fd: i32, level: i32, opt: i32, value: usize, len: usize) -> i32 {
+    unsafe extern "C" {
+        fn getsockopt(fd: i32, level: i32, opt: i32, value: usize, len: usize) -> i32;
+    }
+    let linux_level = level;
+    let linux_opt = opt;
+    let (level, opt) = host_sockopt(level, opt);
+    let rc = unsafe { getsockopt(fd, level, opt, value, len) };
+    if rc < 0 {
+        set_linux_errno(unsafe { *__error() });
+    } else if linux_level == 1 && linux_opt == 4 && value != 0 {
+        // SO_ERROR carries an errno value whose numbering also differs.
+        let err = unsafe { (value as *const i32).read_unaligned() };
+        unsafe { (value as *mut i32).write_unaligned(linux_errno(err)) };
+    }
+    rc
+}
+
+#[cfg(target_os = "macos")]
+fn linux_errno(host: i32) -> i32 {
+    match host {
+        35 => 11,  // EAGAIN/EWOULDBLOCK
+        36 => 115, // EINPROGRESS
+        47 => 97,  // EAFNOSUPPORT
+        48 => 98,  // EADDRINUSE
+        49 => 99,  // EADDRNOTAVAIL
+        50 => 100, // ENETDOWN
+        51 => 101, // ENETUNREACH
+        52 => 102, // ENETRESET
+        53 => 103, // ECONNABORTED
+        54 => 104, // ECONNRESET
+        55 => 105, // ENOBUFS
+        56 => 106, // EISCONN
+        57 => 107, // ENOTCONN
+        60 => 110, // ETIMEDOUT
+        61 => 111, // ECONNREFUSED
+        64 => 112, // EHOSTDOWN
+        65 => 113, // EHOSTUNREACH
+        _ => host,
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn set_linux_errno(host: i32) {
+    unsafe { *__error() = linux_errno(host) };
+}
+
+extern "C" fn sh_connect(fd: i32, addr: usize, len: u32) -> i32 {
+    unsafe extern "C" {
+        fn connect(fd: i32, addr: *const std::ffi::c_void, len: u32) -> i32;
+    }
+    if addr == 0 || len < 4 {
+        let rc = unsafe { connect(fd, addr as *const std::ffi::c_void, len) };
+        if rc < 0 {
+            set_linux_errno(unsafe { *__error() });
+        }
+        return rc;
+    }
+    let family = unsafe { (addr as *const u16).read_unaligned() };
+    if family == 2 && len >= 16 {
+        // Linux sockaddr_in has no length byte; Darwin puts len/family in
+        // the first two bytes. The remaining fields are already aligned.
+        let mut host = [0u8; 16];
+        host[0] = 16;
+        host[1] = 2;
+        unsafe {
+            std::ptr::copy_nonoverlapping((addr + 2) as *const u8, host.as_mut_ptr().add(2), 14);
+        }
+        let rc = unsafe { connect(fd, host.as_ptr() as *const std::ffi::c_void, 16) };
+        if rc < 0 {
+            set_linux_errno(unsafe { *__error() });
+        }
+        return rc;
+    }
+    if family == 10 && len >= 28 {
+        // Linux AF_INET6 is 10, Darwin AF_INET6 is 30.
+        let mut host = [0u8; 28];
+        host[0] = 28;
+        host[1] = 30;
+        unsafe {
+            std::ptr::copy_nonoverlapping((addr + 2) as *const u8, host.as_mut_ptr().add(2), 26);
+        }
+        let rc = unsafe { connect(fd, host.as_ptr() as *const std::ffi::c_void, 28) };
+        if rc < 0 {
+            set_linux_errno(unsafe { *__error() });
+        }
+        return rc;
+    }
+    let rc = unsafe { connect(fd, addr as *const std::ffi::c_void, len) };
+    if rc < 0 {
+        set_linux_errno(unsafe { *__error() });
+    }
+    rc
 }
 
 extern "C" fn sh_socketpair(domain: i32, typ: i32, protocol: i32, fds_out: usize) -> i32 {
@@ -2583,9 +2886,6 @@ extern "C" fn sh_dup2(oldfd: i32, newfd: i32) -> i32 {
     unsafe { dup2(oldfd, newfd) }
 }
 
-extern "C" fn sh_neg1() -> i64 {
-    -1
-}
 #[cfg(target_os = "macos")]
 extern "C" fn sh_gettid() -> i32 {
     unsafe {
@@ -7598,7 +7898,7 @@ fn builtin_shim(name: &str) -> Option<usize> {
         "getauxval" | "__register_atfork" => sh_zero as *const () as usize,
         "prctl" => sh_zero as *const () as usize,
         "sched_setaffinity" => sh_zero as *const () as usize,
-        "syscall" => sh_neg1 as *const () as usize,
+        "syscall" => sh_syscall as *const () as usize,
         "epoll_create1" | "epoll_create" => sh_epoll_create1 as *const () as usize,
         "epoll_ctl" => sh_epoll_ctl as *const () as usize,
         "epoll_wait" | "epoll_pwait" => sh_epoll_wait as *const () as usize,
@@ -7608,6 +7908,11 @@ fn builtin_shim(name: &str) -> Option<usize> {
         "getrandom" => sh_getrandom as *const () as usize,
         "socket" => sh_socket as *const () as usize,
         "socketpair" => sh_socketpair as *const () as usize,
+        "connect" => sh_connect as *const () as usize,
+        "setsockopt" => sh_setsockopt as *const () as usize,
+        "getsockopt" => sh_getsockopt as *const () as usize,
+        "getaddrinfo" => sh_getaddrinfo as *const () as usize,
+        "freeaddrinfo" => sh_freeaddrinfo as *const () as usize,
         "fcntl" => sh_fcntl as *const () as usize,
         "eventfd" => sh_eventfd as *const () as usize,
         "write" => sh_write as *const () as usize,
