@@ -87,6 +87,8 @@ pub struct View {
     pub left: i32,
     /// Laid-out rect (top).
     pub top: i32,
+    /// `setAlpha` — inherited by descendants while drawing.
+    pub alpha: f32,
     /// `setBackgroundColor` — drawn under `draw` when set.
     pub background: Option<Color>,
     /// `setImage*` — decoded pixels (w, h, RGBA8), scaled into the
@@ -132,6 +134,7 @@ impl View {
             measured: Size::default(),
             left: 0,
             top: 0,
+            alpha: 1.0,
             background: None,
             image: None,
             padding: (0, 0, 0, 0),

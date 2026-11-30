@@ -236,6 +236,7 @@ const P_ANIM_LISTENER: u32 = u32::MAX - 609;
 const P_ANIM_END_TASK: u32 = u32::MAX - 610;
 const P_ANIM_TASK_MARKER: u32 = u32::MAX - 611;
 const P_ANIM_OWNER: u32 = u32::MAX - 612;
+const P_ANIM_START_DELAY: u32 = u32::MAX - 613;
 /// TextWatcher objects registered through `addTextChangedListener`.
 const P_TEXT_WATCHERS: u32 = u32::MAX - 601;
 /// Display string resolved from the live P_TEXT object for host rendering.
@@ -435,6 +436,8 @@ pub struct DexViewInfo {
     pub lp_gravity: i32,
     /// `View.VISIBLE` (invisible/gone nodes are skipped by the caller).
     pub visible: bool,
+    /// `View.getAlpha` in the range 0..=1.
+    pub alpha: f32,
     /// OnClick listener handle (0 = none).
     pub listener: u32,
     /// Dex-assigned frame `(l, t, r, b)` relative to the parent, once
@@ -1574,6 +1577,7 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
         lp_margins,
         lp_gravity,
         visible,
+        alpha,
         listener,
         frame,
         layout_requested: layout_requested(vm, h),
@@ -2297,6 +2301,21 @@ pub(crate) fn call(
                 );
                 Some(Some(args[0]))
             }
+            "setStartDelay" => {
+                pseudo_set(
+                    vm,
+                    this,
+                    P_ANIM_START_DELAY,
+                    V::I64(args.get(1).copied().map(i64v).unwrap_or(0)),
+                );
+                Some(Some(args[0]))
+            }
+            // Transform and position animation fluent calls participate in
+            // chaining even where the host renderer does not yet model the
+            // animated property. Swallowing them as void breaks the chain
+            // before `start()` (Aegis' FAB menu never became visible).
+            "scaleX" | "scaleY" | "translationX" | "translationY" | "translationZ" | "rotation"
+            | "rotationX" | "rotationY" | "x" | "y" => Some(Some(args[0])),
             "withStartAction" => {
                 pseudo_set(
                     vm,
@@ -2376,8 +2395,11 @@ pub(crate) fn call(
                             pseudo_set(vm, target_h, P_ANIM_END_TASK, V::Ref(task_h));
                         }
                     }
-                    let delay = pseudo_get(vm, this, P_ANIM_DURATION).map(i64v).unwrap_or(0);
-                    vm.enqueue_runnable_delayed(task_h, true, delay);
+                    let duration = pseudo_get(vm, this, P_ANIM_DURATION).map(i64v).unwrap_or(0);
+                    let start_delay = pseudo_get(vm, this, P_ANIM_START_DELAY)
+                        .map(i64v)
+                        .unwrap_or(0);
+                    vm.enqueue_runnable_delayed(task_h, true, duration + start_delay);
                 }
                 if let Some(V::Ref(r)) = pseudo_get(vm, this, P_ANIM_START) {
                     if r != 0 {

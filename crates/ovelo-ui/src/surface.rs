@@ -467,6 +467,7 @@ impl Surface {
         src_w: usize,
         src_h: usize,
         src: &[u8],
+        cov: u8,
     ) {
         if dw == 0 || dh == 0 || src_w == 0 || src_h == 0 || src.len() != src_w * src_h * 4 {
             return;
@@ -481,7 +482,7 @@ impl Surface {
             for x in x0..x1 {
                 let sx = (x - dx) as usize * src_w / dw;
                 let i = (sy * src_w + sx) * 4;
-                self.src_over(x, y, premul(&src[i..i + 4]));
+                self.blend_pixel(x, y, premul(&src[i..i + 4]), cov);
             }
         }
     }

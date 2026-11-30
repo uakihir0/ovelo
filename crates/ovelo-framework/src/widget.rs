@@ -127,6 +127,7 @@ impl Drawable for View {
         self.layout(left, top)
     }
     fn draw(&mut self, c: &mut Canvas) {
+        c.multiply_alpha(self.alpha);
         let s = self.measured;
         if let Some(bg) = self.background {
             c.draw_rect(Rect::new(self.left, self.top, s.w, s.h), Paint::color(bg));
@@ -220,6 +221,7 @@ impl Drawable for ViewGroup {
         self.layout(left, top)
     }
     fn draw(&mut self, c: &mut Canvas) {
+        c.multiply_alpha(self.view.alpha);
         let s = self.view.measured;
         if let Some(bg) = self.view.background {
             c.draw_rect(
@@ -485,6 +487,7 @@ impl Drawable for TextView {
         self.view.layout(left, top)
     }
     fn draw(&mut self, c: &mut Canvas) {
+        c.multiply_alpha(self.view.alpha);
         let s = self.view.measured;
         if let Some(bg) = self.view.background {
             c.draw_rect(
@@ -699,6 +702,7 @@ impl Drawable for Button {
         self.tv.layout(left, top)
     }
     fn draw(&mut self, c: &mut Canvas) {
+        c.multiply_alpha(self.tv.view.alpha);
         let s = self.tv.view.measured;
         c.draw_round_rect(
             Rect::new(self.tv.view.left, self.tv.view.top, s.w, s.h),
