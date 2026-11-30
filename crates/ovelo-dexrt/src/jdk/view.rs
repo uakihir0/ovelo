@@ -51,6 +51,8 @@ const P_HOLDER: u32 = u32::MAX - 46;
 /// Callbacks registered via `SurfaceHolder.addCallback` — Array of Refs
 /// plus a "created" flag so surfaceCreated/surfaceChanged fire once.
 const P_HOLDER_CBS: u32 = u32::MAX - 47;
+/// Bitmap backing a software SurfaceHolder between lock/unlock posts.
+const P_HOLDER_BITMAP: u32 = u32::MAX - 50;
 // Marker keys are pub(crate): `is_instance` consults them so inflated
 // views pass `instanceof View`/`ViewGroup` checks.
 pub(crate) const P_IS_VIEW: u32 = u32::MAX - 14;
@@ -3575,7 +3577,9 @@ pub(crate) fn call(
         }
         "getRenderMode" if class.contains("GLSurfaceView") => Some(Some(V::I32(1))),
         "getHolder" | "getSurface"
-            if class.contains("SurfaceView") || desc_is_a(class, "Landroid/view/SurfaceView;") =>
+            if class.contains("SurfaceView")
+                || desc_is_a(class, "Landroid/view/SurfaceView;")
+                || vm.assignable_desc(class, "Landroid/view/SurfaceView;") =>
         {
             eprintln!("[holder] getHolder called class={class}");
             let h = match pseudo_get(vm, this, P_HOLDER) {
@@ -3634,13 +3638,76 @@ pub(crate) fn call(
             if class.contains("SurfaceHolder")
                 || desc_is_a(class, "Landroid/view/SurfaceHolder;") =>
         {
-            Some(if name == "isCreating" {
-                Some(V::I32(0))
-            } else if name.starts_with("lock") || name == "getSurfaceFrame" {
-                Some(V::Ref(0))
+            if name.starts_with("lock") {
+                let owner = match pseudo_get(vm, this, crate::jdk::P_TARGET) {
+                    Some(V::Ref(h)) if h != 0 => h,
+                    _ => 0,
+                };
+                let (mut sw, mut sh) = if owner != 0 {
+                    (
+                        pint(vm, owner, P_RIGHT) - pint(vm, owner, P_LEFT),
+                        pint(vm, owner, P_BOTTOM) - pint(vm, owner, P_TOP),
+                    )
+                } else {
+                    (0, 0)
+                };
+                if sw <= 0 || sh <= 0 {
+                    (sw, sh) = (360, 640);
+                }
+                let bmp = match pseudo_get(vm, this, P_HOLDER_BITMAP) {
+                    Some(V::Ref(b))
+                        if b != 0
+                            && crate::jdk::android::bitmap_dims(vm, V::Ref(b))
+                                == (sw as u32, sh as u32) =>
+                    {
+                        b
+                    }
+                    _ => {
+                        let V::Ref(b) = host(
+                            vm,
+                            "Landroid/graphics/Bitmap;",
+                            HostState::Bitmap {
+                                w: sw as u32,
+                                h: sh as u32,
+                                rgba: std::rc::Rc::new(vec![0; (sw * sh * 4) as usize]),
+                            },
+                        ) else {
+                            return Ok(Some(Some(V::Ref(0))));
+                        };
+                        pseudo_set(vm, this, P_HOLDER_BITMAP, V::Ref(b));
+                        b
+                    }
+                };
+                let V::Ref(canvas) = host(vm, "Landroid/graphics/Canvas;", HostState::Empty) else {
+                    return Ok(Some(Some(V::Ref(0))));
+                };
+                if crate::dbg_flag("OVELO_DRAWDBG") {
+                    eprintln!(
+                        "[surfacedbg] lock holder h{this} owner h{owner} bmp h{bmp} {sw}x{sh}"
+                    );
+                }
+                pseudo_set(vm, canvas, crate::jdk::gfx::PK_TARGET, V::Ref(bmp));
+                pseudo_set(vm, canvas, crate::jdk::gfx::PK_CW, V::I32(sw));
+                pseudo_set(vm, canvas, crate::jdk::gfx::PK_CH, V::I32(sh));
+                Some(Some(V::Ref(canvas)))
+            } else if name == "unlockCanvasAndPost" {
+                if let Some(V::Ref(owner)) = pseudo_get(vm, this, crate::jdk::P_TARGET) {
+                    if owner != 0 {
+                        let n = pint(vm, owner, P_INVALID_SEQ);
+                        pseudo_set(vm, owner, P_INVALID_SEQ, V::I32(n.wrapping_add(1)));
+                        if crate::dbg_flag("OVELO_DRAWDBG") {
+                            eprintln!("[surfacedbg] post holder h{this} owner h{owner}");
+                        }
+                    }
+                }
+                Some(None)
+            } else if name == "isCreating" {
+                Some(Some(V::I32(0)))
+            } else if name == "getSurfaceFrame" {
+                Some(Some(V::Ref(0)))
             } else {
-                None
-            })
+                Some(None)
+            }
         }
         "setAdapter" if class.contains("ViewPager") && !class.contains("ViewPager2") => {
             // Drive the PagerAdapter the way populate() would: count,
@@ -9756,6 +9823,24 @@ pub(crate) fn poll_long_press(vm: &mut Vm) -> ovelo_error::Result<bool> {
     let x = vm.touch_gesture_x;
     let y = vm.touch_gesture_y;
     dispatch_touch(vm, x, y, 2)
+}
+
+pub(crate) fn frame_size(vm: &Vm, view: u32) -> (i32, i32) {
+    (
+        pint(vm, view, P_RIGHT) - pint(vm, view, P_LEFT),
+        pint(vm, view, P_BOTTOM) - pint(vm, view, P_TOP),
+    )
+}
+
+pub(crate) fn surface_bitmap(vm: &Vm, view: u32) -> Option<u32> {
+    let holder = match pseudo_get(vm, view, P_HOLDER) {
+        Some(V::Ref(h)) if h != 0 => h,
+        _ => return None,
+    };
+    match pseudo_get(vm, holder, P_HOLDER_BITMAP) {
+        Some(V::Ref(b)) if b != 0 => Some(b),
+        _ => None,
+    }
 }
 
 pub(crate) fn dispatch_touch(

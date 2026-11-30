@@ -20,12 +20,12 @@ const PK_BOLD: u32 = 0xFFFD_FF05;
 /// Paint → ColorFilter handle; ColorFilter → packed ARGB tint.
 const PK_CFILTER: u32 = 0xFFFD_FF06;
 const PK_CFCOLOR: u32 = 0xFFFD_FF07;
-const PK_CW: u32 = 0xFFFD_FF10;
-const PK_CH: u32 = 0xFFFD_FF11;
+pub(crate) const PK_CW: u32 = 0xFFFD_FF10;
+pub(crate) const PK_CH: u32 = 0xFFFD_FF11;
 /// `new Canvas(bitmap)`: the backing bitmap handle — drawBitmap
 /// composites pixels into it instead of only recording ops (Glide's
 /// transform path draws into a pooled Bitmap this way).
-const PK_TARGET: u32 = 0xFFFD_FF12;
+pub(crate) const PK_TARGET: u32 = 0xFFFD_FF12;
 const PK_SAVECNT: u32 = 0xFFFD_FF13;
 /// RenderNode → the recording canvas produced by beginRecording.
 const PK_RECCANVAS: u32 = 0xFFFD_FF14;
@@ -2396,10 +2396,10 @@ fn mat_rectf_edges(vm: &Vm, h: u32) -> (f32, f32, f32, f32) {
         }
     };
     (
-        read("left").unwrap_or_else(|| android::rect_edges(vm, h).0 as f32),
-        read("top").unwrap_or_else(|| android::rect_edges(vm, h).1 as f32),
-        read("right").unwrap_or_else(|| android::rect_edges(vm, h).2 as f32),
-        read("bottom").unwrap_or_else(|| android::rect_edges(vm, h).3 as f32),
+        read("left").unwrap_or_else(|| super::rectf_edges(vm, h).0),
+        read("top").unwrap_or_else(|| super::rectf_edges(vm, h).1),
+        read("right").unwrap_or_else(|| super::rectf_edges(vm, h).2),
+        read("bottom").unwrap_or_else(|| super::rectf_edges(vm, h).3),
     )
 }
 
@@ -3377,6 +3377,24 @@ fn guest_draw_ops_impl(vm: &mut Vm, view: u32, w: i32, h: i32, expand: bool) -> 
     // drive the GL10 path and flatten its recorded primitives.
     if pseudo_get(vm, view, super::gl::P_GLES_RENDERER).is_some() {
         return super::gl::gl_frame(vm, view, w, h);
+    }
+    // A software SurfaceHolder posts a bitmap from unlockCanvasAndPost.
+    if let Some(bh) = super::view::surface_bitmap(vm, view) {
+        if let Some((sw, sh, rgba)) = super::android::bitmap_pixels(vm, V::Ref(bh)) {
+            if crate::dbg_flag("OVELO_DRAWDBG") {
+                eprintln!("[surfacedbg] present view h{view} bmp h{bh} {sw}x{sh}");
+            }
+            return vec![CanvasOp::Bitmap {
+                x: 0.0,
+                y: 0.0,
+                w: w.max(1) as u32,
+                h: h.max(1) as u32,
+                src_w: sw,
+                src_h: sh,
+                rgba,
+                paint: PaintState::default(),
+            }];
+        }
     }
     // A native-renderer surface (Godot's GLThread) swaps into the
     // readback stash — present those pixels on the surface's view.

@@ -124,7 +124,8 @@ fn surface_holder_size(vm: &Vm, holder: u32) -> (i32, i32) {
     };
     vm.dex_view(vh)
         .and_then(|i| i.frame.map(|(l, t, r, b)| (r - l, b - t)))
-        .unwrap_or((0, 0))
+        .filter(|(w, h)| *w > 0 && *h > 0)
+        .unwrap_or_else(|| jdk::view::frame_size(vm, vh))
 }
 
 fn proto_sig(d: &DexFile, pidx: u32) -> Result<String> {
@@ -3653,6 +3654,7 @@ impl Vm {
     pub fn has_custom_draw(&self, h: u32) -> bool {
         self.has_dex_virtual(h, "onDraw", &["Landroid/graphics/Canvas;"])
             || self.has_dex_virtual(h, "dispatchDraw", &["Landroid/graphics/Canvas;"])
+            || jdk::view::surface_bitmap(self, h).is_some()
     }
 
     /// Does `h` have a dex-defined override of `name(params)` on its
