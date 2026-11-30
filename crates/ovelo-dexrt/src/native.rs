@@ -4360,6 +4360,41 @@ extern "C" fn sh_egl_swap_buffers(_d: usize, _surface: usize) -> usize {
 }
 
 #[cfg(target_os = "macos")]
+extern "C" fn sh_egl_query_surface(_d: usize, _surface: usize, attr: i32, out: usize) -> usize {
+    if out == 0 {
+        return 0;
+    }
+    let v = match attr {
+        0x3057 => 360, // EGL_WIDTH
+        0x3056 => 640, // EGL_HEIGHT
+        0x3033 => 0x5, // WINDOW|PBUFFER
+        _ => 0,
+    };
+    unsafe { (out as *mut i32).write_unaligned(v) };
+    1
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_egl_query_context(_d: usize, _ctx: usize, attr: i32, out: usize) -> usize {
+    if out == 0 {
+        return 0;
+    }
+    let v = if attr == 0x3098 { 3 } else { 0 }; // EGL_CONTEXT_CLIENT_VERSION
+    unsafe { (out as *mut i32).write_unaligned(v) };
+    1
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_egl_get_sync_attrib(_d: usize, _sync: usize, attr: i32, out: usize) -> usize {
+    if out == 0 {
+        return 0;
+    }
+    let v = if attr == 0x30F1 { 0x30F2 } else { 0 }; // EGL_SYNC_STATUS/SIGNALED
+    unsafe { (out as *mut i32).write_unaligned(v) };
+    1
+}
+
+#[cfg(target_os = "macos")]
 extern "C" fn sh_egl_client_wait_sync(
     _d: usize,
     _sync: usize,
