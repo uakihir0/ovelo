@@ -4277,9 +4277,7 @@ extern "C" fn sh_alooper_poll_once(
             if *cb != 0 {
                 let args = [p.fd as u64, 1, *data as u64, 0, 0, 0, 0, 0];
                 let fargs = [0f64; 8];
-                let (keep, _) = with_guest_tls_at("alooper-cb", || {
-                    crate::jni::call_native(*cb, &args, &fargs, &[])
-                });
+                let (keep, _) = crate::jni::call_native(*cb, &args, &fargs, &[]);
                 if keep == 0 {
                     LOOPER_FDS.lock().unwrap().remove(&p.fd);
                 }
