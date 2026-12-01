@@ -111,6 +111,8 @@ const P_DIALOG_NEG_LABEL: u32 = u32::MAX - 817;
 const P_DIALOG_TITLE: u32 = u32::MAX - 818;
 const P_DIALOG_MESSAGE: u32 = u32::MAX - 819;
 const P_DIALOG_TITLE_VIEW: u32 = u32::MAX - 820;
+/// ViewAnimator/ViewSwitcher index of the one visible child.
+const P_DISPLAYED_CHILD: u32 = u32::MAX - 821;
 /// Dialog cancelable flag (`setCancelable(false)` stores 0).
 const P_DIALOG_CANCELABLE: u32 = u32::MAX - 34;
 /// Toast duration flag (`LENGTH_SHORT`/`LENGTH_LONG`).
@@ -1277,6 +1279,12 @@ fn decode_html_entities(text: &str) -> String {
     }
     out.push_str(rest);
     out
+}
+
+fn is_webview_desc(vm: &Vm, class: &str) -> bool {
+    class == "Landroid/webkit/WebView;"
+        || vm.extends_named(class, "WebView")
+        || vm.assignable_desc(class, "Landroid/webkit/WebView;")
 }
 
 /// Very small HTML-to-visible-text conversion for the runtime's WebView
@@ -3661,6 +3669,43 @@ pub(crate) fn call(
             }
             Some(Some(V::I32(n as i32)))
         }
+        "setDisplayedChild" if is_view_animator(vm, this) => {
+            let n = children(vm, this).len() as i32;
+            let idx = vint(args.get(1)).clamp(0, (n - 1).max(0));
+            pseudo_set(vm, this, P_DISPLAYED_CHILD, V::I32(idx));
+            view_animator_sync(vm, this);
+            Some(None)
+        }
+        "getDisplayedChild" if is_view_animator(vm, this) => Some(Some(V::I32(
+            pseudo_get(vm, this, P_DISPLAYED_CHILD)
+                .map(i32v)
+                .unwrap_or(0),
+        ))),
+        "showNext" | "showPrevious" if is_view_animator(vm, this) => {
+            let n = children(vm, this).len() as i32;
+            if n > 0 {
+                let cur = pseudo_get(vm, this, P_DISPLAYED_CHILD)
+                    .map(i32v)
+                    .unwrap_or(0);
+                let next = if name == "showNext" {
+                    (cur + 1).rem_euclid(n)
+                } else {
+                    (cur - 1).rem_euclid(n)
+                };
+                pseudo_set(vm, this, P_DISPLAYED_CHILD, V::I32(next));
+                view_animator_sync(vm, this);
+            }
+            Some(None)
+        }
+        "getCurrentView" if is_view_animator(vm, this) => {
+            let idx = pseudo_get(vm, this, P_DISPLAYED_CHILD)
+                .map(i32v)
+                .unwrap_or(0)
+                .max(0) as usize;
+            Some(Some(
+                children(vm, this).get(idx).copied().unwrap_or(V::Ref(0)),
+            ))
+        }
         "getChildAt" => {
             let got = children(vm, this)
                 .get(i32v(args.get(1).copied().unwrap_or(V::I32(0))) as usize)
@@ -4224,20 +4269,12 @@ pub(crate) fn call(
                 pseudo_get(vm, this, P_RADIO_CHECKED).unwrap_or(V::I32(-1)),
             ))
         }
-        "getSettings"
-            if class.contains("WebView")
-                || vm.assignable_desc(class, "Landroid/webkit/WebView;") =>
-        {
-            Some(Some(host(
-                vm,
-                "Landroid/webkit/WebSettings;",
-                HostState::Empty,
-            )))
-        }
-        "loadUrl" | "evaluateJavascript"
-            if class.contains("WebView")
-                || vm.assignable_desc(class, "Landroid/webkit/WebView;") =>
-        {
+        "getSettings" if is_webview_desc(vm, class) => Some(Some(host(
+            vm,
+            "Landroid/webkit/WebSettings;",
+            HostState::Empty,
+        ))),
+        "loadUrl" | "evaluateJavascript" if is_webview_desc(vm, class) => {
             let url = args
                 .get(1)
                 .copied()
@@ -4268,10 +4305,7 @@ pub(crate) fn call(
             }
             Some(None)
         }
-        "loadData" | "loadDataWithBaseURL"
-            if class.contains("WebView")
-                || vm.assignable_desc(class, "Landroid/webkit/WebView;") =>
-        {
+        "loadData" | "loadDataWithBaseURL" if is_webview_desc(vm, class) => {
             let idx = if name == "loadData" { 1 } else { 2 };
             let mut html = args
                 .get(idx)
@@ -4320,17 +4354,25 @@ pub(crate) fn call(
             } else {
                 String::new()
             };
+            let visible = html_visible_text(&html);
+            if crate::dbg_flag("WEBVIEW") {
+                eprintln!(
+                    "[webview] h{this} {name} html_len={} visible_len={}",
+                    html.len(),
+                    visible.len()
+                );
+            }
             if !html.is_empty() {
                 // Unit-separator is invalid in the URL schemes accepted by
                 // Android WebView, so it is safe as an internal encoding.
                 vm.webview_documents
                     .insert(this, format!("ovelo-html:{base}"));
+                vm.webview_activity.insert(this, vm.cur_activity);
                 vm.webview_primary = Some(this);
                 vm.webview_requests
                     .push((this, format!("ovelo-html:{base}\u{1f}{html}"), None));
             }
-            let text = html_visible_text(&html);
-            let text_v = jstr(vm, &text);
+            let text_v = jstr(vm, &visible);
             pseudo_set(vm, this, P_TEXT, text_v);
             mark_layout_requested(vm, this);
             Some(None)
@@ -11298,6 +11340,38 @@ pub(crate) fn dispatch_key(
             .unwrap_or(false))
 }
 
+fn is_view_animator(vm: &Vm, h: u32) -> bool {
+    let desc = class_of(vm, V::Ref(h));
+    desc.contains("ViewAnimator")
+        || desc.contains("ViewSwitcher")
+        || desc.contains("ViewFlipper")
+        || vm.extends_named(&desc, "ViewAnimator")
+        || vm.extends_named(&desc, "ViewSwitcher")
+        || vm.extends_named(&desc, "ViewFlipper")
+}
+
+fn view_animator_sync(vm: &mut Vm, h: u32) {
+    let kids = children(vm, h);
+    if kids.is_empty() {
+        return;
+    }
+    let cur = pseudo_get(vm, h, P_DISPLAYED_CHILD)
+        .map(i32v)
+        .unwrap_or(0)
+        .clamp(0, kids.len().saturating_sub(1) as i32);
+    pseudo_set(vm, h, P_DISPLAYED_CHILD, V::I32(cur));
+    for (i, child) in kids.into_iter().enumerate() {
+        let V::Ref(ch) = child else { continue };
+        if ch == 0 {
+            continue;
+        }
+        pseudo_set(vm, ch, P_VIS, V::I32(if i == cur as usize { 0 } else { 8 }));
+        mark_layout_requested(vm, ch);
+    }
+    mark_layout_requested(vm, h);
+    vm.view_gen = vm.view_gen.wrapping_add(1);
+}
+
 fn remove_adopted_roots(vm: &mut Vm, h: u32, depth: u32) {
     if h == 0 || depth > 128 {
         return;
@@ -11391,6 +11465,9 @@ pub(crate) fn attach_at(
             vm.view_gen = vm.view_gen.wrapping_add(1);
         }
         pseudo_set(vm, parent, P_IS_GROUP, V::I32(1));
+        if is_view_animator(vm, parent) {
+            view_animator_sync(vm, parent);
+        }
     }
     if let V::Ref(ch) = child {
         pseudo_set(vm, ch, P_PARENT, V::Ref(parent));
@@ -11588,6 +11665,9 @@ pub(crate) fn detach(vm: &mut Vm, parent: u32, child: V, notify: bool) {
             vm.view_gen = vm.view_gen.wrapping_add(1);
         }
         mark_layout_requested(vm, parent);
+        if is_view_animator(vm, parent) {
+            view_animator_sync(vm, parent);
+        }
         if let V::Ref(ch) = child {
             pseudo_set(vm, ch, P_PARENT, V::Ref(0));
             // Mirror onViewAdded: dex parents unregister the child here
