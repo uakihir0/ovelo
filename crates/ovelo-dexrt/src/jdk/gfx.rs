@@ -2216,24 +2216,12 @@ fn paint_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
     })
 }
 
-/// Width approximation for `measureText`/`getTextBounds`: Latin ~
-/// 0.55em, CJK ~1em — average enough for layout math. The real font
-/// advance table lives in ovelo-ui's FontSet; guest code mostly needs
-/// a plausible number for centering, not pixel-exact shaping.
+/// Width for `measureText`/`getTextBounds`, using the same shaped font
+/// advances as the rasterizer. Apps that binary-search a text size from
+/// measurements (Signboard) visibly overflow when these are only rough
+/// em-width approximations.
 pub(crate) fn measure_text(text: &str, size: f32) -> f32 {
-    let w: f32 = text
-        .chars()
-        .map(|c| {
-            if c.is_ascii() {
-                0.55
-            } else if (c as u32) > 0x2E7F {
-                1.0
-            } else {
-                0.6
-            }
-        })
-        .sum();
-    w * size
+    bitmap_fonts(|fonts| fonts.char_advances(text, size).iter().sum())
 }
 
 /// Stand-in enum constant (`Paint.getTextAlign()` result) — the

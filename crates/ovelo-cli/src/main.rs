@@ -2124,7 +2124,7 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                 }
                 ovelo_dexrt::native_key_push(action, keycode, i32::from(repeat), meta_state);
                 let _ = sup.supervise("key", move || {
-                    vm.dispatch_key(action, keycode, unicode, repeat)
+                    vm.dispatch_key(action, keycode, unicode, repeat, meta_state)
                 });
             }
         }
