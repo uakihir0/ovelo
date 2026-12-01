@@ -11679,12 +11679,20 @@ pub(crate) fn decor_of(vm: &mut Vm, window: u32) -> Option<u32> {
     // directly and dereference it without a null check. Keep a zero-size
     // compatibility Toolbar in the synthetic decor; it does not affect
     // rendering, but gives those apps the framework object they expect.
-    let ab = vm.alloc_host("Landroid/widget/Toolbar;", HostState::Empty);
-    pseudo_set(vm, ab, P_IS_VIEW, V::I32(1));
-    pseudo_set(vm, ab, P_IS_GROUP, V::I32(1));
-    pseudo_set(vm, ab, P_VIEW_ID, V::I32(ANDROID_ID_ACTION_BAR));
-    frame_set(vm, ab, 0, 0, 0, 0);
-    attach(vm, d, V::Ref(ab));
+    let theme = vm
+        .activity_themes
+        .get(&owner)
+        .copied()
+        .unwrap_or(vm.theme_id);
+    if crate::theme_has_action_bar(vm, theme) {
+        let ab = vm.alloc_host("Landroid/widget/Toolbar;", HostState::Empty);
+        pseudo_set(vm, ab, P_IS_VIEW, V::I32(1));
+        pseudo_set(vm, ab, P_IS_GROUP, V::I32(1));
+        pseudo_set(vm, ab, P_VIEW_ID, V::I32(ANDROID_ID_ACTION_BAR));
+        pseudo_set(vm, ab, P_LAYOUT_DONE, V::I32(1));
+        frame_set(vm, ab, 0, 0, 0, 0);
+        attach(vm, d, V::Ref(ab));
+    }
     let cf = vm.alloc_host(FRAMELAYOUT, HostState::Empty);
     pseudo_set(vm, cf, P_IS_VIEW, V::I32(1));
     pseudo_set(vm, cf, P_IS_GROUP, V::I32(1));

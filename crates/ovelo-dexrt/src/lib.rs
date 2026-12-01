@@ -909,6 +909,82 @@ fn framework_theme_color(attr_id: u32, dark: bool) -> Option<u32> {
     }
 }
 
+/// Whether the activity theme should contain a framework action bar.
+/// APK styles usually inherit this through framework parents, so walk the
+/// style chain with known AOSP ids and names. Explicit window attributes
+/// win before parent inference.
+pub fn theme_has_action_bar(vm: &Vm, theme_id: u32) -> bool {
+    let Some(res) = vm.apk_res.as_ref() else {
+        return false;
+    };
+    let bool_item = |attr: u32| {
+        res.style_item(theme_id, attr)
+            .and_then(|v| match v.data_type {
+                0x12 => Some(v.data != 0),
+                0x10 | 0x11 => Some(v.data != 0),
+                _ => None,
+            })
+    };
+    if let Some(v) = bool_item(0x0101_02cd) {
+        return v;
+    }
+    if bool_item(0x0101_0056) == Some(true) {
+        return false;
+    }
+    let mut cur = theme_id;
+    for _ in 0..32 {
+        if let Some(name) = res.resource_name(cur).map(|n| n.to_ascii_lowercase()) {
+            if name.contains("noactionbar") || name.contains("notitlebar") {
+                return false;
+            }
+            if name.contains("darkactionbar") || name.contains("withactionbar") {
+                return true;
+            }
+        }
+        match cur {
+            // Framework themes whose descendants provide an action bar
+            // unless a NoActionBar/NoTitleBar variant intervenes.
+            0x0103_0069 // Theme.WithActionBar
+            | 0x0103_006b // Theme.Holo
+            | 0x0103_006e // Theme.Holo.Light
+            | 0x0103_0128 // Theme.DeviceDefault
+            | 0x0103_012b // Theme.DeviceDefault.Light
+            | 0x0103_013f // Theme.DeviceDefault.Light.DarkActionBar
+            | 0x0103_0224 // Theme.Material
+            | 0x0103_0237 // Theme.Material.Light
+            | 0x0103_0238 // Theme.Material.Light.DarkActionBar
+            | 0x0103_02d8 => return true, // Material Light DialogWhenLarge DarkActionBar
+            // Explicit no-action/no-title framework variants.
+            0x0103_0006..=0x0103_0007
+            | 0x0103_0009..=0x0103_000a
+            | 0x0103_000d..=0x0103_000e
+            | 0x0103_0010..=0x0103_0011
+            | 0x0103_005f..=0x0103_0060
+            | 0x0103_006a
+            | 0x0103_006c..=0x0103_006d
+            | 0x0103_0129..=0x0103_012a
+            | 0x0103_012c..=0x0103_012d
+            | 0x0103_0130..=0x0103_0131
+            | 0x0103_0134..=0x0103_0135
+            | 0x0103_0137
+            | 0x0103_0139
+            | 0x0103_01df..=0x0103_01e0
+            | 0x0103_01e3..=0x0103_01e4
+            | 0x0103_0228..=0x0103_0229
+            | 0x0103_022c
+            | 0x0103_022e..=0x0103_0231
+            | 0x0103_023c..=0x0103_023d
+            | 0x0103_0240..=0x0103_0244 => return false,
+            _ => {}
+        }
+        match res.style_parent(cur) {
+            Some(p) if p != 0 && p != cur => cur = p,
+            _ => return false,
+        }
+    }
+    false
+}
+
 /// Resolve a theme attribute from APK-supplied theme resources to an
 /// ARGB color. Chases `?attr` hops and `@drawable` references without
 /// substituting platform defaults, so callers can prefer app colors.
