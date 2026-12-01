@@ -2591,6 +2591,15 @@ impl Vm {
         // and an unbounded park (runBlocking on the main thread) must
         // run it rather than unwinding as if nothing were queued.
         let now = jdk::now_ms() as u64;
+        let due_coroutines: Vec<u32> = self
+            .coroutine_sleepers
+            .iter()
+            .filter_map(|(&r, &due)| (due <= now).then_some(r))
+            .collect();
+        for r in due_coroutines {
+            self.coroutine_sleepers.remove(&r);
+            self.coroutine_ready.insert(r);
+        }
         let mut i = 0;
         while i < self.delayed_runnables.len() {
             if self.delayed_runnables[i].2 <= now {
@@ -2610,7 +2619,13 @@ impl Vm {
         // sits in `delayed_runnables`. Wait out a short slice to the
         // soonest deadline, promote, then only unwind when still dry.
         if self.pending_runnables.is_empty() && self.park_depth < 8 {
-            if let Some(due) = self.delayed_runnables.iter().map(|(_, _, t)| *t).min() {
+            let due = self
+                .delayed_runnables
+                .iter()
+                .map(|(_, _, t)| *t)
+                .chain(self.coroutine_sleepers.values().copied())
+                .min();
+            if let Some(due) = due {
                 let now2 = jdk::now_ms() as u64;
                 if due > now2 {
                     std::thread::sleep(std::time::Duration::from_millis(
@@ -2630,9 +2645,20 @@ impl Vm {
                         i += 1;
                     }
                 }
+                let woke_coroutines: Vec<u32> = self
+                    .coroutine_sleepers
+                    .iter()
+                    .filter_map(|(&r, &due)| (due <= now3).then_some(r))
+                    .collect();
+                for r in woke_coroutines {
+                    self.coroutine_sleepers.remove(&r);
+                    self.coroutine_ready.insert(r);
+                }
             }
         }
-        if self.pending_runnables.is_empty() || self.park_depth >= 8 {
+        if (self.pending_runnables.is_empty() && self.coroutine_ready.is_empty())
+            || self.park_depth >= 8
+        {
             return Err(E::Vm(err("ovelo.park")));
         }
         // Every queued runnable already re-parked — draining them
