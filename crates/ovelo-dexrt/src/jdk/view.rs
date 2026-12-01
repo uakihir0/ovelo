@@ -8790,6 +8790,15 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
         let pad_l = lp_px(vm, attr_find(vm, this, "paddingLeft").unwrap_or(V::I32(0))).unwrap_or(0);
         let pad_t = lp_px(vm, attr_find(vm, this, "paddingTop").unwrap_or(V::I32(0))).unwrap_or(0);
         let ks = relative_positions(vm, this, aw, ah);
+        // The generic child pass above measures a `match_parent` child
+        // against the speculative parent extent. RelativeLayout's wrap
+        // size must instead come from the rule-resolved rectangles —
+        // otherwise a child squeezed by alignTop/alignBottom still
+        // inflates the parent to the whole leftover extent (Music's
+        // current-track bar then leaves no vertical space for the
+        // constraint-sized ViewPager above it).
+        cw = 0;
+        chh = 0;
         if crate::dbg_flag("OVELO_VIEWDBG") {
             eprintln!(
                 "[viewdbg] relMeas h{this} aw={aw} ah={ah} cw={cw} chh={chh} kids={}",
