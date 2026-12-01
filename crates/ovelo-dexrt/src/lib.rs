@@ -947,6 +947,7 @@ pub fn theme_has_action_bar(vm: &Vm, theme_id: u32) -> bool {
             0x0103_0069 // Theme.WithActionBar
             | 0x0103_006b // Theme.Holo
             | 0x0103_006e // Theme.Holo.Light
+            | 0x0103_0119 // Theme.Holo.Light.DarkActionBar
             | 0x0103_0128 // Theme.DeviceDefault
             | 0x0103_012b // Theme.DeviceDefault.Light
             | 0x0103_013f // Theme.DeviceDefault.Light.DarkActionBar
