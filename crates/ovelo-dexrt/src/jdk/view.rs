@@ -11676,6 +11676,16 @@ pub(crate) fn decor_of(vm: &mut Vm, window: u32) -> Option<u32> {
     // content under this window's owner — not blindly under the running
     // activity, which let a Dialog's content replace the activity's.
     pseudo_set(vm, d, P_WIN_OWNER, V::Ref(owner));
+    // Legacy activities sometimes look up android.R.id.action_bar
+    // directly and dereference it without a null check. Keep a zero-size
+    // compatibility Toolbar in the synthetic decor; it does not affect
+    // rendering, but gives those apps the framework object they expect.
+    let ab = vm.alloc_host("Landroid/widget/Toolbar;", HostState::Empty);
+    pseudo_set(vm, ab, P_IS_VIEW, V::I32(1));
+    pseudo_set(vm, ab, P_IS_GROUP, V::I32(1));
+    pseudo_set(vm, ab, P_VIEW_ID, V::I32(ANDROID_ID_ACTION_BAR));
+    frame_set(vm, ab, 0, 0, 0, 0);
+    attach(vm, d, V::Ref(ab));
     let cf = vm.alloc_host(FRAMELAYOUT, HostState::Empty);
     pseudo_set(vm, cf, P_IS_VIEW, V::I32(1));
     pseudo_set(vm, cf, P_IS_GROUP, V::I32(1));
@@ -11709,6 +11719,7 @@ pub(crate) fn decor_of(vm: &mut Vm, window: u32) -> Option<u32> {
 
 /// `android.R.id.content` — the framework content frame's res id.
 pub(crate) const ANDROID_ID_CONTENT: i32 = 0x0102_0002;
+pub(crate) const ANDROID_ID_ACTION_BAR: i32 = 0x0102_0052;
 
 /// The decor's framework content frame (the view appcompat's
 /// `ensureSubDecor` rebinds app content into).

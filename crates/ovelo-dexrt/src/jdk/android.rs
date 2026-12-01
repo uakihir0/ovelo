@@ -9036,11 +9036,16 @@ fn resources_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
             // (name, defType, defPackage): look the entry up by name —
             // needed for getIdentifier("drawer_layout", "id", pkg).
             let name_s = args.get(1).and_then(|a| sv(vm, *a)).unwrap_or_default();
-            let hit = vm
-                .apk_res
-                .as_ref()
-                .and_then(|r| r.id_named(&name_s))
-                .unwrap_or(0);
+            let def_type = args.get(2).and_then(|a| sv(vm, *a)).unwrap_or_default();
+            let def_pkg = args.get(3).and_then(|a| sv(vm, *a)).unwrap_or_default();
+            let hit = if def_pkg == "android" && def_type == "id" && name_s == "action_bar" {
+                0x0102_0052
+            } else {
+                vm.apk_res
+                    .as_ref()
+                    .and_then(|r| r.id_named(&name_s))
+                    .unwrap_or(0)
+            };
             Some(Some(V::I32(hit as i32)))
         }
         "getDrawable" | "getDrawableForDensity" => {
