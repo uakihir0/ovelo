@@ -1658,7 +1658,7 @@ extern "C" fn new_string_utf(_e: u64, p: u64) -> u64 {
 }
 extern "C" fn new_string(_e: u64, p: u64, len: u64) -> u64 {
     env_enter("new_string");
-    if p == 0 || len == 0 || len > 16 * 1024 * 1024 {
+    if p == 0 || len > 16 * 1024 * 1024 {
         return 0;
     }
     let units = unsafe { std::slice::from_raw_parts(p as *const u16, len as usize) };
