@@ -439,13 +439,7 @@ pub(crate) fn call(
                 // and reads it back to gate performRestore.
                 let this = args.first().copied().unwrap_or(V::Ref(0));
                 if let (V::Ref(h), Some(&v)) = (this, args.get(1)) {
-                    if let Some(Obj::Host {
-                        state: HostState::Slot(slot),
-                        ..
-                    }) = vm.heap.get_mut(h)
-                    {
-                        *slot = v;
-                    }
+                    slot_put(vm, h, v);
                 }
                 Some(None)
             }
@@ -457,13 +451,7 @@ pub(crate) fn call(
             })),
             "clear" => {
                 if let V::Ref(h) = args[0] {
-                    if let Some(Obj::Host {
-                        state: HostState::Slot(slot),
-                        ..
-                    }) = vm.heap.get_mut(h)
-                    {
-                        *slot = V::Ref(0);
-                    }
+                    slot_put(vm, h, V::Ref(0));
                 }
                 Some(None)
             }
