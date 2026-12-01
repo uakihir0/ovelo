@@ -7851,7 +7851,7 @@ fn measure_child(
         if parent_h.is_none() {
             parent_h = attr_find(vm, parent, "layout_height").map(|f| len_v(vm, f));
         }
-        if parent_h == Some(-2) {
+        if parent_h == Some(-2) && (ph >> 30) != 1 {
             lp_h = -2;
         }
     }
