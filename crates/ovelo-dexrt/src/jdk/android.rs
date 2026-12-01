@@ -937,11 +937,11 @@ fn sensor_manager_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<
                 let duplicate = sensor_registrations(vm, manager).iter().any(|v| {
                     let V::Ref(reg) = v else { return false };
                     let (l, s, _) = registration_parts(vm, *reg);
-                    l == listener && s == sensor
+                    // Sensor objects are service handles rather than identity
+                    // keys: a fresh getDefaultSensor(type) handle must match
+                    // an existing registration for the same sensor type.
+                    l == listener && sensor_type(vm, s) == sensor_type(vm, sensor)
                 });
-                if crate::dbg_flag("OVELO_SENSORDBG") {
-                    eprintln!("[sensor] register manager{manager} listener{listener} sensor{sensor} dup={duplicate}");
-                }
                 if !duplicate {
                     let reg = vm.alloc_host(
                         SENSOR_REGISTRATION,
@@ -989,7 +989,8 @@ fn sensor_manager_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<
                 .filter(|v| {
                     let V::Ref(reg) = v else { return false };
                     let (l, s, _) = registration_parts(vm, *reg);
-                    !(l == listener && (sensor == 0 || s == sensor))
+                    !(l == listener
+                        && (sensor == 0 || sensor_type(vm, s) == sensor_type(vm, sensor)))
                 })
                 .collect();
             set_sensor_registrations(vm, manager, regs);
