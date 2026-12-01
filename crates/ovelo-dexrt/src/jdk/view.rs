@@ -5197,6 +5197,34 @@ pub(crate) fn call(
             pseudo_set(vm, this, P_FOCUSED, V::I32(1));
             Some(Some(V::I32(1)))
         }
+        "focusSearch" => {
+            // Linear legacy forms commonly use focusSearch(FOCUS_RIGHT)
+            // from text watchers to advance through sibling editors.
+            let dir = args.get(1).copied().map(i32v).unwrap_or(66);
+            let next = match pseudo_get(vm, this, P_PARENT) {
+                Some(V::Ref(parent)) if parent != 0 => {
+                    let kids = children(vm, parent);
+                    let pos = kids
+                        .iter()
+                        .position(|v| matches!(v, V::Ref(h) if *h == this));
+                    pos.and_then(|pos| {
+                        let forward = dir == 2 || dir == 66 || dir == 130;
+                        let scan: Vec<V> = if forward {
+                            kids.iter().skip(pos + 1).copied().collect()
+                        } else {
+                            kids.iter().take(pos).rev().copied().collect()
+                        };
+                        scan.into_iter().find(|v| {
+                            matches!(v, V::Ref(h) if *h != 0
+                                && pseudo_get(vm, *h, P_IS_VIEW).is_some()
+                                && pseudo_get(vm, *h, P_VIS).map(i32v).unwrap_or(0) == 0)
+                        })
+                    })
+                }
+                _ => None,
+            };
+            Some(Some(next.unwrap_or(V::Ref(0))))
+        }
         "clearFocus" => {
             pseudo_set(vm, this, P_FOCUSED, V::I32(0));
             Some(None)
@@ -10960,8 +10988,16 @@ pub(crate) fn dispatch_key(
                 changed = text.pop().is_some();
             } else if unicode != 0 {
                 if let Some(ch) = char::from_u32(unicode as u32) {
-                    if !ch.is_control() {
-                        text.push(ch);
+                    let capped = attr_positive_int(vm, view, "maxLength")
+                        .is_some_and(|max| text.chars().count() as i32 >= max);
+                    if !ch.is_control() && !capped {
+                        let caps = attr_positive_int(vm, view, "inputType")
+                            .is_some_and(|ty| ty & 0x1000 != 0);
+                        text.extend(if caps {
+                            ch.to_uppercase().collect::<Vec<_>>()
+                        } else {
+                            vec![ch]
+                        });
                         changed = true;
                     }
                 }
@@ -11004,6 +11040,22 @@ pub(crate) fn dispatch_key(
                     );
                 }
                 notify_text_changed_watchers(vm, view, new_v, start, removed, added);
+                // InputConnection implementations normally let the app's
+                // watcher advance focus. Framework skeleton editors do not
+                // consistently materialize that callback path, so reaching
+                // maxLength performs the same single-character handoff.
+                if keycode != 67
+                    && attr_positive_int(vm, view, "maxLength")
+                        .is_some_and(|max| text.chars().count() as i32 >= max)
+                {
+                    if let Ok(Some(V::Ref(next))) =
+                        vm.call_virtual(view, "focusSearch", &[V::I32(66)])
+                    {
+                        if next != 0 {
+                            let _ = vm.call_virtual(next, "requestFocus", &[]);
+                        }
+                    }
+                }
                 return Ok(true);
             }
         }
