@@ -5484,6 +5484,11 @@ pub(crate) fn call(
             );
             Some(None)
         }
+        "getProgress" if is_seekbar_view(vm, this) => Some(Some(V::I32(seekbar_progress(
+            vm,
+            this,
+            seekbar_max(vm, this),
+        )))),
         "getProgress" => Some(Some(pseudo_get(vm, this, P_PROGRESS).unwrap_or(V::I32(0)))),
         "setMax" => {
             pseudo_set(
