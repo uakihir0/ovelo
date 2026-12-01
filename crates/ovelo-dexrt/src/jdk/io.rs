@@ -460,10 +460,20 @@ pub(crate) fn call(
     {
         match name {
             "getCipherSuite" if class == "Ljavax/net/ssl/SSLSession;" => {
-                Some(Some(jstr(vm, "TLS_AES_128_GCM_SHA256")))
+                let v = args.first().copied().and_then(|v| match v {
+                    V::Ref(h) => pseudo_get(vm, h, P_SESSION_CIPHER),
+                    _ => None,
+                });
+                Some(Some(
+                    v.unwrap_or_else(|| jstr(vm, "TLS_AES_128_GCM_SHA256")),
+                ))
             }
             "getProtocol" if class == "Ljavax/net/ssl/SSLSession;" => {
-                Some(Some(jstr(vm, "TLSv1.3")))
+                let v = args.first().copied().and_then(|v| match v {
+                    V::Ref(h) => pseudo_get(vm, h, P_SESSION_PROTOCOL),
+                    _ => None,
+                });
+                Some(Some(v.unwrap_or_else(|| jstr(vm, "TLSv1.3"))))
             }
             "getPeerCertificates" if class == "Ljavax/net/ssl/SSLSession;" => {
                 let certs = args
@@ -6278,9 +6288,49 @@ fn cert_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<
                 HostState::Bytes(std::rc::Rc::new(key), 0),
             )))
         }
-        (_, "getAlgorithm") => Some(Some(jstr(vm, "X.509"))),
+        (_, "getAlgorithm") => {
+            if let Some(V::Ref(h)) = args.first() {
+                if let Some(Obj::Host {
+                    state: HostState::Key { algorithm, .. },
+                    ..
+                }) = vm.heap.get(*h)
+                {
+                    let algorithm = algorithm.clone();
+                    return Some(Some(jstr(vm, &algorithm)));
+                }
+            }
+            let algorithm = match args.first() {
+                Some(V::Ref(h)) => match vm.heap.get(*h) {
+                    Some(Obj::Host {
+                        state: HostState::Bytes(bytes, _),
+                        ..
+                    }) => x509_parser::certificate::X509Certificate::from_der(bytes)
+                        .ok()
+                        .map(|(_, cert)| match cert.public_key().parsed() {
+                            Ok(x509_parser::public_key::PublicKey::RSA(_)) => "RSA",
+                            Ok(x509_parser::public_key::PublicKey::EC(_)) => "EC",
+                            Ok(x509_parser::public_key::PublicKey::DSA(_)) => "DSA",
+                            _ => "unknown",
+                        })
+                        .unwrap_or("unknown"),
+                    _ => "unknown",
+                },
+                _ => "unknown",
+            };
+            Some(Some(jstr(vm, algorithm)))
+        }
         (_, "getFormat") => Some(Some(jstr(vm, "X.509"))),
         (_, "getEncoded") => {
+            if let Some(V::Ref(h)) = args.first() {
+                if let Some(Obj::Host {
+                    state: HostState::Key { bytes, .. },
+                    ..
+                }) = vm.heap.get(*h)
+                {
+                    let bytes = bytes.clone();
+                    return Some(Some(byte_arr(vm, &bytes)));
+                }
+            }
             let bytes = match args.first() {
                 Some(V::Ref(h)) => match vm.heap.get(*h) {
                     Some(Obj::Host {
@@ -6466,6 +6516,8 @@ const P_INET_PORT: u32 = u32::MAX - 920;
 const P_SOCKET_TLS: u32 = u32::MAX - 921;
 const P_SOCKET_PEER: u32 = u32::MAX - 922;
 const P_SESSION_PEER_CERTS: u32 = u32::MAX - 923;
+const P_SESSION_PROTOCOL: u32 = u32::MAX - 924;
+const P_SESSION_CIPHER: u32 = u32::MAX - 925;
 
 fn socket_shared() -> HostState {
     HostState::Socket(std::rc::Rc::new(std::cell::RefCell::new(
@@ -6946,10 +6998,57 @@ fn socket_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Op
                     )
                 })
                 .collect();
+            let (protocol, cipher) = match args.first().copied() {
+                Some(V::Ref(h)) => match vm.heap.get(h) {
+                    Some(Obj::Host {
+                        state: HostState::Socket(shared),
+                        ..
+                    }) => {
+                        let st = shared.borrow();
+                        let protocol = st
+                            .tls
+                            .as_ref()
+                            .and_then(|tls| tls.conn.protocol_version())
+                            .map(|v| match v {
+                                rustls::ProtocolVersion::TLSv1_3 => "TLSv1.3",
+                                rustls::ProtocolVersion::TLSv1_2 => "TLSv1.2",
+                                _ => "TLS",
+                            })
+                            .unwrap_or("TLSv1.3");
+                        let cipher = st
+                            .tls
+                            .as_ref()
+                            .and_then(|tls| tls.conn.negotiated_cipher_suite())
+                            .map(|suite| {
+                                let name = format!("{:?}", suite.suite());
+                                match name.as_str() {
+                                    "TLS13_AES_128_GCM_SHA256" => {
+                                        "TLS_AES_128_GCM_SHA256".to_string()
+                                    }
+                                    "TLS13_AES_256_GCM_SHA384" => {
+                                        "TLS_AES_256_GCM_SHA384".to_string()
+                                    }
+                                    "TLS13_CHACHA20_POLY1305_SHA256" => {
+                                        "TLS_CHACHA20_POLY1305_SHA256".to_string()
+                                    }
+                                    _ => name,
+                                }
+                            })
+                            .unwrap_or_else(|| "TLS_AES_128_GCM_SHA256".to_string());
+                        (protocol.to_string(), cipher)
+                    }
+                    _ => ("TLSv1.3".into(), "TLS_AES_128_GCM_SHA256".into()),
+                },
+                _ => ("TLSv1.3".into(), "TLS_AES_128_GCM_SHA256".into()),
+            };
             let cert_arr = arr(vm, "Ljava/security/cert/Certificate;", certs);
+            let protocol_v = jstr(vm, &protocol);
+            let cipher_v = jstr(vm, &cipher);
             let session = host(vm, "Ljavax/net/ssl/SSLSession;", HostState::Empty);
             if let V::Ref(sh) = session {
                 pseudo_set(vm, sh, P_SESSION_PEER_CERTS, cert_arr);
+                pseudo_set(vm, sh, P_SESSION_PROTOCOL, protocol_v);
+                pseudo_set(vm, sh, P_SESSION_CIPHER, cipher_v);
             }
             Some(Some(session))
         }
