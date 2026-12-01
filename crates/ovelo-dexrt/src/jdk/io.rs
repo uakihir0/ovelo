@@ -6506,7 +6506,7 @@ fn connect_socket_state(
             }
         }
     }
-    let Some(mut sock) = sock else {
+    let Some(sock) = sock else {
         return Err(if timed_out {
             SocketConnectError::Timeout(format!("connect timed out: {last}"))
         } else {
@@ -6518,23 +6518,41 @@ fn connect_socket_state(
     st.is_tls = tls;
     st.closed = false;
     if tls {
-        let server_name = match rustls::pki_types::ServerName::try_from(host_name.to_string()) {
-            Ok(n) => n,
-            Err(e) => return Err(SocketConnectError::Connect(e.to_string())),
-        };
-        let mut conn = match rustls::ClientConnection::new(tls_config(), server_name) {
-            Ok(c) => c,
-            Err(e) => return Err(SocketConnectError::Connect(e.to_string())),
-        };
-        while conn.is_handshaking() {
-            if let Err(e) = conn.complete_io(&mut sock) {
-                return Err(SocketConnectError::Connect(e.to_string()));
-            }
-        }
-        st.tls = Some(rustls::StreamOwned::new(conn, sock));
+        connect_tls_stream(shared, sock, host_name)
     } else {
         st.plain = Some(sock);
+        Ok(())
     }
+}
+
+fn connect_tls_stream(
+    shared: &std::rc::Rc<std::cell::RefCell<SocketState>>,
+    mut sock: std::net::TcpStream,
+    host_name: &str,
+) -> Result<(), SocketConnectError> {
+    let timeout = shared.borrow().read_timeout_ms;
+    let timeout = if timeout == 0 {
+        None
+    } else {
+        Some(std::time::Duration::from_millis(timeout))
+    };
+    let _ = sock.set_read_timeout(timeout);
+    let _ = sock.set_write_timeout(timeout);
+    let server_name = match rustls::pki_types::ServerName::try_from(host_name.to_string()) {
+        Ok(n) => n,
+        Err(e) => return Err(SocketConnectError::Connect(e.to_string())),
+    };
+    let mut conn = match rustls::ClientConnection::new(tls_config(), server_name) {
+        Ok(c) => c,
+        Err(e) => return Err(SocketConnectError::Connect(e.to_string())),
+    };
+    while conn.is_handshaking() {
+        if let Err(e) = conn.complete_io(&mut sock) {
+            return Err(SocketConnectError::Connect(e.to_string()));
+        }
+    }
+    let mut st = shared.borrow_mut();
+    st.tls = Some(rustls::StreamOwned::new(conn, sock));
     Ok(())
 }
 
@@ -6798,7 +6816,31 @@ fn socket_factory_call(
                         ..
                     }) = vm.heap.get(sh)
                     {
-                        if let Err(e) = connect_socket_state(shared, &host_name, port, tls, 0) {
+                        let layered = if tls {
+                            args.get(1).copied().and_then(|v| match v {
+                                V::Ref(h) => match vm.heap.get(h) {
+                                    Some(Obj::Host {
+                                        state: HostState::Socket(raw),
+                                        ..
+                                    }) => {
+                                        let timeout = raw.borrow().read_timeout_ms;
+                                        shared.borrow_mut().read_timeout_ms = timeout;
+                                        raw.borrow().plain.as_ref().and_then(|p| p.try_clone().ok())
+                                    }
+                                    _ => None,
+                                },
+                                _ => None,
+                            })
+                        } else {
+                            None
+                        };
+                        let result = if let Some(raw_sock) = layered {
+                            connect_tls_stream(shared, raw_sock, &host_name)
+                        } else {
+                            let timeout = shared.borrow().read_timeout_ms;
+                            connect_socket_state(shared, &host_name, port, tls, timeout)
+                        };
+                        if let Err(e) = result {
                             return Err(socket_connect_error(vm, e));
                         }
                         let peer = jstr(vm, &format!("{host_name}:{port}"));

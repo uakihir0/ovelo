@@ -95,6 +95,8 @@ pub struct SocketState {
     pub closed: bool,
     /// Whether this endpoint is TLS.
     pub is_tls: bool,
+    /// Last `setSoTimeout` timeout in milliseconds.
+    pub read_timeout_ms: u64,
 }
 
 impl SocketState {
@@ -132,6 +134,7 @@ impl SocketState {
 
     /// Set the underlying TCP timeout.
     pub fn set_read_timeout(&mut self, millis: u64) {
+        self.read_timeout_ms = millis;
         let timeout = if millis == 0 {
             None
         } else {
