@@ -1717,6 +1717,15 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                     v.add_dex(d)?;
                 }
                 v.guest_root = data_dir.join("files");
+                // Shared external storage is part of the install store,
+                // not per-app private data and not volatile temp storage:
+                // media/document providers, file managers and apps saving
+                // into /sdcard all need the same files to survive restarts.
+                v.external_root = store
+                    .root()
+                    .join("shared-storage")
+                    .join("emulated")
+                    .join("0");
                 // The app's real package name — `getPackageName` and
                 // `Telephony.getDefaultSmsPackage` both answer with it, and
                 // SMS apps compare the two to decide they are the default
