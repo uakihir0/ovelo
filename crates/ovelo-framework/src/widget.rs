@@ -98,6 +98,19 @@ fn release_hit(view: &mut View, x: i32, y: i32) -> bool {
 fn draw_view_background(c: &mut Canvas, view: &View) {
     let s = view.measured;
     let rect = Rect::new(view.left, view.top, s.w, s.h);
+    if let Some((iw, ih, px)) = &view.background_image {
+        if *iw > 0 && *ih > 0 && s.w > 0 && s.h > 0 {
+            c.draw_image(
+                rect.x,
+                rect.y,
+                s.w as usize,
+                s.h as usize,
+                *iw as usize,
+                *ih as usize,
+                px,
+            );
+        }
+    }
     if let Some(bg) = view.background {
         c.draw_rect(rect, Paint::color(bg));
     }

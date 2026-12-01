@@ -93,6 +93,8 @@ pub struct View {
     pub background: Option<Color>,
     /// Shape drawable border `(color, width_px)`.
     pub background_border: Option<(Color, i32)>,
+    /// Bitmap-backed background, stretched to fill the view bounds.
+    pub background_image: Option<(u32, u32, std::rc::Rc<Vec<u8>>)>,
     /// `setImage*` — decoded pixels (w, h, RGBA8), scaled into the
     /// measured content rect at draw.
     pub image: Option<(u32, u32, std::rc::Rc<Vec<u8>>)>,
@@ -141,6 +143,7 @@ impl View {
             alpha: 1.0,
             background: None,
             background_border: None,
+            background_image: None,
             image: None,
             padding: (0, 0, 0, 0),
             seek: None,

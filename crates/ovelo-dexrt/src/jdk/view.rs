@@ -530,6 +530,9 @@ pub struct DexViewInfo {
     /// shape/selector shape. Strokes are spatial and cannot be folded
     /// into `bg_color`.
     pub bg_stroke: Option<(i32, i32)>,
+    /// Bitmap-backed background pixels (`w`, `h`, RGBA8). Android's
+    /// BitmapDrawable fills the view bounds by default.
+    pub bg_image: Option<(u32, u32, std::rc::Rc<Vec<u8>>)>,
     /// Requested width: -1 match_parent, -2 wrap_content, else px.
     pub lp_w: i32,
     /// Requested height.
@@ -1859,6 +1862,13 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
         text_color,
         bg_color,
         bg_stroke: view_bg_stroke(vm, h),
+        bg_image: pseudo_get(vm, h, P_BGRES)
+            .and_then(|v| image_pixels(vm, v))
+            .or_else(|| match pseudo_get(vm, h, P_BACKGROUND_DRAWABLE) {
+                Some(v) => image_pixels(vm, v),
+                None => None,
+            })
+            .or_else(|| attr_find(vm, h, "background").and_then(|v| image_pixels(vm, v))),
         lp_w,
         lp_h,
         lp_weight,

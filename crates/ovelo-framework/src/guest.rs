@@ -626,6 +626,17 @@ fn update_dex_view(g: &mut GuestView, info: &ovelo_dexrt::DexViewInfo) {
             v.background_border = border;
             changed = true;
         }
+        let bg_img_changed = match (&v.background_image, &info.bg_image) {
+            (None, None) => false,
+            (Some((w, h, px)), Some((w2, h2, px2))) => {
+                w != w2 || h != h2 || !std::rc::Rc::ptr_eq(px, px2)
+            }
+            _ => true,
+        };
+        if bg_img_changed {
+            v.background_image = info.bg_image.clone();
+            changed = true;
+        }
         let img_changed = match (&v.image, &info.image) {
             (None, None) => false,
             (Some((w, h, px)), Some((w2, h2, px2))) => {
