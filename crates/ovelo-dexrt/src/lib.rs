@@ -352,6 +352,8 @@ pub struct Vm {
     pub(crate) touch_gesture_long_attempted: bool,
     pub(crate) touch_gesture_long_fired: bool,
     pub(crate) touch_gesture_long_canceled: bool,
+    /// Held DPAD directions used as a desktop tilt input for sensor games.
+    pub(crate) sensor_key_mask: u32,
     /// Interned host enum constants, keyed (desc, ordinal) — so
     /// `Month.of(1) == Month.JANUARY` and `date.getMonth()` return the
     /// same handle the static constant did.
@@ -854,7 +856,7 @@ pub fn theme_is_dark(vm: &Vm) -> bool {
         match cur {
             // Theme.Black, Theme.Holo dark, Theme.DeviceDefault dark, and
             // Theme.Material dark families.
-            0x0103_0008..=0x0103_000a
+            0x0103_0005..=0x0103_000a
             | 0x0103_006b..=0x0103_006d
             | 0x0103_006f..=0x0103_0072
             | 0x0103_0077..=0x0103_0078
@@ -1198,6 +1200,7 @@ impl Vm {
             touch_gesture_long_attempted: false,
             touch_gesture_long_fired: false,
             touch_gesture_long_canceled: false,
+            sensor_key_mask: 0,
             enum_cache: HashMap::new(),
             enum_name_cache: HashMap::new(),
             bool_cache: [0, 0],
