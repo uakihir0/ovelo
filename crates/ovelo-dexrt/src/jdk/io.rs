@@ -2431,6 +2431,7 @@ fn pattern_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
         "matcher" => {
             let h = vm.alloc_host("Ljava/util/regex/Matcher;", HostState::Slot(args[1]));
             if let V::Ref(ph) = args[0] {
+                pseudo_set(vm, h, P_RX_PATTERN, V::Ref(ph));
                 if let Some(pat) = s(vm, ph) {
                     let pv = jstr(vm, &pat);
                     pseudo_set(vm, h, P_ACTION, pv);
@@ -2478,6 +2479,7 @@ const P_RX_LO: u64 = 0xFFFD_FEF5;
 const P_RX_HI: u64 = 0xFFFD_FEF6;
 const P_RX_FROM: u64 = 0xFFFD_FEF7;
 const P_RX_APPEND_POS: u64 = 0xFFFD_FEF8;
+const P_RX_PATTERN: u64 = 0xFFFD_FE60;
 
 /// Persist a search result on the matcher: `Ref(0)` = searched, no
 /// match; `Ref([I)` = flat slot array `[g0s, g0e, g1s, g1e, …]`, -1 for
@@ -2692,9 +2694,12 @@ fn matcher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             Some(Some(args[0]))
         }
         "usePattern" => {
-            if let Some(p2) = args.get(1).and_then(|v| sv(vm, *v)) {
-                let pv = jstr(vm, &p2);
-                pseudo_set(vm, h, P_ACTION, pv);
+            if let Some(&v) = args.get(1) {
+                pseudo_set(vm, h, P_RX_PATTERN, v);
+                if let Some(p2) = sv(vm, v) {
+                    let pv = jstr(vm, &p2);
+                    pseudo_set(vm, h, P_ACTION, pv);
+                }
             }
             Some(Some(args[0]))
         }
@@ -2741,7 +2746,10 @@ fn matcher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             }
             Some(Some(args[1]))
         }
-        "pattern" => Some(Some(args[0])),
+        "pattern" => {
+            let out = pseudo_get(vm, h, P_RX_PATTERN).unwrap_or(V::Ref(0));
+            Some(Some(out))
+        }
         "requireEnd" | "hasAnchoringBounds" | "hasTransparentBounds" => Some(Some(V::I32(0))),
         "namedGroups" => Some(Some(host(vm, "Ljava/util/Set;", HostState::List(vec![])))),
         _ => None,
@@ -7417,4 +7425,59 @@ fn socket_factory_call(
         }
         _ => None,
     })
+}
+
+#[cfg(test)]
+mod regex_matcher_tests {
+    use super::*;
+    use crate::Vm;
+    use ovelo_dex::DexFile;
+
+    #[test]
+    fn matcher_pattern_roundtrip_preserves_regex() {
+        let c = ovelo_dex::testdex::C {
+            ext: false,
+            class: "LDummy;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        };
+        let (bytes, _) = ovelo_dex::testdex::build(&[c]);
+        let mut vm = Vm::new(DexFile::open(bytes).unwrap()).unwrap();
+        let pat = jstr(&mut vm, "%(\\d+)\\$[ds]");
+        let text = jstr(&mut vm, "x=%1$s");
+        let pat_obj = pattern_call(&mut vm, "compile", &[pat]).unwrap().unwrap();
+        let m_obj = pattern_call(&mut vm, "matcher", &[pat_obj, text])
+            .unwrap()
+            .unwrap();
+        let found = matcher_call(&mut vm, "find", &[m_obj, V::I32(0)])
+            .ok()
+            .flatten()
+            .flatten()
+            .unwrap();
+        assert_eq!(i32v(found), 1);
+        let g = matcher_call(&mut vm, "group", &[m_obj, V::I32(1)])
+            .ok()
+            .flatten()
+            .flatten()
+            .unwrap();
+        assert_eq!(sv(&vm, g).as_deref(), Some("1"));
+        let pats = matcher_call(&mut vm, "pattern", &[m_obj])
+            .ok()
+            .flatten()
+            .flatten()
+            .unwrap();
+        assert_eq!(pats, pat_obj);
+        let m2 = pattern_call(&mut vm, "matcher", &[pats, text])
+            .unwrap()
+            .unwrap();
+        let found2 = matcher_call(&mut vm, "find", &[m2, V::I32(4)])
+            .ok()
+            .flatten()
+            .flatten()
+            .unwrap();
+        assert_eq!(i32v(found2), 0);
+    }
 }
