@@ -1775,6 +1775,32 @@ impl GuestUi {
             }
             return false;
         };
+        // Nodes that left the dex tree (not merely invisible ones, which
+        // are still visited above) must not keep their materialized host
+        // views alive. Synthetic popup rows are recreated on each open;
+        // retaining detached generations here makes every toggle grow
+        // both the render cache and the GC root set.
+        let current = self.dex_live.clone();
+        for h in self
+            .dex_views
+            .keys()
+            .copied()
+            .filter(|h| !current.contains(h))
+            .collect::<Vec<_>>()
+        {
+            self.dex_views.remove(&h);
+            self.dex_attached.remove(&h);
+        }
+        for h in self
+            .dex_kids
+            .keys()
+            .copied()
+            .filter(|h| !current.contains(h))
+            .collect::<Vec<_>>()
+        {
+            self.dex_kids.remove(&h);
+            self.dex_attached.remove(&h);
+        }
         // Mount once per root: per-view objects persist across calls,
         // so the same SharedView stays attached and only changes
         // (update_dex_view) mark the tree dirty — a static screen

@@ -146,6 +146,12 @@ const P_ACTION_BUTTON: u32 = u32::MAX - 907;
 const P_LEGACY_ACTION_BAR_DECOR: u32 = u32::MAX - 908;
 /// Pseudo key: MenuItem action-expand listener, distinct from the click listener.
 const P_MENU_EXPAND_LISTENER: u32 = u32::MAX - 910;
+/// Pseudo key: synthetic legacy action-bar overflow button (value: menu handle).
+const P_MENU_OVERFLOW_BUTTON: u32 = u32::MAX - 911;
+/// Pseudo key: options item currently represented only in the overflow popup.
+const P_MENU_ITEM_OVERFLOW: u32 = u32::MAX - 912;
+/// Pseudo key: window width for which synthetic action actions were partitioned.
+const P_LEGACY_ACTION_BAR_WIDTH: u32 = u32::MAX - 913;
 
 /// Backing store key on a dex menu object (`Obj::Instance` — e.g.
 /// androidx `MenuBuilder`): the item list lives on a lazily-minted host
@@ -11100,6 +11106,15 @@ pub(crate) fn dispatch_touch(
                                 listener.map(|h| vm.dbg_class_of(h)).unwrap_or_default()
                             );
                         }
+                        if let Some(V::Ref(menu)) = pseudo_get(vm, v, P_MENU_OVERFLOW_BUTTON) {
+                            if menu != 0 {
+                                if let Some(decor) = legacy_actionbar_decor(vm, vm.cur_activity) {
+                                    toggle_options_overflow(vm, menu, decor);
+                                }
+                                vm.touch_gesture_target = 0;
+                                return Ok(true);
+                            }
+                        }
                         if let Some(item @ V::Ref(ih)) = pseudo_get(vm, v, P_MENU_ITEM_OBJ) {
                             if ih != 0 {
                                 let enabled = pseudo_get(vm, ih, P_MENU_EN) != Some(V::I32(0));
@@ -11121,6 +11136,11 @@ pub(crate) fn dispatch_touch(
                                         let act = vm.cur_activity;
                                         let _ =
                                             vm.call_virtual(act, "onOptionsItemSelected", &[item]);
+                                    }
+                                }
+                                if let Some(V::Ref(popup)) = pseudo_get(vm, v, P_POPUP_OWNER) {
+                                    if popup != 0 {
+                                        list_popup_dismiss(vm, popup);
                                     }
                                 }
                                 vm.touch_gesture_target = 0;
@@ -11517,6 +11537,15 @@ pub(crate) fn dispatch_key(
     // the gesture.
     if keycode == 4 {
         if action == 1 && vm.cur_activity != 0 {
+            let menu = match pseudo_get(vm, vm.cur_activity, P_MENU) {
+                Some(V::Ref(m)) if m != 0 => m,
+                _ => 0,
+            };
+            if menu != 0 && matches!(pseudo_get(vm, menu, P_POPUP_ROOT), Some(V::Ref(r)) if r != 0)
+            {
+                list_popup_dismiss(vm, menu);
+                return Ok(true);
+            }
             let _ = vm.call_virtual(vm.cur_activity, "onBackPressed", &[]);
         }
         return Ok(true);
@@ -12533,6 +12562,15 @@ pub(crate) fn sync_legacy_action_bar_frames(vm: &mut Vm, decor: u32, w: i32, h: 
     if pseudo_get(vm, decor, P_LEGACY_ACTION_BAR_DECOR) != Some(V::I32(1)) {
         return false;
     }
+    if pseudo_get(vm, decor, P_LEGACY_ACTION_BAR_WIDTH) != Some(V::I32(w)) {
+        let owner = vm
+            .decor_roots
+            .iter()
+            .find_map(|(activity, d)| (*d == decor).then_some(*activity));
+        if let Some(activity) = owner {
+            sync_legacy_action_bar(vm, activity);
+        }
+    }
     frame_set(vm, decor, 0, 0, w, h);
     for c in children(vm, decor) {
         let V::Ref(ch) = c else { continue };
@@ -12541,10 +12579,9 @@ pub(crate) fn sync_legacy_action_bar_frames(vm: &mut Vm, decor: u32, w: i32, h: 
                 frame_set(vm, ch, 0, 0, w, 56);
                 for b in children(vm, ch) {
                     if let V::Ref(bh) = b {
-                        if pseudo_get(vm, bh, P_ACTION_BUTTON).is_some() {
-                            let l = pint(vm, bh, P_LEFT);
-                            let r = pint(vm, bh, P_RIGHT);
-                            frame_set(vm, bh, l, 6, r, 50);
+                        if pseudo_get(vm, bh, P_MENU_OVERFLOW_BUTTON).is_some() {
+                            let width = pint(vm, bh, P_RIGHT) - pint(vm, bh, P_LEFT);
+                            frame_set(vm, bh, w - 4 - width, 6, w - 4, 50);
                         }
                     }
                 }
@@ -12571,6 +12608,72 @@ pub(crate) fn legacy_actionbar_decor(vm: &Vm, activity: u32) -> Option<u32> {
 /// synthetic action bar. This intentionally favors accessibility over exact
 /// showAsAction placement: legacy apps otherwise have no menu affordance at
 /// all, while modern AppCompat activities use their real dex Toolbar.
+fn toggle_options_overflow(vm: &mut Vm, menu: u32, decor: u32) {
+    if matches!(pseudo_get(vm, menu, P_POPUP_ROOT), Some(V::Ref(r)) if r != 0) {
+        list_popup_dismiss(vm, menu);
+        return;
+    }
+    let items: Vec<u32> = menu_items(vm, menu)
+        .into_iter()
+        .filter_map(|v| match v {
+            V::Ref(ih)
+                if ih != 0
+                    && pseudo_get(vm, ih, P_MENU_VIS) != Some(V::I32(0))
+                    && pseudo_get(vm, ih, P_MENU_ITEM_OVERFLOW) == Some(V::I32(1)) =>
+            {
+                Some(ih)
+            }
+            _ => None,
+        })
+        .collect();
+    if items.is_empty() {
+        return;
+    }
+    let root = vm.alloc_host("Landroid/widget/LinearLayout;", HostState::Empty);
+    pseudo_set(vm, root, P_IS_VIEW, V::I32(1));
+    pseudo_set(vm, root, P_IS_GROUP, V::I32(1));
+    pseudo_set(vm, root, P_BGCOLOR, V::I32(0xff30_3030u32 as i32));
+    pseudo_set(vm, root, P_POPUP_ROOT, V::Ref(menu));
+    let width = 180;
+    let row_h = 42;
+    for (pos, ih) in items.iter().copied().enumerate() {
+        let title = pseudo_get(vm, ih, P_TEXT)
+            .and_then(|v| sv(vm, v))
+            .unwrap_or_default();
+        if title.is_empty() {
+            continue;
+        }
+        let row = vm.alloc_host("Landroid/widget/Button;", HostState::Empty);
+        pseudo_set(vm, row, P_IS_VIEW, V::I32(1));
+        pseudo_set(vm, row, P_MENU_ITEM_OBJ, V::Ref(ih));
+        pseudo_set(vm, row, P_POPUP_OWNER, V::Ref(menu));
+        pseudo_set(vm, row, P_CLICKABLE, V::I32(1));
+        let text = jstr(vm, &title);
+        pseudo_set(vm, row, P_TEXT, text);
+        pseudo_set(vm, row, P_TEXT_DISPLAY, text);
+        pseudo_set(vm, row, P_TCOLOR, V::I32(0xffff_ffffu32 as i32));
+        pseudo_set(vm, row, P_TSIZE, V::F32(14.0));
+        pseudo_set(vm, row, P_BGCOLOR, V::I32(0xff30_3030u32 as i32));
+        frame_set(
+            vm,
+            row,
+            0,
+            pos as i32 * row_h,
+            width,
+            (pos as i32 + 1) * row_h,
+        );
+        attach(vm, root, V::Ref(row));
+    }
+    let height = row_h * items.len() as i32;
+    let x = (vm.window_size.0 - width - 4).max(0);
+    frame_set(vm, root, x, 56, x + width, 56 + height);
+    pseudo_set(vm, menu, P_POPUP_ROOT, V::Ref(root));
+    attach(vm, decor, V::Ref(root));
+    vm.view_roots.retain(|r| *r != root);
+    vm.view_roots.push(root);
+    mark_layout_requested(vm, root);
+}
+
 pub(crate) fn sync_legacy_action_bar(vm: &mut Vm, activity: u32) {
     let Some(w) = window_of(vm, activity) else {
         return;
@@ -12590,7 +12693,17 @@ pub(crate) fn sync_legacy_action_bar(vm: &mut Vm, activity: u32) {
         Some(V::Ref(m)) if m != 0 => m,
         _ => return,
     };
-    let mut x = 8;
+    list_popup_dismiss(vm, menu);
+
+    struct Entry {
+        item: u32,
+        title: String,
+        show_as: i32,
+        width: i32,
+        direct: bool,
+        x: i32,
+    }
+    let mut entries = Vec::new();
     for item in menu_items(vm, menu) {
         let V::Ref(ih) = item else { continue };
         if ih == 0 || pseudo_get(vm, ih, P_MENU_VIS) == Some(V::I32(0)) {
@@ -12602,15 +12715,113 @@ pub(crate) fn sync_legacy_action_bar(vm: &mut Vm, activity: u32) {
         if title.is_empty() {
             continue;
         }
+        let show_as = pseudo_get(vm, ih, P_MENU_SHOW_AS).map(i32v).unwrap_or(0);
+        let width = (gfx::measure_text(&title.to_uppercase(), 14.0).ceil() as i32 + 20).max(48);
+        entries.push(Entry {
+            item: ih,
+            title,
+            show_as,
+            width,
+            direct: false,
+            x: 0,
+        });
+    }
+
+    // ActionMenuView is effectively right-to-left: ALWAYS actions reserve
+    // the right side, the overflow affordance sits after them, and IF_ROOM
+    // actions take only what remains. Determine the IF_ROOM partition to a
+    // fixed point because moving the first such item itself creates the
+    // overflow affordance and shrinks the available width.
+    let base_overflow = entries.iter().any(|e| e.show_as & 0x3 == 0);
+    let mut has_overflow = base_overflow;
+    for _ in 0..2 {
+        let reserve = if has_overflow { 40 } else { 0 };
+        let available = vm.window_size.0 - 8 - 4 - reserve;
+        let mut always_used = 0;
+        let mut forced_overflow = false;
+        for e in &mut entries {
+            if e.show_as & 0x3 == 2 {
+                if always_used + e.width <= available {
+                    e.direct = true;
+                    always_used += e.width + 4;
+                } else {
+                    e.direct = false;
+                    forced_overflow = true;
+                }
+            }
+        }
+        let available_if_room = available - always_used;
+        let mut used = 0;
+        for e in &mut entries {
+            match e.show_as & 0x3 {
+                0 | 2 => {}
+                _ => {
+                    if used + e.width <= available_if_room {
+                        e.direct = true;
+                        used += e.width + 4;
+                    } else {
+                        e.direct = false;
+                        forced_overflow = true;
+                    }
+                }
+            }
+        }
+        let new_overflow = base_overflow || forced_overflow;
+        if new_overflow == has_overflow {
+            break;
+        }
+        has_overflow = new_overflow;
+    }
+
+    // ALWAYS has priority over merely IF_ROOM actions. Once even one
+    // mandatory action no longer fits, every optional action belongs in
+    // the overflow rather than occupying space the mandatory item needs.
+    if entries.iter().any(|e| e.show_as & 0x3 == 2 && !e.direct) {
+        for e in &mut entries {
+            if e.show_as & 0x3 == 1 {
+                e.direct = false;
+            }
+        }
+    }
+
+    let mut x = 8;
+    for e in &mut entries {
+        if e.direct && e.show_as & 0x2 == 0 {
+            e.x = x;
+            x += e.width + 4;
+        }
+    }
+    let mut right = vm.window_size.0 - 4 - if has_overflow { 40 } else { 0 };
+    for e in entries.iter_mut().rev() {
+        if e.direct && e.show_as & 0x2 != 0 {
+            right -= e.width;
+            e.x = right;
+            right -= 4;
+        }
+    }
+
+    let mut overflow_count = 0;
+    for e in entries {
+        pseudo_set(
+            vm,
+            e.item,
+            P_MENU_ITEM_OVERFLOW,
+            V::I32(if e.direct { 0 } else { 1 }),
+        );
+        if !e.direct {
+            overflow_count += 1;
+            continue;
+        }
         let b = vm.alloc_host("Landroid/widget/Button;", HostState::Empty);
         pseudo_set(vm, b, P_IS_VIEW, V::I32(1));
         pseudo_set(vm, b, P_ACTION_BUTTON, V::I32(1));
-        pseudo_set(vm, b, P_MENU_ITEM_OBJ, V::Ref(ih));
+        pseudo_set(vm, b, P_MENU_ITEM_OBJ, V::Ref(e.item));
         pseudo_set(vm, b, P_CLICKABLE, V::I32(1));
-        let title_text = jstr(vm, &title.to_uppercase());
+        let upper = e.title.to_uppercase();
+        let title_text = jstr(vm, &upper);
         pseudo_set(vm, b, P_TEXT_DISPLAY, title_text);
         pseudo_set(vm, b, P_TEXT, title_text);
-        let enabled = pseudo_get(vm, ih, P_MENU_EN) != Some(V::I32(0));
+        let enabled = pseudo_get(vm, e.item, P_MENU_EN) != Some(V::I32(0));
         pseudo_set(
             vm,
             b,
@@ -12623,13 +12834,31 @@ pub(crate) fn sync_legacy_action_bar(vm: &mut Vm, activity: u32) {
         );
         pseudo_set(vm, b, P_TSIZE, V::F32(14.0));
         pseudo_set(vm, b, P_BGCOLOR, V::I32(0xff22_2222u32 as i32));
-        let width = (title.chars().count() as i32 * 9 + 28).max(56);
-        let lp = frame_layout_params(vm, width, -1, 0);
+        let lp = frame_layout_params(vm, e.width, -1, 0);
         pseudo_set(vm, b, P_LP, lp);
-        frame_set(vm, b, x, 6, x + width, 50);
-        x += width + 4;
+        frame_set(vm, b, e.x, 6, e.x + e.width, 50);
         attach(vm, ab, V::Ref(b));
     }
+    if overflow_count != 0 {
+        let b = vm.alloc_host("Landroid/widget/Button;", HostState::Empty);
+        pseudo_set(vm, b, P_IS_VIEW, V::I32(1));
+        pseudo_set(vm, b, P_ACTION_BUTTON, V::I32(1));
+        pseudo_set(vm, b, P_MENU_OVERFLOW_BUTTON, V::Ref(menu));
+        pseudo_set(vm, b, P_CLICKABLE, V::I32(1));
+        let text = jstr(vm, "⋮");
+        pseudo_set(vm, b, P_TEXT, text);
+        pseudo_set(vm, b, P_TEXT_DISPLAY, text);
+        pseudo_set(vm, b, P_TCOLOR, V::I32(0xffff_ffffu32 as i32));
+        pseudo_set(vm, b, P_TSIZE, V::F32(18.0));
+        pseudo_set(vm, b, P_BGCOLOR, V::I32(0xff22_2222u32 as i32));
+        let width = 36;
+        let bx = vm.window_size.0 - width - 4;
+        let lp = frame_layout_params(vm, width, -1, 0);
+        pseudo_set(vm, b, P_LP, lp);
+        frame_set(vm, b, bx, 6, bx + width, 50);
+        attach(vm, ab, V::Ref(b));
+    }
+    pseudo_set(vm, d, P_LEGACY_ACTION_BAR_WIDTH, V::I32(vm.window_size.0));
     mark_layout_requested(vm, ab);
 }
 
