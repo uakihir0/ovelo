@@ -11535,6 +11535,15 @@ pub(crate) fn dispatch_key(
     // the gesture.
     if keycode == 4 {
         if action == 1 && vm.cur_activity != 0 {
+            let menu = match pseudo_get(vm, vm.cur_activity, P_MENU) {
+                Some(V::Ref(m)) if m != 0 => m,
+                _ => 0,
+            };
+            if menu != 0 && matches!(pseudo_get(vm, menu, P_POPUP_ROOT), Some(V::Ref(r)) if r != 0)
+            {
+                list_popup_dismiss(vm, menu);
+                return Ok(true);
+            }
             let _ = vm.call_virtual(vm.cur_activity, "onBackPressed", &[]);
         }
         return Ok(true);
