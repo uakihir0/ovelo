@@ -13747,6 +13747,9 @@ fn drawer_set_open(vm: &mut Vm, layout: u32, drawer: u32, open: bool) {
             V::F32(if open { 1.0 } else { 0.0 }),
         );
         lp_write_field_t(vm, lp, "knownOpen", "Z", V::I32(open as i32));
+        // AndroidX tracks the settled state in LayoutParams.openState
+        // (FLAG_IS_OPENED=1); support-v4 uses knownOpen instead.
+        lp_write_field_t(vm, lp, "openState", "I", V::I32(open as i32));
     }
     // ViewDragHelper normally animates and then publishes these states. The
     // runtime has no drag settling pump, so make the end state immediate:
@@ -13811,6 +13814,9 @@ fn drawer_is_open(vm: &mut Vm, drawer: u32) -> bool {
         V::Ref(lp) => lp,
         _ => return false,
     };
+    if let Some(v) = lp_field_t(vm, lp, "openState", "I") {
+        return i32v(v) & 1 != 0;
+    }
     if let Some(v) = lp_field_t(vm, lp, "knownOpen", "Z") {
         return i32v(v) != 0;
     }
