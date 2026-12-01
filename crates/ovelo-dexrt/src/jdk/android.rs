@@ -8075,6 +8075,7 @@ fn context_call(
             "Landroid/window/OnBackInvokedDispatcher;",
             HostState::Empty,
         ))),
+        "getCurrentFocus" => Some(Some(V::Ref(view::current_focus(vm)))),
         "getWindowManager"
         | "getActionBar"
         | "getFragmentManager"
@@ -8092,7 +8093,6 @@ fn context_call(
         | "getVoiceInteractor"
         | "getActivityToken"
         | "getAssistToken"
-        | "getCurrentFocus"
         | "getLastNonConfigurationInstance"
         | "onRetainNonConfigurationInstance"
         | "isTaskRoot"

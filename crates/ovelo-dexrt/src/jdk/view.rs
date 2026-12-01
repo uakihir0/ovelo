@@ -10795,6 +10795,36 @@ fn clear_window_focus(vm: &mut Vm) {
     }
 }
 
+fn focused_tree(vm: &Vm, h: u32, depth: usize) -> Option<u32> {
+    if h == 0 || depth > 40 {
+        return None;
+    }
+    if pint(vm, h, P_FOCUSED) != 0 {
+        return Some(h);
+    }
+    for c in children(vm, h) {
+        if let V::Ref(ch) = c {
+            if ch != h {
+                if let Some(hit) = focused_tree(vm, ch, depth + 1) {
+                    return Some(hit);
+                }
+            }
+        }
+    }
+    None
+}
+
+/// Focused view in the topmost known window tree, if any. Activities
+/// expose this through `getCurrentFocus`; key input already maintains the
+/// same pseudo state when focus is requested or clicked.
+pub(crate) fn current_focus(vm: &Vm) -> u32 {
+    key_scan_roots(vm)
+        .iter()
+        .rev()
+        .find_map(|root| focused_tree(vm, *root, 0))
+        .unwrap_or(0)
+}
+
 /// Ask a view for the InputConnection the system IME would use and keep
 /// it for later key/IME delivery. Android's real InputMethodManager
 /// performs this handshake when soft input is shown; without it Compose's
