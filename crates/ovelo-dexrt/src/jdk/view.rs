@@ -10887,8 +10887,27 @@ pub(crate) fn dispatch_touch(
                         }
                         if let Some(item @ V::Ref(ih)) = pseudo_get(vm, v, P_MENU_ITEM_OBJ) {
                             if ih != 0 {
-                                let act = vm.cur_activity;
-                                let _ = vm.call_virtual(act, "onOptionsItemSelected", &[item]);
+                                let enabled = pseudo_get(vm, ih, P_MENU_EN) != Some(V::I32(0));
+                                if enabled {
+                                    let item_handled = match pseudo_get(vm, ih, P_LISTENER) {
+                                        Some(V::Ref(l)) if l != 0 => matches!(
+                                            vm.call_virtual(l, "onMenuItemClick", &[item]),
+                                            Ok(Some(rv)) if i32v(rv) != 0
+                                        ),
+                                        _ => false,
+                                    };
+                                    // A submenu parent opens its submenu in
+                                    // AOSP. Until the synthetic chrome has
+                                    // an overflow/submenu popup, consume the
+                                    // tap rather than performing the wrong
+                                    // activity action for that parent item.
+                                    let has_submenu = pseudo_get(vm, ih, P_ITEM_SUBMENU).is_some();
+                                    if !item_handled && !has_submenu {
+                                        let act = vm.cur_activity;
+                                        let _ =
+                                            vm.call_virtual(act, "onOptionsItemSelected", &[item]);
+                                    }
+                                }
                                 vm.touch_gesture_target = 0;
                                 return Ok(true);
                             }
@@ -12376,7 +12395,17 @@ pub(crate) fn sync_legacy_action_bar(vm: &mut Vm, activity: u32) {
         let title_text = jstr(vm, &title.to_uppercase());
         pseudo_set(vm, b, P_TEXT_DISPLAY, title_text);
         pseudo_set(vm, b, P_TEXT, title_text);
-        pseudo_set(vm, b, P_TCOLOR, V::I32(0xffff_ffffu32 as i32));
+        let enabled = pseudo_get(vm, ih, P_MENU_EN) != Some(V::I32(0));
+        pseudo_set(
+            vm,
+            b,
+            P_TCOLOR,
+            V::I32(if enabled {
+                0xffff_ffffu32 as i32
+            } else {
+                0xff88_8888u32 as i32
+            }),
+        );
         pseudo_set(vm, b, P_TSIZE, V::F32(14.0));
         pseudo_set(vm, b, P_BGCOLOR, V::I32(0xff22_2222u32 as i32));
         let width = (title.chars().count() as i32 * 9 + 28).max(56);
