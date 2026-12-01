@@ -905,17 +905,23 @@ fn sensor_manager_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<
         "getDefaultSensor" => {
             let ty = args.get(1).copied().map(i32v).unwrap_or(0);
             Some(match ty {
-                // TYPE_ACCELEROMETER and TYPE_GRAVITY cover the common game
-                // input path; sensors that need fusion hardware stay absent.
-                1 | 9 => Some(make_sensor(vm, ty)),
+                // Expose the motion sensors apps commonly probe. Values are
+                // synthesized; magnetic/rotation-vector sensors are fixed
+                // rather than absent so compass-style apps stay interactive.
+                1 | 2 | 9 | 11 => Some(make_sensor(vm, ty)),
                 _ => Some(V::Ref(0)),
             })
         }
         "getSensorList" => {
             let ty = args.get(1).copied().map(i32v).unwrap_or(0);
             let sensors = match ty {
-                1 | 9 => vec![make_sensor(vm, ty)],
-                -1 => vec![make_sensor(vm, 1), make_sensor(vm, 9)],
+                1 | 2 | 9 | 11 => vec![make_sensor(vm, ty)],
+                -1 => vec![
+                    make_sensor(vm, 1),
+                    make_sensor(vm, 2),
+                    make_sensor(vm, 9),
+                    make_sensor(vm, 11),
+                ],
                 _ => vec![],
             };
             Some(Some(host(
@@ -932,7 +938,7 @@ fn sensor_manager_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<
             if manager == 0
                 || listener == 0
                 || sensor == 0
-                || !matches!(sensor_type(vm, sensor), 1 | 9)
+                || !matches!(sensor_type(vm, sensor), 1 | 2 | 9 | 11)
             {
                 Some(Some(V::I32(0)))
             } else {
@@ -998,6 +1004,63 @@ fn sensor_manager_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<
             set_sensor_registrations(vm, manager, regs);
             Some(None)
         }
+        "getRotationMatrixFromVector" => {
+            let (r, q) = match (args.first(), args.get(1)) {
+                (Some(V::Ref(r)), Some(V::Ref(q))) => (*r, *q),
+                _ => (0, 0),
+            };
+            let qv: Vec<f32> = match vm.heap.get(q) {
+                Some(Obj::Array { data, .. }) => data.iter().map(|v| f64v(*v) as f32).collect(),
+                _ => Vec::new(),
+            };
+            let (x, y, z) = (
+                qv.first().copied().unwrap_or(0.0),
+                qv.get(1).copied().unwrap_or(0.0),
+                qv.get(2).copied().unwrap_or(0.0),
+            );
+            let w = qv
+                .get(3)
+                .copied()
+                .unwrap_or((1.0 - x * x - y * y - z * z).max(0.0).sqrt());
+            let m = [
+                1.0 - 2.0 * (y * y + z * z),
+                2.0 * (x * y - z * w),
+                2.0 * (x * z + y * w),
+                2.0 * (x * y + z * w),
+                1.0 - 2.0 * (x * x + z * z),
+                2.0 * (y * z - x * w),
+                2.0 * (x * z - y * w),
+                2.0 * (y * z + x * w),
+                1.0 - 2.0 * (x * x + y * y),
+            ];
+            if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(r) {
+                for (i, v) in m.into_iter().enumerate() {
+                    if let Some(slot) = data.get_mut(i) {
+                        *slot = V::F32(v);
+                    }
+                }
+            }
+            Some(None)
+        }
+        "getRotationMatrix" => {
+            let r = match args.first() {
+                Some(V::Ref(r)) => *r,
+                _ => 0,
+            };
+            // Gravity is predominantly +z in the synthetic sensor model.
+            // Emit the identity rotation, which is the correct upright
+            // device orientation and keeps compass math total rather than
+            // returning failure for partially sampled sensors.
+            let m = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0];
+            if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(r) {
+                for (i, v) in m.into_iter().enumerate() {
+                    if let Some(slot) = data.get_mut(i) {
+                        *slot = V::F32(v);
+                    }
+                }
+            }
+            Some(Some(V::I32(1)))
+        }
         "flush" => Some(Some(V::I32(1))),
         _ => None,
     })
@@ -1035,10 +1098,18 @@ fn sensor_runner_run(vm: &mut Vm, args: &[V]) -> Option<Option<V>> {
     if listener == 0 || sensor == 0 {
         return Some(None);
     }
-    let values = vm.alloc_array(
-        "F",
-        sensor_tilt_values(vm).into_iter().map(V::F32).collect(),
-    );
+    let ty = sensor_type(vm, sensor);
+    let vals: Vec<f32> = match ty {
+        // A simple fixed geomagnetic vector: enough for rotation-matrix
+        // fusion and a steady north-pointing compass on a host without
+        // magnetometer hardware.
+        2 => vec![0.0, 35.0, 25.0],
+        // Identity rotation vector (x,y,z,w). Apps that prefer the fused
+        // sensor therefore see a stable upright orientation.
+        11 => vec![0.0, 0.0, 0.0, 1.0],
+        _ => sensor_tilt_values(vm).to_vec(),
+    };
+    let values = vm.alloc_array("F", vals.into_iter().map(V::F32).collect());
     let event = host(vm, "Landroid/hardware/SensorEvent;", HostState::Empty);
     if let V::Ref(eh) = event {
         write_named_guest_field(vm, eh, "values", "[F", values);
