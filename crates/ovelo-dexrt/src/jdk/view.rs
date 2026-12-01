@@ -13437,6 +13437,14 @@ fn legacy_activity_title(vm: &mut Vm, activity: u32) -> String {
 
 fn ensure_legacy_action_chrome(vm: &mut Vm, activity: u32, ab: u32) {
     let nav_icon = pseudo_get(vm, ab, P_NAV_ICON).filter(|v| !matches!(v, V::Ref(0) | V::I32(0)));
+    if nav_icon.is_none() {
+        if let Some(V::Ref(nav)) = pseudo_get(vm, ab, P_AB_NAV_VIEW) {
+            if nav != 0 {
+                detach(vm, ab, V::Ref(nav), false);
+            }
+        }
+        pseudo_set(vm, ab, P_AB_NAV_VIEW, V::Ref(0));
+    }
     let mut text_x = 12;
     if let Some(icon) = nav_icon {
         let nav = match pseudo_get(vm, ab, P_AB_NAV_VIEW) {
@@ -13492,6 +13500,13 @@ fn ensure_legacy_action_chrome(vm: &mut Vm, activity: u32, ab: u32) {
             if pseudo_get(vm, cv, P_PARENT) != Some(V::Ref(ab)) {
                 attach(vm, ab, V::Ref(cv));
             }
+            // The synthetic legacy bar is dark even when the app's theme
+            // attr resolution cannot see the framework text appearance
+            // used by custom.xml. Keep its otherwise-default black text
+            // readable; an explicit XML/runtime color still wins.
+            if pseudo_get(vm, cv, P_TCOLOR).is_none() && attr_find(vm, cv, "textColor").is_none() {
+                pseudo_set(vm, cv, P_TCOLOR, V::I32(0xffff_ffffu32 as i32));
+            }
             let width = 110;
             let x = ((vm.window_size.0 - width) / 2).max(text_x + 70);
             frame_set(vm, cv, x, 7, x + width, 49);
@@ -13544,7 +13559,9 @@ pub(crate) fn sync_legacy_action_bar(vm: &mut Vm, activity: u32) {
             continue;
         }
         let show_as = pseudo_get(vm, ih, P_MENU_SHOW_AS).map(i32v).unwrap_or(0);
-        let icon = pseudo_get(vm, ih, P_IMAGE).filter(|v| !matches!(v, V::Ref(0) | V::I32(0)));
+        let icon = pseudo_get(vm, ih, P_IMAGE)
+            .filter(|v| !matches!(v, V::Ref(0) | V::I32(0)))
+            .filter(|v| image_pixels(vm, *v).is_some());
         let width = if icon.is_some() {
             40
         } else {
@@ -13566,11 +13583,17 @@ pub(crate) fn sync_legacy_action_bar(vm: &mut Vm, activity: u32) {
     // actions take only what remains. Determine the IF_ROOM partition to a
     // fixed point because moving the first such item itself creates the
     // overflow affordance and shrinks the available width.
+    let action_left =
+        if pseudo_get(vm, ab, P_NAV_ICON).is_some_and(|v| !matches!(v, V::Ref(0) | V::I32(0))) {
+            54
+        } else {
+            8
+        };
     let base_overflow = entries.iter().any(|e| e.show_as & 0x3 == 0);
     let mut has_overflow = base_overflow;
     for _ in 0..2 {
         let reserve = if has_overflow { 40 } else { 0 };
-        let available = vm.window_size.0 - 8 - 4 - reserve;
+        let available = vm.window_size.0 - action_left - 4 - reserve;
         let mut always_used = 0;
         let mut forced_overflow = false;
         for e in &mut entries {
@@ -13618,7 +13641,7 @@ pub(crate) fn sync_legacy_action_bar(vm: &mut Vm, activity: u32) {
         }
     }
 
-    let mut x = 8;
+    let mut x = action_left;
     for e in &mut entries {
         if e.direct && e.show_as & 0x2 == 0 {
             e.x = x;
