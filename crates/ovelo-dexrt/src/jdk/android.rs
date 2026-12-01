@@ -8618,6 +8618,8 @@ fn context_call(
             // preference and undo the change that requested recreation.
             let _ = vm.call_virtual(this, "onPause", &[]);
             let _ = vm.call_virtual(this, "onCreate", &[V::Ref(0)]);
+            let _ = vm.call_virtual(this, "onStart", &[]);
+            let _ = vm.call_virtual(this, "onResume", &[]);
             Some(None)
         }
         "onMenuItemSelected" => {
