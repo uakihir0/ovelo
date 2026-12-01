@@ -5,8 +5,8 @@
 //! (calendar month grids, charts, game HUDs) draw actual pixels.
 
 use super::{
-    android, f64v, fields_mut, host, i32v, jstr, params, pseudo_get, pseudo_set, s, sv,
-    P_BITMAP_SLOT, P_BOUNDS, P_DATA,
+    android, f64v, fields_mut, host, i32v, jstr, params, pseudo_get, pseudo_remove, pseudo_set, s,
+    sv, P_BITMAP_SLOT, P_BOUNDS, P_DATA,
 };
 use crate::value::{CanvasOp, HostState, Obj, PaintState, PathCmd, V};
 use crate::{Rt, Vm};
@@ -2175,6 +2175,37 @@ fn paint_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
                 Some(Some(V::I32(-asc as i32)))
             }
         }
+        "reset" => {
+            for key in [
+                PK_COLOR, PK_TSIZE, PK_ALIGN, PK_STYLE, PK_SW, PK_BOLD, PK_CFILTER, PK_BLEND,
+            ] {
+                pseudo_remove(vm, h, key);
+            }
+            pseudo_set(vm, h, PK_COLOR, V::I32(0xFF00_0000u32 as i32));
+            pseudo_set(vm, h, PK_TSIZE, V::F32(12.0));
+            Some(None)
+        }
+        "set" => {
+            let keys = [
+                PK_COLOR, PK_TSIZE, PK_ALIGN, PK_STYLE, PK_SW, PK_BOLD, PK_CFILTER, PK_BLEND,
+            ];
+            let copied: Vec<Option<V>> = match arg(args, 1) {
+                V::Ref(src) if src != 0 => {
+                    keys.iter().map(|key| pseudo_get(vm, src, *key)).collect()
+                }
+                _ => Vec::new(),
+            };
+            if copied.is_empty() {
+                return Ok(None);
+            }
+            for (key, value) in keys.iter().zip(copied) {
+                match value {
+                    Some(v) => pseudo_set(vm, h, *key, v),
+                    None => pseudo_remove(vm, h, *key),
+                }
+            }
+            Some(None)
+        }
         // Mutators we accept but don't model: typeface, AA, filters,
         // effects, flags, spacing, skew, cap/join, hinting, variants.
         "setAntiAlias"
@@ -2202,8 +2233,6 @@ fn paint_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
         | "setFontFeatureSettings"
         | "setFontVariationSettings"
         | "clearShadowLayer"
-        | "set"
-        | "reset"
         | "setLocales"
         | "setTextLocales"
         | "setTextLocale" => Some(None),
