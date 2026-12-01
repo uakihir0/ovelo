@@ -8790,6 +8790,15 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
         let pad_l = lp_px(vm, attr_find(vm, this, "paddingLeft").unwrap_or(V::I32(0))).unwrap_or(0);
         let pad_t = lp_px(vm, attr_find(vm, this, "paddingTop").unwrap_or(V::I32(0))).unwrap_or(0);
         let ks = relative_positions(vm, this, aw, ah);
+        // The generic child pass above measures a `match_parent` child
+        // against the speculative parent extent. RelativeLayout's wrap
+        // size must instead come from the rule-resolved rectangles —
+        // otherwise a child squeezed by alignTop/alignBottom still
+        // inflates the parent to the whole leftover extent (Music's
+        // current-track bar then leaves no vertical space for the
+        // constraint-sized ViewPager above it).
+        cw = 0;
+        chh = 0;
         if crate::dbg_flag("OVELO_VIEWDBG") {
             eprintln!(
                 "[viewdbg] relMeas h{this} aw={aw} ah={ah} cw={cw} chh={chh} kids={}",
@@ -8802,13 +8811,8 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
                 );
             }
         }
-        for k in ks {
-            let (_, _, r, b) = k.rect;
-            // rect coords include this view's padding (lead = pad +
-            // margin) — strip it so `+ pad` below isn't double-counted.
-            cw = cw.max(r + k.mr - pad_l);
-            chh = chh.max(b + k.mb - pad_t);
-        }
+        cw = relative_axis_span(vm, &ks, true, pad_l);
+        chh = relative_axis_span(vm, &ks, false, pad_t);
     }
     let self_w = resolve_size(cw + pad_w, pw, true).max(0);
     let self_h = resolve_size(chh + pad_h, ph, true).max(0);
@@ -9278,6 +9282,84 @@ struct RelKid {
     match_h: bool,
     gone: bool,
     rect: (i32, i32, i32, i32),
+}
+
+/// Wrap extent occupied by one axis of rule-resolved relative children.
+/// Children connected by positioning rules keep their relative offsets;
+/// independent children may overlap, so their spans must not add.
+fn relative_axis_span(vm: &Vm, ks: &[RelKid], horizontal: bool, pad: i32) -> i32 {
+    fn find(parent: &mut [usize], mut x: usize) -> usize {
+        while parent[x] != x {
+            parent[x] = parent[parent[x]];
+            x = parent[x];
+        }
+        x
+    }
+    fn union(parent: &mut [usize], a: usize, b: usize) {
+        let (ra, rb) = (find(parent, a), find(parent, b));
+        if ra != rb {
+            parent[rb] = ra;
+        }
+    }
+
+    let rule_sets: &[&[&str]] = if horizontal {
+        &[
+            &["layout_toRightOf", "layout_toEndOf"],
+            &["layout_toLeftOf", "layout_toStartOf"],
+            &["layout_alignLeft", "layout_alignStart"],
+            &["layout_alignRight", "layout_alignEnd"],
+        ]
+    } else {
+        &[
+            &["layout_below"],
+            &["layout_above"],
+            &["layout_alignTop"],
+            &["layout_alignBottom"],
+        ]
+    };
+    let mut parent: Vec<usize> = (0..ks.len()).collect();
+    for (i, k) in ks.iter().enumerate() {
+        for names in rule_sets {
+            let dep = names.iter().find_map(|n| match attr_find(vm, k.ch, n) {
+                Some(V::I32(id)) if id > 0 => Some(id),
+                _ => None,
+            });
+            if let Some(dep) = dep {
+                if let Some(j) = ks.iter().position(|other| other.id == dep) {
+                    union(&mut parent, i, j);
+                }
+            }
+        }
+    }
+
+    let mut min_lead = vec![0i32; ks.len()];
+    let mut max_trail = vec![0i32; ks.len()];
+    let mut seen = vec![false; ks.len()];
+    for (i, k) in ks.iter().enumerate() {
+        if k.gone {
+            continue;
+        }
+        let root = find(&mut parent, i);
+        let (l, t, r, b) = k.rect;
+        let (lead, trail) = if horizontal {
+            (l - pad, r + k.mr - pad)
+        } else {
+            (t - pad, b + k.mb - pad)
+        };
+        if seen[root] {
+            min_lead[root] = min_lead[root].min(lead);
+            max_trail[root] = max_trail[root].max(trail);
+        } else {
+            min_lead[root] = lead.min(0);
+            max_trail[root] = trail.max(0);
+            seen[root] = true;
+        }
+    }
+    (0..ks.len())
+        .filter(|&i| seen[i])
+        .map(|i| max_trail[i] - min_lead[i])
+        .max()
+        .unwrap_or(0)
 }
 
 /// `RelativeLayout` position resolution: resolve the usual XML rules
