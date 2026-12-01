@@ -10508,7 +10508,7 @@ fn is_seekbar_view(vm: &Vm, h: u32) -> bool {
 /// widget visual, so there is no nested dex view to receive the touch;
 /// translate x into progress and report the listener callbacks Android
 /// apps use to observe user drags.
-fn dispatch_seekbar_touch(vm: &mut Vm, h: u32, x: i32, action: i32) -> bool {
+fn dispatch_seekbar_touch(vm: &mut Vm, h: u32, x: i32, y: i32, action: i32, evt: u32) -> bool {
     if !is_seekbar_view(vm, h) {
         return false;
     }
@@ -10528,10 +10528,29 @@ fn dispatch_seekbar_touch(vm: &mut Vm, h: u32, x: i32, action: i32) -> bool {
     let (pad_l, _, pad_r, _) = view_padding(vm, h);
     let thumb = 14;
     let usable = (width - pad_l - pad_r - thumb).max(1);
-    let (ox, _) = abs_origin_for_dispatch(vm, h);
+    let (ox, oy) = abs_origin_for_dispatch(vm, h);
     let local = x - ox - pad_l - thumb / 2;
     let progress64 = (local as i64 * max as i64 + usable as i64 / 2) / usable as i64;
     let progress = progress64.clamp(0, max as i64) as i32;
+    // View.dispatchTouchEvent consults an OnTouchListener before the
+    // widget's own onTouchEvent. Give that listener the same view-local
+    // coordinates it would receive on Android; a true result vetoes the
+    // SeekBar fallback entirely.
+    pseudo_set(vm, evt, P_ME_X, V::F32((x - ox) as f32));
+    pseudo_set(vm, evt, P_ME_Y, V::F32((y - oy) as f32));
+    if let Some(V::Ref(l)) = pseudo_get(vm, h, P_TOUCH_L) {
+        if l != 0
+            && matches!(
+                vm.call_virtual(l, "onTouch", &[V::Ref(h), V::Ref(evt)]),
+                Ok(Some(rv)) if i32v(rv) != 0
+            )
+        {
+            if action == 1 {
+                vm.touch_gesture_target = 0;
+            }
+            return true;
+        }
+    }
     let listener = match pseudo_get(vm, h, P_SEEK_LISTENER) {
         Some(V::Ref(l)) if l != 0 => Some(l),
         _ => None,
@@ -10948,7 +10967,7 @@ pub(crate) fn dispatch_touch(
     }
     pseudo_set(vm, evt, P_ME_RAWX, V::F32(x as f32));
     pseudo_set(vm, evt, P_ME_RAWY, V::F32(y as f32));
-    if dispatch_seekbar_touch(vm, target, x, action) {
+    if dispatch_seekbar_touch(vm, target, x, y, action, evt) {
         return Ok(true);
     }
     let mut v = target;
