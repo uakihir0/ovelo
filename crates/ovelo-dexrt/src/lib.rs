@@ -2828,6 +2828,11 @@ impl Vm {
 
     /// Wake one runnable after its owning thread received `unpark`.
     pub(crate) fn wake_runnable(&mut self, target: u32) {
+        if self.park_waiters.contains(&target) && self.coroutine_sleepers.remove(&target).is_some()
+        {
+            self.coroutine_ready.insert(target);
+            return;
+        }
         if let Some(on_main) = self.parked_runnables.remove(&target) {
             self.queue_woken_runnable(target, on_main);
             return;
@@ -3422,7 +3427,6 @@ impl Vm {
                     // of the same Runnable are indistinguishable from the
                     // wake notification.
                     self.sleep_until.remove(&r);
-                    self.park_waiters.remove(&r);
                 }
                 Err(e)
                     if e.cause() == "ovelo.park"
@@ -8795,8 +8799,9 @@ impl Vm {
             Some(Obj::Array { data, .. }) => {
                 let i = i as usize;
                 if i >= data.len() {
+                    let d = format!("aget idx {i} len {}", data.len());
                     return Err(
-                        self.throw_builtin("Ljava/lang/ArrayIndexOutOfBoundsException;", "aget")
+                        self.throw_builtin("Ljava/lang/ArrayIndexOutOfBoundsException;", &d)
                     );
                 }
                 Ok(data[i])
