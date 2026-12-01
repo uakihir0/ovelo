@@ -4560,6 +4560,7 @@ pub(crate) fn call(
         "getContentDescription" => Some(Some(
             pseudo_get(vm, this, P_CDESC).unwrap_or_else(|| jstr(vm, "")),
         )),
+        "getTextSize" => Some(Some(V::F32(view_text_size(vm, this)))),
         "setTextSize" => {
             let size = match args.last() {
                 Some(V::F32(f)) => *f,
@@ -4915,8 +4916,15 @@ pub(crate) fn call(
         "postDelayed" | "postOnAnimationDelayed" => {
             if let Some(V::Ref(r)) = args.get(1).copied() {
                 if r != 0 {
-                    let d = args.get(2).map(|v| i64v(*v)).unwrap_or(0);
-                    vm.enqueue_runnable_delayed(r, true, d);
+                    if layout_done(vm, this) {
+                        let d = args.get(2).map(|v| i64v(*v)).unwrap_or(0);
+                        vm.enqueue_runnable_delayed(r, true, d);
+                    } else {
+                        // Like View.post, delayed view work commonly reads the
+                        // laid-out size. Running it before the first layout
+                        // races that size and can permanently bake in NaN/0.
+                        vm.enqueue_view_post_after_layout(r, true, this);
+                    }
                 }
             }
             Some(Some(V::I32(1)))
@@ -7430,12 +7438,17 @@ fn linear_vertical(vm: &Vm, this: u32) -> bool {
 fn min_dim(vm: &mut Vm, this: u32, key: u32, attr: &str) -> i32 {
     // A stored value wins even when it is 0 — `setMinimumWidth(0)`
     // is how guest code *clears* the inflated minimum.
+    let xml = attr_find(vm, this, attr).and_then(|v| lp_px(vm, v));
     if let Some(v) = pseudo_get(vm, this, key) {
-        return i32v(v);
+        let n = i32v(v);
+        // Framework skeleton constructors materialize the zero-initialized
+        // minimum field even when XML supplied one. Zero is only a real
+        // override when there is no inflated minimum to clear.
+        if n != 0 || xml.unwrap_or(0) == 0 {
+            return n;
+        }
     }
-    attr_find(vm, this, attr)
-        .and_then(|v| lp_px(vm, v))
-        .unwrap_or(0)
+    xml.unwrap_or(0)
 }
 
 fn theme_style_ref(res: &crate::res::ApkResources, theme_id: u32, attr_id: u32) -> Option<u32> {
@@ -7592,7 +7605,12 @@ fn apply_ctor_style(vm: &mut Vm, this: u32, args: &[V]) {
         if let Some(px) = ctor_style_value(vm, xml_style, def_attr, def_res, 0x0101_0095)
             .and_then(|v| lp_px(vm, v))
         {
-            pseudo_set(vm, this, P_TSIZE, V::F32(px as f32));
+            // A missing framework text appearance currently resolves to a
+            // one-unit sentinel in some legacy styles. Keeping that as a real
+            // pixel size collapses text measurement to a single pixel.
+            if px > 1 {
+                pseudo_set(vm, this, P_TSIZE, V::F32(px as f32));
+            }
         }
     }
 }
@@ -8262,6 +8280,40 @@ fn child_layout_weight(vm: &Vm, ch: u32) -> f32 {
         .unwrap_or(0.0)
 }
 
+fn view_text_size(vm: &mut Vm, this: u32) -> f32 {
+    match pseudo_get(vm, this, P_TSIZE) {
+        Some(V::F32(f)) => Some(f),
+        Some(V::I32(b)) => Some(f32::from_bits(b as u32)),
+        _ => None,
+    }
+    .or_else(|| {
+        attr_find(vm, this, "textSize").and_then(|v| match v {
+            V::F32(f) => Some(f),
+            V::I32(id) if id > 0 => vm.apk_res.as_ref().and_then(|r| r.dimen(id as u32)),
+            _ => None,
+        })
+    })
+    .or_else(|| {
+        match attr_find(vm, this, "textAppearance") {
+            // Framework textAppearanceLarge/Medium/Small attrs. Legacy XML
+            // commonly references them as theme attrs rather than concrete
+            // styles, and the framework style table is host-side.
+            Some(V::I32(0x0101_0040)) => Some(22.0),
+            Some(V::I32(0x0101_0041)) => Some(18.0),
+            Some(V::I32(0x0101_0042)) => Some(14.0),
+            Some(V::I32(id)) if id > 0 => vm
+                .apk_res
+                .as_ref()
+                .and_then(|r| r.style_item(id as u32, 0x0101_0095))
+                .map(crate::res::typed_px),
+            _ => None,
+        }
+    })
+    .unwrap_or(14.0)
+    .abs()
+    .max(1.0)
+}
+
 /// Generic `onMeasure` for framework skeleton containers: measure
 /// each child with margins, then fold the measured content size
 /// against the spec via `resolveSize`. The `measure` arm pre-seeds
@@ -8308,21 +8360,7 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
                 .or(hint_text)
                 .unwrap_or_default(),
         };
-        let ts = match pseudo_get(vm, this, P_TSIZE) {
-            Some(V::F32(f)) => Some(f),
-            Some(V::I32(b)) => Some(f32::from_bits(b as u32)),
-            _ => None,
-        }
-        .or_else(|| {
-            attr_find(vm, this, "textSize").and_then(|v| match v {
-                V::F32(f) => Some(f),
-                V::I32(id) if id > 0 => vm.apk_res.as_ref().and_then(|r| r.dimen(id as u32)),
-                _ => None,
-            })
-        })
-        .unwrap_or(14.0)
-        .abs()
-        .max(1.0);
+        let ts = view_text_size(vm, this);
         // An ImageView's content is its drawable: AOSP ImageView.
         // onMeasure reports the drawable's intrinsic size (still folded
         // through resolveSize below), never the parent's spec size.
@@ -8521,6 +8559,55 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
     let linear_v = linear && linear_vertical(vm, this);
     let linear_h = linear && !linear_v;
     let relative = !linear && vm.extends_named(&desc, "RelativeLayout");
+    let grid = !linear && (desc.contains("GridLayout") || vm.extends_named(&desc, "GridLayout"));
+    if grid {
+        let cols = attr_positive_int(vm, this, "columnCount")
+            .unwrap_or(1)
+            .max(1);
+        let mut cell_w = 0i32;
+        let mut cell_h = 0i32;
+        for c in kids.iter().copied() {
+            let V::Ref(ch) = c else { continue };
+            if ch == 0 || view_is_gone(vm, ch) {
+                continue;
+            }
+            measure_child(vm, this, ch, pw, 0, ph, 0, true);
+            let lp_obj = match pseudo_get(vm, ch, P_LP) {
+                Some(V::Ref(l)) => l,
+                _ => 0,
+            };
+            let ml = lp_field(vm, lp_obj, "leftMargin")
+                .and_then(|v| lp_px(vm, v))
+                .unwrap_or(0)
+                + lp_field(vm, lp_obj, "rightMargin")
+                    .and_then(|v| lp_px(vm, v))
+                    .unwrap_or(0);
+            let mv = lp_field(vm, lp_obj, "topMargin")
+                .and_then(|v| lp_px(vm, v))
+                .unwrap_or(0)
+                + lp_field(vm, lp_obj, "bottomMargin")
+                    .and_then(|v| lp_px(vm, v))
+                    .unwrap_or(0);
+            cell_w = cell_w.max((pint(vm, ch, P_MEAS_W) & 0x00FF_FFFF) + ml);
+            cell_h = cell_h.max((pint(vm, ch, P_MEAS_H) & 0x00FF_FFFF) + mv);
+        }
+        let rows = attr_positive_int(vm, this, "rowCount")
+            .unwrap_or_else(|| ((kids.len() as i32 + cols - 1) / cols).max(1))
+            .max(1);
+        pseudo_set(
+            vm,
+            this,
+            P_MEAS_W,
+            V::I32(resolve_size(cell_w * cols + pad_w, pw, true)),
+        );
+        pseudo_set(
+            vm,
+            this,
+            P_MEAS_H,
+            V::I32(resolve_size(cell_h * rows + pad_h, ph, true)),
+        );
+        return;
+    }
     let (mut cw, mut chh) = (0i32, 0i32);
     for c in kids.iter().copied() {
         let V::Ref(ch) = c else { continue };
@@ -9059,6 +9146,68 @@ fn gravity_y(
     }
 }
 
+fn grid_layout_fallback(vm: &mut Vm, this: u32, r: i32, b: i32, l: i32, t: i32) {
+    let _ = (r, b, l, t);
+    let (pad_l, pad_t, _, _) = view_padding(vm, this);
+    let cols = attr_positive_int(vm, this, "columnCount")
+        .unwrap_or(1)
+        .max(1);
+    let kids = children(vm, this);
+    let mut cell_w = 0i32;
+    let mut cell_h = 0i32;
+    for c in kids.iter().copied() {
+        let V::Ref(ch) = c else { continue };
+        if ch == 0 || view_is_gone(vm, ch) {
+            continue;
+        }
+        let lp_obj = match pseudo_get(vm, ch, P_LP) {
+            Some(V::Ref(lp)) => lp,
+            _ => 0,
+        };
+        let ml = lp_field(vm, lp_obj, "leftMargin")
+            .and_then(|v| lp_px(vm, v))
+            .unwrap_or(0)
+            + lp_field(vm, lp_obj, "rightMargin")
+                .and_then(|v| lp_px(vm, v))
+                .unwrap_or(0);
+        let mv = lp_field(vm, lp_obj, "topMargin")
+            .and_then(|v| lp_px(vm, v))
+            .unwrap_or(0)
+            + lp_field(vm, lp_obj, "bottomMargin")
+                .and_then(|v| lp_px(vm, v))
+                .unwrap_or(0);
+        cell_w = cell_w.max((pint(vm, ch, P_MEAS_W) & 0x00FF_FFFF) + ml);
+        cell_h = cell_h.max((pint(vm, ch, P_MEAS_H) & 0x00FF_FFFF) + mv);
+    }
+    for (index, c) in kids.iter().copied().enumerate() {
+        let V::Ref(ch) = c else { continue };
+        if ch == 0 || view_is_gone(vm, ch) {
+            continue;
+        }
+        let lp_obj = match pseudo_get(vm, ch, P_LP) {
+            Some(V::Ref(lp)) => lp,
+            _ => 0,
+        };
+        let ml = lp_field(vm, lp_obj, "leftMargin")
+            .and_then(|v| lp_px(vm, v))
+            .unwrap_or(0);
+        let mt = lp_field(vm, lp_obj, "topMargin")
+            .and_then(|v| lp_px(vm, v))
+            .unwrap_or(0);
+        let cw = pint(vm, ch, P_MEAS_W) & 0x00FF_FFFF;
+        let chh = pint(vm, ch, P_MEAS_H) & 0x00FF_FFFF;
+        let col = index as i32 % cols;
+        let row = index as i32 / cols;
+        let cl = pad_l + col * cell_w + ml;
+        let ct = pad_t + row * cell_h + mt;
+        let _ = vm.call_virtual(
+            ch,
+            "layout",
+            &[V::I32(cl), V::I32(ct), V::I32(cl + cw), V::I32(ct + chh)],
+        );
+    }
+}
+
 fn group_layout_fallback(vm: &mut Vm, this: u32, _l: i32, _t: i32, r: i32, b: i32) {
     let (pad_l, pad_t, pad_r, pad_b) = view_padding(vm, this);
     let desc = class_of(vm, V::Ref(this));
@@ -9073,6 +9222,10 @@ fn group_layout_fallback(vm: &mut Vm, this: u32, _l: i32, _t: i32, r: i32, b: i3
     let linear_h = linear && !linear_vertical(vm, this);
     if !linear && vm.extends_named(&desc, "RelativeLayout") {
         relative_layout_fallback(vm, this, r - _l, b - _t);
+        return;
+    }
+    if !linear && (desc.contains("GridLayout") || vm.extends_named(&desc, "GridLayout")) {
+        grid_layout_fallback(vm, this, r, b, _l, _t);
         return;
     }
     // Children are laid out in THIS view's content coordinates —
