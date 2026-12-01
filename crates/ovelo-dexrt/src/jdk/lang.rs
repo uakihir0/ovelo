@@ -590,7 +590,7 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Option<Option<
     }
     let t = sv(vm, args[0]).unwrap_or_default();
     let r: Option<V> = match name {
-        "length" => Some(V::I32(t.chars().count() as i32)),
+        "length" => Some(V::I32(t.encode_utf16().count() as i32)),
         "isEmpty" => Some(V::I32(t.is_empty() as i32)),
         "charAt" => Some(V::I32(
             t.chars()
