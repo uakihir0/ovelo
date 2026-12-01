@@ -12733,33 +12733,40 @@ pub(crate) fn sync_legacy_action_bar(vm: &mut Vm, activity: u32) {
     // fixed point because moving the first such item itself creates the
     // overflow affordance and shrinks the available width.
     let base_overflow = entries.iter().any(|e| e.show_as & 0x3 == 0);
-    let always_w: i32 = entries
-        .iter()
-        .filter(|e| e.show_as & 0x2 != 0)
-        .map(|e| e.width + 4)
-        .sum();
     let mut has_overflow = base_overflow;
     for _ in 0..2 {
         let reserve = if has_overflow { 40 } else { 0 };
-        let available = vm.window_size.0 - 8 - 4 - reserve - always_w;
+        let available = vm.window_size.0 - 8 - 4 - reserve;
+        let mut always_used = 0;
+        let mut forced_overflow = false;
+        for e in &mut entries {
+            if e.show_as & 0x3 == 2 {
+                if always_used + e.width <= available {
+                    e.direct = true;
+                    always_used += e.width + 4;
+                } else {
+                    e.direct = false;
+                    forced_overflow = true;
+                }
+            }
+        }
+        let available_if_room = available - always_used;
         let mut used = 0;
-        let mut if_room_overflow = false;
         for e in &mut entries {
             match e.show_as & 0x3 {
-                0 => e.direct = false,
-                2 => e.direct = true,
+                0 | 2 => {}
                 _ => {
-                    if used + e.width <= available {
+                    if used + e.width <= available_if_room {
                         e.direct = true;
                         used += e.width + 4;
                     } else {
                         e.direct = false;
-                        if_room_overflow = true;
+                        forced_overflow = true;
                     }
                 }
             }
         }
-        let new_overflow = base_overflow || if_room_overflow;
+        let new_overflow = base_overflow || forced_overflow;
         if new_overflow == has_overflow {
             break;
         }
