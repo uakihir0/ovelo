@@ -1960,8 +1960,9 @@ fn image_pixels_at(
                 return None;
             }
             // Owner-drawn drawable subclasses (Lottie, animated vector
-            // drawables, custom app drawables) are not bitmap wrappers.
-            // Scanning their object graph leaks unrelated Bitmaps through
+            // drawables, custom app drawables) are not bitmap wrappers unless
+            // resource loading explicitly rasterized them into P_BITMAP_SLOT.
+            // Scanning their wider object graph leaks unrelated Bitmaps through
             // context/composition references and then paints that stray
             // bitmap underneath the drawable's real custom draw ops.
             let owner_drawn = vm.heap.class_of(h).is_some_and(|ci| {
@@ -1970,7 +1971,7 @@ fn image_pixels_at(
                     .flatten()
                     .is_some()
             });
-            if owner_drawn {
+            if owner_drawn && pseudo_get(vm, h, P_BITMAP_SLOT).is_none() {
                 return None;
             }
             let direct_bitmap = match vm.heap.get(h) {
