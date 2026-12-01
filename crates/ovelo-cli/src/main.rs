@@ -1630,11 +1630,120 @@ fn extract_webview_assets(
     Some(root)
 }
 
+/// Serve extracted WebView assets on loopback. `file:` pages do not expose
+/// WebCrypto in WebKit, while password/generator apps treat the Android
+/// asset-loader origin as a secure browser origin. Loopback is likewise a
+/// potentially trustworthy origin and preserves relative module imports.
+fn webview_asset_server(root: &Path) -> Option<u16> {
+    use std::collections::HashMap;
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+    use std::sync::{Mutex, OnceLock};
+
+    fn serve(mut stream: std::net::TcpStream, root: PathBuf) {
+        let mut buf = [0u8; 8192];
+        let Ok(n) = stream.read(&mut buf) else { return };
+        let text = String::from_utf8_lossy(&buf[..n]);
+        let Some(line) = text.lines().next() else {
+            return;
+        };
+        let mut parts = line.split_whitespace();
+        if parts.next() != Some("GET") {
+            return;
+        }
+        let Some(raw_path) = parts.next() else { return };
+        let raw_path = raw_path.split(['?', '#']).next().unwrap_or("/");
+        let mut decoded = Vec::with_capacity(raw_path.len());
+        let bytes = raw_path.as_bytes();
+        let mut i = 0;
+        while i < bytes.len() {
+            if bytes[i] == b'%' && i + 2 < bytes.len() {
+                let hex = |b: u8| (b as char).to_digit(16);
+                if let (Some(a), Some(b)) = (hex(bytes[i + 1]), hex(bytes[i + 2])) {
+                    decoded.push((a * 16 + b) as u8);
+                    i += 3;
+                    continue;
+                }
+            }
+            decoded.push(bytes[i]);
+            i += 1;
+        }
+        let rel = String::from_utf8_lossy(&decoded).into_owned();
+        let rel = rel.trim_start_matches('/');
+        if rel.split('/').any(|part| part == ".." || part == ".") {
+            let _ = stream.write_all(b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n");
+            return;
+        }
+        let rel = if rel.is_empty() || rel.ends_with('/') {
+            format!("{rel}index.html")
+        } else {
+            rel.to_string()
+        };
+        let path = root.join(rel);
+        let Ok(bytes) = std::fs::read(&path) else {
+            let _ = stream.write_all(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n");
+            return;
+        };
+        let ext = path
+            .extension()
+            .and_then(|e| e.to_str())
+            .unwrap_or_default();
+        let mime = match ext {
+            "html" => "text/html; charset=utf-8",
+            "js" | "mjs" => "text/javascript; charset=utf-8",
+            "css" => "text/css; charset=utf-8",
+            "json" | "webmanifest" => "application/json",
+            "svg" => "image/svg+xml",
+            "png" => "image/png",
+            "jpg" | "jpeg" => "image/jpeg",
+            "webp" => "image/webp",
+            "woff" => "font/woff",
+            "woff2" => "font/woff2",
+            _ => "application/octet-stream",
+        };
+        let head = format!(
+            "HTTP/1.1 200 OK\r\nContent-Type: {mime}\r\nContent-Length: {}\r\nCache-Control: no-cache\r\n\r\n",
+            bytes.len()
+        );
+        let _ = stream.write_all(head.as_bytes());
+        let _ = stream.write_all(&bytes);
+    }
+
+    static SERVERS: OnceLock<Mutex<HashMap<PathBuf, u16>>> = OnceLock::new();
+    let servers = SERVERS.get_or_init(|| Mutex::new(HashMap::new()));
+    let mut servers = servers.lock().ok()?;
+    if let Some(port) = servers.get(root) {
+        return Some(*port);
+    }
+    let listener = TcpListener::bind(("127.0.0.1", 0)).ok()?;
+    let port = listener.local_addr().ok()?.port();
+    let root_owned = root.to_path_buf();
+    std::thread::spawn(move || {
+        for stream in listener.incoming().flatten() {
+            let root = root_owned.clone();
+            std::thread::spawn(move || serve(stream, root));
+        }
+    });
+    servers.insert(root.to_path_buf(), port);
+    Some(port)
+}
+
 fn webview_file_request(
     vm: &ovelo_dexrt::Vm,
     data_dir: &std::path::Path,
     url: &str,
 ) -> Option<ovelo_host::WebViewRequest> {
+    if let Some(asset) = url.strip_prefix("https://appassets.androidplatform.net/assets/") {
+        let asset = asset.split(['?', '#']).next().unwrap_or_default();
+        if asset.is_empty() {
+            return None;
+        }
+        let root = extract_webview_assets(vm, data_dir)?;
+        let port = webview_asset_server(&root)?;
+        return Some(ovelo_host::WebViewRequest::LoadUrl(format!(
+            "http://127.0.0.1:{port}/{asset}"
+        )));
+    }
     let asset = url
         .strip_prefix("file:///android_asset/")?
         .split(['?', '#'])
