@@ -401,6 +401,9 @@ pub struct GuestUi {
     /// `vm.view_gen` the mounted tree was materialized against —
     /// re-materialize only when the view store actually changed.
     dex_gen_seen: u64,
+    /// `vm.draw_gen` the mounted tree was materialized against —
+    /// draw-only invalidation must recapture ops without forcing layout.
+    dex_draw_gen_seen: u64,
     /// Dex handles that already received `onAttachedToWindow` — the
     /// callback fires once per attach, like ViewRootImpl's
     /// dispatchAttachedToWindow (fossify views start their data loads
@@ -726,6 +729,7 @@ impl GuestUi {
             dex_root: 0,
             dex_mounted: None,
             dex_gen_seen: u64::MAX,
+            dex_draw_gen_seen: u64::MAX,
             dex_attached: HashSet::new(),
             attach_pending: Vec::new(),
             guest_content_set: false,
@@ -1697,6 +1701,7 @@ impl GuestUi {
     /// handle is unchanged — activity switches replace which tree is current.
     pub fn invalidate_dex_tree(&mut self) {
         self.dex_gen_seen = u64::MAX;
+        self.dex_draw_gen_seen = u64::MAX;
     }
 
     /// Materialize the Activity's dex view tree (from `setContentView(res)`
@@ -1726,7 +1731,11 @@ impl GuestUi {
         // Tree unchanged since the mounted materialize — skip the
         // per-node info build (the per-frame dominant cost).
         let mounted = self.guest_content_set || self.dex_mounted.is_some();
-        if self.dex_root == root && mounted && self.dex_gen_seen == vm.view_gen {
+        if self.dex_root == root
+            && mounted
+            && self.dex_gen_seen == vm.view_gen
+            && self.dex_draw_gen_seen == vm.draw_gen
+        {
             return true;
         }
         // Window attachment is a property of being the activity content,
@@ -1783,6 +1792,7 @@ impl GuestUi {
             self.overlay_dex_handles = current;
             self.dex_root = root;
             self.dex_gen_seen = vm.view_gen;
+            self.dex_draw_gen_seen = vm.draw_gen;
             return true;
         }
         if !self.root.overlays.is_empty() {
@@ -1796,6 +1806,7 @@ impl GuestUi {
                 self.dex_root = 0;
                 self.dex_mounted = None;
                 self.dex_gen_seen = u64::MAX;
+                self.dex_draw_gen_seen = u64::MAX;
                 self.dex_attached.clear();
                 self.root.set_content_view(Box::new(ViewGroup::new(
                     Length::MatchParent,
@@ -1870,6 +1881,7 @@ impl GuestUi {
             self.root.bg = Color::srgb((argb >> 16) as u8, (argb >> 8) as u8, argb as u8);
         }
         self.dex_gen_seen = vm.view_gen;
+        self.dex_draw_gen_seen = vm.draw_gen;
         true
     }
 

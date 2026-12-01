@@ -24,9 +24,9 @@ const P_VIEW_ID: u32 = u32::MAX - 7;
 const P_CHILDREN: u32 = u32::MAX - 8;
 pub(crate) const P_PARENT: u32 = u32::MAX - 9;
 const P_TAG: u32 = u32::MAX - 10;
-/// Bumped by `invalidate`/`postInvalidate` — the value is never read;
-/// the write exists to move `view_gen` so draw-only changes repaint.
-const P_INVALID_SEQ: u32 = u32::MAX - 49;
+/// Bumped by `invalidate`/`postInvalidate` and drawable callbacks as a
+/// draw-only capture sequence. It deliberately does not dirty layout.
+pub(crate) const P_INVALID_SEQ: u32 = u32::MAX - 49;
 /// Set while the view is attached to a window — `isAttachedToWindow`
 /// must report false before `onAttachedToWindow` actually fires
 /// (AbstractComposeView defers `ensureCompositionCreated` until it
@@ -537,7 +537,7 @@ fn attr_map(vm: &Vm, h: u32) -> Option<&Vec<(V, V)>> {
     }
 }
 
-fn attr_find(vm: &Vm, h: u32, name: &str) -> Option<V> {
+pub(crate) fn attr_find(vm: &Vm, h: u32, name: &str) -> Option<V> {
     for (k, v) in attr_map(vm, h)? {
         if let V::Ref(kh) = k {
             if vm.heap.str_val(*kh) == Some(name) {
@@ -1118,6 +1118,12 @@ pub(crate) fn invalid_seq(vm: &Vm, h: u32) -> i32 {
     pint(vm, h, P_INVALID_SEQ)
 }
 
+pub(crate) fn bump_invalid_seq(vm: &mut Vm, h: u32) {
+    let n = pint(vm, h, P_INVALID_SEQ);
+    pseudo_set(vm, h, P_INVALID_SEQ, V::I32(n.wrapping_add(1)));
+    vm.draw_gen = vm.draw_gen.wrapping_add(1);
+}
+
 fn value_references_bitmap(vm: &Vm, v: V, bitmap: u32) -> bool {
     let mut seen = hashbrown::HashSet::new();
     let mut queue = std::collections::VecDeque::from([(v, 0u32)]);
@@ -1154,8 +1160,7 @@ pub(crate) fn invalidate_bitmap_users(vm: &mut Vm, bitmap: u32) {
         if pseudo_get(vm, h, P_IMAGE)
             .is_some_and(|image| value_references_bitmap(vm, image, bitmap))
         {
-            let n = pint(vm, h, P_INVALID_SEQ);
-            pseudo_set(vm, h, P_INVALID_SEQ, V::I32(n.wrapping_add(1)));
+            bump_invalid_seq(vm, h);
         }
     }
 }
@@ -1957,6 +1962,21 @@ fn image_pixels_at(
         }
         V::Ref(h) => {
             if !seen.insert(h) {
+                return None;
+            }
+            // Owner-drawn drawable subclasses (Lottie, animated vector
+            // drawables, custom app drawables) are not bitmap wrappers unless
+            // resource loading explicitly rasterized them into P_BITMAP_SLOT.
+            // Scanning their wider object graph leaks unrelated Bitmaps through
+            // context/composition references and then paints that stray
+            // bitmap underneath the drawable's real custom draw ops.
+            let owner_drawn = vm.heap.class_of(h).is_some_and(|ci| {
+                vm.find_method_on_chain_sig(ci, "draw", &["Landroid/graphics/Canvas;"])
+                    .ok()
+                    .flatten()
+                    .is_some()
+            });
+            if owner_drawn && pseudo_get(vm, h, P_BITMAP_SLOT).is_none() {
                 return None;
             }
             let direct_bitmap = match vm.heap.get(h) {
@@ -4120,8 +4140,7 @@ pub(crate) fn call(
             } else if name == "unlockCanvasAndPost" {
                 if let Some(V::Ref(owner)) = pseudo_get(vm, this, crate::jdk::P_TARGET) {
                     if owner != 0 {
-                        let n = pint(vm, owner, P_INVALID_SEQ);
-                        pseudo_set(vm, owner, P_INVALID_SEQ, V::I32(n.wrapping_add(1)));
+                        bump_invalid_seq(vm, owner);
                         if crate::dbg_flag("OVELO_DRAWDBG") {
                             eprintln!("[surfacedbg] post holder h{this} owner h{owner}");
                         }
@@ -4565,8 +4584,7 @@ pub(crate) fn call(
         | "setImageResource" => {
             let image = args.get(1).copied().unwrap_or(V::I32(0));
             pseudo_set(vm, this, P_IMAGE, image);
-            let n = pint(vm, this, P_INVALID_SEQ);
-            pseudo_set(vm, this, P_INVALID_SEQ, V::I32(n.wrapping_add(1)));
+            bump_invalid_seq(vm, this);
             if name == "setImageDrawable" {
                 if let V::Ref(dh) = image {
                     if dh != 0 {
@@ -5404,19 +5422,17 @@ pub(crate) fn call(
         }
         "willNotDraw" => Some(Some(V::I32(0))),
         "invalidateDrawable" => {
-            let n = pint(vm, this, P_INVALID_SEQ);
-            pseudo_set(vm, this, P_INVALID_SEQ, V::I32(n.wrapping_add(1)));
+            bump_invalid_seq(vm, this);
             Some(None)
         }
         "invalidate" | "postInvalidate" => {
-            // A draw-only change touches no layout/text field, but the
-            // host only re-records draw ops when `view_gen` moved —
-            // a dedicated sequence slot flips on every invalidate so
-            // the next traversal re-runs guest_draw_ops for this tree.
-            let n = pint(vm, this, P_INVALID_SEQ);
-            pseudo_set(vm, this, P_INVALID_SEQ, V::I32(n.wrapping_add(1)));
+            // A draw-only change touches no layout/text field. Keep it
+            // out of `view_gen` (which triggers measurement), but wake
+            // the materializer through `draw_gen` so animation frames
+            // are recaptured even while the app is otherwise idle.
+            bump_invalid_seq(vm, this);
             if crate::dbg_flag("OVELO_VIEWDBG") {
-                eprintln!("[viewdbg] invalidate h{this} seq={}", n + 1);
+                eprintln!("[viewdbg] invalidate h{this} seq={}", invalid_seq(vm, this));
             }
             Some(None)
         }
@@ -5443,8 +5459,7 @@ pub(crate) fn call(
                     pseudo_set(vm, dh, P_DRAWABLE_CALLBACK, V::Ref(this));
                 }
             }
-            let n = pint(vm, this, P_INVALID_SEQ);
-            pseudo_set(vm, this, P_INVALID_SEQ, V::I32(n.wrapping_add(1)));
+            bump_invalid_seq(vm, this);
             Some(None)
         }
         "setBackgroundResource" => {
@@ -7900,7 +7915,7 @@ pub(crate) fn set_gravity_state(vm: &mut Vm, h: u32, gravity: i32) {
 }
 
 /// View padding in physical LTR order, including uniform `android:padding`.
-fn view_padding(vm: &Vm, h: u32) -> (i32, i32, i32, i32) {
+pub(crate) fn view_padding(vm: &Vm, h: u32) -> (i32, i32, i32, i32) {
     let base = lp_px(vm, attr_find(vm, h, "padding").unwrap_or(V::I32(0))).unwrap_or(0);
     let xml = (
         padding_component(vm, h, "paddingLeft", Some("paddingStart"), base),

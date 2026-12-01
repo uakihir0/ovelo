@@ -2706,13 +2706,29 @@ fn matrix_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opt
                     .iter()
                     .take_while(|v| matches!(v, V::F32(_) | V::F64(_) | V::I32(_) | V::I64(_)))
                     .count();
-                let (a1, a2, px, py) = (
-                    flt(arg(args, 1)),
-                    flt(arg(args, 2)),
-                    if nfloats >= 4 { flt(arg(args, 3)) } else { 0.0 },
-                    if nfloats >= 4 { flt(arg(args, 4)) } else { 0.0 },
-                );
+                let (a1, a2) = (flt(arg(args, 1)), flt(arg(args, 2)));
                 let kind = if kind == "SinCos" { "Rotate" } else { kind };
+                let base_floats = if kind == "Rotate" && n == "setSinCos" {
+                    2
+                } else if kind == "Rotate" {
+                    1
+                } else {
+                    2
+                };
+                // Pivot overloads carry exactly two more floats than the
+                // base op (`preRotate(deg, px, py)` is 3, not 4). The
+                // caller already split the numeric arguments, so decode
+                // the pivot here before interpreting a1/a2.
+                let has_pivot =
+                    matches!(kind, "Scale" | "Rotate" | "Skew") && nfloats == base_floats + 2;
+                let (px, py) = if has_pivot {
+                    (
+                        flt(arg(args, 1 + base_floats)),
+                        flt(arg(args, 2 + base_floats)),
+                    )
+                } else {
+                    (0.0, 0.0)
+                };
                 let op = if kind == "Rotate" && n == "setSinCos" || kind == "SinCos" {
                     // setSinCos(sinValue, cosValue[, px, py])
                     let (s, c) = (a1, a2);
@@ -3936,12 +3952,78 @@ fn guest_draw_ops_impl(vm: &mut Vm, view: u32, w: i32, h: i32, expand: bool) -> 
                 }
             }
         };
-        super::android::rect_write(vm, rh, 0, 0, w, h);
+        // ImageView's configureBounds applies both padding and the
+        // scale type before the drawable draws. The lightweight path
+        // cannot rely on ImageView having run that framework method, so
+        // fit the drawable into the same content rect here. In
+        // particular fitCenter must scale uniformly; treating the full
+        // 0dp-constrained cell as the drawable bounds horizontally
+        // squashes square compositions such as Lottie play/pause icons.
+        let (pl, pt, pr, pb) = super::view::view_padding(vm, view);
+        let (cw, ch) = ((w - pl - pr).max(0), (h - pt - pb).max(0));
+        let mut intrinsic = |method: &str| {
+            // Drawable's base implementation reports -1 (no intrinsic
+            // size). Calling the host fallback here would instead echo
+            // the bounds written by the previous frame, freezing the
+            // aspect ratio forever after the first fitCenter capture.
+            let overridden = vm.heap.class_of(d).is_some_and(|ci| {
+                vm.find_method_on_chain_sig(ci, method, &[])
+                    .ok()
+                    .flatten()
+                    .is_some()
+            });
+            if !overridden {
+                return -1;
+            }
+            vm.call_virtual_sig(d, method, &[], &[])
+                .ok()
+                .flatten()
+                .map(i32v)
+                .unwrap_or(-1)
+        };
+        let (iw, ih) = (
+            intrinsic("getIntrinsicWidth"),
+            intrinsic("getIntrinsicHeight"),
+        );
+        let scale_type = match super::view::attr_find(vm, view, "scaleType") {
+            Some(V::I32(v)) => v,
+            _ => 3,
+        };
+        let (dw, dh) = if scale_type == 1 || iw <= 0 || ih <= 0 {
+            (cw, ch)
+        } else {
+            // ImageView.ScaleType: MATRIX=0, FIT_XY=1, FIT_START=2,
+            // FIT_CENTER=3, FIT_END=4, CENTER=5, CENTER_CROP=6,
+            // CENTER_INSIDE=7. The host cannot use ImageView's draw
+            // matrix on this owner-drawn path, so it folds the same
+            // effective scale into the drawable bounds.
+            let fit = cw as f32 / iw as f32;
+            let fit_y = ch as f32 / ih as f32;
+            let scale = match scale_type {
+                2..=4 => fit.min(fit_y),
+                5 => 1.0,
+                6 => fit.max(fit_y),
+                7 if iw <= cw && ih <= ch => 1.0,
+                7 => fit.min(fit_y),
+                _ => 1.0,
+            };
+            (
+                (iw as f32 * scale).round().max(1.0) as i32,
+                (ih as f32 * scale).round().max(1.0) as i32,
+            )
+        };
+        let (dx, dy) = match scale_type {
+            0 | 2 => (0, 0),
+            4 => ((cw - dw).max(0), (ch - dh).max(0)),
+            _ => ((cw - dw) / 2, (ch - dh) / 2),
+        };
+        let (bl, bt, br, bb) = (pl + dx, pt + dy, pl + dx + dw, pt + dy + dh);
+        super::android::rect_write(vm, rh, bl, bt, br, bb);
         let _ = vm.call_virtual_sig(
             d,
             "setBounds",
             &["I", "I", "I", "I"],
-            &[V::I32(0), V::I32(0), V::I32(w), V::I32(h)],
+            &[V::I32(bl), V::I32(bt), V::I32(br), V::I32(bb)],
         );
         let r = vm.call_virtual_sig(d, "draw", &["Landroid/graphics/Canvas;"], &[V::Ref(canvas)]);
         if let Err(e) = &r {
@@ -4186,6 +4268,17 @@ fn expand_nested_alpha(
     alpha: f32,
 ) -> Vec<CanvasOp> {
     let mut out = Vec::with_capacity(ops.len());
+    expand_nested_alpha_into(vm, ops, path, alpha, &mut out);
+    out
+}
+
+fn expand_nested_alpha_into(
+    vm: &Vm,
+    ops: &[CanvasOp],
+    path: &mut Vec<u32>,
+    alpha: f32,
+    out: &mut Vec<CanvasOp>,
+) {
     for op in ops {
         let CanvasOp::Nested { node } = op else {
             out.push(scale_op_alpha(op, alpha));
@@ -4194,15 +4287,15 @@ fn expand_nested_alpha(
         if path.contains(node) {
             continue;
         }
-        let inner = match pseudo_get(vm, *node, PK_RECCANVAS) {
+        let inner: &[CanvasOp] = match pseudo_get(vm, *node, PK_RECCANVAS) {
             Some(V::Ref(ch)) if ch != 0 => match vm.heap.get(ch) {
                 Some(Obj::Host {
                     state: HostState::CanvasOps(inner),
                     ..
-                }) => inner.clone(),
-                _ => Vec::new(),
+                }) => inner,
+                _ => &[],
             },
-            _ => Vec::new(),
+            _ => &[],
         };
         if crate::dbg_flag("OVELO_DRAWDBG_DUMP") {
             eprintln!(
@@ -4239,11 +4332,10 @@ fn expand_nested_alpha(
             out.push(CanvasOp::Translate { dx, dy });
         }
         path.push(*node);
-        out.extend(expand_nested_alpha(vm, &inner, path, node_alpha));
+        expand_nested_alpha_into(vm, inner, path, node_alpha, out);
         path.pop();
         out.push(CanvasOp::Restore);
     }
-    out
 }
 
 impl Default for PaintState {
