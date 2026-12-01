@@ -442,7 +442,14 @@ fn blend_paint_px(out: &mut [u8], i: usize, paint: PaintState) {
 
 fn blend_paint_px_coverage(out: &mut [u8], i: usize, paint: PaintState, num: u32, den: u32) {
     if paint.blend_mode == 1 {
-        out[i..i + 4].fill(0);
+        if num >= den {
+            out[i..i + 4].fill(0);
+        } else if num != 0 {
+            let keep = den - num;
+            for c in 0..4 {
+                out[i + c] = ((out[i + c] as u32 * keep + den / 2) / den) as u8;
+            }
+        }
     } else {
         blend_px_coverage(out, i, paint.draw_argb(), num, den);
     }
