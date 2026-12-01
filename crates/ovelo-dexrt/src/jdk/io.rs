@@ -2,7 +2,7 @@
 
 use super::rx::{full_match, Rx};
 use super::*;
-use crate::value::{DigestState, HostState, Obj, SocketState, V};
+use crate::value::{DigestState, HostState, InflaterState, Obj, SocketState, V};
 use hmac::Mac as _;
 use sha2::Digest as _;
 use x509_parser::prelude::FromDer as _;
@@ -25,6 +25,10 @@ pub(crate) fn call(
         mac_call(vm, name, args)?
     } else if class == "Ljavax/crypto/spec/SecretKeySpec;" {
         key_spec_call(vm, name, args)?
+    } else if class == "Ljava/util/zip/CRC32;" {
+        crc32_call(vm, name, args)
+    } else if class == "Ljava/util/zip/Inflater;" {
+        inflater_call(vm, name, args)?
     } else if class == "Ljava/util/jar/JarFile;" || class == "Ljava/util/zip/ZipFile;" {
         zip_file_call(vm, class, name, args)
     } else if class == "Ljava/util/jar/JarEntry;" || class == "Ljava/util/zip/ZipEntry;" {
@@ -6518,6 +6522,247 @@ const P_SOCKET_PEER: u32 = u32::MAX - 922;
 const P_SESSION_PEER_CERTS: u32 = u32::MAX - 923;
 const P_SESSION_PROTOCOL: u32 = u32::MAX - 924;
 const P_SESSION_CIPHER: u32 = u32::MAX - 925;
+
+fn crc32_update(mut crc: u32, bytes: &[u8]) -> u32 {
+    for &b in bytes {
+        crc ^= b as u32;
+        for _ in 0..8 {
+            crc = (crc >> 1) ^ (0xedb8_8320 & 0u32.wrapping_sub(crc & 1));
+        }
+    }
+    crc
+}
+
+fn crc32_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
+    let V::Ref(this) = args.first().copied().unwrap_or(V::Ref(0)) else {
+        return None;
+    };
+    match name {
+        "<init>" => {
+            if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(this) {
+                *state = HostState::Slot(V::I32(-1));
+            }
+            Some(None)
+        }
+        "update" => {
+            let mut crc = match vm.heap.get(this) {
+                Some(Obj::Host {
+                    state: HostState::Slot(V::I32(c)),
+                    ..
+                }) => *c as u32,
+                _ => u32::MAX,
+            };
+            match args.get(1).copied() {
+                Some(V::Ref(h)) => {
+                    let bytes = inflater_bytes(vm, V::Ref(h));
+                    let off = args.get(2).map(|v| i64v(*v).max(0) as usize).unwrap_or(0);
+                    let len = args
+                        .get(3)
+                        .map(|v| i64v(*v).max(0) as usize)
+                        .unwrap_or(bytes.len().saturating_sub(off));
+                    crc = crc32_update(
+                        crc,
+                        &bytes[off.min(bytes.len())..(off + len).min(bytes.len())],
+                    );
+                }
+                Some(v) => crc = crc32_update(crc, &[i64v(v) as u8]),
+                None => {}
+            }
+            if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(this) {
+                *state = HostState::Slot(V::I32(crc as i32));
+            }
+            Some(None)
+        }
+        "getValue" => {
+            let crc = match vm.heap.get(this) {
+                Some(Obj::Host {
+                    state: HostState::Slot(V::I32(c)),
+                    ..
+                }) => *c as u32,
+                _ => u32::MAX,
+            } ^ u32::MAX;
+            Some(Some(V::I64(crc as i64)))
+        }
+        "reset" => {
+            if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(this) {
+                *state = HostState::Slot(V::I32(-1));
+            }
+            Some(None)
+        }
+        _ => None,
+    }
+}
+
+fn inflater_bytes(vm: &Vm, v: V) -> Vec<u8> {
+    match v {
+        V::Ref(h) => match vm.heap.get(h) {
+            Some(Obj::Array { data, .. }) => data.iter().map(|v| i64v(*v) as u8).collect(),
+            _ => Vec::new(),
+        },
+        _ => Vec::new(),
+    }
+}
+
+fn inflater_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+    let V::Ref(this) = args.first().copied().unwrap_or(V::Ref(0)) else {
+        return Ok(None);
+    };
+    Ok(match name {
+        "<init>" => {
+            let nowrap = args.get(1).map(|v| i32v(*v) != 0).unwrap_or(false);
+            if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(this) {
+                *state = HostState::Inflater(Box::new(InflaterState {
+                    engine: flate2::Decompress::new(!nowrap),
+                    input: Vec::new(),
+                    pos: 0,
+                    zlib_header: !nowrap,
+                    finished: false,
+                }));
+            }
+            Some(None)
+        }
+        "setInput" => {
+            let bytes = inflater_bytes(vm, args.get(1).copied().unwrap_or(V::Ref(0)));
+            let off = args.get(2).map(|v| i64v(*v).max(0) as usize).unwrap_or(0);
+            let len = args
+                .get(3)
+                .map(|v| i64v(*v).max(0) as usize)
+                .unwrap_or(bytes.len().saturating_sub(off));
+            if let Some(Obj::Host {
+                state: HostState::Inflater(st),
+                ..
+            }) = vm.heap.get_mut(this)
+            {
+                st.input = bytes.into_iter().skip(off).take(len).collect();
+                st.pos = 0;
+            }
+            Some(None)
+        }
+        "inflate" => {
+            let dst = args.get(1).copied().unwrap_or(V::Ref(0));
+            let cap = match dst {
+                V::Ref(h) => match vm.heap.get(h) {
+                    Some(Obj::Array { data, .. }) => data.len(),
+                    _ => 0,
+                },
+                _ => 0,
+            };
+            let off = args.get(2).map(|v| i64v(*v).max(0) as usize).unwrap_or(0);
+            let want = args
+                .get(3)
+                .map(|v| i64v(*v).max(0) as usize)
+                .unwrap_or(cap.saturating_sub(off))
+                .min(cap.saturating_sub(off));
+            let mut produced = 0usize;
+            let mut out = vec![0u8; want];
+            let mut err = None;
+            if let Some(Obj::Host {
+                state: HostState::Inflater(st),
+                ..
+            }) = vm.heap.get_mut(this)
+            {
+                if st.finished || want == 0 {
+                    produced = 0;
+                } else {
+                    let input = st.input.clone();
+                    let before_in = st.engine.total_in();
+                    let before_out = st.engine.total_out();
+                    match st.engine.decompress(
+                        &input[st.pos.min(input.len())..],
+                        &mut out,
+                        flate2::FlushDecompress::None,
+                    ) {
+                        Ok(status) => {
+                            let consumed = (st.engine.total_in() - before_in) as usize;
+                            produced = (st.engine.total_out() - before_out) as usize;
+                            st.pos = (st.pos + consumed).min(st.input.len());
+                            if matches!(status, flate2::Status::StreamEnd) {
+                                st.finished = true;
+                            }
+                        }
+                        Err(e) => err = Some(e.to_string()),
+                    }
+                }
+            }
+            if let Some(e) = err {
+                return Err(vm.throw_builtin("Ljava/util/zip/DataFormatException;", &e));
+            }
+            if let (V::Ref(dh), true) = (dst, produced != 0) {
+                if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(dh) {
+                    for (i, b) in out.iter().take(produced).enumerate() {
+                        if off + i < data.len() {
+                            data[off + i] = V::I32(*b as i8 as i32);
+                        }
+                    }
+                }
+            }
+            Some(Some(V::I32(produced as i32)))
+        }
+        "needsInput" => {
+            let r = match vm.heap.get(this) {
+                Some(Obj::Host {
+                    state: HostState::Inflater(st),
+                    ..
+                }) => st.pos >= st.input.len(),
+                _ => true,
+            };
+            Some(Some(V::I32(r as i32)))
+        }
+        "finished" => {
+            let r = match vm.heap.get(this) {
+                Some(Obj::Host {
+                    state: HostState::Inflater(st),
+                    ..
+                }) => st.finished,
+                _ => true,
+            };
+            Some(Some(V::I32(r as i32)))
+        }
+        "getRemaining" => {
+            let r = match vm.heap.get(this) {
+                Some(Obj::Host {
+                    state: HostState::Inflater(st),
+                    ..
+                }) => st.input.len().saturating_sub(st.pos),
+                _ => 0,
+            };
+            Some(Some(V::I32(r as i32)))
+        }
+        "reset" => {
+            if let Some(Obj::Host {
+                state: HostState::Inflater(st),
+                ..
+            }) = vm.heap.get_mut(this)
+            {
+                st.engine.reset(st.zlib_header);
+                st.input.clear();
+                st.pos = 0;
+                st.finished = false;
+            }
+            Some(None)
+        }
+        "end" => Some(None),
+        "needsDictionary" => Some(Some(V::I32(0))),
+        "getBytesRead" | "getBytesWritten" => {
+            let r = match vm.heap.get(this) {
+                Some(Obj::Host {
+                    state: HostState::Inflater(st),
+                    ..
+                }) => {
+                    if name == "getBytesRead" {
+                        st.engine.total_in()
+                    } else {
+                        st.engine.total_out()
+                    }
+                }
+                _ => 0,
+            };
+            Some(Some(V::I64(r as i64)))
+        }
+        "getAdler" => Some(Some(V::I64(0))),
+        _ => return Ok(None),
+    })
+}
 
 fn socket_shared() -> HostState {
     HostState::Socket(std::rc::Rc::new(std::cell::RefCell::new(

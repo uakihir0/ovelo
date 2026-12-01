@@ -30,6 +30,7 @@ webpki-roots = "1"
 x509-parser = "0.16"
 quick-xml = "0.41"
 base64 = "0.22"
+flate2 = "1"
 
 [dev-dependencies]
 ovelo-dex = { path = "../ovelo-dex", features = ["testkit"] }

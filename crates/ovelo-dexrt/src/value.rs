@@ -297,8 +297,34 @@ pub enum HostState {
     /// `View.onDraw` append [`CanvasOp`]s the host view materializer
     /// replays into the real surface.
     CanvasOps(Vec<CanvasOp>),
+    /// A streaming `java.util.zip.Inflater`.
+    Inflater(Box<InflaterState>),
     /// An `android.util.JsonReader` cursor.
     JsonReader(Box<JsonReaderState>),
+}
+
+/// Streaming state for `java.util.zip.Inflater`.
+pub struct InflaterState {
+    /// Low-level deflate engine.
+    pub engine: flate2::Decompress,
+    /// Current compressed input bytes.
+    pub input: Vec<u8>,
+    /// Read cursor into `input`.
+    pub pos: usize,
+    /// Whether the stream expects a zlib wrapper.
+    pub zlib_header: bool,
+    /// Whether the deflate stream reached its end.
+    pub finished: bool,
+}
+
+impl std::fmt::Debug for InflaterState {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("InflaterState")
+            .field("pos", &self.pos)
+            .field("remaining", &(self.input.len().saturating_sub(self.pos)))
+            .field("finished", &self.finished)
+            .finish()
+    }
 }
 
 /// One absolute `android.graphics.Path` command. Relative path methods
