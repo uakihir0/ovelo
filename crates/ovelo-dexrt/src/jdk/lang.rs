@@ -3305,6 +3305,11 @@ fn enum_values(vm: &mut Vm, class: &str) -> V {
 
 /// The enum constants of `class` in declaration order.
 pub(crate) fn enum_value_list(vm: &mut Vm, class: &str) -> Vec<V> {
+    // EnumSet.allOf/Enum.valueOf are active uses of the enum class: its
+    // constants do not exist in the static table until <clinit> has run.
+    if let Some(idx) = vm.type_index_of(class) {
+        let _ = vm.ensure_class_init(idx);
+    }
     let mut vals = Vec::new();
     for (di, d) in vm.all_dexes().iter().enumerate() {
         for cd in d.class_defs() {

@@ -2252,6 +2252,7 @@ const P_RX_SPANS: u64 = 0xFFFD_FEF4;
 const P_RX_LO: u64 = 0xFFFD_FEF5;
 const P_RX_HI: u64 = 0xFFFD_FEF6;
 const P_RX_FROM: u64 = 0xFFFD_FEF7;
+const P_RX_APPEND_POS: u64 = 0xFFFD_FEF8;
 
 /// Persist a search result on the matcher: `Ref(0)` = searched, no
 /// match; `Ref([I)` = flat slot array `[g0s, g0e, g1s, g1e, …]`, -1 for
@@ -2280,6 +2281,83 @@ fn rx_spans(vm: &Vm, h: u32) -> Option<Vec<i32>> {
         },
         _ => None,
     }
+}
+
+fn append_to_strbuf(vm: &mut Vm, mut h: u32, add: &str) {
+    for _ in 0..4 {
+        if matches!(
+            vm.heap.get(h),
+            Some(Obj::Host {
+                state: HostState::StrBuf(_),
+                ..
+            })
+        ) {
+            break;
+        }
+        match pseudo_get(vm, h, P_DATA) {
+            Some(V::Ref(next)) if next != h => h = next,
+            _ => break,
+        }
+    }
+    if let Some(Obj::Host {
+        state: HostState::StrBuf(buf),
+        ..
+    }) = vm.heap.get_mut(h)
+    {
+        buf.push_str(add);
+    }
+}
+
+fn rx_expand_replacement(t: &[char], m: &[Option<usize>], rep: &str) -> String {
+    let mut out: Vec<char> = Vec::new();
+    let rep_chars: Vec<char> = rep.chars().collect();
+    let mut i = 0;
+    while i < rep_chars.len() {
+        if rep_chars[i] == '$' && i + 1 < rep_chars.len() {
+            if rep_chars[i + 1] == '{' {
+                if let Some(close) = rep_chars[i + 2..].iter().position(|c| *c == '}') {
+                    let name: String = rep_chars[i + 2..i + 2 + close].iter().collect();
+                    if let Ok(g) = name.parse::<usize>() {
+                        if 2 * g + 1 < m.len() {
+                            if let (Some(a), Some(b)) = (m[2 * g], m[2 * g + 1]) {
+                                out.extend_from_slice(&t[a..b]);
+                            }
+                        }
+                    }
+                    i += 3 + close;
+                    continue;
+                }
+            } else if rep_chars[i + 1].is_ascii_digit() {
+                let mut j = i + 1;
+                while j < rep_chars.len() && rep_chars[j].is_ascii_digit() {
+                    j += 1;
+                }
+                let mut k = j;
+                loop {
+                    let g: usize = rep_chars[i + 1..k]
+                        .iter()
+                        .collect::<String>()
+                        .parse()
+                        .unwrap_or(usize::MAX);
+                    if 2 * g + 1 < m.len() || k <= i + 2 {
+                        if 2 * g + 1 < m.len() {
+                            if let (Some(a), Some(b)) = (m[2 * g], m[2 * g + 1]) {
+                                out.extend_from_slice(&t[a..b]);
+                            }
+                        }
+                        out.extend_from_slice(&rep_chars[k..j]);
+                        break;
+                    }
+                    k -= 1;
+                }
+                i = j;
+                continue;
+            }
+        }
+        out.push(rep_chars[i]);
+        i += 1;
+    }
+    out.into_iter().collect()
 }
 
 fn matcher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
@@ -2384,7 +2462,10 @@ fn matcher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             Some(Some(jstr(vm, &out)))
         }
         "quoteReplacement" => Some(args.first().copied()),
-        "reset" => Some(Some(args[0])),
+        "reset" => {
+            pseudo_set(vm, h, P_RX_APPEND_POS, V::I32(0));
+            Some(Some(args[0]))
+        }
         "usePattern" => {
             if let Some(p2) = args.get(1).and_then(|v| sv(vm, *v)) {
                 let pv = jstr(vm, &p2);
@@ -2392,8 +2473,49 @@ fn matcher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             }
             Some(Some(args[0]))
         }
-        "useAnchoringBounds" | "useTransparentBounds" | "appendReplacement" => Some(Some(args[0])),
-        "appendTail" => Some(Some(args[1])),
+        "useAnchoringBounds" | "useTransparentBounds" => Some(Some(args[0])),
+        "appendReplacement" => {
+            let spans = rx_spans(vm, h);
+            let pos = pseudo_get(vm, h, P_RX_APPEND_POS)
+                .map(|v| i32v(v).max(0) as usize)
+                .unwrap_or(lo);
+            if let (Some(sp), Some(V::Ref(sb)), Some(rep)) = (
+                spans,
+                args.get(1).copied(),
+                args.get(2).copied().and_then(|v| sv(vm, v)),
+            ) {
+                let ms = sp.first().copied().unwrap_or(-1);
+                let me = sp.get(1).copied().unwrap_or(-1);
+                if ms >= 0 && me >= ms {
+                    let (ms, me) = (ms as usize, me as usize);
+                    let before: String = t[pos.min(t.len())..ms.min(t.len())].iter().collect();
+                    let mut m: Vec<Option<usize>> = Vec::new();
+                    for ab in sp.as_chunks::<2>().0 {
+                        if ab[0] >= 0 && ab[1] >= 0 {
+                            m.push(Some(ab[0] as usize));
+                            m.push(Some(ab[1] as usize));
+                        } else {
+                            m.push(None);
+                            m.push(None);
+                        }
+                    }
+                    let expanded = rx_expand_replacement(&t, &m, &rep);
+                    append_to_strbuf(vm, sb, &(before + &expanded));
+                    pseudo_set(vm, h, P_RX_APPEND_POS, V::I32(me as i32));
+                }
+            }
+            Some(Some(args[0]))
+        }
+        "appendTail" => {
+            if let Some(V::Ref(sb)) = args.get(1).copied() {
+                let pos = pseudo_get(vm, h, P_RX_APPEND_POS)
+                    .map(|v| i32v(v).max(0) as usize)
+                    .unwrap_or(lo);
+                let tail: String = t[pos.min(t.len())..].iter().collect();
+                append_to_strbuf(vm, sb, &tail);
+            }
+            Some(Some(args[1]))
+        }
         "pattern" => Some(Some(args[0])),
         "requireEnd" | "hasAnchoringBounds" | "hasTransparentBounds" => Some(Some(V::I32(0))),
         "namedGroups" => Some(Some(host(vm, "Ljava/util/Set;", HostState::List(vec![])))),
@@ -2406,60 +2528,12 @@ fn matcher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
 /// callers pass `quoteReplacement` output through already).
 pub(crate) fn rx_replace(rx: &Rx, t: &[char], rep: &str, first_only: bool) -> String {
     let mut out: Vec<char> = Vec::new();
-    let rep_chars: Vec<char> = rep.chars().collect();
     let mut pos = 0usize;
     let hi = t.len();
     while let Some(m) = rx.find(t, 0, pos, hi) {
         let (ms, me) = (m[0].unwrap_or(pos), m[1].unwrap_or(pos));
         out.extend_from_slice(&t[pos..ms]);
-        // expand $d / ${name-free digits}
-        let mut i = 0;
-        while i < rep_chars.len() {
-            if rep_chars[i] == '$' && i + 1 < rep_chars.len() {
-                if rep_chars[i + 1] == '{' {
-                    if let Some(close) = rep_chars[i + 2..].iter().position(|c| *c == '}') {
-                        let name: String = rep_chars[i + 2..i + 2 + close].iter().collect();
-                        if let Ok(g) = name.parse::<usize>() {
-                            if 2 * g + 1 < m.len() {
-                                if let (Some(a), Some(b)) = (m[2 * g], m[2 * g + 1]) {
-                                    out.extend_from_slice(&t[a..b]);
-                                }
-                            }
-                        }
-                        i += 3 + close;
-                        continue;
-                    }
-                } else if rep_chars[i + 1].is_ascii_digit() {
-                    let mut j = i + 1;
-                    while j < rep_chars.len() && rep_chars[j].is_ascii_digit() {
-                        j += 1;
-                    }
-                    // Longest valid group number wins ($12 → g12 else g1 + '2').
-                    let mut k = j;
-                    loop {
-                        let g: usize = rep_chars[i + 1..k]
-                            .iter()
-                            .collect::<String>()
-                            .parse()
-                            .unwrap_or(usize::MAX);
-                        if 2 * g + 1 < m.len() || k <= i + 2 {
-                            if 2 * g + 1 < m.len() {
-                                if let (Some(a), Some(b)) = (m[2 * g], m[2 * g + 1]) {
-                                    out.extend_from_slice(&t[a..b]);
-                                }
-                            }
-                            out.extend_from_slice(&rep_chars[k..j]);
-                            break;
-                        }
-                        k -= 1;
-                    }
-                    i = j;
-                    continue;
-                }
-            }
-            out.push(rep_chars[i]);
-            i += 1;
-        }
+        out.extend(rx_expand_replacement(t, &m, rep).chars());
         if first_only {
             pos = me;
             break;
