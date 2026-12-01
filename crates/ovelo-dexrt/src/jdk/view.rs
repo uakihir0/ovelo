@@ -537,7 +537,7 @@ fn attr_map(vm: &Vm, h: u32) -> Option<&Vec<(V, V)>> {
     }
 }
 
-fn attr_find(vm: &Vm, h: u32, name: &str) -> Option<V> {
+pub(crate) fn attr_find(vm: &Vm, h: u32, name: &str) -> Option<V> {
     for (k, v) in attr_map(vm, h)? {
         if let V::Ref(kh) = k {
             if vm.heap.str_val(*kh) == Some(name) {
@@ -1957,6 +1957,20 @@ fn image_pixels_at(
         }
         V::Ref(h) => {
             if !seen.insert(h) {
+                return None;
+            }
+            // Owner-drawn drawable subclasses (Lottie, animated vector
+            // drawables, custom app drawables) are not bitmap wrappers.
+            // Scanning their object graph leaks unrelated Bitmaps through
+            // context/composition references and then paints that stray
+            // bitmap underneath the drawable's real custom draw ops.
+            let owner_drawn = vm.heap.class_of(h).is_some_and(|ci| {
+                vm.find_method_on_chain_sig(ci, "draw", &["Landroid/graphics/Canvas;"])
+                    .ok()
+                    .flatten()
+                    .is_some()
+            });
+            if owner_drawn {
                 return None;
             }
             let direct_bitmap = match vm.heap.get(h) {
@@ -5406,15 +5420,17 @@ pub(crate) fn call(
         "invalidateDrawable" => {
             let n = pint(vm, this, P_INVALID_SEQ);
             pseudo_set(vm, this, P_INVALID_SEQ, V::I32(n.wrapping_add(1)));
+            vm.draw_gen = vm.draw_gen.wrapping_add(1);
             Some(None)
         }
         "invalidate" | "postInvalidate" => {
-            // A draw-only change touches no layout/text field, but the
-            // host only re-records draw ops when `view_gen` moved —
-            // a dedicated sequence slot flips on every invalidate so
-            // the next traversal re-runs guest_draw_ops for this tree.
+            // A draw-only change touches no layout/text field. Keep it
+            // out of `view_gen` (which triggers measurement), but wake
+            // the materializer through `draw_gen` so animation frames
+            // are recaptured even while the app is otherwise idle.
             let n = pint(vm, this, P_INVALID_SEQ);
             pseudo_set(vm, this, P_INVALID_SEQ, V::I32(n.wrapping_add(1)));
+            vm.draw_gen = vm.draw_gen.wrapping_add(1);
             if crate::dbg_flag("OVELO_VIEWDBG") {
                 eprintln!("[viewdbg] invalidate h{this} seq={}", n + 1);
             }
@@ -7900,7 +7916,7 @@ pub(crate) fn set_gravity_state(vm: &mut Vm, h: u32, gravity: i32) {
 }
 
 /// View padding in physical LTR order, including uniform `android:padding`.
-fn view_padding(vm: &Vm, h: u32) -> (i32, i32, i32, i32) {
+pub(crate) fn view_padding(vm: &Vm, h: u32) -> (i32, i32, i32, i32) {
     let base = lp_px(vm, attr_find(vm, h, "padding").unwrap_or(V::I32(0))).unwrap_or(0);
     let xml = (
         padding_component(vm, h, "paddingLeft", Some("paddingStart"), base),

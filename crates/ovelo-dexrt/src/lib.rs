@@ -534,6 +534,9 @@ pub struct Vm {
     /// Bumped by every `pseudo_set` — lets the host render/layout
     /// passes skip rebuilding the dex-view tree when nothing changed.
     pub view_gen: u64,
+    /// Bumped by draw-only invalidation — unlike `view_gen`, this does
+    /// not force a fresh measure/layout pass.
+    pub draw_gen: u64,
     /// Bumped when any RenderNode recording, position or alpha changes.
     /// Parent display-list caches keep node references, so this tracks
     /// changes visible through those references without re-recording
@@ -1333,6 +1336,7 @@ impl Vm {
             proto_sig_cache: std::cell::RefCell::new(HashMap::new()),
             str_const_cache: std::cell::RefCell::new(HashMap::new()),
             view_gen: 0,
+            draw_gen: 0,
             display_list_gen: 0,
             layout_gen_done: std::cell::Cell::new(u64::MAX),
             gc_mark: 65_536,
