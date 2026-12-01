@@ -127,6 +127,7 @@ impl Drawable for View {
         self.layout(left, top)
     }
     fn draw(&mut self, c: &mut Canvas) {
+        c.multiply_alpha(self.alpha);
         let s = self.measured;
         if let Some(bg) = self.background {
             c.draw_rect(Rect::new(self.left, self.top, s.w, s.h), Paint::color(bg));
@@ -220,6 +221,7 @@ impl Drawable for ViewGroup {
         self.layout(left, top)
     }
     fn draw(&mut self, c: &mut Canvas) {
+        c.multiply_alpha(self.view.alpha);
         let s = self.view.measured;
         if let Some(bg) = self.view.background {
             c.draw_rect(
@@ -485,6 +487,7 @@ impl Drawable for TextView {
         self.view.layout(left, top)
     }
     fn draw(&mut self, c: &mut Canvas) {
+        c.multiply_alpha(self.view.alpha);
         let s = self.view.measured;
         if let Some(bg) = self.view.background {
             c.draw_rect(
@@ -699,6 +702,7 @@ impl Drawable for Button {
         self.tv.layout(left, top)
     }
     fn draw(&mut self, c: &mut Canvas) {
+        c.multiply_alpha(self.tv.view.alpha);
         let s = self.tv.view.measured;
         c.draw_round_rect(
             Rect::new(self.tv.view.left, self.tv.view.top, s.w, s.h),
@@ -723,8 +727,14 @@ impl Drawable for Button {
             );
         }
         // The label draws inside the bg; skip tv's own background pass.
+        // Button already applied the Android view alpha above: TextView is
+        // an implementation detail here, not a child View, so suppress its
+        // own multiplication while the canvas multiplier is active.
         let keep = self.tv.view.background.take();
+        let keep_alpha = self.tv.view.alpha;
+        self.tv.view.alpha = 1.0;
         self.tv.draw(c);
+        self.tv.view.alpha = keep_alpha;
         self.tv.view.background = keep;
     }
     fn invalidate(&mut self) {

@@ -37,8 +37,10 @@ pub struct Canvas<'a> {
     fonts: &'a FontSet,
     dx: i32,
     dy: i32,
-    /// `save()` snapshots: (translate origin, clip depth, replay barrier).
-    saved: Vec<(i32, i32, usize, bool)>,
+    /// `save()` snapshots: (translate origin, clip depth, replay barrier, alpha).
+    saved: Vec<(i32, i32, usize, bool, f32)>,
+    /// Multiplicative view-alpha inherited by nested draw operations.
+    alpha: f32,
 }
 
 impl<'a> Canvas<'a> {
@@ -60,6 +62,7 @@ impl<'a> Canvas<'a> {
             dx: 0,
             dy: 0,
             saved: Vec::new(),
+            alpha: 1.0,
         }
     }
 
@@ -68,13 +71,13 @@ impl<'a> Canvas<'a> {
     /// `translate` calls happened in between (Canvas.save/restoreToCount).
     pub fn save(&mut self) {
         self.saved
-            .push((self.dx, self.dy, self.surf.clip_depth(), false));
+            .push((self.dx, self.dy, self.surf.clip_depth(), false, self.alpha));
     }
 
     /// Save with a barrier that guest replay cannot pop accidentally.
     pub fn save_barrier(&mut self) {
         self.saved
-            .push((self.dx, self.dy, self.surf.clip_depth(), true));
+            .push((self.dx, self.dy, self.surf.clip_depth(), true, self.alpha));
     }
 
     /// Intersect the clip with `r` (translated). Pop with [`Surface::pop_clip`].
@@ -90,9 +93,10 @@ impl<'a> Canvas<'a> {
             return;
         }
         match self.saved.pop() {
-            Some((dx, dy, depth, _)) => {
+            Some((dx, dy, depth, _, alpha)) => {
                 self.dx = dx;
                 self.dy = dy;
+                self.alpha = alpha;
                 self.surf.truncate_clips(depth);
             }
             None => self.surf.pop_clip(),
@@ -104,9 +108,10 @@ impl<'a> Canvas<'a> {
         let Some(pos) = self.saved.iter().rposition(|s| s.3) else {
             return;
         };
-        let (dx, dy, depth, _) = self.saved[pos];
+        let (dx, dy, depth, _, alpha) = self.saved[pos];
         self.dx = dx;
         self.dy = dy;
+        self.alpha = alpha;
         self.surf.truncate_clips(depth);
         self.saved.truncate(pos);
     }
@@ -117,10 +122,37 @@ impl<'a> Canvas<'a> {
         self.dy += dy;
     }
 
+    /// Multiply inherited alpha for the current view subtree. The active
+    /// save/restore frame restores the previous value for later siblings.
+    pub fn multiply_alpha(&mut self, alpha: f32) {
+        self.alpha = (self.alpha * alpha.clamp(0.0, 1.0)).clamp(0.0, 1.0);
+    }
+
+    fn scaled_color(&self, c: Color) -> Color {
+        if self.alpha >= 1.0 {
+            return c;
+        }
+        let scale = |v: u8| (v as f32 * self.alpha).round() as u8;
+        Color {
+            r: scale(c.r),
+            g: scale(c.g),
+            b: scale(c.b),
+            a: scale(c.a),
+        }
+    }
+
+    fn scaled_cov(&self, cov: u8) -> u8 {
+        if self.alpha >= 1.0 {
+            cov
+        } else {
+            (cov as f32 * self.alpha).round() as u8
+        }
+    }
+
     /// `drawColor` — source-over fill of the current clip.
     pub fn draw_color(&mut self, c: Color) {
         let r = Rect::new(0, 0, self.surf.width() as i32, self.surf.height() as i32);
-        self.surf.fill_rect(r, c);
+        self.surf.fill_rect(r, self.scaled_color(c));
     }
 
     /// Porter-Duff CLEAR — replace the current clip with transparency.
@@ -141,12 +173,13 @@ impl<'a> Canvas<'a> {
 
     /// `drawRect` — fill a rect (translated).
     pub fn draw_rect(&mut self, r: Rect, p: Paint) {
-        self.surf.fill_rect(self.tr(r), p.color);
+        self.surf.fill_rect(self.tr(r), self.scaled_color(p.color));
     }
 
     /// `drawRoundRect` — fill a rounded rect (translated).
     pub fn draw_round_rect(&mut self, r: Rect, rad: i32, p: Paint) {
-        self.surf.fill_rounded_rect(self.tr(r), rad, p.color);
+        self.surf
+            .fill_rounded_rect(self.tr(r), rad, self.scaled_color(p.color));
     }
 
     /// `drawOval`/`drawCircle` with `Paint.Style.STROKE` — the ring
@@ -177,7 +210,7 @@ impl<'a> Canvas<'a> {
                     ix * ix + iy * iy <= 1.0
                 };
                 if !in_inner {
-                    self.surf.blend_pixel(x, y, p.color, 255);
+                    self.surf.blend_pixel(x, y, self.scaled_color(p.color), 255);
                 }
             }
         }
@@ -191,7 +224,7 @@ impl<'a> Canvas<'a> {
             x1 + self.dx,
             y1 + self.dy,
             w,
-            p.color,
+            self.scaled_color(p.color),
         );
     }
 
@@ -202,7 +235,7 @@ impl<'a> Canvas<'a> {
             .chunks(2)
             .flat_map(|xy| [xy[0] + self.dx, xy[1] + self.dy])
             .collect();
-        self.surf.fill_poly(&pts, p.color);
+        self.surf.fill_poly(&pts, self.scaled_color(p.color));
     }
 
     /// Fill multiple floating-point contours together, preserving holes.
@@ -222,7 +255,7 @@ impl<'a> Canvas<'a> {
             })
             .collect();
         self.surf
-            .fill_polys_f32(&contours, even_odd, inverse, p.color);
+            .fill_polys_f32(&contours, even_odd, inverse, self.scaled_color(p.color));
     }
 
     /// Fill multiple contours together, preserving holes.
@@ -235,7 +268,8 @@ impl<'a> Canvas<'a> {
                     .collect()
             })
             .collect();
-        self.surf.fill_polys(&contours, even_odd, inverse, p.color);
+        self.surf
+            .fill_polys(&contours, even_odd, inverse, self.scaled_color(p.color));
     }
 
     /// `drawBitmap`-style blit: `src` (RGBA8, `src_w`×`src_h`) scaled
@@ -251,8 +285,9 @@ impl<'a> Canvas<'a> {
         src_h: usize,
         src: &[u8],
     ) {
+        let cov = self.scaled_cov(255);
         self.surf
-            .blit_scaled(x + self.dx, y + self.dy, w, h, src_w, src_h, src);
+            .blit_scaled(x + self.dx, y + self.dy, w, h, src_w, src_h, src, cov);
     }
 
     /// `drawText` — run of text with the pen at `(x, baseline)`.
@@ -300,7 +335,7 @@ impl<'a> Canvas<'a> {
             for col in 0..g.w {
                 let cov = g.cov[row * g.w + col];
                 self.surf
-                    .blend_pixel(gx + col as i32, gy + row as i32, c, cov);
+                    .blend_pixel(gx + col as i32, gy + row as i32, c, self.scaled_cov(cov));
             }
         }
     }
@@ -309,6 +344,21 @@ impl<'a> Canvas<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn inherited_alpha_scales_draws_and_restores_for_siblings() {
+        let mut s = Surface::new(8, 4).unwrap();
+        let fonts = FontSet::new();
+        let red = Paint::color(Color::srgb(255, 0, 0));
+        let mut c = Canvas::new(&mut s, &fonts);
+        c.save();
+        c.multiply_alpha(0.5);
+        c.draw_rect(Rect::new(0, 0, 2, 2), red);
+        c.restore();
+        c.draw_rect(Rect::new(3, 0, 2, 2), red);
+        assert_eq!(c.surf.pixel(0, 0).a, 128);
+        assert_eq!(c.surf.pixel(3, 0).a, 255);
+    }
 
     #[test]
     fn replay_barrier_survives_unbalanced_guest_restore() {

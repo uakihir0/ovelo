@@ -597,6 +597,10 @@ fn update_dex_view(g: &mut GuestView, info: &ovelo_dexrt::DexViewInfo) {
             v.lp_gravity = info.lp_gravity;
             changed = true;
         }
+        if v.alpha != info.alpha {
+            v.alpha = info.alpha;
+            changed = true;
+        }
         let bg = info.bg_color.map(argb);
         if v.background != bg {
             v.background = bg;
