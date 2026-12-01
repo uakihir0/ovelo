@@ -150,6 +150,8 @@ const P_MENU_EXPAND_LISTENER: u32 = u32::MAX - 910;
 const P_MENU_OVERFLOW_BUTTON: u32 = u32::MAX - 911;
 /// Pseudo key: options item currently represented only in the overflow popup.
 const P_MENU_ITEM_OVERFLOW: u32 = u32::MAX - 912;
+/// Pseudo key: window width for which synthetic action actions were partitioned.
+const P_LEGACY_ACTION_BAR_WIDTH: u32 = u32::MAX - 913;
 
 /// Backing store key on a dex menu object (`Obj::Instance` — e.g.
 /// androidx `MenuBuilder`): the item list lives on a lazily-minted host
@@ -12560,6 +12562,15 @@ pub(crate) fn sync_legacy_action_bar_frames(vm: &mut Vm, decor: u32, w: i32, h: 
     if pseudo_get(vm, decor, P_LEGACY_ACTION_BAR_DECOR) != Some(V::I32(1)) {
         return false;
     }
+    if pseudo_get(vm, decor, P_LEGACY_ACTION_BAR_WIDTH) != Some(V::I32(w)) {
+        let owner = vm
+            .decor_roots
+            .iter()
+            .find_map(|(activity, d)| (*d == decor).then_some(*activity));
+        if let Some(activity) = owner {
+            sync_legacy_action_bar(vm, activity);
+        }
+    }
     frame_set(vm, decor, 0, 0, w, h);
     for c in children(vm, decor) {
         let V::Ref(ch) = c else { continue };
@@ -12778,6 +12789,7 @@ pub(crate) fn sync_legacy_action_bar(vm: &mut Vm, activity: u32) {
         frame_set(vm, b, bx, 6, bx + width, 50);
         attach(vm, ab, V::Ref(b));
     }
+    pseudo_set(vm, d, P_LEGACY_ACTION_BAR_WIDTH, V::I32(vm.window_size.0));
     mark_layout_requested(vm, ab);
 }
 
