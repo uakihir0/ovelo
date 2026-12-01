@@ -722,6 +722,9 @@ pub struct Vm {
     pub(crate) vto_predraw: HashMap<u32, Vec<u32>>,
     /// Reentrancy guard for `drain_runnables`.
     pub(crate) draining: bool,
+    /// Suppresses only the automatic post-invoke drain while host draw
+    /// capture is inside the UI bridge. Explicit frame/park drains still run.
+    pub(crate) invoke_drain_inhibit: u32,
     /// Nesting depth of inline drains issued from `park` — bounds the
     /// recursion when a task inside such a drain parks again.
     pub(crate) park_depth: u32,
@@ -1286,6 +1289,7 @@ impl Vm {
             vto_predraw: HashMap::new(),
             draining: false,
             park_depth: 0,
+            invoke_drain_inhibit: 0,
             compose_measure_active: Vec::new(),
             reparked: hashbrown::HashSet::new(),
             fill_bad: hashbrown::HashSet::new(),
@@ -2536,9 +2540,7 @@ impl Vm {
                 Err(errd("dexrt.exception.uncaught", d))
             }
         };
-        if self.depth == 0 {
-            self.drain_runnables(8);
-        }
+        self.drain_after_invoke();
         out
     }
 
@@ -2563,9 +2565,7 @@ impl Vm {
         a.push(V::Ref(this));
         a.extend_from_slice(&eff_args);
         let out = self.invoke(midx, a, InvokeKind::Virtual);
-        if self.depth == 0 {
-            self.drain_runnables(8);
-        }
+        self.drain_after_invoke();
         out
     }
 
@@ -3162,6 +3162,14 @@ impl Vm {
             );
         }
         freed
+    }
+
+    /// Automatic drain after a top-level host→guest invoke. Draw capture
+    /// inhibits this because the UI bridge is still borrowed there.
+    fn drain_after_invoke(&mut self) {
+        if self.depth == 0 && self.invoke_drain_inhibit == 0 {
+            self.drain_runnables(8);
+        }
     }
 
     /// Run up to `max` queued runnables (main + worker queues).
@@ -4479,9 +4487,7 @@ impl Vm {
                 Err(errd("dexrt.exception.uncaught", d))
             }
         };
-        if self.depth == 0 {
-            self.drain_runnables(8);
-        }
+        self.drain_after_invoke();
         out
     }
 
@@ -6028,9 +6034,7 @@ impl Vm {
                 Err(errd("dexrt.exception.uncaught", d))
             }
         };
-        if self.depth == 0 {
-            self.drain_runnables(8);
-        }
+        self.drain_after_invoke();
         out
     }
 

@@ -3918,6 +3918,7 @@ fn guest_draw_ops_impl(vm: &mut Vm, view: u32, w: i32, h: i32, expand: bool) -> 
     pseudo_set(vm, canvas, PK_CW, V::I32(w));
     pseudo_set(vm, canvas, PK_CH, V::I32(h));
     let mut err = false;
+    vm.invoke_drain_inhibit += 1;
     if let Some(d) = drawable_draw {
         // ImageView normally sizes its drawable in configureBounds before
         // onDraw. The lightweight custom-drawable path bypasses that
@@ -3979,6 +3980,7 @@ fn guest_draw_ops_impl(vm: &mut Vm, view: u32, w: i32, h: i32, expand: bool) -> 
         }
         err = err || r2.is_err();
     }
+    vm.invoke_drain_inhibit = vm.invoke_drain_inhibit.saturating_sub(1);
     let r: Result<(), ()> = if err { Err(()) } else { Ok(()) };
     let n = match vm.heap.get(canvas) {
         Some(Obj::Host {
