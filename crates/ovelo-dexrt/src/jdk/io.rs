@@ -6474,12 +6474,21 @@ fn connect_socket_state(
     };
     let mut sock = None;
     let mut last = String::new();
+    let mut timed_out = false;
+    let start = std::time::Instant::now();
     for addr in addrs {
+        let remaining = if timeout_ms != 0 {
+            let elapsed = start.elapsed().as_millis() as u64;
+            if elapsed >= timeout_ms {
+                timed_out = true;
+                break;
+            }
+            timeout_ms - elapsed
+        } else {
+            0
+        };
         let attempt = if timeout_ms != 0 {
-            std::net::TcpStream::connect_timeout(
-                &addr,
-                std::time::Duration::from_millis(timeout_ms),
-            )
+            std::net::TcpStream::connect_timeout(&addr, std::time::Duration::from_millis(remaining))
         } else {
             std::net::TcpStream::connect(addr)
         };
@@ -6488,11 +6497,17 @@ fn connect_socket_state(
                 sock = Some(s);
                 break;
             }
-            Err(e) => last = e.to_string(),
+            Err(e) => {
+                timed_out = matches!(
+                    e.kind(),
+                    std::io::ErrorKind::TimedOut | std::io::ErrorKind::WouldBlock
+                );
+                last = e.to_string();
+            }
         }
     }
     let Some(mut sock) = sock else {
-        return Err(if timeout_ms != 0 {
+        return Err(if timed_out {
             SocketConnectError::Timeout(format!("connect timed out: {last}"))
         } else {
             SocketConnectError::Connect(format!("connect failed: {last}"))
