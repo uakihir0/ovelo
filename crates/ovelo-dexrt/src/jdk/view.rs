@@ -10526,7 +10526,8 @@ fn dispatch_seekbar_touch(vm: &mut Vm, h: u32, x: i32, action: i32) -> bool {
     let usable = (width - pad_l - pad_r - thumb).max(1);
     let (ox, _) = abs_origin_for_dispatch(vm, h);
     let local = x - ox - pad_l - thumb / 2;
-    let progress = ((local * max + usable / 2) / usable).clamp(0, max);
+    let progress64 = (local as i64 * max as i64 + usable as i64 / 2) / usable as i64;
+    let progress = progress64.clamp(0, max as i64) as i32;
     let listener = match pseudo_get(vm, h, P_SEEK_LISTENER) {
         Some(V::Ref(l)) if l != 0 => Some(l),
         _ => None,
