@@ -929,21 +929,37 @@ fn find_field_id(clazz: u64, name_p: u64, sig_p: u64, is_static: bool) -> u64 {
     let desc = (clazz != 0)
         .then(|| crate::jdk::class_desc_of(&v, clazz as u32))
         .flatten();
-    let Some(ci) = desc
+    let ci = desc
         .as_deref()
         .and_then(|d| v.type_index_of(d))
         .or_else(|| {
             (clazz != 0)
                 .then(|| v.class_for_jclass(clazz as u32))
                 .flatten()
-        })
-    else {
-        return 0;
-    };
-    if let Some(g) = v.find_field_by_name(ci, &name, is_static, Some(&sig)) {
+        });
+    if let Some(g) = ci.and_then(|ci| v.find_field_by_name(ci, &name, is_static, Some(&sig))) {
         v.jni_fids.push(g);
         return v.jni_fids.len() as u64;
     }
+    // Framework classes are host-implemented rather than dex-defined,
+    // but app bytecode still carries external field references for
+    // them (for example CharArrayBuffer.data). JNI lookup can use
+    // those references directly so native writers and guest iget/iput
+    // share the same storage slot.
+    if !is_static {
+        if let Some(g) = desc.as_ref().and_then(|d| {
+            v.fields_by_sig
+                .get(&(d.clone(), name.clone(), sig.clone()))
+                .copied()
+        }) {
+            let g = v.canon_field(g);
+            v.jni_fids.push(g);
+            return v.jni_fids.len() as u64;
+        }
+        eprintln!("[jni] GetFieldID miss {name}");
+        return 0;
+    }
+    let Some(ci) = ci else { return 0 };
     if is_static {
         let owner = desc.unwrap_or_else(|| v.type_desc_of(ci).ok().unwrap_or_default());
         v.jni_named_fields
@@ -1505,10 +1521,18 @@ fn field_set_v(obj: u64, id: u64, val: u64) {
     let Some(g) = fid_of(id) else { return };
     let mut v = vm();
     let f = v.canon_field(g);
+    let val = match v.field_type_desc(f).as_deref() {
+        Some("Z" | "B" | "C" | "S" | "I") => V::I32(val as i32),
+        Some("J") => V::I64(val as i64),
+        Some("F") => V::F32(f32::from_bits(val as u32)),
+        Some("D") => V::F64(f64::from_bits(val)),
+        Some(_) => V::Ref(val as u32),
+        None => V::I64(val as i64),
+    };
     if let Some(Obj::Instance { fields, .. }) | Some(Obj::Host { fields, .. }) =
         v.heap.get_mut(obj as u32)
     {
-        fields.insert(f, V::I64(val as i64));
+        fields.insert(f, val);
     }
 }
 fn static_get_v(_clazz: u64, id: u64) -> V {
@@ -1630,11 +1654,16 @@ fn jni_string(s: u64) -> Option<String> {
 extern "C" fn new_string_utf(_e: u64, p: u64) -> u64 {
     env_enter("new_string_utf");
     let s = cstr_ro(p);
-    vm().heap.intern_str(&s) as u64
+    vm().heap.alloc_str(&s) as u64
 }
-extern "C" fn new_string(_e: u64, _p: u64, _len: u64) -> u64 {
+extern "C" fn new_string(_e: u64, p: u64, len: u64) -> u64 {
     env_enter("new_string");
-    0
+    if p == 0 || len > 16 * 1024 * 1024 {
+        return 0;
+    }
+    let units = unsafe { std::slice::from_raw_parts(p as *const u16, len as usize) };
+    let s = String::from_utf16_lossy(units);
+    vm().heap.alloc_str(&s) as u64
 }
 extern "C" fn get_string_length(_e: u64, s: u64) -> u64 {
     env_enter("get_string_length");
