@@ -33,11 +33,20 @@ fn migrate_external_storage_tree(src: &std::path::Path, dst: &std::path::Path) -
     if src == dst {
         return true;
     }
-    let Ok(rd) = std::fs::read_dir(src) else {
-        return true;
+    let rd = match std::fs::read_dir(src) {
+        Ok(rd) => rd,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return true,
+        Err(_) => return false,
     };
     let mut complete = true;
-    for entry in rd.flatten() {
+    for entry in rd {
+        let entry = match entry {
+            Ok(entry) => entry,
+            Err(_) => {
+                complete = false;
+                continue;
+            }
+        };
         let from = entry.path();
         let to = dst.join(entry.file_name());
         let Ok(ft) = entry.file_type() else {
@@ -52,12 +61,20 @@ fn migrate_external_storage_tree(src: &std::path::Path, dst: &std::path::Path) -
             if let Some(parent) = to.parent() {
                 let _ = std::fs::create_dir_all(parent);
             }
-            // Copy through a temporary sibling so an interrupted migration
-            // never leaves a truncated file looking complete.
-            let tmp = dst.join(format!(
-                ".{}.ovelo-migrating",
-                entry.file_name().to_string_lossy()
-            ));
+            // Fixed short process-unique temporary names avoid both filename
+            // length failures and collisions with real guest files.
+            let mut tmp = None;
+            for n in 0..1000u32 {
+                let candidate = dst.join(format!(".ovelo-migrate-{}-{n}", std::process::id()));
+                if !candidate.exists() {
+                    tmp = Some(candidate);
+                    break;
+                }
+            }
+            let Some(tmp) = tmp else {
+                complete = false;
+                continue;
+            };
             match std::fs::copy(&from, &tmp).and_then(|_| std::fs::rename(&tmp, &to)) {
                 Ok(_) => {}
                 Err(_) => {
@@ -1775,7 +1792,7 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                     .join("storage")
                     .join("emulated")
                     .join("0");
-                let migration_done = v.external_root.join(".ovelo-legacy-migrated");
+                let migration_done = store.root().join("shared-storage").join(".legacy-migrated");
                 if !migration_done.exists()
                     && migrate_external_storage_tree(&legacy_external, &v.external_root)
                 {
