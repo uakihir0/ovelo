@@ -1293,6 +1293,15 @@ fn tree_insert_value(vm: &mut Vm, set: u32, v: V) -> Rt<bool> {
     Ok(true)
 }
 
+fn tree_contains_value(vm: &mut Vm, set: u32, needle: V) -> Rt<bool> {
+    for e in list_snapshot(vm, set).unwrap_or_default() {
+        if tree_cmp(vm, set, e, needle)? == 0 {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     let V::Ref(h) = args.first().copied().unwrap_or(V::Ref(0)) else {
         return Ok(None);
@@ -1645,10 +1654,14 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
         "contains" => {
             let items: Vec<V> = list_snapshot(vm, h).unwrap_or_default();
             let mut c = false;
-            for e in &items {
-                if elem_eq(vm, *e, args[1])? {
-                    c = true;
-                    break;
+            if is_tree_set_obj(vm, args[0]) {
+                c = tree_contains_value(vm, h, args[1])?;
+            } else {
+                for e in &items {
+                    if elem_eq(vm, *e, args[1])? {
+                        c = true;
+                        break;
+                    }
                 }
             }
             if crate::dbg_flag("OVELO_CONTAINSDBG") {
@@ -1692,10 +1705,15 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
                 _ => Vec::new(),
             };
             let mut all = true;
+            let tree = is_tree_set_obj(vm, args[0]);
             for w in want {
                 let mut hit = false;
                 for e in &mine {
-                    if elem_eq(vm, *e, w)? {
+                    if if tree {
+                        tree_cmp(vm, h, *e, w)? == 0
+                    } else {
+                        elem_eq(vm, *e, w)?
+                    } {
                         hit = true;
                         break;
                     }
@@ -4901,6 +4919,40 @@ mod set_tests {
         assert_eq!(list_len(&vm, set), Some(2));
         assert_eq!(list_get(&vm, set, 0), Some(one));
         assert_eq!(list_get(&vm, set, 1), Some(two));
+    }
+
+    #[test]
+    fn tree_set_contains_and_remove_use_comparator_equality() {
+        let mut vm = tree_vm();
+        let set = vm.alloc_instance_raw("LMyTreeSet;").unwrap();
+        let cmp = host(
+            &mut vm,
+            "Ljava/util/Comparator;",
+            HostState::Slot(V::I32(2)),
+        );
+        assert!(list_call(
+            &mut vm,
+            "<init>",
+            "(Ljava/util/Comparator;)V",
+            &[V::Ref(set), cmp]
+        )
+        .is_ok());
+        let upper = jstr(&mut vm, "ABC");
+        let lower = jstr(&mut vm, "abc");
+        assert_eq!(add(&mut vm, set, upper), 1);
+        for name in ["contains", "remove"] {
+            assert!(list_call(
+                &mut vm,
+                name,
+                "(Ljava/lang/Object;)Z",
+                &[V::Ref(set), lower]
+            )
+            .ok()
+            .flatten()
+            .flatten()
+            .map(|v| i32v(v) == 1)
+            .unwrap_or(false));
+        }
     }
 
     #[test]
