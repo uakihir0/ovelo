@@ -3962,6 +3962,19 @@ fn guest_draw_ops_impl(vm: &mut Vm, view: u32, w: i32, h: i32, expand: bool) -> 
         let (pl, pt, pr, pb) = super::view::view_padding(vm, view);
         let (cw, ch) = ((w - pl - pr).max(0), (h - pt - pb).max(0));
         let mut intrinsic = |method: &str| {
+            // Drawable's base implementation reports -1 (no intrinsic
+            // size). Calling the host fallback here would instead echo
+            // the bounds written by the previous frame, freezing the
+            // aspect ratio forever after the first fitCenter capture.
+            let overridden = vm.heap.class_of(d).is_some_and(|ci| {
+                vm.find_method_on_chain_sig(ci, method, &[])
+                    .ok()
+                    .flatten()
+                    .is_some()
+            });
+            if !overridden {
+                return -1;
+            }
             vm.call_virtual_sig(d, method, &[], &[])
                 .ok()
                 .flatten()
