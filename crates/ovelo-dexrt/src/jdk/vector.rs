@@ -70,6 +70,7 @@ pub(crate) fn drawable_bitmap(rv: RCtx<'_>, res_id: u32) -> Option<(u32, u32, Rc
     let out = render_vector(rv, res_id)
         .or_else(|| render_adaptive(rv, res_id))
         .or_else(|| render_layer_list(rv, res_id))
+        .or_else(|| render_selector(rv, res_id))
         .or_else(|| render_bitmap_xml(rv, res_id))
         .or_else(|| {
             let bytes = rv.res.file_path(res_id).and_then(|p| rv.res.read(p))?;
@@ -121,6 +122,43 @@ fn render_adaptive(rv: RCtx<'_>, res_id: u32) -> Option<(u32, u32, Rc<Vec<u8>>)>
         blit_scaled(&mut canvas, SZ, &px, w as usize, h as usize, ox, oy, tw, th);
     }
     Some((SZ as u32, SZ as u32, Rc::new(canvas)))
+}
+
+/// Resolve the resting-state item of a `<selector>` drawable. XML order
+/// matters: Android picks the first item whose state constraints match,
+/// so `state_pressed=true` is skipped while explicit negative states such
+/// as `state_pressed=false` and the unqualified default item match.
+fn render_selector(rv: RCtx<'_>, res_id: u32) -> Option<(u32, u32, Rc<Vec<u8>>)> {
+    let els = rv.res.document(res_id)?;
+    els.iter().find(|e| e.depth == 0 && e.name == "selector")?;
+    let item = els
+        .iter()
+        .filter(|e| e.depth == 1 && e.name == "item")
+        .find(|el| {
+            el.attrs.iter().all(|a| {
+                if !a.name.starts_with("state_") {
+                    return true;
+                }
+                match a.value {
+                    // Enabled is true in the normal resting state; every
+                    // other positive state constraint is not.
+                    Value::Bool(true) | Value::Int(1) => a.name == "state_enabled",
+                    // Negative state constraints match the resting state.
+                    Value::Bool(false) | Value::Int(0) => true,
+                    _ => false,
+                }
+            })
+        })?;
+    let Some(Value::Reference(child)) = item.android("drawable") else {
+        return None;
+    };
+    drawable_bitmap(
+        RCtx {
+            depth: rv.depth + 1,
+            ..rv
+        },
+        *child,
+    )
 }
 
 /// Resolve a `<bitmap android:src="..."/>` wrapper to its image pixels.
