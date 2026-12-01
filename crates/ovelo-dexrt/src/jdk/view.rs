@@ -1118,6 +1118,12 @@ pub(crate) fn invalid_seq(vm: &Vm, h: u32) -> i32 {
     pint(vm, h, P_INVALID_SEQ)
 }
 
+pub(crate) fn bump_invalid_seq(vm: &mut Vm, h: u32) {
+    let n = pint(vm, h, P_INVALID_SEQ);
+    pseudo_set(vm, h, P_INVALID_SEQ, V::I32(n.wrapping_add(1)));
+    vm.draw_gen = vm.draw_gen.wrapping_add(1);
+}
+
 fn value_references_bitmap(vm: &Vm, v: V, bitmap: u32) -> bool {
     let mut seen = hashbrown::HashSet::new();
     let mut queue = std::collections::VecDeque::from([(v, 0u32)]);
@@ -1154,8 +1160,7 @@ pub(crate) fn invalidate_bitmap_users(vm: &mut Vm, bitmap: u32) {
         if pseudo_get(vm, h, P_IMAGE)
             .is_some_and(|image| value_references_bitmap(vm, image, bitmap))
         {
-            let n = pint(vm, h, P_INVALID_SEQ);
-            pseudo_set(vm, h, P_INVALID_SEQ, V::I32(n.wrapping_add(1)));
+            bump_invalid_seq(vm, h);
         }
     }
 }
@@ -4135,8 +4140,7 @@ pub(crate) fn call(
             } else if name == "unlockCanvasAndPost" {
                 if let Some(V::Ref(owner)) = pseudo_get(vm, this, crate::jdk::P_TARGET) {
                     if owner != 0 {
-                        let n = pint(vm, owner, P_INVALID_SEQ);
-                        pseudo_set(vm, owner, P_INVALID_SEQ, V::I32(n.wrapping_add(1)));
+                        bump_invalid_seq(vm, owner);
                         if crate::dbg_flag("OVELO_DRAWDBG") {
                             eprintln!("[surfacedbg] post holder h{this} owner h{owner}");
                         }
@@ -4580,8 +4584,7 @@ pub(crate) fn call(
         | "setImageResource" => {
             let image = args.get(1).copied().unwrap_or(V::I32(0));
             pseudo_set(vm, this, P_IMAGE, image);
-            let n = pint(vm, this, P_INVALID_SEQ);
-            pseudo_set(vm, this, P_INVALID_SEQ, V::I32(n.wrapping_add(1)));
+            bump_invalid_seq(vm, this);
             if name == "setImageDrawable" {
                 if let V::Ref(dh) = image {
                     if dh != 0 {
@@ -5419,9 +5422,7 @@ pub(crate) fn call(
         }
         "willNotDraw" => Some(Some(V::I32(0))),
         "invalidateDrawable" => {
-            let n = pint(vm, this, P_INVALID_SEQ);
-            pseudo_set(vm, this, P_INVALID_SEQ, V::I32(n.wrapping_add(1)));
-            vm.draw_gen = vm.draw_gen.wrapping_add(1);
+            bump_invalid_seq(vm, this);
             Some(None)
         }
         "invalidate" | "postInvalidate" => {
@@ -5429,11 +5430,9 @@ pub(crate) fn call(
             // out of `view_gen` (which triggers measurement), but wake
             // the materializer through `draw_gen` so animation frames
             // are recaptured even while the app is otherwise idle.
-            let n = pint(vm, this, P_INVALID_SEQ);
-            pseudo_set(vm, this, P_INVALID_SEQ, V::I32(n.wrapping_add(1)));
-            vm.draw_gen = vm.draw_gen.wrapping_add(1);
+            bump_invalid_seq(vm, this);
             if crate::dbg_flag("OVELO_VIEWDBG") {
-                eprintln!("[viewdbg] invalidate h{this} seq={}", n + 1);
+                eprintln!("[viewdbg] invalidate h{this} seq={}", invalid_seq(vm, this));
             }
             Some(None)
         }
@@ -5460,8 +5459,7 @@ pub(crate) fn call(
                     pseudo_set(vm, dh, P_DRAWABLE_CALLBACK, V::Ref(this));
                 }
             }
-            let n = pint(vm, this, P_INVALID_SEQ);
-            pseudo_set(vm, this, P_INVALID_SEQ, V::I32(n.wrapping_add(1)));
+            bump_invalid_seq(vm, this);
             Some(None)
         }
         "setBackgroundResource" => {
