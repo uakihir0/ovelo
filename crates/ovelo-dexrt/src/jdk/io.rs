@@ -2696,9 +2696,10 @@ fn matcher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
         "usePattern" => {
             match args.get(1) {
                 Some(V::Ref(0)) | None => {
-                    return Err(
-                        vm.throw_builtin("Ljava/lang/NullPointerException;", "usePattern(null)")
-                    );
+                    return Err(vm.throw_builtin(
+                        "Ljava/lang/IllegalArgumentException;",
+                        "Pattern cannot be null",
+                    ));
                 }
                 Some(&v) => {
                     pseudo_set(vm, h, P_RX_PATTERN, v);
