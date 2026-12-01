@@ -4179,6 +4179,12 @@ fn unsafe_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 .unwrap_or_default();
             let off = vm
                 .field_index_of(&owner, &member)
+                .or_else(|| {
+                    vm.fields_by_sig
+                        .iter()
+                        .find(|((o, n, _), _)| o == &owner && n == &member)
+                        .map(|(_, g)| *g)
+                })
                 .map(|f| vm.canon_field(f) as i64)
                 .unwrap_or_else(|| {
                     vm.unsafe_next_offset += 1;
