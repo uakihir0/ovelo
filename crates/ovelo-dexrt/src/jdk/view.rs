@@ -8304,7 +8304,7 @@ fn style_dimen_px(vm: &Vm, ev: &ovelo_apk::arsc::EntryValue) -> Option<f32> {
         // Theme-attribute indirection (`?attr/textSize`) resolves through
         // the active theme before decoding.
         0x02 => theme_attr_entry(vm, ev.data).and_then(|ev| style_dimen_px(vm, &ev)),
-        0x03 => None,
+        0x00 | 0x03 => None,
         _ => Some(crate::res::typed_px(ev)),
     }
 }
