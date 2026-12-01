@@ -3691,6 +3691,7 @@ impl Vm {
     pub fn view_set_frame(&mut self, h: u32, l: i32, t: i32, r: i32, b: i32) {
         if h != 0 {
             jdk::view::frame_set(self, h, l, t, r, b);
+            jdk::pseudo_set(self, h, jdk::view::P_LAYOUT_PUBLISHED, V::I32(1));
             jdk::view::clear_layout_requested(self, h);
         }
     }
@@ -3699,6 +3700,12 @@ impl Vm {
     /// size pushes must not stomp it.
     pub fn view_layout_done(&self, h: u32) -> bool {
         jdk::view::layout_done(self, h)
+    }
+
+    /// Whether dex `layout()` produced this view's frame, as opposed to
+    /// a host-layout frame mirrored back for a bridged view.
+    pub fn view_dex_layout_done(&self, h: u32) -> bool {
+        jdk::view::dex_layout_done(self, h)
     }
 
     /// Record the host window size — decor views created lazily take

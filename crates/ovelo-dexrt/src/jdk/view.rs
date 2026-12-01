@@ -209,6 +209,10 @@ const P_BOTTOM: u32 = 0xFFFD_FFE6;
 /// Set by the real `layout()` builtin — host size pushes must not
 /// overwrite frames the dex layout pass computed.
 const P_LAYOUT_DONE: u32 = u32::MAX - 52;
+/// A host-computed frame was published for a bridged view. Dex
+/// `layout()` ownership stays in P_LAYOUT_DONE, while View.post only
+/// needs to know that some layout pass has completed.
+pub(crate) const P_LAYOUT_PUBLISHED: u32 = u32::MAX - 915;
 const P_MEAS_W: u32 = 0xFFFD_FFE5;
 const P_MEAS_H: u32 = 0xFFFD_FFE4;
 /// `setMinimumWidth`/`setMinimumHeight` — feed `getMinimum*`/
@@ -1053,6 +1057,12 @@ fn pint(vm: &Vm, h: u32, key: u32) -> i32 {
 
 /// Whether the dex `layout()` builtin established this view's frame.
 pub(crate) fn layout_done(vm: &Vm, h: u32) -> bool {
+    pseudo_get(vm, h, P_LAYOUT_DONE).is_some() || pseudo_get(vm, h, P_LAYOUT_PUBLISHED).is_some()
+}
+
+/// Whether dex `layout()` itself owns this view's frame — host layout
+/// refreshes must not stomp frames produced by the dex view hierarchy.
+pub(crate) fn dex_layout_done(vm: &Vm, h: u32) -> bool {
     pseudo_get(vm, h, P_LAYOUT_DONE).is_some()
 }
 
