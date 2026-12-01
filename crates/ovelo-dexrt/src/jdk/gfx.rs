@@ -732,7 +732,6 @@ fn raster_text_to_bitmap(
         2 => pen -= width,
         _ => {}
     }
-    let argb = paint.draw_argb();
     bitmap_mutate(vm, dst_h, |out, bw, bh| {
         let mut pen = pen;
         for g in &glyphs {
@@ -757,7 +756,7 @@ fn raster_text_to_bitmap(
                     let cov = g.bmp.cov[gy * g.bmp.w + gx.min(g.bmp.w - 1)];
                     if cov != 0 {
                         let i = ((yy as u32 * bw + xx as u32) * 4) as usize;
-                        blend_px_coverage(out, i, argb, u32::from(cov), 255);
+                        blend_paint_px_coverage(out, i, paint, u32::from(cov), 255);
                     }
                 }
             }
@@ -1065,7 +1064,7 @@ pub(crate) fn rec(vm: &mut Vm, canvas: V, op: CanvasOp) {
         src_w,
         src_h,
         rgba,
-        ..
+        paint,
     } = &op
     {
         if let Some(V::Ref(th)) = pseudo_get(vm, h, PK_TARGET) {
@@ -1082,9 +1081,17 @@ pub(crate) fn rec(vm: &mut Vm, canvas: V, op: CanvasOp) {
                             (*x, *y, *w as f32, *dh as f32),
                             (*src_w, *src_h),
                             rgba,
+                            *paint,
                         );
                     } else {
-                        bitmap_blit_affine(vm, th, mat_mul(cm, local), (*src_w, *src_h), rgba);
+                        bitmap_blit_affine(
+                            vm,
+                            th,
+                            mat_mul(cm, local),
+                            (*src_w, *src_h),
+                            rgba,
+                            *paint,
+                        );
                     }
                 });
             }
@@ -1689,6 +1696,7 @@ fn canvas_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
                 V::Ref(h) => canvas_clip_read(vm, h),
                 _ => None,
             };
+            let paint = ps(vm, args);
             match target {
                 Some(V::Ref(th)) if th != 0 => {
                     if sig.contains("Landroid/graphics/Matrix;") {
@@ -1715,7 +1723,7 @@ fn canvas_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
                             );
                         }
                         raster_bitmap_clipped(vm, th, clip, |vm| {
-                            bitmap_blit_affine(vm, th, total, (src_w, src_h), &rgba);
+                            bitmap_blit_affine(vm, th, total, (src_w, src_h), &rgba, paint);
                         });
                     } else {
                         raster_bitmap_clipped(vm, th, clip, |vm| {
@@ -1737,6 +1745,7 @@ fn canvas_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
                                 mat_mul(canvas, local),
                                 (src_w, src_h),
                                 &rgba,
+                                paint,
                             );
                         });
                     }
@@ -1752,7 +1761,7 @@ fn canvas_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
                         src_w,
                         src_h,
                         rgba,
-                        paint: ps(vm, args),
+                        paint,
                     },
                 ),
             }
@@ -1773,7 +1782,14 @@ fn canvas_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
 /// Nearest-neighbor inverse mapping is enough for the scale/translate
 /// matrices image loaders use, and also handles rotations without
 /// collapsing them to a top-left rect.
-fn bitmap_blit_affine(vm: &mut Vm, dst_h: u32, m: [f32; 6], src_dim: (u32, u32), src: &[u8]) {
+fn bitmap_blit_affine(
+    vm: &mut Vm,
+    dst_h: u32,
+    m: [f32; 6],
+    src_dim: (u32, u32),
+    src: &[u8],
+    paint: PaintState,
+) {
     let (sw, sh) = src_dim;
     let (bw, bh, base) = match vm.heap.get(dst_h) {
         Some(Obj::Host {
@@ -1835,7 +1851,14 @@ fn bitmap_blit_affine(vm: &mut Vm, dst_h: u32, m: [f32; 6], src_dim: (u32, u32),
             if a == 0 {
                 continue;
             }
-            if a == 255 {
+            if paint.blend_mode == 1 {
+                let paint_a = (paint.draw_argb() as u32) >> 24;
+                let cov = a * paint_a / 255;
+                let keep = 255 - cov.min(255);
+                for c in 0..4 {
+                    out[di + c] = ((out[di + c] as u32 * keep + 127) / 255) as u8;
+                }
+            } else if a == 255 {
                 out[di..di + 4].copy_from_slice(&src[si..si + 4]);
             } else {
                 let ia = 255 - a;
@@ -1857,6 +1880,7 @@ fn bitmap_blit(
     dst_rect: (f32, f32, f32, f32),
     src_dim: (u32, u32),
     src: &[u8],
+    paint: PaintState,
 ) {
     let (x, y, dw, dh) = dst_rect;
     let (sw, sh) = src_dim;
@@ -1888,7 +1912,14 @@ fn bitmap_blit(
             if a == 0 {
                 continue;
             }
-            if a == 255 {
+            if paint.blend_mode == 1 {
+                let paint_a = (paint.draw_argb() as u32) >> 24;
+                let cov = a * paint_a / 255;
+                let keep = 255 - cov.min(255);
+                for c in 0..4 {
+                    out[di + c] = ((out[di + c] as u32 * keep + 127) / 255) as u8;
+                }
+            } else if a == 255 {
                 out[di..di + 4].copy_from_slice(&src[si..si + 4]);
             } else {
                 let ia = 255 - a;
