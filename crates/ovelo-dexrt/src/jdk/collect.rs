@@ -1157,6 +1157,77 @@ fn is_tree_set_obj(vm: &Vm, v: V) -> bool {
     runtime_class_is_a(vm, &class_of(vm, v), "Ljava/util/TreeSet;")
 }
 
+fn java_float_cmp(x: f64, y: f64) -> i32 {
+    if x.is_nan() {
+        return if y.is_nan() { 0 } else { 1 };
+    }
+    if y.is_nan() {
+        return -1;
+    }
+    if x < y {
+        -1
+    } else if x > y {
+        1
+    } else if x == 0.0 && y == 0.0 && x.is_sign_negative() != y.is_sign_negative() {
+        if x.is_sign_negative() {
+            -1
+        } else {
+            1
+        }
+    } else {
+        0
+    }
+}
+
+fn numeric_cmp_value(a: V, b: V) -> Option<i32> {
+    match (a, b) {
+        (V::I32(x), V::I32(y)) => Some(x.cmp(&y) as i32),
+        (V::I64(x), V::I64(y)) => Some(x.cmp(&y) as i32),
+        (V::I32(x), V::I64(y)) | (V::I64(y), V::I32(x)) => Some((x as i64).cmp(&y) as i32),
+        (V::F32(x), V::F32(y)) => Some(java_float_cmp(x as f64, y as f64)),
+        (V::F64(x), V::F64(y)) => Some(java_float_cmp(x, y)),
+        (V::F32(x), V::F64(y)) | (V::F64(y), V::F32(x)) => Some(java_float_cmp(x as f64, y)),
+        _ => None,
+    }
+}
+
+fn natural_cmp_rt(vm: &mut Vm, a: V, b: V) -> Rt<i32> {
+    if a == b {
+        return Ok(0);
+    }
+    if is_null(a) || is_null(b) {
+        return Err(vm.throw_builtin("Ljava/lang/NullPointerException;", "TreeSet null element"));
+    }
+    if let (V::Ref(ah), V::Ref(bh)) = (a, b) {
+        let (ca, cb) = (class_of(vm, a), class_of(vm, b));
+        let (sa, sb) = (slot_of(vm, ah).unwrap_or(a), slot_of(vm, bh).unwrap_or(b));
+        if ca == cb {
+            if let Some(c) = numeric_cmp_value(sa, sb) {
+                return Ok(c);
+            }
+        }
+    } else if let Some(c) = numeric_cmp_value(a, b) {
+        return Ok(c);
+    }
+    match b {
+        V::Ref(bh) => match vm.call_virtual_rt(ah_or_zero(a), "compareTo", &[V::Ref(bh)])? {
+            Some(v) => Ok(i32v(v)),
+            None => Err(vm.throw_builtin(
+                "Ljava/lang/InternalError;",
+                "Comparable.compareTo unresolved",
+            )),
+        },
+        _ => Ok(natural_cmp(vm, a, b)),
+    }
+}
+
+fn ah_or_zero(v: V) -> u32 {
+    match v {
+        V::Ref(h) => h,
+        _ => 0,
+    }
+}
+
 fn tree_cmp(vm: &mut Vm, set: u32, a: V, b: V) -> Rt<i32> {
     if let Some(V::Ref(c)) = pseudo_get(vm, set, P_TREE_COMPARATOR) {
         if c != 0 {
@@ -1166,7 +1237,7 @@ fn tree_cmp(vm: &mut Vm, set: u32, a: V, b: V) -> Rt<i32> {
                 .unwrap_or(0));
         }
     }
-    Ok(natural_cmp(vm, a, b))
+    natural_cmp_rt(vm, a, b)
 }
 
 fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<V>>> {
@@ -4692,6 +4763,67 @@ mod set_tests {
     use super::*;
     use crate::Vm;
     use ovelo_dex::DexFile;
+
+    fn tree_vm() -> Vm {
+        let c = ovelo_dex::testdex::C {
+            ext: false,
+            class: "LMyTreeSet;",
+            sup: Some("Ljava/util/TreeSet;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        };
+        let (bytes, _) = ovelo_dex::testdex::build(&[c]);
+        Vm::new(DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    fn add(vm: &mut Vm, set: u32, v: V) -> i32 {
+        list_call(vm, "add", "(Ljava/lang/Object;)Z", &[V::Ref(set), v])
+            .ok()
+            .flatten()
+            .flatten()
+            .map(i32v)
+            .unwrap_or(-1)
+    }
+
+    #[test]
+    fn tree_set_numeric_values_compare_by_value() {
+        let mut vm = tree_vm();
+        let set = vm.alloc_instance_raw("LMyTreeSet;").unwrap();
+        let a1000 = super::super::boxed_integer(&mut vm, 1000);
+        let b1000 = super::super::boxed_integer(&mut vm, 1000);
+        assert_eq!(add(&mut vm, set, a1000), 1);
+        assert_eq!(add(&mut vm, set, b1000), 0);
+        assert_eq!(list_len(&vm, set), Some(1));
+    }
+
+    #[test]
+    fn tree_set_nan_does_not_remove_finite_values() {
+        let mut vm = tree_vm();
+        let set = vm.alloc_instance_raw("LMyTreeSet;").unwrap();
+        let nan = host(
+            &mut vm,
+            "Ljava/lang/Double;",
+            HostState::Slot(V::F64(f64::NAN)),
+        );
+        let one = host(&mut vm, "Ljava/lang/Double;", HostState::Slot(V::F64(1.0)));
+        assert_eq!(add(&mut vm, set, nan), 1);
+        assert_eq!(add(&mut vm, set, one), 1);
+        assert!(list_call(
+            &mut vm,
+            "remove",
+            "(Ljava/lang/Object;)Z",
+            &[V::Ref(set), one]
+        )
+        .ok()
+        .flatten()
+        .flatten()
+        .map(|v| i32v(v) == 1)
+        .unwrap_or(false));
+        assert_eq!(list_len(&vm, set), Some(1));
+        assert_eq!(list_get(&vm, set, 0), Some(nan));
+    }
 
     #[test]
     fn dex_treeset_subclass_rejects_duplicate_identity() {
