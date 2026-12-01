@@ -886,11 +886,59 @@ pub(crate) fn call(
                 }
                 Some(None)
             }
-            "offer" | "add" | "put" | "take" | "poll" | "remove" => {
-                if matches!(name, "add" | "offer") {
-                    list_call(vm, name, sig, args)?
+            "offer" | "add" => list_call(vm, name, sig, args)?,
+            "put" => list_call(vm, "add", sig, args)?,
+            "remove" => list_call(vm, name, sig, args)?,
+            "take" | "poll" => {
+                let h = match args.first().copied() {
+                    Some(V::Ref(h)) => h,
+                    _ => 0,
+                };
+                let pop = |vm: &mut Vm| -> Option<V> {
+                    match vm.heap.get_mut(h) {
+                        Some(Obj::Host {
+                            state: HostState::List(items),
+                            ..
+                        }) if !items.is_empty() => Some(items.remove(0)),
+                        _ => None,
+                    }
+                };
+                if let Some(v) = pop(vm) {
+                    return Ok(Some(Some(v)));
+                }
+                let timeout_ms = if name == "poll" && args.len() >= 3 {
+                    let src = lang::enum_ordinal(vm, args[2]);
+                    timeunit_convert(2, src, i64v(args[1])).max(0) as u64
+                } else if name == "take" {
+                    u64::MAX
                 } else {
-                    Some(Some(V::Ref(0)))
+                    0
+                };
+                if timeout_ms == 0 {
+                    return Ok(Some(Some(V::Ref(0))));
+                }
+                let deadline = if timeout_ms == u64::MAX {
+                    u64::MAX
+                } else {
+                    (now_ms() as u64).saturating_add(timeout_ms)
+                };
+                loop {
+                    let now = now_ms() as u64;
+                    if now >= deadline {
+                        return Ok(Some(Some(V::Ref(0))));
+                    }
+                    let remain = deadline.saturating_sub(now).min(10).max(1);
+                    match vm.park_drain_within(remain) {
+                        Ok(()) => {}
+                        Err(crate::E::Vm(e)) if e.cause() == "ovelo.park" => {
+                            std::thread::sleep(std::time::Duration::from_millis(1));
+                        }
+                        Err(e) => return Err(e),
+                    }
+                    if let Some(v) = pop(vm) {
+                        return Ok(Some(Some(v)));
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(1));
                 }
             }
             _ => None,
