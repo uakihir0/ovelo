@@ -2599,6 +2599,7 @@ pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, frame: u32, win_w: i32,
     // every frame; adapter fills still get the real pass that lays them out.
     if do_layout {
         if drove {
+            ovelo_dexrt::mark_content_frames_layout_done(vm);
             vm.release_view_posts_after_layout();
         }
         ovelo_dexrt::fire_pre_draw(vm, root);

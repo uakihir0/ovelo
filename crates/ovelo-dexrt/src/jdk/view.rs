@@ -960,6 +960,16 @@ pub(crate) fn layout_done(vm: &Vm, h: u32) -> bool {
     pseudo_get(vm, h, P_LAYOUT_DONE).is_some()
 }
 
+/// The synthetic content frames are seated manually rather than through
+/// View.layout. Once the first real content layout pass has run, mark
+/// them laid out so later `android.R.id.content.post()` calls dispatch
+/// immediately instead of waiting for a layout that may never recur.
+pub fn mark_content_frames_layout_done(vm: &mut Vm) {
+    for cf in vm.content_frames.values().copied().collect::<Vec<_>>() {
+        pseudo_set(vm, cf, P_LAYOUT_DONE, V::I32(1));
+    }
+}
+
 /// Host-driven layout completes the same request cycle as View.layout:
 /// leaving the flag set makes every later requestLayout a no-op write,
 /// so host view-tree change detection never sees Compose re-layouts.
