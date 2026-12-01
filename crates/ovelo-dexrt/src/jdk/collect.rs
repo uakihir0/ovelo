@@ -210,6 +210,9 @@ const P_ITER_DESC: u32 = u32::MAX - 52;
 /// cursor index still holds it before trusting the index (a `poll()`
 /// mid-iteration shifts everything down).
 const P_ITER_LASTV: u32 = u32::MAX - 53;
+// Owning map of an entrySet entry — setValue must write through to
+// the backing map, not just the detached entry object.
+const P_ENTRY_MAP: u32 = u32::MAX - 916;
 
 /// Copy-on-write collections iterate the array as of iterator
 /// creation — never the live list (Java spec: the snapshot does not
@@ -1987,6 +1990,7 @@ fn map_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
                         let eh = vm
                             .alloc_host("Ljava/util/AbstractMap$SimpleEntry;", HostState::Slot(k));
                         pseudo_set(vm, eh, P_DATA, v);
+                        pseudo_set(vm, eh, P_ENTRY_MAP, V::Ref(h));
                         V::Ref(eh)
                     })
                     .collect(),
@@ -2641,9 +2645,30 @@ fn iter_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 .or_else(|| pseudo_get(vm, h, P_COMPONENT))
                 .unwrap_or(V::Ref(0)),
         )),
-        "getValue" => Some(Some(pseudo_get(vm, h, P_DATA).unwrap_or(V::Ref(0)))),
+        "getValue" => {
+            let stored = pseudo_get(vm, h, P_DATA).unwrap_or(V::Ref(0));
+            let live = pseudo_get(vm, h, P_ENTRY_MAP)
+                .and_then(|v| match v {
+                    V::Ref(map) if map != 0 => Some(map),
+                    _ => None,
+                })
+                .and_then(|map| {
+                    slot_of(vm, h)
+                        .or_else(|| pseudo_get(vm, h, P_COMPONENT))
+                        .and_then(|key| map_get(vm, map, key))
+                })
+                .unwrap_or(stored);
+            Some(Some(live))
+        }
         "setValue" => {
             let old = pseudo_get(vm, h, P_DATA).unwrap_or(V::Ref(0));
+            if let Some(V::Ref(map)) = pseudo_get(vm, h, P_ENTRY_MAP) {
+                if map != 0 {
+                    if let Some(key) = slot_of(vm, h).or_else(|| pseudo_get(vm, h, P_COMPONENT)) {
+                        map_put(vm, map, key, args[1]);
+                    }
+                }
+            }
             pseudo_set(vm, h, P_DATA, args[1]);
             Some(Some(old))
         }

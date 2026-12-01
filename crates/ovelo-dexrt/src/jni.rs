@@ -2209,6 +2209,11 @@ pub(crate) fn native_addr(vm: &Vm, class: &str, name: &str, sig: &str) -> Option
 /// its basename inside `lib/arm64-v8a/`.
 pub(crate) fn load_native_lib(vm: &mut Vm, arg: &str, absolute: bool) -> Option<usize> {
     init_tables();
+    crate::native::set_file_roots(
+        &vm.guest_root,
+        &vm.external_root,
+        vm.guest_package.as_deref(),
+    );
     let cands: Vec<String> = if absolute {
         let base = arg.rsplit('/').next().unwrap_or(arg);
         vec![format!("lib/arm64-v8a/{base}")]

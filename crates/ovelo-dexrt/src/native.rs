@@ -9,7 +9,7 @@
 #![allow(unsafe_code)]
 
 use hashbrown::{HashMap, HashSet};
-use std::ffi::{c_void, CString};
+use std::ffi::{c_void, CStr, CString};
 #[cfg(target_os = "macos")]
 use std::sync::OnceLock;
 use std::sync::{Arc, LazyLock, Mutex};
@@ -40,6 +40,7 @@ extern "C" {
     fn memmove(d: *mut c_void, s: *const c_void, n: usize) -> *mut c_void;
     fn vsnprintf(s: *mut i8, n: usize, fmt: *const i8, ap: *mut c_void) -> i32;
     fn open(path: *const i8, flags: i32, ...) -> i32;
+    fn unlink(path: *const i8) -> i32;
     #[cfg(target_os = "macos")]
     fn stat(path: *const i8, out: *mut u8) -> i32;
     #[cfg(target_os = "macos")]
@@ -2894,7 +2895,7 @@ extern "C" fn sh_epoll_wait(epfd: i32, events_out: usize, maxevents: i32, timeou
     n
 }
 
-extern "C" fn sh_fcntl(fd: i32, cmd: i32, arg: i32) -> i32 {
+extern "C" fn sh_fcntl(fd: i32, cmd: i32, arg: usize) -> i32 {
     unsafe extern "C" {
         fn fcntl(fd: i32, cmd: i32, ...) -> i32;
     }
@@ -2903,6 +2904,65 @@ extern "C" fn sh_fcntl(fd: i32, cmd: i32, arg: i32) -> i32 {
     if cmd == LINUX_F_DUPFD_CLOEXEC {
         return unsafe { fcntl(fd, DARWIN_F_DUPFD_CLOEXEC, arg) };
     }
+
+    // Linux/arm64 and Darwin use different command numbers, lock-type
+    // values, and `struct flock` layouts. SQLite depends on byte-range
+    // locking; passing the guest command through unaltered makes the
+    // database report a disk I/O error as soon as journal_mode is set.
+    #[cfg(target_os = "macos")]
+    if matches!(cmd, 5..=7) && arg != 0 {
+        fn r16(p: usize, off: usize) -> i16 {
+            unsafe { ((p + off) as *const i16).read_unaligned() }
+        }
+        fn r32(p: usize, off: usize) -> i32 {
+            unsafe { ((p + off) as *const i32).read_unaligned() }
+        }
+        fn r64(p: usize, off: usize) -> i64 {
+            unsafe { ((p + off) as *const i64).read_unaligned() }
+        }
+        fn w16(p: usize, off: usize, v: i16) {
+            unsafe { ((p + off) as *mut i16).write_unaligned(v) }
+        }
+        fn w32(p: usize, off: usize, v: i32) {
+            unsafe { ((p + off) as *mut i32).write_unaligned(v) }
+        }
+        fn w64(p: usize, off: usize, v: i64) {
+            unsafe { ((p + off) as *mut i64).write_unaligned(v) }
+        }
+        let ty = match r16(arg, 0) {
+            0 => 1, // F_RDLCK
+            1 => 3, // F_WRLCK
+            _ => 2, // F_UNLCK
+        };
+        let mut host = [0u8; 32];
+        let hp = host.as_mut_ptr() as usize;
+        w64(hp, 0, r64(arg, 8)); // start
+        w64(hp, 8, r64(arg, 16)); // len
+        w32(hp, 16, r32(arg, 24)); // pid
+        w16(hp, 20, ty);
+        w16(hp, 22, r16(arg, 2)); // whence
+        let host_cmd = match cmd {
+            5 => 7, // F_GETLK
+            6 => 8, // F_SETLK
+            _ => 9, // F_SETLKW
+        };
+        let rc = unsafe { fcntl(fd, host_cmd, hp) };
+        if rc == 0 && cmd == 5 {
+            let ty = match r16(hp, 20) {
+                1 => 0,
+                3 => 1,
+                _ => 2,
+            };
+            unsafe { std::ptr::write_bytes(arg as *mut u8, 0, 32) };
+            w16(arg, 0, ty);
+            w16(arg, 2, r16(hp, 22));
+            w64(arg, 8, r64(hp, 0));
+            w64(arg, 16, r64(hp, 8));
+            w32(arg, 24, r32(hp, 16));
+        }
+        return rc;
+    }
+
     if cmd == 4 {
         // F_SETFL: translate the status bits Linux callers may change.
         let mut host = 0;
@@ -3089,11 +3149,93 @@ fn guest_oflags(flags: i32) -> i32 {
 fn guest_oflags(flags: i32) -> i32 {
     flags // Linux host: Bionic values are the native ones
 }
+static NATIVE_FILE_ROOTS: Mutex<Option<(std::path::PathBuf, std::path::PathBuf, Option<String>)>> =
+    Mutex::new(None);
+
+pub(crate) fn set_file_roots(
+    guest_root: &std::path::Path,
+    external_root: &std::path::Path,
+    package: Option<&str>,
+) {
+    if let Ok(mut roots) = NATIVE_FILE_ROOTS.lock() {
+        *roots = Some((
+            guest_root.to_path_buf(),
+            external_root.to_path_buf(),
+            package.map(str::to_string),
+        ));
+    }
+}
+
+/// Resolve the Android sandbox paths native libraries pass directly to
+/// libc. Java file APIs go through `jdk::io::fspath`; without the same
+/// mapping here, SQLite and other native code try to open literal
+/// `/data/...` paths on macOS and fail before reaching the guest store.
+fn native_host_path(path: *const i8) -> Option<CString> {
+    if path.is_null() {
+        return None;
+    }
+    let raw = unsafe { CStr::from_ptr(path) }.to_str().ok()?;
+    let (guest_root, external_root, package) = NATIVE_FILE_ROOTS.lock().ok()?.clone()?;
+    let host = if raw.starts_with("/data/") {
+        crate::jdk::io::under(&guest_root, raw)
+    } else {
+        let mut mapped = None;
+        for pre in [
+            "/storage/emulated/0",
+            "/storage/self/primary",
+            "/mnt/sdcard",
+            "/sdcard",
+        ] {
+            if raw == pre {
+                mapped = Some(external_root.clone());
+                break;
+            }
+            if let Some(rest) = raw.strip_prefix(&format!("{pre}/")) {
+                let mut parts = rest.split('/').filter(|p| !p.is_empty());
+                if matches!(parts.next(), Some("Android"))
+                    && matches!(parts.next(), Some("data" | "obb"))
+                {
+                    if let (Some(owner), Some(pkg)) = (parts.next(), package.as_deref()) {
+                        if owner != pkg {
+                            mapped = Some(crate::jdk::io::under(
+                                &guest_root,
+                                &format!(".foreign-storage/{rest}"),
+                            ));
+                            break;
+                        }
+                    }
+                }
+                mapped = Some(crate::jdk::io::under(&external_root, rest));
+                break;
+            }
+        }
+        mapped?
+    };
+    #[cfg(unix)]
+    {
+        use std::os::unix::ffi::OsStrExt;
+        CString::new(host.as_os_str().as_bytes()).ok()
+    }
+    #[cfg(not(unix))]
+    {
+        CString::new(host.to_string_lossy().as_bytes()).ok()
+    }
+}
+
 extern "C" fn sh_open(path: *const i8, flags: i32, mode: i32) -> i32 {
+    let translated = native_host_path(path);
+    let path = translated.as_ref().map_or(path, |p| p.as_ptr());
     unsafe { open(path, guest_oflags(flags), mode) }
 }
 extern "C" fn sh_open2(path: *const i8, flags: i32) -> i32 {
+    let translated = native_host_path(path);
+    let path = translated.as_ref().map_or(path, |p| p.as_ptr());
     unsafe { open(path, guest_oflags(flags)) }
+}
+extern "C" fn sh_unlink(path: *const i8) -> i32 {
+    let translated = native_host_path(path);
+    let path = translated.as_ref().map_or(path, |p| p.as_ptr());
+    unsafe { unlink(path) }
 }
 
 /// Copy a Darwin `struct stat` into Android/AArch64's asm-generic
@@ -3145,11 +3287,15 @@ unsafe fn guest_stat_result(rc: i32, host: &[u8; 144], out: *mut u8) -> i32 {
 #[cfg(target_os = "macos")]
 extern "C" fn sh_stat(path: *const i8, out: *mut u8) -> i32 {
     let mut host = [0u8; 144];
+    let translated = native_host_path(path);
+    let path = translated.as_ref().map_or(path, |p| p.as_ptr());
     unsafe { guest_stat_result(stat(path, host.as_mut_ptr()), &host, out) }
 }
 #[cfg(target_os = "macos")]
 extern "C" fn sh_lstat(path: *const i8, out: *mut u8) -> i32 {
     let mut host = [0u8; 144];
+    let translated = native_host_path(path);
+    let path = translated.as_ref().map_or(path, |p| p.as_ptr());
     unsafe { guest_stat_result(lstat(path, host.as_mut_ptr()), &host, out) }
 }
 #[cfg(target_os = "macos")]
@@ -8441,6 +8587,7 @@ fn builtin_shim(name: &str) -> Option<usize> {
         "pthread_create" => sh_pthread_create as *const () as usize,
         "__open_2" => sh_open2 as *const () as usize,
         "open" => sh_open as *const () as usize,
+        "unlink" => sh_unlink as *const () as usize,
         #[cfg(target_os = "macos")]
         "stat" | "stat64" => sh_stat as *const () as usize,
         #[cfg(target_os = "macos")]
