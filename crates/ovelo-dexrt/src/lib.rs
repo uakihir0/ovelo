@@ -3716,12 +3716,25 @@ impl Vm {
     /// it sits at the decor's origin filling the window and no dex
     /// layout will ever re-size it, so it follows the decor.
     pub fn sync_decor_frames(&mut self, w: i32, h: i32) {
-        let mut views: Vec<u32> = self.decor_roots.values().copied().collect();
+        let decor_views: Vec<u32> = self.decor_roots.values().copied().collect();
+        let legacy: Vec<u32> = decor_views
+            .iter()
+            .copied()
+            .filter(|d| jdk::view::sync_legacy_action_bar_frames(self, *d, w, h))
+            .collect();
+        let mut views: Vec<u32> = self
+            .decor_roots
+            .values()
+            .copied()
+            .filter(|d| !legacy.contains(d))
+            .collect();
         views.extend(
             self.content_frames
-                .values()
-                .copied()
-                .filter(|cf| !self.is_dex_view(*cf)),
+                .iter()
+                .filter(|(owner, cf)| {
+                    self.legacy_actionbar_decor(**owner).is_none() && !self.is_dex_view(**cf)
+                })
+                .map(|(_, cf)| *cf),
         );
         for v in views {
             self.view_set_frame(v, 0, 0, w, h);
@@ -3803,6 +3816,16 @@ impl Vm {
     /// text, colors, layout params, visibility, listener, children.
     pub fn dex_view(&self, h: u32) -> Option<jdk::view::DexViewInfo> {
         jdk::view::dex_view_info(self, h)
+    }
+
+    /// Sync the synthetic legacy action bar with the activity options menu.
+    pub fn sync_legacy_action_bar(&mut self, activity: u32) {
+        jdk::view::sync_legacy_action_bar(self, activity);
+    }
+
+    /// Synthetic decor root for legacy activities with a visible action bar.
+    pub fn legacy_actionbar_decor(&self, activity: u32) -> Option<u32> {
+        jdk::view::legacy_actionbar_decor(self, activity)
     }
 
     /// Independent popup/dialog roots pending above the activity content.

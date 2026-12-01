@@ -1669,7 +1669,10 @@ impl GuestUi {
         self.drain_pending_ctors(vm);
         vm.sync_decor_frames(self.root.w, self.root.h);
         self.pump_gl_frames(vm);
-        let Some(root) = vm.activity_content(activity) else {
+        let Some(root) = vm
+            .legacy_actionbar_decor(activity)
+            .or_else(|| vm.activity_content(activity))
+        else {
             if viewdbg() {
                 eprintln!("[viewdbg] refresh: no content for activity={activity}");
             }
@@ -1695,7 +1698,13 @@ impl GuestUi {
             // layers so they remain visible above the host-backed content.
             self.dex_live.clear();
             let mut overlays: Vec<Box<dyn Drawable>> = Vec::new();
-            for overlay_root in vm.popup_view_roots() {
+            let mut overlay_roots = vm.popup_view_roots();
+            if let Some(decor) = vm.legacy_actionbar_decor(activity) {
+                if !overlay_roots.contains(&decor) {
+                    overlay_roots.push(decor);
+                }
+            }
+            for overlay_root in overlay_roots {
                 if overlay_root == root {
                     continue;
                 }
@@ -2381,6 +2390,7 @@ pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, frame: u32, win_w: i32,
     struct Drive {
         layout: bool,
         scroll: bool,
+        legacy_chrome: bool,
     }
     fn walk(
         vm: &mut Vm,
@@ -2425,10 +2435,18 @@ pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, frame: u32, win_w: i32,
             && info.parent != 0
             && vm.is_dex_view(info.parent)
             && !ovelo_dexrt::is_popup_root(vm, h);
+        let root_extent = if depth == 0 && drive.legacy_chrome {
+            vm.dex_view(info.parent)
+                .and_then(|p| p.frame)
+                .map(|f| (f.2 - f.0, f.3 - f.1))
+                .unwrap_or((win_w, win_h))
+        } else {
+            (win_w, win_h)
+        };
         let root_size_changed = depth == 0
             && info
                 .frame
-                .is_some_and(|f| (f.2 - f.0, f.3 - f.1) != (win_w, win_h));
+                .is_some_and(|f| (f.2 - f.0, f.3 - f.1) != root_extent);
         let needs_layout = root_size_changed || info.frame.is_none() || info.layout_requested;
         if viewdbg() && !parent_is_dex {
             eprintln!(
@@ -2449,10 +2467,20 @@ pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, frame: u32, win_w: i32,
             // stored frame only wins for deeper subtree roots whose
             // size genuinely came from a prior pass.
             let (w, hgt) = if depth == 0 {
-                (win_w, win_h)
+                root_extent
             } else {
                 info.frame
                     .map(|f| (f.2 - f.0, f.3 - f.1))
+                    .or_else(|| {
+                        // A content root beneath a host-created parent (the
+                        // synthetic legacy `android.R.id.content` frame) has
+                        // no prior frame of its own. Falling back to the
+                        // whole window would overflow the parent's smaller
+                        // content area by exactly the chrome height.
+                        vm.dex_view(info.parent)
+                            .and_then(|p| p.frame)
+                            .map(|f| (f.2 - f.0, f.3 - f.1))
+                    })
                     .unwrap_or((win_w, win_h))
             };
             if let Err(e) = vm.call_virtual(
@@ -2592,6 +2620,7 @@ pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, frame: u32, win_w: i32,
         Drive {
             layout: do_layout,
             scroll: do_scroll,
+            legacy_chrome: vm.legacy_actionbar_decor(activity).is_some(),
         },
     );
     // Android fires OnGlobalLayoutListener after an actual layout pass.

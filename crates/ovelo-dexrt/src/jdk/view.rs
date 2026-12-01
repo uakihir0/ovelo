@@ -138,6 +138,14 @@ const P_MENU_CKABLE: u32 = 0xFFFD_FFF2;
 const P_MENU_ACTION_VIEW: u32 = 0xFFFD_FFEC;
 /// Pseudo key: a MenuItem's showAsAction flags (host-item fallback).
 const P_MENU_SHOW_AS: u32 = 0xFFFD_FFEB;
+/// Pseudo key: the options-menu item represented by a synthetic action button.
+const P_MENU_ITEM_OBJ: u32 = u32::MAX - 906;
+/// Pseudo key: synthetic legacy action-bar action buttons.
+const P_ACTION_BUTTON: u32 = u32::MAX - 907;
+/// Pseudo key: synthetic decor containing a visible legacy action bar.
+const P_LEGACY_ACTION_BAR_DECOR: u32 = u32::MAX - 908;
+/// Pseudo key: MenuItem action-expand listener, distinct from the click listener.
+const P_MENU_EXPAND_LISTENER: u32 = u32::MAX - 910;
 
 /// Backing store key on a dex menu object (`Obj::Instance` — e.g.
 /// androidx `MenuBuilder`): the item list lives on a lazily-minted host
@@ -3471,12 +3479,12 @@ pub(crate) fn call(
             Some(Some(V::Ref(this)))
         }
         "setOnMenuItemClickListener" | "setOnActionExpandListener" if is_menuitem(vm, this) => {
-            pseudo_set(
-                vm,
-                this,
-                P_LISTENER,
-                args.get(1).copied().unwrap_or(V::Ref(0)),
-            );
+            let key = if name == "setOnMenuItemClickListener" {
+                P_LISTENER
+            } else {
+                P_MENU_EXPAND_LISTENER
+            };
+            pseudo_set(vm, this, key, args.get(1).copied().unwrap_or(V::Ref(0)));
             Some(Some(V::Ref(this)))
         }
         "getItemId" if is_menuitem(vm, this) => {
@@ -10522,6 +10530,7 @@ pub(crate) fn dispatch_touch(
         matches!(pseudo_get(vm, h, P_LISTENER), Some(V::Ref(l)) if l != 0)
             || matches!(pseudo_get(vm, h, P_TOUCH_L), Some(V::Ref(l)) if l != 0)
             || pseudo_get(vm, h, P_DIALOG_BUTTON_WHICH).is_some()
+            || pseudo_get(vm, h, P_MENU_ITEM_OBJ).is_some()
             || pint(vm, h, P_CLICKABLE) != 0
             || is_edit_text(vm, h)
             || is_compound_desc(vm, &class_of(vm, V::Ref(h)))
@@ -10911,6 +10920,7 @@ pub(crate) fn dispatch_touch(
                 && (listener.is_some()
                     || pint(vm, v, P_CLICKABLE) != 0
                     || pseudo_get(vm, v, P_DIALOG_BUTTON_WHICH).is_some()
+                    || pseudo_get(vm, v, P_MENU_ITEM_OBJ).is_some()
                     || is_compound_desc(vm, &class_of(vm, V::Ref(v))));
             if clickable {
                 let down_target = vm.touch_gesture_target;
@@ -10929,6 +10939,33 @@ pub(crate) fn dispatch_touch(
                                 "[touchdbg] h{v} performClick listener={listener:?} class={}",
                                 listener.map(|h| vm.dbg_class_of(h)).unwrap_or_default()
                             );
+                        }
+                        if let Some(item @ V::Ref(ih)) = pseudo_get(vm, v, P_MENU_ITEM_OBJ) {
+                            if ih != 0 {
+                                let enabled = pseudo_get(vm, ih, P_MENU_EN) != Some(V::I32(0));
+                                if enabled {
+                                    let item_handled = match pseudo_get(vm, ih, P_LISTENER) {
+                                        Some(V::Ref(l)) if l != 0 => matches!(
+                                            vm.call_virtual(l, "onMenuItemClick", &[item]),
+                                            Ok(Some(rv)) if i32v(rv) != 0
+                                        ),
+                                        _ => false,
+                                    };
+                                    // A submenu parent opens its submenu in
+                                    // AOSP. Until the synthetic chrome has
+                                    // an overflow/submenu popup, consume the
+                                    // tap rather than performing the wrong
+                                    // activity action for that parent item.
+                                    let has_submenu = pseudo_get(vm, ih, P_ITEM_SUBMENU).is_some();
+                                    if !item_handled && !has_submenu {
+                                        let act = vm.cur_activity;
+                                        let _ =
+                                            vm.call_virtual(act, "onOptionsItemSelected", &[item]);
+                                    }
+                                }
+                                vm.touch_gesture_target = 0;
+                                return Ok(true);
+                            }
                         }
                         if let Err(e) = vm.call_virtual(v, "performClick", &[]) {
                             if crate::dbg_flag("OVELO_TOUCHDBG") {
@@ -12197,6 +12234,20 @@ fn tag_decor_view_tree_owners(vm: &mut Vm, decor: u32, owner: u32) {
     }
 }
 
+fn frame_layout_params(vm: &mut Vm, width: i32, height: i32, top_margin: i32) -> V {
+    let lp = host(
+        vm,
+        "Landroid/widget/FrameLayout$LayoutParams;",
+        HostState::Empty,
+    );
+    if let V::Ref(h) = lp {
+        pseudo_set(vm, h, P_LP_WIDTH, V::I32(width));
+        pseudo_set(vm, h, P_LP_HEIGHT, V::I32(height));
+        pseudo_set(vm, h, P_LP_MT, V::I32(top_margin));
+    }
+    lp
+}
+
 /// The Window's decor view (a ViewGroup), created once. The decor
 /// always contains the framework content frame (`android.R.id.content`,
 /// `0x01020002`) that app content and AppCompat's sub-decor rebind into —
@@ -12230,27 +12281,33 @@ pub(crate) fn decor_of(vm: &mut Vm, window: u32) -> Option<u32> {
     // activity, which let a Dialog's content replace the activity's.
     pseudo_set(vm, d, P_WIN_OWNER, V::Ref(owner));
     // Legacy activities sometimes look up android.R.id.action_bar
-    // directly and dereference it without a null check. Keep a zero-size
-    // compatibility Toolbar in the synthetic decor; it does not affect
-    // rendering, but gives those apps the framework object they expect.
+    // directly and dereference it without a null check. Give those apps
+    // a small visible compatibility Toolbar; their content frame gets a
+    // matching top margin so framework measurement keeps them disjoint.
     let theme = vm
         .activity_themes
         .get(&owner)
         .copied()
         .unwrap_or(vm.theme_id);
-    if crate::theme_has_action_bar(vm, theme) {
+    let has_action_bar = crate::theme_has_action_bar(vm, theme);
+    if has_action_bar {
+        pseudo_set(vm, d, P_LEGACY_ACTION_BAR_DECOR, V::I32(1));
         let ab = vm.alloc_host("Landroid/widget/Toolbar;", HostState::Empty);
         pseudo_set(vm, ab, P_IS_VIEW, V::I32(1));
         pseudo_set(vm, ab, P_IS_GROUP, V::I32(1));
         pseudo_set(vm, ab, P_VIEW_ID, V::I32(ANDROID_ID_ACTION_BAR));
+        pseudo_set(vm, ab, P_BGCOLOR, V::I32(0xff22_2222u32 as i32));
+        let ab_lp = frame_layout_params(vm, -1, 56, 0);
+        pseudo_set(vm, ab, P_LP, ab_lp);
         pseudo_set(vm, ab, P_LAYOUT_DONE, V::I32(1));
-        frame_set(vm, ab, 0, 0, 0, 0);
         attach(vm, d, V::Ref(ab));
     }
     let cf = vm.alloc_host(FRAMELAYOUT, HostState::Empty);
     pseudo_set(vm, cf, P_IS_VIEW, V::I32(1));
     pseudo_set(vm, cf, P_IS_GROUP, V::I32(1));
     pseudo_set(vm, cf, P_VIEW_ID, V::I32(ANDROID_ID_CONTENT));
+    let cf_lp = frame_layout_params(vm, -1, -1, if has_action_bar { 56 } else { 0 });
+    pseudo_set(vm, cf, P_LP, cf_lp);
     // The decor is not attached yet: ViewRootImpl only dispatches
     // attach after the activity lifecycle reaches the window. Keeping
     // it unattached during setContentView is load-bearing for Compose —
@@ -12262,9 +12319,17 @@ pub(crate) fn decor_of(vm: &mut Vm, window: u32) -> Option<u32> {
     // .getWidth()` must not read 0).
     let (ww, wh) = vm.window_size;
     frame_set(vm, d, 0, 0, ww, wh);
-    frame_set(vm, cf, 0, 0, ww, wh);
+    if has_action_bar {
+        if let Some(ab) = find_in_tree(vm, d, ANDROID_ID_ACTION_BAR) {
+            frame_set(vm, ab, 0, 0, ww, 56);
+        }
+        frame_set(vm, cf, 0, 56, ww, wh);
+    } else {
+        frame_set(vm, cf, 0, 0, ww, wh);
+    }
     pseudo_set(vm, d, P_LAYOUT_DONE, V::I32(1));
     vm.content_frames.insert(owner, cf);
+    vm.decor_roots.insert(owner, d);
     tag_decor_view_tree_owners(vm, d, owner);
     pseudo_set(vm, window, P_DECOR, V::Ref(d));
     // The synthetic decor is parentless so no attach events fire early,
@@ -12298,6 +12363,114 @@ pub(crate) fn content_frame_of(vm: &mut Vm, window: u32) -> Option<u32> {
         return Some(cf);
     }
     find_in_tree(vm, d, ANDROID_ID_CONTENT)
+}
+
+/// Resize the synthetic legacy action-bar decor children. The normal
+/// decor sync only knows the outer window bounds; these children are
+/// host-created framework widgets and never pass through dex layout.
+/// Returns whether `decor` is one of these marked legacy decors.
+pub(crate) fn sync_legacy_action_bar_frames(vm: &mut Vm, decor: u32, w: i32, h: i32) -> bool {
+    if pseudo_get(vm, decor, P_LEGACY_ACTION_BAR_DECOR) != Some(V::I32(1)) {
+        return false;
+    }
+    frame_set(vm, decor, 0, 0, w, h);
+    for c in children(vm, decor) {
+        let V::Ref(ch) = c else { continue };
+        match pseudo_get(vm, ch, P_VIEW_ID) {
+            Some(V::I32(id)) if id == ANDROID_ID_ACTION_BAR => {
+                frame_set(vm, ch, 0, 0, w, 56);
+                for b in children(vm, ch) {
+                    if let V::Ref(bh) = b {
+                        if pseudo_get(vm, bh, P_ACTION_BUTTON).is_some() {
+                            let l = pint(vm, bh, P_LEFT);
+                            let r = pint(vm, bh, P_RIGHT);
+                            frame_set(vm, bh, l, 6, r, 50);
+                        }
+                    }
+                }
+            }
+            Some(V::I32(id)) if id == ANDROID_ID_CONTENT => {
+                frame_set(vm, ch, 0, 56, w, h);
+            }
+            _ => {}
+        }
+    }
+    true
+}
+
+pub(crate) fn legacy_actionbar_decor(vm: &Vm, activity: u32) -> Option<u32> {
+    let d = *vm.decor_roots.get(&activity)?;
+    if pseudo_get(vm, d, P_LEGACY_ACTION_BAR_DECOR) == Some(V::I32(1)) {
+        Some(d)
+    } else {
+        None
+    }
+}
+
+/// Materialize visible legacy options-menu entries as text actions in the
+/// synthetic action bar. This intentionally favors accessibility over exact
+/// showAsAction placement: legacy apps otherwise have no menu affordance at
+/// all, while modern AppCompat activities use their real dex Toolbar.
+pub(crate) fn sync_legacy_action_bar(vm: &mut Vm, activity: u32) {
+    let Some(w) = window_of(vm, activity) else {
+        return;
+    };
+    let Some(d) = decor_of(vm, w) else { return };
+    let Some(ab) = find_in_tree(vm, d, ANDROID_ID_ACTION_BAR) else {
+        return;
+    };
+    for c in children(vm, ab) {
+        if let V::Ref(ch) = c {
+            if pseudo_get(vm, ch, P_ACTION_BUTTON).is_some() {
+                detach(vm, ab, c, false);
+            }
+        }
+    }
+    let menu = match pseudo_get(vm, activity, P_MENU) {
+        Some(V::Ref(m)) if m != 0 => m,
+        _ => return,
+    };
+    let mut x = 8;
+    for item in menu_items(vm, menu) {
+        let V::Ref(ih) = item else { continue };
+        if ih == 0 || pseudo_get(vm, ih, P_MENU_VIS) == Some(V::I32(0)) {
+            continue;
+        }
+        let title = pseudo_get(vm, ih, P_TEXT)
+            .and_then(|v| sv(vm, v))
+            .unwrap_or_default();
+        if title.is_empty() {
+            continue;
+        }
+        let b = vm.alloc_host("Landroid/widget/Button;", HostState::Empty);
+        pseudo_set(vm, b, P_IS_VIEW, V::I32(1));
+        pseudo_set(vm, b, P_ACTION_BUTTON, V::I32(1));
+        pseudo_set(vm, b, P_MENU_ITEM_OBJ, V::Ref(ih));
+        pseudo_set(vm, b, P_CLICKABLE, V::I32(1));
+        let title_text = jstr(vm, &title.to_uppercase());
+        pseudo_set(vm, b, P_TEXT_DISPLAY, title_text);
+        pseudo_set(vm, b, P_TEXT, title_text);
+        let enabled = pseudo_get(vm, ih, P_MENU_EN) != Some(V::I32(0));
+        pseudo_set(
+            vm,
+            b,
+            P_TCOLOR,
+            V::I32(if enabled {
+                0xffff_ffffu32 as i32
+            } else {
+                0xff88_8888u32 as i32
+            }),
+        );
+        pseudo_set(vm, b, P_TSIZE, V::F32(14.0));
+        pseudo_set(vm, b, P_BGCOLOR, V::I32(0xff22_2222u32 as i32));
+        let width = (title.chars().count() as i32 * 9 + 28).max(56);
+        let lp = frame_layout_params(vm, width, -1, 0);
+        pseudo_set(vm, b, P_LP, lp);
+        frame_set(vm, b, x, 6, x + width, 50);
+        x += width + 4;
+        attach(vm, ab, V::Ref(b));
+    }
+    mark_layout_requested(vm, ab);
 }
 
 // ---------------------------------------------------------------------
