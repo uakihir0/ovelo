@@ -144,6 +144,8 @@ const P_MENU_ITEM_OBJ: u32 = u32::MAX - 906;
 const P_ACTION_BUTTON: u32 = u32::MAX - 907;
 /// Pseudo key: synthetic decor containing a visible legacy action bar.
 const P_LEGACY_ACTION_BAR_DECOR: u32 = u32::MAX - 908;
+/// Pseudo key: MenuItem action-expand listener, distinct from the click listener.
+const P_MENU_EXPAND_LISTENER: u32 = u32::MAX - 910;
 
 /// Backing store key on a dex menu object (`Obj::Instance` — e.g.
 /// androidx `MenuBuilder`): the item list lives on a lazily-minted host
@@ -3475,12 +3477,12 @@ pub(crate) fn call(
             Some(Some(V::Ref(this)))
         }
         "setOnMenuItemClickListener" | "setOnActionExpandListener" if is_menuitem(vm, this) => {
-            pseudo_set(
-                vm,
-                this,
-                P_LISTENER,
-                args.get(1).copied().unwrap_or(V::Ref(0)),
-            );
+            let key = if name == "setOnMenuItemClickListener" {
+                P_LISTENER
+            } else {
+                P_MENU_EXPAND_LISTENER
+            };
+            pseudo_set(vm, this, key, args.get(1).copied().unwrap_or(V::Ref(0)));
             Some(Some(V::Ref(this)))
         }
         "getItemId" if is_menuitem(vm, this) => {
