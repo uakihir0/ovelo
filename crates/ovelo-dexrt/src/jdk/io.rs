@@ -1810,7 +1810,7 @@ pub(crate) fn fspath(vm: &Vm, guest: &str) -> std::path::PathBuf {
 
 /// Sanitized join: `..` can't climb above `root`, absolute/CurDir parts
 /// are ignored. Used for both guest_root and external_root mappings.
-fn under(root: &std::path::Path, guest: &str) -> std::path::PathBuf {
+pub(crate) fn under(root: &std::path::Path, guest: &str) -> std::path::PathBuf {
     use std::path::Component as C;
     let mut out = root.to_path_buf();
     let mut depth = 0usize;
