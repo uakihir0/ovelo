@@ -3805,6 +3805,16 @@ impl Vm {
         jdk::view::dex_view_info(self, h)
     }
 
+    /// Sync the synthetic legacy action bar with the activity options menu.
+    pub fn sync_legacy_action_bar(&mut self, activity: u32) {
+        jdk::view::sync_legacy_action_bar(self, activity);
+    }
+
+    /// Synthetic decor root for legacy activities with a visible action bar.
+    pub fn legacy_actionbar_decor(&self, activity: u32) -> Option<u32> {
+        jdk::view::legacy_actionbar_decor(self, activity)
+    }
+
     /// Independent popup/dialog roots pending above the activity content.
     pub fn popup_view_roots(&self) -> Vec<u32> {
         self.view_roots

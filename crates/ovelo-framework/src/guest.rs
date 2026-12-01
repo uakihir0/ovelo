@@ -1669,7 +1669,10 @@ impl GuestUi {
         self.drain_pending_ctors(vm);
         vm.sync_decor_frames(self.root.w, self.root.h);
         self.pump_gl_frames(vm);
-        let Some(root) = vm.activity_content(activity) else {
+        let Some(root) = vm
+            .legacy_actionbar_decor(activity)
+            .or_else(|| vm.activity_content(activity))
+        else {
             if viewdbg() {
                 eprintln!("[viewdbg] refresh: no content for activity={activity}");
             }

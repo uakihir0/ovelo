@@ -8236,6 +8236,18 @@ fn context_call(
                 .unwrap_or("activity");
             Some(Some(prefs_file(vm, &local.replace('$', "_"))))
         }
+        "invalidateOptionsMenu" => {
+            let this = match args.first() {
+                Some(V::Ref(h)) => *h,
+                _ => 0,
+            };
+            if this != 0 {
+                let menu = view::menu_of(vm, this);
+                let _ = vm.call_virtual_rt(this, "onPrepareOptionsMenu", &[menu]);
+                view::sync_legacy_action_bar(vm, this);
+            }
+            Some(None)
+        }
         "setIntent"
         | "requestWindowFeature"
         | "setTitle"
@@ -8244,7 +8256,6 @@ fn context_call(
         | "setRequestedOrientation"
         | "setTaskDescription"
         | "setVolumeControlStream"
-        | "invalidateOptionsMenu"
         | "supportRequestWindowFeature"
         | "onWindowFocusChanged"
         | "openOptionsMenu"
