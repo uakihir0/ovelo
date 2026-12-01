@@ -3723,6 +3723,13 @@ fn json_arr(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
                     .unwrap_or_else(|| args.get(2).copied().unwrap_or(V::I32(0))),
             )
         }
+        "isNull" => {
+            let i = i32v(args.get(1).copied().unwrap_or(V::I32(0))) as usize;
+            let missing = list_ref(vm, h)
+                .and_then(|l| l.get(i).copied())
+                .is_none_or(|v| matches!(v, V::Ref(0)));
+            Some(V::I32(missing as i32))
+        }
         "length" => Some(V::I32(list_ref(vm, h).map(|l| l.len() as i32).unwrap_or(0))),
         // Dex code treats JSON arrays as java.util.List when a parsed
         // map is consumed generically (`asFloatList(list.get(k))`) —
