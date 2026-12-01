@@ -219,6 +219,11 @@ const P_MEAS_H: u32 = 0xFFFD_FFE4;
 /// `getSuggestedMinimum*`.
 const P_MINW: u32 = 0xFFFD_FFDF;
 const P_MINH: u32 = 0xFFFD_FFDE;
+/// Marks an application-level `setMinimum*` call. Constructor/style
+/// materialization also writes P_MIN*, but only the explicit setter may
+/// clear an XML-inflated minimum back to zero.
+const P_MINW_SET: u32 = u32::MAX - 941;
+const P_MINH_SET: u32 = u32::MAX - 942;
 /// `ImageView.setMaxWidth`/`setMaxHeight` bounds for wrap_content measurement.
 const P_MAXW: u32 = 0xFFFD_FFCC;
 const P_MAXH: u32 = 0xFFFD_FFCB;
@@ -5364,10 +5369,14 @@ pub(crate) fn call(
         }
         "setMinimumWidth" => {
             pseudo_set(vm, this, P_MINW, V::I32(vint(args.get(1))));
+            pseudo_set(vm, this, P_MINW_SET, V::I32(1));
+            mark_layout_requested(vm, this);
             Some(None)
         }
         "setMinimumHeight" => {
             pseudo_set(vm, this, P_MINH, V::I32(vint(args.get(1))));
+            pseudo_set(vm, this, P_MINH_SET, V::I32(1));
+            mark_layout_requested(vm, this);
             Some(None)
         }
         "setSingleLine" => {
@@ -7436,14 +7445,20 @@ fn linear_vertical(vm: &Vm, this: u32) -> bool {
 /// `getMinimum*`/`getSuggestedMinimum*`: explicit `setMinimum*` wins,
 /// else the inflated `android:minWidth`/`minHeight` attr.
 fn min_dim(vm: &mut Vm, this: u32, key: u32, attr: &str) -> i32 {
-    // A stored value wins even when it is 0 — `setMinimumWidth(0)`
-    // is how guest code *clears* the inflated minimum.
     let xml = attr_find(vm, this, attr).and_then(|v| lp_px(vm, v));
+    let explicit_key = if key == P_MINW {
+        P_MINW_SET
+    } else {
+        P_MINH_SET
+    };
+    if pseudo_get(vm, this, explicit_key).is_some() {
+        return pseudo_get(vm, this, key).map(i32v).unwrap_or(0);
+    }
     if let Some(v) = pseudo_get(vm, this, key) {
         let n = i32v(v);
         // Framework skeleton constructors materialize the zero-initialized
-        // minimum field even when XML supplied one. Zero is only a real
-        // override when there is no inflated minimum to clear.
+        // minimum field even when XML supplied one. Without an explicit
+        // setter call, that zero is construction state rather than a clear.
         if n != 0 || xml.unwrap_or(0) == 0 {
             return n;
         }
