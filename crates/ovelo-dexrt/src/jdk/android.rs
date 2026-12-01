@@ -2612,7 +2612,11 @@ pub(crate) fn call(
             // Modern scoped-storage apps are not legacy external-storage
             // consumers. Glide probes this while sizing its disk cache;
             // leaving it unsupported makes every image load unwind.
-            "isExternalStorageLegacy" | "isExternalStorageManager" => Some(Some(V::I32(0))),
+            "isExternalStorageLegacy" => Some(Some(V::I32(0))),
+            // Ovelo already exposes the emulated shared storage tree;
+            // report the all-files capability so Fossify apps do not
+            // route users to an unimplemented system permission screen.
+            "isExternalStorageManager" => Some(Some(V::I32(1))),
             _ => Some(None),
         }
     } else if desc_is_a(class, "Landroid/os/AsyncTask;") {
