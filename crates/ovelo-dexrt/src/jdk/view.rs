@@ -1311,6 +1311,37 @@ fn len_v(vm: &Vm, v: V) -> i32 {
         _ => -2,
     }
 }
+fn raw_view_hint(vm: &Vm, h: u32) -> Option<String> {
+    let resolve = |v: V| match v {
+        V::Ref(th) if th != 0 => s(vm, th),
+        V::I32(id) if id > 0 => vm
+            .apk_res
+            .as_ref()
+            .and_then(|r| r.string_of(id as u32))
+            .map(|s| s.to_string()),
+        _ => None,
+    };
+    // TextInputLayout implements `setHint` dex-side, so host pseudo state
+    // only knows the XML hint. Its mutable `hint` field is authoritative:
+    // Aegis reuses one period/counter layout and rewrites that field when
+    // the OTP type changes.
+    let desc = class_of(vm, V::Ref(h));
+    if desc.contains("TextInputLayout") {
+        if let Some(v) = vm.get_object_field(
+            h,
+            "Lcom/google/android/material/textfield/TextInputLayout;",
+            "hint",
+        ) {
+            return resolve(v);
+        }
+    }
+    match pseudo_get(vm, h, P_HINT) {
+        Some(v) => resolve(v),
+        _ => None,
+    }
+    .or_else(|| attr_find(vm, h, "hint").and_then(resolve))
+}
+
 /// Snapshot a dex view-tree node for host-side rendering.
 pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
     if h == 0 || pseudo_get(vm, h, P_IS_VIEW).is_none() {
@@ -1352,26 +1383,31 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
             _ => None,
         })
     });
-    let hint = match pseudo_get(vm, h, P_HINT) {
-        Some(V::Ref(th)) if th != 0 => s(vm, th),
-        Some(V::I32(id)) if id > 0 => vm
-            .apk_res
-            .as_ref()
-            .and_then(|r| r.string_of(id as u32))
-            .map(|s| s.to_string()),
-        _ => None,
+    let mut hint = raw_view_hint(vm, h);
+    // Material TextInputLayout owns the floating hint while its EditText
+    // is nested inside an internal input frame. Render the collapsed hint
+    // through that editor when the editor has no hint of its own; otherwise
+    // empty Material inputs occupy space with no visible affordance.
+    if hint.is_none() && (desc.contains("EditText") || vm.extends_named(&desc, "EditText")) {
+        let mut parent = match pseudo_get(vm, h, P_PARENT) {
+            Some(V::Ref(p)) => p,
+            _ => 0,
+        };
+        for _ in 0..4 {
+            if parent == 0 {
+                break;
+            }
+            let pdesc = class_of(vm, V::Ref(parent));
+            if pdesc.contains("TextInputLayout") {
+                hint = raw_view_hint(vm, parent);
+                break;
+            }
+            parent = match pseudo_get(vm, parent, P_PARENT) {
+                Some(V::Ref(p)) => p,
+                _ => 0,
+            };
+        }
     }
-    .or_else(|| {
-        attr_find(vm, h, "hint").and_then(|v| match v {
-            V::Ref(th) => s(vm, th),
-            V::I32(id) if id > 0 => vm
-                .apk_res
-                .as_ref()
-                .and_then(|r| r.string_of(id as u32))
-                .map(|s| s.to_string()),
-            _ => None,
-        })
-    });
     let text_size = match pseudo_get(vm, h, P_TSIZE) {
         Some(V::F32(f)) => Some(f),
         Some(V::I32(b)) => Some(f32::from_bits(b as u32)),
