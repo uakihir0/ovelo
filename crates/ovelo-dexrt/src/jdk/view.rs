@@ -9112,7 +9112,7 @@ fn group_layout_fallback(vm: &mut Vm, this: u32, _l: i32, _t: i32, r: i32, b: i3
         cur_l = cl + cw + mr;
     }
     if let Some(pos_v) = pseudo_get(vm, this, P_ADAPTERVIEW_SCROLL_POS) {
-        let viewport = (b - _t - pad_t - pad_b).max(0);
+        let height = (b - _t).max(0);
         let content_bottom = children(vm, this)
             .into_iter()
             .filter_map(|c| match c {
@@ -9121,7 +9121,7 @@ fn group_layout_fallback(vm: &mut Vm, this: u32, _l: i32, _t: i32, r: i32, b: i3
             })
             .max()
             .unwrap_or(0);
-        let max_y = (content_bottom - viewport).max(0);
+        let max_y = (content_bottom + pad_b - height).max(0);
         let old = pint(vm, this, P_SCROLL_Y);
         // Rows can shrink or disappear after the list was scrolled. Clamp
         // the stale offset during layout or the remaining rows stay above
@@ -9144,10 +9144,13 @@ fn group_layout_fallback(vm: &mut Vm, this: u32, _l: i32, _t: i32, r: i32, b: i3
                 }
             }
             if let Some((top, bottom)) = row {
-                let new = if bottom - old > viewport {
-                    (bottom - viewport).min(max_y)
-                } else if top < old {
-                    top.min(max_y)
+                // Scroll positions are content coordinates, while the
+                // visible padded region starts at `scrollY + paddingTop`
+                // and ends at `scrollY + height - paddingBottom`.
+                let new = if bottom > old + height - pad_b {
+                    (bottom + pad_b - height).min(max_y)
+                } else if top < old + pad_t {
+                    (top - pad_t).clamp(0, max_y)
                 } else {
                     old
                 };
