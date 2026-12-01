@@ -11665,6 +11665,9 @@ pub(crate) fn detach(vm: &mut Vm, parent: u32, child: V, notify: bool) {
             vm.view_gen = vm.view_gen.wrapping_add(1);
         }
         mark_layout_requested(vm, parent);
+        if is_view_animator(vm, parent) {
+            view_animator_sync(vm, parent);
+        }
         if let V::Ref(ch) = child {
             pseudo_set(vm, ch, P_PARENT, V::Ref(0));
             // Mirror onViewAdded: dex parents unregister the child here
