@@ -1312,26 +1312,34 @@ fn len_v(vm: &Vm, v: V) -> i32 {
     }
 }
 fn raw_view_hint(vm: &Vm, h: u32) -> Option<String> {
-    match pseudo_get(vm, h, P_HINT) {
-        Some(V::Ref(th)) if th != 0 => s(vm, th),
-        Some(V::I32(id)) if id > 0 => vm
+    let resolve = |v: V| match v {
+        V::Ref(th) if th != 0 => s(vm, th),
+        V::I32(id) if id > 0 => vm
             .apk_res
             .as_ref()
             .and_then(|r| r.string_of(id as u32))
             .map(|s| s.to_string()),
         _ => None,
+    };
+    // TextInputLayout implements `setHint` dex-side, so host pseudo state
+    // only knows the XML hint. Its mutable `hint` field is authoritative:
+    // Aegis reuses one period/counter layout and rewrites that field when
+    // the OTP type changes.
+    let desc = class_of(vm, V::Ref(h));
+    if desc.contains("TextInputLayout") {
+        if let Some(v) = vm.get_object_field(
+            h,
+            "Lcom/google/android/material/textfield/TextInputLayout;",
+            "hint",
+        ) {
+            return resolve(v);
+        }
     }
-    .or_else(|| {
-        attr_find(vm, h, "hint").and_then(|v| match v {
-            V::Ref(th) => s(vm, th),
-            V::I32(id) if id > 0 => vm
-                .apk_res
-                .as_ref()
-                .and_then(|r| r.string_of(id as u32))
-                .map(|s| s.to_string()),
-            _ => None,
-        })
-    })
+    match pseudo_get(vm, h, P_HINT) {
+        Some(v) => resolve(v),
+        _ => None,
+    }
+    .or_else(|| attr_find(vm, h, "hint").and_then(resolve))
 }
 
 /// Snapshot a dex view-tree node for host-side rendering.
