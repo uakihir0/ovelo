@@ -337,6 +337,12 @@ pub(crate) fn call(
                         .ok()
                         .map(|b| String::from_utf8_lossy(&b).encode_utf16().collect())
                 })
+            } else if class.ends_with("FileReader;") {
+                stream_arg_path(vm, arg).and_then(|p| {
+                    std::fs::read(fspath(vm, &p))
+                        .ok()
+                        .map(|b| String::from_utf8_lossy(&b).encode_utf16().collect())
+                })
             } else if class == "Ljava/io/InputStreamReader;" {
                 match arg {
                     V::Ref(h) => match vm.heap.get(h) {
@@ -1541,6 +1547,55 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
         }
     }
     let _ = vm;
+    // Character writers whose chain ends at a real file encode text as
+    // UTF-8 and write it to that file. FileWriter itself is converted to
+    // this shape by its constructor below; OutputStreamWriter reaches it
+    // through the wrapped FileOutputStream in P_DATA.
+    if matches!(name, "write" | "append" | "flush" | "close") {
+        let target = wrapped_writer(vm, this).unwrap_or(this);
+        let file_sink = matches!(
+            vm.heap.get(target),
+            Some(Obj::Host {
+                state: HostState::File(_),
+                ..
+            })
+        );
+        if file_sink {
+            if matches!(name, "write" | "append") {
+                if let Some(&a1) = args.get(1) {
+                    let text = writer_text(
+                        vm,
+                        a1,
+                        args.get(2).copied(),
+                        args.get(3).copied(),
+                        name == "write",
+                    );
+                    if let Some(Obj::Host {
+                        state: HostState::File(f),
+                        ..
+                    }) = vm.heap.get_mut(target)
+                    {
+                        use std::io::Write as _;
+                        let _ = f.write_all(text.as_bytes());
+                    }
+                }
+            } else if name == "flush" {
+                if let Some(Obj::Host {
+                    state: HostState::File(f),
+                    ..
+                }) = vm.heap.get_mut(target)
+                {
+                    use std::io::Write as _;
+                    let _ = f.flush();
+                }
+            }
+            return Ok(Some(if name == "append" {
+                Some(args[0])
+            } else {
+                None
+            }));
+        }
+    }
     // Real writable files (SAF `openOutputStream` → FileOutputStream):
     // `write`/`flush`/`close` hit the host file so guest writes persist.
     if matches!(name, "write" | "flush" | "close")
@@ -1605,6 +1660,23 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     // `<init>(Writer/OutputStream)` wrappers record the wrapped sink so
     // writes can be forwarded into the innermost buffer.
     if name == "<init>" {
+        let desc = class_of(vm, args[0]);
+        if desc.ends_with("FileWriter;") {
+            let arg = args.get(1).copied().unwrap_or(V::Ref(0));
+            if let Some(path) = stream_arg_path(vm, arg) {
+                let append = args.get(2).is_some_and(|v| i32v(*v) != 0);
+                if let Ok(file) = std::fs::OpenOptions::new()
+                    .write(true)
+                    .create(true)
+                    .truncate(!append)
+                    .append(append)
+                    .open(fspath(vm, &path))
+                {
+                    replace_host_state(vm, args[0], &desc, HostState::File(file));
+                    return Ok(Some(None));
+                }
+            }
+        }
         if let Some(&V::Ref(w)) = args.get(1) {
             pseudo_set(vm, this, P_DATA, V::Ref(w));
         }
