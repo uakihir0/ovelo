@@ -8075,7 +8075,13 @@ fn context_call(
             "Landroid/window/OnBackInvokedDispatcher;",
             HostState::Empty,
         ))),
-        "getCurrentFocus" => Some(Some(V::Ref(view::current_focus(vm)))),
+        "getCurrentFocus" => {
+            let act = match args.first() {
+                Some(V::Ref(h)) => *h,
+                _ => 0,
+            };
+            Some(Some(V::Ref(view::current_focus_in_activity(vm, act))))
+        }
         "getWindowManager"
         | "getActionBar"
         | "getFragmentManager"

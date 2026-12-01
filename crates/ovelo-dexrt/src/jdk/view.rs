@@ -10840,11 +10840,27 @@ fn focused_tree(vm: &Vm, h: u32, depth: usize) -> Option<u32> {
 /// Focused view in the topmost known window tree, if any. Activities
 /// expose this through `getCurrentFocus`; key input already maintains the
 /// same pseudo state when focus is requested or clicked.
-pub(crate) fn current_focus(vm: &Vm) -> u32 {
-    key_scan_roots(vm)
-        .iter()
-        .rev()
-        .find_map(|root| focused_tree(vm, *root, 0))
+/// Focused view belonging to one Activity's own window/content tree.
+/// `Activity.getCurrentFocus` must not leak the previous back-stack
+/// activity's focused editor into a newly launched screen.
+pub(crate) fn current_focus_in_activity(vm: &Vm, activity: u32) -> u32 {
+    let mut roots = Vec::new();
+    if let Some(&decor) = vm.decor_roots.get(&activity) {
+        roots.push(decor);
+    }
+    if let Some(V::Ref(window)) = pseudo_get(vm, activity, P_WINDOW) {
+        if let Some(V::Ref(decor)) = pseudo_get(vm, window, P_DECOR) {
+            roots.push(decor);
+        }
+    }
+    if let Some(content) = activity_content(vm, activity) {
+        roots.push(content);
+    }
+    roots.sort_unstable();
+    roots.dedup();
+    roots
+        .into_iter()
+        .find_map(|root| focused_tree(vm, root, 0))
         .unwrap_or(0)
 }
 
