@@ -447,6 +447,9 @@ fn blend_paint_px_coverage(out: &mut [u8], i: usize, paint: PaintState, num: u32
         } else if num != 0 {
             let keep = den - num;
             out[i + 3] = ((out[i + 3] as u32 * keep + den / 2) / den) as u8;
+            if out[i + 3] == 0 {
+                out[i..i + 3].fill(0);
+            }
         }
     } else {
         blend_px_coverage(out, i, paint.draw_argb(), num, den);
@@ -1854,6 +1857,9 @@ fn bitmap_blit_affine(
                 let cov = a * paint_a / 255;
                 let keep = 255 - cov.min(255);
                 out[di + 3] = ((out[di + 3] as u32 * keep + 127) / 255) as u8;
+                if out[di + 3] == 0 {
+                    out[di..di + 3].fill(0);
+                }
             } else if a == 255 {
                 out[di..di + 4].copy_from_slice(&src[si..si + 4]);
             } else {
@@ -1913,6 +1919,9 @@ fn bitmap_blit(
                 let cov = a * paint_a / 255;
                 let keep = 255 - cov.min(255);
                 out[di + 3] = ((out[di + 3] as u32 * keep + 127) / 255) as u8;
+                if out[di + 3] == 0 {
+                    out[di..di + 3].fill(0);
+                }
             } else if a == 255 {
                 out[di..di + 4].copy_from_slice(&src[si..si + 4]);
             } else {
