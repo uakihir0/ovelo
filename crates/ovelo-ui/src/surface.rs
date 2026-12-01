@@ -163,6 +163,30 @@ impl Surface {
         self.px[i + 3] = (sa + (self.px[i + 3] as u32 * inv + 127) / 255) as u8;
     }
 
+    /// Porter-Duff CLEAR using another same-sized surface's alpha as coverage.
+    pub fn erase_with_mask(&mut self, mask: &[u8]) {
+        if mask.len() != self.px.len() {
+            return;
+        }
+        let clip = *self.clips.last().unwrap();
+        for y in clip.y..clip.y1 {
+            for x in clip.x..clip.x1 {
+                if x < 0 || y < 0 || x >= self.w as i32 || y >= self.h as i32 {
+                    continue;
+                }
+                let i = (y as usize * self.w + x as usize) * 4;
+                let cov = mask[i + 3] as u32;
+                if cov == 0 {
+                    continue;
+                }
+                let keep = 255 - cov.min(255);
+                for c in 0..4 {
+                    self.px[i + c] = ((self.px[i + c] as u32 * keep + 127) / 255) as u8;
+                }
+            }
+        }
+    }
+
     /// Clear to a color.
     pub fn clear(&mut self, c: Color) {
         let clip = *self.clips.last().unwrap();

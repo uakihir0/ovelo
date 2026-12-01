@@ -19,6 +19,8 @@ pub struct Paint {
     pub color: Color,
     /// Text em size in px (only for `draw_text`).
     pub text_size: f32,
+    /// Porter-Duff CLEAR: erase destination pixels in the drawn shape.
+    pub clear: bool,
 }
 
 impl Paint {
@@ -27,6 +29,7 @@ impl Paint {
         Self {
             color,
             text_size: 16.0,
+            clear: false,
         }
     }
 }
@@ -171,13 +174,36 @@ impl<'a> Canvas<'a> {
         self.fonts.char_advances(text, size_px).iter().sum()
     }
 
+    /// Render a shape into an alpha mask, then erase that coverage here.
+    fn erase_with_mask(&mut self, draw: impl FnOnce(&mut Canvas<'_>)) {
+        let Ok(mut mask) = Surface::new(self.surf.width(), self.surf.height()) else {
+            return;
+        };
+        {
+            let mut mc = Canvas::new(&mut mask, self.fonts);
+            mc.dx = self.dx;
+            mc.dy = self.dy;
+            mc.alpha = self.alpha;
+            draw(&mut mc);
+        }
+        self.surf.erase_with_mask(mask.pixels());
+    }
+
     /// `drawRect` — fill a rect (translated).
     pub fn draw_rect(&mut self, r: Rect, p: Paint) {
+        if p.clear {
+            self.erase_with_mask(|mc| mc.draw_rect(r, Paint { clear: false, ..p }));
+            return;
+        }
         self.surf.fill_rect(self.tr(r), self.scaled_color(p.color));
     }
 
     /// `drawRoundRect` — fill a rounded rect (translated).
     pub fn draw_round_rect(&mut self, r: Rect, rad: i32, p: Paint) {
+        if p.clear {
+            self.erase_with_mask(|mc| mc.draw_round_rect(r, rad, Paint { clear: false, ..p }));
+            return;
+        }
         self.surf
             .fill_rounded_rect(self.tr(r), rad, self.scaled_color(p.color));
     }
@@ -186,6 +212,10 @@ impl<'a> Canvas<'a> {
     /// between the outer ellipse and the ellipse shrunk by `w` on each
     /// side. Per-pixel: inside outer AND outside inner is stroke.
     pub fn stroke_oval(&mut self, r: Rect, w: i32, p: Paint) {
+        if p.clear {
+            self.erase_with_mask(|mc| mc.stroke_oval(r, w, Paint { clear: false, ..p }));
+            return;
+        }
         let r = self.tr(r);
         let w = w as f32;
         let (rw, rh) = ((r.x1 - r.x) as f32, (r.y1 - r.y) as f32);
@@ -218,6 +248,10 @@ impl<'a> Canvas<'a> {
 
     /// `drawLine` — stroked segment (translated endpoints).
     pub fn draw_line(&mut self, x0: i32, y0: i32, x1: i32, y1: i32, w: i32, p: Paint) {
+        if p.clear {
+            self.erase_with_mask(|mc| mc.draw_line(x0, y0, x1, y1, w, Paint { clear: false, ..p }));
+            return;
+        }
         self.surf.draw_line(
             x0 + self.dx,
             y0 + self.dy,
@@ -231,6 +265,10 @@ impl<'a> Canvas<'a> {
     /// Fill a flat-color polygon; `pts` is x,y pairs in canvas space
     /// (translated + clipped here).
     pub fn fill_poly(&mut self, pts: &[i32], p: Paint) {
+        if p.clear {
+            self.erase_with_mask(|mc| mc.fill_poly(pts, Paint { clear: false, ..p }));
+            return;
+        }
         let pts: Vec<i32> = pts
             .chunks(2)
             .flat_map(|xy| [xy[0] + self.dx, xy[1] + self.dy])
@@ -246,6 +284,12 @@ impl<'a> Canvas<'a> {
         inverse: bool,
         p: Paint,
     ) {
+        if p.clear {
+            self.erase_with_mask(|mc| {
+                mc.fill_polys_f32(contours, even_odd, inverse, Paint { clear: false, ..p })
+            });
+            return;
+        }
         let contours: Vec<Vec<f32>> = contours
             .iter()
             .map(|pts| {
@@ -260,6 +304,12 @@ impl<'a> Canvas<'a> {
 
     /// Fill multiple contours together, preserving holes.
     pub fn fill_polys(&mut self, contours: &[Vec<i32>], even_odd: bool, inverse: bool, p: Paint) {
+        if p.clear {
+            self.erase_with_mask(|mc| {
+                mc.fill_polys(contours, even_odd, inverse, Paint { clear: false, ..p })
+            });
+            return;
+        }
         let contours: Vec<Vec<i32>> = contours
             .iter()
             .map(|pts| {
@@ -298,6 +348,10 @@ impl<'a> Canvas<'a> {
     /// char; glyphs missing everywhere skip silently (`.notdef`
     /// rendering is a later layer).
     pub fn draw_text(&mut self, text: &str, x: i32, baseline: i32, p: Paint) {
+        if p.clear {
+            self.erase_with_mask(|mc| mc.draw_text(text, x, baseline, Paint { clear: false, ..p }));
+            return;
+        }
         let mut pen = (x + self.dx) as f32;
         let base = baseline + self.dy;
         if let Some(run) = self.fonts.shaped_run(text, p.text_size) {
@@ -358,6 +412,22 @@ mod tests {
         c.draw_rect(Rect::new(3, 0, 2, 2), red);
         assert_eq!(c.surf.pixel(0, 0).a, 128);
         assert_eq!(c.surf.pixel(3, 0).a, 255);
+    }
+
+    #[test]
+    fn clear_paint_erases_only_the_drawn_shape() {
+        let mut s = Surface::new(8, 4).unwrap();
+        let fonts = FontSet::new();
+        let red = Paint::color(Color::srgb(255, 0, 0));
+        let mut clear = Paint::color(Color::srgb(255, 255, 255));
+        clear.clear = true;
+        let mut c = Canvas::new(&mut s, &fonts);
+        c.draw_rect(Rect::new(0, 0, 8, 4), red);
+        c.draw_rect(Rect::new(2, 1, 3, 2), clear);
+        assert_eq!(c.surf.pixel(1, 1), Color::srgb(255, 0, 0));
+        assert_eq!(c.surf.pixel(2, 1), Color::TRANSPARENT);
+        assert_eq!(c.surf.pixel(4, 2), Color::TRANSPARENT);
+        assert_eq!(c.surf.pixel(5, 2), Color::srgb(255, 0, 0));
     }
 
     #[test]

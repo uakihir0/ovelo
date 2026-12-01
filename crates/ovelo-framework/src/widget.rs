@@ -660,6 +660,7 @@ impl Drawable for TextView {
                 Paint {
                     color: self.color,
                     text_size: self.text_size,
+                    clear: false,
                 },
             );
             baseline += lh;
@@ -967,6 +968,7 @@ fn replay_guest_ops(c: &mut Canvas, ops: &[ovelo_dexrt::CanvasOp]) {
                 (argb >> 24) as u8,
             ),
             text_size: p.text_size.max(1.0),
+            clear: p.blend_mode == 1,
         }
     };
     let stroke_or_fill = |c: &mut Canvas, r: Rect, p: &ovelo_dexrt::PaintState, rad: i32| {
@@ -1150,6 +1152,7 @@ fn replay_guest_ops(c: &mut Canvas, ops: &[ovelo_dexrt::CanvasOp]) {
                             (argb >> 24) as u8,
                         ),
                         text_size: 12.0,
+                        clear: false,
                     },
                 );
             }
