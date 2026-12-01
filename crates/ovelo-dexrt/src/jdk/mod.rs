@@ -4281,7 +4281,13 @@ pub(crate) fn host_supers(d: &str) -> &'static [&'static str] {
             "Ljava/lang/Appendable;",
             OBJ,
         ],
-        "Landroid/text/SpannableString;" | "Landroid/text/SpannedString;" => {
+        "Landroid/text/SpannableString;" => &[
+            "Landroid/text/Spannable;",
+            "Landroid/text/Spanned;",
+            "Ljava/lang/CharSequence;",
+            OBJ,
+        ],
+        "Landroid/text/SpannedString;" => {
             &["Landroid/text/Spanned;", "Ljava/lang/CharSequence;", OBJ]
         }
         "Landroid/text/SpannableStringBuilder;" => &[
