@@ -6514,19 +6514,16 @@ fn connect_socket_state(
         });
     };
     let _ = sock.set_nodelay(true);
-    {
-        let mut st = shared.borrow_mut();
-        st.is_tls = tls;
-        st.closed = false;
-        if !tls {
-            st.plain = Some(sock);
-        }
-    }
     if tls {
-        connect_tls_stream(shared, sock, host_name)
-    } else {
-        Ok(())
+        shared.borrow_mut().is_tls = true;
+        shared.borrow_mut().closed = false;
+        return connect_tls_stream(shared, sock, host_name);
     }
+    let mut st = shared.borrow_mut();
+    st.is_tls = false;
+    st.closed = false;
+    st.plain = Some(sock);
+    Ok(())
 }
 
 fn connect_tls_stream(
