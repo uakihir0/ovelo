@@ -2478,7 +2478,7 @@ fn abs_origin(vm: &Vm, views: &HashMap<u32, Rc<RefCell<GuestView>>>, mut cur: u3
 /// `win_w`/`win_h` — the real window size the unframed root measures
 /// against: a hardcoded size lays out the content wider than the
 /// buffer and clips the right/bottom columns offscreen.
-pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, frame: u32, win_w: i32, win_h: i32) {
+pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, _frame: u32, win_w: i32, win_h: i32) {
     // The caller already gates this pass on view-tree mutations (plus a
     // slow catch-all). Suppressing the first mutated traversal until a
     // later frame can leave a freshly attached content root permanently

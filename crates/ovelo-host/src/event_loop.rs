@@ -127,11 +127,13 @@ pub struct HostWindow {
     webview: crate::WebViewOverlay,
     /// Set when the guest's root activity has finished.
     exit_requested: bool,
+    /// Launch in a landscape phone-sized logical viewport.
+    landscape: bool,
 }
 
 impl HostWindow {
     /// A window showing `surface_id` of `presenter`.
-    pub fn new(title: &str, surface_id: u64, presenter: Presenter) -> Self {
+    pub fn new(title: &str, surface_id: u64, presenter: Presenter, landscape: bool) -> Self {
         Self {
             title: title.to_string(),
             surface_id,
@@ -148,6 +150,7 @@ impl HostWindow {
             pointer_down: false,
             webview: crate::WebViewOverlay::new(),
             exit_requested: false,
+            landscape,
         }
     }
 
@@ -228,7 +231,11 @@ impl ApplicationHandler for HostWindow {
             // portrait phone window. Winit otherwise picks a small
             // landscape desktop default, which squeezes vertical
             // RecyclerViews out of existence before apps even run.
-            .with_inner_size(LogicalSize::new(360.0, 640.0));
+            .with_inner_size(if self.landscape {
+                LogicalSize::new(640.0, 360.0)
+            } else {
+                LogicalSize::new(360.0, 640.0)
+            });
         let w = Rc::new(el.create_window(attrs).expect("window"));
         self.sb_ctx = Some(softbuffer::Context::new(w.clone()).expect("sb context"));
         self.sb_surf = Some(
