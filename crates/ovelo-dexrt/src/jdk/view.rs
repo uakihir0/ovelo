@@ -2237,14 +2237,14 @@ fn refresh_adapter_view(vm: &mut Vm, view: u32) {
         unreachable!()
     };
     pseudo_set(vm, view, P_ADAPTERVIEW_ROWS, V::Ref(row_list));
-    let count = vm
+    let raw_count = vm
         .call_virtual(adapter, "getCount", &[])
         .ok()
         .flatten()
         .map(i32v)
-        .unwrap_or_else(|| array_adapter_count(vm, adapter))
-        .clamp(0, 80);
-    pseudo_set(vm, view, P_ADAPTERVIEW_COUNT, V::I32(count));
+        .unwrap_or_else(|| array_adapter_count(vm, adapter));
+    let count = raw_count.clamp(0, 80);
+    pseudo_set(vm, view, P_ADAPTERVIEW_COUNT, V::I32(raw_count));
     if crate::dbg_flag("ADAPTERDBG") {
         eprintln!("[adapter] refresh view h{view} adapter h{adapter} count={count}");
     }
