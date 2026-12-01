@@ -5320,6 +5320,8 @@ pub(crate) fn call(
             pint(vm, this, P_TOP) as f32
                 + f64v(pseudo_get(vm, this, P_TRANSY).unwrap_or(V::F32(0.0))) as f32,
         ))),
+        "getTranslationX" => Some(Some(pseudo_get(vm, this, P_TRANSX).unwrap_or(V::F32(0.0)))),
+        "getTranslationY" => Some(Some(pseudo_get(vm, this, P_TRANSY).unwrap_or(V::F32(0.0)))),
         "setX" => {
             let x = f64v(args.get(1).copied().unwrap_or(V::F32(0.0))) as f32;
             pseudo_set(
