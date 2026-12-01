@@ -5,6 +5,7 @@ use super::*;
 use crate::value::{DigestState, HostState, Obj, SocketState, V};
 use hmac::Mac as _;
 use sha2::Digest as _;
+use x509_parser::prelude::FromDer as _;
 
 pub(crate) fn call(
     vm: &mut Vm,
@@ -31,6 +32,9 @@ pub(crate) fn call(
     } else if class == "Landroid/util/AtomicFile;" {
         atomic_file_call(vm, name, args)?
     } else if class == "Ljava/security/CodeSigner;"
+        || class == "Ljava/security/Key;"
+        || class == "Ljava/security/PublicKey;"
+        || class == "Ljava/security/Principal;"
         || class == "Ljava/security/cert/CertPath;"
         || class == "Ljava/security/cert/Certificate;"
         || class == "Ljava/security/cert/X509Certificate;"
@@ -452,8 +456,29 @@ pub(crate) fn call(
     } else if class == "Ljavax/net/ssl/X509TrustManager;"
         || class == "Ljavax/net/ssl/TrustManager;"
         || class == "Ljavax/net/ssl/SSLContext;"
+        || class == "Ljavax/net/ssl/SSLSession;"
     {
         match name {
+            "getCipherSuite" if class == "Ljavax/net/ssl/SSLSession;" => {
+                Some(Some(jstr(vm, "TLS_AES_128_GCM_SHA256")))
+            }
+            "getProtocol" if class == "Ljavax/net/ssl/SSLSession;" => {
+                Some(Some(jstr(vm, "TLSv1.3")))
+            }
+            "getPeerCertificates" if class == "Ljavax/net/ssl/SSLSession;" => {
+                let certs = args
+                    .first()
+                    .copied()
+                    .and_then(|v| match v {
+                        V::Ref(h) => pseudo_get(vm, h, P_SESSION_PEER_CERTS),
+                        _ => None,
+                    })
+                    .unwrap_or_else(|| arr(vm, "Ljava/security/cert/Certificate;", vec![]));
+                Some(Some(certs))
+            }
+            "getLocalCertificates" if class == "Ljavax/net/ssl/SSLSession;" => {
+                Some(Some(arr(vm, "Ljava/security/cert/Certificate;", vec![])))
+            }
             "getAcceptedIssuers" => Some(Some(arr(
                 vm,
                 "Ljava/security/cert/X509Certificate;",
@@ -6132,6 +6157,129 @@ fn cert_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<
                 HostState::List(vec![]),
             ))),
         },
+        (_, "getSubjectAlternativeNames") => {
+            let der = match args.first() {
+                Some(V::Ref(h)) => match vm.heap.get(*h) {
+                    Some(Obj::Host {
+                        state: HostState::Bytes(bytes, _),
+                        ..
+                    }) => Some(bytes.clone()),
+                    _ => None,
+                },
+                _ => None,
+            };
+            let mut entries = vec![];
+            if let Some(der) = der {
+                if let Ok((_, cert)) = x509_parser::certificate::X509Certificate::from_der(&der) {
+                    if let Ok(Some(san)) = cert.subject_alternative_name() {
+                        for name in &san.value.general_names {
+                            let (kind, value) = match name {
+                                x509_parser::extensions::GeneralName::DNSName(dns) => {
+                                    (2, (*dns).to_string())
+                                }
+                                x509_parser::extensions::GeneralName::IPAddress(ip) => {
+                                    let text = match ip.len() {
+                                        4 => format!("{}.{}.{}.{}", ip[0], ip[1], ip[2], ip[3]),
+                                        16 => {
+                                            let mut parts = [0u16; 8];
+                                            for (i, part) in parts.iter_mut().enumerate() {
+                                                *part =
+                                                    u16::from_be_bytes([ip[i * 2], ip[i * 2 + 1]]);
+                                            }
+                                            parts
+                                                .iter()
+                                                .map(|p| format!("{p:x}"))
+                                                .collect::<Vec<_>>()
+                                                .join(":")
+                                        }
+                                        _ => String::new(),
+                                    };
+                                    (7, text)
+                                }
+                                _ => continue,
+                            };
+                            let value = jstr(vm, &value);
+                            let kind = super::boxed_integer(vm, kind);
+                            let entry = host(
+                                vm,
+                                "Ljava/util/ArrayList;",
+                                HostState::List(vec![kind, value]),
+                            );
+                            entries.push(entry);
+                        }
+                    }
+                }
+            }
+            Some(Some(host(
+                vm,
+                "Ljava/util/ArrayList;",
+                HostState::List(entries),
+            )))
+        }
+        (_, "getSubjectDN") | (_, "getIssuerDN") => {
+            let der = match args.first() {
+                Some(V::Ref(h)) => match vm.heap.get(*h) {
+                    Some(Obj::Host {
+                        state: HostState::Bytes(bytes, _),
+                        ..
+                    }) => Some(bytes.clone()),
+                    _ => None,
+                },
+                _ => None,
+            };
+            let text = der
+                .and_then(|der| {
+                    x509_parser::certificate::X509Certificate::from_der(&der)
+                        .ok()
+                        .map(|(_, cert)| {
+                            if name == "getSubjectDN" {
+                                cert.subject().to_string()
+                            } else {
+                                cert.issuer().to_string()
+                            }
+                        })
+                })
+                .unwrap_or_default();
+            Some(Some(host(
+                vm,
+                "Ljava/security/Principal;",
+                HostState::StrBuf(text),
+            )))
+        }
+        (_, "getName") if class == "Ljava/security/Principal;" => {
+            let text = args
+                .first()
+                .copied()
+                .and_then(|v| sv(vm, v))
+                .unwrap_or_default();
+            Some(Some(jstr(vm, &text)))
+        }
+        (_, "getPublicKey") => {
+            let der = match args.first() {
+                Some(V::Ref(h)) => match vm.heap.get(*h) {
+                    Some(Obj::Host {
+                        state: HostState::Bytes(bytes, _),
+                        ..
+                    }) => Some(bytes.clone()),
+                    _ => None,
+                },
+                _ => None,
+            };
+            let key = der
+                .and_then(|der| {
+                    x509_parser::certificate::X509Certificate::from_der(&der)
+                        .ok()
+                        .map(|(_, cert)| cert.public_key().raw.to_vec())
+                })
+                .unwrap_or_default();
+            Some(Some(host(
+                vm,
+                "Ljava/security/PublicKey;",
+                HostState::Bytes(std::rc::Rc::new(key), 0),
+            )))
+        }
+        (_, "getAlgorithm") => Some(Some(jstr(vm, "X.509"))),
+        (_, "getFormat") => Some(Some(jstr(vm, "X.509"))),
         (_, "getEncoded") => {
             let bytes = match args.first() {
                 Some(V::Ref(h)) => match vm.heap.get(*h) {
@@ -6317,6 +6465,7 @@ const P_INET_HOST: u32 = u32::MAX - 919;
 const P_INET_PORT: u32 = u32::MAX - 920;
 const P_SOCKET_TLS: u32 = u32::MAX - 921;
 const P_SOCKET_PEER: u32 = u32::MAX - 922;
+const P_SESSION_PEER_CERTS: u32 = u32::MAX - 923;
 
 fn socket_shared() -> HostState {
     HostState::Socket(std::rc::Rc::new(std::cell::RefCell::new(
@@ -6740,6 +6889,70 @@ fn socket_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Op
         | "startHandshake"
         | "addHandshakeCompletedListener"
         | "removeHandshakeCompletedListener" => Some(None),
+        "getEnabledProtocols" | "getSupportedProtocols" => {
+            let vals = ["TLSv1.3", "TLSv1.2"]
+                .into_iter()
+                .map(|p| jstr(vm, p))
+                .collect();
+            Some(Some(arr(vm, "Ljava/lang/String;", vals)))
+        }
+        "getEnabledCipherSuites" | "getSupportedCipherSuites" => {
+            let vals = [
+                "TLS_AES_128_GCM_SHA256",
+                "TLS_AES_256_GCM_SHA384",
+                "TLS_CHACHA20_POLY1305_SHA256",
+                "TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256",
+                "TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256",
+                "TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384",
+                "TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384",
+                "TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256",
+                "TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256",
+            ]
+            .into_iter()
+            .map(|p| jstr(vm, p))
+            .collect();
+            Some(Some(arr(vm, "Ljava/lang/String;", vals)))
+        }
+        "setEnabledProtocols" | "setEnabledCipherSuites" => Some(None),
+        "getSession" => {
+            let certs = match args.first().copied() {
+                Some(V::Ref(h)) => match vm.heap.get(h) {
+                    Some(Obj::Host {
+                        state: HostState::Socket(shared),
+                        ..
+                    }) => shared
+                        .borrow()
+                        .tls
+                        .as_ref()
+                        .and_then(|tls| tls.conn.peer_certificates())
+                        .map(|certs| {
+                            certs
+                                .iter()
+                                .map(|cert| cert.as_ref().to_vec())
+                                .collect::<Vec<_>>()
+                        })
+                        .unwrap_or_default(),
+                    _ => vec![],
+                },
+                _ => vec![],
+            };
+            let certs = certs
+                .into_iter()
+                .map(|der| {
+                    host(
+                        vm,
+                        "Ljava/security/cert/X509Certificate;",
+                        HostState::Bytes(std::rc::Rc::new(der), 0),
+                    )
+                })
+                .collect();
+            let cert_arr = arr(vm, "Ljava/security/cert/Certificate;", certs);
+            let session = host(vm, "Ljavax/net/ssl/SSLSession;", HostState::Empty);
+            if let V::Ref(sh) = session {
+                pseudo_set(vm, sh, P_SESSION_PEER_CERTS, cert_arr);
+            }
+            Some(Some(session))
+        }
         "getUseClientMode" => Some(Some(V::I32(1))),
         "getInetAddress" => {
             let peer = match args.first().copied().unwrap_or(V::Ref(0)) {

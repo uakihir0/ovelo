@@ -1995,6 +1995,7 @@ dependencies = [
  "unicode-normalization",
  "ureq",
  "webpki-roots",
+ "x509-parser",
 ]
 
 [[package]]
