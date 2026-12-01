@@ -8607,14 +8607,17 @@ fn context_call(
             Some(None)
         }
         "recreate" => {
-            let _ = vm.call_virtual(
-                match args[0] {
-                    V::Ref(h) => h,
-                    _ => 0,
-                },
-                "onCreate",
-                &[V::Ref(0)],
-            );
+            let this = match args[0] {
+                V::Ref(h) => h,
+                _ => 0,
+            };
+            // Android runs the pause/save half of the lifecycle before
+            // constructing the replacement activity. Apps commonly persist
+            // configuration such as the chosen theme in `onPause`; calling
+            // `onCreate` directly would immediately reload the stale
+            // preference and undo the change that requested recreation.
+            let _ = vm.call_virtual(this, "onPause", &[]);
+            let _ = vm.call_virtual(this, "onCreate", &[V::Ref(0)]);
             Some(None)
         }
         "onMenuItemSelected" => {

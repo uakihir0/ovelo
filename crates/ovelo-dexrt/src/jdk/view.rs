@@ -11751,8 +11751,27 @@ pub(crate) fn dispatch_touch(
                                     // an overflow/submenu popup, consume the
                                     // tap rather than performing the wrong
                                     // activity action for that parent item.
-                                    let has_submenu = pseudo_get(vm, ih, P_ITEM_SUBMENU).is_some();
-                                    if !item_handled && !has_submenu {
+                                    let submenu = match pseudo_get(vm, ih, P_ITEM_SUBMENU) {
+                                        Some(V::Ref(sh)) if sh != 0 => Some(sh),
+                                        _ => None,
+                                    };
+                                    if !item_handled {
+                                        if let Some(sh) = submenu {
+                                            if let Some(V::Ref(popup)) =
+                                                pseudo_get(vm, v, P_POPUP_OWNER)
+                                            {
+                                                if popup != 0 {
+                                                    list_popup_dismiss(vm, popup);
+                                                }
+                                            }
+                                            if let Some(decor) =
+                                                legacy_actionbar_decor(vm, vm.cur_activity)
+                                            {
+                                                toggle_submenu_overflow(vm, sh, decor);
+                                            }
+                                            vm.touch_gesture_target = 0;
+                                            return Ok(true);
+                                        }
                                         let act = vm.cur_activity;
                                         let _ =
                                             vm.call_virtual(act, "onOptionsItemSelected", &[item]);
@@ -13229,6 +13248,14 @@ pub(crate) fn legacy_actionbar_decor(vm: &Vm, activity: u32) -> Option<u32> {
 /// showAsAction placement: legacy apps otherwise have no menu affordance at
 /// all, while modern AppCompat activities use their real dex Toolbar.
 fn toggle_options_overflow(vm: &mut Vm, menu: u32, decor: u32) {
+    toggle_menu_popup(vm, menu, decor, true);
+}
+
+fn toggle_submenu_overflow(vm: &mut Vm, menu: u32, decor: u32) {
+    toggle_menu_popup(vm, menu, decor, false);
+}
+
+fn toggle_menu_popup(vm: &mut Vm, menu: u32, decor: u32, only_overflow: bool) {
     if matches!(pseudo_get(vm, menu, P_POPUP_ROOT), Some(V::Ref(r)) if r != 0) {
         list_popup_dismiss(vm, menu);
         return;
@@ -13239,7 +13266,8 @@ fn toggle_options_overflow(vm: &mut Vm, menu: u32, decor: u32) {
             V::Ref(ih)
                 if ih != 0
                     && pseudo_get(vm, ih, P_MENU_VIS) != Some(V::I32(0))
-                    && pseudo_get(vm, ih, P_MENU_ITEM_OVERFLOW) == Some(V::I32(1)) =>
+                    && (!only_overflow
+                        || pseudo_get(vm, ih, P_MENU_ITEM_OVERFLOW) == Some(V::I32(1))) =>
             {
                 Some(ih)
             }
@@ -13923,7 +13951,19 @@ fn menu_add_entry(
         }
     }
     if sub {
-        menu_sub_add(vm, menu_h, group, id)
+        let out = menu_sub_add(vm, menu_h, group, id);
+        let t = menu_title(vm, title);
+        if let V::Ref(sh) = out {
+            // `addSubMenu` returns the SubMenu, while the parent list row
+            // is the item that opens it. Both are item-shaped in the host
+            // compatibility surface; keep the title on each so overflow
+            // rows and chained header mutators see it.
+            pseudo_set(vm, sh, P_TEXT, t);
+            if let Some(V::Ref(ih)) = pseudo_get(vm, sh, P_SUBMENU_ITEM) {
+                pseudo_set(vm, ih, P_TEXT, t);
+            }
+        }
+        out
     } else {
         let it = menu_item_add(vm, menu_h, group, id);
         if let (V::Ref(ih), t) = (it, menu_title(vm, title)) {
