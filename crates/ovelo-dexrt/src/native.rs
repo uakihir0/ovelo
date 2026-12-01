@@ -40,6 +40,7 @@ extern "C" {
     fn memmove(d: *mut c_void, s: *const c_void, n: usize) -> *mut c_void;
     fn vsnprintf(s: *mut i8, n: usize, fmt: *const i8, ap: *mut c_void) -> i32;
     fn open(path: *const i8, flags: i32, ...) -> i32;
+    fn unlink(path: *const i8) -> i32;
     #[cfg(target_os = "macos")]
     fn stat(path: *const i8, out: *mut u8) -> i32;
     #[cfg(target_os = "macos")]
@@ -3230,6 +3231,11 @@ extern "C" fn sh_open2(path: *const i8, flags: i32) -> i32 {
     let translated = native_host_path(path);
     let path = translated.as_ref().map_or(path, |p| p.as_ptr());
     unsafe { open(path, guest_oflags(flags)) }
+}
+extern "C" fn sh_unlink(path: *const i8) -> i32 {
+    let translated = native_host_path(path);
+    let path = translated.as_ref().map_or(path, |p| p.as_ptr());
+    unsafe { unlink(path) }
 }
 
 /// Copy a Darwin `struct stat` into Android/AArch64's asm-generic
@@ -8581,6 +8587,7 @@ fn builtin_shim(name: &str) -> Option<usize> {
         "pthread_create" => sh_pthread_create as *const () as usize,
         "__open_2" => sh_open2 as *const () as usize,
         "open" => sh_open as *const () as usize,
+        "unlink" => sh_unlink as *const () as usize,
         #[cfg(target_os = "macos")]
         "stat" | "stat64" => sh_stat as *const () as usize,
         #[cfg(target_os = "macos")]
