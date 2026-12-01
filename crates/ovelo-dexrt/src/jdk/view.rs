@@ -11806,7 +11806,6 @@ pub(crate) fn decor_of(vm: &mut Vm, window: u32) -> Option<u32> {
     frame_set(vm, d, 0, 0, ww, wh);
     frame_set(vm, cf, 0, 0, ww, wh);
     pseudo_set(vm, d, P_LAYOUT_DONE, V::I32(1));
-    pseudo_set(vm, cf, P_LAYOUT_DONE, V::I32(1));
     vm.content_frames.insert(owner, cf);
     tag_decor_view_tree_owners(vm, d, owner);
     pseudo_set(vm, window, P_DECOR, V::Ref(d));
