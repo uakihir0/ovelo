@@ -13730,10 +13730,64 @@ fn object_field_named(vm: &Vm, h: u32, name: &str, ty: &str) -> Option<V> {
     }
 }
 
+fn collection_values(vm: &mut Vm, h: u32) -> Vec<V> {
+    if let Some(Obj::Host {
+        state: HostState::List(items),
+        ..
+    }) = vm.heap.get(h)
+    {
+        return items.clone();
+    }
+    let len = vm
+        .call_virtual(h, "size", &[])
+        .ok()
+        .flatten()
+        .map(i32v)
+        .unwrap_or(0)
+        .max(0)
+        .min(64);
+    let mut out = Vec::new();
+    for i in 0..len {
+        if let Ok(Some(v)) = vm.call_virtual(h, "get", &[V::I32(i)]) {
+            out.push(v);
+        }
+    }
+    out
+}
+
+fn drawer_listeners(vm: &mut Vm, layout: u32) -> Vec<u32> {
+    let mut out = Vec::new();
+    if let Some(V::Ref(list)) = object_field_named(vm, layout, "mListeners", "Ljava/util/List;") {
+        if list != 0 {
+            for v in collection_values(vm, list).into_iter().rev() {
+                if let V::Ref(listener) = v {
+                    if listener != 0 && !out.contains(&listener) {
+                        out.push(listener);
+                    }
+                }
+            }
+        }
+    }
+    if out.is_empty() {
+        for ty in [
+            "Landroid/support/v4/widget/DrawerLayout$DrawerListener;",
+            "Landroidx/drawerlayout/widget/DrawerLayout$DrawerListener;",
+        ] {
+            if let Some(V::Ref(listener)) = object_field_named(vm, layout, "mListener", ty) {
+                if listener != 0 && !out.contains(&listener) {
+                    out.push(listener);
+                }
+            }
+        }
+    }
+    out
+}
+
 fn drawer_set_open(vm: &mut Vm, layout: u32, drawer: u32, open: bool) {
     if drawer == 0 {
         return;
     }
+    let was_open = drawer_is_open(vm, drawer);
     let lp = match layout_params(vm, drawer) {
         V::Ref(lp) => lp,
         _ => 0,
@@ -13782,27 +13836,21 @@ fn drawer_set_open(vm: &mut Vm, layout: u32, drawer: u32, open: bool) {
     // DrawerListener is app behavior, not animation decoration: PipePanic
     // pauses/resumes the game from these callbacks. ViewDragHelper normally
     // emits them when settling finishes; this immediate end-state shim must
-    // do the same.
-    if let Some(V::Ref(listener)) = object_field_named(
-        vm,
-        layout,
-        "mListener",
-        "Landroid/support/v4/widget/DrawerLayout$DrawerListener;",
-    )
-    .or_else(|| {
-        object_field_named(
-            vm,
-            layout,
-            "mListener",
-            "Landroidx/drawerlayout/widget/DrawerLayout$DrawerListener;",
-        )
-    }) {
+    // do the same. AndroidX notifies addDrawerListener entries in reverse
+    // registration order; the deprecated singular mListener is only the
+    // support-v4 fallback.
+    if was_open != open {
         let cb = if open {
             "onDrawerOpened"
         } else {
             "onDrawerClosed"
         };
-        let _ = vm.call_virtual(listener, cb, &[V::Ref(drawer)]);
+        for listener in drawer_listeners(vm, layout) {
+            let _ = vm.call_virtual(listener, cb, &[V::Ref(drawer)]);
+        }
+        for listener in drawer_listeners(vm, layout) {
+            let _ = vm.call_virtual(listener, "onDrawerStateChanged", &[V::I32(0)]);
+        }
     }
 }
 
