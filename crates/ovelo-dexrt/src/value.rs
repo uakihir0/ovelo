@@ -607,6 +607,8 @@ pub struct PaintState {
     pub stroke_w: f32,
     /// `setFakeBoldText`.
     pub fake_bold: bool,
+    /// `setBlendMode`: 0 = SRC_OVER/default, 1 = CLEAR.
+    pub blend_mode: u8,
 }
 
 impl PaintState {

@@ -21,6 +21,7 @@ const PK_BOLD: u32 = 0xFFFD_FF05;
 /// Paint → ColorFilter handle; ColorFilter → packed ARGB tint.
 const PK_CFILTER: u32 = 0xFFFD_FF06;
 const PK_CFCOLOR: u32 = 0xFFFD_FF07;
+const PK_BLEND: u32 = 0xFFFD_FF08;
 pub(crate) const PK_CW: u32 = 0xFFFD_FF10;
 pub(crate) const PK_CH: u32 = 0xFFFD_FF11;
 /// `new Canvas(bitmap)`: the backing bitmap handle — drawBitmap
@@ -107,6 +108,10 @@ pub(crate) fn paint_state(vm: &Vm, v: V) -> PaintState {
         Some(V::Ref(cf)) if cf != 0 => pseudo_get(vm, cf, PK_CFCOLOR).map(i32v),
         _ => None,
     };
+    let blend_mode = match pseudo_get(vm, h, PK_BLEND) {
+        Some(v) if enum_name(vm, v).as_deref() == Some("CLEAR") => 1,
+        _ => 0,
+    };
     PaintState {
         argb: gi(PK_COLOR, 0xFF00_0000u32 as i32),
         tint_argb,
@@ -115,6 +120,7 @@ pub(crate) fn paint_state(vm: &Vm, v: V) -> PaintState {
         style: gi(PK_STYLE, 0).clamp(0, 2) as u8,
         stroke_w: gf(PK_SW, 1.0),
         fake_bold: gi(PK_BOLD, 0) != 0,
+        blend_mode,
     }
 }
 
@@ -426,6 +432,22 @@ pub(crate) fn bitmap_commit(vm: &mut Vm, dst_h: u32, out: Vec<u8>) {
     super::view::invalidate_bitmap_users(vm, dst_h);
 }
 
+fn blend_paint_px(out: &mut [u8], i: usize, paint: PaintState) {
+    if paint.blend_mode == 1 {
+        out[i..i + 4].fill(0);
+    } else {
+        blend_px(out, i, paint.draw_argb());
+    }
+}
+
+fn blend_paint_px_coverage(out: &mut [u8], i: usize, paint: PaintState, num: u32, den: u32) {
+    if paint.blend_mode == 1 {
+        out[i..i + 4].fill(0);
+    } else {
+        blend_px_coverage(out, i, paint.draw_argb(), num, den);
+    }
+}
+
 fn raster_stroke_to_bitmap(
     vm: &mut Vm,
     dst_h: u32,
@@ -505,9 +527,9 @@ fn raster_stroke_to_bitmap(
             continue;
         }
         if hairline {
-            blend_px(&mut out, pi * 4, paint.draw_argb());
+            blend_paint_px(&mut out, pi * 4, paint);
         } else {
-            blend_px_coverage(&mut out, pi * 4, paint.draw_argb(), mask.count_ones(), 4);
+            blend_paint_px_coverage(&mut out, pi * 4, paint, mask.count_ones(), 4);
         }
     }
     bitmap_commit(vm, dst_h, out);
@@ -576,7 +598,7 @@ fn raster_path_to_bitmap(
             }
             let inside = if even_odd { parity } else { winding != 0 };
             if inside != inverse {
-                blend_px(&mut out, ((yy * bw + xx) * 4) as usize, paint.draw_argb());
+                blend_paint_px(&mut out, ((yy * bw + xx) * 4) as usize, paint);
             }
         }
     }
@@ -758,8 +780,8 @@ fn mat_bbox(m: [f32; 6], l: f32, t: f32, r: f32, b: f32) -> (f32, f32, f32, f32)
 }
 
 fn raster_shape_to_bitmap(vm: &mut Vm, dst_h: u32, op: &CanvasOp, m: [f32; 6]) {
-    let px = |out: &mut [u8], bw: u32, x: i32, y: i32, argb: i32| {
-        blend_px(out, ((y as u32 * bw + x as u32) * 4) as usize, argb);
+    let px = |out: &mut [u8], bw: u32, x: i32, y: i32, paint: PaintState| {
+        blend_paint_px(out, ((y as u32 * bw + x as u32) * 4) as usize, paint);
     };
     match op {
         CanvasOp::Color {
@@ -811,7 +833,7 @@ fn raster_shape_to_bitmap(vm: &mut Vm, dst_h: u32, op: &CanvasOp, m: [f32; 6]) {
                         x >= *l && x <= *r && y >= *t && y <= *b
                     };
                     if inside {
-                        px(out, bw, xx, yy, paint.draw_argb());
+                        px(out, bw, xx, yy, *paint);
                     }
                 }
             }
@@ -845,7 +867,7 @@ fn raster_shape_to_bitmap(vm: &mut Vm, dst_h: u32, op: &CanvasOp, m: [f32; 6]) {
                         d <= *r
                     };
                     if inside {
-                        px(out, bw, xx, yy, paint.draw_argb());
+                        px(out, bw, xx, yy, *paint);
                     }
                 }
             }
@@ -925,7 +947,7 @@ fn raster_shape_to_bitmap(vm: &mut Vm, dst_h: u32, op: &CanvasOp, m: [f32; 6]) {
                         outer
                     };
                     if draw {
-                        px(out, bw, xx, yy, paint.draw_argb());
+                        px(out, bw, xx, yy, *paint);
                     }
                 }
             }
@@ -966,7 +988,7 @@ fn raster_shape_to_bitmap(vm: &mut Vm, dst_h: u32, op: &CanvasOp, m: [f32; 6]) {
                     let ddx = x - px0;
                     let ddy = y - py0;
                     if ddx * ddx + ddy * ddy <= half * half {
-                        px(out, bw, xx, yy, paint.draw_argb());
+                        px(out, bw, xx, yy, *paint);
                     }
                 }
             }
@@ -1004,7 +1026,7 @@ fn raster_shape_to_bitmap(vm: &mut Vm, dst_h: u32, op: &CanvasOp, m: [f32; 6]) {
                         odx * odx + ody * ody <= 1.0
                     };
                     if inside {
-                        px(out, bw, xx, yy, paint.draw_argb());
+                        px(out, bw, xx, yy, *paint);
                     }
                 }
             }
@@ -1340,7 +1362,7 @@ fn canvas_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
                 this,
                 CanvasOp::Color {
                     argb: p.argb,
-                    clear: false,
+                    clear: p.blend_mode == 1,
                     replace: false,
                 },
             );
@@ -1882,7 +1904,7 @@ fn paint_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
             // defaults. AOSP copies every field — we carry the pseudo set.
             if let Some(V::Ref(src)) = args.get(1).copied() {
                 for key in [
-                    PK_COLOR, PK_TSIZE, PK_ALIGN, PK_STYLE, PK_SW, PK_BOLD, PK_CFILTER,
+                    PK_COLOR, PK_TSIZE, PK_ALIGN, PK_STYLE, PK_SW, PK_BOLD, PK_CFILTER, PK_BLEND,
                 ] {
                     if let Some(v) = pseudo_get(vm, src, key) {
                         pseudo_set(vm, h, key, v);
@@ -2199,6 +2221,11 @@ fn paint_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
         "getTypeface" => Some(Some(V::Ref(0))),
         "getStrokeMiter" => Some(Some(V::F32(1.0))),
         "getShader" | "getMaskFilter" | "getPathEffect" | "getXfermode" => Some(Some(V::Ref(0))),
+        "setBlendMode" => {
+            pseudo_set(vm, h, PK_BLEND, arg(args, 1));
+            Some(None)
+        }
+        "getBlendMode" => Some(Some(pseudo_get(vm, h, PK_BLEND).unwrap_or(V::Ref(0)))),
         "setColorFilter" => {
             pseudo_set(vm, h, PK_CFILTER, arg(args, 1));
             Some(None)
@@ -4348,6 +4375,7 @@ impl Default for PaintState {
             style: 0,
             stroke_w: 1.0,
             fake_bold: false,
+            blend_mode: 0,
         }
     }
 }
