@@ -11257,10 +11257,12 @@ pub(crate) fn dispatch_touch(
         if pint(vm, h, P_VIS) != 0 {
             return;
         }
-        let l = ox + pint(vm, h, P_LEFT);
-        let t = oy + pint(vm, h, P_TOP);
-        let r = ox + pint(vm, h, P_RIGHT);
-        let b = oy + pint(vm, h, P_BOTTOM);
+        let tx = f64v(pseudo_get(vm, h, P_TRANSX).unwrap_or(V::F32(0.0))) as i32;
+        let ty = f64v(pseudo_get(vm, h, P_TRANSY).unwrap_or(V::F32(0.0))) as i32;
+        let l = ox + pint(vm, h, P_LEFT) + tx;
+        let t = oy + pint(vm, h, P_TOP) + ty;
+        let r = ox + pint(vm, h, P_RIGHT) + tx;
+        let b = oy + pint(vm, h, P_BOTTOM) + ty;
         if crate::dbg_flag("OVELO_TOUCHDBG") {
             eprintln!(
                 "[touchdbg]   try h{h} {} {l},{t},{r},{b}",
