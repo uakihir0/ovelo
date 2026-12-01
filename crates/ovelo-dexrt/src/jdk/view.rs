@@ -165,6 +165,8 @@ const P_AB_SUBTITLE_VIEW: u32 = u32::MAX - 951;
 const P_AB_NAV_VIEW: u32 = u32::MAX - 952;
 const P_NAV_LISTENER: u32 = u32::MAX - 953;
 const P_NAV_ICON: u32 = u32::MAX - 954;
+const P_POPUP_MENU_OWNER: u32 = u32::MAX - 955;
+const P_POPUP_ANCHOR: u32 = u32::MAX - 956;
 
 /// Backing store key on a dex menu object (`Obj::Instance` — e.g.
 /// androidx `MenuBuilder`): the item list lives on a lazily-minted host
@@ -11773,6 +11775,19 @@ pub(crate) fn dispatch_touch(
                             if ih != 0 {
                                 let enabled = pseudo_get(vm, ih, P_MENU_EN) != Some(V::I32(0));
                                 if enabled {
+                                    let popup_menu_listener = match pseudo_get(vm, v, P_POPUP_OWNER)
+                                    {
+                                        Some(V::Ref(menu)) if menu != 0 => {
+                                            match pseudo_get(vm, menu, P_POPUP_MENU_OWNER) {
+                                                Some(V::Ref(pm)) if pm != 0 => {
+                                                    pseudo_get(vm, pm, P_LISTENER)
+                                                }
+                                                _ => None,
+                                            }
+                                        }
+                                        _ => None,
+                                    };
+                                    let popup_menu_click = popup_menu_listener.is_some();
                                     let item_handled = match pseudo_get(vm, ih, P_LISTENER) {
                                         Some(V::Ref(l)) if l != 0 => matches!(
                                             vm.call_virtual(l, "onMenuItemClick", &[item]),
@@ -11789,7 +11804,11 @@ pub(crate) fn dispatch_touch(
                                         Some(V::Ref(sh)) if sh != 0 => Some(sh),
                                         _ => None,
                                     };
-                                    if !item_handled {
+                                    if !item_handled && popup_menu_click {
+                                        if let Some(V::Ref(l)) = popup_menu_listener {
+                                            let _ = vm.call_virtual(l, "onMenuItemClick", &[item]);
+                                        }
+                                    } else if !item_handled {
                                         if let Some(sh) = submenu {
                                             if let Some(V::Ref(popup)) =
                                                 pseudo_get(vm, v, P_POPUP_OWNER)
@@ -13724,6 +13743,187 @@ pub(crate) fn sync_legacy_action_bar(vm: &mut Vm, activity: u32) {
     }
     pseudo_set(vm, d, P_LEGACY_ACTION_BAR_WIDTH, V::I32(vm.window_size.0));
     mark_layout_requested(vm, ab);
+}
+
+// ---------------------------------------------------------------------
+// Framework PopupMenu compatibility. android.widget.PopupMenu is not a
+// View, but legacy apps use it for navigation overflow anchored to the
+// synthetic action bar. Keep the menu model real and materialize rows in
+// the same host menu-click path as the options overflow.
+
+fn popup_menu_menu(vm: &mut Vm, popup: u32) -> u32 {
+    if let Some(V::Ref(menu)) = pseudo_get(vm, popup, P_MENU) {
+        if menu != 0 {
+            return menu;
+        }
+    }
+    let menu_v = host(vm, "Landroid/view/Menu;", HostState::Map(vec![]));
+    let menu = match menu_v {
+        V::Ref(h) => h,
+        _ => 0,
+    };
+    if menu != 0 {
+        pseudo_set(vm, menu, P_MENU, V::I32(1));
+        pseudo_set(vm, menu, P_POPUP_MENU_OWNER, V::Ref(popup));
+        pseudo_set(vm, popup, P_MENU, V::Ref(menu));
+    }
+    menu
+}
+
+fn popup_menu_show(vm: &mut Vm, popup: u32) {
+    let menu = popup_menu_menu(vm, popup);
+    if menu == 0 {
+        return;
+    }
+    list_popup_dismiss(vm, menu);
+    let items: Vec<u32> = menu_items(vm, menu)
+        .into_iter()
+        .filter_map(|v| match v {
+            V::Ref(ih) if ih != 0 && pseudo_get(vm, ih, P_MENU_VIS) != Some(V::I32(0)) => Some(ih),
+            _ => None,
+        })
+        .collect();
+    if items.is_empty() {
+        return;
+    }
+    let root = vm.alloc_host("Landroid/widget/LinearLayout;", HostState::Empty);
+    pseudo_set(vm, root, P_IS_VIEW, V::I32(1));
+    pseudo_set(vm, root, P_IS_GROUP, V::I32(1));
+    pseudo_set(vm, root, P_BGCOLOR, V::I32(0xff30_3030u32 as i32));
+    pseudo_set(vm, root, P_POPUP_ROOT, V::Ref(menu));
+    let width = 190;
+    let row_h = 42;
+    for (pos, ih) in items.iter().copied().enumerate() {
+        let title = pseudo_get(vm, ih, P_TEXT)
+            .and_then(|v| sv(vm, v))
+            .unwrap_or_default();
+        if title.is_empty() {
+            continue;
+        }
+        let row = vm.alloc_host("Landroid/widget/Button;", HostState::Empty);
+        pseudo_set(vm, row, P_IS_VIEW, V::I32(1));
+        pseudo_set(vm, row, P_MENU_ITEM_OBJ, V::Ref(ih));
+        pseudo_set(vm, row, P_POPUP_OWNER, V::Ref(menu));
+        pseudo_set(vm, row, P_CLICKABLE, V::I32(1));
+        let text = jstr(vm, &title);
+        pseudo_set(vm, row, P_TEXT, text);
+        pseudo_set(vm, row, P_TEXT_DISPLAY, text);
+        pseudo_set(vm, row, P_TCOLOR, V::I32(0xffff_ffffu32 as i32));
+        pseudo_set(vm, row, P_TSIZE, V::F32(14.0));
+        pseudo_set(vm, row, P_BGCOLOR, V::I32(0xff30_3030u32 as i32));
+        frame_set(
+            vm,
+            row,
+            0,
+            pos as i32 * row_h,
+            width,
+            (pos as i32 + 1) * row_h,
+        );
+        attach(vm, root, V::Ref(row));
+    }
+    let height = row_h * items.len() as i32;
+    let anchor = match pseudo_get(vm, popup, P_POPUP_ANCHOR) {
+        Some(V::Ref(h)) if h != 0 => h,
+        _ => 0,
+    };
+    let (ww, wh) = vm.window_size;
+    let (ar, abottom, atop) = if anchor != 0 {
+        (
+            pint(vm, anchor, P_RIGHT),
+            pint(vm, anchor, P_BOTTOM),
+            pint(vm, anchor, P_TOP),
+        )
+    } else {
+        (ww, 56, 0)
+    };
+    let x = (ar - width).clamp(0, (ww - width).max(0));
+    let below = abottom;
+    let y = if below + height <= wh {
+        below
+    } else {
+        (atop - height).max(0)
+    };
+    frame_set(vm, root, x, y, x + width, y + height);
+
+    let activity = match pseudo_get(vm, popup, P_CONTEXT) {
+        Some(V::Ref(a)) if a != 0 => a,
+        _ => vm.cur_activity,
+    };
+    let Some(decor) = vm.decor_roots.get(&activity).copied() else {
+        return;
+    };
+    attach(vm, decor, V::Ref(root));
+    vm.view_roots.retain(|r| *r != root);
+    vm.view_roots.push(root);
+    pseudo_set(vm, menu, P_POPUP_ROOT, V::Ref(root));
+    mark_layout_requested(vm, root);
+}
+
+/// `android.widget.PopupMenu` methods. Return shape matches the other
+/// framework compatibility surfaces: outer Some = handled, inner None =
+/// void.
+pub(crate) fn popup_menu_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
+    let this = match args.first() {
+        Some(V::Ref(h)) => *h,
+        _ => 0,
+    };
+    match name {
+        "<init>" => {
+            if this != 0 {
+                pseudo_set(
+                    vm,
+                    this,
+                    P_CONTEXT,
+                    args.get(1).copied().unwrap_or(V::Ref(0)),
+                );
+                pseudo_set(
+                    vm,
+                    this,
+                    P_POPUP_ANCHOR,
+                    args.get(2).copied().unwrap_or(V::Ref(0)),
+                );
+            }
+            Some(None)
+        }
+        "inflate" => {
+            if this != 0 {
+                let menu = popup_menu_menu(vm, this);
+                if menu != 0 {
+                    menu_inflate(vm, args.get(1).copied(), menu);
+                }
+            }
+            Some(None)
+        }
+        "getMenu" => Some(Some(V::Ref(popup_menu_menu(vm, this)))),
+        "setOnMenuItemClickListener" => {
+            if this != 0 {
+                pseudo_set(
+                    vm,
+                    this,
+                    P_LISTENER,
+                    args.get(1).copied().unwrap_or(V::Ref(0)),
+                );
+            }
+            Some(None)
+        }
+        "show" => {
+            if this != 0 {
+                popup_menu_show(vm, this);
+            }
+            Some(None)
+        }
+        "dismiss" => {
+            if this != 0 {
+                if let Some(V::Ref(menu)) = pseudo_get(vm, this, P_MENU) {
+                    if menu != 0 {
+                        list_popup_dismiss(vm, menu);
+                    }
+                }
+            }
+            Some(None)
+        }
+        _ => None,
+    }
 }
 
 // ---------------------------------------------------------------------

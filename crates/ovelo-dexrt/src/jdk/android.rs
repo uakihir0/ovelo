@@ -1802,6 +1802,8 @@ pub(crate) fn call(
         || vm.assignable_desc(class, "Landroid/content/Context;")
     {
         context_call(vm, class, name, sig, args)?
+    } else if class == "Landroid/widget/PopupMenu;" {
+        view::popup_menu_call(vm, name, args)
     } else if class == "Landroid/content/pm/PackageManager;" || class.ends_with("PackageManager;") {
         pm_call(vm, name, args)?
     } else if class == "Landroid/content/pm/PackageItemInfo;"
