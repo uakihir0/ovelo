@@ -38,6 +38,72 @@ fn to_sb(px: &[u8], out: &mut [u32]) {
 /// passed so the driver can both feed the presenter and drain input.
 type VsyncHook = Box<dyn FnMut(&mut HostWindow)>;
 
+#[cfg(target_os = "macos")]
+mod escape_monitor {
+    #![allow(unsafe_code)]
+
+    use crate::KeyInput;
+    use objc2::runtime::AnyObject;
+    use std::collections::VecDeque;
+    use std::ptr::NonNull;
+    use std::sync::{Mutex, OnceLock};
+
+    static QUEUE: OnceLock<Mutex<VecDeque<KeyInput>>> = OnceLock::new();
+
+    fn queue() -> &'static Mutex<VecDeque<KeyInput>> {
+        QUEUE.get_or_init(|| Mutex::new(VecDeque::new()))
+    }
+
+    pub fn drain() -> Vec<KeyInput> {
+        queue()
+            .lock()
+            .map(|mut q| q.drain(..).collect())
+            .unwrap_or_default()
+    }
+
+    /// WKWebView becomes first responder when clicked, so winit stops seeing
+    /// even navigation keys. Intercept just Escape at the application boundary
+    /// and turn it into Android Back; all other keys keep going to the page.
+    pub fn install() {
+        use objc2_app_kit::{NSEvent, NSEventMask, NSEventType};
+        static MONITOR: OnceLock<()> = OnceLock::new();
+        MONITOR.get_or_init(|| {
+            let block = block2::RcBlock::new(|event: NonNull<NSEvent>| -> *mut NSEvent {
+                let ev = unsafe { event.as_ref() };
+                if ev.keyCode() == 53 {
+                    let down = ev.r#type() == NSEventType::KeyDown;
+                    if let Ok(mut q) = queue().lock() {
+                        q.push_back(KeyInput {
+                            action: if down { 0 } else { 1 },
+                            keycode: 4,
+                            unicode: 0,
+                            text: String::new(),
+                            repeat: false,
+                            meta_state: 0,
+                        });
+                    }
+                    return std::ptr::null_mut();
+                }
+                event.as_ptr()
+            });
+            let mask = NSEventMask::KeyDown | NSEventMask::KeyUp;
+            let monitor: Option<objc2::rc::Retained<AnyObject>> =
+                unsafe { NSEvent::addLocalMonitorForEventsMatchingMask_handler(mask, &block) };
+            if let Some(monitor) = monitor {
+                std::mem::forget(monitor);
+            }
+        });
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+mod escape_monitor {
+    pub fn drain() -> Vec<crate::KeyInput> {
+        Vec::new()
+    }
+    pub fn install() {}
+}
+
 /// One app window pumping a [`Presenter`] surface to the screen.
 pub struct HostWindow {
     title: String,
@@ -97,7 +163,9 @@ impl HostWindow {
 
     /// Drain queued key events.
     pub fn take_keys(&mut self) -> Vec<crate::KeyInput> {
-        self.key_q.drain(..).collect()
+        let mut out = escape_monitor::drain();
+        out.extend(self.key_q.drain(..));
+        out
     }
 
     /// Ask the event loop to close after the current driver beat.
@@ -299,6 +367,7 @@ impl ApplicationHandler for HostWindow {
 /// driver feeds `presenter()` and drains `take_input()` there (guest
 /// work is the only frame source once the loop owns the window).
 pub fn run(mut app: HostWindow, mut on_vsync: impl FnMut(&mut HostWindow) + 'static) -> Result<()> {
+    escape_monitor::install();
     let el = EventLoop::new().map_err(|e| err("host.eventloop").with_detail(e.to_string()))?;
     // Wake at ~60Hz rather than Poll: Poll busy-loops even when the
     // queue is empty; WaitUntil sleeps between beats like a vsync.
