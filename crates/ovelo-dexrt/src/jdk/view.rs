@@ -5752,7 +5752,7 @@ pub(crate) fn call(
             bump_invalid_seq(vm, this);
             Some(None)
         }
-        "invalidate" | "postInvalidate" => {
+        "invalidate" | "postInvalidate" | "postInvalidateOnAnimation" => {
             // A draw-only change touches no layout/text field. Keep it
             // out of `view_gen` (which triggers measurement), but wake
             // the materializer through `draw_gen` so animation frames
@@ -10692,12 +10692,21 @@ fn default_lp(vm: &mut Vm, parent: u32) -> V {
     let lp = lp_class_for(vm, parent);
     let h = vm.alloc_host(&lp, HostState::Empty);
     let parent_desc = class_of(vm, V::Ref(parent));
-    let width = if parent_desc.contains("LinearLayout") && linear_vertical(vm, parent) {
-        -1
+    let (width, height) = if parent_desc.contains("FrameLayout") {
+        // FrameLayout overrides ViewGroup's wrap-content default: children
+        // added programmatically without params fill the frame.
+        (-1, -1)
+    } else if parent_desc.contains("LinearLayout") && linear_vertical(vm, parent) {
+        (-1, -2)
     } else {
-        -2
+        (-2, -2)
     };
-    lp_ctor(vm, &lp, "(II)V", &[V::Ref(h), V::I32(width), V::I32(-2)]);
+    lp_ctor(
+        vm,
+        &lp,
+        "(II)V",
+        &[V::Ref(h), V::I32(width), V::I32(height)],
+    );
     V::Ref(h)
 }
 
