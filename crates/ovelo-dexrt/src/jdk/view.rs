@@ -13744,8 +13744,7 @@ fn collection_values(vm: &mut Vm, h: u32) -> Vec<V> {
         .flatten()
         .map(i32v)
         .unwrap_or(0)
-        .max(0)
-        .min(64);
+        .clamp(0, 64);
     let mut out = Vec::new();
     for i in 0..len {
         if let Ok(Some(v)) = vm.call_virtual(h, "get", &[V::I32(i)]) {
@@ -13871,7 +13870,7 @@ fn drawer_is_open(vm: &mut Vm, drawer: u32) -> bool {
     lp_f32(vm, lp, "onScreen").is_some_and(|f| f >= 1.0)
 }
 
-fn ov_drawer_open(vm: &mut Vm, a: &[V]) -> ovelo_error::Result<Option<V>> {
+fn ov_drawer_open_now(vm: &mut Vm, a: &[V]) -> ovelo_error::Result<Option<V>> {
     let layout = match a.first() {
         Some(V::Ref(h)) => *h,
         _ => 0,
@@ -13885,7 +13884,7 @@ fn ov_drawer_open(vm: &mut Vm, a: &[V]) -> ovelo_error::Result<Option<V>> {
     Ok(None)
 }
 
-fn ov_drawer_close(vm: &mut Vm, a: &[V]) -> ovelo_error::Result<Option<V>> {
+fn ov_drawer_close_now(vm: &mut Vm, a: &[V]) -> ovelo_error::Result<Option<V>> {
     let layout = match a.first() {
         Some(V::Ref(h)) => *h,
         _ => 0,
@@ -13897,6 +13896,46 @@ fn ov_drawer_close(vm: &mut Vm, a: &[V]) -> ovelo_error::Result<Option<V>> {
     };
     drawer_set_open(vm, layout, drawer, false);
     Ok(None)
+}
+
+fn has_virtual_method(vm: &mut Vm, this: u32, name: &str, args: &[V]) -> bool {
+    let Some(ci) = vm.heap.class_of(this) else {
+        return false;
+    };
+    vm.resolve_call_args(ci, name, args)
+        .map(|(m, _)| m.is_some())
+        .unwrap_or(false)
+}
+
+fn drawer_delegate(vm: &mut Vm, a: &[V], name: &str, open: bool) -> ovelo_error::Result<Option<V>> {
+    let layout = match a.first() {
+        Some(V::Ref(h)) => *h,
+        _ => 0,
+    };
+    let target = a.get(1).copied().unwrap_or(V::I32(0));
+    let call_args = [target, V::I32(1)];
+    // Modern DrawerLayout delegates the one-argument overload to the
+    // animated two-argument overload. Apps such as NewPipe override that
+    // overload to move focus, so preserve virtual dispatch when it exists.
+    // Older support-v4 versions have no boolean overload; those fall back
+    // directly to the immediate end-state shim.
+    if layout != 0 && has_virtual_method(vm, layout, name, &call_args) {
+        let _ = vm.call_virtual(layout, name, &call_args);
+        return Ok(None);
+    }
+    if open {
+        ov_drawer_open_now(vm, a)
+    } else {
+        ov_drawer_close_now(vm, a)
+    }
+}
+
+fn ov_drawer_open(vm: &mut Vm, a: &[V]) -> ovelo_error::Result<Option<V>> {
+    drawer_delegate(vm, a, "openDrawer", true)
+}
+
+fn ov_drawer_close(vm: &mut Vm, a: &[V]) -> ovelo_error::Result<Option<V>> {
+    drawer_delegate(vm, a, "closeDrawer", false)
 }
 
 fn ov_drawer_is_open(vm: &mut Vm, a: &[V]) -> ovelo_error::Result<Option<V>> {
@@ -13929,8 +13968,16 @@ pub(crate) fn register_menu_overrides(vm: &mut Vm) {
                 ov_drawer_open as fn(&mut Vm, &[V]) -> ovelo_error::Result<Option<V>>,
             ),
             ("openDrawer", "(I)V", ov_drawer_open),
+            ("openDrawer", "(Landroid/view/View;Z)V", ov_drawer_open_now),
+            ("openDrawer", "(IZ)V", ov_drawer_open_now),
             ("closeDrawer", "(Landroid/view/View;)V", ov_drawer_close),
             ("closeDrawer", "(I)V", ov_drawer_close),
+            (
+                "closeDrawer",
+                "(Landroid/view/View;Z)V",
+                ov_drawer_close_now,
+            ),
+            ("closeDrawer", "(IZ)V", ov_drawer_close_now),
             ("isDrawerOpen", "(Landroid/view/View;)Z", ov_drawer_is_open),
             ("isDrawerOpen", "(I)Z", ov_drawer_is_open),
         ] {
