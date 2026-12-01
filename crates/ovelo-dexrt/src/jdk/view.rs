@@ -2128,6 +2128,7 @@ const P_ARRAYADAPTER_LAYOUT: u32 = u32::MAX - 808;
 const P_ARRAYADAPTER_TEXT_ID: u32 = u32::MAX - 809;
 const P_ARRAYADAPTER_CONTEXT: u32 = u32::MAX - 810;
 const P_ADAPTERVIEW_COUNT: u32 = u32::MAX - 822;
+const P_ADAPTERVIEW_SCROLL_POS: u32 = u32::MAX - 905;
 const P_LP_WIDTH: u32 = u32::MAX - 813;
 const P_LP_HEIGHT: u32 = u32::MAX - 814;
 const P_LP_WEIGHT: u32 = u32::MAX - 815;
@@ -2742,6 +2743,7 @@ pub(crate) fn call(
         {
             if let Some(pos) = args.get(1).copied().map(i32v) {
                 pseudo_set(vm, this, P_ADAPTERVIEW_SELECTED_POS, V::I32(pos));
+                pseudo_set(vm, this, P_ADAPTERVIEW_SCROLL_POS, V::I32(pos));
                 refresh_adapter_view(vm, this);
             }
             // Let the dex implementation update its own selection state too.
@@ -9108,6 +9110,57 @@ fn group_layout_fallback(vm: &mut Vm, this: u32, _l: i32, _t: i32, r: i32, b: i3
         }
         cur_t = ct + chh + mb;
         cur_l = cl + cw + mr;
+    }
+    if let Some(pos_v) = pseudo_get(vm, this, P_ADAPTERVIEW_SCROLL_POS) {
+        let height = (b - _t).max(0);
+        let content_bottom = children(vm, this)
+            .into_iter()
+            .filter_map(|c| match c {
+                V::Ref(ch) if ch != 0 => Some(pint(vm, ch, P_BOTTOM)),
+                _ => None,
+            })
+            .max()
+            .unwrap_or(0);
+        let max_y = (content_bottom + pad_b - height).max(0);
+        let old = pint(vm, this, P_SCROLL_Y);
+        // Rows can shrink or disappear after the list was scrolled. Clamp
+        // the stale offset during layout or the remaining rows stay above
+        // the viewport and the list looks empty.
+        let old = if old > max_y {
+            pseudo_set(vm, this, P_SCROLL_Y, V::I32(max_y));
+            vm.view_gen = vm.view_gen.wrapping_add(1);
+            max_y
+        } else {
+            old
+        };
+        if i32v(pos_v) >= 0 {
+            let pos = i32v(pos_v).max(0) as usize;
+            let mut row: Option<(i32, i32)> = None;
+            for (i, c) in children(vm, this).into_iter().enumerate() {
+                let V::Ref(ch) = c else { continue };
+                if i == pos && ch != 0 {
+                    row = Some((pint(vm, ch, P_TOP), pint(vm, ch, P_BOTTOM)));
+                    break;
+                }
+            }
+            if let Some((top, bottom)) = row {
+                // Scroll positions are content coordinates, while the
+                // visible padded region starts at `scrollY + paddingTop`
+                // and ends at `scrollY + height - paddingBottom`.
+                let new = if bottom > old + height - pad_b {
+                    (bottom + pad_b - height).min(max_y)
+                } else if top < old + pad_t {
+                    (top - pad_t).clamp(0, max_y)
+                } else {
+                    old
+                };
+                if new != old {
+                    pseudo_set(vm, this, P_SCROLL_Y, V::I32(new));
+                    vm.view_gen = vm.view_gen.wrapping_add(1);
+                }
+            }
+        }
+        pseudo_set(vm, this, P_ADAPTERVIEW_SCROLL_POS, V::I32(-1));
     }
 }
 
