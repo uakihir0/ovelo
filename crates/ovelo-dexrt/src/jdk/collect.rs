@@ -1248,7 +1248,7 @@ fn host_comparator_cmp(vm: &mut Vm, cmp: u32, a: V, b: V) -> Rt<Option<i32>> {
     };
     Ok(Some(match mode {
         V::I32(0) => natural_cmp_rt(vm, a, b)?,
-        V::I32(1) => -natural_cmp_rt(vm, a, b)?,
+        V::I32(1) => natural_cmp_rt(vm, b, a)?,
         V::I32(2) => {
             let x = sv(vm, a).unwrap_or_else(|| v_to_s(vm, a)).to_lowercase();
             let y = sv(vm, b).unwrap_or_else(|| v_to_s(vm, b)).to_lowercase();
