@@ -823,6 +823,247 @@ fn implicit_top_level_saf_grant(uri: &str) -> bool {
     !rel.is_empty() && !rel.contains('/')
 }
 
+const SENSOR_REGISTRATION: &str = "Landroid/hardware/SensorManager$ListenerRegistration;";
+const SENSOR_RUNNER: &str = "Landroid/hardware/SensorManager$SensorEventRunnable;";
+
+fn write_named_guest_field(vm: &mut Vm, h: u32, name: &str, ty: &str, v: V) {
+    let keys = vm.field_keys_named(name, ty);
+    match vm.heap.get_mut(h) {
+        Some(Obj::Instance { fields, .. }) | Some(Obj::Host { fields, .. }) => {
+            for (_, key) in keys {
+                fields.insert(key, v);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn sensor_type(vm: &Vm, sensor: u32) -> i32 {
+    match vm.heap.get(sensor) {
+        Some(Obj::Host {
+            state: HostState::Slot(v),
+            ..
+        }) => i32v(*v),
+        _ => 0,
+    }
+}
+
+fn make_sensor(vm: &mut Vm, ty: i32) -> V {
+    host(vm, "Landroid/hardware/Sensor;", HostState::Slot(V::I32(ty)))
+}
+
+fn sensor_tilt_values(vm: &Vm) -> [f32; 3] {
+    let mask = vm.sensor_key_mask;
+    // Android reports gravity in device coordinates. DPAD direction is
+    // the direction the ball should move: right/down are positive screen
+    // motion, which corresponds to negative x / positive y gravity in the
+    // coordinate convention used by sensor games.
+    let x = if mask & 4 != 0 { 4.9 } else { 0.0 } + if mask & 8 != 0 { -4.9 } else { 0.0 };
+    let y = if mask & 2 != 0 { 4.9 } else { 0.0 } + if mask & 1 != 0 { -4.9 } else { 0.0 };
+    [x, y, 9.81]
+}
+
+fn sensor_registrations(vm: &Vm, manager: u32) -> Vec<V> {
+    match vm.heap.get(manager) {
+        Some(Obj::Host {
+            state: HostState::List(items),
+            ..
+        }) => items.clone(),
+        _ => Vec::new(),
+    }
+}
+
+fn set_sensor_registrations(vm: &mut Vm, manager: u32, items: Vec<V>) {
+    if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(manager) {
+        *state = HostState::List(items);
+    }
+}
+
+fn registration_parts(vm: &Vm, reg: u32) -> (u32, u32, u32) {
+    let items = match vm.heap.get(reg) {
+        Some(Obj::Host {
+            state: HostState::List(items),
+            ..
+        }) => items.clone(),
+        _ => return (0, 0, 0),
+    };
+    let get = |i: usize| match items.get(i) {
+        Some(V::Ref(h)) => *h,
+        _ => 0,
+    };
+    (get(0), get(1), get(2))
+}
+
+fn sensor_registered(vm: &Vm, manager: u32, reg: u32) -> bool {
+    sensor_registrations(vm, manager).contains(&V::Ref(reg))
+}
+
+fn sensor_manager_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+    Ok(match name {
+        "getDefaultSensor" => {
+            let ty = args.get(1).copied().map(i32v).unwrap_or(0);
+            Some(match ty {
+                // TYPE_ACCELEROMETER and TYPE_GRAVITY cover the common game
+                // input path; sensors that need fusion hardware stay absent.
+                1 | 9 => Some(make_sensor(vm, ty)),
+                _ => Some(V::Ref(0)),
+            })
+        }
+        "getSensorList" => {
+            let ty = args.get(1).copied().map(i32v).unwrap_or(0);
+            let sensors = match ty {
+                1 | 9 => vec![make_sensor(vm, ty)],
+                -1 => vec![make_sensor(vm, 1), make_sensor(vm, 9)],
+                _ => vec![],
+            };
+            Some(Some(host(
+                vm,
+                "Ljava/util/ArrayList;",
+                HostState::List(sensors),
+            )))
+        }
+        "registerListener" => {
+            let (manager, listener, sensor) = match (args.first(), args.get(1), args.get(2)) {
+                (Some(V::Ref(m)), Some(V::Ref(l)), Some(V::Ref(s))) => (*m, *l, *s),
+                _ => (0, 0, 0),
+            };
+            if manager == 0
+                || listener == 0
+                || sensor == 0
+                || !matches!(sensor_type(vm, sensor), 1 | 9)
+            {
+                Some(Some(V::I32(0)))
+            } else {
+                let duplicate = sensor_registrations(vm, manager).iter().any(|v| {
+                    let V::Ref(reg) = v else { return false };
+                    let (l, s, _) = registration_parts(vm, *reg);
+                    l == listener && s == sensor
+                });
+                if crate::dbg_flag("OVELO_SENSORDBG") {
+                    eprintln!("[sensor] register manager{manager} listener{listener} sensor{sensor} dup={duplicate}");
+                }
+                if !duplicate {
+                    let reg = vm.alloc_host(
+                        SENSOR_REGISTRATION,
+                        HostState::List(vec![V::Ref(listener), V::Ref(sensor)]),
+                    );
+                    let delay_ms =
+                        (args.get(3).copied().map(i64v).unwrap_or(20_000) / 1_000).clamp(20, 1_000);
+                    let runner = vm.alloc_host(
+                        SENSOR_RUNNER,
+                        HostState::List(vec![
+                            V::Ref(manager),
+                            V::Ref(reg),
+                            V::I32(delay_ms as i32),
+                        ]),
+                    );
+                    if let Some(Obj::Host {
+                        state: HostState::List(items),
+                        ..
+                    }) = vm.heap.get_mut(reg)
+                    {
+                        items.push(V::Ref(runner));
+                    }
+                    let mut regs = sensor_registrations(vm, manager);
+                    regs.push(V::Ref(reg));
+                    set_sensor_registrations(vm, manager, regs);
+                    vm.enqueue_runnable_delayed(runner, true, delay_ms);
+                }
+                Some(Some(V::I32(1)))
+            }
+        }
+        "unregisterListener" => {
+            let (manager, listener, sensor) = match (args.first(), args.get(1), args.get(2)) {
+                (Some(V::Ref(m)), Some(V::Ref(l)), sensor) => (
+                    *m,
+                    *l,
+                    match sensor {
+                        Some(V::Ref(s)) => *s,
+                        _ => 0,
+                    },
+                ),
+                _ => (0, 0, 0),
+            };
+            let regs = sensor_registrations(vm, manager)
+                .into_iter()
+                .filter(|v| {
+                    let V::Ref(reg) = v else { return false };
+                    let (l, s, _) = registration_parts(vm, *reg);
+                    !(l == listener && (sensor == 0 || s == sensor))
+                })
+                .collect();
+            set_sensor_registrations(vm, manager, regs);
+            Some(None)
+        }
+        "flush" => Some(Some(V::I32(1))),
+        _ => None,
+    })
+}
+
+fn sensor_runner_run(vm: &mut Vm, args: &[V]) -> Option<Option<V>> {
+    let runner = match args.first() {
+        Some(V::Ref(h)) => *h,
+        _ => return Some(None),
+    };
+    let (manager, reg, delay_ms) = match vm.heap.get(runner) {
+        Some(Obj::Host {
+            state: HostState::List(items),
+            ..
+        }) => {
+            let get = |i| match items.get(i) {
+                Some(V::Ref(h)) => *h,
+                _ => 0,
+            };
+            (
+                get(0),
+                get(1),
+                match items.get(2) {
+                    Some(v) => i64v(*v).max(20),
+                    _ => 20,
+                },
+            )
+        }
+        _ => (0, 0, 20),
+    };
+    if manager == 0 || reg == 0 || !sensor_registered(vm, manager, reg) {
+        return Some(None);
+    }
+    let (listener, sensor, _) = registration_parts(vm, reg);
+    if listener == 0 || sensor == 0 {
+        return Some(None);
+    }
+    let values = vm.alloc_array(
+        "F",
+        sensor_tilt_values(vm).into_iter().map(V::F32).collect(),
+    );
+    let event = host(vm, "Landroid/hardware/SensorEvent;", HostState::Empty);
+    if let V::Ref(eh) = event {
+        write_named_guest_field(vm, eh, "values", "[F", values);
+        write_named_guest_field(
+            vm,
+            eh,
+            "sensor",
+            "Landroid/hardware/Sensor;",
+            V::Ref(sensor),
+        );
+        write_named_guest_field(vm, eh, "accuracy", "I", V::I32(3));
+        write_named_guest_field(
+            vm,
+            eh,
+            "timestamp",
+            "J",
+            V::I64(crate::jdk::now_mono_ms() * 1_000_000),
+        );
+    }
+    let _ = vm.call_virtual(listener, "onSensorChanged", &[event]);
+    // The callback may unregister itself. Keep the runner object alive in
+    // the delayed queue only while its registration remains current.
+    if sensor_registered(vm, manager, reg) {
+        vm.enqueue_runnable_delayed(runner, true, delay_ms);
+    }
+    Some(None)
+}
+
 pub(crate) fn call(
     vm: &mut Vm,
     class: &str,
@@ -852,7 +1093,32 @@ pub(crate) fn call(
             }
         }
     }
-    Ok(if class == "Landroid/util/Log;" {
+    if class == SENSOR_RUNNER && name == "run" {
+        return Ok(sensor_runner_run(vm, args));
+    }
+    Ok(if class == "Landroid/hardware/SensorManager;" {
+        sensor_manager_call(vm, name, args)?
+    } else if class == "Landroid/hardware/Sensor;" {
+        match name {
+            "getType" => Some(Some(V::I32(match args.first() {
+                Some(V::Ref(h)) => sensor_type(vm, *h),
+                _ => 0,
+            }))),
+            "getName" => Some(Some(jstr(vm, "Ovelo motion sensor"))),
+            "getVendor" => Some(Some(jstr(vm, "ovelo"))),
+            "getVersion" => Some(Some(V::I32(1))),
+            "getMaximumRange" => Some(Some(V::F32(9.81))),
+            "getResolution" => Some(Some(V::F32(0.01))),
+            "getPower" => Some(Some(V::F32(0.1))),
+            "getMinDelay" => Some(Some(V::I32(20_000))),
+            _ => None,
+        }
+    } else if class == "Landroid/hardware/SensorEvent;" {
+        match name {
+            "<init>" => Some(None),
+            _ => None,
+        }
+    } else if class == "Landroid/util/Log;" {
         log_call(vm, name, args)
     } else if class == "Landroid/window/OnBackInvokedDispatcher;" {
         match name {

@@ -11094,6 +11094,24 @@ pub(crate) fn dispatch_key(
         Ok(false)
     }
 
+    // Desktop machines have no accelerometer. Treat held DPAD directions
+    // as a tilt controller for sensor games while still delivering the
+    // ordinary key events to the app.
+    let sensor_bit = match keycode {
+        19 => 1, // up
+        20 => 2, // down
+        21 => 4, // left
+        22 => 8, // right
+        _ => 0,
+    };
+    if sensor_bit != 0 {
+        if action == 0 {
+            vm.sensor_key_mask |= sensor_bit;
+        } else if action == 1 {
+            vm.sensor_key_mask &= !sensor_bit;
+        }
+    }
+
     // Android Back is activity navigation rather than text input. The
     // hybrid androidx view hierarchy can spuriously consume it through
     // partial framework dispatch implementations (notably RecyclerView),
