@@ -1255,29 +1255,26 @@ fn host_comparator_cmp(vm: &mut Vm, cmp: u32, a: V, b: V) -> Rt<Option<i32>> {
             x.cmp(&y) as i32
         }
         V::Ref(inner) if inner != 0 => {
-            return match vm.call_virtual_rt(inner, "compare", &[b, a])? {
-                Some(v) => Ok(Some(i32v(v))),
-                None => Err(
-                    vm.throw_builtin("Ljava/lang/InternalError;", "Comparator.compare unresolved")
-                ),
-            };
+            return comparator_dispatch(vm, inner, b, a).map(Some);
         }
         _ => return Ok(None),
     }))
 }
 
+fn comparator_dispatch(vm: &mut Vm, cmp: u32, a: V, b: V) -> Rt<i32> {
+    if let Some(out) = host_comparator_cmp(vm, cmp, a, b)? {
+        return Ok(out);
+    }
+    match vm.call_virtual_rt(cmp, "compare", &[a, b])? {
+        Some(v) => Ok(i32v(v)),
+        None => Err(vm.throw_builtin("Ljava/lang/InternalError;", "Comparator.compare unresolved")),
+    }
+}
+
 fn tree_cmp(vm: &mut Vm, set: u32, a: V, b: V) -> Rt<i32> {
     if let Some(V::Ref(c)) = pseudo_get(vm, set, P_TREE_COMPARATOR) {
         if c != 0 {
-            if let Some(cmp) = host_comparator_cmp(vm, c, a, b)? {
-                return Ok(cmp);
-            }
-            return match vm.call_virtual_rt(c, "compare", &[a, b])? {
-                Some(v) => Ok(i32v(v)),
-                None => Err(
-                    vm.throw_builtin("Ljava/lang/InternalError;", "Comparator.compare unresolved")
-                ),
-            };
+            return comparator_dispatch(vm, c, a, b);
         }
     }
     natural_cmp_rt(vm, a, b)
@@ -4865,6 +4862,35 @@ mod set_tests {
             .flatten()
             .map(i32v)
             .unwrap_or(-1)
+    }
+
+    #[test]
+    fn tree_set_nested_reverse_order_uses_host_comparator() {
+        let mut vm = tree_vm();
+        let set = vm.alloc_instance_raw("LMyTreeSet;").unwrap();
+        let natural = collections_static(&mut vm, "naturalOrder", &[])
+            .ok()
+            .flatten()
+            .flatten()
+            .unwrap();
+        let reverse = collections_static(&mut vm, "reverseOrder", &[natural])
+            .ok()
+            .flatten()
+            .flatten()
+            .unwrap();
+        assert!(list_call(
+            &mut vm,
+            "<init>",
+            "(Ljava/util/Comparator;)V",
+            &[V::Ref(set), reverse]
+        )
+        .is_ok());
+        let low = super::super::boxed_integer(&mut vm, 500);
+        let high = super::super::boxed_integer(&mut vm, 1000);
+        assert_eq!(add(&mut vm, set, low), 1);
+        assert_eq!(add(&mut vm, set, high), 1);
+        assert_eq!(list_get(&vm, set, 0), Some(high));
+        assert_eq!(list_get(&vm, set, 1), Some(low));
     }
 
     #[test]
