@@ -1310,7 +1310,49 @@ fn drain_pending_activity(
                 run_activity_cbs(vm, *this, callbacks);
             }
             Err(e) => {
-                println!("activity {} not launched: {e}", disp(&next));
+                // Package installers (F-Droid) launch activities belonging to
+                // other installed APKs. This runtime cannot add a second dex
+                // to the live VM, so launch the owning package as a separate
+                // ovelo process instead of reporting the launcher activity as
+                // missing from the foreground app's dex.
+                let target = next
+                    .trim_start_matches('L')
+                    .trim_end_matches(';')
+                    .replace('/', ".");
+                let external = vm
+                    .installed_launchers
+                    .iter()
+                    .find(|(pkg, act)| *pkg != manifest.package && *act == target)
+                    .map(|(pkg, _)| pkg.clone());
+                if let Some(pkg) = external {
+                    match std::env::current_exe().map(|exe| {
+                        std::process::Command::new(exe)
+                            .arg("run")
+                            .arg(&pkg)
+                            .stdin(std::process::Stdio::null())
+                            .stdout(std::process::Stdio::null())
+                            .stderr(std::process::Stdio::null())
+                            .spawn()
+                    }) {
+                        Ok(Ok(_)) => {
+                            println!("activity {} launched external package {pkg}", disp(&next));
+                        }
+                        Ok(Err(spawn_err)) => {
+                            println!(
+                                "activity {} external package {pkg} not launched: {spawn_err}",
+                                disp(&next)
+                            );
+                        }
+                        Err(exe_err) => {
+                            println!(
+                                "activity {} external package {pkg} not launched: {exe_err}",
+                                disp(&next)
+                            );
+                        }
+                    }
+                } else {
+                    println!("activity {} not launched: {e}", disp(&next));
+                }
                 vm.theme_id = prev_theme;
                 break;
             }
