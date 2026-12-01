@@ -17,8 +17,9 @@ mod value;
 
 pub use aot::Aot;
 pub use jdk::view::{
-    drive_compute_scroll, fire_global_layout, fire_pre_draw, is_popup_root, mark_layout_requested,
-    DexViewInfo, P_BGCOLOR, P_TCOLOR, P_TEXT, P_TSIZE,
+    drive_compute_scroll, fire_global_layout, fire_pre_draw, is_popup_root,
+    mark_content_frame_layout_done, mark_layout_requested, DexViewInfo, P_BGCOLOR, P_TCOLOR,
+    P_TEXT, P_TSIZE,
 };
 pub use jdk::{pseudo_get, pseudo_set, P_ACTION, P_APPINFO, P_COMPONENT, P_DATA, P_META, P_TARGET};
 pub use value::{CanvasOp, PaintState, PathCmd};
@@ -545,6 +546,10 @@ pub struct Vm {
     /// deadlocks on self-rescheduling executors). Drained at the
     /// outermost `call_virtual` boundary.
     pub pending_runnables: std::collections::VecDeque<(u32, bool)>,
+    /// `View.post` actions queued before the target's first layout.
+    /// Android's posted view actions observe measured dimensions, so the
+    /// frame loop promotes these only after a layout pass has run.
+    pub(crate) view_posts_after_layout: Vec<(u32, bool)>,
     /// Executor objects created by `Executors.newSingleThreadExecutor`.
     /// Their tasks must run one at a time; treating `execute` as an
     /// unbounded global queue lets rate limiters (kotlinx/Tasks.org
@@ -905,6 +910,83 @@ fn framework_theme_color(attr_id: u32, dark: bool) -> Option<u32> {
     }
 }
 
+/// Whether the activity theme should contain a framework action bar.
+/// APK styles usually inherit this through framework parents, so walk the
+/// style chain with known AOSP ids and names. Explicit window attributes
+/// win before parent inference.
+pub fn theme_has_action_bar(vm: &Vm, theme_id: u32) -> bool {
+    let Some(res) = vm.apk_res.as_ref() else {
+        return false;
+    };
+    let bool_item = |attr: u32| {
+        res.style_item(theme_id, attr)
+            .and_then(|v| match v.data_type {
+                0x12 => Some(v.data != 0),
+                0x10 | 0x11 => Some(v.data != 0),
+                _ => None,
+            })
+    };
+    if let Some(v) = bool_item(0x0101_02cd) {
+        return v;
+    }
+    if bool_item(0x0101_0056) == Some(true) {
+        return false;
+    }
+    let mut cur = theme_id;
+    for _ in 0..32 {
+        if let Some(name) = res.resource_name(cur).map(|n| n.to_ascii_lowercase()) {
+            if name.contains("noactionbar") || name.contains("notitlebar") {
+                return false;
+            }
+            if name.contains("darkactionbar") || name.contains("withactionbar") {
+                return true;
+            }
+        }
+        match cur {
+            // Framework themes whose descendants provide an action bar
+            // unless a NoActionBar/NoTitleBar variant intervenes.
+            0x0103_0069 // Theme.WithActionBar
+            | 0x0103_006b // Theme.Holo
+            | 0x0103_006e // Theme.Holo.Light
+            | 0x0103_0119 // Theme.Holo.Light.DarkActionBar
+            | 0x0103_0128 // Theme.DeviceDefault
+            | 0x0103_012b // Theme.DeviceDefault.Light
+            | 0x0103_013f // Theme.DeviceDefault.Light.DarkActionBar
+            | 0x0103_0224 // Theme.Material
+            | 0x0103_0237 // Theme.Material.Light
+            | 0x0103_0238 // Theme.Material.Light.DarkActionBar
+            | 0x0103_02d8 => return true, // Material Light DialogWhenLarge DarkActionBar
+            // Explicit no-action/no-title framework variants.
+            0x0103_0006..=0x0103_0007
+            | 0x0103_0009..=0x0103_000a
+            | 0x0103_000d..=0x0103_000e
+            | 0x0103_0010..=0x0103_0011
+            | 0x0103_005f..=0x0103_0060
+            | 0x0103_006a
+            | 0x0103_006c..=0x0103_006d
+            | 0x0103_0129..=0x0103_012a
+            | 0x0103_012c..=0x0103_012d
+            | 0x0103_0130..=0x0103_0131
+            | 0x0103_0134..=0x0103_0135
+            | 0x0103_0137
+            | 0x0103_0139
+            | 0x0103_01df..=0x0103_01e0
+            | 0x0103_01e3..=0x0103_01e4
+            | 0x0103_0228..=0x0103_0229
+            | 0x0103_022c
+            | 0x0103_022e..=0x0103_0231
+            | 0x0103_023c..=0x0103_023d
+            | 0x0103_0240..=0x0103_0244 => return false,
+            _ => {}
+        }
+        match res.style_parent(cur) {
+            Some(p) if p != 0 && p != cur => cur = p,
+            _ => return false,
+        }
+    }
+    false
+}
+
 /// Resolve a theme attribute from APK-supplied theme resources to an
 /// ARGB color. Chases `?attr` hops and `@drawable` references without
 /// substituting platform defaults, so callers can prefer app colors.
@@ -1157,6 +1239,7 @@ impl Vm {
             provider_authorities: HashMap::new(),
             activity_menu_created: hashbrown::HashSet::new(),
             pending_runnables: std::collections::VecDeque::new(),
+            view_posts_after_layout: Vec::new(),
             single_executors: hashbrown::HashSet::new(),
             executor_queues: HashMap::new(),
             executor_active: HashMap::new(),
@@ -2576,6 +2659,19 @@ impl Vm {
     /// internal queue, so all `reparked` tags are cleared — a waiting
     /// parker must retry those workers rather than assume they are
     /// still idle.
+    pub(crate) fn enqueue_view_post_after_layout(&mut self, r: u32, on_main: bool) {
+        self.view_posts_after_layout.push((r, on_main));
+    }
+
+    /// Promote deferred view posts once a layout pass has published
+    /// measured dimensions. They still run through the normal main queue
+    /// so executor/thread dispatch and cancellation keep one ordering.
+    pub fn release_view_posts_after_layout(&mut self) {
+        for (r, on_main) in std::mem::take(&mut self.view_posts_after_layout) {
+            self.enqueue_runnable(r, on_main);
+        }
+    }
+
     pub(crate) fn enqueue_runnable(&mut self, r: u32, on_main: bool) {
         if std::env::var("OVELO_DRAINDBG").is_ok() {
             eprintln!("[drain] enqueue h{} main={}", r, on_main);
@@ -2611,6 +2707,7 @@ impl Vm {
     /// `delayed_runnables` between ticks) instead of on the idle cadence.
     pub fn has_queued_runnables(&self) -> bool {
         !self.pending_runnables.is_empty()
+            || !self.view_posts_after_layout.is_empty()
             || !self.delayed_runnables.is_empty()
             || !self.coroutine_sleepers.is_empty()
             || !self.coroutine_ready.is_empty()
@@ -2647,6 +2744,7 @@ impl Vm {
     /// drop a queued runnable without running it.
     pub(crate) fn remove_runnable(&mut self, r: u32) {
         self.pending_runnables.retain(|(h, _)| *h != r);
+        self.view_posts_after_layout.retain(|(h, _)| *h != r);
         self.delayed_runnables.retain(|(h, _, _)| *h != r);
         self.unparkable_delayed.remove(&r);
         self.unparkable_delayed_due.remove(&r);
@@ -2901,6 +2999,7 @@ impl Vm {
             }));
         }
         roots.extend(self.pending_runnables.iter().map(|(h, _)| *h));
+        roots.extend(self.view_posts_after_layout.iter().map(|(h, _)| *h));
         roots.extend(self.single_executors.iter().copied());
         roots.extend(self.executor_active.keys().copied());
         roots.extend(self.executor_active.values().copied());

@@ -26,6 +26,67 @@ fn default_store() -> Result<InstallStore, OveloError> {
     InstallStore::open(store_root()?)
 }
 
+/// Copy the previous temp-backed external-storage tree into the persistent
+/// store without overwriting files already created there. This is a migration
+/// bridge for installs written before shared storage became persistent.
+fn migrate_external_storage_tree(src: &std::path::Path, dst: &std::path::Path) -> bool {
+    if src == dst {
+        return true;
+    }
+    let rd = match std::fs::read_dir(src) {
+        Ok(rd) => rd,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return true,
+        Err(_) => return false,
+    };
+    let mut complete = true;
+    for entry in rd {
+        let entry = match entry {
+            Ok(entry) => entry,
+            Err(_) => {
+                complete = false;
+                continue;
+            }
+        };
+        let from = entry.path();
+        let to = dst.join(entry.file_name());
+        let Ok(ft) = entry.file_type() else {
+            complete = false;
+            continue;
+        };
+        if ft.is_dir() {
+            if std::fs::create_dir_all(&to).is_err() || !migrate_external_storage_tree(&from, &to) {
+                complete = false;
+            }
+        } else if ft.is_file() && !to.exists() {
+            if let Some(parent) = to.parent() {
+                let _ = std::fs::create_dir_all(parent);
+            }
+            // Fixed short process-unique temporary names avoid both filename
+            // length failures and collisions with real guest files.
+            let mut tmp = None;
+            for n in 0..1000u32 {
+                let candidate = dst.join(format!(".ovelo-migrate-{}-{n}", std::process::id()));
+                if !candidate.exists() {
+                    tmp = Some(candidate);
+                    break;
+                }
+            }
+            let Some(tmp) = tmp else {
+                complete = false;
+                continue;
+            };
+            match std::fs::copy(&from, &tmp).and_then(|_| std::fs::rename(&tmp, &to)) {
+                Ok(_) => {}
+                Err(_) => {
+                    let _ = std::fs::remove_file(&tmp);
+                    complete = false;
+                }
+            }
+        }
+    }
+    complete
+}
+
 /// Canonical signer fingerprint for `bytes`, or `""` when unsigned
 /// (mirrors `install_apk`'s multi-signer join).
 fn apk_signer(bytes: &[u8]) -> String {
@@ -1348,6 +1409,26 @@ fn run_activity_cbs(vm: &mut ovelo_dexrt::Vm, this: u32, callbacks: &[String]) {
         // AOSP ActivityThread calls onPostResume after onResume; androidx
         // FragmentActivity dispatches FragmentManager resume from there —
         // without it fragments stay capped at STARTED forever.
+        if cb == "onCreate" {
+            // AOSP performCreate calls onPostCreate after the activity's
+            // own onCreate; small legacy games often create their content
+            // there rather than in onCreate itself.
+            let r2 = vm
+                .call_virtual(this, "onPostCreate", &[])
+                .and_then(|v| match v {
+                    s @ Some(_) => Ok(s),
+                    None => vm.call_virtual(this, "onPostCreate", &[ovelo_dexrt::V::Ref(0)]),
+                })
+                .inspect_err(|e| println!("callback onPostCreate crashed: {e}"));
+            println!(
+                "callback onPostCreate ({})",
+                if matches!(r2, Ok(Some(_))) {
+                    "dex"
+                } else {
+                    "framework"
+                }
+            );
+        }
         if cb == "onResume" {
             let r2 = vm
                 .call_virtual(this, "onPostResume", &[])
@@ -1697,6 +1778,27 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                     v.add_dex(d)?;
                 }
                 v.guest_root = data_dir.join("files");
+                // Shared external storage is part of the install store,
+                // not per-app private data and not volatile temp storage:
+                // media/document providers, file managers and apps saving
+                // into /sdcard all need the same files to survive restarts.
+                v.external_root = store
+                    .root()
+                    .join("shared-storage")
+                    .join("emulated")
+                    .join("0");
+                let legacy_external = std::env::temp_dir()
+                    .join("ovelo-guest")
+                    .join("storage")
+                    .join("emulated")
+                    .join("0");
+                let migration_done = store.root().join("shared-storage").join(".legacy-migrated");
+                if !migration_done.exists()
+                    && migrate_external_storage_tree(&legacy_external, &v.external_root)
+                {
+                    let _ = std::fs::create_dir_all(&v.external_root);
+                    let _ = std::fs::write(migration_done, b"done\n");
+                }
                 // The app's real package name — `getPackageName` and
                 // `Telephony.getDefaultSmsPackage` both answer with it, and
                 // SMS apps compare the two to decide they are the default

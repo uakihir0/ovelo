@@ -286,6 +286,7 @@ const P_KE_UNICODE: u32 = u32::MAX - 66;
 const P_KE_REPEAT: u32 = u32::MAX - 67;
 const P_INPUT_CONN: u32 = u32::MAX - 68;
 const P_FOCUSED: u32 = u32::MAX - 69;
+const P_FOCUSABLE: u32 = u32::MAX - 902;
 const P_ME_X: u32 = u32::MAX - 46;
 const P_ME_Y: u32 = u32::MAX - 47;
 const P_ME_DOWN_TIME: u32 = u32::MAX - 60;
@@ -572,6 +573,77 @@ fn attr_single_line(vm: &Vm, h: u32) -> bool {
         Some(V::Ref(r)) => s(vm, r).is_some_and(|v| v == "true" || v == "1"),
         _ => false,
     }
+}
+
+fn resource_entry_bool(vm: &Vm, mut ev: ovelo_apk::arsc::EntryValue) -> Option<bool> {
+    let res = vm.apk_res.as_ref()?;
+    for _ in 0..8 {
+        match ev.data_type {
+            0x12 | 0x10 | 0x11 | 0x04 => return Some(ev.data != 0),
+            0x01 => return attr_bool_ref(vm, ev.data),
+            // A style item may itself be a theme-attribute reference.
+            0x02 => ev = res.style_item(vm.theme_id, ev.data)?.clone(),
+            0x03 => {
+                return ev
+                    .string
+                    .as_deref()
+                    .map(|t| t.trim() != "false" && t.trim() != "0")
+            }
+            _ => return None,
+        }
+    }
+    None
+}
+
+fn xml_attr_bool(vm: &Vm, h: u32, name: &str) -> Option<bool> {
+    if let Some(v) = attr_find(vm, h, name) {
+        return match v {
+            V::I32(0) => Some(false),
+            V::I32(n) if n > 0 && n as u32 >= 0x0100_0000 => {
+                attr_bool_ref(vm, n as u32).or(Some(true))
+            }
+            V::I32(n) => Some(n != 0),
+            V::Ref(r) => s(vm, r).map(|t| t.trim() != "false" && t.trim() != "0"),
+            _ => None,
+        };
+    }
+    // Inflation stores `style=` separately from the tag's direct attrs.
+    // Keyboard behavior inherits through that shared style too; otherwise
+    // style-only focusable text rows are skipped by focus search.
+    if name == "focusable" {
+        let style = match attr_find(vm, h, "style") {
+            Some(V::I32(id)) if id > 0 => id as u32,
+            _ => return None,
+        };
+        let ev = vm
+            .apk_res
+            .as_ref()
+            .and_then(|r| r.style_item(style, 0x0101_00da))?
+            .clone();
+        return resource_entry_bool(vm, ev);
+    }
+    None
+}
+
+/// Android focus search skips merely visible views; plain TextView labels
+/// are not focusable unless the app explicitly makes them so. Inputs and
+/// button-like widgets receive the platform default.
+fn view_focusable(vm: &Vm, h: u32) -> bool {
+    if let Some(v) = pseudo_get(vm, h, P_FOCUSABLE) {
+        return i32v(v) != 0;
+    }
+    if let Some(v) = xml_attr_bool(vm, h, "focusable") {
+        return v;
+    }
+    let desc = class_of(vm, V::Ref(h));
+    is_edit_text(vm, h)
+        || desc.contains("Button")
+        || desc.contains("Spinner")
+        || desc.contains("SeekBar")
+        || desc.contains("RatingBar")
+        || vm.extends_named(&desc, "EditText")
+        || vm.extends_named(&desc, "Button")
+        || vm.extends_named(&desc, "CompoundButton")
 }
 
 fn attr_positive_int(vm: &Vm, h: u32, name: &str) -> Option<i32> {
@@ -958,6 +1030,16 @@ fn pint(vm: &Vm, h: u32, key: u32) -> i32 {
 /// Whether the dex `layout()` builtin established this view's frame.
 pub(crate) fn layout_done(vm: &Vm, h: u32) -> bool {
     pseudo_get(vm, h, P_LAYOUT_DONE).is_some()
+}
+
+/// The synthetic content frames are seated manually rather than through
+/// View.layout. Once the first real content layout pass has run, mark
+/// them laid out so later `android.R.id.content.post()` calls dispatch
+/// immediately instead of waiting for a layout that may never recur.
+pub fn mark_content_frame_layout_done(vm: &mut Vm, activity: u32) {
+    if let Some(cf) = vm.content_frames.get(&activity).copied() {
+        pseudo_set(vm, cf, P_LAYOUT_DONE, V::I32(1));
+    }
 }
 
 /// Host-driven layout completes the same request cycle as View.layout:
@@ -2323,6 +2405,43 @@ pub(crate) fn call(
         _ => 0,
     };
     Ok(match name {
+        // ArrayAdapter.createFromResource(context, textArrayResId, resource).
+        // The framework implementation resolves the resource array and then
+        // delegates to the ordinary array constructor.
+        "createFromResource" if is_array_adapter_desc(vm, class) => {
+            let array_id = args.get(1).copied().map(i32v).unwrap_or(0) as u32;
+            let layout_id = args.get(2).copied().map(i32v).unwrap_or(0);
+            let items = vm
+                .apk_res
+                .as_ref()
+                .map(|r| r.array_items(array_id))
+                .unwrap_or_default()
+                .iter()
+                .map(|v| match v.string.as_deref() {
+                    Some(text) => jstr(vm, text),
+                    None if v.data_type == 0x01 => {
+                        let resolved = vm
+                            .apk_res
+                            .as_ref()
+                            .and_then(|r| r.string_of(v.data))
+                            .map(|s| s.to_string());
+                        jstr(vm, &resolved.unwrap_or_else(|| v.data.to_string()))
+                    }
+                    None => jstr(vm, &v.data.to_string()),
+                })
+                .collect();
+            let data = host(vm, "Ljava/util/ArrayList;", HostState::List(items));
+            let adapter = vm.alloc_host("Landroid/widget/ArrayAdapter;", HostState::Empty);
+            pseudo_set(vm, adapter, P_IS_VIEW, V::I32(1));
+            if let Some(ctx) = args.first().copied() {
+                pseudo_set(vm, adapter, P_ARRAYADAPTER_CONTEXT, ctx);
+            }
+            pseudo_set(vm, adapter, P_ARRAYADAPTER_LAYOUT, V::I32(layout_id));
+            if let V::Ref(data) = data {
+                pseudo_set(vm, adapter, P_ARRAYADAPTER_DATA, V::Ref(data));
+            }
+            Some(Some(V::Ref(adapter)))
+        }
         "<init>" if is_array_adapter_desc(vm, class) => {
             if let Some(V::Ref(ctx)) = args.get(1).copied() {
                 if ctx != 0 {
@@ -2622,6 +2741,29 @@ pub(crate) fn call(
                 || vm.assignable_desc(class, "Landroid/widget/AdapterView;") =>
         {
             pseudo_get(vm, this, P_ADAPTERVIEW_SELECTED_POS).map(Some)
+        }
+        "getItemAtPosition" | "getSelectedItem"
+            if class.contains("AdapterView")
+                || class.contains("Spinner")
+                || class.contains("ListView")
+                || vm.assignable_desc(class, "Landroid/widget/AdapterView;") =>
+        {
+            let pos = if name == "getSelectedItem" {
+                pseudo_get(vm, this, P_ADAPTERVIEW_SELECTED_POS)
+                    .map(i32v)
+                    .unwrap_or(0)
+            } else {
+                args.get(1).copied().map(i32v).unwrap_or(0)
+            };
+            let item = match pseudo_get(vm, this, P_ADAPTERVIEW_ADAPTER) {
+                Some(V::Ref(adapter)) if adapter != 0 => vm
+                    .call_virtual(adapter, "getItem", &[V::I32(pos)])
+                    .ok()
+                    .flatten()
+                    .unwrap_or(V::Ref(0)),
+                _ => V::Ref(0),
+            };
+            Some(Some(item))
         }
         "setAdapter"
             if class.contains("RecyclerView")
@@ -4617,13 +4759,18 @@ pub(crate) fn call(
         // passes from unrelated queued callbacks.
         "getContentCaptureSession" => Some(Some(V::Ref(0))),
         "post" | "postOnAnimation" => {
-            // AttachInfo.mRunQueue work runs on the next traversal —
-            // our drain pass is the same tick; Compose's OwnerSnapshot
-            // and AndroidComposeView's invalidation dispatcher post
-            // here (dropping the runnable = silent blank).
+            // View.post is the standard Android idiom for running after
+            // the target's first layout. The main drain otherwise happens
+            // before that layout in the same tick, so a not-yet-laid-out
+            // view holds the action until a layout pass has run.
             if let Some(V::Ref(r)) = args.get(1).copied() {
                 if r != 0 {
-                    vm.enqueue_runnable(r, true);
+                    let laid_out = layout_done(vm, this);
+                    if laid_out {
+                        vm.enqueue_runnable(r, true);
+                    } else {
+                        vm.enqueue_view_post_after_layout(r, true);
+                    }
                 }
             }
             Some(Some(V::I32(1)))
@@ -5155,6 +5302,35 @@ pub(crate) fn call(
             pseudo_set(vm, this, P_FOCUSED, V::I32(1));
             Some(Some(V::I32(1)))
         }
+        "focusSearch" => {
+            // Linear legacy forms commonly use focusSearch(FOCUS_RIGHT)
+            // from text watchers to advance through sibling editors.
+            let dir = args.get(1).copied().map(i32v).unwrap_or(66);
+            let next = match pseudo_get(vm, this, P_PARENT) {
+                Some(V::Ref(parent)) if parent != 0 => {
+                    let kids = children(vm, parent);
+                    let pos = kids
+                        .iter()
+                        .position(|v| matches!(v, V::Ref(h) if *h == this));
+                    pos.and_then(|pos| {
+                        let forward = dir == 2 || dir == 66 || dir == 130;
+                        let scan: Vec<V> = if forward {
+                            kids.iter().skip(pos + 1).copied().collect()
+                        } else {
+                            kids.iter().take(pos).rev().copied().collect()
+                        };
+                        scan.into_iter().find(|v| {
+                            matches!(v, V::Ref(h) if *h != 0
+                                && pseudo_get(vm, *h, P_IS_VIEW).is_some()
+                                && pseudo_get(vm, *h, P_VIS).map(i32v).unwrap_or(0) == 0
+                                && view_focusable(vm, *h))
+                        })
+                    })
+                }
+                _ => None,
+            };
+            Some(Some(next.unwrap_or(V::Ref(0))))
+        }
         "clearFocus" => {
             pseudo_set(vm, this, P_FOCUSED, V::I32(0));
             Some(None)
@@ -5246,6 +5422,11 @@ pub(crate) fn call(
             Some(None)
         }
         "getAlpha" => Some(Some(pseudo_get(vm, this, P_ALPHA).unwrap_or(V::F32(1.0)))),
+        "setFocusable" => {
+            let v = args.get(1).copied().map(i32v).unwrap_or(0);
+            pseudo_set(vm, this, P_FOCUSABLE, V::I32((v != 0) as i32));
+            Some(None)
+        }
         "setElevation"
         | "setShowDividers"
         | "setTranslationX"
@@ -5261,7 +5442,6 @@ pub(crate) fn call(
         | "setPressed"
         | "setEnabled"
         | "setLongClickable"
-        | "setFocusable"
         | "setFocusableInTouchMode"
         | "setWillNotDraw"
         | "setDescendantFocusability"
@@ -7970,6 +8150,7 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
                 .or_else(|| attr_positive("maxLines"))
                 .or(lines_attr)
         };
+        let hint = raw_view_hint(vm, this).unwrap_or_default();
         let (cw, chh) = if text.is_empty() {
             if is_compound {
                 // CompoundButton's button drawable has an intrinsic
@@ -7980,7 +8161,12 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
                 // An empty TextView/EditText still reserves one line
                 // of text height in AOSP. Inputs otherwise collapse to
                 // a few pixels when their hint lives on TextInputLayout.
-                (iw, ih.max(line_h.saturating_mul(min_lines.unwrap_or(1))))
+                // A visible hint is measured content too: legacy digit
+                // inputs use wrap_content plus one-character hints.
+                (
+                    iw.max(estimated_text_width(&hint, ts)),
+                    ih.max(line_h.saturating_mul(min_lines.unwrap_or(1))),
+                )
             } else {
                 (iw, ih)
             }
@@ -8064,6 +8250,7 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
         // an empty Material EditText otherwise measures as one bare
         // glyph line and TextInputLayout collapses around it.
         if leaf_desc.contains("EditText") || vm.extends_named(&leaf_desc, "EditText") {
+            desired_w = desired_w.max(48);
             desired_h = desired_h.max(96);
         }
         // Widget.Material.Button supplies 88dp x 48dp minimums through
@@ -9238,13 +9425,18 @@ fn lp_ctor(vm: &mut Vm, class: &str, sig: &str, args: &[V]) {
             }
         }
         let _ = class;
-    } else if sig == "(II)V" || sig == "(IIF)V" {
+    } else if sig == "(II)V" || sig == "(III)V" || sig == "(IIF)V" {
         for (f, a) in [("width", args.get(1)), ("height", args.get(2))] {
             if let Some(v) = a.copied().and_then(|v| lp_px(vm, v)) {
                 writes.push((f.to_string(), "I".to_string(), V::I32(v)));
             }
         }
-        if sig == "(IIF)V" {
+        if sig == "(III)V" {
+            // FrameLayout.LayoutParams(width, height, gravity).
+            if let Some(v) = args.get(3).copied() {
+                writes.push(("gravity".to_string(), "I".to_string(), v));
+            }
+        } else if sig == "(IIF)V" {
             if let Some(v) = args.get(3).copied() {
                 writes.push(("weight".to_string(), "F".to_string(), v));
             }
@@ -10626,6 +10818,72 @@ fn clear_window_focus(vm: &mut Vm) {
     }
 }
 
+fn focused_tree(vm: &Vm, h: u32, depth: usize) -> Option<u32> {
+    if h == 0 || depth > 40 {
+        return None;
+    }
+    if pint(vm, h, P_FOCUSED) != 0 {
+        return Some(h);
+    }
+    for c in children(vm, h) {
+        if let V::Ref(ch) = c {
+            if ch != h {
+                if let Some(hit) = focused_tree(vm, ch, depth + 1) {
+                    return Some(hit);
+                }
+            }
+        }
+    }
+    None
+}
+
+fn connected_to_window_tree(vm: &Vm, mut h: u32) -> bool {
+    for _ in 0..64 {
+        if h == 0 {
+            return false;
+        }
+        if vm.view_roots.contains(&h) || vm.decor_roots.values().any(|root| *root == h) {
+            return true;
+        }
+        h = match pseudo_get(vm, h, P_PARENT) {
+            Some(V::Ref(parent)) => parent,
+            _ => 0,
+        };
+    }
+    false
+}
+
+/// Focused view belonging to one Activity's own window/content tree.
+/// `Activity.getCurrentFocus` must not leak the previous back-stack
+/// activity's focused editor into a newly launched screen.
+pub(crate) fn current_focus_in_activity(vm: &Vm, activity: u32) -> u32 {
+    let mut roots = Vec::new();
+    if let Some(&decor) = vm.decor_roots.get(&activity) {
+        roots.push(decor);
+    }
+    if let Some(V::Ref(window)) = pseudo_get(vm, activity, P_WINDOW) {
+        if let Some(V::Ref(decor)) = pseudo_get(vm, window, P_DECOR) {
+            roots.push(decor);
+        }
+    }
+    // The stored content reference is only a fallback for very small legacy
+    // trees. Scanning it unconditionally would resurrect focus after the app
+    // detached that content from its window.
+    if roots.is_empty() {
+        if let Some(content) = activity_content(vm, activity) {
+            if connected_to_window_tree(vm, content) {
+                roots.push(content);
+            }
+        }
+    }
+    roots.sort_unstable();
+    roots.dedup();
+    roots
+        .into_iter()
+        .find_map(|root| focused_tree(vm, root, 0))
+        .unwrap_or(0)
+}
+
 /// Ask a view for the InputConnection the system IME would use and keep
 /// it for later key/IME delivery. Android's real InputMethodManager
 /// performs this handshake when soft input is shown; without it Compose's
@@ -10906,8 +11164,16 @@ pub(crate) fn dispatch_key(
                 changed = text.pop().is_some();
             } else if unicode != 0 {
                 if let Some(ch) = char::from_u32(unicode as u32) {
-                    if !ch.is_control() {
-                        text.push(ch);
+                    let capped = attr_positive_int(vm, view, "maxLength")
+                        .is_some_and(|max| text.chars().count() as i32 >= max);
+                    if !ch.is_control() && !capped {
+                        let caps = attr_positive_int(vm, view, "inputType")
+                            .is_some_and(|ty| ty & 0x1000 != 0);
+                        text.extend(if caps {
+                            ch.to_uppercase().collect::<Vec<_>>()
+                        } else {
+                            vec![ch]
+                        });
                         changed = true;
                     }
                 }
@@ -11665,6 +11931,24 @@ pub(crate) fn decor_of(vm: &mut Vm, window: u32) -> Option<u32> {
     // content under this window's owner — not blindly under the running
     // activity, which let a Dialog's content replace the activity's.
     pseudo_set(vm, d, P_WIN_OWNER, V::Ref(owner));
+    // Legacy activities sometimes look up android.R.id.action_bar
+    // directly and dereference it without a null check. Keep a zero-size
+    // compatibility Toolbar in the synthetic decor; it does not affect
+    // rendering, but gives those apps the framework object they expect.
+    let theme = vm
+        .activity_themes
+        .get(&owner)
+        .copied()
+        .unwrap_or(vm.theme_id);
+    if crate::theme_has_action_bar(vm, theme) {
+        let ab = vm.alloc_host("Landroid/widget/Toolbar;", HostState::Empty);
+        pseudo_set(vm, ab, P_IS_VIEW, V::I32(1));
+        pseudo_set(vm, ab, P_IS_GROUP, V::I32(1));
+        pseudo_set(vm, ab, P_VIEW_ID, V::I32(ANDROID_ID_ACTION_BAR));
+        pseudo_set(vm, ab, P_LAYOUT_DONE, V::I32(1));
+        frame_set(vm, ab, 0, 0, 0, 0);
+        attach(vm, d, V::Ref(ab));
+    }
     let cf = vm.alloc_host(FRAMELAYOUT, HostState::Empty);
     pseudo_set(vm, cf, P_IS_VIEW, V::I32(1));
     pseudo_set(vm, cf, P_IS_GROUP, V::I32(1));
@@ -11681,6 +11965,7 @@ pub(crate) fn decor_of(vm: &mut Vm, window: u32) -> Option<u32> {
     let (ww, wh) = vm.window_size;
     frame_set(vm, d, 0, 0, ww, wh);
     frame_set(vm, cf, 0, 0, ww, wh);
+    pseudo_set(vm, d, P_LAYOUT_DONE, V::I32(1));
     vm.content_frames.insert(owner, cf);
     tag_decor_view_tree_owners(vm, d, owner);
     pseudo_set(vm, window, P_DECOR, V::Ref(d));
@@ -11698,6 +11983,7 @@ pub(crate) fn decor_of(vm: &mut Vm, window: u32) -> Option<u32> {
 
 /// `android.R.id.content` — the framework content frame's res id.
 pub(crate) const ANDROID_ID_CONTENT: i32 = 0x0102_0002;
+pub(crate) const ANDROID_ID_ACTION_BAR: i32 = 0x0102_0052;
 
 /// The decor's framework content frame (the view appcompat's
 /// `ensureSubDecor` rebinds app content into).
