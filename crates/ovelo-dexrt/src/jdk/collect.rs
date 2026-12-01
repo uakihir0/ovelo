@@ -927,7 +927,7 @@ pub(crate) fn call(
                     if now >= deadline {
                         return Ok(Some(Some(V::Ref(0))));
                     }
-                    let remain = deadline.saturating_sub(now).min(10).max(1);
+                    let remain = deadline.saturating_sub(now).clamp(1, 10);
                     match vm.park_drain_within(remain) {
                         Ok(()) => {}
                         Err(crate::E::Vm(e)) if e.cause() == "ovelo.park" => {
