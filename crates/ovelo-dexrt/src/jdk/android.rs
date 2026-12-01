@@ -28,6 +28,8 @@ const P_AUDIO_PLAYING: u32 = u32::MAX - 326;
 const P_AUDIO_START_MS: u32 = u32::MAX - 327;
 const P_AUDIO_WRITTEN: u32 = u32::MAX - 328;
 const P_AUDIO_CONSUMED_BASE: u32 = u32::MAX - 333;
+const P_AUDIO_PLAY_STATE: u32 = 0xFFFD_FE50;
+const P_AUDIO_RESUME_ON_WRITE: u32 = 0xFFFD_FE51;
 const P_PLAY_STATE: u32 = u32::MAX - 329;
 const P_PLAY_POSITION: u32 = u32::MAX - 330;
 const P_PLAY_SPEED: u32 = u32::MAX - 331;
@@ -3830,8 +3832,19 @@ fn audio_bytes_per_ms(vm: &Vm, h: u32) -> i64 {
     (pseudo_i64(vm, h, P_AUDIO_SAMPLE_RATE).max(1) * audio_frame_size(vm, h).max(1) / 1000).max(1)
 }
 
+fn audio_track_state(vm: &Vm, h: u32) -> i64 {
+    pseudo_get(vm, h, P_AUDIO_PLAY_STATE).map(i64v).unwrap_or(1)
+}
+
 fn audio_update_consumed(vm: &mut Vm, h: u32) {
-    if pseudo_i64(vm, h, P_AUDIO_PLAYING) != 0 {
+    let has_track_state = pseudo_get(vm, h, P_AUDIO_PLAY_STATE).is_some();
+    let state = audio_track_state(vm, h);
+    let active = if has_track_state {
+        matches!(state, 3 | 4) // PLAYING, or STOPPING while the tail drains
+    } else {
+        pseudo_i64(vm, h, P_AUDIO_PLAYING) != 0
+    };
+    if active {
         let elapsed = (now_ms() - pseudo_i64(vm, h, P_AUDIO_START_MS)).max(0);
         let written = pseudo_i64(vm, h, P_AUDIO_WRITTEN);
         let consumed = (pseudo_i64(vm, h, P_AUDIO_CONSUMED_BASE)
@@ -3839,6 +3852,14 @@ fn audio_update_consumed(vm: &mut Vm, h: u32) {
         .min(written);
         pseudo_set(vm, h, P_AUDIO_CONSUMED_BASE, V::I64(consumed));
         pseudo_set(vm, h, P_AUDIO_START_MS, V::I64(now_ms()));
+        if state == 4 && consumed >= written {
+            // MODE_STREAM stop drains the queued tail, then rewinds the raw
+            // playback head; a later stream write starts the track again.
+            pseudo_set(vm, h, P_AUDIO_CONSUMED_BASE, V::I64(0));
+            pseudo_set(vm, h, P_AUDIO_WRITTEN, V::I64(0));
+            pseudo_set(vm, h, P_AUDIO_PLAY_STATE, V::I32(1));
+            pseudo_set(vm, h, P_AUDIO_PLAYING, V::I32(0));
+        }
     }
 }
 
@@ -4810,17 +4831,41 @@ fn audio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
         }
         "setAudioAttributes" => Some(Some(args[0])),
         "pause" | "stop" | "flush" => {
-            if name != "flush" {
-                audio_update_consumed(vm, this);
-                pseudo_set(vm, this, P_AUDIO_PLAYING, V::I32(0));
-            } else {
+            if name == "flush" {
                 pseudo_set(vm, this, P_AUDIO_CONSUMED_BASE, V::I64(0));
                 pseudo_set(vm, this, P_AUDIO_WRITTEN, V::I64(0));
+            } else {
+                audio_update_consumed(vm, this);
+                if name == "pause" {
+                    pseudo_set(vm, this, P_AUDIO_PLAY_STATE, V::I32(2));
+                    pseudo_set(vm, this, P_AUDIO_PLAYING, V::I32(0));
+                    pseudo_set(vm, this, P_AUDIO_RESUME_ON_WRITE, V::I32(0));
+                } else {
+                    let written = pseudo_i64(vm, this, P_AUDIO_WRITTEN);
+                    let consumed = pseudo_i64(vm, this, P_AUDIO_CONSUMED_BASE);
+                    pseudo_set(vm, this, P_AUDIO_RESUME_ON_WRITE, V::I32(1));
+                    if written > consumed {
+                        pseudo_set(vm, this, P_AUDIO_PLAY_STATE, V::I32(4));
+                        pseudo_set(vm, this, P_AUDIO_PLAYING, V::I32(1));
+                    } else {
+                        pseudo_set(vm, this, P_AUDIO_CONSUMED_BASE, V::I64(0));
+                        pseudo_set(vm, this, P_AUDIO_WRITTEN, V::I64(0));
+                        pseudo_set(vm, this, P_AUDIO_PLAY_STATE, V::I32(1));
+                        pseudo_set(vm, this, P_AUDIO_PLAYING, V::I32(0));
+                    }
+                }
+            }
+            if crate::dbg_flag("AUDIODBG") {
+                eprintln!(
+                    "[audio] {name} h{this} state={}",
+                    audio_track_state(vm, this)
+                );
             }
             Some(None)
         }
         "release" => {
             audio_update_consumed(vm, this);
+            pseudo_set(vm, this, P_AUDIO_PLAY_STATE, V::I32(1));
             pseudo_set(vm, this, P_AUDIO_PLAYING, V::I32(0));
             Some(None)
         }
@@ -4847,6 +4892,14 @@ fn audio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
                     written += n;
                     accepted += n;
                     pseudo_set(vm, this, P_AUDIO_WRITTEN, V::I64(written));
+                    if pseudo_i64(vm, this, P_AUDIO_RESUME_ON_WRITE) != 0
+                        && audio_track_state(vm, this) == 1
+                    {
+                        pseudo_set(vm, this, P_AUDIO_PLAY_STATE, V::I32(3));
+                        pseudo_set(vm, this, P_AUDIO_PLAYING, V::I32(1));
+                        pseudo_set(vm, this, P_AUDIO_START_MS, V::I64(now_ms()));
+                        pseudo_set(vm, this, P_AUDIO_RESUME_ON_WRITE, V::I32(0));
+                    }
                     if let Some(&V::Ref(bh)) = args.get(1) {
                         if matches!(vm.heap.get(bh), Some(Obj::Host { .. })) {
                             let pos =
