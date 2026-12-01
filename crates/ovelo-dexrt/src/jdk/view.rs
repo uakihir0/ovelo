@@ -8012,6 +8012,7 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
                 .or_else(|| attr_positive("maxLines"))
                 .or(lines_attr)
         };
+        let hint = raw_view_hint(vm, this).unwrap_or_default();
         let (cw, chh) = if text.is_empty() {
             if is_compound {
                 // CompoundButton's button drawable has an intrinsic
@@ -8022,7 +8023,12 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
                 // An empty TextView/EditText still reserves one line
                 // of text height in AOSP. Inputs otherwise collapse to
                 // a few pixels when their hint lives on TextInputLayout.
-                (iw, ih.max(line_h.saturating_mul(min_lines.unwrap_or(1))))
+                // A visible hint is measured content too: legacy digit
+                // inputs use wrap_content plus one-character hints.
+                (
+                    iw.max(estimated_text_width(&hint, ts)),
+                    ih.max(line_h.saturating_mul(min_lines.unwrap_or(1))),
+                )
             } else {
                 (iw, ih)
             }
@@ -8106,6 +8112,7 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
         // an empty Material EditText otherwise measures as one bare
         // glyph line and TextInputLayout collapses around it.
         if leaf_desc.contains("EditText") || vm.extends_named(&leaf_desc, "EditText") {
+            desired_w = desired_w.max(48);
             desired_h = desired_h.max(96);
         }
         // Widget.Material.Button supplies 88dp x 48dp minimums through
