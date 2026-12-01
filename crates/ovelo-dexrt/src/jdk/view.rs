@@ -534,6 +534,8 @@ pub struct DexViewInfo {
     /// Dex-assigned frame `(l, t, r, b)` relative to the parent, once
     /// `layout`/`setFrame` ran (None before first layout pass).
     pub frame: Option<(i32, i32, i32, i32)>,
+    /// `translationX/Y` applied to `frame`, truncated to host pixels.
+    pub translation: (i32, i32),
     /// `View.requestLayout` is pending for this view.
     pub layout_requested: bool,
     /// `setImage*`-attached pixels (`w`, `h`, RGBA8) after resolving
@@ -1771,17 +1773,22 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
         })
         .collect();
     let is_group = pseudo_get(vm, h, P_IS_GROUP).is_some() || !kids.is_empty();
+    let translation = (
+        f64v(pseudo_get(vm, h, P_TRANSX).unwrap_or(V::F32(0.0))) as i32,
+        f64v(pseudo_get(vm, h, P_TRANSY).unwrap_or(V::F32(0.0))) as i32,
+    );
     let frame = match (
         pseudo_get(vm, h, P_LEFT),
         pseudo_get(vm, h, P_TOP),
         pseudo_get(vm, h, P_RIGHT),
         pseudo_get(vm, h, P_BOTTOM),
     ) {
-        (Some(V::I32(l)), Some(V::I32(t)), Some(V::I32(r)), Some(V::I32(b))) => {
-            let tx = f64v(pseudo_get(vm, h, P_TRANSX).unwrap_or(V::F32(0.0))) as i32;
-            let ty = f64v(pseudo_get(vm, h, P_TRANSY).unwrap_or(V::F32(0.0))) as i32;
-            Some((l + tx, t + ty, r + tx, b + ty))
-        }
+        (Some(V::I32(l)), Some(V::I32(t)), Some(V::I32(r)), Some(V::I32(b))) => Some((
+            l + translation.0,
+            t + translation.1,
+            r + translation.0,
+            b + translation.1,
+        )),
         _ => None,
     };
     let (pad_l, pad_t, pad_r, pad_b) = view_padding(vm, h);
@@ -1846,6 +1853,7 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
         alpha,
         listener,
         frame,
+        translation,
         layout_requested: layout_requested(vm, h),
         image: if overrides_draw {
             None

@@ -2597,7 +2597,14 @@ pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, frame: u32, win_w: i32,
                     eprintln!("[viewdbg] measure {} err {e}", info.desc);
                 }
             }
-            let (l, t) = info.frame.map(|f| (f.0, f.1)).unwrap_or((0, 0));
+            // `info.frame` is the visual frame (layout position plus
+            // translation). Feeding it back as the layout position while
+            // the translation is still active would accumulate the offset
+            // on every relayout.
+            let (l, t) = info
+                .frame
+                .map(|f| (f.0 - info.translation.0, f.1 - info.translation.1))
+                .unwrap_or((0, 0));
             if let Err(e) = vm.call_virtual(
                 h,
                 "layout",
