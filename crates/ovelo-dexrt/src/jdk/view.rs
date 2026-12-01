@@ -5490,6 +5490,13 @@ pub(crate) fn call(
             seekbar_max(vm, this),
         )))),
         "getProgress" => Some(Some(pseudo_get(vm, this, P_PROGRESS).unwrap_or(V::I32(0)))),
+        "setMax" if is_seekbar_view(vm, this) => {
+            let max = i32v(args.get(1).copied().unwrap_or(V::I32(0))).max(1);
+            pseudo_set(vm, this, P_PROGRESS_MAX, V::I32(max));
+            let progress = seekbar_progress(vm, this, max).min(max);
+            pseudo_set(vm, this, P_PROGRESS, V::I32(progress));
+            Some(None)
+        }
         "setMax" => {
             pseudo_set(
                 vm,
@@ -10528,15 +10535,12 @@ fn dispatch_seekbar_touch(vm: &mut Vm, h: u32, x: i32, y: i32, action: i32, evt:
     if !matches!(action, 0..=2) {
         return false;
     }
-    let max = seekbar_max(vm, h);
     let width = (pint(vm, h, P_RIGHT) - pint(vm, h, P_LEFT)).max(1);
     let (pad_l, _, pad_r, _) = view_padding(vm, h);
     let thumb = 14;
     let usable = (width - pad_l - pad_r - thumb).max(1);
     let (ox, oy) = abs_origin_for_dispatch(vm, h);
     let local = x - ox - pad_l - thumb / 2;
-    let progress64 = (local as i64 * max as i64 + usable as i64 / 2) / usable as i64;
-    let progress = progress64.clamp(0, max as i64) as i32;
     // View.dispatchTouchEvent consults an OnTouchListener before the
     // widget's own onTouchEvent. Give that listener the same view-local
     // coordinates it would receive on Android; a true result vetoes the
@@ -10556,6 +10560,9 @@ fn dispatch_seekbar_touch(vm: &mut Vm, h: u32, x: i32, y: i32, action: i32, evt:
             return true;
         }
     }
+    let max = seekbar_max(vm, h);
+    let progress64 = (local as i64 * max as i64 + usable as i64 / 2) / usable as i64;
+    let progress = progress64.clamp(0, max as i64) as i32;
     let listener = match pseudo_get(vm, h, P_SEEK_LISTENER) {
         Some(V::Ref(l)) if l != 0 => Some(l),
         _ => None,
