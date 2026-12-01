@@ -6741,7 +6741,14 @@ fn inflater_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             }
             Some(None)
         }
-        "end" => Some(None),
+        "end" => {
+            if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(this) {
+                if matches!(state, HostState::Inflater(_)) {
+                    *state = HostState::Empty;
+                }
+            }
+            Some(None)
+        }
         "needsDictionary" => Some(Some(V::I32(0))),
         "getBytesRead" | "getBytesWritten" => {
             let r = match vm.heap.get(this) {
