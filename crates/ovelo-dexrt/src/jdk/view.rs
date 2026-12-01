@@ -10837,9 +10837,22 @@ fn focused_tree(vm: &Vm, h: u32, depth: usize) -> Option<u32> {
     None
 }
 
-/// Focused view in the topmost known window tree, if any. Activities
-/// expose this through `getCurrentFocus`; key input already maintains the
-/// same pseudo state when focus is requested or clicked.
+fn connected_to_window_tree(vm: &Vm, mut h: u32) -> bool {
+    for _ in 0..64 {
+        if h == 0 {
+            return false;
+        }
+        if vm.view_roots.contains(&h) || vm.decor_roots.values().any(|root| *root == h) {
+            return true;
+        }
+        h = match pseudo_get(vm, h, P_PARENT) {
+            Some(V::Ref(parent)) => parent,
+            _ => 0,
+        };
+    }
+    false
+}
+
 /// Focused view belonging to one Activity's own window/content tree.
 /// `Activity.getCurrentFocus` must not leak the previous back-stack
 /// activity's focused editor into a newly launched screen.
@@ -10853,8 +10866,15 @@ pub(crate) fn current_focus_in_activity(vm: &Vm, activity: u32) -> u32 {
             roots.push(decor);
         }
     }
-    if let Some(content) = activity_content(vm, activity) {
-        roots.push(content);
+    // The stored content reference is only a fallback for very small legacy
+    // trees. Scanning it unconditionally would resurrect focus after the app
+    // detached that content from its window.
+    if roots.is_empty() {
+        if let Some(content) = activity_content(vm, activity) {
+            if connected_to_window_tree(vm, content) {
+                roots.push(content);
+            }
+        }
     }
     roots.sort_unstable();
     roots.dedup();
