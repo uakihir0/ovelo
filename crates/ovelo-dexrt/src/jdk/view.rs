@@ -488,6 +488,8 @@ pub struct DexViewInfo {
     pub ellipsize: i32,
     /// `android:singleLine` transformation/horizontal-scroll behavior.
     pub single_line: bool,
+    /// SeekBar `(progress, max)` for widgets with a host-rendered track.
+    pub seek: Option<(i32, i32)>,
     /// Horizontal scroll offset (`scrollTo`/`setScrollX`).
     pub scroll_x: i32,
     /// Vertical scroll offset (`scrollTo`/`setScrollY`).
@@ -662,24 +664,25 @@ fn view_focusable(vm: &Vm, h: u32) -> bool {
         || vm.extends_named(&desc, "CompoundButton")
 }
 
-fn attr_positive_int(vm: &Vm, h: u32, name: &str) -> Option<i32> {
+fn attr_int(vm: &Vm, h: u32, name: &str) -> Option<i32> {
     match attr_find(vm, h, name) {
-        Some(V::I32(n)) if n > 0 => {
+        Some(V::I32(n)) if n >= 0 => {
             if n >= 0x0100_0000 {
                 vm.apk_res
                     .as_ref()
                     .and_then(|r| r.integer_of(n as u32))
                     .and_then(|v| i32::try_from(v).ok())
-                    .filter(|v| *v > 0)
             } else {
                 Some(n)
             }
         }
-        Some(V::Ref(r)) => s(vm, r)
-            .and_then(|t| t.parse::<i32>().ok())
-            .filter(|n| *n > 0),
+        Some(V::Ref(r)) => s(vm, r).and_then(|t| t.parse::<i32>().ok()),
         _ => None,
     }
+}
+
+fn attr_positive_int(vm: &Vm, h: u32, name: &str) -> Option<i32> {
+    attr_int(vm, h, name).filter(|n| *n > 0)
 }
 
 /// `@bool/x` (possibly chained) → the boolean it holds.
@@ -1446,6 +1449,22 @@ fn raw_view_hint(vm: &Vm, h: u32) -> Option<String> {
     .or_else(|| attr_find(vm, h, "hint").and_then(resolve))
 }
 
+fn seekbar_max(vm: &Vm, h: u32) -> i32 {
+    pseudo_get(vm, h, P_PROGRESS_MAX)
+        .map(i32v)
+        .filter(|n| *n >= 0)
+        .or_else(|| attr_int(vm, h, "max").filter(|n| *n >= 0))
+        .unwrap_or(100)
+}
+
+fn seekbar_progress(vm: &Vm, h: u32, max: i32) -> i32 {
+    pseudo_get(vm, h, P_PROGRESS)
+        .map(i32v)
+        .or_else(|| attr_int(vm, h, "progress"))
+        .unwrap_or(0)
+        .clamp(0, max)
+}
+
 /// Snapshot a dex view-tree node for host-side rendering.
 pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
     if h == 0 || pseudo_get(vm, h, P_IS_VIEW).is_none() {
@@ -1696,6 +1715,13 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
                 Some(V::I32(n)) => n,
                 _ => 0,
             });
+    let seek = if desc.contains("SeekBar") || vm.extends_named(&desc, "SeekBar") {
+        let max = seekbar_max(vm, h);
+        let progress = seekbar_progress(vm, h, max);
+        Some((progress, max))
+    } else {
+        None
+    };
     let overrides_draw = vm.heap.class_of(h).is_some_and(|ci| {
         ["onDraw", "dispatchDraw"].iter().any(|m| {
             vm.find_method_on_chain_sig(ci, m, &["Landroid/graphics/Canvas;"])
@@ -1757,6 +1783,7 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
         max_lines,
         ellipsize,
         single_line,
+        seek,
         compound_checked: if is_compound {
             Some(matches!(pseudo_get(vm, h, P_CHECKED), Some(V::I32(v)) if v != 0))
         } else {
@@ -5469,7 +5496,19 @@ pub(crate) fn call(
             );
             Some(None)
         }
+        "getProgress" if is_seekbar_view(vm, this) => Some(Some(V::I32(seekbar_progress(
+            vm,
+            this,
+            seekbar_max(vm, this),
+        )))),
         "getProgress" => Some(Some(pseudo_get(vm, this, P_PROGRESS).unwrap_or(V::I32(0)))),
+        "setMax" if is_seekbar_view(vm, this) => {
+            let max = i32v(args.get(1).copied().unwrap_or(V::I32(0))).max(0);
+            pseudo_set(vm, this, P_PROGRESS_MAX, V::I32(max));
+            let progress = seekbar_progress(vm, this, max).min(max);
+            pseudo_set(vm, this, P_PROGRESS, V::I32(progress));
+            Some(None)
+        }
         "setMax" => {
             pseudo_set(
                 vm,
@@ -5479,6 +5518,7 @@ pub(crate) fn call(
             );
             Some(None)
         }
+        "getMax" if is_seekbar_view(vm, this) => Some(Some(V::I32(seekbar_max(vm, this)))),
         "getMax" => Some(Some(
             pseudo_get(vm, this, P_PROGRESS_MAX).unwrap_or(V::I32(100)),
         )),
@@ -8359,6 +8399,13 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
         {
             desired_h = h;
         }
+        if is_seekbar_view(vm, this) {
+            // SeekBar's framework style supplies an intrinsic track/thumb
+            // extent; wrap_content otherwise collapses to padding-only or
+            // zero height even though the widget is interactive.
+            desired_w = desired_w.max(120);
+            desired_h = desired_h.max(32);
+        }
         // Text input widgets inherit a touch-target minimum from their
         // platform background/style. That minimum lives in framework
         // constructor state this runtime does not fully materialize, so
@@ -10477,6 +10524,114 @@ pub(crate) fn surface_bitmap(vm: &Vm, view: u32) -> Option<u32> {
     }
 }
 
+fn is_seekbar_view(vm: &Vm, h: u32) -> bool {
+    let desc = class_of(vm, V::Ref(h));
+    desc.contains("SeekBar") || vm.extends_named(&desc, "SeekBar")
+}
+
+/// Direct SeekBar thumb/track interaction. Host rendering owns the
+/// widget visual, so there is no nested dex view to receive the touch;
+/// translate x into progress and report the listener callbacks Android
+/// apps use to observe user drags.
+fn dispatch_seekbar_touch(vm: &mut Vm, h: u32, x: i32, y: i32, action: i32, evt: u32) -> bool {
+    if !is_seekbar_view(vm, h) {
+        return false;
+    }
+    // A dex subclass overriding the Android touch pipeline owns the
+    // gesture; this fallback models only the framework SeekBar's missing
+    // host-side onTouchEvent.
+    if vm.has_dex_virtual(h, "dispatchTouchEvent", &["Landroid/view/MotionEvent;"])
+        || vm.has_dex_virtual(h, "onTouchEvent", &["Landroid/view/MotionEvent;"])
+    {
+        return false;
+    }
+    if !matches!(action, 0..=2) {
+        return false;
+    }
+    let width = (pint(vm, h, P_RIGHT) - pint(vm, h, P_LEFT)).max(1);
+    let (pad_l, _, pad_r, _) = view_padding(vm, h);
+    let thumb = 14;
+    let usable = (width - pad_l - pad_r - thumb).max(1);
+    let (ox, oy) = abs_origin_for_dispatch(vm, h);
+    let local = x - ox - pad_l - thumb / 2;
+    // View.dispatchTouchEvent consults an OnTouchListener before the
+    // widget's own onTouchEvent. Give that listener the same view-local
+    // coordinates it would receive on Android; a true result vetoes the
+    // SeekBar fallback entirely.
+    pseudo_set(vm, evt, P_ME_X, V::F32((x - ox) as f32));
+    pseudo_set(vm, evt, P_ME_Y, V::F32((y - oy) as f32));
+    if let Some(V::Ref(l)) = pseudo_get(vm, h, P_TOUCH_L) {
+        if l != 0
+            && matches!(
+                vm.call_virtual(l, "onTouch", &[V::Ref(h), V::Ref(evt)]),
+                Ok(Some(rv)) if i32v(rv) != 0
+            )
+        {
+            if action == 1 {
+                vm.touch_gesture_target = 0;
+            }
+            return true;
+        }
+    }
+    let max = seekbar_max(vm, h);
+    let progress64 = (local as i64 * max as i64 + usable as i64 / 2) / usable as i64;
+    let progress = progress64.clamp(0, max as i64) as i32;
+    let listener = match pseudo_get(vm, h, P_SEEK_LISTENER) {
+        Some(V::Ref(l)) if l != 0 => Some(l),
+        _ => None,
+    };
+    if action == 0 {
+        if let Some(l) = listener {
+            let _ = vm.call_virtual_rt(l, "onStartTrackingTouch", &[V::Ref(h)]);
+        }
+    }
+    if matches!(action, 0 | 2) {
+        let old = seekbar_progress(vm, h, max);
+        if old != progress {
+            pseudo_set(vm, h, P_PROGRESS, V::I32(progress));
+            if let Some(l) = listener {
+                let _ = vm.call_virtual_rt(
+                    l,
+                    "onProgressChanged",
+                    &[V::Ref(h), V::I32(progress), V::I32(1)],
+                );
+            }
+        }
+    }
+    if action == 1 {
+        if let Some(l) = listener {
+            let _ = vm.call_virtual_rt(l, "onStopTrackingTouch", &[V::Ref(h)]);
+        }
+        vm.touch_gesture_target = 0;
+    }
+    true
+}
+
+fn abs_origin_for_dispatch(vm: &Vm, v: u32) -> (i32, i32) {
+    let mut chain = vec![v];
+    let mut cur = v;
+    for _ in 0..64 {
+        cur = match pseudo_get(vm, cur, P_PARENT) {
+            Some(V::Ref(p)) if p != 0 => p,
+            _ => break,
+        };
+        chain.push(cur);
+    }
+    chain.reverse();
+    let mut ox = 0;
+    let mut oy = 0;
+    for i in 0..chain.len() {
+        let h = chain[i];
+        ox += pint(vm, h, P_LEFT);
+        oy += pint(vm, h, P_TOP);
+        if i + 1 < chain.len() {
+            ox -= pint(vm, h, P_SCROLL_X);
+            oy -= pint(vm, h, P_SCROLL_Y);
+        }
+    }
+    (ox, oy)
+}
+
 pub(crate) fn dispatch_touch(
     vm: &mut Vm,
     x: i32,
@@ -10536,6 +10691,8 @@ pub(crate) fn dispatch_touch(
             || pseudo_get(vm, h, P_DIALOG_BUTTON_WHICH).is_some()
             || pseudo_get(vm, h, P_MENU_ITEM_OBJ).is_some()
             || pint(vm, h, P_CLICKABLE) != 0
+            || matches!(pseudo_get(vm, h, P_SEEK_LISTENER), Some(V::Ref(l)) if l != 0)
+            || is_seekbar_view(vm, h)
             || is_edit_text(vm, h)
             || is_compound_desc(vm, &class_of(vm, V::Ref(h)))
             || vm.has_dex_virtual(h, "dispatchTouchEvent", &["Landroid/view/MotionEvent;"])
@@ -10836,6 +10993,9 @@ pub(crate) fn dispatch_touch(
     }
     pseudo_set(vm, evt, P_ME_RAWX, V::F32(x as f32));
     pseudo_set(vm, evt, P_ME_RAWY, V::F32(y as f32));
+    if dispatch_seekbar_touch(vm, target, x, y, action, evt) {
+        return Ok(true);
+    }
     let mut v = target;
     for _ in 0..32 {
         if v == 0 {
