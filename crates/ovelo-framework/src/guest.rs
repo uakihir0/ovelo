@@ -1698,7 +1698,13 @@ impl GuestUi {
             // layers so they remain visible above the host-backed content.
             self.dex_live.clear();
             let mut overlays: Vec<Box<dyn Drawable>> = Vec::new();
-            for overlay_root in vm.popup_view_roots() {
+            let mut overlay_roots = vm.popup_view_roots();
+            if let Some(decor) = vm.legacy_actionbar_decor(activity) {
+                if !overlay_roots.contains(&decor) {
+                    overlay_roots.push(decor);
+                }
+            }
+            for overlay_root in overlay_roots {
                 if overlay_root == root {
                     continue;
                 }
