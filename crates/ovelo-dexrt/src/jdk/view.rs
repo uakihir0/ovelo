@@ -2507,6 +2507,13 @@ pub(crate) fn call(
                     if start_task != 0 {
                         vm.remove_runnable(start_task);
                         pseudo_set(vm, this, P_ANIM_START_TASK, V::Ref(0));
+                        if let V::Ref(target_h) = target {
+                            if target_h != 0
+                                && matches!(pseudo_get(vm, target_h, P_ANIM_START_TASK), Some(V::Ref(t)) if t == start_task)
+                            {
+                                pseudo_set(vm, target_h, P_ANIM_START_TASK, V::Ref(0));
+                            }
+                        }
                     }
                 }
                 let mut task = pseudo_get(vm, this, P_ANIM_END_TASK);
