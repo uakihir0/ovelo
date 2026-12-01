@@ -2323,6 +2323,43 @@ pub(crate) fn call(
         _ => 0,
     };
     Ok(match name {
+        // ArrayAdapter.createFromResource(context, textArrayResId, resource).
+        // The framework implementation resolves the resource array and then
+        // delegates to the ordinary array constructor.
+        "createFromResource" if is_array_adapter_desc(vm, class) => {
+            let array_id = args.get(1).copied().map(i32v).unwrap_or(0) as u32;
+            let layout_id = args.get(2).copied().map(i32v).unwrap_or(0);
+            let items = vm
+                .apk_res
+                .as_ref()
+                .map(|r| r.array_items(array_id))
+                .unwrap_or_default()
+                .iter()
+                .map(|v| match v.string.as_deref() {
+                    Some(text) => jstr(vm, text),
+                    None if v.data_type == 0x01 => {
+                        let resolved = vm
+                            .apk_res
+                            .as_ref()
+                            .and_then(|r| r.string_of(v.data))
+                            .map(|s| s.to_string());
+                        jstr(vm, &resolved.unwrap_or_else(|| v.data.to_string()))
+                    }
+                    None => jstr(vm, &v.data.to_string()),
+                })
+                .collect();
+            let data = host(vm, "Ljava/util/ArrayList;", HostState::List(items));
+            let adapter = vm.alloc_host("Landroid/widget/ArrayAdapter;", HostState::Empty);
+            pseudo_set(vm, adapter, P_IS_VIEW, V::I32(1));
+            if let Some(ctx) = args.first().copied() {
+                pseudo_set(vm, adapter, P_ARRAYADAPTER_CONTEXT, ctx);
+            }
+            pseudo_set(vm, adapter, P_ARRAYADAPTER_LAYOUT, V::I32(layout_id));
+            if let V::Ref(data) = data {
+                pseudo_set(vm, adapter, P_ARRAYADAPTER_DATA, V::Ref(data));
+            }
+            Some(Some(V::Ref(adapter)))
+        }
         "<init>" if is_array_adapter_desc(vm, class) => {
             if let Some(V::Ref(ctx)) = args.get(1).copied() {
                 if ctx != 0 {
