@@ -5359,7 +5359,7 @@ pub(crate) fn call(
             Some(None)
         }
         "getAlpha" => Some(Some(pseudo_get(vm, this, P_ALPHA).unwrap_or(V::F32(1.0)))),
-        "setFocusable" | "setFocusableInTouchMode" => {
+        "setFocusable" => {
             let v = args.get(1).copied().map(i32v).unwrap_or(0);
             pseudo_set(vm, this, P_FOCUSABLE, V::I32((v != 0) as i32));
             Some(None)
@@ -5379,6 +5379,7 @@ pub(crate) fn call(
         | "setPressed"
         | "setEnabled"
         | "setLongClickable"
+        | "setFocusableInTouchMode"
         | "setWillNotDraw"
         | "setDescendantFocusability"
         | "setClipToPadding"
