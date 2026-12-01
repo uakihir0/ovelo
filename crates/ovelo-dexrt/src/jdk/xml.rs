@@ -703,10 +703,12 @@ fn sax_attrs_impl(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
     })
 }
 
-fn sax_parse(vm: &mut Vm, input_source: u32, handler: u32) -> Rt<()> {
+pub(crate) fn sax_parse(vm: &mut Vm, input_source: u32, handler: u32) -> Rt<()> {
     let reader = match pseudo_get(vm, input_source, P_DATA) {
         Some(V::Ref(h)) if h != 0 => h,
-        _ => return Ok(()),
+        // android.util.Xml.parse supplies the byte stream directly rather
+        // than wrapping it in a SAX InputSource.
+        _ => input_source,
     };
     let Some(text) = read_reader_text(vm, reader) else {
         return Ok(());

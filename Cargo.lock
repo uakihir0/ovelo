@@ -1979,6 +1979,7 @@ dependencies = [
  "cranelift-jit",
  "cranelift-module",
  "cranelift-native",
+ "flate2",
  "hashbrown 0.15.5",
  "hmac",
  "image",
@@ -1989,10 +1990,13 @@ dependencies = [
  "ovelo-ui",
  "quick-xml",
  "rusqlite",
+ "rustls",
  "sha1",
  "sha2",
  "unicode-normalization",
  "ureq",
+ "webpki-roots",
+ "x509-parser",
 ]
 
 [[package]]

@@ -95,6 +95,24 @@ fn release_hit(view: &mut View, x: i32, y: i32) -> bool {
     true
 }
 
+fn draw_view_background(c: &mut Canvas, view: &View) {
+    let s = view.measured;
+    let rect = Rect::new(view.left, view.top, s.w, s.h);
+    if let Some(bg) = view.background {
+        c.draw_rect(rect, Paint::color(bg));
+    }
+    if let Some((border, width)) = view.background_border {
+        let paint = Paint::color(border);
+        let w = width.max(1);
+        // Stroke centered on the shape edge; drawing inside is the
+        // visually important part for 1dp cell separators.
+        c.draw_line(rect.x, rect.y, rect.x1, rect.y, w, paint);
+        c.draw_line(rect.x1, rect.y, rect.x1, rect.y1, w, paint);
+        c.draw_line(rect.x1, rect.y1, rect.x, rect.y1, w, paint);
+        c.draw_line(rect.x, rect.y1, rect.x, rect.y, w, paint);
+    }
+}
+
 impl Drawable for View {
     fn dispatch_touch(&mut self, down: bool, x: i32, y: i32) -> bool {
         if down {
@@ -146,9 +164,7 @@ impl Drawable for View {
     fn draw(&mut self, c: &mut Canvas) {
         c.multiply_alpha(self.alpha);
         let s = self.measured;
-        if let Some(bg) = self.background {
-            c.draw_rect(Rect::new(self.left, self.top, s.w, s.h), Paint::color(bg));
-        }
+        draw_view_background(c, self);
         if let Some((progress, max)) = self.seek {
             let (pad_l, pad_t, pad_r, pad_b) = self.padding;
             let content_w = (s.w - pad_l - pad_r).max(1);
@@ -280,12 +296,7 @@ impl Drawable for ViewGroup {
     fn draw(&mut self, c: &mut Canvas) {
         c.multiply_alpha(self.view.alpha);
         let s = self.view.measured;
-        if let Some(bg) = self.view.background {
-            c.draw_rect(
-                Rect::new(self.view.left, self.view.top, s.w, s.h),
-                Paint::color(bg),
-            );
-        }
+        draw_view_background(c, &self.view);
         // AOSP order: background → onDraw → children. A group whose
         // dex class overrides onDraw still paints itself first —
         // e.g. ViewPager2's page containers carrying recorded ops.
@@ -546,12 +557,7 @@ impl Drawable for TextView {
     fn draw(&mut self, c: &mut Canvas) {
         c.multiply_alpha(self.view.alpha);
         let s = self.view.measured;
-        if let Some(bg) = self.view.background {
-            c.draw_rect(
-                Rect::new(self.view.left, self.view.top, s.w, s.h),
-                Paint::color(bg),
-            );
-        }
+        draw_view_background(c, &self.view);
         if let Some(checked) = self.checked {
             let box_sz = 20;
             let bx = self.view.left + self.view.padding.0 + 4;
@@ -660,6 +666,7 @@ impl Drawable for TextView {
                 Paint {
                     color: self.color,
                     text_size: self.text_size,
+                    clear: false,
                 },
             );
             baseline += lh;
@@ -967,6 +974,7 @@ fn replay_guest_ops(c: &mut Canvas, ops: &[ovelo_dexrt::CanvasOp]) {
                 (argb >> 24) as u8,
             ),
             text_size: p.text_size.max(1.0),
+            clear: p.blend_mode == 1,
         }
     };
     let stroke_or_fill = |c: &mut Canvas, r: Rect, p: &ovelo_dexrt::PaintState, rad: i32| {
@@ -1150,6 +1158,7 @@ fn replay_guest_ops(c: &mut Canvas, ops: &[ovelo_dexrt::CanvasOp]) {
                             (argb >> 24) as u8,
                         ),
                         text_size: 12.0,
+                        clear: false,
                     },
                 );
             }

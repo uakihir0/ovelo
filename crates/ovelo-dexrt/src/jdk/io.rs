@@ -2,9 +2,10 @@
 
 use super::rx::{full_match, Rx};
 use super::*;
-use crate::value::{DigestState, HostState, Obj, V};
+use crate::value::{DigestState, HostState, InflaterState, Obj, SocketState, V};
 use hmac::Mac as _;
 use sha2::Digest as _;
+use x509_parser::prelude::FromDer as _;
 
 pub(crate) fn call(
     vm: &mut Vm,
@@ -24,6 +25,10 @@ pub(crate) fn call(
         mac_call(vm, name, args)?
     } else if class == "Ljavax/crypto/spec/SecretKeySpec;" {
         key_spec_call(vm, name, args)?
+    } else if class == "Ljava/util/zip/CRC32;" {
+        crc32_call(vm, name, args)
+    } else if class == "Ljava/util/zip/Inflater;" {
+        inflater_call(vm, name, args)?
     } else if class == "Ljava/util/jar/JarFile;" || class == "Ljava/util/zip/ZipFile;" {
         zip_file_call(vm, class, name, args)
     } else if class == "Ljava/util/jar/JarEntry;" || class == "Ljava/util/zip/ZipEntry;" {
@@ -31,6 +36,9 @@ pub(crate) fn call(
     } else if class == "Landroid/util/AtomicFile;" {
         atomic_file_call(vm, name, args)?
     } else if class == "Ljava/security/CodeSigner;"
+        || class == "Ljava/security/Key;"
+        || class == "Ljava/security/PublicKey;"
+        || class == "Ljava/security/Principal;"
         || class == "Ljava/security/cert/CertPath;"
         || class == "Ljava/security/cert/Certificate;"
         || class == "Ljava/security/cert/X509Certificate;"
@@ -329,6 +337,12 @@ pub(crate) fn call(
                         .ok()
                         .map(|b| String::from_utf8_lossy(&b).encode_utf16().collect())
                 })
+            } else if class.ends_with("FileReader;") {
+                stream_arg_path(vm, arg).and_then(|p| {
+                    std::fs::read(fspath(vm, &p))
+                        .ok()
+                        .map(|b| String::from_utf8_lossy(&b).encode_utf16().collect())
+                })
             } else if class == "Ljava/io/InputStreamReader;" {
                 match arg {
                     V::Ref(h) => match vm.heap.get(h) {
@@ -451,10 +465,40 @@ pub(crate) fn call(
         }
     } else if class == "Ljavax/net/ssl/X509TrustManager;"
         || class == "Ljavax/net/ssl/TrustManager;"
-        || class == "Ljavax/net/ssl/SSLSocketFactory;"
         || class == "Ljavax/net/ssl/SSLContext;"
+        || class == "Ljavax/net/ssl/SSLSession;"
     {
         match name {
+            "getCipherSuite" if class == "Ljavax/net/ssl/SSLSession;" => {
+                let v = args.first().copied().and_then(|v| match v {
+                    V::Ref(h) => pseudo_get(vm, h, P_SESSION_CIPHER),
+                    _ => None,
+                });
+                Some(Some(
+                    v.unwrap_or_else(|| jstr(vm, "TLS_AES_128_GCM_SHA256")),
+                ))
+            }
+            "getProtocol" if class == "Ljavax/net/ssl/SSLSession;" => {
+                let v = args.first().copied().and_then(|v| match v {
+                    V::Ref(h) => pseudo_get(vm, h, P_SESSION_PROTOCOL),
+                    _ => None,
+                });
+                Some(Some(v.unwrap_or_else(|| jstr(vm, "TLSv1.3"))))
+            }
+            "getPeerCertificates" if class == "Ljavax/net/ssl/SSLSession;" => {
+                let certs = args
+                    .first()
+                    .copied()
+                    .and_then(|v| match v {
+                        V::Ref(h) => pseudo_get(vm, h, P_SESSION_PEER_CERTS),
+                        _ => None,
+                    })
+                    .unwrap_or_else(|| arr(vm, "Ljava/security/cert/Certificate;", vec![]));
+                Some(Some(certs))
+            }
+            "getLocalCertificates" if class == "Ljavax/net/ssl/SSLSession;" => {
+                Some(Some(arr(vm, "Ljava/security/cert/Certificate;", vec![])))
+            }
             "getAcceptedIssuers" => Some(Some(arr(
                 vm,
                 "Ljava/security/cert/X509Certificate;",
@@ -481,6 +525,88 @@ pub(crate) fn call(
         .map(Some)
     } else if class == "Ljava/net/URL;" || class == "Ljava/net/URI;" {
         url_call(vm, name, args)?
+    } else if class == "Ljava/net/InetAddress;" {
+        inet_address_call(vm, name, args)
+    } else if class == "Ljava/net/InetSocketAddress;" {
+        inet_socket_address_call(vm, name, args)
+    } else if class == "Ljava/net/Socket;" || class == "Ljavax/net/ssl/SSLSocket;" {
+        socket_call(vm, class, name, args)?
+    } else if class == "Ljavax/net/SocketFactory;" || class == "Ljavax/net/ssl/SSLSocketFactory;" {
+        socket_factory_call(vm, class, name, sig, args)?
+    } else if class == "Ljava/net/ProxySelector;" {
+        match name {
+            "getDefault" | "<init>" => {
+                if name == "getDefault" {
+                    Some(Some(host(vm, class, HostState::Empty)))
+                } else {
+                    Some(None)
+                }
+            }
+            "select" => {
+                let proxy = host(vm, "Ljava/net/Proxy;", HostState::Empty);
+                if let V::Ref(ph) = proxy {
+                    let ty = lang::enum_const(vm, "Ljava/net/Proxy$Type;", "DIRECT");
+                    pseudo_set(vm, ph, u32::MAX - 917, ty);
+                }
+                Some(Some(host(
+                    vm,
+                    "Ljava/util/ArrayList;",
+                    HostState::List(vec![proxy]),
+                )))
+            }
+            "connectFailed" => Some(None),
+            _ => return Ok(None),
+        }
+    } else if class == "Ljava/net/Proxy;" {
+        const P_PROXY_TYPE: u32 = u32::MAX - 917;
+        const P_PROXY_ADDR: u32 = u32::MAX - 918;
+        match name {
+            "<init>" => {
+                if let V::Ref(this) = args.first().copied().unwrap_or(V::Ref(0)) {
+                    let ty = args
+                        .get(1)
+                        .copied()
+                        .unwrap_or_else(|| lang::enum_const(vm, "Ljava/net/Proxy$Type;", "DIRECT"));
+                    pseudo_set(vm, this, P_PROXY_TYPE, ty);
+                    if let Some(&addr) = args.get(2) {
+                        pseudo_set(vm, this, P_PROXY_ADDR, addr);
+                    }
+                }
+                Some(None)
+            }
+            "type" => {
+                let ty = match args.first() {
+                    Some(V::Ref(h)) => pseudo_get(vm, *h, P_PROXY_ADDR)
+                        .map(|_| {
+                            pseudo_get(vm, *h, P_PROXY_TYPE).unwrap_or_else(|| {
+                                lang::enum_const(vm, "Ljava/net/Proxy$Type;", "HTTP")
+                            })
+                        })
+                        .unwrap_or_else(|| lang::enum_const(vm, "Ljava/net/Proxy$Type;", "DIRECT")),
+                    _ => lang::enum_const(vm, "Ljava/net/Proxy$Type;", "DIRECT"),
+                };
+                Some(Some(ty))
+            }
+            "address" => {
+                let addr = match args.first() {
+                    Some(V::Ref(h)) => pseudo_get(vm, *h, P_PROXY_ADDR).unwrap_or(V::Ref(0)),
+                    _ => V::Ref(0),
+                };
+                Some(Some(addr))
+            }
+            "toString" => {
+                let direct = match args.first() {
+                    Some(V::Ref(h)) => pseudo_get(vm, *h, P_PROXY_ADDR).is_none(),
+                    _ => true,
+                };
+                Some(Some(if direct {
+                    jstr(vm, "DIRECT")
+                } else {
+                    jstr(vm, "PROXY")
+                }))
+            }
+            _ => return Ok(None),
+        }
     } else if class == "Ljava/net/URLConnection;" || desc_is_a(class, "Ljava/net/URLConnection;") {
         match name {
             "connect"
@@ -504,7 +630,10 @@ pub(crate) fn call(
             | "getLastModified"
             | "getHeaderFieldInt"
             | "getHeaderFieldLong" => Some(Some(V::I64(0))),
-            "getInputStream" => Some(Some(host(vm, "Ljava/io/InputStream;", HostState::Empty))),
+            "getInputStream" => {
+                let url = args.first().and_then(|v| sv(vm, *v)).unwrap_or_default();
+                Some(Some(url_input_stream(vm, &url)))
+            }
             "getOutputStream" => Some(Some(host(vm, "Ljava/io/OutputStream;", HostState::Empty))),
             "getHeaderFields" => Some(Some(host(vm, "Ljava/util/Map;", HostState::Map(vec![])))),
             _ => None,
@@ -535,6 +664,43 @@ pub(crate) fn call(
     } else {
         return Ok(None);
     })
+}
+
+fn url_input_stream(vm: &mut Vm, url: &str) -> V {
+    if url.starts_with("http://") || url.starts_with("https://") {
+        match super::http::blocking_get(url) {
+            Ok((code, bytes)) if (200..300).contains(&code) => {
+                if crate::dbg_flag("URLDBG") {
+                    eprintln!("[url] GET {url} -> {code} {} bytes", bytes.len());
+                }
+                return host(
+                    vm,
+                    "Ljava/io/ByteArrayInputStream;",
+                    HostState::Bytes(std::rc::Rc::new(bytes), 0),
+                );
+            }
+            Ok((code, _)) => {
+                if crate::dbg_flag("URLDBG") {
+                    eprintln!("[url] GET {url} -> HTTP {code}");
+                }
+            }
+            Err(e) => {
+                if crate::dbg_flag("URLDBG") {
+                    eprintln!("[url] GET {url} -> {e}");
+                }
+            }
+        }
+        return host(vm, "Ljava/io/InputStream;", HostState::Empty);
+    }
+    let path = url.strip_prefix("file:").unwrap_or(url);
+    match std::fs::read(path) {
+        Ok(bytes) => host(
+            vm,
+            "Ljava/io/ByteArrayInputStream;",
+            HostState::Bytes(std::rc::Rc::new(bytes), 0),
+        ),
+        Err(_) => host(vm, "Ljava/io/InputStream;", HostState::Empty),
+    }
 }
 
 // ---------------------------------------------------------------------
@@ -934,6 +1100,28 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             }
         }
     }
+    // Binary output wrappers (BufferedOutputStream/DataOutputStream)
+    // record their sink in P_DATA. Forward byte writes into host-backed
+    // sinks such as ByteArrayOutputStream/FileOutputStream; otherwise the
+    // wrapper silently swallows every byte and callers see empty output.
+    if name == "write" {
+        if let Some(V::Ref(inner)) = pseudo_get(vm, this, P_DATA) {
+            if inner != 0 && inner != this {
+                let host_sink = matches!(
+                    vm.heap.get(inner),
+                    Some(Obj::Host {
+                        state: HostState::Bytes(..) | HostState::File(_),
+                        ..
+                    })
+                );
+                if host_sink {
+                    let mut inner_args = vec![V::Ref(inner)];
+                    inner_args.extend(args.iter().skip(1).copied());
+                    return stream_call(vm, name, &inner_args);
+                }
+            }
+        }
+    }
     // ByteArrayOutputStream accumulates into the same Bytes payload —
     // handled before the mutable borrow below because the write source
     // and the returned array/string need second heap accesses.
@@ -1021,6 +1209,111 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 return Ok(Some(Some(jstr(vm, &t))));
             }
             "writeTo" | "flush" | "close" => return Ok(Some(None)),
+            _ => {}
+        }
+    }
+    let socket_stream_shared = match vm.heap.get(this) {
+        Some(Obj::Host {
+            state: HostState::Socket(shared),
+            ..
+        }) => Some(shared.clone()),
+        _ => None,
+    };
+    if let Some(shared) = socket_stream_shared {
+        match name {
+            "read" => {
+                if args.len() == 1 {
+                    let mut b = [0u8; 1];
+                    return Ok(Some(Some(match shared.borrow_mut().read(&mut b) {
+                        Ok(0) => V::I32(-1),
+                        Ok(_) => V::I32(b[0] as i32),
+                        Err(e)
+                            if matches!(
+                                e.kind(),
+                                std::io::ErrorKind::TimedOut | std::io::ErrorKind::WouldBlock
+                            ) =>
+                        {
+                            return Err(vm.throw_builtin(
+                                "Ljava/net/SocketTimeoutException;",
+                                "socket read timed out",
+                            ));
+                        }
+                        Err(e) => {
+                            return Err(vm.throw_builtin("Ljava/io/IOException;", &e.to_string()));
+                        }
+                    })));
+                }
+                let len = first_array_len.unwrap_or(0);
+                let off = args.get(2).map(|v| i64v(*v).max(0) as usize).unwrap_or(0);
+                let want = args
+                    .get(3)
+                    .map(|v| i64v(*v).max(0) as usize)
+                    .unwrap_or(len.saturating_sub(off))
+                    .min(len.saturating_sub(off));
+                let mut buf = vec![0u8; want];
+                let n = match shared.borrow_mut().read(&mut buf) {
+                    Ok(n) => n,
+                    Err(e)
+                        if matches!(
+                            e.kind(),
+                            std::io::ErrorKind::TimedOut | std::io::ErrorKind::WouldBlock
+                        ) =>
+                    {
+                        return Err(vm.throw_builtin(
+                            "Ljava/net/SocketTimeoutException;",
+                            "socket read timed out",
+                        ));
+                    }
+                    Err(e) => {
+                        return Err(vm.throw_builtin("Ljava/io/IOException;", &e.to_string()));
+                    }
+                };
+                if n == 0 && want != 0 {
+                    return Ok(Some(Some(V::I32(-1))));
+                }
+                if let Some(&V::Ref(dst)) = args.get(1) {
+                    if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(dst) {
+                        for (i, b) in buf.iter().take(n).enumerate() {
+                            if off + i < data.len() {
+                                data[off + i] = V::I32(*b as i8 as i32);
+                            }
+                        }
+                    }
+                }
+                return Ok(Some(Some(V::I32(n as i32))));
+            }
+            "write" => {
+                let mut chunk = Vec::new();
+                match args.get(1) {
+                    Some(&V::Ref(bh)) => {
+                        if let Some(Obj::Array { data: src, .. }) = vm.heap.get(bh) {
+                            let off = args.get(2).map(|v| i64v(*v).max(0) as usize).unwrap_or(0);
+                            let want = args
+                                .get(3)
+                                .map(|v| i64v(*v).max(0) as usize)
+                                .unwrap_or(src.len());
+                            chunk = src
+                                .iter()
+                                .skip(off)
+                                .take(want)
+                                .map(|v| i64v(*v) as u8)
+                                .collect();
+                        }
+                    }
+                    Some(v) => chunk.push(i64v(*v) as u8),
+                    _ => {}
+                }
+                if let Err(e) = shared.borrow_mut().write_all(&chunk) {
+                    return Err(vm.throw_builtin("Ljava/io/IOException;", &e.to_string()));
+                }
+                return Ok(Some(None));
+            }
+            "flush" => return Ok(Some(None)),
+            "available" => return Ok(Some(Some(V::I32(0)))),
+            "close" => {
+                shared.borrow_mut().shutdown();
+                return Ok(Some(None));
+            }
             _ => {}
         }
     }
@@ -1254,6 +1547,55 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
         }
     }
     let _ = vm;
+    // Character writers whose chain ends at a real file encode text as
+    // UTF-8 and write it to that file. FileWriter itself is converted to
+    // this shape by its constructor below; OutputStreamWriter reaches it
+    // through the wrapped FileOutputStream in P_DATA.
+    if matches!(name, "write" | "append" | "flush" | "close") {
+        let target = wrapped_writer(vm, this).unwrap_or(this);
+        let file_sink = matches!(
+            vm.heap.get(target),
+            Some(Obj::Host {
+                state: HostState::File(_),
+                ..
+            })
+        );
+        if file_sink {
+            if matches!(name, "write" | "append") {
+                if let Some(&a1) = args.get(1) {
+                    let text = writer_text(
+                        vm,
+                        a1,
+                        args.get(2).copied(),
+                        args.get(3).copied(),
+                        name == "write",
+                    );
+                    if let Some(Obj::Host {
+                        state: HostState::File(f),
+                        ..
+                    }) = vm.heap.get_mut(target)
+                    {
+                        use std::io::Write as _;
+                        let _ = f.write_all(text.as_bytes());
+                    }
+                }
+            } else if name == "flush" {
+                if let Some(Obj::Host {
+                    state: HostState::File(f),
+                    ..
+                }) = vm.heap.get_mut(target)
+                {
+                    use std::io::Write as _;
+                    let _ = f.flush();
+                }
+            }
+            return Ok(Some(if name == "append" {
+                Some(args[0])
+            } else {
+                None
+            }));
+        }
+    }
     // Real writable files (SAF `openOutputStream` → FileOutputStream):
     // `write`/`flush`/`close` hit the host file so guest writes persist.
     if matches!(name, "write" | "flush" | "close")
@@ -1318,6 +1660,23 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     // `<init>(Writer/OutputStream)` wrappers record the wrapped sink so
     // writes can be forwarded into the innermost buffer.
     if name == "<init>" {
+        let desc = class_of(vm, args[0]);
+        if desc.ends_with("FileWriter;") {
+            let arg = args.get(1).copied().unwrap_or(V::Ref(0));
+            if let Some(path) = stream_arg_path(vm, arg) {
+                let append = args.get(2).is_some_and(|v| i32v(*v) != 0);
+                if let Ok(file) = std::fs::OpenOptions::new()
+                    .write(true)
+                    .create(true)
+                    .truncate(!append)
+                    .append(append)
+                    .open(fspath(vm, &path))
+                {
+                    replace_host_state(vm, args[0], &desc, HostState::File(file));
+                    return Ok(Some(None));
+                }
+            }
+        }
         if let Some(&V::Ref(w)) = args.get(1) {
             pseudo_set(vm, this, P_DATA, V::Ref(w));
         }
@@ -2206,6 +2565,7 @@ fn pattern_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
         "matcher" => {
             let h = vm.alloc_host("Ljava/util/regex/Matcher;", HostState::Slot(args[1]));
             if let V::Ref(ph) = args[0] {
+                pseudo_set(vm, h, P_RX_PATTERN, V::Ref(ph));
                 if let Some(pat) = s(vm, ph) {
                     let pv = jstr(vm, &pat);
                     pseudo_set(vm, h, P_ACTION, pv);
@@ -2253,6 +2613,7 @@ const P_RX_LO: u64 = 0xFFFD_FEF5;
 const P_RX_HI: u64 = 0xFFFD_FEF6;
 const P_RX_FROM: u64 = 0xFFFD_FEF7;
 const P_RX_APPEND_POS: u64 = 0xFFFD_FEF8;
+const P_RX_PATTERN: u64 = 0xFFFD_FE60;
 
 /// Persist a search result on the matcher: `Ref(0)` = searched, no
 /// match; `Ref([I)` = flat slot array `[g0s, g0e, g1s, g1e, …]`, -1 for
@@ -2467,9 +2828,20 @@ fn matcher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             Some(Some(args[0]))
         }
         "usePattern" => {
-            if let Some(p2) = args.get(1).and_then(|v| sv(vm, *v)) {
-                let pv = jstr(vm, &p2);
-                pseudo_set(vm, h, P_ACTION, pv);
+            match args.get(1) {
+                Some(V::Ref(0)) | None => {
+                    return Err(vm.throw_builtin(
+                        "Ljava/lang/IllegalArgumentException;",
+                        "Pattern cannot be null",
+                    ));
+                }
+                Some(&v) => {
+                    pseudo_set(vm, h, P_RX_PATTERN, v);
+                    if let Some(p2) = sv(vm, v) {
+                        let pv = jstr(vm, &p2);
+                        pseudo_set(vm, h, P_ACTION, pv);
+                    }
+                }
             }
             Some(Some(args[0]))
         }
@@ -2516,7 +2888,10 @@ fn matcher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             }
             Some(Some(args[1]))
         }
-        "pattern" => Some(Some(args[0])),
+        "pattern" => {
+            let out = pseudo_get(vm, h, P_RX_PATTERN).unwrap_or(V::Ref(0));
+            Some(Some(out))
+        }
         "requireEnd" | "hasAnchoringBounds" | "hasTransparentBounds" => Some(Some(V::I32(0))),
         "namedGroups" => Some(Some(host(vm, "Ljava/util/Set;", HostState::List(vec![])))),
         _ => None,
@@ -3455,6 +3830,13 @@ fn json_arr(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
                     .unwrap_or_else(|| args.get(2).copied().unwrap_or(V::I32(0))),
             )
         }
+        "isNull" => {
+            let i = i32v(args.get(1).copied().unwrap_or(V::I32(0))) as usize;
+            let missing = list_ref(vm, h)
+                .and_then(|l| l.get(i).copied())
+                .is_none_or(|v| matches!(v, V::Ref(0)));
+            Some(V::I32(missing as i32))
+        }
         "length" => Some(V::I32(list_ref(vm, h).map(|l| l.len() as i32).unwrap_or(0))),
         // Dex code treats JSON arrays as java.util.List when a parsed
         // map is consumed generically (`asFloatList(list.get(k))`) —
@@ -3602,11 +3984,16 @@ fn url_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             }
             Some(None)
         }
-        "openConnection" | "openStream" | "getContent" => Some(Some(host(
+        "openConnection" => Some(Some(host(
             vm,
-            "Ljava/net/URLConnection;",
+            if t.starts_with("http:") || t.starts_with("https:") {
+                "Ljava/net/HttpURLConnection;"
+            } else {
+                "Ljava/net/URLConnection;"
+            },
             HostState::StrBuf(t),
         ))),
+        "openStream" | "getContent" => Some(Some(url_input_stream(vm, &t))),
         "toURI" => Some(Some(host(vm, "Ljava/net/URI;", HostState::StrBuf(t)))),
         "toURL" => Some(Some(host(vm, "Ljava/net/URL;", HostState::StrBuf(t)))),
         "getProtocol" => {
@@ -5946,7 +6333,170 @@ fn cert_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<
                 HostState::List(vec![]),
             ))),
         },
+        (_, "getSubjectAlternativeNames") => {
+            let der = match args.first() {
+                Some(V::Ref(h)) => match vm.heap.get(*h) {
+                    Some(Obj::Host {
+                        state: HostState::Bytes(bytes, _),
+                        ..
+                    }) => Some(bytes.clone()),
+                    _ => None,
+                },
+                _ => None,
+            };
+            let mut entries = vec![];
+            if let Some(der) = der {
+                if let Ok((_, cert)) = x509_parser::certificate::X509Certificate::from_der(&der) {
+                    if let Ok(Some(san)) = cert.subject_alternative_name() {
+                        for name in &san.value.general_names {
+                            let (kind, value) = match name {
+                                x509_parser::extensions::GeneralName::DNSName(dns) => {
+                                    (2, (*dns).to_string())
+                                }
+                                x509_parser::extensions::GeneralName::IPAddress(ip) => {
+                                    let text = match ip.len() {
+                                        4 => format!("{}.{}.{}.{}", ip[0], ip[1], ip[2], ip[3]),
+                                        16 => {
+                                            let mut parts = [0u16; 8];
+                                            for (i, part) in parts.iter_mut().enumerate() {
+                                                *part =
+                                                    u16::from_be_bytes([ip[i * 2], ip[i * 2 + 1]]);
+                                            }
+                                            parts
+                                                .iter()
+                                                .map(|p| format!("{p:x}"))
+                                                .collect::<Vec<_>>()
+                                                .join(":")
+                                        }
+                                        _ => String::new(),
+                                    };
+                                    (7, text)
+                                }
+                                _ => continue,
+                            };
+                            let value = jstr(vm, &value);
+                            let kind = super::boxed_integer(vm, kind);
+                            let entry = host(
+                                vm,
+                                "Ljava/util/ArrayList;",
+                                HostState::List(vec![kind, value]),
+                            );
+                            entries.push(entry);
+                        }
+                    }
+                }
+            }
+            Some(Some(host(
+                vm,
+                "Ljava/util/ArrayList;",
+                HostState::List(entries),
+            )))
+        }
+        (_, "getSubjectDN") | (_, "getIssuerDN") => {
+            let der = match args.first() {
+                Some(V::Ref(h)) => match vm.heap.get(*h) {
+                    Some(Obj::Host {
+                        state: HostState::Bytes(bytes, _),
+                        ..
+                    }) => Some(bytes.clone()),
+                    _ => None,
+                },
+                _ => None,
+            };
+            let text = der
+                .and_then(|der| {
+                    x509_parser::certificate::X509Certificate::from_der(&der)
+                        .ok()
+                        .map(|(_, cert)| {
+                            if name == "getSubjectDN" {
+                                cert.subject().to_string()
+                            } else {
+                                cert.issuer().to_string()
+                            }
+                        })
+                })
+                .unwrap_or_default();
+            Some(Some(host(
+                vm,
+                "Ljava/security/Principal;",
+                HostState::StrBuf(text),
+            )))
+        }
+        (_, "getName") if class == "Ljava/security/Principal;" => {
+            let text = args
+                .first()
+                .copied()
+                .and_then(|v| sv(vm, v))
+                .unwrap_or_default();
+            Some(Some(jstr(vm, &text)))
+        }
+        (_, "getPublicKey") => {
+            let der = match args.first() {
+                Some(V::Ref(h)) => match vm.heap.get(*h) {
+                    Some(Obj::Host {
+                        state: HostState::Bytes(bytes, _),
+                        ..
+                    }) => Some(bytes.clone()),
+                    _ => None,
+                },
+                _ => None,
+            };
+            let key = der
+                .and_then(|der| {
+                    x509_parser::certificate::X509Certificate::from_der(&der)
+                        .ok()
+                        .map(|(_, cert)| cert.public_key().raw.to_vec())
+                })
+                .unwrap_or_default();
+            Some(Some(host(
+                vm,
+                "Ljava/security/PublicKey;",
+                HostState::Bytes(std::rc::Rc::new(key), 0),
+            )))
+        }
+        (_, "getAlgorithm") => {
+            if let Some(V::Ref(h)) = args.first() {
+                if let Some(Obj::Host {
+                    state: HostState::Key { algorithm, .. },
+                    ..
+                }) = vm.heap.get(*h)
+                {
+                    let algorithm = algorithm.clone();
+                    return Some(Some(jstr(vm, &algorithm)));
+                }
+            }
+            let algorithm = match args.first() {
+                Some(V::Ref(h)) => match vm.heap.get(*h) {
+                    Some(Obj::Host {
+                        state: HostState::Bytes(bytes, _),
+                        ..
+                    }) => x509_parser::certificate::X509Certificate::from_der(bytes)
+                        .ok()
+                        .map(|(_, cert)| match cert.public_key().parsed() {
+                            Ok(x509_parser::public_key::PublicKey::RSA(_)) => "RSA",
+                            Ok(x509_parser::public_key::PublicKey::EC(_)) => "EC",
+                            Ok(x509_parser::public_key::PublicKey::DSA(_)) => "DSA",
+                            _ => "unknown",
+                        })
+                        .unwrap_or("unknown"),
+                    _ => "unknown",
+                },
+                _ => "unknown",
+            };
+            Some(Some(jstr(vm, algorithm)))
+        }
+        (_, "getFormat") => Some(Some(jstr(vm, "X.509"))),
         (_, "getEncoded") => {
+            if let Some(V::Ref(h)) = args.first() {
+                if let Some(Obj::Host {
+                    state: HostState::Key { bytes, .. },
+                    ..
+                }) = vm.heap.get(*h)
+                {
+                    let bytes = bytes.clone();
+                    return Some(Some(byte_arr(vm, &bytes)));
+                }
+            }
             let bytes = match args.first() {
                 Some(V::Ref(h)) => match vm.heap.get(*h) {
                     Some(Obj::Host {
@@ -6121,4 +6671,968 @@ pub(crate) fn stream_arg_path(vm: &Vm, v: V) -> Option<String> {
         _ => return None,
     };
     Some(raw.strip_prefix("file://").unwrap_or(&raw).to_string())
+}
+
+// ---------------------------------------------------------------------
+// java.net sockets. These are host-backed blocking sockets; TLS uses the
+// same rustls stack as the higher-level HTTP interception.
+
+const P_INET_HOST: u32 = u32::MAX - 919;
+const P_INET_PORT: u32 = u32::MAX - 920;
+const P_SOCKET_TLS: u32 = u32::MAX - 921;
+const P_SOCKET_PEER: u32 = u32::MAX - 922;
+const P_SESSION_PEER_CERTS: u32 = u32::MAX - 923;
+const P_SESSION_PROTOCOL: u32 = u32::MAX - 924;
+const P_SESSION_CIPHER: u32 = u32::MAX - 925;
+
+fn crc32_update(mut crc: u32, bytes: &[u8]) -> u32 {
+    for &b in bytes {
+        crc ^= b as u32;
+        for _ in 0..8 {
+            crc = (crc >> 1) ^ (0xedb8_8320 & 0u32.wrapping_sub(crc & 1));
+        }
+    }
+    crc
+}
+
+fn crc32_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
+    let V::Ref(this) = args.first().copied().unwrap_or(V::Ref(0)) else {
+        return None;
+    };
+    match name {
+        "<init>" => {
+            if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(this) {
+                *state = HostState::Slot(V::I32(-1));
+            }
+            Some(None)
+        }
+        "update" => {
+            let mut crc = match vm.heap.get(this) {
+                Some(Obj::Host {
+                    state: HostState::Slot(V::I32(c)),
+                    ..
+                }) => *c as u32,
+                _ => u32::MAX,
+            };
+            match args.get(1).copied() {
+                Some(V::Ref(h)) => {
+                    let bytes = inflater_bytes(vm, V::Ref(h));
+                    let off = args.get(2).map(|v| i64v(*v).max(0) as usize).unwrap_or(0);
+                    let len = args
+                        .get(3)
+                        .map(|v| i64v(*v).max(0) as usize)
+                        .unwrap_or(bytes.len().saturating_sub(off));
+                    crc = crc32_update(
+                        crc,
+                        &bytes[off.min(bytes.len())..(off + len).min(bytes.len())],
+                    );
+                }
+                Some(v) => crc = crc32_update(crc, &[i64v(v) as u8]),
+                None => {}
+            }
+            if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(this) {
+                *state = HostState::Slot(V::I32(crc as i32));
+            }
+            Some(None)
+        }
+        "getValue" => {
+            let crc = match vm.heap.get(this) {
+                Some(Obj::Host {
+                    state: HostState::Slot(V::I32(c)),
+                    ..
+                }) => *c as u32,
+                _ => u32::MAX,
+            } ^ u32::MAX;
+            Some(Some(V::I64(crc as i64)))
+        }
+        "reset" => {
+            if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(this) {
+                *state = HostState::Slot(V::I32(-1));
+            }
+            Some(None)
+        }
+        _ => None,
+    }
+}
+
+fn inflater_bytes(vm: &Vm, v: V) -> Vec<u8> {
+    match v {
+        V::Ref(h) => match vm.heap.get(h) {
+            Some(Obj::Array { data, .. }) => data.iter().map(|v| i64v(*v) as u8).collect(),
+            _ => Vec::new(),
+        },
+        _ => Vec::new(),
+    }
+}
+
+fn inflater_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+    let V::Ref(this) = args.first().copied().unwrap_or(V::Ref(0)) else {
+        return Ok(None);
+    };
+    Ok(match name {
+        "<init>" => {
+            let nowrap = args.get(1).map(|v| i32v(*v) != 0).unwrap_or(false);
+            if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(this) {
+                *state = HostState::Inflater(Box::new(InflaterState {
+                    engine: flate2::Decompress::new(!nowrap),
+                    input: Vec::new(),
+                    pos: 0,
+                    zlib_header: !nowrap,
+                    finished: false,
+                }));
+            }
+            Some(None)
+        }
+        "setInput" => {
+            let bytes = inflater_bytes(vm, args.get(1).copied().unwrap_or(V::Ref(0)));
+            let off = args.get(2).map(|v| i64v(*v).max(0) as usize).unwrap_or(0);
+            let len = args
+                .get(3)
+                .map(|v| i64v(*v).max(0) as usize)
+                .unwrap_or(bytes.len().saturating_sub(off));
+            if let Some(Obj::Host {
+                state: HostState::Inflater(st),
+                ..
+            }) = vm.heap.get_mut(this)
+            {
+                st.input = bytes.into_iter().skip(off).take(len).collect();
+                st.pos = 0;
+            }
+            Some(None)
+        }
+        "inflate" => {
+            let dst = args.get(1).copied().unwrap_or(V::Ref(0));
+            let cap = match dst {
+                V::Ref(h) => match vm.heap.get(h) {
+                    Some(Obj::Array { data, .. }) => data.len(),
+                    _ => 0,
+                },
+                _ => 0,
+            };
+            let off = args.get(2).map(|v| i64v(*v).max(0) as usize).unwrap_or(0);
+            let want = args
+                .get(3)
+                .map(|v| i64v(*v).max(0) as usize)
+                .unwrap_or(cap.saturating_sub(off))
+                .min(cap.saturating_sub(off));
+            let mut produced = 0usize;
+            let mut out = vec![0u8; want];
+            let mut err = None;
+            if let Some(Obj::Host {
+                state: HostState::Inflater(st),
+                ..
+            }) = vm.heap.get_mut(this)
+            {
+                if st.finished || want == 0 {
+                    produced = 0;
+                } else {
+                    let input = st.input.clone();
+                    let before_in = st.engine.total_in();
+                    let before_out = st.engine.total_out();
+                    match st.engine.decompress(
+                        &input[st.pos.min(input.len())..],
+                        &mut out,
+                        flate2::FlushDecompress::None,
+                    ) {
+                        Ok(status) => {
+                            let consumed = (st.engine.total_in() - before_in) as usize;
+                            produced = (st.engine.total_out() - before_out) as usize;
+                            st.pos = (st.pos + consumed).min(st.input.len());
+                            if matches!(status, flate2::Status::StreamEnd) {
+                                st.finished = true;
+                            }
+                        }
+                        Err(e) => err = Some(e.to_string()),
+                    }
+                }
+            }
+            if let Some(e) = err {
+                return Err(vm.throw_builtin("Ljava/util/zip/DataFormatException;", &e));
+            }
+            if let (V::Ref(dh), true) = (dst, produced != 0) {
+                if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(dh) {
+                    for (i, b) in out.iter().take(produced).enumerate() {
+                        if off + i < data.len() {
+                            data[off + i] = V::I32(*b as i8 as i32);
+                        }
+                    }
+                }
+            }
+            Some(Some(V::I32(produced as i32)))
+        }
+        "needsInput" => {
+            let r = match vm.heap.get(this) {
+                Some(Obj::Host {
+                    state: HostState::Inflater(st),
+                    ..
+                }) => st.pos >= st.input.len(),
+                _ => true,
+            };
+            Some(Some(V::I32(r as i32)))
+        }
+        "finished" => {
+            let r = match vm.heap.get(this) {
+                Some(Obj::Host {
+                    state: HostState::Inflater(st),
+                    ..
+                }) => st.finished,
+                _ => true,
+            };
+            Some(Some(V::I32(r as i32)))
+        }
+        "getRemaining" => {
+            let r = match vm.heap.get(this) {
+                Some(Obj::Host {
+                    state: HostState::Inflater(st),
+                    ..
+                }) => st.input.len().saturating_sub(st.pos),
+                _ => 0,
+            };
+            Some(Some(V::I32(r as i32)))
+        }
+        "reset" => {
+            if let Some(Obj::Host {
+                state: HostState::Inflater(st),
+                ..
+            }) = vm.heap.get_mut(this)
+            {
+                st.engine.reset(st.zlib_header);
+                st.input.clear();
+                st.pos = 0;
+                st.finished = false;
+            }
+            Some(None)
+        }
+        "end" => {
+            if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(this) {
+                if matches!(state, HostState::Inflater(_)) {
+                    *state = HostState::Empty;
+                }
+            }
+            Some(None)
+        }
+        "needsDictionary" => Some(Some(V::I32(0))),
+        "getBytesRead" | "getBytesWritten" => {
+            let r = match vm.heap.get(this) {
+                Some(Obj::Host {
+                    state: HostState::Inflater(st),
+                    ..
+                }) => {
+                    if name == "getBytesRead" {
+                        st.engine.total_in()
+                    } else {
+                        st.engine.total_out()
+                    }
+                }
+                _ => 0,
+            };
+            Some(Some(V::I64(r as i64)))
+        }
+        "getAdler" => Some(Some(V::I64(0))),
+        _ => return Ok(None),
+    })
+}
+
+fn socket_shared() -> HostState {
+    HostState::Socket(std::rc::Rc::new(std::cell::RefCell::new(
+        SocketState::default(),
+    )))
+}
+
+fn inet_host_port(vm: &Vm, v: V) -> Option<(String, u16)> {
+    let V::Ref(h) = v else { return None };
+    if h == 0 {
+        return None;
+    }
+    let host = pseudo_get(vm, h, P_INET_HOST)
+        .and_then(|v| sv(vm, v))
+        .or_else(|| s(vm, h))
+        .unwrap_or_default();
+    let port = pseudo_get(vm, h, P_INET_PORT).map(i32v).unwrap_or(0);
+    if host.is_empty() || port <= 0 || port > u16::MAX as i32 {
+        None
+    } else {
+        Some((host, port as u16))
+    }
+}
+
+fn inet_address_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
+    match name {
+        "getByName" | "getByAddress" => {
+            let host_name_s = args
+                .first()
+                .copied()
+                .and_then(|v| sv(vm, v))
+                .unwrap_or_else(|| "localhost".into());
+            Some(Some(host(
+                vm,
+                "Ljava/net/InetAddress;",
+                HostState::StrBuf(host_name_s),
+            )))
+        }
+        "getAllByName" => {
+            let host_name_s = args
+                .first()
+                .copied()
+                .and_then(|v| sv(vm, v))
+                .unwrap_or_else(|| "localhost".into());
+            let one = host(vm, "Ljava/net/InetAddress;", HostState::StrBuf(host_name_s));
+            Some(Some(arr(vm, "Ljava/net/InetAddress;", vec![one])))
+        }
+        "getHostName" | "getHostAddress" | "toString" => {
+            let h = args.first().copied().unwrap_or(V::Ref(0));
+            let host = match h {
+                V::Ref(h) => s(vm, h).unwrap_or_else(|| "localhost".into()),
+                _ => "localhost".into(),
+            };
+            Some(Some(jstr(vm, &host)))
+        }
+        "isLoopbackAddress" | "isAnyLocalAddress" | "isMulticastAddress" => Some(Some(V::I32(0))),
+        _ => None,
+    }
+}
+
+fn inet_socket_address_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
+    match name {
+        "<init>" => {
+            if let V::Ref(this) = args.first().copied().unwrap_or(V::Ref(0)) {
+                let mut host_name = String::new();
+                let mut port = 0;
+                for a in &args[1..] {
+                    match *a {
+                        V::I32(p) if p > 0 && p <= u16::MAX as i32 => port = p,
+                        V::Ref(h) if h != 0 => {
+                            if let Some(t) = sv(vm, V::Ref(h)).or_else(|| s(vm, h)) {
+                                host_name = t;
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+                let host_v = jstr(vm, &host_name);
+                pseudo_set(vm, this, P_INET_HOST, host_v);
+                pseudo_set(vm, this, P_INET_PORT, V::I32(port));
+            }
+            Some(None)
+        }
+        "getHostString" | "getHostName" => {
+            let host = match args.first().copied().unwrap_or(V::Ref(0)) {
+                V::Ref(h) => pseudo_get(vm, h, P_INET_HOST)
+                    .and_then(|v| sv(vm, v))
+                    .unwrap_or_else(|| "0.0.0.0".into()),
+                _ => "0.0.0.0".into(),
+            };
+            Some(Some(jstr(vm, &host)))
+        }
+        "getPort" => Some(Some(match args.first().copied().unwrap_or(V::Ref(0)) {
+            V::Ref(h) => pseudo_get(vm, h, P_INET_PORT).unwrap_or(V::I32(0)),
+            _ => V::I32(0),
+        })),
+        "getAddress" => {
+            let host_name_s = match args.first().copied().unwrap_or(V::Ref(0)) {
+                V::Ref(h) => pseudo_get(vm, h, P_INET_HOST)
+                    .and_then(|v| sv(vm, v))
+                    .unwrap_or_else(|| "localhost".into()),
+                _ => "localhost".into(),
+            };
+            Some(Some(host(
+                vm,
+                "Ljava/net/InetAddress;",
+                HostState::StrBuf(host_name_s),
+            )))
+        }
+        "isUnresolved" => Some(Some(V::I32(0))),
+        "toString" => {
+            let (host, port) = args
+                .first()
+                .copied()
+                .and_then(|v| inet_host_port(vm, v))
+                .unwrap_or_else(|| ("0.0.0.0".into(), 0));
+            Some(Some(jstr(vm, &format!("{host}:{port}"))))
+        }
+        _ => None,
+    }
+}
+
+fn tls_config() -> std::sync::Arc<rustls::ClientConfig> {
+    static CONFIG: std::sync::OnceLock<std::sync::Arc<rustls::ClientConfig>> =
+        std::sync::OnceLock::new();
+    CONFIG
+        .get_or_init(|| {
+            let root_store = rustls::RootCertStore {
+                roots: webpki_roots::TLS_SERVER_ROOTS.to_vec(),
+            };
+            std::sync::Arc::new(
+                rustls::ClientConfig::builder()
+                    .with_root_certificates(root_store)
+                    .with_no_client_auth(),
+            )
+        })
+        .clone()
+}
+
+enum SocketConnectError {
+    Timeout(String),
+    Connect(String),
+}
+
+fn connect_socket_state(
+    shared: &std::rc::Rc<std::cell::RefCell<SocketState>>,
+    host_name: &str,
+    port: u16,
+    tls: bool,
+    timeout_ms: u64,
+) -> Result<(), SocketConnectError> {
+    let addrs = match std::net::ToSocketAddrs::to_socket_addrs(&(host_name, port)) {
+        Ok(a) => a,
+        Err(e) => return Err(SocketConnectError::Connect(e.to_string())),
+    };
+    let mut sock = None;
+    let mut last = String::new();
+    let mut timed_out = false;
+    let start = std::time::Instant::now();
+    for addr in addrs {
+        let remaining = if timeout_ms != 0 {
+            let elapsed = start.elapsed().as_millis() as u64;
+            if elapsed >= timeout_ms {
+                timed_out = true;
+                break;
+            }
+            timeout_ms - elapsed
+        } else {
+            0
+        };
+        let attempt = if timeout_ms != 0 {
+            std::net::TcpStream::connect_timeout(&addr, std::time::Duration::from_millis(remaining))
+        } else {
+            std::net::TcpStream::connect(addr)
+        };
+        match attempt {
+            Ok(s) => {
+                sock = Some(s);
+                break;
+            }
+            Err(e) => {
+                timed_out = matches!(
+                    e.kind(),
+                    std::io::ErrorKind::TimedOut | std::io::ErrorKind::WouldBlock
+                );
+                last = e.to_string();
+            }
+        }
+    }
+    let Some(sock) = sock else {
+        return Err(if timed_out {
+            SocketConnectError::Timeout(format!("connect timed out: {last}"))
+        } else {
+            SocketConnectError::Connect(format!("connect failed: {last}"))
+        });
+    };
+    let _ = sock.set_nodelay(true);
+    if tls {
+        shared.borrow_mut().is_tls = true;
+        shared.borrow_mut().closed = false;
+        return connect_tls_stream(shared, sock, host_name);
+    }
+    let mut st = shared.borrow_mut();
+    st.is_tls = false;
+    st.closed = false;
+    st.plain = Some(sock);
+    Ok(())
+}
+
+fn connect_tls_stream(
+    shared: &std::rc::Rc<std::cell::RefCell<SocketState>>,
+    mut sock: std::net::TcpStream,
+    host_name: &str,
+) -> Result<(), SocketConnectError> {
+    let timeout = shared.borrow().read_timeout_ms;
+    let timeout = if timeout == 0 {
+        None
+    } else {
+        Some(std::time::Duration::from_millis(timeout))
+    };
+    let _ = sock.set_read_timeout(timeout);
+    let _ = sock.set_write_timeout(timeout);
+    let server_name = match rustls::pki_types::ServerName::try_from(host_name.to_string()) {
+        Ok(n) => n,
+        Err(e) => return Err(SocketConnectError::Connect(e.to_string())),
+    };
+    let mut conn = match rustls::ClientConnection::new(tls_config(), server_name) {
+        Ok(c) => c,
+        Err(e) => return Err(SocketConnectError::Connect(e.to_string())),
+    };
+    while conn.is_handshaking() {
+        if let Err(e) = conn.complete_io(&mut sock) {
+            return Err(SocketConnectError::Connect(e.to_string()));
+        }
+    }
+    let mut st = shared.borrow_mut();
+    st.tls = Some(rustls::StreamOwned::new(conn, sock));
+    Ok(())
+}
+
+fn socket_connect_error(vm: &mut Vm, e: SocketConnectError) -> crate::E {
+    match e {
+        SocketConnectError::Timeout(m) => vm.throw_builtin("Ljava/net/SocketTimeoutException;", &m),
+        SocketConnectError::Connect(m) => vm.throw_builtin("Ljava/net/ConnectException;", &m),
+    }
+}
+
+fn internet_or_throw(vm: &mut Vm) -> Result<(), crate::E> {
+    if vm
+        .granted_permissions
+        .contains("android.permission.INTERNET")
+    {
+        Ok(())
+    } else {
+        Err(vm.throw_builtin(
+            "Ljava/lang/SecurityException;",
+            "Internet permission denied",
+        ))
+    }
+}
+
+fn new_socket(vm: &mut Vm, tls: bool, desc: &str) -> V {
+    let v = host(vm, desc, socket_shared());
+    if let V::Ref(h) = v {
+        pseudo_set(vm, h, P_SOCKET_TLS, V::I32(tls as i32));
+    }
+    v
+}
+
+fn socket_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+    Ok(match name {
+        "<init>" => {
+            if let V::Ref(this) = args.first().copied().unwrap_or(V::Ref(0)) {
+                if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(this) {
+                    *state = socket_shared();
+                }
+                pseudo_set(
+                    vm,
+                    this,
+                    P_SOCKET_TLS,
+                    V::I32((class == "Ljavax/net/ssl/SSLSocket;") as i32),
+                );
+                // Socket(host, port) constructors connect eagerly.
+                let port = args
+                    .iter()
+                    .filter_map(|a| match a {
+                        V::I32(p) if *p > 0 && *p <= u16::MAX as i32 => Some(*p as u16),
+                        _ => None,
+                    })
+                    .next();
+                let host_name = args[1..].iter().find_map(|a| match a {
+                    V::Ref(h) if *h != 0 => sv(vm, V::Ref(*h)).or_else(|| s(vm, *h)),
+                    _ => None,
+                });
+                if let (Some(host_name), Some(port)) = (host_name, port) {
+                    internet_or_throw(vm)?;
+                    if let Some(Obj::Host {
+                        state: HostState::Socket(shared),
+                        ..
+                    }) = vm.heap.get(this)
+                    {
+                        let tls = class == "Ljavax/net/ssl/SSLSocket;";
+                        if let Err(e) = connect_socket_state(shared, &host_name, port, tls, 0) {
+                            return Err(socket_connect_error(vm, e));
+                        }
+                        let peer = jstr(vm, &format!("{host_name}:{port}"));
+                        pseudo_set(vm, this, P_SOCKET_PEER, peer);
+                    }
+                }
+            }
+            Some(None)
+        }
+        "connect" => {
+            let this = args.first().copied().unwrap_or(V::Ref(0));
+            let addr = args.get(1).copied().unwrap_or(V::Ref(0));
+            let timeout = args.get(2).map(|v| i64v(*v).max(0) as u64).unwrap_or(0);
+            if let (V::Ref(this), Some((host_name, port))) = (this, inet_host_port(vm, addr)) {
+                internet_or_throw(vm)?;
+                let tls = pseudo_get(vm, this, P_SOCKET_TLS).map(i32v) == Some(1);
+                match vm.heap.get(this) {
+                    Some(Obj::Host {
+                        state: HostState::Socket(shared),
+                        ..
+                    }) => {
+                        if let Err(e) = connect_socket_state(shared, &host_name, port, tls, timeout)
+                        {
+                            return Err(socket_connect_error(vm, e));
+                        }
+                        let peer = jstr(vm, &format!("{host_name}:{port}"));
+                        pseudo_set(vm, this, P_SOCKET_PEER, peer);
+                    }
+                    _ => {
+                        return Err(vm.throw_builtin(
+                            "Ljava/net/SocketException;",
+                            "socket is not initialized",
+                        ));
+                    }
+                }
+            }
+            Some(None)
+        }
+        "getInputStream" | "getOutputStream" => {
+            let this = match args.first().copied().unwrap_or(V::Ref(0)) {
+                V::Ref(h) => h,
+                _ => 0,
+            };
+            let state = match vm.heap.get(this) {
+                Some(Obj::Host {
+                    state: HostState::Socket(shared),
+                    ..
+                }) => HostState::Socket(shared.clone()),
+                _ => socket_shared(),
+            };
+            let desc = if name == "getInputStream" {
+                "Ljava/io/SocketInputStream;"
+            } else {
+                "Ljava/io/SocketOutputStream;"
+            };
+            Some(Some(host(vm, desc, state)))
+        }
+        "close" => {
+            if let V::Ref(h) = args.first().copied().unwrap_or(V::Ref(0)) {
+                if let Some(Obj::Host {
+                    state: HostState::Socket(shared),
+                    ..
+                }) = vm.heap.get(h)
+                {
+                    shared.borrow_mut().shutdown();
+                }
+            }
+            Some(None)
+        }
+        "isClosed" => {
+            let closed = match args.first().copied().unwrap_or(V::Ref(0)) {
+                V::Ref(h) => match vm.heap.get(h) {
+                    Some(Obj::Host {
+                        state: HostState::Socket(shared),
+                        ..
+                    }) => shared.borrow().closed,
+                    _ => false,
+                },
+                _ => false,
+            };
+            Some(Some(V::I32(closed as i32)))
+        }
+        "isConnected" => {
+            let connected = match args.first().copied().unwrap_or(V::Ref(0)) {
+                V::Ref(h) => match vm.heap.get(h) {
+                    Some(Obj::Host {
+                        state: HostState::Socket(shared),
+                        ..
+                    }) => {
+                        let st = shared.borrow();
+                        !st.closed && (st.tls.is_some() || st.plain.is_some())
+                    }
+                    _ => false,
+                },
+                _ => false,
+            };
+            Some(Some(V::I32(connected as i32)))
+        }
+        "setSoTimeout" => {
+            if let V::Ref(h) = args.first().copied().unwrap_or(V::Ref(0)) {
+                if let Some(Obj::Host {
+                    state: HostState::Socket(shared),
+                    ..
+                }) = vm.heap.get(h)
+                {
+                    shared
+                        .borrow_mut()
+                        .set_read_timeout(args.get(1).map(|v| i64v(*v).max(0) as u64).unwrap_or(0));
+                }
+            }
+            Some(None)
+        }
+        "setTcpNoDelay"
+        | "setKeepAlive"
+        | "setReuseAddress"
+        | "setSoLinger"
+        | "setTrafficClass"
+        | "startHandshake"
+        | "addHandshakeCompletedListener"
+        | "removeHandshakeCompletedListener" => Some(None),
+        "getEnabledProtocols" | "getSupportedProtocols" => {
+            let vals = ["TLSv1.3", "TLSv1.2"]
+                .into_iter()
+                .map(|p| jstr(vm, p))
+                .collect();
+            Some(Some(arr(vm, "Ljava/lang/String;", vals)))
+        }
+        "getEnabledCipherSuites" | "getSupportedCipherSuites" => {
+            let vals = [
+                "TLS_AES_128_GCM_SHA256",
+                "TLS_AES_256_GCM_SHA384",
+                "TLS_CHACHA20_POLY1305_SHA256",
+                "TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256",
+                "TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256",
+                "TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384",
+                "TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384",
+                "TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256",
+                "TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256",
+            ]
+            .into_iter()
+            .map(|p| jstr(vm, p))
+            .collect();
+            Some(Some(arr(vm, "Ljava/lang/String;", vals)))
+        }
+        "setEnabledProtocols" | "setEnabledCipherSuites" => Some(None),
+        "getSession" => {
+            let certs = match args.first().copied() {
+                Some(V::Ref(h)) => match vm.heap.get(h) {
+                    Some(Obj::Host {
+                        state: HostState::Socket(shared),
+                        ..
+                    }) => shared
+                        .borrow()
+                        .tls
+                        .as_ref()
+                        .and_then(|tls| tls.conn.peer_certificates())
+                        .map(|certs| {
+                            certs
+                                .iter()
+                                .map(|cert| cert.as_ref().to_vec())
+                                .collect::<Vec<_>>()
+                        })
+                        .unwrap_or_default(),
+                    _ => vec![],
+                },
+                _ => vec![],
+            };
+            let certs = certs
+                .into_iter()
+                .map(|der| {
+                    host(
+                        vm,
+                        "Ljava/security/cert/X509Certificate;",
+                        HostState::Bytes(std::rc::Rc::new(der), 0),
+                    )
+                })
+                .collect();
+            let (protocol, cipher) = match args.first().copied() {
+                Some(V::Ref(h)) => match vm.heap.get(h) {
+                    Some(Obj::Host {
+                        state: HostState::Socket(shared),
+                        ..
+                    }) => {
+                        let st = shared.borrow();
+                        let protocol = st
+                            .tls
+                            .as_ref()
+                            .and_then(|tls| tls.conn.protocol_version())
+                            .map(|v| match v {
+                                rustls::ProtocolVersion::TLSv1_3 => "TLSv1.3",
+                                rustls::ProtocolVersion::TLSv1_2 => "TLSv1.2",
+                                _ => "TLS",
+                            })
+                            .unwrap_or("TLSv1.3");
+                        let cipher = st
+                            .tls
+                            .as_ref()
+                            .and_then(|tls| tls.conn.negotiated_cipher_suite())
+                            .map(|suite| {
+                                let name = format!("{:?}", suite.suite());
+                                match name.as_str() {
+                                    "TLS13_AES_128_GCM_SHA256" => {
+                                        "TLS_AES_128_GCM_SHA256".to_string()
+                                    }
+                                    "TLS13_AES_256_GCM_SHA384" => {
+                                        "TLS_AES_256_GCM_SHA384".to_string()
+                                    }
+                                    "TLS13_CHACHA20_POLY1305_SHA256" => {
+                                        "TLS_CHACHA20_POLY1305_SHA256".to_string()
+                                    }
+                                    _ => name,
+                                }
+                            })
+                            .unwrap_or_else(|| "TLS_AES_128_GCM_SHA256".to_string());
+                        (protocol.to_string(), cipher)
+                    }
+                    _ => ("TLSv1.3".into(), "TLS_AES_128_GCM_SHA256".into()),
+                },
+                _ => ("TLSv1.3".into(), "TLS_AES_128_GCM_SHA256".into()),
+            };
+            let cert_arr = arr(vm, "Ljava/security/cert/Certificate;", certs);
+            let protocol_v = jstr(vm, &protocol);
+            let cipher_v = jstr(vm, &cipher);
+            let session = host(vm, "Ljavax/net/ssl/SSLSession;", HostState::Empty);
+            if let V::Ref(sh) = session {
+                pseudo_set(vm, sh, P_SESSION_PEER_CERTS, cert_arr);
+                pseudo_set(vm, sh, P_SESSION_PROTOCOL, protocol_v);
+                pseudo_set(vm, sh, P_SESSION_CIPHER, cipher_v);
+            }
+            Some(Some(session))
+        }
+        "getUseClientMode" => Some(Some(V::I32(1))),
+        "getInetAddress" => {
+            let peer = match args.first().copied().unwrap_or(V::Ref(0)) {
+                V::Ref(h) => pseudo_get(vm, h, P_SOCKET_PEER)
+                    .and_then(|v| sv(vm, v))
+                    .unwrap_or_default(),
+                _ => String::new(),
+            };
+            let host_name = peer.split(':').next().unwrap_or("localhost");
+            Some(Some(host(
+                vm,
+                "Ljava/net/InetAddress;",
+                HostState::StrBuf(host_name.into()),
+            )))
+        }
+        "getPort" => {
+            let peer = match args.first().copied().unwrap_or(V::Ref(0)) {
+                V::Ref(h) => pseudo_get(vm, h, P_SOCKET_PEER)
+                    .and_then(|v| sv(vm, v))
+                    .unwrap_or_default(),
+                _ => String::new(),
+            };
+            let port = peer
+                .rsplit(':')
+                .next()
+                .and_then(|p| p.parse::<i32>().ok())
+                .unwrap_or(0);
+            Some(Some(V::I32(port)))
+        }
+        "getLocalPort" | "getSoTimeout" => Some(Some(V::I32(0))),
+        "shutdownInput" | "shutdownOutput" => Some(None),
+        _ => None,
+    })
+}
+
+fn socket_factory_call(
+    vm: &mut Vm,
+    class: &str,
+    name: &str,
+    sig: &str,
+    args: &[V],
+) -> Rt<Option<Option<V>>> {
+    let tls = class == "Ljavax/net/ssl/SSLSocketFactory;";
+    Ok(match name {
+        "getDefault" => Some(Some(host(vm, class, HostState::Empty))),
+        "createSocket" => {
+            let desc = if tls {
+                "Ljavax/net/ssl/SSLSocket;"
+            } else {
+                "Ljava/net/Socket;"
+            };
+            let sock = new_socket(vm, tls, desc);
+            // createSocket(host, port) and the layered-socket overload connect
+            // eagerly. For the layered overload use the explicit host/port
+            // arguments; direct connections make the wrapped socket redundant.
+            let host_name = args[1..].iter().find_map(|a| match a {
+                V::Ref(h) if *h != 0 => sv(vm, V::Ref(*h)).or_else(|| s(vm, *h)),
+                _ => None,
+            });
+            let port = args[1..]
+                .iter()
+                .filter_map(|a| match a {
+                    V::I32(p) if *p > 0 && *p <= u16::MAX as i32 => Some(*p as u16),
+                    _ => None,
+                })
+                .next();
+            if sig != "()Ljava/net/Socket;" {
+                if let (V::Ref(sh), Some(host_name), Some(port)) = (sock, host_name, port) {
+                    internet_or_throw(vm)?;
+                    if let Some(Obj::Host {
+                        state: HostState::Socket(shared),
+                        ..
+                    }) = vm.heap.get(sh)
+                    {
+                        if tls && sig.contains('Z') {
+                            let auto_close = args.last().map(|v| i64v(*v) != 0).unwrap_or(true);
+                            shared.borrow_mut().keep_underlying_on_close = !auto_close;
+                        }
+                        let layered = if tls {
+                            args.get(1).copied().and_then(|v| match v {
+                                V::Ref(h) => match vm.heap.get(h) {
+                                    Some(Obj::Host {
+                                        state: HostState::Socket(raw),
+                                        ..
+                                    }) => {
+                                        let timeout = raw.borrow().read_timeout_ms;
+                                        shared.borrow_mut().read_timeout_ms = timeout;
+                                        raw.borrow().plain.as_ref().and_then(|p| p.try_clone().ok())
+                                    }
+                                    _ => None,
+                                },
+                                _ => None,
+                            })
+                        } else {
+                            None
+                        };
+                        let result = if let Some(raw_sock) = layered {
+                            connect_tls_stream(shared, raw_sock, &host_name)
+                        } else {
+                            connect_socket_state(shared, &host_name, port, tls, 0)
+                        };
+                        if let Err(e) = result {
+                            return Err(socket_connect_error(vm, e));
+                        }
+                        let peer = jstr(vm, &format!("{host_name}:{port}"));
+                        pseudo_set(vm, sh, P_SOCKET_PEER, peer);
+                    }
+                }
+            }
+            Some(Some(sock))
+        }
+        _ => None,
+    })
+}
+
+#[cfg(test)]
+mod regex_matcher_tests {
+    use super::*;
+    use crate::Vm;
+    use ovelo_dex::DexFile;
+
+    #[test]
+    fn matcher_pattern_roundtrip_preserves_regex() {
+        let c = ovelo_dex::testdex::C {
+            ext: false,
+            class: "LDummy;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        };
+        let (bytes, _) = ovelo_dex::testdex::build(&[c]);
+        let mut vm = Vm::new(DexFile::open(bytes).unwrap()).unwrap();
+        let pat = jstr(&mut vm, "%(\\d+)\\$[ds]");
+        let text = jstr(&mut vm, "x=%1$s");
+        let pat_obj = pattern_call(&mut vm, "compile", &[pat]).unwrap().unwrap();
+        let m_obj = pattern_call(&mut vm, "matcher", &[pat_obj, text])
+            .unwrap()
+            .unwrap();
+        let found = matcher_call(&mut vm, "find", &[m_obj, V::I32(0)])
+            .ok()
+            .flatten()
+            .flatten()
+            .unwrap();
+        assert_eq!(i32v(found), 1);
+        let g = matcher_call(&mut vm, "group", &[m_obj, V::I32(1)])
+            .ok()
+            .flatten()
+            .flatten()
+            .unwrap();
+        assert_eq!(sv(&vm, g).as_deref(), Some("1"));
+        let pats = matcher_call(&mut vm, "pattern", &[m_obj])
+            .ok()
+            .flatten()
+            .flatten()
+            .unwrap();
+        assert_eq!(pats, pat_obj);
+        let m2 = pattern_call(&mut vm, "matcher", &[pats, text])
+            .unwrap()
+            .unwrap();
+        let found2 = matcher_call(&mut vm, "find", &[m2, V::I32(4)])
+            .ok()
+            .flatten()
+            .flatten()
+            .unwrap();
+        assert_eq!(i32v(found2), 0);
+        assert!(matcher_call(&mut vm, "usePattern", &[m_obj, V::Ref(0)]).is_err());
+    }
 }

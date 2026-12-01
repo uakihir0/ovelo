@@ -42,7 +42,6 @@ const P_CLIP_URI: u32 = u32::MAX - 823;
 const P_CLIP_INTENT: u32 = u32::MAX - 824;
 const P_MEDIA_PREPARED: u32 = u32::MAX - 825;
 const P_MEDIA_COMPLETION: u32 = u32::MAX - 826;
-const P_ACTIVITY_ACTION_BAR: u32 = u32::MAX - 909;
 
 fn flt32(v: V) -> f32 {
     f64v(v) as f32
@@ -1796,12 +1795,15 @@ pub(crate) fn call(
         || class.ends_with("Activity;")
         || class.ends_with("Application;")
         || class.ends_with("Service;")
+        || class == "Landroid/app/ActionBar;"
         // Dex-defined Context subclasses (custom Application/Service
         // classes like `PFSudoku extends MultiDexApplication`) — walk
         // the dex hierarchy to the framework Context.
         || vm.assignable_desc(class, "Landroid/content/Context;")
     {
         context_call(vm, class, name, sig, args)?
+    } else if class == "Landroid/widget/PopupMenu;" {
+        view::popup_menu_call(vm, name, args)
     } else if class == "Landroid/content/pm/PackageManager;" || class.ends_with("PackageManager;") {
         pm_call(vm, name, args)?
     } else if class == "Landroid/content/pm/PackageItemInfo;"
@@ -2210,6 +2212,14 @@ pub(crate) fn call(
                 "Landroid/content/res/XmlResourceParser;",
                 HostState::Empty,
             ))),
+            "parse" => {
+                if let (Some(V::Ref(source)), Some(V::Ref(handler))) =
+                    (args.first().copied(), args.get(2).copied())
+                {
+                    xml::sax_parse(vm, source, handler)?;
+                }
+                Some(None)
+            }
             _ => None,
         }
     } else if class == "Lorg/xmlpull/v1/XmlPullParserFactory;" {
@@ -4573,6 +4583,18 @@ fn audio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
             };
             Some(Some(jstr(vm, &ms.to_string())))
         }
+        "setAudioSource" if class == "Landroid/media/AudioRecord$Builder;" => Some(Some(args[0])),
+        "build" if class == "Landroid/media/AudioRecord$Builder;" => {
+            let v = host(vm, "Landroid/media/AudioRecord;", HostState::Empty);
+            if let V::Ref(h) = v {
+                // The builder overload used by simple recorders does not
+                // expose the sample rate unless a format supplied one. Use
+                // Android's common 44.1kHz default so x-scale calculations
+                // do not divide by zero.
+                pseudo_set(vm, h, P_AUDIO_SAMPLE_RATE, V::I32(44100));
+            }
+            Some(Some(v))
+        }
         "build" if class == "Landroid/media/AudioFormat$Builder;" => {
             let v = host(vm, "Landroid/media/AudioFormat;", HostState::Empty);
             if let V::Ref(fh) = v {
@@ -4636,15 +4658,37 @@ fn audio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
             Some(Some(V::I32((rate * channels).max(2048) as i32)))
         }
         "getState" if class == "Landroid/media/AudioTrack;" => Some(Some(V::I32(1))),
-        "getPlayState" => {
-            // Internal state 4 is MODE_STREAM stop draining its tail; the
-            // public Java API reports that transitional state as PLAYING.
-            // Polling the state is also what lets the lightweight emulation
-            // finish that tail once its wall-clock duration has elapsed.
-            audio_update_consumed(vm, this);
-            let state = audio_track_state(vm, this);
-            Some(Some(V::I32(if state == 4 { 3 } else { state as i32 })))
+        "getState" if class == "Landroid/media/AudioRecord;" => Some(Some(V::I32(1))),
+        "getRecordingState" if class == "Landroid/media/AudioRecord;" => Some(Some(V::I32(3))),
+        "startRecording" | "stop" | "release" if class == "Landroid/media/AudioRecord;" => {
+            Some(None)
         }
+        "read" if class == "Landroid/media/AudioRecord;" => {
+            // Without a host microphone, expose a valid silent input rather
+            // than failing construction. This keeps oscilloscope/tuner style
+            // apps interactive while reporting no signal.
+            let array_form = args.len() >= 4;
+            let (off, count) = if array_form {
+                (
+                    args.get(2).map(|v| i64v(*v).max(0) as usize).unwrap_or(0),
+                    args.get(3).map(|v| i64v(*v).max(0) as usize).unwrap_or(0),
+                )
+            } else {
+                (
+                    0,
+                    args.get(2).map(|v| i64v(*v).max(0) as usize).unwrap_or(0),
+                )
+            };
+            if let Some(V::Ref(h)) = args.get(1).copied() {
+                if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(h) {
+                    for v in data.iter_mut().skip(off).take(count) {
+                        *v = V::I32(0);
+                    }
+                }
+            }
+            Some(Some(V::I32(count as i32)))
+        }
+
         "play" => {
             if crate::dbg_flag("AUDIODBG") {
                 eprintln!(
@@ -8317,6 +8361,70 @@ fn context_call(
                 .unwrap_or("activity");
             Some(Some(prefs_file(vm, &local.replace('$', "_"))))
         }
+        "setTitle" | "setSubtitle" => {
+            let this = match args.first() {
+                Some(V::Ref(h)) => *h,
+                _ => 0,
+            };
+            if this != 0 {
+                let text = view::menu_title(vm, args.get(1).copied().unwrap_or(V::Ref(0)));
+                let key = if class == "Landroid/app/ActionBar;" {
+                    if name == "setSubtitle" {
+                        view::P_ACTIONBAR_SUBTITLE
+                    } else {
+                        view::P_ACTIONBAR_TITLE
+                    }
+                } else {
+                    view::P_ACTIVITY_TITLE
+                };
+                pseudo_set(vm, this, key, text);
+                let activity = if class == "Landroid/app/ActionBar;" {
+                    match pseudo_get(vm, this, view::P_ACTIONBAR_ACTIVITY) {
+                        Some(V::Ref(a)) => a,
+                        _ => 0,
+                    }
+                } else {
+                    this
+                };
+                if activity != 0 {
+                    view::sync_legacy_action_bar(vm, activity);
+                }
+            }
+            Some(None)
+        }
+        "setCustomView" => {
+            let this = match args.first() {
+                Some(V::Ref(h)) => *h,
+                _ => 0,
+            };
+            if this != 0 && class == "Landroid/app/ActionBar;" {
+                let activity = match pseudo_get(vm, this, view::P_ACTIONBAR_ACTIVITY) {
+                    Some(V::Ref(a)) => a,
+                    _ => 0,
+                };
+                let v = args.get(1).copied().unwrap_or(V::Ref(0));
+                let custom = match v {
+                    V::I32(id) if id != 0 && activity != 0 => {
+                        view::inflate_res(vm, id as u32, V::Ref(activity))
+                    }
+                    _ => v,
+                };
+                pseudo_set(vm, this, view::P_ACTIONBAR_CUSTOM, custom);
+                if activity != 0 {
+                    view::sync_legacy_action_bar(vm, activity);
+                }
+            }
+            Some(None)
+        }
+        "getCustomView" => {
+            let this = match args.first() {
+                Some(V::Ref(h)) => *h,
+                _ => 0,
+            };
+            Some(Some(
+                pseudo_get(vm, this, view::P_ACTIONBAR_CUSTOM).unwrap_or(V::Ref(0)),
+            ))
+        }
         "invalidateOptionsMenu" => {
             let this = match args.first() {
                 Some(V::Ref(h)) => *h,
@@ -8331,7 +8439,6 @@ fn context_call(
         }
         "setIntent"
         | "requestWindowFeature"
-        | "setTitle"
         | "setTitleColor"
         | "setVisible"
         | "setRequestedOrientation"
@@ -8446,12 +8553,13 @@ fn context_call(
                 Some(V::Ref(h)) => *h,
                 _ => 0,
             };
-            let ab = match pseudo_get(vm, act, P_ACTIVITY_ACTION_BAR) {
+            let ab = match pseudo_get(vm, act, view::P_ACTIVITY_ACTION_BAR) {
                 Some(v @ V::Ref(h)) if h != 0 => v,
                 _ => {
                     let ab = host(vm, "Landroid/app/ActionBar;", HostState::Empty);
                     if let V::Ref(h) = ab {
-                        pseudo_set(vm, act, P_ACTIVITY_ACTION_BAR, V::Ref(h));
+                        pseudo_set(vm, act, view::P_ACTIVITY_ACTION_BAR, V::Ref(h));
+                        pseudo_set(vm, h, view::P_ACTIONBAR_ACTIVITY, V::Ref(act));
                     }
                     ab
                 }
@@ -8607,14 +8715,20 @@ fn context_call(
             Some(None)
         }
         "recreate" => {
-            let _ = vm.call_virtual(
-                match args[0] {
-                    V::Ref(h) => h,
-                    _ => 0,
-                },
-                "onCreate",
-                &[V::Ref(0)],
-            );
+            let this = match args[0] {
+                V::Ref(h) => h,
+                _ => 0,
+            };
+            // Android runs the pause/save half of the lifecycle before
+            // constructing the replacement activity. Apps commonly persist
+            // configuration such as the chosen theme in `onPause`; calling
+            // `onCreate` directly would immediately reload the stale
+            // preference and undo the change that requested recreation.
+            let _ = vm.call_virtual(this, "onPause", &[]);
+            let _ = vm.call_virtual(this, "onStop", &[]);
+            let _ = vm.call_virtual(this, "onCreate", &[V::Ref(0)]);
+            let _ = vm.call_virtual(this, "onStart", &[]);
+            let _ = vm.call_virtual(this, "onResume", &[]);
             Some(None)
         }
         "onMenuItemSelected" => {
@@ -8653,7 +8767,6 @@ fn context_call(
         | "setHomeActionContentDescription"
         | "setIcon"
         | "setLogo"
-        | "setCustomView"
         | "setBackgroundDrawable"
         | "setStackedBackgroundDrawable"
         | "setSplitBackgroundDrawable"
@@ -8675,7 +8788,7 @@ fn context_call(
         | "getNavigationItemCount"
         | "getTabCount"
         | "getDisplayOptions" => Some(Some(V::I32(0))),
-        "newTab" | "getCustomView" | "getThemedContext" | "getTabAt" => Some(Some(V::Ref(0))),
+        "newTab" | "getThemedContext" | "getTabAt" => Some(Some(V::Ref(0))),
         "onCreate"
         | "onStart"
         | "onResume"

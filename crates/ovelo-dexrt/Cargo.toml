@@ -25,8 +25,12 @@ sha1 = "0.10"
 sha2 = "0.10"
 unicode-normalization = "0.1"
 ureq = { version = "3", default-features = false, features = ["rustls", "gzip"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+webpki-roots = "1"
+x509-parser = "0.16"
 quick-xml = "0.41"
 base64 = "0.22"
+flate2 = "1"
 
 [dev-dependencies]
 ovelo-dex = { path = "../ovelo-dex", features = ["testkit"] }

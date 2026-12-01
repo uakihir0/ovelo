@@ -152,6 +152,21 @@ const P_MENU_OVERFLOW_BUTTON: u32 = u32::MAX - 911;
 const P_MENU_ITEM_OVERFLOW: u32 = u32::MAX - 912;
 /// Pseudo key: window width for which synthetic action actions were partitioned.
 const P_LEGACY_ACTION_BAR_WIDTH: u32 = u32::MAX - 913;
+/// Activity's lazily minted framework ActionBar compatibility object.
+pub(crate) const P_ACTIVITY_ACTION_BAR: u32 = u32::MAX - 909;
+/// Activity/ActionBar title state for the synthetic legacy chrome.
+pub(crate) const P_ACTIVITY_TITLE: u32 = u32::MAX - 945;
+pub(crate) const P_ACTIONBAR_ACTIVITY: u32 = u32::MAX - 946;
+pub(crate) const P_ACTIONBAR_CUSTOM: u32 = u32::MAX - 947;
+pub(crate) const P_ACTIONBAR_TITLE: u32 = u32::MAX - 948;
+pub(crate) const P_ACTIONBAR_SUBTITLE: u32 = u32::MAX - 949;
+const P_AB_TITLE_VIEW: u32 = u32::MAX - 950;
+const P_AB_SUBTITLE_VIEW: u32 = u32::MAX - 951;
+const P_AB_NAV_VIEW: u32 = u32::MAX - 952;
+const P_NAV_LISTENER: u32 = u32::MAX - 953;
+const P_NAV_ICON: u32 = u32::MAX - 954;
+const P_POPUP_MENU_OWNER: u32 = u32::MAX - 955;
+const P_POPUP_ANCHOR: u32 = u32::MAX - 956;
 
 /// Backing store key on a dex menu object (`Obj::Instance` — e.g.
 /// androidx `MenuBuilder`): the item list lives on a lazily-minted host
@@ -219,6 +234,11 @@ const P_MEAS_H: u32 = 0xFFFD_FFE4;
 /// `getSuggestedMinimum*`.
 const P_MINW: u32 = 0xFFFD_FFDF;
 const P_MINH: u32 = 0xFFFD_FFDE;
+/// Marks an application-level `setMinimum*` call. Constructor/style
+/// materialization also writes P_MIN*, but only the explicit setter may
+/// clear an XML-inflated minimum back to zero.
+const P_MINW_SET: u32 = u32::MAX - 941;
+const P_MINH_SET: u32 = u32::MAX - 942;
 /// `ImageView.setMaxWidth`/`setMaxHeight` bounds for wrap_content measurement.
 const P_MAXW: u32 = 0xFFFD_FFCC;
 const P_MAXH: u32 = 0xFFFD_FFCB;
@@ -247,6 +267,8 @@ const P_RADIO_CHECKED: u32 = 0xFFFD_FFDB;
 const P_CLICKABLE: u32 = u32::MAX - 600;
 /// View alpha (`setAlpha`/XML alpha); zero-alpha views must not paint.
 const P_ALPHA: u32 = u32::MAX - 603;
+const P_TRANSX: u32 = u32::MAX - 943;
+const P_TRANSY: u32 = u32::MAX - 944;
 const P_ANIM_TARGET: u32 = u32::MAX - 604;
 const P_ANIM_ALPHA: u32 = u32::MAX - 605;
 const P_ANIM_START: u32 = u32::MAX - 606;
@@ -429,6 +451,59 @@ pub(crate) fn content_root(vm: &mut Vm, h: u32) -> Option<u32> {
     }
 }
 
+fn drawable_res_id(vm: &Vm, v: V) -> Option<u32> {
+    let V::I32(id) = v else { return None };
+    if id <= 0 {
+        return None;
+    }
+    let res = vm.apk_res.as_ref()?;
+    let mut cur = id as u32;
+    for _ in 0..8 {
+        if res.document(cur).is_some() {
+            return Some(cur);
+        }
+        if res.type_name(cur) == Some("attr") {
+            let ev = res.style_item(vm.theme_id, cur)?;
+            if ev.data_type == 0x01 {
+                cur = ev.data;
+                continue;
+            }
+            return None;
+        }
+        let ev = res.entry_value(cur)?;
+        match ev.data_type {
+            0x01 => cur = ev.data,
+            0x02 => {
+                let next = res.style_item(vm.theme_id, ev.data)?;
+                if next.data_type == 0x01 {
+                    cur = next.data;
+                } else {
+                    return None;
+                }
+            }
+            _ => return None,
+        }
+    }
+    None
+}
+
+fn view_bg_stroke(vm: &Vm, h: u32) -> Option<(i32, i32)> {
+    let res_id = pseudo_get(vm, h, P_BGRES)
+        .and_then(|v| drawable_res_id(vm, v))
+        .or_else(|| attr_find(vm, h, "background").and_then(|v| drawable_res_id(vm, v)))
+        .or_else(|| match attr_find(vm, h, "style") {
+            Some(V::I32(style)) if style > 0 => {
+                let res = vm.apk_res.as_ref()?;
+                let ev = res.style_item(style as u32, 0x0101_00d4)?;
+                (ev.data_type == 0x01)
+                    .then_some(ev.data)
+                    .and_then(|id| drawable_res_id(vm, V::I32(id as i32)))
+            }
+            _ => None,
+        })?;
+    vector::drawable_shape_stroke(vector::rctx(vm)?, res_id).map(|(c, w)| (c as i32, w))
+}
+
 /// What a host renderer needs from one node of the dex view tree —
 /// a snapshot so the framework crate can materialize real `Drawable`s
 /// without touching pseudo-field internals.
@@ -451,6 +526,10 @@ pub struct DexViewInfo {
     /// `android:background` / `setBackgroundColor` as ARGB when it is a
     /// plain color (references resolve through the arsc table).
     pub bg_color: Option<i32>,
+    /// Shape drawable stroke `(ARGB, width_px)` when the background is a
+    /// shape/selector shape. Strokes are spatial and cannot be folded
+    /// into `bg_color`.
+    pub bg_stroke: Option<(i32, i32)>,
     /// Requested width: -1 match_parent, -2 wrap_content, else px.
     pub lp_w: i32,
     /// Requested height.
@@ -470,6 +549,8 @@ pub struct DexViewInfo {
     /// Dex-assigned frame `(l, t, r, b)` relative to the parent, once
     /// `layout`/`setFrame` ran (None before first layout pass).
     pub frame: Option<(i32, i32, i32, i32)>,
+    /// `translationX/Y` applied to `frame`, truncated to host pixels.
+    pub translation: (i32, i32),
     /// `View.requestLayout` is pending for this view.
     pub layout_requested: bool,
     /// `setImage*`-attached pixels (`w`, `h`, RGBA8) after resolving
@@ -1707,13 +1788,22 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
         })
         .collect();
     let is_group = pseudo_get(vm, h, P_IS_GROUP).is_some() || !kids.is_empty();
+    let translation = (
+        f64v(pseudo_get(vm, h, P_TRANSX).unwrap_or(V::F32(0.0))) as i32,
+        f64v(pseudo_get(vm, h, P_TRANSY).unwrap_or(V::F32(0.0))) as i32,
+    );
     let frame = match (
         pseudo_get(vm, h, P_LEFT),
         pseudo_get(vm, h, P_TOP),
         pseudo_get(vm, h, P_RIGHT),
         pseudo_get(vm, h, P_BOTTOM),
     ) {
-        (Some(V::I32(l)), Some(V::I32(t)), Some(V::I32(r)), Some(V::I32(b))) => Some((l, t, r, b)),
+        (Some(V::I32(l)), Some(V::I32(t)), Some(V::I32(r)), Some(V::I32(b))) => Some((
+            l + translation.0,
+            t + translation.1,
+            r + translation.0,
+            b + translation.1,
+        )),
         _ => None,
     };
     let (pad_l, pad_t, pad_r, pad_b) = view_padding(vm, h);
@@ -1768,6 +1858,7 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
         text_size,
         text_color,
         bg_color,
+        bg_stroke: view_bg_stroke(vm, h),
         lp_w,
         lp_h,
         lp_weight,
@@ -1777,6 +1868,7 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
         alpha,
         listener,
         frame,
+        translation,
         layout_requested: layout_requested(vm, h),
         image: if overrides_draw {
             None
@@ -3546,6 +3638,7 @@ pub(crate) fn call(
                 "setChecked" => P_MENU_CHK,
                 "setTitle" | "setTitleCondensed" => P_TEXT,
                 "setActionView" => P_MENU_ACTION_VIEW,
+                "setIcon" => P_IMAGE,
                 _ => P_TAG,
             };
             let v = args.get(1).copied().unwrap_or(V::Ref(0));
@@ -4560,6 +4653,7 @@ pub(crate) fn call(
         "getContentDescription" => Some(Some(
             pseudo_get(vm, this, P_CDESC).unwrap_or_else(|| jstr(vm, "")),
         )),
+        "getTextSize" => Some(Some(V::F32(view_text_size(vm, this)))),
         "setTextSize" => {
             let size = match args.last() {
                 Some(V::F32(f)) => *f,
@@ -4685,6 +4779,26 @@ pub(crate) fn call(
                     }
                 }
             }
+            Some(None)
+        }
+        "setNavigationIcon" if class.contains("Toolbar") => {
+            pseudo_set(
+                vm,
+                this,
+                P_NAV_ICON,
+                args.get(1).copied().unwrap_or(V::Ref(0)),
+            );
+            sync_legacy_action_bar_for_view(vm, this);
+            Some(None)
+        }
+        "setNavigationOnClickListener" if class.contains("Toolbar") => {
+            pseudo_set(
+                vm,
+                this,
+                P_NAV_LISTENER,
+                args.get(1).copied().unwrap_or(V::Ref(0)),
+            );
+            sync_legacy_action_bar_for_view(vm, this);
             Some(None)
         }
         "setOnItemClickListener" => {
@@ -4915,8 +5029,20 @@ pub(crate) fn call(
         "postDelayed" | "postOnAnimationDelayed" => {
             if let Some(V::Ref(r)) = args.get(1).copied() {
                 if r != 0 {
-                    let d = args.get(2).map(|v| i64v(*v)).unwrap_or(0);
-                    vm.enqueue_runnable_delayed(r, true, d);
+                    if layout_done(vm, this) {
+                        let d = args.get(2).map(|v| i64v(*v)).unwrap_or(0);
+                        vm.enqueue_runnable_delayed(r, true, d);
+                    } else {
+                        // Like View.post, delayed view work commonly reads the
+                        // laid-out size. Running it before the first layout
+                        // races that size and can permanently bake in NaN/0.
+                        vm.enqueue_view_post_after_layout_delayed(
+                            r,
+                            true,
+                            this,
+                            Some(args.get(2).map(|v| i64v(*v)).unwrap_or(0)),
+                        );
+                    }
                 }
             }
             Some(Some(V::I32(1)))
@@ -5230,8 +5356,53 @@ pub(crate) fn call(
             pseudo_set(vm, this, P_LAYOUT_DONE, V::I32(1));
             Some(None)
         }
-        "getX" => Some(Some(V::F32(pint(vm, this, P_LEFT) as f32))),
-        "getY" => Some(Some(V::F32(pint(vm, this, P_TOP) as f32))),
+        "getX" => Some(Some(V::F32(
+            pint(vm, this, P_LEFT) as f32
+                + f64v(pseudo_get(vm, this, P_TRANSX).unwrap_or(V::F32(0.0))) as f32,
+        ))),
+        "getY" => Some(Some(V::F32(
+            pint(vm, this, P_TOP) as f32
+                + f64v(pseudo_get(vm, this, P_TRANSY).unwrap_or(V::F32(0.0))) as f32,
+        ))),
+        "getTranslationX" => Some(Some(pseudo_get(vm, this, P_TRANSX).unwrap_or(V::F32(0.0)))),
+        "getTranslationY" => Some(Some(pseudo_get(vm, this, P_TRANSY).unwrap_or(V::F32(0.0)))),
+        "setX" => {
+            let x = f64v(args.get(1).copied().unwrap_or(V::F32(0.0))) as f32;
+            pseudo_set(
+                vm,
+                this,
+                P_TRANSX,
+                V::F32(x - pint(vm, this, P_LEFT) as f32),
+            );
+            bump_invalid_seq(vm, this);
+            Some(None)
+        }
+        "setY" => {
+            let y = f64v(args.get(1).copied().unwrap_or(V::F32(0.0))) as f32;
+            pseudo_set(vm, this, P_TRANSY, V::F32(y - pint(vm, this, P_TOP) as f32));
+            bump_invalid_seq(vm, this);
+            Some(None)
+        }
+        "setTranslationX" => {
+            pseudo_set(
+                vm,
+                this,
+                P_TRANSX,
+                args.get(1).copied().unwrap_or(V::F32(0.0)),
+            );
+            bump_invalid_seq(vm, this);
+            Some(None)
+        }
+        "setTranslationY" => {
+            pseudo_set(
+                vm,
+                this,
+                P_TRANSY,
+                args.get(1).copied().unwrap_or(V::F32(0.0)),
+            );
+            bump_invalid_seq(vm, this);
+            Some(None)
+        }
         "getWidth" => Some(Some(V::I32(
             pint(vm, this, P_RIGHT).saturating_sub(pint(vm, this, P_LEFT)),
         ))),
@@ -5356,10 +5527,14 @@ pub(crate) fn call(
         }
         "setMinimumWidth" => {
             pseudo_set(vm, this, P_MINW, V::I32(vint(args.get(1))));
+            pseudo_set(vm, this, P_MINW_SET, V::I32(1));
+            mark_layout_requested(vm, this);
             Some(None)
         }
         "setMinimumHeight" => {
             pseudo_set(vm, this, P_MINH, V::I32(vint(args.get(1))));
+            pseudo_set(vm, this, P_MINH_SET, V::I32(1));
+            mark_layout_requested(vm, this);
             Some(None)
         }
         "setSingleLine" => {
@@ -5613,13 +5788,9 @@ pub(crate) fn call(
         }
         "setElevation"
         | "setShowDividers"
-        | "setTranslationX"
-        | "setTranslationY"
         | "setTranslationZ"
         | "setScaleX"
         | "setScaleY"
-        | "setX"
-        | "setY"
         | "setRotation"
         | "setSelected"
         | "setActivated"
@@ -7428,14 +7599,25 @@ fn linear_vertical(vm: &Vm, this: u32) -> bool {
 /// `getMinimum*`/`getSuggestedMinimum*`: explicit `setMinimum*` wins,
 /// else the inflated `android:minWidth`/`minHeight` attr.
 fn min_dim(vm: &mut Vm, this: u32, key: u32, attr: &str) -> i32 {
-    // A stored value wins even when it is 0 — `setMinimumWidth(0)`
-    // is how guest code *clears* the inflated minimum.
-    if let Some(v) = pseudo_get(vm, this, key) {
-        return i32v(v);
+    let xml = attr_find(vm, this, attr).and_then(|v| lp_px(vm, v));
+    let explicit_key = if key == P_MINW {
+        P_MINW_SET
+    } else {
+        P_MINH_SET
+    };
+    if pseudo_get(vm, this, explicit_key).is_some() {
+        return pseudo_get(vm, this, key).map(i32v).unwrap_or(0);
     }
-    attr_find(vm, this, attr)
-        .and_then(|v| lp_px(vm, v))
-        .unwrap_or(0)
+    if let Some(v) = pseudo_get(vm, this, key) {
+        let n = i32v(v);
+        // Framework skeleton constructors materialize the zero-initialized
+        // minimum field even when XML supplied one. Without an explicit
+        // setter call, that zero is construction state rather than a clear.
+        if n != 0 || xml.unwrap_or(0) == 0 {
+            return n;
+        }
+    }
+    xml.unwrap_or(0)
 }
 
 fn theme_style_ref(res: &crate::res::ApkResources, theme_id: u32, attr_id: u32) -> Option<u32> {
@@ -8262,6 +8444,54 @@ fn child_layout_weight(vm: &Vm, ch: u32) -> f32 {
         .unwrap_or(0.0)
 }
 
+fn style_dimen_px(vm: &Vm, ev: &ovelo_apk::arsc::EntryValue) -> Option<f32> {
+    let res = vm.apk_res.as_ref()?;
+    match ev.data_type {
+        // A style item may hold `@dimen/text_size` as a reference rather
+        // than the decoded dimension itself; the raw reference id is not px.
+        0x01 => res.dimen(ev.data),
+        // Theme-attribute indirection (`?attr/textSize`) resolves through
+        // the active theme before decoding.
+        0x02 => theme_attr_entry(vm, ev.data).and_then(|ev| style_dimen_px(vm, &ev)),
+        0x00 | 0x03 => None,
+        _ => Some(crate::res::typed_px(ev)),
+    }
+}
+
+fn view_text_size(vm: &mut Vm, this: u32) -> f32 {
+    match pseudo_get(vm, this, P_TSIZE) {
+        Some(V::F32(f)) => Some(f),
+        Some(V::I32(b)) => Some(f32::from_bits(b as u32)),
+        _ => None,
+    }
+    .or_else(|| {
+        attr_find(vm, this, "textSize").and_then(|v| match v {
+            V::F32(f) => Some(f),
+            V::I32(id) if id > 0 => vm.apk_res.as_ref().and_then(|r| r.dimen(id as u32)),
+            _ => None,
+        })
+    })
+    .or_else(|| {
+        match attr_find(vm, this, "textAppearance") {
+            // Framework textAppearanceLarge/Medium/Small attrs. Legacy XML
+            // commonly references them as theme attrs rather than concrete
+            // styles, and the framework style table is host-side.
+            Some(V::I32(0x0101_0040)) => Some(22.0),
+            Some(V::I32(0x0101_0041)) => Some(18.0),
+            Some(V::I32(0x0101_0042)) => Some(14.0),
+            Some(V::I32(id)) if id > 0 => vm
+                .apk_res
+                .as_ref()
+                .and_then(|r| r.style_item(id as u32, 0x0101_0095))
+                .and_then(|ev| style_dimen_px(vm, ev)),
+            _ => None,
+        }
+    })
+    .unwrap_or(16.0)
+    .abs()
+    .max(1.0)
+}
+
 /// Generic `onMeasure` for framework skeleton containers: measure
 /// each child with margins, then fold the measured content size
 /// against the spec via `resolveSize`. The `measure` arm pre-seeds
@@ -8308,21 +8538,7 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
                 .or(hint_text)
                 .unwrap_or_default(),
         };
-        let ts = match pseudo_get(vm, this, P_TSIZE) {
-            Some(V::F32(f)) => Some(f),
-            Some(V::I32(b)) => Some(f32::from_bits(b as u32)),
-            _ => None,
-        }
-        .or_else(|| {
-            attr_find(vm, this, "textSize").and_then(|v| match v {
-                V::F32(f) => Some(f),
-                V::I32(id) if id > 0 => vm.apk_res.as_ref().and_then(|r| r.dimen(id as u32)),
-                _ => None,
-            })
-        })
-        .unwrap_or(14.0)
-        .abs()
-        .max(1.0);
+        let ts = view_text_size(vm, this);
         // An ImageView's content is its drawable: AOSP ImageView.
         // onMeasure reports the drawable's intrinsic size (still folded
         // through resolveSize below), never the parent's spec size.
@@ -8521,6 +8737,45 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
     let linear_v = linear && linear_vertical(vm, this);
     let linear_h = linear && !linear_v;
     let relative = !linear && vm.extends_named(&desc, "RelativeLayout");
+    let grid = !linear && (desc.contains("GridLayout") || vm.extends_named(&desc, "GridLayout"));
+    if grid {
+        let mut placements = grid_placements(vm, this, &kids);
+        for child in &mut placements {
+            if view_is_gone(vm, child.ch) {
+                child.ml = 0;
+                child.mt = 0;
+                child.mr = 0;
+                child.mb = 0;
+                continue;
+            }
+            measure_child(vm, this, child.ch, pw, 0, ph, 0, true);
+            child.width = pint(vm, child.ch, P_MEAS_W) & 0x00FF_FFFF;
+            child.height = pint(vm, child.ch, P_MEAS_H) & 0x00FF_FFFF;
+        }
+        let cols = grid_effective_cols(&placements, grid_column_count(vm, this));
+        let rows = placements
+            .iter()
+            .map(|c| c.row + c.row_span)
+            .max()
+            .unwrap_or(1)
+            .max(1);
+        let (col_widths, row_heights) = grid_axis_sizes(&placements, cols, rows);
+        let content_w: i32 = col_widths.iter().sum();
+        let content_h: i32 = row_heights.iter().sum();
+        pseudo_set(
+            vm,
+            this,
+            P_MEAS_W,
+            V::I32(resolve_size(content_w + pad_w, pw, true)),
+        );
+        pseudo_set(
+            vm,
+            this,
+            P_MEAS_H,
+            V::I32(resolve_size(content_h + pad_h, ph, true)),
+        );
+        return;
+    }
     let (mut cw, mut chh) = (0i32, 0i32);
     for c in kids.iter().copied() {
         let V::Ref(ch) = c else { continue };
@@ -9059,6 +9314,260 @@ fn gravity_y(
     }
 }
 
+#[derive(Clone)]
+struct GridPlacement {
+    ch: u32,
+    row: usize,
+    col: usize,
+    row_span: usize,
+    col_span: usize,
+    width: i32,
+    height: i32,
+    ml: i32,
+    mt: i32,
+    mr: i32,
+    mb: i32,
+}
+
+fn grid_column_count(vm: &Vm, this: u32) -> usize {
+    attr_positive_int(vm, this, "columnCount")
+        .unwrap_or(1)
+        .max(1) as usize
+}
+
+fn grid_child_margins(vm: &Vm, ch: u32) -> (i32, i32, i32, i32) {
+    let lp_obj = match pseudo_get(vm, ch, P_LP) {
+        Some(V::Ref(lp)) => lp,
+        _ => 0,
+    };
+    (
+        lp_field(vm, lp_obj, "leftMargin")
+            .and_then(|v| lp_px(vm, v))
+            .unwrap_or(0),
+        lp_field(vm, lp_obj, "topMargin")
+            .and_then(|v| lp_px(vm, v))
+            .unwrap_or(0),
+        lp_field(vm, lp_obj, "rightMargin")
+            .and_then(|v| lp_px(vm, v))
+            .unwrap_or(0),
+        lp_field(vm, lp_obj, "bottomMargin")
+            .and_then(|v| lp_px(vm, v))
+            .unwrap_or(0),
+    )
+}
+
+/// Approximate GridLayout's default row/column index generation. This is
+/// the same greedy cursor algorithm as AOSP: the orientation selects the
+/// minor axis whose count is fixed, explicit coordinates seed the cursor,
+/// and exact explicit cells may overlap.
+fn grid_placements(vm: &mut Vm, this: u32, kids: &[V]) -> Vec<GridPlacement> {
+    let horizontal = attr_int(vm, this, "orientation").unwrap_or(0) == 0;
+    let count = (if horizontal {
+        attr_positive_int(vm, this, "columnCount")
+    } else {
+        attr_positive_int(vm, this, "rowCount")
+    })
+    .filter(|n| *n > 0)
+    .unwrap_or(0) as usize;
+    // GridLayout assigns default cell indices to every child, including
+    // GONE children. They contribute no size later, but their positions and
+    // spans still advance the placement cursor.
+    let visible: Vec<u32> = kids
+        .iter()
+        .filter_map(|c| match c {
+            V::Ref(ch) if *ch != 0 => Some(*ch),
+            _ => None,
+        })
+        .collect();
+    let mut major = 0usize;
+    let mut minor = 0usize;
+    let mut max_sizes = vec![0usize; count];
+    let mut out = Vec::new();
+    for ch in visible {
+        let row_span = attr_positive_int(vm, ch, "layout_rowSpan")
+            .unwrap_or(1)
+            .max(1) as usize;
+        let col_span = attr_positive_int(vm, ch, "layout_columnSpan")
+            .unwrap_or(1)
+            .max(1) as usize;
+        let fixed_row = attr_int(vm, ch, "layout_row")
+            .filter(|n| *n >= 0)
+            .map(|n| n as usize);
+        let fixed_col = attr_int(vm, ch, "layout_column")
+            .filter(|n| *n >= 0)
+            .map(|n| n as usize);
+
+        let (major_start, major_span, minor_start, minor_span_raw) = if horizontal {
+            (fixed_row, row_span, fixed_col, col_span)
+        } else {
+            (fixed_col, col_span, fixed_row, row_span)
+        };
+        if let Some(start) = major_start {
+            major = start;
+        }
+        if let Some(start) = minor_start {
+            minor = if count == 0 {
+                start
+            } else {
+                start.min(count - 1)
+            };
+        }
+        let minor_span = if count == 0 {
+            minor_span_raw
+        } else {
+            let start = if minor_start.is_some() {
+                minor.min(count)
+            } else {
+                0
+            };
+            minor_span_raw.min(count.saturating_sub(start)).max(1)
+        };
+
+        if count != 0 {
+            if major_start.is_none() || minor_start.is_none() {
+                loop {
+                    let end = minor + minor_span;
+                    let fits = end <= count && max_sizes[minor..end].iter().all(|m| *m <= major);
+                    if fits {
+                        break;
+                    }
+                    if minor_start.is_some() {
+                        major += 1;
+                    } else if end <= count {
+                        minor += 1;
+                    } else {
+                        minor = 0;
+                        major += 1;
+                    }
+                }
+            }
+            let end = (minor + minor_span).min(count);
+            for occupied in &mut max_sizes[minor.min(count)..end] {
+                *occupied = major + major_span;
+            }
+        }
+
+        let (row, row_span_out, col, col_span_out) = if horizontal {
+            (major, major_span, minor, minor_span)
+        } else {
+            (minor, minor_span, major, major_span)
+        };
+        minor = minor.saturating_add(minor_span);
+        let (ml, mt, mr, mb) = grid_child_margins(vm, ch);
+        out.push(GridPlacement {
+            ch,
+            row,
+            col,
+            row_span: row_span_out,
+            col_span: col_span_out,
+            width: 0,
+            height: 0,
+            ml,
+            mt,
+            mr,
+            mb,
+        });
+    }
+    out
+}
+
+fn grid_effective_cols(placements: &[GridPlacement], minimum: usize) -> usize {
+    placements
+        .iter()
+        .map(|c| c.col + c.col_span)
+        .max()
+        .unwrap_or(minimum)
+        .max(minimum)
+}
+
+/// Per-column widths and per-row heights. Single-span children size their
+/// axis first; wider/taller spanned children distribute only the deficit.
+fn grid_axis_sizes(placements: &[GridPlacement], cols: usize, rows: usize) -> (Vec<i32>, Vec<i32>) {
+    let mut col_widths = vec![0i32; cols];
+    let mut row_heights = vec![0i32; rows.max(1)];
+    for c in placements {
+        let need_w = c.width + c.ml + c.mr;
+        let need_h = c.height + c.mt + c.mb;
+        if c.col_span == 1 && c.col < col_widths.len() {
+            col_widths[c.col] = col_widths[c.col].max(need_w);
+        }
+        if c.row_span == 1 && c.row < row_heights.len() {
+            row_heights[c.row] = row_heights[c.row].max(need_h);
+        }
+    }
+    for c in placements {
+        if c.col_span > 1 && c.col < col_widths.len() {
+            let end = (c.col + c.col_span).min(col_widths.len());
+            let cur: i32 = col_widths[c.col..end].iter().sum();
+            let deficit = (c.width + c.ml + c.mr - cur).max(0);
+            for w in &mut col_widths[c.col..end] {
+                *w += deficit / (end - c.col) as i32;
+            }
+        }
+        if c.row_span > 1 && c.row < row_heights.len() {
+            let end = (c.row + c.row_span).min(row_heights.len());
+            let cur: i32 = row_heights[c.row..end].iter().sum();
+            let deficit = (c.height + c.mt + c.mb - cur).max(0);
+            for h in &mut row_heights[c.row..end] {
+                *h += deficit / (end - c.row) as i32;
+            }
+        }
+    }
+    (col_widths, row_heights)
+}
+
+fn grid_layout_fallback(vm: &mut Vm, this: u32, r: i32, b: i32, l: i32, t: i32) {
+    let _ = (r, b, l, t);
+    let (pad_l, pad_t, _, _) = view_padding(vm, this);
+    let kids = children(vm, this);
+    let mut placements = grid_placements(vm, this, &kids);
+    let cols = grid_effective_cols(&placements, grid_column_count(vm, this));
+    for child in &mut placements {
+        if view_is_gone(vm, child.ch) {
+            child.ml = 0;
+            child.mt = 0;
+            child.mr = 0;
+            child.mb = 0;
+            continue;
+        }
+        child.width = pint(vm, child.ch, P_MEAS_W) & 0x00FF_FFFF;
+        child.height = pint(vm, child.ch, P_MEAS_H) & 0x00FF_FFFF;
+    }
+    let rows = placements
+        .iter()
+        .map(|c| c.row + c.row_span)
+        .max()
+        .unwrap_or(1)
+        .max(1);
+    let (col_widths, row_heights) = grid_axis_sizes(&placements, cols, rows);
+    let mut x_offsets = Vec::with_capacity(cols);
+    let mut x = 0;
+    for w in &col_widths {
+        x_offsets.push(x);
+        x += *w;
+    }
+    let mut y_offsets = Vec::with_capacity(rows);
+    let mut y = 0;
+    for h in &row_heights {
+        y_offsets.push(y);
+        y += *h;
+    }
+    for child in placements {
+        if view_is_gone(vm, child.ch) {
+            continue;
+        }
+        let cw = child.width;
+        let chh = child.height;
+        let cl = pad_l + x_offsets.get(child.col).copied().unwrap_or(0) + child.ml;
+        let ct = pad_t + y_offsets.get(child.row).copied().unwrap_or(0) + child.mt;
+        let _ = vm.call_virtual(
+            child.ch,
+            "layout",
+            &[V::I32(cl), V::I32(ct), V::I32(cl + cw), V::I32(ct + chh)],
+        );
+    }
+}
+
 fn group_layout_fallback(vm: &mut Vm, this: u32, _l: i32, _t: i32, r: i32, b: i32) {
     let (pad_l, pad_t, pad_r, pad_b) = view_padding(vm, this);
     let desc = class_of(vm, V::Ref(this));
@@ -9073,6 +9582,10 @@ fn group_layout_fallback(vm: &mut Vm, this: u32, _l: i32, _t: i32, r: i32, b: i3
     let linear_h = linear && !linear_vertical(vm, this);
     if !linear && vm.extends_named(&desc, "RelativeLayout") {
         relative_layout_fallback(vm, this, r - _l, b - _t);
+        return;
+    }
+    if !linear && (desc.contains("GridLayout") || vm.extends_named(&desc, "GridLayout")) {
+        grid_layout_fallback(vm, this, r, b, _l, _t);
         return;
     }
     // Children are laid out in THIS view's content coordinates —
@@ -10479,10 +10992,12 @@ pub(crate) fn dispatch_scroll(
         if pint(vm, h, P_VIS) != 0 {
             return;
         }
-        let l = ox + pint(vm, h, P_LEFT);
-        let t = oy + pint(vm, h, P_TOP);
-        let r = ox + pint(vm, h, P_RIGHT);
-        let b = oy + pint(vm, h, P_BOTTOM);
+        let tx = f64v(pseudo_get(vm, h, P_TRANSX).unwrap_or(V::F32(0.0))) as i32;
+        let ty = f64v(pseudo_get(vm, h, P_TRANSY).unwrap_or(V::F32(0.0))) as i32;
+        let l = ox + pint(vm, h, P_LEFT) + tx;
+        let t = oy + pint(vm, h, P_TOP) + ty;
+        let r = ox + pint(vm, h, P_RIGHT) + tx;
+        let b = oy + pint(vm, h, P_BOTTOM) + ty;
         let inside = x >= l && x < r && y >= t && y < b;
         if !inside && r > l && b > t {
             return;
@@ -10788,10 +11303,12 @@ pub(crate) fn dispatch_touch(
         if pint(vm, h, P_VIS) != 0 {
             return;
         }
-        let l = ox + pint(vm, h, P_LEFT);
-        let t = oy + pint(vm, h, P_TOP);
-        let r = ox + pint(vm, h, P_RIGHT);
-        let b = oy + pint(vm, h, P_BOTTOM);
+        let tx = f64v(pseudo_get(vm, h, P_TRANSX).unwrap_or(V::F32(0.0))) as i32;
+        let ty = f64v(pseudo_get(vm, h, P_TRANSY).unwrap_or(V::F32(0.0))) as i32;
+        let l = ox + pint(vm, h, P_LEFT) + tx;
+        let t = oy + pint(vm, h, P_TOP) + ty;
+        let r = ox + pint(vm, h, P_RIGHT) + tx;
+        let b = oy + pint(vm, h, P_BOTTOM) + ty;
         if crate::dbg_flag("OVELO_TOUCHDBG") {
             eprintln!(
                 "[touchdbg]   try h{h} {} {l},{t},{r},{b}",
@@ -10856,8 +11373,10 @@ pub(crate) fn dispatch_touch(
         let mut oy = 0;
         for i in 0..chain.len() {
             let h = chain[i];
-            ox += pint(vm, h, P_LEFT);
-            oy += pint(vm, h, P_TOP);
+            ox += pint(vm, h, P_LEFT)
+                + f64v(pseudo_get(vm, h, P_TRANSX).unwrap_or(V::F32(0.0))) as i32;
+            oy += pint(vm, h, P_TOP)
+                + f64v(pseudo_get(vm, h, P_TRANSY).unwrap_or(V::F32(0.0))) as i32;
             if i + 1 < chain.len() {
                 ox -= pint(vm, h, P_SCROLL_X);
                 oy -= pint(vm, h, P_SCROLL_Y);
@@ -11256,6 +11775,19 @@ pub(crate) fn dispatch_touch(
                             if ih != 0 {
                                 let enabled = pseudo_get(vm, ih, P_MENU_EN) != Some(V::I32(0));
                                 if enabled {
+                                    let popup_menu_listener = match pseudo_get(vm, v, P_POPUP_OWNER)
+                                    {
+                                        Some(V::Ref(menu)) if menu != 0 => {
+                                            match pseudo_get(vm, menu, P_POPUP_MENU_OWNER) {
+                                                Some(V::Ref(pm)) if pm != 0 => {
+                                                    pseudo_get(vm, pm, P_LISTENER)
+                                                }
+                                                _ => None,
+                                            }
+                                        }
+                                        _ => None,
+                                    };
+                                    let popup_menu_click = popup_menu_listener.is_some();
                                     let item_handled = match pseudo_get(vm, ih, P_LISTENER) {
                                         Some(V::Ref(l)) if l != 0 => matches!(
                                             vm.call_virtual(l, "onMenuItemClick", &[item]),
@@ -11268,8 +11800,31 @@ pub(crate) fn dispatch_touch(
                                     // an overflow/submenu popup, consume the
                                     // tap rather than performing the wrong
                                     // activity action for that parent item.
-                                    let has_submenu = pseudo_get(vm, ih, P_ITEM_SUBMENU).is_some();
-                                    if !item_handled && !has_submenu {
+                                    let submenu = match pseudo_get(vm, ih, P_ITEM_SUBMENU) {
+                                        Some(V::Ref(sh)) if sh != 0 => Some(sh),
+                                        _ => None,
+                                    };
+                                    if !item_handled && popup_menu_click {
+                                        if let Some(V::Ref(l)) = popup_menu_listener {
+                                            let _ = vm.call_virtual(l, "onMenuItemClick", &[item]);
+                                        }
+                                    } else if !item_handled {
+                                        if let Some(sh) = submenu {
+                                            if let Some(V::Ref(popup)) =
+                                                pseudo_get(vm, v, P_POPUP_OWNER)
+                                            {
+                                                if popup != 0 {
+                                                    list_popup_dismiss(vm, popup);
+                                                }
+                                            }
+                                            if let Some(decor) =
+                                                legacy_actionbar_decor(vm, vm.cur_activity)
+                                            {
+                                                toggle_submenu_overflow(vm, sh, decor);
+                                            }
+                                            vm.touch_gesture_target = 0;
+                                            return Ok(true);
+                                        }
                                         let act = vm.cur_activity;
                                         let _ =
                                             vm.call_virtual(act, "onOptionsItemSelected", &[item]);
@@ -11678,10 +12233,12 @@ pub(crate) fn dispatch_key(
                 Some(V::Ref(m)) if m != 0 => m,
                 _ => 0,
             };
-            if menu != 0 && matches!(pseudo_get(vm, menu, P_POPUP_ROOT), Some(V::Ref(r)) if r != 0)
-            {
-                list_popup_dismiss(vm, menu);
-                return Ok(true);
+            if menu != 0 {
+                let open = innermost_open_menu_popup(vm, menu);
+                if matches!(pseudo_get(vm, open, P_POPUP_ROOT), Some(V::Ref(r)) if r != 0) {
+                    list_popup_dismiss(vm, open);
+                    return Ok(true);
+                }
             }
             let _ = vm.call_virtual(vm.cur_activity, "onBackPressed", &[]);
         }
@@ -12732,6 +13289,26 @@ pub(crate) fn sync_legacy_action_bar_frames(vm: &mut Vm, decor: u32, w: i32, h: 
     true
 }
 
+fn activity_owning_chrome_view(vm: &Vm, view: u32) -> Option<u32> {
+    let mut cur = view;
+    for _ in 0..16 {
+        if let Some((activity, _)) = vm.decor_roots.iter().find(|(_, d)| **d == cur) {
+            return Some(*activity);
+        }
+        match pseudo_get(vm, cur, P_PARENT) {
+            Some(V::Ref(p)) if p != 0 => cur = p,
+            _ => break,
+        }
+    }
+    None
+}
+
+fn sync_legacy_action_bar_for_view(vm: &mut Vm, view: u32) {
+    if let Some(activity) = activity_owning_chrome_view(vm, view) {
+        sync_legacy_action_bar(vm, activity);
+    }
+}
+
 pub(crate) fn legacy_actionbar_decor(vm: &Vm, activity: u32) -> Option<u32> {
     let d = *vm.decor_roots.get(&activity)?;
     if pseudo_get(vm, d, P_LEGACY_ACTION_BAR_DECOR) == Some(V::I32(1)) {
@@ -12746,6 +13323,14 @@ pub(crate) fn legacy_actionbar_decor(vm: &Vm, activity: u32) -> Option<u32> {
 /// showAsAction placement: legacy apps otherwise have no menu affordance at
 /// all, while modern AppCompat activities use their real dex Toolbar.
 fn toggle_options_overflow(vm: &mut Vm, menu: u32, decor: u32) {
+    toggle_menu_popup(vm, menu, decor, true);
+}
+
+fn toggle_submenu_overflow(vm: &mut Vm, menu: u32, decor: u32) {
+    toggle_menu_popup(vm, menu, decor, false);
+}
+
+fn toggle_menu_popup(vm: &mut Vm, menu: u32, decor: u32, only_overflow: bool) {
     if matches!(pseudo_get(vm, menu, P_POPUP_ROOT), Some(V::Ref(r)) if r != 0) {
         list_popup_dismiss(vm, menu);
         return;
@@ -12756,7 +13341,8 @@ fn toggle_options_overflow(vm: &mut Vm, menu: u32, decor: u32) {
             V::Ref(ih)
                 if ih != 0
                     && pseudo_get(vm, ih, P_MENU_VIS) != Some(V::I32(0))
-                    && pseudo_get(vm, ih, P_MENU_ITEM_OVERFLOW) == Some(V::I32(1)) =>
+                    && (!only_overflow
+                        || pseudo_get(vm, ih, P_MENU_ITEM_OVERFLOW) == Some(V::I32(1))) =>
             {
                 Some(ih)
             }
@@ -12811,6 +13397,143 @@ fn toggle_options_overflow(vm: &mut Vm, menu: u32, decor: u32) {
     mark_layout_requested(vm, root);
 }
 
+fn legacy_chrome_text_view(vm: &mut Vm, key: u32, ab: u32, size: f32, color: i32) -> u32 {
+    let existing = match pseudo_get(vm, ab, key) {
+        Some(V::Ref(h)) if h != 0 => Some(h),
+        _ => None,
+    };
+    if let Some(h) = existing {
+        return h;
+    }
+    let h = vm.alloc_host("Landroid/widget/TextView;", HostState::Empty);
+    pseudo_set(vm, h, P_IS_VIEW, V::I32(1));
+    pseudo_set(vm, h, P_TSIZE, V::F32(size));
+    pseudo_set(vm, h, P_TCOLOR, V::I32(color));
+    pseudo_set(vm, h, P_BGCOLOR, V::I32(0xff22_2222u32 as i32));
+    pseudo_set(vm, ab, key, V::Ref(h));
+    attach(vm, ab, V::Ref(h));
+    h
+}
+
+fn legacy_activity_title(vm: &mut Vm, activity: u32) -> String {
+    let actionbar = match pseudo_get(vm, activity, P_ACTIVITY_ACTION_BAR) {
+        Some(V::Ref(h)) if h != 0 => Some(h),
+        _ => None,
+    };
+    for (owner, key) in actionbar
+        .into_iter()
+        .map(|h| (h, P_ACTIONBAR_TITLE))
+        .chain([(activity, P_ACTIVITY_TITLE)])
+    {
+        if let Some(title) = pseudo_get(vm, owner, key).and_then(|v| sv(vm, v)) {
+            if !title.is_empty() {
+                return title;
+            }
+        }
+    }
+    let label = vm
+        .guest_package
+        .clone()
+        .and_then(|pkg| {
+            vm.installed_apk_paths
+                .get(&pkg)
+                .and_then(|path| std::fs::read(path).ok())
+                .and_then(|bytes| crate::package_label(&bytes))
+        })
+        .unwrap_or_else(|| {
+            vm.guest_package
+                .as_deref()
+                .and_then(|p| p.rsplit('.').next())
+                .unwrap_or("")
+                .to_string()
+        });
+    if !label.is_empty() {
+        let v = jstr(vm, &label);
+        pseudo_set(vm, activity, P_ACTIVITY_TITLE, v);
+    }
+    label
+}
+
+fn ensure_legacy_action_chrome(vm: &mut Vm, activity: u32, ab: u32) {
+    let nav_icon = pseudo_get(vm, ab, P_NAV_ICON).filter(|v| !matches!(v, V::Ref(0) | V::I32(0)));
+    if nav_icon.is_none() {
+        if let Some(V::Ref(nav)) = pseudo_get(vm, ab, P_AB_NAV_VIEW) {
+            if nav != 0 {
+                detach(vm, ab, V::Ref(nav), false);
+            }
+        }
+        pseudo_set(vm, ab, P_AB_NAV_VIEW, V::Ref(0));
+    }
+    let mut text_x = 12;
+    if let Some(icon) = nav_icon {
+        let nav = match pseudo_get(vm, ab, P_AB_NAV_VIEW) {
+            Some(V::Ref(h)) if h != 0 => h,
+            _ => {
+                let h = vm.alloc_host("Landroid/widget/ImageView;", HostState::Empty);
+                pseudo_set(vm, h, P_IS_VIEW, V::I32(1));
+                pseudo_set(vm, h, P_CLICKABLE, V::I32(1));
+                pseudo_set(vm, ab, P_AB_NAV_VIEW, V::Ref(h));
+                attach(vm, ab, V::Ref(h));
+                h
+            }
+        };
+        pseudo_set(vm, nav, P_IMAGE, icon);
+        if let Some(listener) = pseudo_get(vm, ab, P_NAV_LISTENER) {
+            pseudo_set(vm, nav, P_LISTENER, listener);
+        }
+        frame_set(vm, nav, 6, 8, 46, 48);
+        pseudo_set(vm, nav, P_LAYOUT_DONE, V::I32(1));
+        text_x = 54;
+    }
+
+    let title = legacy_activity_title(vm, activity);
+    if !title.is_empty() {
+        let tv = legacy_chrome_text_view(vm, P_AB_TITLE_VIEW, ab, 18.0, 0xffff_ffffu32 as i32);
+        let text = jstr(vm, &title);
+        pseudo_set(vm, tv, P_TEXT, text);
+        pseudo_set(vm, tv, P_TEXT_DISPLAY, text);
+        frame_set(vm, tv, text_x, 5, vm.window_size.0 - 120, 29);
+        pseudo_set(vm, tv, P_LAYOUT_DONE, V::I32(1));
+    }
+    let subtitle = match pseudo_get(vm, activity, P_ACTIVITY_ACTION_BAR) {
+        Some(V::Ref(actionbar)) if actionbar != 0 => {
+            pseudo_get(vm, actionbar, P_ACTIONBAR_SUBTITLE).and_then(|v| sv(vm, v))
+        }
+        _ => None,
+    };
+    if let Some(subtitle) = subtitle.filter(|s| !s.is_empty()) {
+        let tv = legacy_chrome_text_view(vm, P_AB_SUBTITLE_VIEW, ab, 12.0, 0xffcc_ccccu32 as i32);
+        let text = jstr(vm, &subtitle);
+        pseudo_set(vm, tv, P_TEXT, text);
+        pseudo_set(vm, tv, P_TEXT_DISPLAY, text);
+        frame_set(vm, tv, text_x, 29, vm.window_size.0 - 120, 50);
+        pseudo_set(vm, tv, P_LAYOUT_DONE, V::I32(1));
+    }
+
+    let custom = match pseudo_get(vm, activity, P_ACTIVITY_ACTION_BAR) {
+        Some(V::Ref(actionbar)) if actionbar != 0 => pseudo_get(vm, actionbar, P_ACTIONBAR_CUSTOM),
+        _ => None,
+    };
+    if let Some(V::Ref(cv)) = custom {
+        if cv != 0 {
+            if pseudo_get(vm, cv, P_PARENT) != Some(V::Ref(ab)) {
+                attach(vm, ab, V::Ref(cv));
+            }
+            // The synthetic legacy bar is dark even when the app's theme
+            // attr resolution cannot see the framework text appearance
+            // used by custom.xml. Keep its otherwise-default black text
+            // readable; an explicit XML/runtime color still wins.
+            if pseudo_get(vm, cv, P_TCOLOR).is_none() && attr_find(vm, cv, "textColor").is_none() {
+                pseudo_set(vm, cv, P_TCOLOR, V::I32(0xffff_ffffu32 as i32));
+            }
+            let width = 110;
+            let x = ((vm.window_size.0 - width) / 2).max(text_x + 70);
+            frame_set(vm, cv, x, 7, x + width, 49);
+            pseudo_set(vm, cv, P_LAYOUT_DONE, V::I32(1));
+        }
+    }
+}
+
 pub(crate) fn sync_legacy_action_bar(vm: &mut Vm, activity: u32) {
     let Some(w) = window_of(vm, activity) else {
         return;
@@ -12819,6 +13542,7 @@ pub(crate) fn sync_legacy_action_bar(vm: &mut Vm, activity: u32) {
     let Some(ab) = find_in_tree(vm, d, ANDROID_ID_ACTION_BAR) else {
         return;
     };
+    ensure_legacy_action_chrome(vm, activity, ab);
     for c in children(vm, ab) {
         if let V::Ref(ch) = c {
             if pseudo_get(vm, ch, P_ACTION_BUTTON).is_some() {
@@ -12836,6 +13560,7 @@ pub(crate) fn sync_legacy_action_bar(vm: &mut Vm, activity: u32) {
         item: u32,
         title: String,
         show_as: i32,
+        icon: Option<V>,
         width: i32,
         direct: bool,
         x: i32,
@@ -12853,11 +13578,19 @@ pub(crate) fn sync_legacy_action_bar(vm: &mut Vm, activity: u32) {
             continue;
         }
         let show_as = pseudo_get(vm, ih, P_MENU_SHOW_AS).map(i32v).unwrap_or(0);
-        let width = (gfx::measure_text(&title.to_uppercase(), 14.0).ceil() as i32 + 20).max(48);
+        let icon = pseudo_get(vm, ih, P_IMAGE)
+            .filter(|v| !matches!(v, V::Ref(0) | V::I32(0)))
+            .filter(|v| image_pixels(vm, *v).is_some());
+        let width = if icon.is_some() {
+            40
+        } else {
+            (gfx::measure_text(&title.to_uppercase(), 14.0).ceil() as i32 + 20).max(48)
+        };
         entries.push(Entry {
             item: ih,
             title,
             show_as,
+            icon,
             width,
             direct: false,
             x: 0,
@@ -12869,11 +13602,17 @@ pub(crate) fn sync_legacy_action_bar(vm: &mut Vm, activity: u32) {
     // actions take only what remains. Determine the IF_ROOM partition to a
     // fixed point because moving the first such item itself creates the
     // overflow affordance and shrinks the available width.
+    let action_left =
+        if pseudo_get(vm, ab, P_NAV_ICON).is_some_and(|v| !matches!(v, V::Ref(0) | V::I32(0))) {
+            54
+        } else {
+            8
+        };
     let base_overflow = entries.iter().any(|e| e.show_as & 0x3 == 0);
     let mut has_overflow = base_overflow;
     for _ in 0..2 {
         let reserve = if has_overflow { 40 } else { 0 };
-        let available = vm.window_size.0 - 8 - 4 - reserve;
+        let available = vm.window_size.0 - action_left - 4 - reserve;
         let mut always_used = 0;
         let mut forced_overflow = false;
         for e in &mut entries {
@@ -12921,7 +13660,7 @@ pub(crate) fn sync_legacy_action_bar(vm: &mut Vm, activity: u32) {
         }
     }
 
-    let mut x = 8;
+    let mut x = action_left;
     for e in &mut entries {
         if e.direct && e.show_as & 0x2 == 0 {
             e.x = x;
@@ -12954,7 +13693,14 @@ pub(crate) fn sync_legacy_action_bar(vm: &mut Vm, activity: u32) {
         pseudo_set(vm, b, P_ACTION_BUTTON, V::I32(1));
         pseudo_set(vm, b, P_MENU_ITEM_OBJ, V::Ref(e.item));
         pseudo_set(vm, b, P_CLICKABLE, V::I32(1));
-        let upper = e.title.to_uppercase();
+        if let Some(icon) = e.icon {
+            pseudo_set(vm, b, P_IMAGE, icon);
+        }
+        let upper = if e.icon.is_some() {
+            String::new()
+        } else {
+            e.title.to_uppercase()
+        };
         let title_text = jstr(vm, &upper);
         pseudo_set(vm, b, P_TEXT_DISPLAY, title_text);
         pseudo_set(vm, b, P_TEXT, title_text);
@@ -12997,6 +13743,187 @@ pub(crate) fn sync_legacy_action_bar(vm: &mut Vm, activity: u32) {
     }
     pseudo_set(vm, d, P_LEGACY_ACTION_BAR_WIDTH, V::I32(vm.window_size.0));
     mark_layout_requested(vm, ab);
+}
+
+// ---------------------------------------------------------------------
+// Framework PopupMenu compatibility. android.widget.PopupMenu is not a
+// View, but legacy apps use it for navigation overflow anchored to the
+// synthetic action bar. Keep the menu model real and materialize rows in
+// the same host menu-click path as the options overflow.
+
+fn popup_menu_menu(vm: &mut Vm, popup: u32) -> u32 {
+    if let Some(V::Ref(menu)) = pseudo_get(vm, popup, P_MENU) {
+        if menu != 0 {
+            return menu;
+        }
+    }
+    let menu_v = host(vm, "Landroid/view/Menu;", HostState::Map(vec![]));
+    let menu = match menu_v {
+        V::Ref(h) => h,
+        _ => 0,
+    };
+    if menu != 0 {
+        pseudo_set(vm, menu, P_MENU, V::I32(1));
+        pseudo_set(vm, menu, P_POPUP_MENU_OWNER, V::Ref(popup));
+        pseudo_set(vm, popup, P_MENU, V::Ref(menu));
+    }
+    menu
+}
+
+fn popup_menu_show(vm: &mut Vm, popup: u32) {
+    let menu = popup_menu_menu(vm, popup);
+    if menu == 0 {
+        return;
+    }
+    list_popup_dismiss(vm, menu);
+    let items: Vec<u32> = menu_items(vm, menu)
+        .into_iter()
+        .filter_map(|v| match v {
+            V::Ref(ih) if ih != 0 && pseudo_get(vm, ih, P_MENU_VIS) != Some(V::I32(0)) => Some(ih),
+            _ => None,
+        })
+        .collect();
+    if items.is_empty() {
+        return;
+    }
+    let root = vm.alloc_host("Landroid/widget/LinearLayout;", HostState::Empty);
+    pseudo_set(vm, root, P_IS_VIEW, V::I32(1));
+    pseudo_set(vm, root, P_IS_GROUP, V::I32(1));
+    pseudo_set(vm, root, P_BGCOLOR, V::I32(0xff30_3030u32 as i32));
+    pseudo_set(vm, root, P_POPUP_ROOT, V::Ref(menu));
+    let width = 190;
+    let row_h = 42;
+    for (pos, ih) in items.iter().copied().enumerate() {
+        let title = pseudo_get(vm, ih, P_TEXT)
+            .and_then(|v| sv(vm, v))
+            .unwrap_or_default();
+        if title.is_empty() {
+            continue;
+        }
+        let row = vm.alloc_host("Landroid/widget/Button;", HostState::Empty);
+        pseudo_set(vm, row, P_IS_VIEW, V::I32(1));
+        pseudo_set(vm, row, P_MENU_ITEM_OBJ, V::Ref(ih));
+        pseudo_set(vm, row, P_POPUP_OWNER, V::Ref(menu));
+        pseudo_set(vm, row, P_CLICKABLE, V::I32(1));
+        let text = jstr(vm, &title);
+        pseudo_set(vm, row, P_TEXT, text);
+        pseudo_set(vm, row, P_TEXT_DISPLAY, text);
+        pseudo_set(vm, row, P_TCOLOR, V::I32(0xffff_ffffu32 as i32));
+        pseudo_set(vm, row, P_TSIZE, V::F32(14.0));
+        pseudo_set(vm, row, P_BGCOLOR, V::I32(0xff30_3030u32 as i32));
+        frame_set(
+            vm,
+            row,
+            0,
+            pos as i32 * row_h,
+            width,
+            (pos as i32 + 1) * row_h,
+        );
+        attach(vm, root, V::Ref(row));
+    }
+    let height = row_h * items.len() as i32;
+    let anchor = match pseudo_get(vm, popup, P_POPUP_ANCHOR) {
+        Some(V::Ref(h)) if h != 0 => h,
+        _ => 0,
+    };
+    let (ww, wh) = vm.window_size;
+    let (ar, abottom, atop) = if anchor != 0 {
+        (
+            pint(vm, anchor, P_RIGHT),
+            pint(vm, anchor, P_BOTTOM),
+            pint(vm, anchor, P_TOP),
+        )
+    } else {
+        (ww, 56, 0)
+    };
+    let x = (ar - width).clamp(0, (ww - width).max(0));
+    let below = abottom;
+    let y = if below + height <= wh {
+        below
+    } else {
+        (atop - height).max(0)
+    };
+    frame_set(vm, root, x, y, x + width, y + height);
+
+    let activity = match pseudo_get(vm, popup, P_CONTEXT) {
+        Some(V::Ref(a)) if a != 0 => a,
+        _ => vm.cur_activity,
+    };
+    let Some(decor) = vm.decor_roots.get(&activity).copied() else {
+        return;
+    };
+    attach(vm, decor, V::Ref(root));
+    vm.view_roots.retain(|r| *r != root);
+    vm.view_roots.push(root);
+    pseudo_set(vm, menu, P_POPUP_ROOT, V::Ref(root));
+    mark_layout_requested(vm, root);
+}
+
+/// `android.widget.PopupMenu` methods. Return shape matches the other
+/// framework compatibility surfaces: outer Some = handled, inner None =
+/// void.
+pub(crate) fn popup_menu_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
+    let this = match args.first() {
+        Some(V::Ref(h)) => *h,
+        _ => 0,
+    };
+    match name {
+        "<init>" => {
+            if this != 0 {
+                pseudo_set(
+                    vm,
+                    this,
+                    P_CONTEXT,
+                    args.get(1).copied().unwrap_or(V::Ref(0)),
+                );
+                pseudo_set(
+                    vm,
+                    this,
+                    P_POPUP_ANCHOR,
+                    args.get(2).copied().unwrap_or(V::Ref(0)),
+                );
+            }
+            Some(None)
+        }
+        "inflate" => {
+            if this != 0 {
+                let menu = popup_menu_menu(vm, this);
+                if menu != 0 {
+                    menu_inflate(vm, args.get(1).copied(), menu);
+                }
+            }
+            Some(None)
+        }
+        "getMenu" => Some(Some(V::Ref(popup_menu_menu(vm, this)))),
+        "setOnMenuItemClickListener" => {
+            if this != 0 {
+                pseudo_set(
+                    vm,
+                    this,
+                    P_LISTENER,
+                    args.get(1).copied().unwrap_or(V::Ref(0)),
+                );
+            }
+            Some(None)
+        }
+        "show" => {
+            if this != 0 {
+                popup_menu_show(vm, this);
+            }
+            Some(None)
+        }
+        "dismiss" => {
+            if this != 0 {
+                if let Some(V::Ref(menu)) = pseudo_get(vm, this, P_MENU) {
+                    if menu != 0 {
+                        list_popup_dismiss(vm, menu);
+                    }
+                }
+            }
+            Some(None)
+        }
+        _ => None,
+    }
 }
 
 // ---------------------------------------------------------------------
@@ -13243,7 +14170,7 @@ pub(crate) fn menu_find(vm: &mut Vm, menu_h: u32, id_v: Option<V>) -> V {
 
 /// `setTitle(int resId)` stores a resource id; resolve it to the real
 /// string so `getTitle()` hands the guest a CharSequence.
-fn menu_title(vm: &mut Vm, v: V) -> V {
+pub(crate) fn menu_title(vm: &mut Vm, v: V) -> V {
     if let V::I32(id) = v {
         if let Some(s) = vm.apk_res.as_ref().and_then(|r| r.string_of(id as u32)) {
             let s = s.to_string();
@@ -13345,6 +14272,25 @@ fn menu_inflate_level(vm: &mut Vm, doc: &[Element], i: &mut usize, depth: usize,
             if show_as != 0 {
                 menu_item_show_as(vm, ih, show_as);
             }
+            if let Some(icon_xml) = el.android("icon") {
+                let icon = match icon_xml {
+                    Value::Other {
+                        data_type: 0x02,
+                        data,
+                    } => theme_attr_entry(vm, *data)
+                        .map(|ev| entry_v(vm, &ev))
+                        .unwrap_or(V::Ref(0)),
+                    _ => attr_v(vm, icon_xml),
+                };
+                if !matches!(icon, V::Ref(0) | V::I32(0)) {
+                    pseudo_set(vm, ih, P_IMAGE, icon);
+                    if let Some(V::Ref(parent)) = pseudo_get(vm, ih, P_SUBMENU_ITEM) {
+                        if parent != 0 {
+                            pseudo_set(vm, parent, P_IMAGE, icon);
+                        }
+                    }
+                }
+            }
             if let Some(action_class) = el
                 .attrs
                 .iter()
@@ -13440,7 +14386,19 @@ fn menu_add_entry(
         }
     }
     if sub {
-        menu_sub_add(vm, menu_h, group, id)
+        let out = menu_sub_add(vm, menu_h, group, id);
+        let t = menu_title(vm, title);
+        if let V::Ref(sh) = out {
+            // `addSubMenu` returns the SubMenu, while the parent list row
+            // is the item that opens it. Both are item-shaped in the host
+            // compatibility surface; keep the title on each so overflow
+            // rows and chained header mutators see it.
+            pseudo_set(vm, sh, P_TEXT, t);
+            if let Some(V::Ref(ih)) = pseudo_get(vm, sh, P_SUBMENU_ITEM) {
+                pseudo_set(vm, ih, P_TEXT, t);
+            }
+        }
+        out
     } else {
         let it = menu_item_add(vm, menu_h, group, id);
         if let (V::Ref(ih), t) = (it, menu_title(vm, title)) {
@@ -13453,6 +14411,15 @@ fn menu_add_entry(
 /// `setVisible` on a minted host item or a dex `MenuItemImpl`.
 fn menu_item_visible(vm: &mut Vm, ih: u32, vis: i32) {
     pseudo_set(vm, ih, P_MENU_VIS, V::I32(vis));
+    // Host `addSubMenu` returns the submenu object, while the row in the
+    // parent menu is its representing item. XML inflation therefore calls
+    // item mutators on the submenu; mirror item-shaped state across the
+    // link so `android:visible="false"` hides the parent row too.
+    if let Some(V::Ref(parent)) = pseudo_get(vm, ih, P_SUBMENU_ITEM) {
+        if parent != 0 {
+            pseudo_set(vm, parent, P_MENU_VIS, V::I32(vis));
+        }
+    }
     if matches!(vm.heap.get(ih), Some(Obj::Instance { .. })) {
         let _ = vm.call_virtual_direct(ih, "setVisible", &[V::I32(vis)]);
     }
@@ -13462,6 +14429,11 @@ fn menu_item_visible(vm: &mut Vm, ih: u32, vis: i32) {
 /// store alone is invisible to ActionMenuPresenter's item partitioning.
 fn menu_item_show_as(vm: &mut Vm, ih: u32, flags: i32) {
     pseudo_set(vm, ih, P_MENU_SHOW_AS, V::I32(flags));
+    if let Some(V::Ref(parent)) = pseudo_get(vm, ih, P_SUBMENU_ITEM) {
+        if parent != 0 {
+            pseudo_set(vm, parent, P_MENU_SHOW_AS, V::I32(flags));
+        }
+    }
     if matches!(vm.heap.get(ih), Some(Obj::Instance { .. })) {
         let _ = vm.call_virtual_direct(ih, "setShowAsAction", &[V::I32(flags)]);
     }
@@ -13807,6 +14779,33 @@ fn list_popup_show(vm: &mut Vm, popup: u32) {
     if crate::dbg_flag("OVELO_TOUCHDBG") {
         eprintln!("[touchdbg] listpopup show root h{root} rows={rows} at {x},{y} {width}x{height}");
     }
+}
+
+/// The deepest legacy menu in the chain that currently owns a popup.
+/// Opening a submenu replaces its parent's popup, so Back must dismiss
+/// that innermost submenu rather than falling through to activity
+/// navigation merely because the parent no longer has a root.
+fn innermost_open_menu_popup(vm: &Vm, menu: u32) -> u32 {
+    let mut cur = menu;
+    for _ in 0..8 {
+        let next = menu_items(vm, cur).into_iter().find_map(|item| {
+            let V::Ref(ih) = item else { return None };
+            match pseudo_get(vm, ih, P_ITEM_SUBMENU) {
+                Some(V::Ref(sh))
+                    if sh != 0
+                        && matches!(pseudo_get(vm, sh, P_POPUP_ROOT), Some(V::Ref(r)) if r != 0) =>
+                {
+                    Some(sh)
+                }
+                _ => None,
+            }
+        });
+        match next {
+            Some(sh) => cur = sh,
+            None => break,
+        }
+    }
+    cur
 }
 
 fn list_popup_dismiss(vm: &mut Vm, popup: u32) {

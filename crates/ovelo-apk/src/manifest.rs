@@ -476,6 +476,8 @@ pub struct ManifestInfo {
     pub theme: Option<u32>,
     /// `activity/@android:theme` resource ids by qualified activity name.
     pub activity_themes: std::collections::HashMap<String, u32>,
+    /// `activity/@android:screenOrientation` values by qualified activity name.
+    pub activity_orientations: std::collections::HashMap<String, i64>,
     /// `application/@android:icon` resource id — the launcher icon.
     pub icon: Option<u32>,
     /// `application/@android:label` — a string resource reference or a
@@ -704,7 +706,10 @@ pub fn parse_manifest(b: &[u8]) -> Result<ManifestInfo> {
                     component_is_activity = true;
                     component_is_receiver = false;
                     if let Some(Value::Reference(t)) = el.android("theme") {
-                        info.activity_themes.insert(q, *t);
+                        info.activity_themes.insert(q.clone(), *t);
+                    }
+                    if let Some(o) = el.android_int("screenOrientation") {
+                        info.activity_orientations.insert(q, o);
                     }
                 }
             }

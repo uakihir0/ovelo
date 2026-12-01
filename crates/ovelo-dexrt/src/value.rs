@@ -84,6 +84,88 @@ pub enum Obj {
     },
 }
 
+/// Shared endpoint backing a `java.net.Socket` and its streams.
+#[derive(Debug, Default)]
+pub struct SocketState {
+    /// TLS-over-TCP stream.
+    pub tls: Option<rustls::StreamOwned<rustls::ClientConnection, std::net::TcpStream>>,
+    /// Plain TCP stream.
+    pub plain: Option<std::net::TcpStream>,
+    /// Close requested through either the socket or one of its streams.
+    pub closed: bool,
+    /// Whether this endpoint is TLS.
+    pub is_tls: bool,
+    /// Last `setSoTimeout` timeout in milliseconds.
+    pub read_timeout_ms: u64,
+    /// Layered TLS socket created with `autoClose=false`.
+    pub keep_underlying_on_close: bool,
+}
+
+impl SocketState {
+    /// Read bytes from whichever transport is connected.
+    pub fn read(&mut self, out: &mut [u8]) -> std::io::Result<usize> {
+        use std::io::Read as _;
+        if let Some(tls) = self.tls.as_mut() {
+            tls.read(out)
+        } else if let Some(plain) = self.plain.as_mut() {
+            plain.read(out)
+        } else {
+            Err(std::io::Error::new(
+                std::io::ErrorKind::NotConnected,
+                "socket not connected",
+            ))
+        }
+    }
+
+    /// Write bytes to whichever transport is connected.
+    pub fn write_all(&mut self, bytes: &[u8]) -> std::io::Result<()> {
+        use std::io::Write as _;
+        if let Some(tls) = self.tls.as_mut() {
+            tls.write_all(bytes)?;
+            tls.flush()
+        } else if let Some(plain) = self.plain.as_mut() {
+            plain.write_all(bytes)?;
+            plain.flush()
+        } else {
+            Err(std::io::Error::new(
+                std::io::ErrorKind::NotConnected,
+                "socket not connected",
+            ))
+        }
+    }
+
+    /// Set the underlying TCP timeout.
+    pub fn set_read_timeout(&mut self, millis: u64) {
+        self.read_timeout_ms = millis;
+        let timeout = if millis == 0 {
+            None
+        } else {
+            Some(std::time::Duration::from_millis(millis))
+        };
+        if let Some(tls) = self.tls.as_mut() {
+            let _ = tls.sock.set_read_timeout(timeout);
+            let _ = tls.sock.set_write_timeout(timeout);
+        } else if let Some(plain) = self.plain.as_mut() {
+            let _ = plain.set_read_timeout(timeout);
+            let _ = plain.set_write_timeout(timeout);
+        }
+    }
+
+    /// Shutdown the underlying TCP transport.
+    pub fn shutdown(&mut self) {
+        self.closed = true;
+        if self.keep_underlying_on_close {
+            self.tls = None;
+            return;
+        }
+        if let Some(tls) = self.tls.as_mut() {
+            let _ = tls.sock.shutdown(std::net::Shutdown::Both);
+        } else if let Some(plain) = self.plain.as_mut() {
+            let _ = plain.shutdown(std::net::Shutdown::Both);
+        }
+    }
+}
+
 /// Streaming message-digest state.
 #[derive(Debug)]
 pub enum DigestState {
@@ -176,6 +258,10 @@ pub enum HostState {
     /// A real writable file (`FileOutputStream` — SAF
     /// `openOutputStream` resolves documents to host files).
     File(std::fs::File),
+
+    /// A connected or connectable network socket. Input/output stream
+    /// objects share this cell with the owning Socket.
+    Socket(std::rc::Rc<std::cell::RefCell<SocketState>>),
     /// A decoded image (`Bitmap`).
     Bitmap {
         /// Width in pixels.
@@ -211,8 +297,34 @@ pub enum HostState {
     /// `View.onDraw` append [`CanvasOp`]s the host view materializer
     /// replays into the real surface.
     CanvasOps(Vec<CanvasOp>),
+    /// A streaming `java.util.zip.Inflater`.
+    Inflater(Box<InflaterState>),
     /// An `android.util.JsonReader` cursor.
     JsonReader(Box<JsonReaderState>),
+}
+
+/// Streaming state for `java.util.zip.Inflater`.
+pub struct InflaterState {
+    /// Low-level deflate engine.
+    pub engine: flate2::Decompress,
+    /// Current compressed input bytes.
+    pub input: Vec<u8>,
+    /// Read cursor into `input`.
+    pub pos: usize,
+    /// Whether the stream expects a zlib wrapper.
+    pub zlib_header: bool,
+    /// Whether the deflate stream reached its end.
+    pub finished: bool,
+}
+
+impl std::fmt::Debug for InflaterState {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("InflaterState")
+            .field("pos", &self.pos)
+            .field("remaining", &(self.input.len().saturating_sub(self.pos)))
+            .field("finished", &self.finished)
+            .finish()
+    }
 }
 
 /// One absolute `android.graphics.Path` command. Relative path methods
@@ -495,6 +607,8 @@ pub struct PaintState {
     pub stroke_w: f32,
     /// `setFakeBoldText`.
     pub fake_bold: bool,
+    /// `setBlendMode`: 0 = SRC_OVER/default, 1 = CLEAR.
+    pub blend_mode: u8,
 }
 
 impl PaintState {

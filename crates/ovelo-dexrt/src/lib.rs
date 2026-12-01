@@ -557,7 +557,7 @@ pub struct Vm {
     /// `View.post` actions queued before the target's first layout.
     /// Android's posted view actions observe measured dimensions, so the
     /// frame loop promotes these only after a layout pass has run.
-    pub(crate) view_posts_after_layout: Vec<(u32, bool, u32)>,
+    pub(crate) view_posts_after_layout: Vec<(u32, bool, u32, Option<i64>)>,
     /// Executor objects created by `Executors.newSingleThreadExecutor`.
     /// Their tasks must run one at a time; treating `execute` as an
     /// unbounded global queue lets rate limiters (kotlinx/Tasks.org
@@ -681,6 +681,9 @@ pub struct Vm {
     pub(crate) coroutine_ready: hashbrown::HashSet<u32>,
     /// Runnable -> executions submitted while its coroutine was asleep.
     pub(crate) worker_waiters: HashMap<u32, std::collections::VecDeque<bool>>,
+    /// Host blocking-queue object -> worker runnables suspended inside
+    /// `take`/timed `poll` until a producer inserts an element.
+    pub(crate) queue_waiters: HashMap<u32, Vec<u32>>,
     /// True only when the VM resides at a stable address for the rest of
     /// its life. Suspended coroutine frames hold raw references to it.
     pub(crate) stable_worker_vm: bool,
@@ -1287,6 +1290,7 @@ impl Vm {
             coroutine_sleepers: HashMap::new(),
             coroutine_ready: hashbrown::HashSet::new(),
             worker_waiters: HashMap::new(),
+            queue_waiters: HashMap::new(),
             stable_worker_vm: false,
             slept_once: hashbrown::HashSet::new(),
             vto_listeners: HashMap::new(),
@@ -2698,15 +2702,30 @@ impl Vm {
     /// parker must retry those workers rather than assume they are
     /// still idle.
     pub(crate) fn enqueue_view_post_after_layout(&mut self, r: u32, on_main: bool, view: u32) {
-        self.view_posts_after_layout.push((r, on_main, view));
+        self.enqueue_view_post_after_layout_delayed(r, on_main, view, None);
+    }
+
+    pub(crate) fn enqueue_view_post_after_layout_delayed(
+        &mut self,
+        r: u32,
+        on_main: bool,
+        view: u32,
+        delay_ms: Option<i64>,
+    ) {
+        self.view_posts_after_layout
+            .push((r, on_main, view, delay_ms));
     }
 
     /// Promote deferred view posts once a layout pass has published
     /// measured dimensions. They still run through the normal main queue
     /// so executor/thread dispatch and cancellation keep one ordering.
     pub fn release_view_posts_after_layout(&mut self) {
-        for (r, on_main, _) in std::mem::take(&mut self.view_posts_after_layout) {
-            self.enqueue_runnable(r, on_main);
+        for (r, on_main, _, delay_ms) in std::mem::take(&mut self.view_posts_after_layout) {
+            if let Some(delay_ms) = delay_ms.filter(|d| *d > 0) {
+                self.enqueue_runnable_delayed(r, on_main, delay_ms);
+            } else {
+                self.enqueue_runnable(r, on_main);
+            }
         }
     }
 
@@ -2717,14 +2736,18 @@ impl Vm {
         let mut i = 0;
         while i < self.view_posts_after_layout.len() {
             if self.view_posts_after_layout[i].2 == view {
-                let (r, on_main, _) = self.view_posts_after_layout.remove(i);
-                ready.push((r, on_main));
+                let (r, on_main, _, delay_ms) = self.view_posts_after_layout.remove(i);
+                ready.push((r, on_main, delay_ms));
             } else {
                 i += 1;
             }
         }
-        for (r, on_main) in ready {
-            self.enqueue_runnable(r, on_main);
+        for (r, on_main, delay_ms) in ready {
+            if let Some(delay_ms) = delay_ms.filter(|d| *d > 0) {
+                self.enqueue_runnable_delayed(r, on_main, delay_ms);
+            } else {
+                self.enqueue_runnable(r, on_main);
+            }
         }
     }
 
@@ -3085,6 +3108,8 @@ impl Vm {
         roots.extend(self.coroutine_sleepers.keys().copied());
         roots.extend(self.coroutine_ready.iter().copied());
         roots.extend(self.worker_waiters.keys().copied());
+        roots.extend(self.queue_waiters.keys().copied());
+        roots.extend(self.queue_waiters.values().flatten().copied());
         roots.extend(self.thread_runnables.iter().copied());
         roots.extend(self.runnable_thread.values().copied());
         roots.extend(self.parked_thread_runnable.keys().copied());

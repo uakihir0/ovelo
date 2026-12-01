@@ -3760,6 +3760,12 @@ pub(crate) fn host_supers(d: &str) -> &'static [&'static str] {
         | "Ljava/time/ZoneId;"
         | "Ljava/time/ZoneOffset;"
         | "Ljava/time/format/DateTimeFormatter;" => &[OBJ],
+        "Ljava/net/Proxy$Type;" => &[
+            "Ljava/lang/Enum;",
+            "Ljava/lang/Comparable;",
+            "Ljava/io/Serializable;",
+            OBJ,
+        ],
         "Ljava/time/DayOfWeek;" | "Ljava/time/Month;" => &[
             "Ljava/lang/Enum;",
             "Ljava/lang/Comparable;",
@@ -3847,10 +3853,13 @@ pub(crate) fn host_supers(d: &str) -> &'static [&'static str] {
         "Ljava/net/HttpURLConnection;" => &["Ljava/net/URLConnection;", OBJ],
         "Ljava/net/URLEncoder;" | "Ljava/net/URLDecoder;" => &[OBJ],
         "Ljava/net/InetAddress;"
-        | "Ljava/net/Socket;"
         | "Ljava/net/ServerSocket;"
         | "Ljava/net/SocketAddress;"
         | "Ljava/net/Proxy;" => &[OBJ],
+        "Ljava/net/Socket;" => &["Ljava/io/Closeable;", OBJ],
+        "Ljavax/net/SocketFactory;" => &[OBJ],
+        "Ljavax/net/ssl/SSLSocketFactory;" => &["Ljavax/net/SocketFactory;", OBJ],
+        "Ljavax/net/ssl/SSLSocket;" => &["Ljava/net/Socket;", "Ljava/io/Closeable;", OBJ],
         "Ljava/net/InetSocketAddress;" => &["Ljava/net/SocketAddress;", OBJ],
         "Ljava/nio/Buffer;" => &[OBJ],
         "Ljava/nio/ByteBuffer;" => &["Ljava/nio/Buffer;", "Ljava/lang/Comparable;", OBJ],
@@ -4272,7 +4281,14 @@ pub(crate) fn host_supers(d: &str) -> &'static [&'static str] {
             "Ljava/lang/Appendable;",
             OBJ,
         ],
-        "Landroid/text/SpannableString;" | "Landroid/text/SpannedString;" => {
+        "Landroid/text/SpannableString;" => &[
+            "Landroid/text/SpannableStringInternal;",
+            "Landroid/text/Spannable;",
+            "Landroid/text/Spanned;",
+            "Ljava/lang/CharSequence;",
+            OBJ,
+        ],
+        "Landroid/text/SpannedString;" => {
             &["Landroid/text/Spanned;", "Ljava/lang/CharSequence;", OBJ]
         }
         "Landroid/text/SpannableStringBuilder;" => &[
@@ -4428,6 +4444,7 @@ pub(crate) fn host_supers(d: &str) -> &'static [&'static str] {
         | "Landroid/media/session/PlaybackState$CustomAction;"
         | "Landroid/media/session/PlaybackState$CustomAction$Builder;"
         | "Landroid/media/AudioRecord;"
+        | "Landroid/media/AudioRecord$Builder;"
         | "Landroid/media/Image;"
         | "Landroid/hardware/Camera;"
         | "Landroid/hardware/camera2/CameraManager;"

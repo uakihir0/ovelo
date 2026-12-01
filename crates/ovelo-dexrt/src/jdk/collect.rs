@@ -213,6 +213,7 @@ const P_ITER_LASTV: u32 = u32::MAX - 53;
 // Owning map of an entrySet entry — setValue must write through to
 // the backing map, not just the detached entry object.
 const P_ENTRY_MAP: u32 = u32::MAX - 916;
+const P_TREE_COMPARATOR: u32 = u32::MAX - 940;
 
 /// Copy-on-write collections iterate the array as of iterator
 /// creation — never the live list (Java spec: the snapshot does not
@@ -395,14 +396,35 @@ fn is_iter(class: &str) -> bool {
             && (class.starts_with("Ljava/util/") || class.starts_with("Landroid/util/"))
 }
 
+/// Whether `class` or one of its dex/host superclasses is a `target`.
+/// `desc_is_a` alone only sees the exact host table entry, so a dex
+/// `class MySet extends TreeSet` otherwise behaves like a list.
+fn runtime_class_is_a(vm: &Vm, class: &str, target: &str) -> bool {
+    let mut d = class.to_string();
+    for _ in 0..32 {
+        if desc_is_a(&d, target) {
+            return true;
+        }
+        let Some(next) = vm.super_desc(&d) else {
+            return false;
+        };
+        if next == d {
+            return false;
+        }
+        d = next;
+    }
+    false
+}
+
 /// Whether the receiver's own class is a `Set` — checked on the object,
 /// not the call site's declared type (guests declare `Collection`).
 fn is_set_obj(vm: &Vm, v: V) -> bool {
     match v {
         V::Ref(h) if h != 0 => {
-            desc_is_a(&class_of(vm, v), "Ljava/util/Set;")
-                || desc_is_a(&class_of(vm, v), "Landroid/util/ArraySet;")
-                || class_of(vm, v).contains("$Set;")
+            let class = class_of(vm, v);
+            runtime_class_is_a(vm, &class, "Ljava/util/Set;")
+                || runtime_class_is_a(vm, &class, "Landroid/util/ArraySet;")
+                || class.contains("$Set;")
         }
         _ => false,
     }
@@ -886,11 +908,103 @@ pub(crate) fn call(
                 }
                 Some(None)
             }
-            "offer" | "add" | "put" | "take" | "poll" | "remove" => {
-                if matches!(name, "add" | "offer") {
-                    list_call(vm, name, sig, args)?
+            "offer" | "add" | "put" => {
+                let out = if name == "put" {
+                    list_call(vm, "add", sig, args)?
                 } else {
-                    Some(Some(V::Ref(0)))
+                    list_call(vm, name, sig, args)?
+                };
+                if let Some(V::Ref(h)) = args.first().copied() {
+                    if let Some(waiters) = vm.queue_waiters.remove(&h) {
+                        for waiter in waiters {
+                            vm.wake_runnable(waiter);
+                        }
+                    }
+                }
+                out
+            }
+            "remove" => list_call(vm, name, sig, args)?,
+            "take" | "poll" => {
+                let h = match args.first().copied() {
+                    Some(V::Ref(h)) => h,
+                    _ => 0,
+                };
+                let pop = |vm: &mut Vm| -> Option<V> {
+                    match vm.heap.get_mut(h) {
+                        Some(Obj::Host {
+                            state: HostState::List(items),
+                            ..
+                        }) if !items.is_empty() => Some(items.remove(0)),
+                        _ => None,
+                    }
+                };
+                if let Some(v) = pop(vm) {
+                    return Ok(Some(Some(v)));
+                }
+                let timeout_ms = if name == "poll" && args.len() >= 3 {
+                    let src = lang::enum_ordinal(vm, args[2]);
+                    timeunit_convert(2, src, i64v(args[1])).max(0) as u64
+                } else if name == "take" {
+                    u64::MAX
+                } else {
+                    0
+                };
+                if timeout_ms == 0 {
+                    return Ok(Some(Some(V::Ref(0))));
+                }
+                let deadline = if timeout_ms == u64::MAX {
+                    u64::MAX
+                } else {
+                    (now_ms() as u64).saturating_add(timeout_ms)
+                };
+                loop {
+                    let now = now_ms() as u64;
+                    if now >= deadline {
+                        return Ok(Some(Some(V::Ref(0))));
+                    }
+                    let runnable = vm.cur_runnable;
+                    let can_suspend = runnable != 0 && vm.worker_yielders.contains_key(&runnable);
+                    if can_suspend {
+                        vm.queue_waiters.entry(h).or_default().push(runnable);
+                        vm.park_waiters.insert(runnable);
+                        if vm.cur_thread != 0 {
+                            vm.parked_thread_runnable.insert(vm.cur_thread, runnable);
+                        }
+                        if crate::jdk::suspend_worker_until(vm, deadline) {
+                            if let Some(waiters) = vm.queue_waiters.get_mut(&h) {
+                                waiters.retain(|w| *w != runnable);
+                                if waiters.is_empty() {
+                                    vm.queue_waiters.remove(&h);
+                                }
+                            }
+                            vm.park_waiters.remove(&runnable);
+                            vm.parked_thread_runnable.remove(&vm.cur_thread);
+                            vm.sleep_until.remove(&runnable);
+                            if let Some(v) = pop(vm) {
+                                return Ok(Some(Some(v)));
+                            }
+                            continue;
+                        }
+                        if let Some(waiters) = vm.queue_waiters.get_mut(&h) {
+                            waiters.retain(|w| *w != runnable);
+                            if waiters.is_empty() {
+                                vm.queue_waiters.remove(&h);
+                            }
+                        }
+                        vm.park_waiters.remove(&runnable);
+                    }
+                    let remain = deadline.saturating_sub(now).clamp(1, 10);
+                    match vm.park_drain_within(remain) {
+                        Ok(()) => {}
+                        Err(crate::E::Vm(e)) if e.cause() == "ovelo.park" => {
+                            std::thread::sleep(std::time::Duration::from_millis(1));
+                        }
+                        Err(e) => return Err(e),
+                    }
+                    if let Some(v) = pop(vm) {
+                        return Ok(Some(Some(v)));
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(1));
                 }
             }
             _ => None,
@@ -1039,18 +1153,200 @@ fn write_sorted_list(vm: &mut Vm, h: u32, items: Vec<V>) {
     }
 }
 
+fn is_tree_set_obj(vm: &Vm, v: V) -> bool {
+    runtime_class_is_a(vm, &class_of(vm, v), "Ljava/util/TreeSet;")
+}
+
+fn java_float_cmp(x: f64, y: f64) -> i32 {
+    if x.is_nan() {
+        return if y.is_nan() { 0 } else { 1 };
+    }
+    if y.is_nan() {
+        return -1;
+    }
+    if x < y {
+        -1
+    } else if x > y {
+        1
+    } else if x == 0.0 && y == 0.0 && x.is_sign_negative() != y.is_sign_negative() {
+        if x.is_sign_negative() {
+            -1
+        } else {
+            1
+        }
+    } else {
+        0
+    }
+}
+
+fn numeric_cmp_value(a: V, b: V) -> Option<i32> {
+    match (a, b) {
+        (V::I32(x), V::I32(y)) => Some(x.cmp(&y) as i32),
+        (V::I64(x), V::I64(y)) => Some(x.cmp(&y) as i32),
+        (V::I32(x), V::I64(y)) | (V::I64(y), V::I32(x)) => Some((x as i64).cmp(&y) as i32),
+        (V::F32(x), V::F32(y)) => Some(java_float_cmp(x as f64, y as f64)),
+        (V::F64(x), V::F64(y)) => Some(java_float_cmp(x, y)),
+        (V::F32(x), V::F64(y)) | (V::F64(y), V::F32(x)) => Some(java_float_cmp(x as f64, y)),
+        _ => None,
+    }
+}
+
+fn java_string_cmp(a: &str, b: &str) -> i32 {
+    let x: Vec<u16> = a.encode_utf16().collect();
+    let y: Vec<u16> = b.encode_utf16().collect();
+    x.cmp(&y) as i32
+}
+
+fn natural_cmp_rt(vm: &mut Vm, a: V, b: V) -> Rt<i32> {
+    if a == b {
+        return Ok(0);
+    }
+    if is_null(a) || is_null(b) {
+        return Err(vm.throw_builtin("Ljava/lang/NullPointerException;", "TreeSet null element"));
+    }
+    if let (V::Ref(ah), V::Ref(bh)) = (a, b) {
+        let (ca, cb) = (class_of(vm, a), class_of(vm, b));
+        let (sa, sb) = (slot_of(vm, ah).unwrap_or(a), slot_of(vm, bh).unwrap_or(b));
+        if ca == cb {
+            if ca == "Ljava/lang/String;" {
+                if let (Some(x), Some(y)) = (sv(vm, a), sv(vm, b)) {
+                    return Ok(java_string_cmp(&x, &y));
+                }
+            }
+            if let Some(c) = numeric_cmp_value(sa, sb) {
+                return Ok(c);
+            }
+        }
+    } else if let Some(c) = numeric_cmp_value(a, b) {
+        return Ok(c);
+    }
+    match b {
+        V::Ref(bh) => match vm.call_virtual_rt(ah_or_zero(a), "compareTo", &[V::Ref(bh)])? {
+            Some(v) => Ok(i32v(v)),
+            None => Err(vm.throw_builtin(
+                "Ljava/lang/InternalError;",
+                "Comparable.compareTo unresolved",
+            )),
+        },
+        _ => Ok(natural_cmp(vm, a, b)),
+    }
+}
+
+fn ah_or_zero(v: V) -> u32 {
+    match v {
+        V::Ref(h) => h,
+        _ => 0,
+    }
+}
+
+fn host_comparator_cmp(vm: &mut Vm, cmp: u32, a: V, b: V) -> Rt<Option<i32>> {
+    if !matches!(vm.heap.get(cmp), Some(Obj::Host { .. })) {
+        return Ok(None);
+    }
+    let Some(mode) = slot_of(vm, cmp) else {
+        return Ok(None);
+    };
+    Ok(Some(match mode {
+        V::I32(0) => natural_cmp_rt(vm, a, b)?,
+        V::I32(1) => natural_cmp_rt(vm, b, a)?,
+        V::I32(2) => {
+            let x = sv(vm, a).unwrap_or_else(|| v_to_s(vm, a)).to_lowercase();
+            let y = sv(vm, b).unwrap_or_else(|| v_to_s(vm, b)).to_lowercase();
+            x.cmp(&y) as i32
+        }
+        V::Ref(inner) if inner != 0 => {
+            return comparator_dispatch(vm, inner, b, a).map(Some);
+        }
+        _ => return Ok(None),
+    }))
+}
+
+fn comparator_dispatch(vm: &mut Vm, cmp: u32, a: V, b: V) -> Rt<i32> {
+    if let Some(out) = host_comparator_cmp(vm, cmp, a, b)? {
+        return Ok(out);
+    }
+    match vm.call_virtual_rt(cmp, "compare", &[a, b])? {
+        Some(v) => Ok(i32v(v)),
+        None => Err(vm.throw_builtin("Ljava/lang/InternalError;", "Comparator.compare unresolved")),
+    }
+}
+
+fn tree_cmp(vm: &mut Vm, set: u32, a: V, b: V) -> Rt<i32> {
+    if let Some(V::Ref(c)) = pseudo_get(vm, set, P_TREE_COMPARATOR) {
+        if c != 0 {
+            return comparator_dispatch(vm, c, a, b);
+        }
+    }
+    natural_cmp_rt(vm, a, b)
+}
+
+/// Insert in sorted order using TreeSet comparison equality. Scan the
+/// whole backing store so duplicates are found even if an older unsorted
+/// store is encountered.
+fn tree_insert_value(vm: &mut Vm, set: u32, v: V) -> Rt<bool> {
+    let items = list_snapshot(vm, set).unwrap_or_default();
+    let mut at = items.len();
+    for (i, e) in items.iter().enumerate() {
+        let cmp = tree_cmp(vm, set, *e, v)?;
+        if cmp == 0 {
+            return Ok(false);
+        }
+        if cmp > 0 && at == items.len() {
+            at = i;
+        }
+    }
+    if let Some(l) = list_mut(vm, set) {
+        l.insert(at, v);
+    }
+    Ok(true)
+}
+
+fn tree_contains_value(vm: &mut Vm, set: u32, needle: V) -> Rt<bool> {
+    for e in list_snapshot(vm, set).unwrap_or_default() {
+        if tree_cmp(vm, set, e, needle)? == 0 {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     let V::Ref(h) = args.first().copied().unwrap_or(V::Ref(0)) else {
         return Ok(None);
     };
     Ok(match name {
         "<init>" => {
+            if params(sig).first() == Some(&"Ljava/util/Comparator;")
+                && is_tree_set_obj(vm, args[0])
+            {
+                pseudo_set(vm, h, P_TREE_COMPARATOR, args[1]);
+            }
+            if params(sig).first() == Some(&"Ljava/util/SortedSet;") && is_tree_set_obj(vm, args[0])
+            {
+                if let Some(V::Ref(sh)) = args.get(1).copied() {
+                    if is_tree_set_obj(vm, V::Ref(sh)) {
+                        if let Some(cmp) = pseudo_get(vm, sh, P_TREE_COMPARATOR) {
+                            pseudo_set(vm, h, P_TREE_COMPARATOR, cmp);
+                        }
+                    }
+                }
+            }
             // List(Collection c): seed the new list with the source's
             // elements — the ctor otherwise lands as a no-op stub and
-            // silently empties the copy.
+            // silently empties the copy. TreeSet constructors establish
+            // the sorted, duplicate-free invariant instead of copying in
+            // source order.
             if let Some(V::Ref(sh)) = args.get(1).copied() {
                 let src = list_snapshot(vm, sh);
-                if let (Some(l), Some(src)) = (list_mut(vm, h), src) {
+                if is_tree_set_obj(vm, args[0])
+                    && params(sig).first() != Some(&"Ljava/util/Comparator;")
+                {
+                    if let Some(src) = src {
+                        for v in src {
+                            tree_insert_value(vm, h, v)?;
+                        }
+                    }
+                } else if let (Some(l), Some(src)) = (list_mut(vm, h), src) {
                     *l = src;
                 }
             }
@@ -1060,6 +1356,11 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
             // Sets reject duplicates — `distinctBy`, `union` etc. rely
             // on `add` reporting "already present" via false.
             let is_set = is_set_obj(vm, args[0]);
+            let is_tree = is_tree_set_obj(vm, args[0]);
+            if is_tree && !(args.len() > 2 && params(sig).first() == Some(&"I")) {
+                let added = tree_insert_value(vm, h, args[1])?;
+                return Ok(Some(Some(V::I32(added as i32))));
+            }
             let dup = is_set
                 && list_snapshot(vm, h)
                     .is_some_and(|l| l.iter().any(|e| value_eq(vm, *e, args[1])));
@@ -1086,6 +1387,13 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
                 _ => vec![],
             };
             let is_set = is_set_obj(vm, args[0]);
+            if is_tree_set_obj(vm, args[0]) {
+                let mut changed = false;
+                for v in src {
+                    changed |= tree_insert_value(vm, h, v)?;
+                }
+                return Ok(Some(Some(V::I32(changed as i32))));
+            }
             let src: Vec<V> = if is_set {
                 src.into_iter()
                     .filter(|v| {
@@ -1176,10 +1484,19 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
                 let needle = args.get(1).copied().unwrap_or(V::Ref(0));
                 let items: Vec<V> = list_snapshot(vm, h).unwrap_or_default();
                 let mut pos = None;
-                for (i, e) in items.iter().enumerate() {
-                    if elem_eq(vm, *e, needle)? {
-                        pos = Some(i);
-                        break;
+                if is_tree_set_obj(vm, args[0]) {
+                    for (i, e) in items.iter().enumerate() {
+                        if tree_cmp(vm, h, *e, needle)? == 0 {
+                            pos = Some(i);
+                            break;
+                        }
+                    }
+                } else {
+                    for (i, e) in items.iter().enumerate() {
+                        if elem_eq(vm, *e, needle)? {
+                            pos = Some(i);
+                            break;
+                        }
                     }
                 }
                 match pos {
@@ -1355,10 +1672,14 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
         "contains" => {
             let items: Vec<V> = list_snapshot(vm, h).unwrap_or_default();
             let mut c = false;
-            for e in &items {
-                if elem_eq(vm, *e, args[1])? {
-                    c = true;
-                    break;
+            if is_tree_set_obj(vm, args[0]) {
+                c = tree_contains_value(vm, h, args[1])?;
+            } else {
+                for e in &items {
+                    if elem_eq(vm, *e, args[1])? {
+                        c = true;
+                        break;
+                    }
                 }
             }
             if crate::dbg_flag("OVELO_CONTAINSDBG") {
@@ -1402,10 +1723,15 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
                 _ => Vec::new(),
             };
             let mut all = true;
+            let tree = is_tree_set_obj(vm, args[0]);
             for w in want {
                 let mut hit = false;
                 for e in &mine {
-                    if elem_eq(vm, *e, w)? {
+                    if if tree {
+                        tree_cmp(vm, h, *e, w)? == 0
+                    } else {
+                        elem_eq(vm, *e, w)?
+                    } {
                         hit = true;
                         break;
                     }
@@ -3287,6 +3613,7 @@ pub(crate) fn natural_cmp(vm: &mut Vm, a: V, b: V) -> i32 {
         (V::Ref(0), V::Ref(0)) => 0,
         (V::Ref(0), _) => -1,
         (_, V::Ref(0)) => 1,
+        (V::Ref(x), V::Ref(y)) if x == y => 0,
         (V::Ref(x), V::Ref(y)) => {
             let ca = class_of(vm, V::Ref(x));
             let cb = class_of(vm, V::Ref(y));
@@ -4516,4 +4843,275 @@ fn sparse_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Op
         }
         _ => None,
     })
+}
+
+#[cfg(test)]
+mod set_tests {
+    use super::*;
+    use crate::Vm;
+    use ovelo_dex::DexFile;
+
+    fn tree_vm() -> Vm {
+        let c = ovelo_dex::testdex::C {
+            ext: false,
+            class: "LMyTreeSet;",
+            sup: Some("Ljava/util/TreeSet;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        };
+        let (bytes, _) = ovelo_dex::testdex::build(&[c]);
+        Vm::new(DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    fn add(vm: &mut Vm, set: u32, v: V) -> i32 {
+        list_call(vm, "add", "(Ljava/lang/Object;)Z", &[V::Ref(set), v])
+            .ok()
+            .flatten()
+            .flatten()
+            .map(i32v)
+            .unwrap_or(-1)
+    }
+
+    #[test]
+    fn tree_set_sorted_set_copy_keeps_comparator() {
+        let mut vm = tree_vm();
+        let src = vm.alloc_instance_raw("LMyTreeSet;").unwrap();
+        let reverse = collections_static(&mut vm, "reverseOrder", &[])
+            .ok()
+            .flatten()
+            .flatten()
+            .unwrap();
+        assert!(list_call(
+            &mut vm,
+            "<init>",
+            "(Ljava/util/Comparator;)V",
+            &[V::Ref(src), reverse]
+        )
+        .is_ok());
+        let low = super::super::boxed_integer(&mut vm, 500);
+        let high = super::super::boxed_integer(&mut vm, 1000);
+        assert_eq!(add(&mut vm, src, low), 1);
+        assert_eq!(add(&mut vm, src, high), 1);
+        let copy = vm.alloc_instance_raw("LMyTreeSet;").unwrap();
+        assert!(list_call(
+            &mut vm,
+            "<init>",
+            "(Ljava/util/SortedSet;)V",
+            &[V::Ref(copy), V::Ref(src)]
+        )
+        .is_ok());
+        assert_eq!(list_get(&vm, copy, 0), Some(high));
+        assert_eq!(list_get(&vm, copy, 1), Some(low));
+    }
+
+    #[test]
+    fn tree_set_nested_reverse_order_uses_host_comparator() {
+        let mut vm = tree_vm();
+        let set = vm.alloc_instance_raw("LMyTreeSet;").unwrap();
+        let natural = collections_static(&mut vm, "naturalOrder", &[])
+            .ok()
+            .flatten()
+            .flatten()
+            .unwrap();
+        let reverse = collections_static(&mut vm, "reverseOrder", &[natural])
+            .ok()
+            .flatten()
+            .flatten()
+            .unwrap();
+        assert!(list_call(
+            &mut vm,
+            "<init>",
+            "(Ljava/util/Comparator;)V",
+            &[V::Ref(set), reverse]
+        )
+        .is_ok());
+        let low = super::super::boxed_integer(&mut vm, 500);
+        let high = super::super::boxed_integer(&mut vm, 1000);
+        assert_eq!(add(&mut vm, set, low), 1);
+        assert_eq!(add(&mut vm, set, high), 1);
+        assert_eq!(list_get(&vm, set, 0), Some(high));
+        assert_eq!(list_get(&vm, set, 1), Some(low));
+    }
+
+    #[test]
+    fn tree_set_strings_compare_naturally() {
+        let mut vm = tree_vm();
+        let set = vm.alloc_instance_raw("LMyTreeSet;").unwrap();
+        let b = jstr(&mut vm, "b");
+        let a = jstr(&mut vm, "a");
+        assert_eq!(add(&mut vm, set, b), 1);
+        assert_eq!(add(&mut vm, set, a), 1);
+        assert_eq!(list_get(&vm, set, 0), Some(a));
+        assert_eq!(list_get(&vm, set, 1), Some(b));
+    }
+
+    #[test]
+    fn tree_set_reverse_order_comparator_orders_descending() {
+        let mut vm = tree_vm();
+        let set = vm.alloc_instance_raw("LMyTreeSet;").unwrap();
+        let cmp = collections_static(&mut vm, "reverseOrder", &[])
+            .ok()
+            .flatten()
+            .flatten()
+            .unwrap();
+        assert!(list_call(
+            &mut vm,
+            "<init>",
+            "(Ljava/util/Comparator;)V",
+            &[V::Ref(set), cmp]
+        )
+        .is_ok());
+        let high = super::super::boxed_integer(&mut vm, 1000);
+        let low = super::super::boxed_integer(&mut vm, 500);
+        assert_eq!(add(&mut vm, set, low), 1);
+        assert_eq!(add(&mut vm, set, high), 1);
+        assert_eq!(list_get(&vm, set, 0), Some(high));
+        assert_eq!(list_get(&vm, set, 1), Some(low));
+        assert!(list_call(
+            &mut vm,
+            "remove",
+            "(Ljava/lang/Object;)Z",
+            &[V::Ref(set), low]
+        )
+        .ok()
+        .flatten()
+        .flatten()
+        .map(|v| i32v(v) == 1)
+        .unwrap_or(false));
+        assert_eq!(list_len(&vm, set), Some(1));
+        assert_eq!(list_get(&vm, set, 0), Some(high));
+    }
+
+    #[test]
+    fn tree_set_add_all_is_sorted_and_unique() {
+        let mut vm = tree_vm();
+        let set = vm.alloc_instance_raw("LMyTreeSet;").unwrap();
+        let one = super::super::boxed_integer(&mut vm, 1000);
+        let two = super::super::boxed_integer(&mut vm, 2000);
+        let dup = super::super::boxed_integer(&mut vm, 2000);
+        let src = host(
+            &mut vm,
+            "Ljava/util/ArrayList;",
+            HostState::List(vec![two, one, dup]),
+        );
+        assert!(list_call(
+            &mut vm,
+            "addAll",
+            "(Ljava/util/Collection;)Z",
+            &[V::Ref(set), src]
+        )
+        .ok()
+        .flatten()
+        .flatten()
+        .map(|v| i32v(v) == 1)
+        .unwrap_or(false));
+        assert_eq!(list_len(&vm, set), Some(2));
+        assert_eq!(list_get(&vm, set, 0), Some(one));
+        assert_eq!(list_get(&vm, set, 1), Some(two));
+    }
+
+    #[test]
+    fn tree_set_contains_and_remove_use_comparator_equality() {
+        let mut vm = tree_vm();
+        let set = vm.alloc_instance_raw("LMyTreeSet;").unwrap();
+        let cmp = host(
+            &mut vm,
+            "Ljava/util/Comparator;",
+            HostState::Slot(V::I32(2)),
+        );
+        assert!(list_call(
+            &mut vm,
+            "<init>",
+            "(Ljava/util/Comparator;)V",
+            &[V::Ref(set), cmp]
+        )
+        .is_ok());
+        let upper = jstr(&mut vm, "ABC");
+        let lower = jstr(&mut vm, "abc");
+        assert_eq!(add(&mut vm, set, upper), 1);
+        for name in ["contains", "remove"] {
+            assert!(list_call(
+                &mut vm,
+                name,
+                "(Ljava/lang/Object;)Z",
+                &[V::Ref(set), lower]
+            )
+            .ok()
+            .flatten()
+            .flatten()
+            .map(|v| i32v(v) == 1)
+            .unwrap_or(false));
+        }
+    }
+
+    #[test]
+    fn tree_set_numeric_values_compare_by_value() {
+        let mut vm = tree_vm();
+        let set = vm.alloc_instance_raw("LMyTreeSet;").unwrap();
+        let a1000 = super::super::boxed_integer(&mut vm, 1000);
+        let b1000 = super::super::boxed_integer(&mut vm, 1000);
+        assert_eq!(add(&mut vm, set, a1000), 1);
+        assert_eq!(add(&mut vm, set, b1000), 0);
+        assert_eq!(list_len(&vm, set), Some(1));
+    }
+
+    #[test]
+    fn tree_set_nan_does_not_remove_finite_values() {
+        let mut vm = tree_vm();
+        let set = vm.alloc_instance_raw("LMyTreeSet;").unwrap();
+        let nan = host(
+            &mut vm,
+            "Ljava/lang/Double;",
+            HostState::Slot(V::F64(f64::NAN)),
+        );
+        let one = host(&mut vm, "Ljava/lang/Double;", HostState::Slot(V::F64(1.0)));
+        assert_eq!(add(&mut vm, set, nan), 1);
+        assert_eq!(add(&mut vm, set, one), 1);
+        assert!(list_call(
+            &mut vm,
+            "remove",
+            "(Ljava/lang/Object;)Z",
+            &[V::Ref(set), one]
+        )
+        .ok()
+        .flatten()
+        .flatten()
+        .map(|v| i32v(v) == 1)
+        .unwrap_or(false));
+        assert_eq!(list_len(&vm, set), Some(1));
+        assert_eq!(list_get(&vm, set, 0), Some(nan));
+    }
+
+    #[test]
+    fn dex_treeset_subclass_rejects_duplicate_identity() {
+        let c = ovelo_dex::testdex::C {
+            ext: false,
+            class: "LMyTreeSet;",
+            sup: Some("Ljava/util/TreeSet;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        };
+        let (bytes, _) = ovelo_dex::testdex::build(&[c]);
+        let mut vm = Vm::new(DexFile::open(bytes).unwrap()).unwrap();
+        let set = vm.alloc_instance_raw("LMyTreeSet;").unwrap();
+        let item = vm.alloc_instance_raw("LMyTreeSet;").unwrap();
+        let sig = "(Ljava/lang/Object;)Z";
+        let first = list_call(&mut vm, "add", sig, &[V::Ref(set), V::Ref(item)])
+            .ok()
+            .flatten()
+            .flatten()
+            .unwrap();
+        let second = list_call(&mut vm, "add", sig, &[V::Ref(set), V::Ref(item)])
+            .ok()
+            .flatten()
+            .flatten()
+            .unwrap();
+        assert_eq!(i32v(first), 1);
+        assert_eq!(i32v(second), 0);
+        assert_eq!(list_len(&vm, set), Some(1));
+    }
 }

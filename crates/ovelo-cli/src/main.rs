@@ -2116,9 +2116,19 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
             }
         }
     }
+    // Honor the launcher activity's fixed screen orientation for the
+    // initial viewport. Apps with landscape-only custom measurement logic
+    // (for example signal generators and games) otherwise measure against
+    // a portrait root and collapse their controls.
+    let landscape = info
+        .manifest
+        .activity_orientations
+        .get(&launcher)
+        .is_some_and(|o| *o == 0 || *o == 6 || *o == 8);
     let mut presenter = ovelo_host::Presenter::new();
-    let sid = presenter.attach(3, 720, 1280)?;
-    let win = ovelo_host::HostWindow::new(&disp(&rec.app.package), sid, presenter);
+    let (pw, ph) = if landscape { (1280, 720) } else { (720, 1280) };
+    let sid = presenter.attach(3, pw, ph)?;
+    let win = ovelo_host::HostWindow::new(&disp(&rec.app.package), sid, presenter, landscape);
     // Fallback demo tree when the Activity wasn't dispatched (e.g. class
     // missing): proves the render+tap path without a guest.
     if guest.is_none() {

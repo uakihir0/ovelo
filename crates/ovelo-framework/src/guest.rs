@@ -621,6 +621,11 @@ fn update_dex_view(g: &mut GuestView, info: &ovelo_dexrt::DexViewInfo) {
             v.background = bg;
             changed = true;
         }
+        let border = info.bg_stroke.map(|(c, w)| (argb(c), w));
+        if v.background_border != border {
+            v.background_border = border;
+            changed = true;
+        }
         let img_changed = match (&v.image, &info.image) {
             (None, None) => false,
             (Some((w, h, px)), Some((w2, h2, px2))) => {
@@ -2473,8 +2478,12 @@ fn abs_origin(vm: &Vm, views: &HashMap<u32, Rc<RefCell<GuestView>>>, mut cur: u3
 /// `win_w`/`win_h` — the real window size the unframed root measures
 /// against: a hardcoded size lays out the content wider than the
 /// buffer and clips the right/bottom columns offscreen.
-pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, frame: u32, win_w: i32, win_h: i32) {
-    let do_layout = frame.is_multiple_of(30);
+pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, _frame: u32, win_w: i32, win_h: i32) {
+    // The caller already gates this pass on view-tree mutations (plus a
+    // slow catch-all). Suppressing the first mutated traversal until a
+    // later frame can leave a freshly attached content root permanently
+    // unlaid-out when the view generation was consumed before attachment.
+    let do_layout = true;
     let do_scroll = vm.scroll_animation_active();
     if !do_layout && !do_scroll {
         return;
@@ -2592,7 +2601,14 @@ pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, frame: u32, win_w: i32,
                     eprintln!("[viewdbg] measure {} err {e}", info.desc);
                 }
             }
-            let (l, t) = info.frame.map(|f| (f.0, f.1)).unwrap_or((0, 0));
+            // `info.frame` is the visual frame (layout position plus
+            // translation). Feeding it back as the layout position while
+            // the translation is still active would accumulate the offset
+            // on every relayout.
+            let (l, t) = info
+                .frame
+                .map(|f| (f.0 - info.translation.0, f.1 - info.translation.1))
+                .unwrap_or((0, 0));
             if let Err(e) = vm.call_virtual(
                 h,
                 "layout",

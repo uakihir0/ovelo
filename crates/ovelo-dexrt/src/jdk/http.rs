@@ -60,6 +60,16 @@ fn agent() -> &'static ureq::Agent {
     })
 }
 
+pub(crate) fn blocking_get(url: &str) -> std::result::Result<(u16, Vec<u8>), String> {
+    let r = do_fetch(HttpSpec {
+        method: "GET".into(),
+        url: url.into(),
+        headers: vec![("Accept".into(), "*/*".into())],
+        body: vec![],
+    })?;
+    Ok((r.code, r.body))
+}
+
 fn do_fetch(spec: HttpSpec) -> std::result::Result<HttpResp, String> {
     let a = agent();
     // Build through `http::Request` so arbitrary methods (DELETE with a

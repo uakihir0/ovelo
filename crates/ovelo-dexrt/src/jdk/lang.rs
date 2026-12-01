@@ -439,13 +439,7 @@ pub(crate) fn call(
                 // and reads it back to gate performRestore.
                 let this = args.first().copied().unwrap_or(V::Ref(0));
                 if let (V::Ref(h), Some(&v)) = (this, args.get(1)) {
-                    if let Some(Obj::Host {
-                        state: HostState::Slot(slot),
-                        ..
-                    }) = vm.heap.get_mut(h)
-                    {
-                        *slot = v;
-                    }
+                    slot_put(vm, h, v);
                 }
                 Some(None)
             }
@@ -457,13 +451,7 @@ pub(crate) fn call(
             })),
             "clear" => {
                 if let V::Ref(h) = args[0] {
-                    if let Some(Obj::Host {
-                        state: HostState::Slot(slot),
-                        ..
-                    }) = vm.heap.get_mut(h)
-                    {
-                        *slot = V::Ref(0);
-                    }
+                    slot_put(vm, h, V::Ref(0));
                 }
                 Some(None)
             }
@@ -521,6 +509,26 @@ fn v_hash(v: V) -> V {
 fn java_str_hash(t: &str) -> i32 {
     t.chars()
         .fold(0i32, |h, c| h.wrapping_mul(31).wrapping_add(c as i32))
+}
+
+fn copy_get_chars(vm: &mut Vm, t: &str, args: &[V]) {
+    let (sb, se, db) = (
+        i32v(args.get(1).copied().unwrap_or(V::I32(0))).max(0) as usize,
+        i32v(args.get(2).copied().unwrap_or(V::I32(0))).max(0) as usize,
+        i32v(args.get(4).copied().unwrap_or(V::I32(0))).max(0) as usize,
+    );
+    let V::Ref(ah) = args.get(3).copied().unwrap_or(V::Ref(0)) else {
+        return;
+    };
+    let units: Vec<u16> = t.encode_utf16().collect();
+    if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(ah) {
+        for (i, u) in units.iter().enumerate().take(se).skip(sb) {
+            let at = db + i.saturating_sub(sb);
+            if at < data.len() {
+                data[at] = V::I32(*u as i32);
+            }
+        }
+    }
 }
 
 // ---------------------------------------------------------------------
@@ -582,7 +590,7 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Option<Option<
     }
     let t = sv(vm, args[0]).unwrap_or_default();
     let r: Option<V> = match name {
-        "length" => Some(V::I32(t.chars().count() as i32)),
+        "length" => Some(V::I32(t.encode_utf16().count() as i32)),
         "isEmpty" => Some(V::I32(t.is_empty() as i32)),
         "charAt" => Some(V::I32(
             t.chars()
@@ -776,8 +784,12 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Option<Option<
             Some(arr(vm, "B", bs))
         }
         "toCharArray" => {
-            let cs: Vec<V> = t.chars().map(|c| V::I32(c as i32)).collect();
+            let cs: Vec<V> = t.encode_utf16().map(|c| V::I32(c as i32)).collect();
             Some(arr(vm, "C", cs))
+        }
+        "getChars" => {
+            copy_get_chars(vm, &t, args);
+            None
         }
         "matches" => {
             let pat = sv(vm, args[1]).unwrap_or_default();
@@ -820,11 +832,13 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Option<Option<
                     Some(Obj::Array { data, .. }) => {
                         let a = args.get(1).map(|v| i32v(*v) as usize).unwrap_or(0);
                         let n = args.get(2).map(|v| i32v(*v) as usize).unwrap_or(usize::MAX);
-                        data.iter()
+                        let units: Vec<u16> = data
+                            .iter()
                             .skip(a)
                             .take(n)
-                            .filter_map(|v| char::from_u32(i32v(*v) as u32))
-                            .collect()
+                            .map(|v| i32v(*v) as u16)
+                            .collect();
+                        String::from_utf16_lossy(&units)
                     }
                     _ => v_to_s(vm, args[0]),
                 },
@@ -1145,7 +1159,10 @@ fn strbuf(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<V>
             }
             Some(Some(args[0]))
         }
-        "getChars" => Some(None),
+        "getChars" => {
+            copy_get_chars(vm, &s(vm, h).unwrap_or_default(), args);
+            Some(None)
+        }
         _ => None,
     })
 }
@@ -3390,6 +3407,7 @@ pub(crate) fn platform_enum_ordinal(class: &str, name: &str) -> Option<i32> {
 /// `ordinal()`/`compareTo`/`when` tables read them.
 pub(crate) fn platform_enum_consts(class: &str) -> Option<&'static [&'static str]> {
     Some(match class {
+        "Ljava/net/Proxy$Type;" => &["DIRECT", "HTTP", "SOCKS"],
         "Ljava/math/RoundingMode;" => &[
             "UP",
             "DOWN",
@@ -4178,6 +4196,12 @@ fn unsafe_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 .unwrap_or_default();
             let off = vm
                 .field_index_of(&owner, &member)
+                .or_else(|| {
+                    vm.fields_by_sig
+                        .iter()
+                        .find(|((o, n, _), _)| o == &owner && n == &member)
+                        .map(|(_, g)| *g)
+                })
                 .map(|f| vm.canon_field(f) as i64)
                 .unwrap_or_else(|| {
                     vm.unsafe_next_offset += 1;
