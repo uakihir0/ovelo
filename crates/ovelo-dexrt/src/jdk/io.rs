@@ -2,7 +2,7 @@
 
 use super::rx::{full_match, Rx};
 use super::*;
-use crate::value::{DigestState, HostState, Obj, V};
+use crate::value::{DigestState, HostState, Obj, SocketState, V};
 use hmac::Mac as _;
 use sha2::Digest as _;
 
@@ -481,6 +481,88 @@ pub(crate) fn call(
         .map(Some)
     } else if class == "Ljava/net/URL;" || class == "Ljava/net/URI;" {
         url_call(vm, name, args)?
+    } else if class == "Ljava/net/InetAddress;" {
+        inet_address_call(vm, name, args)
+    } else if class == "Ljava/net/InetSocketAddress;" {
+        inet_socket_address_call(vm, name, args)
+    } else if class == "Ljava/net/Socket;" || class == "Ljavax/net/ssl/SSLSocket;" {
+        socket_call(vm, class, name, args)
+    } else if class == "Ljavax/net/SocketFactory;" || class == "Ljavax/net/ssl/SSLSocketFactory;" {
+        socket_factory_call(vm, class, name, sig, args)
+    } else if class == "Ljava/net/ProxySelector;" {
+        match name {
+            "getDefault" | "<init>" => {
+                if name == "getDefault" {
+                    Some(Some(host(vm, class, HostState::Empty)))
+                } else {
+                    Some(None)
+                }
+            }
+            "select" => {
+                let proxy = host(vm, "Ljava/net/Proxy;", HostState::Empty);
+                if let V::Ref(ph) = proxy {
+                    let ty = lang::enum_const(vm, "Ljava/net/Proxy$Type;", "DIRECT");
+                    pseudo_set(vm, ph, u32::MAX - 917, ty);
+                }
+                Some(Some(host(
+                    vm,
+                    "Ljava/util/ArrayList;",
+                    HostState::List(vec![proxy]),
+                )))
+            }
+            "connectFailed" => Some(None),
+            _ => return Ok(None),
+        }
+    } else if class == "Ljava/net/Proxy;" {
+        const P_PROXY_TYPE: u32 = u32::MAX - 917;
+        const P_PROXY_ADDR: u32 = u32::MAX - 918;
+        match name {
+            "<init>" => {
+                if let V::Ref(this) = args.first().copied().unwrap_or(V::Ref(0)) {
+                    let ty = args
+                        .get(1)
+                        .copied()
+                        .unwrap_or_else(|| lang::enum_const(vm, "Ljava/net/Proxy$Type;", "DIRECT"));
+                    pseudo_set(vm, this, P_PROXY_TYPE, ty);
+                    if let Some(&addr) = args.get(2) {
+                        pseudo_set(vm, this, P_PROXY_ADDR, addr);
+                    }
+                }
+                Some(None)
+            }
+            "type" => {
+                let ty = match args.first() {
+                    Some(V::Ref(h)) => pseudo_get(vm, *h, P_PROXY_ADDR)
+                        .map(|_| {
+                            pseudo_get(vm, *h, P_PROXY_TYPE).unwrap_or_else(|| {
+                                lang::enum_const(vm, "Ljava/net/Proxy$Type;", "HTTP")
+                            })
+                        })
+                        .unwrap_or_else(|| lang::enum_const(vm, "Ljava/net/Proxy$Type;", "DIRECT")),
+                    _ => lang::enum_const(vm, "Ljava/net/Proxy$Type;", "DIRECT"),
+                };
+                Some(Some(ty))
+            }
+            "address" => {
+                let addr = match args.first() {
+                    Some(V::Ref(h)) => pseudo_get(vm, *h, P_PROXY_ADDR).unwrap_or(V::Ref(0)),
+                    _ => V::Ref(0),
+                };
+                Some(Some(addr))
+            }
+            "toString" => {
+                let direct = match args.first() {
+                    Some(V::Ref(h)) => pseudo_get(vm, *h, P_PROXY_ADDR).is_none(),
+                    _ => true,
+                };
+                Some(Some(if direct {
+                    jstr(vm, "DIRECT")
+                } else {
+                    jstr(vm, "PROXY")
+                }))
+            }
+            _ => return Ok(None),
+        }
     } else if class == "Ljava/net/URLConnection;" || desc_is_a(class, "Ljava/net/URLConnection;") {
         match name {
             "connect"
@@ -1021,6 +1103,80 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 return Ok(Some(Some(jstr(vm, &t))));
             }
             "writeTo" | "flush" | "close" => return Ok(Some(None)),
+            _ => {}
+        }
+    }
+    let socket_stream_shared = match vm.heap.get(this) {
+        Some(Obj::Host {
+            state: HostState::Socket(shared),
+            ..
+        }) => Some(shared.clone()),
+        _ => None,
+    };
+    if let Some(shared) = socket_stream_shared {
+        match name {
+            "read" => {
+                if args.len() == 1 {
+                    let mut b = [0u8; 1];
+                    return Ok(Some(Some(match shared.borrow_mut().read(&mut b) {
+                        Ok(0) => V::I32(-1),
+                        Ok(_) => V::I32(b[0] as i32),
+                        Err(_) => V::I32(-1),
+                    })));
+                }
+                let len = first_array_len.unwrap_or(0);
+                let off = args.get(2).map(|v| i64v(*v).max(0) as usize).unwrap_or(0);
+                let want = args
+                    .get(3)
+                    .map(|v| i64v(*v).max(0) as usize)
+                    .unwrap_or(len.saturating_sub(off))
+                    .min(len.saturating_sub(off));
+                let mut buf = vec![0u8; want];
+                let n = shared.borrow_mut().read(&mut buf).unwrap_or_default();
+                if n == 0 && want != 0 {
+                    return Ok(Some(Some(V::I32(-1))));
+                }
+                if let Some(&V::Ref(dst)) = args.get(1) {
+                    if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(dst) {
+                        for (i, b) in buf.iter().take(n).enumerate() {
+                            if off + i < data.len() {
+                                data[off + i] = V::I32(*b as i8 as i32);
+                            }
+                        }
+                    }
+                }
+                return Ok(Some(Some(V::I32(n as i32))));
+            }
+            "write" => {
+                let mut chunk = Vec::new();
+                match args.get(1) {
+                    Some(&V::Ref(bh)) => {
+                        if let Some(Obj::Array { data: src, .. }) = vm.heap.get(bh) {
+                            let off = args.get(2).map(|v| i64v(*v).max(0) as usize).unwrap_or(0);
+                            let want = args
+                                .get(3)
+                                .map(|v| i64v(*v).max(0) as usize)
+                                .unwrap_or(src.len());
+                            chunk = src
+                                .iter()
+                                .skip(off)
+                                .take(want)
+                                .map(|v| i64v(*v) as u8)
+                                .collect();
+                        }
+                    }
+                    Some(v) => chunk.push(i64v(*v) as u8),
+                    _ => {}
+                }
+                let _ = shared.borrow_mut().write_all(&chunk);
+                return Ok(Some(None));
+            }
+            "flush" => return Ok(Some(None)),
+            "available" => return Ok(Some(Some(V::I32(0)))),
+            "close" => {
+                shared.borrow_mut().shutdown();
+                return Ok(Some(None));
+            }
             _ => {}
         }
     }
@@ -6121,4 +6277,433 @@ pub(crate) fn stream_arg_path(vm: &Vm, v: V) -> Option<String> {
         _ => return None,
     };
     Some(raw.strip_prefix("file://").unwrap_or(&raw).to_string())
+}
+
+// ---------------------------------------------------------------------
+// java.net sockets. These are host-backed blocking sockets; TLS uses the
+// same rustls stack as the higher-level HTTP interception.
+
+const P_INET_HOST: u32 = u32::MAX - 919;
+const P_INET_PORT: u32 = u32::MAX - 920;
+const P_SOCKET_TLS: u32 = u32::MAX - 921;
+const P_SOCKET_PEER: u32 = u32::MAX - 922;
+
+fn socket_shared() -> HostState {
+    HostState::Socket(std::rc::Rc::new(std::cell::RefCell::new(
+        SocketState::default(),
+    )))
+}
+
+fn inet_host_port(vm: &Vm, v: V) -> Option<(String, u16)> {
+    let V::Ref(h) = v else { return None };
+    if h == 0 {
+        return None;
+    }
+    let host = pseudo_get(vm, h, P_INET_HOST)
+        .and_then(|v| sv(vm, v))
+        .or_else(|| s(vm, h))
+        .unwrap_or_default();
+    let port = pseudo_get(vm, h, P_INET_PORT).map(i32v).unwrap_or(0);
+    if host.is_empty() || port <= 0 || port > u16::MAX as i32 {
+        None
+    } else {
+        Some((host, port as u16))
+    }
+}
+
+fn inet_address_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
+    match name {
+        "getByName" | "getByAddress" => {
+            let host_name_s = args
+                .first()
+                .copied()
+                .and_then(|v| sv(vm, v))
+                .unwrap_or_else(|| "localhost".into());
+            Some(Some(host(
+                vm,
+                "Ljava/net/InetAddress;",
+                HostState::StrBuf(host_name_s),
+            )))
+        }
+        "getAllByName" => {
+            let host_name_s = args
+                .first()
+                .copied()
+                .and_then(|v| sv(vm, v))
+                .unwrap_or_else(|| "localhost".into());
+            let one = host(vm, "Ljava/net/InetAddress;", HostState::StrBuf(host_name_s));
+            Some(Some(arr(vm, "Ljava/net/InetAddress;", vec![one])))
+        }
+        "getHostName" | "getHostAddress" | "toString" => {
+            let h = args.first().copied().unwrap_or(V::Ref(0));
+            let host = match h {
+                V::Ref(h) => s(vm, h).unwrap_or_else(|| "localhost".into()),
+                _ => "localhost".into(),
+            };
+            Some(Some(jstr(vm, &host)))
+        }
+        "isLoopbackAddress" | "isAnyLocalAddress" | "isMulticastAddress" => Some(Some(V::I32(0))),
+        _ => None,
+    }
+}
+
+fn inet_socket_address_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
+    match name {
+        "<init>" => {
+            if let V::Ref(this) = args.first().copied().unwrap_or(V::Ref(0)) {
+                let mut host_name = String::new();
+                let mut port = 0;
+                for a in &args[1..] {
+                    match *a {
+                        V::I32(p) if p > 0 && p <= u16::MAX as i32 => port = p,
+                        V::Ref(h) if h != 0 => {
+                            if let Some(t) = sv(vm, V::Ref(h)).or_else(|| s(vm, h)) {
+                                host_name = t;
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+                let host_v = jstr(vm, &host_name);
+                pseudo_set(vm, this, P_INET_HOST, host_v);
+                pseudo_set(vm, this, P_INET_PORT, V::I32(port));
+            }
+            Some(None)
+        }
+        "getHostString" | "getHostName" => {
+            let host = match args.first().copied().unwrap_or(V::Ref(0)) {
+                V::Ref(h) => pseudo_get(vm, h, P_INET_HOST)
+                    .and_then(|v| sv(vm, v))
+                    .unwrap_or_else(|| "0.0.0.0".into()),
+                _ => "0.0.0.0".into(),
+            };
+            Some(Some(jstr(vm, &host)))
+        }
+        "getPort" => Some(Some(match args.first().copied().unwrap_or(V::Ref(0)) {
+            V::Ref(h) => pseudo_get(vm, h, P_INET_PORT).unwrap_or(V::I32(0)),
+            _ => V::I32(0),
+        })),
+        "getAddress" => {
+            let host_name_s = match args.first().copied().unwrap_or(V::Ref(0)) {
+                V::Ref(h) => pseudo_get(vm, h, P_INET_HOST)
+                    .and_then(|v| sv(vm, v))
+                    .unwrap_or_else(|| "localhost".into()),
+                _ => "localhost".into(),
+            };
+            Some(Some(host(
+                vm,
+                "Ljava/net/InetAddress;",
+                HostState::StrBuf(host_name_s),
+            )))
+        }
+        "isUnresolved" => Some(Some(V::I32(0))),
+        "toString" => {
+            let (host, port) = args
+                .first()
+                .copied()
+                .and_then(|v| inet_host_port(vm, v))
+                .unwrap_or_else(|| ("0.0.0.0".into(), 0));
+            Some(Some(jstr(vm, &format!("{host}:{port}"))))
+        }
+        _ => None,
+    }
+}
+
+fn tls_config() -> std::sync::Arc<rustls::ClientConfig> {
+    static CONFIG: std::sync::OnceLock<std::sync::Arc<rustls::ClientConfig>> =
+        std::sync::OnceLock::new();
+    CONFIG
+        .get_or_init(|| {
+            let root_store = rustls::RootCertStore {
+                roots: webpki_roots::TLS_SERVER_ROOTS.to_vec(),
+            };
+            std::sync::Arc::new(
+                rustls::ClientConfig::builder()
+                    .with_root_certificates(root_store)
+                    .with_no_client_auth(),
+            )
+        })
+        .clone()
+}
+
+fn connect_socket_state(
+    shared: &std::rc::Rc<std::cell::RefCell<SocketState>>,
+    host_name: &str,
+    port: u16,
+    tls: bool,
+) -> bool {
+    let mut sock = match std::net::TcpStream::connect((host_name, port)) {
+        Ok(s) => s,
+        Err(_) => {
+            return false;
+        }
+    };
+    let _ = sock.set_nodelay(true);
+    let mut st = shared.borrow_mut();
+    st.is_tls = tls;
+    st.closed = false;
+    if tls {
+        let server_name = match rustls::pki_types::ServerName::try_from(host_name.to_string()) {
+            Ok(n) => n,
+            Err(_) => return false,
+        };
+        let mut conn = match rustls::ClientConnection::new(tls_config(), server_name) {
+            Ok(c) => c,
+            Err(_) => return false,
+        };
+        while conn.is_handshaking() {
+            if conn.complete_io(&mut sock).is_err() {
+                return false;
+            }
+        }
+        st.tls = Some(rustls::StreamOwned::new(conn, sock));
+    } else {
+        st.plain = Some(sock);
+    }
+    true
+}
+
+fn new_socket(vm: &mut Vm, tls: bool, desc: &str) -> V {
+    let v = host(vm, desc, socket_shared());
+    if let V::Ref(h) = v {
+        pseudo_set(vm, h, P_SOCKET_TLS, V::I32(tls as i32));
+    }
+    v
+}
+
+fn socket_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V>> {
+    match name {
+        "<init>" => {
+            if let V::Ref(this) = args.first().copied().unwrap_or(V::Ref(0)) {
+                if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(this) {
+                    *state = socket_shared();
+                }
+                pseudo_set(
+                    vm,
+                    this,
+                    P_SOCKET_TLS,
+                    V::I32((class == "Ljavax/net/ssl/SSLSocket;") as i32),
+                );
+                // Socket(host, port) constructors connect eagerly.
+                let port = args
+                    .iter()
+                    .filter_map(|a| match a {
+                        V::I32(p) if *p > 0 && *p <= u16::MAX as i32 => Some(*p as u16),
+                        _ => None,
+                    })
+                    .next();
+                let host_name = args[1..].iter().find_map(|a| match a {
+                    V::Ref(h) if *h != 0 => sv(vm, V::Ref(*h)).or_else(|| s(vm, *h)),
+                    _ => None,
+                });
+                if let (Some(host_name), Some(port)) = (host_name, port) {
+                    if let Some(Obj::Host {
+                        state: HostState::Socket(shared),
+                        ..
+                    }) = vm.heap.get(this)
+                    {
+                        let tls = class == "Ljavax/net/ssl/SSLSocket;";
+                        if connect_socket_state(shared, &host_name, port, tls) {
+                            let peer = jstr(vm, &format!("{host_name}:{port}"));
+                            pseudo_set(vm, this, P_SOCKET_PEER, peer);
+                        }
+                    }
+                }
+            }
+            Some(None)
+        }
+        "connect" => {
+            let this = args.first().copied().unwrap_or(V::Ref(0));
+            let addr = args.get(1).copied().unwrap_or(V::Ref(0));
+            let timeout = args.get(2).map(|v| i64v(*v).max(0) as u64).unwrap_or(0);
+            let ok =
+                if let (V::Ref(this), Some((host_name, port))) = (this, inet_host_port(vm, addr)) {
+                    let tls = pseudo_get(vm, this, P_SOCKET_TLS).map(i32v) == Some(1);
+                    match vm.heap.get(this) {
+                        Some(Obj::Host {
+                            state: HostState::Socket(shared),
+                            ..
+                        }) => {
+                            let ok = connect_socket_state(shared, &host_name, port, tls);
+                            if ok && timeout != 0 {
+                                shared.borrow_mut().set_read_timeout(timeout);
+                                let peer = jstr(vm, &format!("{host_name}:{port}"));
+                                pseudo_set(vm, this, P_SOCKET_PEER, peer);
+                            }
+                            ok
+                        }
+                        _ => false,
+                    }
+                } else {
+                    false
+                };
+            let _ = ok;
+            Some(None)
+        }
+        "getInputStream" | "getOutputStream" => {
+            let this = match args.first().copied().unwrap_or(V::Ref(0)) {
+                V::Ref(h) => h,
+                _ => 0,
+            };
+            let state = match vm.heap.get(this) {
+                Some(Obj::Host {
+                    state: HostState::Socket(shared),
+                    ..
+                }) => HostState::Socket(shared.clone()),
+                _ => socket_shared(),
+            };
+            let desc = if name == "getInputStream" {
+                "Ljava/io/SocketInputStream;"
+            } else {
+                "Ljava/io/SocketOutputStream;"
+            };
+            Some(Some(host(vm, desc, state)))
+        }
+        "close" => {
+            if let V::Ref(h) = args.first().copied().unwrap_or(V::Ref(0)) {
+                if let Some(Obj::Host {
+                    state: HostState::Socket(shared),
+                    ..
+                }) = vm.heap.get(h)
+                {
+                    shared.borrow_mut().shutdown();
+                }
+            }
+            Some(None)
+        }
+        "isClosed" => {
+            let closed = match args.first().copied().unwrap_or(V::Ref(0)) {
+                V::Ref(h) => match vm.heap.get(h) {
+                    Some(Obj::Host {
+                        state: HostState::Socket(shared),
+                        ..
+                    }) => shared.borrow().closed,
+                    _ => false,
+                },
+                _ => false,
+            };
+            Some(Some(V::I32(closed as i32)))
+        }
+        "isConnected" => {
+            let connected = match args.first().copied().unwrap_or(V::Ref(0)) {
+                V::Ref(h) => match vm.heap.get(h) {
+                    Some(Obj::Host {
+                        state: HostState::Socket(shared),
+                        ..
+                    }) => {
+                        let st = shared.borrow();
+                        !st.closed && (st.tls.is_some() || st.plain.is_some())
+                    }
+                    _ => false,
+                },
+                _ => false,
+            };
+            Some(Some(V::I32(connected as i32)))
+        }
+        "setSoTimeout" => {
+            if let V::Ref(h) = args.first().copied().unwrap_or(V::Ref(0)) {
+                if let Some(Obj::Host {
+                    state: HostState::Socket(shared),
+                    ..
+                }) = vm.heap.get(h)
+                {
+                    shared
+                        .borrow_mut()
+                        .set_read_timeout(args.get(1).map(|v| i64v(*v).max(0) as u64).unwrap_or(0));
+                }
+            }
+            Some(None)
+        }
+        "setTcpNoDelay"
+        | "setKeepAlive"
+        | "setReuseAddress"
+        | "setSoLinger"
+        | "setTrafficClass"
+        | "startHandshake"
+        | "addHandshakeCompletedListener"
+        | "removeHandshakeCompletedListener" => Some(None),
+        "getUseClientMode" => Some(Some(V::I32(1))),
+        "getInetAddress" => {
+            let peer = match args.first().copied().unwrap_or(V::Ref(0)) {
+                V::Ref(h) => pseudo_get(vm, h, P_SOCKET_PEER)
+                    .and_then(|v| sv(vm, v))
+                    .unwrap_or_default(),
+                _ => String::new(),
+            };
+            let host_name = peer.split(':').next().unwrap_or("localhost");
+            Some(Some(host(
+                vm,
+                "Ljava/net/InetAddress;",
+                HostState::StrBuf(host_name.into()),
+            )))
+        }
+        "getPort" => {
+            let peer = match args.first().copied().unwrap_or(V::Ref(0)) {
+                V::Ref(h) => pseudo_get(vm, h, P_SOCKET_PEER)
+                    .and_then(|v| sv(vm, v))
+                    .unwrap_or_default(),
+                _ => String::new(),
+            };
+            let port = peer
+                .rsplit(':')
+                .next()
+                .and_then(|p| p.parse::<i32>().ok())
+                .unwrap_or(0);
+            Some(Some(V::I32(port)))
+        }
+        "getLocalPort" | "getSoTimeout" => Some(Some(V::I32(0))),
+        "shutdownInput" | "shutdownOutput" => Some(None),
+        _ => None,
+    }
+}
+
+fn socket_factory_call(
+    vm: &mut Vm,
+    class: &str,
+    name: &str,
+    sig: &str,
+    args: &[V],
+) -> Option<Option<V>> {
+    let tls = class == "Ljavax/net/ssl/SSLSocketFactory;";
+    match name {
+        "getDefault" => Some(Some(host(vm, class, HostState::Empty))),
+        "createSocket" => {
+            let desc = if tls {
+                "Ljavax/net/ssl/SSLSocket;"
+            } else {
+                "Ljava/net/Socket;"
+            };
+            let sock = new_socket(vm, tls, desc);
+            // createSocket(host, port) and the layered-socket overload connect
+            // eagerly. For the layered overload use the explicit host/port
+            // arguments; direct connections make the wrapped socket redundant.
+            let host_name = args[1..].iter().find_map(|a| match a {
+                V::Ref(h) if *h != 0 => sv(vm, V::Ref(*h)).or_else(|| s(vm, *h)),
+                _ => None,
+            });
+            let port = args[1..]
+                .iter()
+                .filter_map(|a| match a {
+                    V::I32(p) if *p > 0 && *p <= u16::MAX as i32 => Some(*p as u16),
+                    _ => None,
+                })
+                .next();
+            if sig != "()Ljava/net/Socket;" {
+                if let (V::Ref(sh), Some(host_name), Some(port)) = (sock, host_name, port) {
+                    if let Some(Obj::Host {
+                        state: HostState::Socket(shared),
+                        ..
+                    }) = vm.heap.get(sh)
+                    {
+                        if connect_socket_state(shared, &host_name, port, tls) {
+                            let peer = jstr(vm, &format!("{host_name}:{port}"));
+                            pseudo_set(vm, sh, P_SOCKET_PEER, peer);
+                        }
+                    }
+                }
+            }
+            Some(Some(sock))
+        }
+        _ => None,
+    }
 }

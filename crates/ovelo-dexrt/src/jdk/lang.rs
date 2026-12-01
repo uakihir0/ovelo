@@ -3390,6 +3390,7 @@ pub(crate) fn platform_enum_ordinal(class: &str, name: &str) -> Option<i32> {
 /// `ordinal()`/`compareTo`/`when` tables read them.
 pub(crate) fn platform_enum_consts(class: &str) -> Option<&'static [&'static str]> {
     Some(match class {
+        "Ljava/net/Proxy$Type;" => &["DIRECT", "HTTP", "SOCKS"],
         "Ljava/math/RoundingMode;" => &[
             "UP",
             "DOWN",
