@@ -9112,41 +9112,49 @@ fn group_layout_fallback(vm: &mut Vm, this: u32, _l: i32, _t: i32, r: i32, b: i3
         cur_l = cl + cw + mr;
     }
     if let Some(pos_v) = pseudo_get(vm, this, P_ADAPTERVIEW_SCROLL_POS) {
-        if i32v(pos_v) < 0 {
-            return;
-        }
-        let pos = i32v(pos_v).max(0) as usize;
-        let mut row: Option<(i32, i32)> = None;
-        for (i, c) in children(vm, this).into_iter().enumerate() {
-            let V::Ref(ch) = c else { continue };
-            if i == pos && ch != 0 {
-                row = Some((pint(vm, ch, P_TOP), pint(vm, ch, P_BOTTOM)));
-                break;
+        let viewport = (b - _t - pad_t - pad_b).max(0);
+        let content_bottom = children(vm, this)
+            .into_iter()
+            .filter_map(|c| match c {
+                V::Ref(ch) if ch != 0 => Some(pint(vm, ch, P_BOTTOM)),
+                _ => None,
+            })
+            .max()
+            .unwrap_or(0);
+        let max_y = (content_bottom - viewport).max(0);
+        let old = pint(vm, this, P_SCROLL_Y);
+        // Rows can shrink or disappear after the list was scrolled. Clamp
+        // the stale offset during layout or the remaining rows stay above
+        // the viewport and the list looks empty.
+        let old = if old > max_y {
+            pseudo_set(vm, this, P_SCROLL_Y, V::I32(max_y));
+            vm.view_gen = vm.view_gen.wrapping_add(1);
+            max_y
+        } else {
+            old
+        };
+        if i32v(pos_v) >= 0 {
+            let pos = i32v(pos_v).max(0) as usize;
+            let mut row: Option<(i32, i32)> = None;
+            for (i, c) in children(vm, this).into_iter().enumerate() {
+                let V::Ref(ch) = c else { continue };
+                if i == pos && ch != 0 {
+                    row = Some((pint(vm, ch, P_TOP), pint(vm, ch, P_BOTTOM)));
+                    break;
+                }
             }
-        }
-        if let Some((top, bottom)) = row {
-            let viewport = (b - _t - pad_t - pad_b).max(0);
-            let max_y = children(vm, this)
-                .into_iter()
-                .filter_map(|c| match c {
-                    V::Ref(ch) if ch != 0 => Some(pint(vm, ch, P_BOTTOM)),
-                    _ => None,
-                })
-                .max()
-                .unwrap_or(0)
-                - viewport;
-            let max_y = max_y.max(0);
-            let old = pint(vm, this, P_SCROLL_Y);
-            let new = if bottom - old > viewport {
-                (bottom - viewport).min(max_y)
-            } else if top < old {
-                top.min(max_y)
-            } else {
-                old
-            };
-            if new != old {
-                pseudo_set(vm, this, P_SCROLL_Y, V::I32(new));
-                vm.view_gen = vm.view_gen.wrapping_add(1);
+            if let Some((top, bottom)) = row {
+                let new = if bottom - old > viewport {
+                    (bottom - viewport).min(max_y)
+                } else if top < old {
+                    top.min(max_y)
+                } else {
+                    old
+                };
+                if new != old {
+                    pseudo_set(vm, this, P_SCROLL_Y, V::I32(new));
+                    vm.view_gen = vm.view_gen.wrapping_add(1);
+                }
             }
         }
         pseudo_set(vm, this, P_ADAPTERVIEW_SCROLL_POS, V::I32(-1));
