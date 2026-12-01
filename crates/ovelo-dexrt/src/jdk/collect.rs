@@ -1321,6 +1321,16 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
             {
                 pseudo_set(vm, h, P_TREE_COMPARATOR, args[1]);
             }
+            if params(sig).first() == Some(&"Ljava/util/SortedSet;") && is_tree_set_obj(vm, args[0])
+            {
+                if let Some(V::Ref(sh)) = args.get(1).copied() {
+                    if is_tree_set_obj(vm, V::Ref(sh)) {
+                        if let Some(cmp) = pseudo_get(vm, sh, P_TREE_COMPARATOR) {
+                            pseudo_set(vm, h, P_TREE_COMPARATOR, cmp);
+                        }
+                    }
+                }
+            }
             // List(Collection c): seed the new list with the source's
             // elements — the ctor otherwise lands as a no-op stub and
             // silently empties the copy. TreeSet constructors establish
@@ -4862,6 +4872,38 @@ mod set_tests {
             .flatten()
             .map(i32v)
             .unwrap_or(-1)
+    }
+
+    #[test]
+    fn tree_set_sorted_set_copy_keeps_comparator() {
+        let mut vm = tree_vm();
+        let src = vm.alloc_instance_raw("LMyTreeSet;").unwrap();
+        let reverse = collections_static(&mut vm, "reverseOrder", &[])
+            .ok()
+            .flatten()
+            .flatten()
+            .unwrap();
+        assert!(list_call(
+            &mut vm,
+            "<init>",
+            "(Ljava/util/Comparator;)V",
+            &[V::Ref(src), reverse]
+        )
+        .is_ok());
+        let low = super::super::boxed_integer(&mut vm, 500);
+        let high = super::super::boxed_integer(&mut vm, 1000);
+        assert_eq!(add(&mut vm, src, low), 1);
+        assert_eq!(add(&mut vm, src, high), 1);
+        let copy = vm.alloc_instance_raw("LMyTreeSet;").unwrap();
+        assert!(list_call(
+            &mut vm,
+            "<init>",
+            "(Ljava/util/SortedSet;)V",
+            &[V::Ref(copy), V::Ref(src)]
+        )
+        .is_ok());
+        assert_eq!(list_get(&vm, copy, 0), Some(high));
+        assert_eq!(list_get(&vm, copy, 1), Some(low));
     }
 
     #[test]
