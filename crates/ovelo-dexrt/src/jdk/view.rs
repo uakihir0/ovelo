@@ -1445,6 +1445,14 @@ fn seekbar_max(vm: &Vm, h: u32) -> i32 {
         .unwrap_or(100)
 }
 
+fn seekbar_progress(vm: &Vm, h: u32, max: i32) -> i32 {
+    pseudo_get(vm, h, P_PROGRESS)
+        .map(i32v)
+        .or_else(|| attr_int(vm, h, "progress"))
+        .unwrap_or(0)
+        .clamp(0, max)
+}
+
 /// Snapshot a dex view-tree node for host-side rendering.
 pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
     if h == 0 || pseudo_get(vm, h, P_IS_VIEW).is_none() {
@@ -1697,11 +1705,7 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
             });
     let seek = if desc.contains("SeekBar") || vm.extends_named(&desc, "SeekBar") {
         let max = seekbar_max(vm, h);
-        let progress = pseudo_get(vm, h, P_PROGRESS)
-            .map(i32v)
-            .or_else(|| attr_int(vm, h, "progress"))
-            .unwrap_or(0)
-            .clamp(0, max);
+        let progress = seekbar_progress(vm, h, max);
         Some((progress, max))
     } else {
         None
@@ -10538,7 +10542,7 @@ fn dispatch_seekbar_touch(vm: &mut Vm, h: u32, x: i32, action: i32) -> bool {
         }
     }
     if matches!(action, 0 | 2) {
-        let old = pseudo_get(vm, h, P_PROGRESS).map(i32v).unwrap_or(0);
+        let old = seekbar_progress(vm, h, max);
         if old != progress {
             pseudo_set(vm, h, P_PROGRESS, V::I32(progress));
             if let Some(l) = listener {
