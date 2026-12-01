@@ -10672,6 +10672,7 @@ pub(crate) fn dispatch_touch(
     if action == 0 && is_edit_text(vm, target) {
         clear_window_focus(vm);
         pseudo_set(vm, target, P_FOCUSED, V::I32(1));
+        pseudo_set(vm, target, P_EDIT_SELECT_ALL, V::I32(0));
     }
     // Modal popup semantics: ACTION_DOWN outside an open popup dismisses
     // it and is consumed instead of activating the background control.
@@ -11331,8 +11332,17 @@ pub(crate) fn dispatch_key(
                 .unwrap_or_default();
             let mut changed = false;
             let select_all = pseudo_get(vm, view, P_EDIT_SELECT_ALL).map(i32v) == Some(1);
-            if keycode == 67 && !ctrl {
-                if select_all {
+            if keycode == 67 {
+                if ctrl {
+                    let before = text.chars().count();
+                    while text.chars().last().is_some_and(char::is_whitespace) {
+                        text.pop();
+                    }
+                    while text.chars().last().is_some_and(|c| !c.is_whitespace()) {
+                        text.pop();
+                    }
+                    changed = text.chars().count() != before;
+                } else if select_all {
                     changed = !text.is_empty();
                     text.clear();
                 } else {
@@ -11369,11 +11379,13 @@ pub(crate) fn dispatch_key(
                     .unwrap_or_default();
                 let old_len = old_text.chars().count() as i32;
                 let new_len = text.chars().count() as i32;
-                let start = old_len.min(new_len);
-                let (removed, added) = if keycode == 67 {
-                    ((old_len - new_len).max(0), 0)
+                let (start, removed, added) = if select_all {
+                    (0, old_len, new_len)
+                } else if keycode == 67 {
+                    let removed = (old_len - new_len).max(0);
+                    (new_len, removed, 0)
                 } else {
-                    (0, (new_len - old_len).max(0))
+                    (old_len.min(new_len), 0, (new_len - old_len).max(0))
                 };
                 let old_v = jdynstr(vm, &old_text);
                 let new_v = jdynstr(vm, &text);
