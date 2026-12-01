@@ -8590,50 +8590,33 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
     let relative = !linear && vm.extends_named(&desc, "RelativeLayout");
     let grid = !linear && (desc.contains("GridLayout") || vm.extends_named(&desc, "GridLayout"));
     if grid {
-        let cols = attr_positive_int(vm, this, "columnCount")
+        let mut placements = grid_placements(vm, this, &kids);
+        for child in &mut placements {
+            measure_child(vm, this, child.ch, pw, 0, ph, 0, true);
+            child.width = pint(vm, child.ch, P_MEAS_W) & 0x00FF_FFFF;
+            child.height = pint(vm, child.ch, P_MEAS_H) & 0x00FF_FFFF;
+        }
+        let cols = grid_column_count(vm, this);
+        let rows = placements
+            .iter()
+            .map(|c| c.row + c.row_span)
+            .max()
             .unwrap_or(1)
             .max(1);
-        let mut cell_w = 0i32;
-        let mut cell_h = 0i32;
-        for c in kids.iter().copied() {
-            let V::Ref(ch) = c else { continue };
-            if ch == 0 || view_is_gone(vm, ch) {
-                continue;
-            }
-            measure_child(vm, this, ch, pw, 0, ph, 0, true);
-            let lp_obj = match pseudo_get(vm, ch, P_LP) {
-                Some(V::Ref(l)) => l,
-                _ => 0,
-            };
-            let ml = lp_field(vm, lp_obj, "leftMargin")
-                .and_then(|v| lp_px(vm, v))
-                .unwrap_or(0)
-                + lp_field(vm, lp_obj, "rightMargin")
-                    .and_then(|v| lp_px(vm, v))
-                    .unwrap_or(0);
-            let mv = lp_field(vm, lp_obj, "topMargin")
-                .and_then(|v| lp_px(vm, v))
-                .unwrap_or(0)
-                + lp_field(vm, lp_obj, "bottomMargin")
-                    .and_then(|v| lp_px(vm, v))
-                    .unwrap_or(0);
-            cell_w = cell_w.max((pint(vm, ch, P_MEAS_W) & 0x00FF_FFFF) + ml);
-            cell_h = cell_h.max((pint(vm, ch, P_MEAS_H) & 0x00FF_FFFF) + mv);
-        }
-        let rows = attr_positive_int(vm, this, "rowCount")
-            .unwrap_or_else(|| ((kids.len() as i32 + cols - 1) / cols).max(1))
-            .max(1);
+        let (col_widths, row_heights) = grid_axis_sizes(&placements, cols, rows);
+        let content_w: i32 = col_widths.iter().sum();
+        let content_h: i32 = row_heights.iter().sum();
         pseudo_set(
             vm,
             this,
             P_MEAS_W,
-            V::I32(resolve_size(cell_w * cols + pad_w, pw, true)),
+            V::I32(resolve_size(content_w + pad_w, pw, true)),
         );
         pseudo_set(
             vm,
             this,
             P_MEAS_H,
-            V::I32(resolve_size(cell_h * rows + pad_h, ph, true)),
+            V::I32(resolve_size(content_h + pad_h, ph, true)),
         );
         return;
     }
@@ -9175,62 +9158,211 @@ fn gravity_y(
     }
 }
 
+#[derive(Clone)]
+struct GridPlacement {
+    ch: u32,
+    row: usize,
+    col: usize,
+    row_span: usize,
+    col_span: usize,
+    width: i32,
+    height: i32,
+    ml: i32,
+    mt: i32,
+    mr: i32,
+    mb: i32,
+}
+
+fn grid_column_count(vm: &Vm, this: u32) -> usize {
+    attr_positive_int(vm, this, "columnCount")
+        .unwrap_or(1)
+        .max(1) as usize
+}
+
+fn grid_child_margins(vm: &Vm, ch: u32) -> (i32, i32, i32, i32) {
+    let lp_obj = match pseudo_get(vm, ch, P_LP) {
+        Some(V::Ref(lp)) => lp,
+        _ => 0,
+    };
+    (
+        lp_field(vm, lp_obj, "leftMargin")
+            .and_then(|v| lp_px(vm, v))
+            .unwrap_or(0),
+        lp_field(vm, lp_obj, "topMargin")
+            .and_then(|v| lp_px(vm, v))
+            .unwrap_or(0),
+        lp_field(vm, lp_obj, "rightMargin")
+            .and_then(|v| lp_px(vm, v))
+            .unwrap_or(0),
+        lp_field(vm, lp_obj, "bottomMargin")
+            .and_then(|v| lp_px(vm, v))
+            .unwrap_or(0),
+    )
+}
+
+/// Approximate GridLayout's row/column placement. Explicit XML cells win;
+/// unset axes are allocated in declaration order using the orientation's
+/// scan order, with occupied cells skipped so explicit holes stay empty.
+#[allow(clippy::needless_range_loop)]
+fn grid_placements(vm: &mut Vm, this: u32, kids: &[V]) -> Vec<GridPlacement> {
+    let cols = grid_column_count(vm, this);
+    let horizontal = attr_int(vm, this, "orientation").unwrap_or(0) == 0;
+    let visible: Vec<u32> = kids
+        .iter()
+        .filter_map(|c| match c {
+            V::Ref(ch) if *ch != 0 && !view_is_gone(vm, *ch) => Some(*ch),
+            _ => None,
+        })
+        .collect();
+    let declared_rows = attr_positive_int(vm, this, "rowCount").unwrap_or(1).max(1) as usize;
+    let row_capacity = declared_rows.max(visible.len()).max(1) + cols + 1;
+    let mut occupied = vec![vec![false; cols]; row_capacity];
+    let mut out = Vec::new();
+    for ch in visible {
+        let row_span = attr_positive_int(vm, ch, "layout_rowSpan")
+            .unwrap_or(1)
+            .max(1) as usize;
+        let col_span = attr_positive_int(vm, ch, "layout_columnSpan")
+            .unwrap_or(1)
+            .max(1) as usize;
+        let fixed_row = attr_int(vm, ch, "layout_row")
+            .filter(|n| *n >= 0)
+            .map(|n| n as usize);
+        let fixed_col = attr_int(vm, ch, "layout_column")
+            .filter(|n| *n >= 0)
+            .map(|n| n as usize);
+        let mut chosen = None;
+        let major_len = if horizontal { row_capacity } else { cols };
+        let minor_len = if horizontal { cols } else { row_capacity };
+        'scan: for major in 0..major_len {
+            for minor in 0..minor_len {
+                let (r, c) = if horizontal {
+                    (major, minor)
+                } else {
+                    // Vertical orientation scans down rows before moving to
+                    // the next column.
+                    (minor, major)
+                };
+                if fixed_row.is_some_and(|fr| fr != r) || fixed_col.is_some_and(|fc| fc != c) {
+                    continue;
+                }
+                if c + col_span > cols || r + row_span > row_capacity {
+                    continue;
+                }
+                let mut fits = true;
+                for rr in r..r + row_span {
+                    for cc in c..c + col_span {
+                        if occupied[rr][cc] {
+                            fits = false;
+                            break;
+                        }
+                    }
+                    if !fits {
+                        break;
+                    }
+                }
+                if fits {
+                    chosen = Some((r, c));
+                    break 'scan;
+                }
+            }
+        }
+        let (row, col) = chosen.unwrap_or((0, 0));
+        for rr in row..row + row_span {
+            for cc in col..col + col_span {
+                occupied[rr][cc] = true;
+            }
+        }
+        let (ml, mt, mr, mb) = grid_child_margins(vm, ch);
+        out.push(GridPlacement {
+            ch,
+            row,
+            col,
+            row_span,
+            col_span,
+            width: 0,
+            height: 0,
+            ml,
+            mt,
+            mr,
+            mb,
+        });
+    }
+    out
+}
+
+/// Per-column widths and per-row heights. Single-span children size their
+/// axis first; wider/taller spanned children distribute only the deficit.
+fn grid_axis_sizes(placements: &[GridPlacement], cols: usize, rows: usize) -> (Vec<i32>, Vec<i32>) {
+    let mut col_widths = vec![0i32; cols];
+    let mut row_heights = vec![0i32; rows.max(1)];
+    for c in placements {
+        let need_w = c.width + c.ml + c.mr;
+        let need_h = c.height + c.mt + c.mb;
+        if c.col_span == 1 && c.col < col_widths.len() {
+            col_widths[c.col] = col_widths[c.col].max(need_w);
+        }
+        if c.row_span == 1 && c.row < row_heights.len() {
+            row_heights[c.row] = row_heights[c.row].max(need_h);
+        }
+    }
+    for c in placements {
+        if c.col_span > 1 && c.col < col_widths.len() {
+            let end = (c.col + c.col_span).min(col_widths.len());
+            let cur: i32 = col_widths[c.col..end].iter().sum();
+            let deficit = (c.width + c.ml + c.mr - cur).max(0);
+            for w in &mut col_widths[c.col..end] {
+                *w += deficit / (end - c.col) as i32;
+            }
+        }
+        if c.row_span > 1 && c.row < row_heights.len() {
+            let end = (c.row + c.row_span).min(row_heights.len());
+            let cur: i32 = row_heights[c.row..end].iter().sum();
+            let deficit = (c.height + c.mt + c.mb - cur).max(0);
+            for h in &mut row_heights[c.row..end] {
+                *h += deficit / (end - c.row) as i32;
+            }
+        }
+    }
+    (col_widths, row_heights)
+}
+
 fn grid_layout_fallback(vm: &mut Vm, this: u32, r: i32, b: i32, l: i32, t: i32) {
     let _ = (r, b, l, t);
     let (pad_l, pad_t, _, _) = view_padding(vm, this);
-    let cols = attr_positive_int(vm, this, "columnCount")
+    let cols = grid_column_count(vm, this);
+    let kids = children(vm, this);
+    let mut placements = grid_placements(vm, this, &kids);
+    for child in &mut placements {
+        child.width = pint(vm, child.ch, P_MEAS_W) & 0x00FF_FFFF;
+        child.height = pint(vm, child.ch, P_MEAS_H) & 0x00FF_FFFF;
+    }
+    let rows = placements
+        .iter()
+        .map(|c| c.row + c.row_span)
+        .max()
         .unwrap_or(1)
         .max(1);
-    let kids = children(vm, this);
-    let mut cell_w = 0i32;
-    let mut cell_h = 0i32;
-    for c in kids.iter().copied() {
-        let V::Ref(ch) = c else { continue };
-        if ch == 0 || view_is_gone(vm, ch) {
-            continue;
-        }
-        let lp_obj = match pseudo_get(vm, ch, P_LP) {
-            Some(V::Ref(lp)) => lp,
-            _ => 0,
-        };
-        let ml = lp_field(vm, lp_obj, "leftMargin")
-            .and_then(|v| lp_px(vm, v))
-            .unwrap_or(0)
-            + lp_field(vm, lp_obj, "rightMargin")
-                .and_then(|v| lp_px(vm, v))
-                .unwrap_or(0);
-        let mv = lp_field(vm, lp_obj, "topMargin")
-            .and_then(|v| lp_px(vm, v))
-            .unwrap_or(0)
-            + lp_field(vm, lp_obj, "bottomMargin")
-                .and_then(|v| lp_px(vm, v))
-                .unwrap_or(0);
-        cell_w = cell_w.max((pint(vm, ch, P_MEAS_W) & 0x00FF_FFFF) + ml);
-        cell_h = cell_h.max((pint(vm, ch, P_MEAS_H) & 0x00FF_FFFF) + mv);
+    let (col_widths, row_heights) = grid_axis_sizes(&placements, cols, rows);
+    let mut x_offsets = Vec::with_capacity(cols);
+    let mut x = 0;
+    for w in &col_widths {
+        x_offsets.push(x);
+        x += *w;
     }
-    for (index, c) in kids.iter().copied().enumerate() {
-        let V::Ref(ch) = c else { continue };
-        if ch == 0 || view_is_gone(vm, ch) {
-            continue;
-        }
-        let lp_obj = match pseudo_get(vm, ch, P_LP) {
-            Some(V::Ref(lp)) => lp,
-            _ => 0,
-        };
-        let ml = lp_field(vm, lp_obj, "leftMargin")
-            .and_then(|v| lp_px(vm, v))
-            .unwrap_or(0);
-        let mt = lp_field(vm, lp_obj, "topMargin")
-            .and_then(|v| lp_px(vm, v))
-            .unwrap_or(0);
-        let cw = pint(vm, ch, P_MEAS_W) & 0x00FF_FFFF;
-        let chh = pint(vm, ch, P_MEAS_H) & 0x00FF_FFFF;
-        let col = index as i32 % cols;
-        let row = index as i32 / cols;
-        let cl = pad_l + col * cell_w + ml;
-        let ct = pad_t + row * cell_h + mt;
+    let mut y_offsets = Vec::with_capacity(rows);
+    let mut y = 0;
+    for h in &row_heights {
+        y_offsets.push(y);
+        y += *h;
+    }
+    for child in placements {
+        let cw = child.width;
+        let chh = child.height;
+        let cl = pad_l + x_offsets.get(child.col).copied().unwrap_or(0) + child.ml;
+        let ct = pad_t + y_offsets.get(child.row).copied().unwrap_or(0) + child.mt;
         let _ = vm.call_virtual(
-            ch,
+            child.ch,
             "layout",
             &[V::I32(cl), V::I32(ct), V::I32(cl + cw), V::I32(ct + chh)],
         );
