@@ -6814,6 +6814,10 @@ fn socket_factory_call(
                         ..
                     }) = vm.heap.get(sh)
                     {
+                        if tls && sig.contains('Z') {
+                            let auto_close = args.last().map(|v| i64v(*v) != 0).unwrap_or(true);
+                            shared.borrow_mut().keep_underlying_on_close = !auto_close;
+                        }
                         let layered = if tls {
                             args.get(1).copied().and_then(|v| match v {
                                 V::Ref(h) => match vm.heap.get(h) {

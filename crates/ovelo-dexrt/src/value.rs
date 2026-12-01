@@ -97,6 +97,8 @@ pub struct SocketState {
     pub is_tls: bool,
     /// Last `setSoTimeout` timeout in milliseconds.
     pub read_timeout_ms: u64,
+    /// Layered TLS socket created with `autoClose=false`.
+    pub keep_underlying_on_close: bool,
 }
 
 impl SocketState {
@@ -152,6 +154,10 @@ impl SocketState {
     /// Shutdown the underlying TCP transport.
     pub fn shutdown(&mut self) {
         self.closed = true;
+        if self.keep_underlying_on_close {
+            self.tls = None;
+            return;
+        }
         if let Some(tls) = self.tls.as_mut() {
             let _ = tls.sock.shutdown(std::net::Shutdown::Both);
         } else if let Some(plain) = self.plain.as_mut() {
