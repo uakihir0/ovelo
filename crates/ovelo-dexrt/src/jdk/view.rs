@@ -2742,6 +2742,29 @@ pub(crate) fn call(
         {
             pseudo_get(vm, this, P_ADAPTERVIEW_SELECTED_POS).map(Some)
         }
+        "getItemAtPosition" | "getSelectedItem"
+            if class.contains("AdapterView")
+                || class.contains("Spinner")
+                || class.contains("ListView")
+                || vm.assignable_desc(class, "Landroid/widget/AdapterView;") =>
+        {
+            let pos = if name == "getSelectedItem" {
+                pseudo_get(vm, this, P_ADAPTERVIEW_SELECTED_POS)
+                    .map(i32v)
+                    .unwrap_or(0)
+            } else {
+                args.get(1).copied().map(i32v).unwrap_or(0)
+            };
+            let item = match pseudo_get(vm, this, P_ADAPTERVIEW_ADAPTER) {
+                Some(V::Ref(adapter)) if adapter != 0 => vm
+                    .call_virtual(adapter, "getItem", &[V::I32(pos)])
+                    .ok()
+                    .flatten()
+                    .unwrap_or(V::Ref(0)),
+                _ => V::Ref(0),
+            };
+            Some(Some(item))
+        }
         "setAdapter"
             if class.contains("RecyclerView")
                 || vm.assignable_desc(class, "Landroidx/recyclerview/widget/RecyclerView;") =>
