@@ -832,11 +832,13 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Option<Option<
                     Some(Obj::Array { data, .. }) => {
                         let a = args.get(1).map(|v| i32v(*v) as usize).unwrap_or(0);
                         let n = args.get(2).map(|v| i32v(*v) as usize).unwrap_or(usize::MAX);
-                        data.iter()
+                        let units: Vec<u16> = data
+                            .iter()
                             .skip(a)
                             .take(n)
-                            .filter_map(|v| char::from_u32(i32v(*v) as u32))
-                            .collect()
+                            .map(|v| i32v(*v) as u16)
+                            .collect();
+                        String::from_utf16_lossy(&units)
                     }
                     _ => v_to_s(vm, args[0]),
                 },
