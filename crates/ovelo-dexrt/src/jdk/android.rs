@@ -4630,12 +4630,24 @@ fn audio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
             Some(Some(V::I32((rate * channels).max(2048) as i32)))
         }
         "getState" if class == "Landroid/media/AudioTrack;" => Some(Some(V::I32(1))),
-        "getPlayState" => Some(Some(V::I32(audio_track_state(vm, this) as i32))),
+        "getPlayState" => {
+            // Internal state 4 is MODE_STREAM stop draining its tail; the
+            // public Java API reports that transitional state as PLAYING.
+            // Polling the state is also what lets the lightweight emulation
+            // finish that tail once its wall-clock duration has elapsed.
+            audio_update_consumed(vm, this);
+            let state = audio_track_state(vm, this);
+            Some(Some(V::I32(if state == 4 { 3 } else { state as i32 })))
+        }
         "play" => {
             if crate::dbg_flag("AUDIODBG") {
                 eprintln!(
-                    "[audio] play rate={} written={}",
+                    "[audio] play rate={} enc={} ch={:#x} frame={} cap={} written={}",
                     pseudo_i64(vm, this, P_AUDIO_SAMPLE_RATE),
+                    pseudo_i64(vm, this, P_AUDIO_ENCODING),
+                    pseudo_i64(vm, this, P_AUDIO_CHANNEL_MASK),
+                    audio_frame_size(vm, this),
+                    pseudo_i64(vm, this, P_AUDIO_BUFFER_SIZE),
                     pseudo_i64(vm, this, P_AUDIO_WRITTEN)
                 );
             }
