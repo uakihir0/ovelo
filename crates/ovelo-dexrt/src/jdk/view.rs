@@ -12291,6 +12291,39 @@ pub(crate) fn content_frame_of(vm: &mut Vm, window: u32) -> Option<u32> {
     find_in_tree(vm, d, ANDROID_ID_CONTENT)
 }
 
+/// Resize the synthetic legacy action-bar decor children. The normal
+/// decor sync only knows the outer window bounds; these children are
+/// host-created framework widgets and never pass through dex layout.
+/// Returns whether `decor` is one of these marked legacy decors.
+pub(crate) fn sync_legacy_action_bar_frames(vm: &mut Vm, decor: u32, w: i32, h: i32) -> bool {
+    if pseudo_get(vm, decor, P_LEGACY_ACTION_BAR_DECOR) != Some(V::I32(1)) {
+        return false;
+    }
+    frame_set(vm, decor, 0, 0, w, h);
+    for c in children(vm, decor) {
+        let V::Ref(ch) = c else { continue };
+        match pseudo_get(vm, ch, P_VIEW_ID) {
+            Some(V::I32(id)) if id == ANDROID_ID_ACTION_BAR => {
+                frame_set(vm, ch, 0, 0, w, 56);
+                for b in children(vm, ch) {
+                    if let V::Ref(bh) = b {
+                        if pseudo_get(vm, bh, P_ACTION_BUTTON).is_some() {
+                            let l = pint(vm, bh, P_LEFT);
+                            let r = pint(vm, bh, P_RIGHT);
+                            frame_set(vm, bh, l, 6, r, 50);
+                        }
+                    }
+                }
+            }
+            Some(V::I32(id)) if id == ANDROID_ID_CONTENT => {
+                frame_set(vm, ch, 0, 56, w, h);
+            }
+            _ => {}
+        }
+    }
+    true
+}
+
 pub(crate) fn legacy_actionbar_decor(vm: &Vm, activity: u32) -> Option<u32> {
     let d = *vm.decor_roots.get(&activity)?;
     if pseudo_get(vm, d, P_LEGACY_ACTION_BAR_DECOR) == Some(V::I32(1)) {
