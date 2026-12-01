@@ -4623,8 +4623,7 @@ pub(crate) fn call(
             // view holds the action until a layout pass has run.
             if let Some(V::Ref(r)) = args.get(1).copied() {
                 if r != 0 {
-                    let laid_out =
-                        pint(vm, this, P_RIGHT).saturating_sub(pint(vm, this, P_LEFT)) != 0;
+                    let laid_out = layout_done(vm, this);
                     if laid_out {
                         vm.enqueue_runnable(r, true);
                     } else {
