@@ -395,14 +395,35 @@ fn is_iter(class: &str) -> bool {
             && (class.starts_with("Ljava/util/") || class.starts_with("Landroid/util/"))
 }
 
+/// Whether `class` or one of its dex/host superclasses is a `target`.
+/// `desc_is_a` alone only sees the exact host table entry, so a dex
+/// `class MySet extends TreeSet` otherwise behaves like a list.
+fn runtime_class_is_a(vm: &Vm, class: &str, target: &str) -> bool {
+    let mut d = class.to_string();
+    for _ in 0..32 {
+        if desc_is_a(&d, target) {
+            return true;
+        }
+        let Some(next) = vm.super_desc(&d) else {
+            return false;
+        };
+        if next == d {
+            return false;
+        }
+        d = next;
+    }
+    false
+}
+
 /// Whether the receiver's own class is a `Set` — checked on the object,
 /// not the call site's declared type (guests declare `Collection`).
 fn is_set_obj(vm: &Vm, v: V) -> bool {
     match v {
         V::Ref(h) if h != 0 => {
-            desc_is_a(&class_of(vm, v), "Ljava/util/Set;")
-                || desc_is_a(&class_of(vm, v), "Landroid/util/ArraySet;")
-                || class_of(vm, v).contains("$Set;")
+            let class = class_of(vm, v);
+            runtime_class_is_a(vm, &class, "Ljava/util/Set;")
+                || runtime_class_is_a(vm, &class, "Landroid/util/ArraySet;")
+                || class.contains("$Set;")
         }
         _ => false,
     }
@@ -4608,4 +4629,42 @@ fn sparse_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Op
         }
         _ => None,
     })
+}
+
+#[cfg(test)]
+mod set_tests {
+    use super::*;
+    use crate::Vm;
+    use ovelo_dex::DexFile;
+
+    #[test]
+    fn dex_treeset_subclass_rejects_duplicate_identity() {
+        let c = ovelo_dex::testdex::C {
+            ext: false,
+            class: "LMyTreeSet;",
+            sup: Some("Ljava/util/TreeSet;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        };
+        let (bytes, _) = ovelo_dex::testdex::build(&[c]);
+        let mut vm = Vm::new(DexFile::open(bytes).unwrap()).unwrap();
+        let set = vm.alloc_instance_raw("LMyTreeSet;").unwrap();
+        let item = vm.alloc_instance_raw("LMyTreeSet;").unwrap();
+        let sig = "(Ljava/lang/Object;)Z";
+        let first = list_call(&mut vm, "add", sig, &[V::Ref(set), V::Ref(item)])
+            .ok()
+            .flatten()
+            .flatten()
+            .unwrap();
+        let second = list_call(&mut vm, "add", sig, &[V::Ref(set), V::Ref(item)])
+            .ok()
+            .flatten()
+            .flatten()
+            .unwrap();
+        assert_eq!(i32v(first), 1);
+        assert_eq!(i32v(second), 0);
+        assert_eq!(list_len(&vm, set), Some(1));
+    }
 }
