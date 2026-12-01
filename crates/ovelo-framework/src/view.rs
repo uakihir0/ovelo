@@ -96,6 +96,8 @@ pub struct View {
     pub image: Option<(u32, u32, std::rc::Rc<Vec<u8>>)>,
     /// Content padding `(left, top, right, bottom)` in px.
     pub padding: (i32, i32, i32, i32),
+    /// SeekBar `(progress, max)` when this leaf is a seek widget.
+    pub seek: Option<(i32, i32)>,
     /// ImageView scaleType enum (default fitCenter=3).
     pub scale_type: i32,
     /// `setOnClickListener` — fired on tap inside the laid-out rect.
@@ -138,6 +140,7 @@ impl View {
             background: None,
             image: None,
             padding: (0, 0, 0, 0),
+            seek: None,
             scale_type: 3,
             on_click: None,
             custom_ops: None,

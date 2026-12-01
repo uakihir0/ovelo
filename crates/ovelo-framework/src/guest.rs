@@ -571,7 +571,19 @@ fn make_dex_view(vm: &Vm, info: &ovelo_dexrt::DexViewInfo, fonts: &Rc<FontSet>) 
     {
         GuestView::Text(TextView::new("", 16.0, dark, fonts.clone()))
     } else {
-        GuestView::Plain(View::new(lp.0, lp.1, Size::default()))
+        GuestView::Plain({
+            let mut v = View::new(
+                lp.0,
+                lp.1,
+                if info.seek.is_some() {
+                    Size { w: 120, h: 32 }
+                } else {
+                    Size::default()
+                },
+            );
+            v.seek = info.seek;
+            v
+        })
     }
 }
 
@@ -619,6 +631,10 @@ fn update_dex_view(g: &mut GuestView, info: &ovelo_dexrt::DexViewInfo) {
         }
         if v.padding != info.padding {
             v.padding = info.padding;
+            changed = true;
+        }
+        if v.seek != info.seek {
+            v.seek = info.seek;
             changed = true;
         }
         if v.scale_type != info.scale_type {
