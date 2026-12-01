@@ -1348,6 +1348,26 @@ fn run_activity_cbs(vm: &mut ovelo_dexrt::Vm, this: u32, callbacks: &[String]) {
         // AOSP ActivityThread calls onPostResume after onResume; androidx
         // FragmentActivity dispatches FragmentManager resume from there —
         // without it fragments stay capped at STARTED forever.
+        if cb == "onCreate" {
+            // AOSP performCreate calls onPostCreate after the activity's
+            // own onCreate; small legacy games often create their content
+            // there rather than in onCreate itself.
+            let r2 = vm
+                .call_virtual(this, "onPostCreate", &[])
+                .and_then(|v| match v {
+                    s @ Some(_) => Ok(s),
+                    None => vm.call_virtual(this, "onPostCreate", &[ovelo_dexrt::V::Ref(0)]),
+                })
+                .inspect_err(|e| println!("callback onPostCreate crashed: {e}"));
+            println!(
+                "callback onPostCreate ({})",
+                if matches!(r2, Ok(Some(_))) {
+                    "dex"
+                } else {
+                    "framework"
+                }
+            );
+        }
         if cb == "onResume" {
             let r2 = vm
                 .call_virtual(this, "onPostResume", &[])

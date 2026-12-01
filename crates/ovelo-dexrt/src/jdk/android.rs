@@ -8117,6 +8117,7 @@ fn context_call(
         | "onBackPressed"
         | "onUserInteraction"
         | "onPostResume"
+        | "onPostCreate"
         | "navigateUpTo"
         | "navigateUpToFromChild"
         | "shouldUpRecreateTask" => {
@@ -8166,6 +8167,7 @@ fn context_call(
                 }
                 "onUserInteraction"
                 | "onPostResume"
+                | "onPostCreate"
                 | "onRetainNonConfigurationInstance"
                 | "moveTaskToBack" => Some(None),
                 "navigateUpTo"

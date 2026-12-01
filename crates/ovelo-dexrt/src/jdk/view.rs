@@ -4617,13 +4617,19 @@ pub(crate) fn call(
         // passes from unrelated queued callbacks.
         "getContentCaptureSession" => Some(Some(V::Ref(0))),
         "post" | "postOnAnimation" => {
-            // AttachInfo.mRunQueue work runs on the next traversal —
-            // our drain pass is the same tick; Compose's OwnerSnapshot
-            // and AndroidComposeView's invalidation dispatcher post
-            // here (dropping the runnable = silent blank).
+            // View.post is the standard Android idiom for running after
+            // the target's first layout. The main drain otherwise happens
+            // before that layout in the same tick, so a not-yet-laid-out
+            // view holds the action until a layout pass has run.
             if let Some(V::Ref(r)) = args.get(1).copied() {
                 if r != 0 {
-                    vm.enqueue_runnable(r, true);
+                    let laid_out =
+                        pint(vm, this, P_RIGHT).saturating_sub(pint(vm, this, P_LEFT)) != 0;
+                    if laid_out {
+                        vm.enqueue_runnable(r, true);
+                    } else {
+                        vm.enqueue_view_post_after_layout(r, true);
+                    }
                 }
             }
             Some(Some(V::I32(1)))
@@ -9238,13 +9244,18 @@ fn lp_ctor(vm: &mut Vm, class: &str, sig: &str, args: &[V]) {
             }
         }
         let _ = class;
-    } else if sig == "(II)V" || sig == "(IIF)V" {
+    } else if sig == "(II)V" || sig == "(III)V" || sig == "(IIF)V" {
         for (f, a) in [("width", args.get(1)), ("height", args.get(2))] {
             if let Some(v) = a.copied().and_then(|v| lp_px(vm, v)) {
                 writes.push((f.to_string(), "I".to_string(), V::I32(v)));
             }
         }
-        if sig == "(IIF)V" {
+        if sig == "(III)V" {
+            // FrameLayout.LayoutParams(width, height, gravity).
+            if let Some(v) = args.get(3).copied() {
+                writes.push(("gravity".to_string(), "I".to_string(), v));
+            }
+        } else if sig == "(IIF)V" {
             if let Some(v) = args.get(3).copied() {
                 writes.push(("weight".to_string(), "F".to_string(), v));
             }

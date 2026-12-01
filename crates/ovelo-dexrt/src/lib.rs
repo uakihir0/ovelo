@@ -545,6 +545,10 @@ pub struct Vm {
     /// deadlocks on self-rescheduling executors). Drained at the
     /// outermost `call_virtual` boundary.
     pub pending_runnables: std::collections::VecDeque<(u32, bool)>,
+    /// `View.post` actions queued before the target's first layout.
+    /// Android's posted view actions observe measured dimensions, so the
+    /// frame loop promotes these only after a layout pass has run.
+    pub(crate) view_posts_after_layout: Vec<(u32, bool)>,
     /// Executor objects created by `Executors.newSingleThreadExecutor`.
     /// Their tasks must run one at a time; treating `execute` as an
     /// unbounded global queue lets rate limiters (kotlinx/Tasks.org
@@ -1157,6 +1161,7 @@ impl Vm {
             provider_authorities: HashMap::new(),
             activity_menu_created: hashbrown::HashSet::new(),
             pending_runnables: std::collections::VecDeque::new(),
+            view_posts_after_layout: Vec::new(),
             single_executors: hashbrown::HashSet::new(),
             executor_queues: HashMap::new(),
             executor_active: HashMap::new(),
@@ -2576,6 +2581,19 @@ impl Vm {
     /// internal queue, so all `reparked` tags are cleared — a waiting
     /// parker must retry those workers rather than assume they are
     /// still idle.
+    pub(crate) fn enqueue_view_post_after_layout(&mut self, r: u32, on_main: bool) {
+        self.view_posts_after_layout.push((r, on_main));
+    }
+
+    /// Promote deferred view posts once a layout pass has published
+    /// measured dimensions. They still run through the normal main queue
+    /// so executor/thread dispatch and cancellation keep one ordering.
+    pub fn release_view_posts_after_layout(&mut self) {
+        for (r, on_main) in std::mem::take(&mut self.view_posts_after_layout) {
+            self.enqueue_runnable(r, on_main);
+        }
+    }
+
     pub(crate) fn enqueue_runnable(&mut self, r: u32, on_main: bool) {
         if std::env::var("OVELO_DRAINDBG").is_ok() {
             eprintln!("[drain] enqueue h{} main={}", r, on_main);
@@ -2611,6 +2629,7 @@ impl Vm {
     /// `delayed_runnables` between ticks) instead of on the idle cadence.
     pub fn has_queued_runnables(&self) -> bool {
         !self.pending_runnables.is_empty()
+            || !self.view_posts_after_layout.is_empty()
             || !self.delayed_runnables.is_empty()
             || !self.coroutine_sleepers.is_empty()
             || !self.coroutine_ready.is_empty()
@@ -2647,6 +2666,7 @@ impl Vm {
     /// drop a queued runnable without running it.
     pub(crate) fn remove_runnable(&mut self, r: u32) {
         self.pending_runnables.retain(|(h, _)| *h != r);
+        self.view_posts_after_layout.retain(|(h, _)| *h != r);
         self.delayed_runnables.retain(|(h, _, _)| *h != r);
         self.unparkable_delayed.remove(&r);
         self.unparkable_delayed_due.remove(&r);

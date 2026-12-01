@@ -2598,6 +2598,9 @@ pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, frame: u32, win_w: i32,
     // Firing it for a skipped clean-tree walk just re-enters guest code
     // every frame; adapter fills still get the real pass that lays them out.
     if do_layout {
+        if drove {
+            vm.release_view_posts_after_layout();
+        }
         ovelo_dexrt::fire_pre_draw(vm, root);
         if drove {
             ovelo_dexrt::fire_global_layout(vm, root);
