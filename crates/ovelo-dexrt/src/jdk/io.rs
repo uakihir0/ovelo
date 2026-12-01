@@ -1120,7 +1120,20 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                     return Ok(Some(Some(match shared.borrow_mut().read(&mut b) {
                         Ok(0) => V::I32(-1),
                         Ok(_) => V::I32(b[0] as i32),
-                        Err(_) => V::I32(-1),
+                        Err(e)
+                            if matches!(
+                                e.kind(),
+                                std::io::ErrorKind::TimedOut | std::io::ErrorKind::WouldBlock
+                            ) =>
+                        {
+                            return Err(vm.throw_builtin(
+                                "Ljava/net/SocketTimeoutException;",
+                                "socket read timed out",
+                            ));
+                        }
+                        Err(e) => {
+                            return Err(vm.throw_builtin("Ljava/io/IOException;", &e.to_string()));
+                        }
                     })));
                 }
                 let len = first_array_len.unwrap_or(0);
@@ -1131,7 +1144,23 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                     .unwrap_or(len.saturating_sub(off))
                     .min(len.saturating_sub(off));
                 let mut buf = vec![0u8; want];
-                let n = shared.borrow_mut().read(&mut buf).unwrap_or_default();
+                let n = match shared.borrow_mut().read(&mut buf) {
+                    Ok(n) => n,
+                    Err(e)
+                        if matches!(
+                            e.kind(),
+                            std::io::ErrorKind::TimedOut | std::io::ErrorKind::WouldBlock
+                        ) =>
+                    {
+                        return Err(vm.throw_builtin(
+                            "Ljava/net/SocketTimeoutException;",
+                            "socket read timed out",
+                        ));
+                    }
+                    Err(e) => {
+                        return Err(vm.throw_builtin("Ljava/io/IOException;", &e.to_string()));
+                    }
+                };
                 if n == 0 && want != 0 {
                     return Ok(Some(Some(V::I32(-1))));
                 }
@@ -1167,7 +1196,9 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                     Some(v) => chunk.push(i64v(*v) as u8),
                     _ => {}
                 }
-                let _ = shared.borrow_mut().write_all(&chunk);
+                if let Err(e) = shared.borrow_mut().write_all(&chunk) {
+                    return Err(vm.throw_builtin("Ljava/io/IOException;", &e.to_string()));
+                }
                 return Ok(Some(None));
             }
             "flush" => return Ok(Some(None)),
