@@ -12180,10 +12180,12 @@ pub(crate) fn dispatch_key(
                 Some(V::Ref(m)) if m != 0 => m,
                 _ => 0,
             };
-            if menu != 0 && matches!(pseudo_get(vm, menu, P_POPUP_ROOT), Some(V::Ref(r)) if r != 0)
-            {
-                list_popup_dismiss(vm, menu);
-                return Ok(true);
+            if menu != 0 {
+                let open = innermost_open_menu_popup(vm, menu);
+                if matches!(pseudo_get(vm, open, P_POPUP_ROOT), Some(V::Ref(r)) if r != 0) {
+                    list_popup_dismiss(vm, open);
+                    return Ok(true);
+                }
             }
             let _ = vm.call_virtual(vm.cur_activity, "onBackPressed", &[]);
         }
@@ -14330,6 +14332,33 @@ fn list_popup_show(vm: &mut Vm, popup: u32) {
     if crate::dbg_flag("OVELO_TOUCHDBG") {
         eprintln!("[touchdbg] listpopup show root h{root} rows={rows} at {x},{y} {width}x{height}");
     }
+}
+
+/// The deepest legacy menu in the chain that currently owns a popup.
+/// Opening a submenu replaces its parent's popup, so Back must dismiss
+/// that innermost submenu rather than falling through to activity
+/// navigation merely because the parent no longer has a root.
+fn innermost_open_menu_popup(vm: &Vm, menu: u32) -> u32 {
+    let mut cur = menu;
+    for _ in 0..8 {
+        let next = menu_items(vm, cur).into_iter().find_map(|item| {
+            let V::Ref(ih) = item else { return None };
+            match pseudo_get(vm, ih, P_ITEM_SUBMENU) {
+                Some(V::Ref(sh))
+                    if sh != 0
+                        && matches!(pseudo_get(vm, sh, P_POPUP_ROOT), Some(V::Ref(r)) if r != 0) =>
+                {
+                    Some(sh)
+                }
+                _ => None,
+            }
+        });
+        match next {
+            Some(sh) => cur = sh,
+            None => break,
+        }
+    }
+    cur
 }
 
 fn list_popup_dismiss(vm: &mut Vm, popup: u32) {
