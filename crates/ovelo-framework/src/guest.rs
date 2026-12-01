@@ -2479,7 +2479,11 @@ fn abs_origin(vm: &Vm, views: &HashMap<u32, Rc<RefCell<GuestView>>>, mut cur: u3
 /// against: a hardcoded size lays out the content wider than the
 /// buffer and clips the right/bottom columns offscreen.
 pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, frame: u32, win_w: i32, win_h: i32) {
-    let do_layout = frame.is_multiple_of(30);
+    // The caller already gates this pass on view-tree mutations (plus a
+    // slow catch-all). Suppressing the first mutated traversal until a
+    // later frame can leave a freshly attached content root permanently
+    // unlaid-out when the view generation was consumed before attachment.
+    let do_layout = true;
     let do_scroll = vm.scroll_animation_active();
     if !do_layout && !do_scroll {
         return;
