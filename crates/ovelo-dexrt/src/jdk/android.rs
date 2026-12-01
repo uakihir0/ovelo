@@ -4583,6 +4583,18 @@ fn audio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
             };
             Some(Some(jstr(vm, &ms.to_string())))
         }
+        "setAudioSource" if class == "Landroid/media/AudioRecord$Builder;" => Some(Some(args[0])),
+        "build" if class == "Landroid/media/AudioRecord$Builder;" => {
+            let v = host(vm, "Landroid/media/AudioRecord;", HostState::Empty);
+            if let V::Ref(h) = v {
+                // The builder overload used by simple recorders does not
+                // expose the sample rate unless a format supplied one. Use
+                // Android's common 44.1kHz default so x-scale calculations
+                // do not divide by zero.
+                pseudo_set(vm, h, P_AUDIO_SAMPLE_RATE, V::I32(44100));
+            }
+            Some(Some(v))
+        }
         "build" if class == "Landroid/media/AudioFormat$Builder;" => {
             let v = host(vm, "Landroid/media/AudioFormat;", HostState::Empty);
             if let V::Ref(fh) = v {
@@ -4646,15 +4658,37 @@ fn audio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
             Some(Some(V::I32((rate * channels).max(2048) as i32)))
         }
         "getState" if class == "Landroid/media/AudioTrack;" => Some(Some(V::I32(1))),
-        "getPlayState" => {
-            // Internal state 4 is MODE_STREAM stop draining its tail; the
-            // public Java API reports that transitional state as PLAYING.
-            // Polling the state is also what lets the lightweight emulation
-            // finish that tail once its wall-clock duration has elapsed.
-            audio_update_consumed(vm, this);
-            let state = audio_track_state(vm, this);
-            Some(Some(V::I32(if state == 4 { 3 } else { state as i32 })))
+        "getState" if class == "Landroid/media/AudioRecord;" => Some(Some(V::I32(1))),
+        "getRecordingState" if class == "Landroid/media/AudioRecord;" => Some(Some(V::I32(3))),
+        "startRecording" | "stop" | "release" if class == "Landroid/media/AudioRecord;" => {
+            Some(None)
         }
+        "read" if class == "Landroid/media/AudioRecord;" => {
+            // Without a host microphone, expose a valid silent input rather
+            // than failing construction. This keeps oscilloscope/tuner style
+            // apps interactive while reporting no signal.
+            let array_form = args.len() >= 4;
+            let (off, count) = if array_form {
+                (
+                    args.get(2).map(|v| i64v(*v).max(0) as usize).unwrap_or(0),
+                    args.get(3).map(|v| i64v(*v).max(0) as usize).unwrap_or(0),
+                )
+            } else {
+                (
+                    0,
+                    args.get(2).map(|v| i64v(*v).max(0) as usize).unwrap_or(0),
+                )
+            };
+            if let Some(V::Ref(h)) = args.get(1).copied() {
+                if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(h) {
+                    for v in data.iter_mut().skip(off).take(count) {
+                        *v = V::I32(0);
+                    }
+                }
+            }
+            Some(Some(V::I32(count as i32)))
+        }
+
         "play" => {
             if crate::dbg_flag("AUDIODBG") {
                 eprintln!(

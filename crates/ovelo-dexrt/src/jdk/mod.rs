@@ -4444,6 +4444,7 @@ pub(crate) fn host_supers(d: &str) -> &'static [&'static str] {
         | "Landroid/media/session/PlaybackState$CustomAction;"
         | "Landroid/media/session/PlaybackState$CustomAction$Builder;"
         | "Landroid/media/AudioRecord;"
+        | "Landroid/media/AudioRecord$Builder;"
         | "Landroid/media/Image;"
         | "Landroid/hardware/Camera;"
         | "Landroid/hardware/camera2/CameraManager;"
