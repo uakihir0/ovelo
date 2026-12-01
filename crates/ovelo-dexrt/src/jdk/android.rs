@@ -40,6 +40,7 @@ const P_CLIP_URI: u32 = u32::MAX - 823;
 const P_CLIP_INTENT: u32 = u32::MAX - 824;
 const P_MEDIA_PREPARED: u32 = u32::MAX - 825;
 const P_MEDIA_COMPLETION: u32 = u32::MAX - 826;
+const P_ACTIVITY_ACTION_BAR: u32 = u32::MAX - 909;
 
 fn flt32(v: V) -> f32 {
     f64v(v) as f32
@@ -8360,8 +8361,24 @@ fn context_call(
             };
             Some(Some(V::Ref(view::current_focus_in_activity(vm, act))))
         }
+        "getActionBar" => {
+            let act = match args.first() {
+                Some(V::Ref(h)) => *h,
+                _ => 0,
+            };
+            let ab = match pseudo_get(vm, act, P_ACTIVITY_ACTION_BAR) {
+                Some(v @ V::Ref(h)) if h != 0 => v,
+                _ => {
+                    let ab = host(vm, "Landroid/app/ActionBar;", HostState::Empty);
+                    if let V::Ref(h) = ab {
+                        pseudo_set(vm, act, P_ACTIVITY_ACTION_BAR, V::Ref(h));
+                    }
+                    ab
+                }
+            };
+            Some(Some(ab))
+        }
         "getWindowManager"
-        | "getActionBar"
         | "getFragmentManager"
         | "getLoaderManager"
         | "getMediaController"
@@ -8542,6 +8559,43 @@ fn context_call(
             };
             Some(Some(V::I32(handled as i32)))
         }
+        // Legacy ActionBar chrome is host-rendered; most configuration
+        // calls are compatibility no-ops, but they must not look like
+        // unimplemented framework methods to legacy activities.
+        "setDisplayHomeAsUpEnabled"
+        | "setDisplayShowHomeEnabled"
+        | "setDisplayUseLogoEnabled"
+        | "setDisplayShowTitleEnabled"
+        | "setDisplayShowCustomEnabled"
+        | "setDisplayOptions"
+        | "setHomeButtonEnabled"
+        | "setHomeAsUpIndicator"
+        | "setHomeActionContentDescription"
+        | "setIcon"
+        | "setLogo"
+        | "setCustomView"
+        | "setBackgroundDrawable"
+        | "setStackedBackgroundDrawable"
+        | "setSplitBackgroundDrawable"
+        | "setNavigationMode"
+        | "setSelectedNavigationItem"
+        | "setListNavigationCallbacks"
+        | "selectTab"
+        | "addTab"
+        | "removeTab"
+        | "removeTabAt"
+        | "removeAllTabs"
+        | "setElevation"
+        | "show"
+        | "hide" => Some(None),
+        "isShowing" | "isTitleTruncated" | "isShowingOverflowMenu" => Some(Some(V::I32(0))),
+        "getHeight"
+        | "getNavigationMode"
+        | "getSelectedNavigationIndex"
+        | "getNavigationItemCount"
+        | "getTabCount"
+        | "getDisplayOptions" => Some(Some(V::I32(0))),
+        "newTab" | "getCustomView" | "getThemedContext" | "getTabAt" => Some(Some(V::Ref(0))),
         "onCreate"
         | "onStart"
         | "onResume"
