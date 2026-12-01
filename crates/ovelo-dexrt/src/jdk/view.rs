@@ -12560,8 +12560,12 @@ pub(crate) fn sync_legacy_action_bar_frames(vm: &mut Vm, decor: u32, w: i32, h: 
                 for b in children(vm, ch) {
                     if let V::Ref(bh) = b {
                         if pseudo_get(vm, bh, P_ACTION_BUTTON).is_some() {
-                            let l = pint(vm, bh, P_LEFT);
-                            let r = pint(vm, bh, P_RIGHT);
+                            let (l, r) = if pseudo_get(vm, bh, P_MENU_OVERFLOW_BUTTON).is_some() {
+                                let r = w - 4;
+                                (r - (pint(vm, bh, P_RIGHT) - pint(vm, bh, P_LEFT)), r)
+                            } else {
+                                (pint(vm, bh, P_LEFT), pint(vm, bh, P_RIGHT))
+                            };
                             frame_set(vm, bh, l, 6, r, 50);
                         }
                     }
@@ -12737,7 +12741,7 @@ pub(crate) fn sync_legacy_action_bar(vm: &mut Vm, activity: u32) {
         pseudo_set(vm, b, P_TSIZE, V::F32(18.0));
         pseudo_set(vm, b, P_BGCOLOR, V::I32(0xff22_2222u32 as i32));
         let width = 36;
-        let bx = (vm.window_size.0 - width - 4).max(x);
+        let bx = vm.window_size.0 - width - 4;
         let lp = frame_layout_params(vm, width, -1, 0);
         pseudo_set(vm, b, P_LP, lp);
         frame_set(vm, b, bx, 6, bx + width, 50);
