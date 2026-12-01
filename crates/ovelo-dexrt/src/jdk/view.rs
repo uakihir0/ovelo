@@ -11050,22 +11050,6 @@ pub(crate) fn dispatch_key(
                     );
                 }
                 notify_text_changed_watchers(vm, view, new_v, start, removed, added);
-                // InputConnection implementations normally let the app's
-                // watcher advance focus. Framework skeleton editors do not
-                // consistently materialize that callback path, so reaching
-                // maxLength performs the same single-character handoff.
-                if keycode != 67
-                    && attr_positive_int(vm, view, "maxLength")
-                        .is_some_and(|max| text.chars().count() as i32 >= max)
-                {
-                    if let Ok(Some(V::Ref(next))) =
-                        vm.call_virtual(view, "focusSearch", &[V::I32(66)])
-                    {
-                        if next != 0 {
-                            let _ = vm.call_virtual(next, "requestFocus", &[]);
-                        }
-                    }
-                }
                 return Ok(true);
             }
         }
