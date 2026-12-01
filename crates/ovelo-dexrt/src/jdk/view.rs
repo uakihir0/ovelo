@@ -1583,9 +1583,11 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
         Some(v) => color_v(vm, v),
         _ => {
             let drawable_color = match pseudo_get(vm, h, P_BACKGROUND_DRAWABLE) {
-                Some(V::Ref(dh)) if dh != 0 => {
-                    pseudo_get(vm, dh, P_DRAW_COLOR).and_then(|v| color_v(vm, v))
-                }
+                Some(V::Ref(dh)) if dh != 0 => match pseudo_get(vm, dh, P_DRAW_COLOR) {
+                    Some(V::I32(c)) => Some(c),
+                    Some(v) => color_v(vm, v),
+                    None => None,
+                },
                 _ => None,
             };
             drawable_color.or_else(|| match pseudo_get(vm, h, P_BGRES) {
@@ -5427,11 +5429,15 @@ pub(crate) fn call(
                 P_BGCOLOR,
                 args.get(1).cloned().unwrap_or(V::I32(0)),
             );
+            pseudo_remove(vm, this, P_BACKGROUND_DRAWABLE);
+            pseudo_remove(vm, this, P_BGRES);
             Some(None)
         }
         "setBackground" => {
             let bg = args.get(1).copied().unwrap_or(V::Ref(0));
             pseudo_set(vm, this, P_BACKGROUND_DRAWABLE, bg);
+            pseudo_remove(vm, this, P_BGCOLOR);
+            pseudo_remove(vm, this, P_BGRES);
             if let V::Ref(dh) = bg {
                 if dh != 0 {
                     pseudo_set(vm, dh, P_DRAWABLE_CALLBACK, V::Ref(this));
@@ -5443,6 +5449,8 @@ pub(crate) fn call(
         }
         "setBackgroundResource" => {
             pseudo_set(vm, this, P_BGRES, args.get(1).cloned().unwrap_or(V::I32(0)));
+            pseudo_remove(vm, this, P_BACKGROUND_DRAWABLE);
+            pseudo_remove(vm, this, P_BGCOLOR);
             Some(None)
         }
         "requestFocus" => {

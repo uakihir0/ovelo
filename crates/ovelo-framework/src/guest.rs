@@ -1330,6 +1330,8 @@ impl GuestUi {
                     ovelo_dexrt::pseudo_set(vm, this, ovelo_dexrt::P_BGCOLOR, V::I32(raw));
                     return Ok(None);
                 };
+                ovelo_dexrt::pseudo_remove(vm, this, ovelo_dexrt::P_BACKGROUND_DRAWABLE);
+                ovelo_dexrt::pseudo_remove(vm, this, ovelo_dexrt::P_BGRES);
                 let color = argb(raw);
                 rc.borrow_mut().view_mut().background = Some(color);
                 rc.borrow_mut().view_mut().invalidate();
@@ -1898,6 +1900,23 @@ impl GuestUi {
             if s.w > 0 && s.h > 0 && !vm.view_dex_layout_done(h) {
                 let (pl, pt) = abs_origin(vm, &self.views, vm.dex_parent(h));
                 vm.view_set_frame(h, l - pl, t - pt, l - pl + s.w, t - pt + s.h);
+            }
+            if let Some(bg) = ovelo_dexrt::pseudo_get(vm, h, ovelo_dexrt::P_BACKGROUND_DRAWABLE) {
+                let color = match bg {
+                    V::Ref(dh) if dh != 0 => {
+                        match ovelo_dexrt::pseudo_get(vm, dh, ovelo_dexrt::P_DRAW_COLOR) {
+                            Some(V::I32(raw)) => Some(argb(raw)),
+                            _ => None,
+                        }
+                    }
+                    _ => None,
+                };
+                let mut g = rc.borrow_mut();
+                let v = g.view_mut();
+                if v.background != color {
+                    v.background = color;
+                    v.invalidate();
+                }
             }
         }
         self.drain_pending_layout_params();

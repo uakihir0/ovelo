@@ -1364,6 +1364,17 @@ pub fn pseudo_set(vm: &mut Vm, h: u32, key: impl Into<u64>, v: V) {
     }
 }
 
+/// Remove a pseudo field. Background setters replace rather than
+/// accumulate state, so stale keys must actually disappear.
+pub fn pseudo_remove(vm: &mut Vm, h: u32, key: impl Into<u64>) {
+    let key = key.into();
+    if let Some(f) = fields_mut(vm, h) {
+        if f.remove(&key).is_some() && f.contains_key(&(view::P_IS_VIEW as u64)) {
+            vm.view_gen = vm.view_gen.wrapping_add(1);
+        }
+    }
+}
+
 pub(crate) fn list_mut(vm: &mut Vm, h: u32) -> Option<&mut Vec<V>> {
     match vm.heap.get(h) {
         Some(Obj::Instance { .. }) => {
