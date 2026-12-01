@@ -437,7 +437,17 @@ pub(crate) fn call(
                                         }
                                         break;
                                     }
-                                    if vm.drain_worker_runnables(16) == 0 {
+                                    // A timed future wait often depends on main-loop work
+                                    // (notably media controller connection callbacks). A
+                                    // nested worker-only drain cannot make that work run
+                                    // and would occupy the only scheduler until the whole
+                                    // timeout elapsed. Suspend this worker in place for a
+                                    // short slice instead; the outer loop can then deliver
+                                    // the completion and resume this same Java activation.
+                                    let wake = deadline.min(now_ms().saturating_add(10));
+                                    if !crate::jdk::suspend_worker_until(vm, wake as u64)
+                                        && vm.drain_worker_runnables(16) == 0
+                                    {
                                         if sig == "()Ljava/lang/Object;" {
                                             break;
                                         }

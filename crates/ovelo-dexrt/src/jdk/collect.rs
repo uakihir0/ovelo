@@ -806,6 +806,39 @@ pub(crate) fn call(
                     // return immediately — including indefinite park().
                     return Ok(Some(None));
                 }
+                // Worker coroutines can wait in place. Restarting a timed
+                // future waiter from the top starves the main-loop work
+                // that is supposed to complete it (media controller
+                // connection callbacks do exactly that), so preserve its
+                // Java stack and let LockSupport.unpark promote the sleeper.
+                if vm.cur_runnable != 0
+                    && vm.cur_thread != 0
+                    && vm.cur_thread != vm.main_thread_h
+                    && vm.worker_yielders.contains_key(&vm.cur_runnable)
+                {
+                    let suspend_due = if due_ms > now_ms() {
+                        due_ms as u64
+                    } else if name == "park" {
+                        u64::MAX
+                    } else {
+                        0
+                    };
+                    if suspend_due != 0 {
+                        vm.sleep_until.insert(vm.cur_runnable, suspend_due);
+                        vm.park_waiters.insert(vm.cur_runnable);
+                        vm.parked_thread_runnable
+                            .insert(vm.cur_thread, vm.cur_runnable);
+                        if crate::jdk::suspend_worker_until(vm, suspend_due) {
+                            vm.unpark_permits.remove(&vm.cur_thread);
+                            vm.park_waiters.remove(&vm.cur_runnable);
+                            vm.parked_thread_runnable.remove(&vm.cur_thread);
+                            return Ok(Some(None));
+                        }
+                        vm.sleep_until.remove(&vm.cur_runnable);
+                        vm.park_waiters.remove(&vm.cur_runnable);
+                        vm.parked_thread_runnable.remove(&vm.cur_thread);
+                    }
+                }
                 if due_ms > now_ms() && vm.cur_runnable != 0 {
                     let blocking_waiter = vm.cur_thread != 0
                         && vm.cur_thread != vm.main_thread_h
