@@ -29,30 +29,45 @@ fn default_store() -> Result<InstallStore, OveloError> {
 /// Copy the previous temp-backed external-storage tree into the persistent
 /// store without overwriting files already created there. This is a migration
 /// bridge for installs written before shared storage became persistent.
-fn migrate_external_storage_tree(src: &std::path::Path, dst: &std::path::Path) {
+fn migrate_external_storage_tree(src: &std::path::Path, dst: &std::path::Path) -> bool {
     if src == dst {
-        return;
+        return true;
     }
     let Ok(rd) = std::fs::read_dir(src) else {
-        return;
+        return true;
     };
+    let mut complete = true;
     for entry in rd.flatten() {
         let from = entry.path();
         let to = dst.join(entry.file_name());
         let Ok(ft) = entry.file_type() else {
+            complete = false;
             continue;
         };
         if ft.is_dir() {
-            if std::fs::create_dir_all(&to).is_ok() {
-                migrate_external_storage_tree(&from, &to);
+            if std::fs::create_dir_all(&to).is_err() || !migrate_external_storage_tree(&from, &to) {
+                complete = false;
             }
         } else if ft.is_file() && !to.exists() {
             if let Some(parent) = to.parent() {
                 let _ = std::fs::create_dir_all(parent);
             }
-            let _ = std::fs::copy(&from, &to);
+            // Copy through a temporary sibling so an interrupted migration
+            // never leaves a truncated file looking complete.
+            let tmp = dst.join(format!(
+                ".{}.ovelo-migrating",
+                entry.file_name().to_string_lossy()
+            ));
+            match std::fs::copy(&from, &tmp).and_then(|_| std::fs::rename(&tmp, &to)) {
+                Ok(_) => {}
+                Err(_) => {
+                    let _ = std::fs::remove_file(&tmp);
+                    complete = false;
+                }
+            }
         }
     }
+    complete
 }
 
 /// Canonical signer fingerprint for `bytes`, or `""` when unsigned
@@ -1760,7 +1775,13 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                     .join("storage")
                     .join("emulated")
                     .join("0");
-                migrate_external_storage_tree(&legacy_external, &v.external_root);
+                let migration_done = v.external_root.join(".ovelo-legacy-migrated");
+                if !migration_done.exists()
+                    && migrate_external_storage_tree(&legacy_external, &v.external_root)
+                {
+                    let _ = std::fs::create_dir_all(&v.external_root);
+                    let _ = std::fs::write(migration_done, b"done\n");
+                }
                 // The app's real package name — `getPackageName` and
                 // `Telephony.getDefaultSmsPackage` both answer with it, and
                 // SMS apps compare the two to decide they are the default
