@@ -681,6 +681,9 @@ pub struct Vm {
     pub(crate) coroutine_ready: hashbrown::HashSet<u32>,
     /// Runnable -> executions submitted while its coroutine was asleep.
     pub(crate) worker_waiters: HashMap<u32, std::collections::VecDeque<bool>>,
+    /// Host blocking-queue object -> worker runnables suspended inside
+    /// `take`/timed `poll` until a producer inserts an element.
+    pub(crate) queue_waiters: HashMap<u32, Vec<u32>>,
     /// True only when the VM resides at a stable address for the rest of
     /// its life. Suspended coroutine frames hold raw references to it.
     pub(crate) stable_worker_vm: bool,
@@ -1287,6 +1290,7 @@ impl Vm {
             coroutine_sleepers: HashMap::new(),
             coroutine_ready: hashbrown::HashSet::new(),
             worker_waiters: HashMap::new(),
+            queue_waiters: HashMap::new(),
             stable_worker_vm: false,
             slept_once: hashbrown::HashSet::new(),
             vto_listeners: HashMap::new(),
@@ -3085,6 +3089,8 @@ impl Vm {
         roots.extend(self.coroutine_sleepers.keys().copied());
         roots.extend(self.coroutine_ready.iter().copied());
         roots.extend(self.worker_waiters.keys().copied());
+        roots.extend(self.queue_waiters.keys().copied());
+        roots.extend(self.queue_waiters.values().flatten().copied());
         roots.extend(self.thread_runnables.iter().copied());
         roots.extend(self.runnable_thread.values().copied());
         roots.extend(self.parked_thread_runnable.keys().copied());

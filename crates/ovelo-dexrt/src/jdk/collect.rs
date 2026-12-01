@@ -886,8 +886,21 @@ pub(crate) fn call(
                 }
                 Some(None)
             }
-            "offer" | "add" => list_call(vm, name, sig, args)?,
-            "put" => list_call(vm, "add", sig, args)?,
+            "offer" | "add" | "put" => {
+                let out = if name == "put" {
+                    list_call(vm, "add", sig, args)?
+                } else {
+                    list_call(vm, name, sig, args)?
+                };
+                if let Some(V::Ref(h)) = args.first().copied() {
+                    if let Some(waiters) = vm.queue_waiters.remove(&h) {
+                        for waiter in waiters {
+                            vm.wake_runnable(waiter);
+                        }
+                    }
+                }
+                out
+            }
             "remove" => list_call(vm, name, sig, args)?,
             "take" | "poll" => {
                 let h = match args.first().copied() {
@@ -926,6 +939,37 @@ pub(crate) fn call(
                     let now = now_ms() as u64;
                     if now >= deadline {
                         return Ok(Some(Some(V::Ref(0))));
+                    }
+                    let runnable = vm.cur_runnable;
+                    let can_suspend = runnable != 0 && vm.worker_yielders.contains_key(&runnable);
+                    if can_suspend {
+                        vm.queue_waiters.entry(h).or_default().push(runnable);
+                        vm.park_waiters.insert(runnable);
+                        if vm.cur_thread != 0 {
+                            vm.parked_thread_runnable.insert(vm.cur_thread, runnable);
+                        }
+                        if crate::jdk::suspend_worker_until(vm, deadline) {
+                            if let Some(waiters) = vm.queue_waiters.get_mut(&h) {
+                                waiters.retain(|w| *w != runnable);
+                                if waiters.is_empty() {
+                                    vm.queue_waiters.remove(&h);
+                                }
+                            }
+                            vm.park_waiters.remove(&runnable);
+                            vm.parked_thread_runnable.remove(&vm.cur_thread);
+                            vm.sleep_until.remove(&runnable);
+                            if let Some(v) = pop(vm) {
+                                return Ok(Some(Some(v)));
+                            }
+                            continue;
+                        }
+                        if let Some(waiters) = vm.queue_waiters.get_mut(&h) {
+                            waiters.retain(|w| *w != runnable);
+                            if waiters.is_empty() {
+                                vm.queue_waiters.remove(&h);
+                            }
+                        }
+                        vm.park_waiters.remove(&runnable);
                     }
                     let remain = deadline.saturating_sub(now).clamp(1, 10);
                     match vm.park_drain_within(remain) {
