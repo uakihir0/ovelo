@@ -7605,12 +7605,7 @@ fn apply_ctor_style(vm: &mut Vm, this: u32, args: &[V]) {
         if let Some(px) = ctor_style_value(vm, xml_style, def_attr, def_res, 0x0101_0095)
             .and_then(|v| lp_px(vm, v))
         {
-            // A missing framework text appearance currently resolves to a
-            // one-unit sentinel in some legacy styles. Keeping that as a real
-            // pixel size collapses text measurement to a single pixel.
-            if px > 1 {
-                pseudo_set(vm, this, P_TSIZE, V::F32(px as f32));
-            }
+            pseudo_set(vm, this, P_TSIZE, V::F32(px as f32));
         }
     }
 }
@@ -8280,6 +8275,20 @@ fn child_layout_weight(vm: &Vm, ch: u32) -> f32 {
         .unwrap_or(0.0)
 }
 
+fn style_dimen_px(vm: &Vm, ev: &ovelo_apk::arsc::EntryValue) -> Option<f32> {
+    let res = vm.apk_res.as_ref()?;
+    match ev.data_type {
+        // A style item may hold `@dimen/text_size` as a reference rather
+        // than the decoded dimension itself; the raw reference id is not px.
+        0x01 => res.dimen(ev.data),
+        // Theme-attribute indirection (`?attr/textSize`) resolves through
+        // the active theme before decoding.
+        0x02 => theme_attr_entry(vm, ev.data).and_then(|ev| style_dimen_px(vm, &ev)),
+        0x03 => None,
+        _ => Some(crate::res::typed_px(ev)),
+    }
+}
+
 fn view_text_size(vm: &mut Vm, this: u32) -> f32 {
     match pseudo_get(vm, this, P_TSIZE) {
         Some(V::F32(f)) => Some(f),
@@ -8305,11 +8314,11 @@ fn view_text_size(vm: &mut Vm, this: u32) -> f32 {
                 .apk_res
                 .as_ref()
                 .and_then(|r| r.style_item(id as u32, 0x0101_0095))
-                .map(crate::res::typed_px),
+                .and_then(|ev| style_dimen_px(vm, ev)),
             _ => None,
         }
     })
-    .unwrap_or(14.0)
+    .unwrap_or(16.0)
     .abs()
     .max(1.0)
 }
