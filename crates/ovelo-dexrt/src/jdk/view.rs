@@ -8592,6 +8592,13 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
     if grid {
         let mut placements = grid_placements(vm, this, &kids);
         for child in &mut placements {
+            if view_is_gone(vm, child.ch) {
+                child.ml = 0;
+                child.mt = 0;
+                child.mr = 0;
+                child.mb = 0;
+                continue;
+            }
             measure_child(vm, this, child.ch, pw, 0, ph, 0, true);
             child.width = pint(vm, child.ch, P_MEAS_W) & 0x00FF_FFFF;
             child.height = pint(vm, child.ch, P_MEAS_H) & 0x00FF_FFFF;
@@ -9213,10 +9220,13 @@ fn grid_placements(vm: &mut Vm, this: u32, kids: &[V]) -> Vec<GridPlacement> {
     })
     .filter(|n| *n > 0)
     .unwrap_or(0) as usize;
+    // GridLayout assigns default cell indices to every child, including
+    // GONE children. They contribute no size later, but their positions and
+    // spans still advance the placement cursor.
     let visible: Vec<u32> = kids
         .iter()
         .filter_map(|c| match c {
-            V::Ref(ch) if *ch != 0 && !view_is_gone(vm, *ch) => Some(*ch),
+            V::Ref(ch) if *ch != 0 => Some(*ch),
             _ => None,
         })
         .collect();
@@ -9364,6 +9374,13 @@ fn grid_layout_fallback(vm: &mut Vm, this: u32, r: i32, b: i32, l: i32, t: i32) 
     let mut placements = grid_placements(vm, this, &kids);
     let cols = grid_effective_cols(&placements, grid_column_count(vm, this));
     for child in &mut placements {
+        if view_is_gone(vm, child.ch) {
+            child.ml = 0;
+            child.mt = 0;
+            child.mr = 0;
+            child.mb = 0;
+            continue;
+        }
         child.width = pint(vm, child.ch, P_MEAS_W) & 0x00FF_FFFF;
         child.height = pint(vm, child.ch, P_MEAS_H) & 0x00FF_FFFF;
     }
@@ -9387,6 +9404,9 @@ fn grid_layout_fallback(vm: &mut Vm, this: u32, r: i32, b: i32, l: i32, t: i32) 
         y += *h;
     }
     for child in placements {
+        if view_is_gone(vm, child.ch) {
+            continue;
+        }
         let cw = child.width;
         let chh = child.height;
         let cl = pad_l + x_offsets.get(child.col).copied().unwrap_or(0) + child.ml;
