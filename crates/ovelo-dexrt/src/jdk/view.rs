@@ -4888,7 +4888,7 @@ pub(crate) fn call(
                     if laid_out {
                         vm.enqueue_runnable(r, true);
                     } else {
-                        vm.enqueue_view_post_after_layout(r, true);
+                        vm.enqueue_view_post_after_layout(r, true, this);
                     }
                 }
             }

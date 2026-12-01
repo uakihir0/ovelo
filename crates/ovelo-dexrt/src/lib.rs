@@ -554,7 +554,7 @@ pub struct Vm {
     /// `View.post` actions queued before the target's first layout.
     /// Android's posted view actions observe measured dimensions, so the
     /// frame loop promotes these only after a layout pass has run.
-    pub(crate) view_posts_after_layout: Vec<(u32, bool)>,
+    pub(crate) view_posts_after_layout: Vec<(u32, bool, u32)>,
     /// Executor objects created by `Executors.newSingleThreadExecutor`.
     /// Their tasks must run one at a time; treating `execute` as an
     /// unbounded global queue lets rate limiters (kotlinx/Tasks.org
@@ -2666,15 +2666,33 @@ impl Vm {
     /// internal queue, so all `reparked` tags are cleared — a waiting
     /// parker must retry those workers rather than assume they are
     /// still idle.
-    pub(crate) fn enqueue_view_post_after_layout(&mut self, r: u32, on_main: bool) {
-        self.view_posts_after_layout.push((r, on_main));
+    pub(crate) fn enqueue_view_post_after_layout(&mut self, r: u32, on_main: bool, view: u32) {
+        self.view_posts_after_layout.push((r, on_main, view));
     }
 
     /// Promote deferred view posts once a layout pass has published
     /// measured dimensions. They still run through the normal main queue
     /// so executor/thread dispatch and cancellation keep one ordering.
     pub fn release_view_posts_after_layout(&mut self) {
-        for (r, on_main) in std::mem::take(&mut self.view_posts_after_layout) {
+        for (r, on_main, _) in std::mem::take(&mut self.view_posts_after_layout) {
+            self.enqueue_runnable(r, on_main);
+        }
+    }
+
+    /// Promote deferred posts for one view once its host layout frame is
+    /// published, preserving their registration order relative to later posts.
+    pub fn release_view_posts_for_view(&mut self, view: u32) {
+        let mut ready = Vec::new();
+        let mut i = 0;
+        while i < self.view_posts_after_layout.len() {
+            if self.view_posts_after_layout[i].2 == view {
+                let (r, on_main, _) = self.view_posts_after_layout.remove(i);
+                ready.push((r, on_main));
+            } else {
+                i += 1;
+            }
+        }
+        for (r, on_main) in ready {
             self.enqueue_runnable(r, on_main);
         }
     }
@@ -2751,7 +2769,7 @@ impl Vm {
     /// drop a queued runnable without running it.
     pub(crate) fn remove_runnable(&mut self, r: u32) {
         self.pending_runnables.retain(|(h, _)| *h != r);
-        self.view_posts_after_layout.retain(|(h, _)| *h != r);
+        self.view_posts_after_layout.retain(|(h, ..)| *h != r);
         self.delayed_runnables.retain(|(h, _, _)| *h != r);
         self.unparkable_delayed.remove(&r);
         self.unparkable_delayed_due.remove(&r);
@@ -3006,7 +3024,7 @@ impl Vm {
             }));
         }
         roots.extend(self.pending_runnables.iter().map(|(h, _)| *h));
-        roots.extend(self.view_posts_after_layout.iter().map(|(h, _)| *h));
+        roots.extend(self.view_posts_after_layout.iter().map(|(h, ..)| *h));
         roots.extend(self.single_executors.iter().copied());
         roots.extend(self.executor_active.keys().copied());
         roots.extend(self.executor_active.values().copied());
@@ -3692,6 +3710,7 @@ impl Vm {
         if h != 0 {
             jdk::view::frame_set(self, h, l, t, r, b);
             jdk::pseudo_set(self, h, jdk::view::P_LAYOUT_PUBLISHED, V::I32(1));
+            self.release_view_posts_for_view(h);
             jdk::view::clear_layout_requested(self, h);
         }
     }
