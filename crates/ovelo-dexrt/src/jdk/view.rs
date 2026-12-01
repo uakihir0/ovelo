@@ -7963,6 +7963,16 @@ fn measure_child(
         ws = 0;
     } else if parent_desc.contains("ScrollView") {
         hs = 0;
+    } else if lp_h == -2
+        && (parent_desc.contains("AbsListView")
+            || parent_desc.contains("ListView")
+            || parent_desc.contains("GridView")
+            || vm.extends_named(&parent_desc, "AbsListView"))
+    {
+        // AbsListView measures wrap-content rows unbounded on the scroll
+        // axis. Capping them at the viewport makes one tall row exactly as
+        // tall as the list itself, leaving nothing to scroll.
+        hs = 0;
     }
     if crate::dbg_flag("OVELO_VIEWDBG") {
         eprintln!(
@@ -8111,6 +8121,25 @@ fn text_input_layout_fixup(vm: &mut Vm, this: u32, width: i32, height: i32) {
         width - pad_r - end_w,
         height - pad_b,
     );
+}
+
+fn child_layout_weight(vm: &Vm, ch: u32) -> f32 {
+    let lp_obj = match pseudo_get(vm, ch, P_LP) {
+        Some(V::Ref(l)) => l,
+        _ => 0,
+    };
+    lp_field_t(vm, lp_obj, "weight", "F")
+        .map(|v| lp_weight(vm, v))
+        .or_else(|| {
+            lp_field(vm, lp_obj, "weight")
+                .or_else(|| attr_find(vm, ch, "layout_weight"))
+                .map(|v| match v {
+                    V::F32(f) => f,
+                    V::I32(i) => i as f32,
+                    _ => 0.0,
+                })
+        })
+        .unwrap_or(0.0)
 }
 
 /// Generic `onMeasure` for framework skeleton containers: measure
@@ -8371,6 +8400,15 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
         if ch == 0 || view_is_gone(vm, ch) {
             continue;
         }
+        // AOSP LinearLayout defers weighted children when the parent
+        // itself has an exact axis size: fixed children are measured
+        // first, then the weight pass distributes only what remains.
+        // Measuring a weighted ListView first lets its unbounded content
+        // consume the input row in legacy vertical layouts.
+        let parent_exact = ((if linear_v { ph } else { pw }) >> 30) == 1;
+        if parent_exact && child_layout_weight(vm, ch) > 0.0 {
+            continue;
+        }
         // AOSP measureChildWithMargins: `heightUsed` is the running
         // total only for vertical stacking — a horizontal LinearLayout
         // accumulates `widthUsed` instead, and FrameLayout children
@@ -8453,18 +8491,7 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
                 Some(V::Ref(l)) => l,
                 _ => 0,
             };
-            let weight = lp_field_t(vm, lp_obj, "weight", "F")
-                .map(|v| lp_weight(vm, v))
-                .or_else(|| {
-                    lp_field(vm, lp_obj, "weight")
-                        .or_else(|| attr_find(vm, ch, "layout_weight"))
-                        .map(|v| match v {
-                            V::F32(f) => f,
-                            V::I32(i) => i as f32,
-                            _ => 0.0,
-                        })
-                })
-                .unwrap_or(0.0);
+            let weight = child_layout_weight(vm, ch);
             if weight <= 0.0 {
                 continue;
             }
@@ -8492,11 +8519,13 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
                     .and_then(|f| lp_px(vm, f))
                     .unwrap_or(0);
             let margin = if linear_v { mv } else { ml };
-            let old_axis = if linear_v {
+            let measured_axis = if linear_v {
                 pint(vm, ch, P_MEAS_H) & 0x00FF_FFFF
             } else {
                 pint(vm, ch, P_MEAS_W) & 0x00FF_FFFF
             };
+            let parent_exact = ((if linear_v { ph } else { pw }) >> 30) == 1;
+            let old_axis = if parent_exact { 0 } else { measured_axis };
             let old_total = old_axis + margin;
             // MATCH_PARENT/zero weighted children are initially measured
             // at the whole parent extent. Exclude that speculative extent
@@ -10238,6 +10267,9 @@ pub(crate) fn dispatch_scroll(
         return Ok(None);
     }
 
+    if crate::dbg_flag("SCROLLDBG") {
+        eprintln!("[scrolldbg] x{x} y{y} dx{dx} dy{dy} hits={hits:?}");
+    }
     for h in hits.into_iter().rev() {
         let desc = class_of(vm, V::Ref(h));
         let horizontal_only = desc.contains("HorizontalScrollView");
@@ -10276,6 +10308,11 @@ pub(crate) fn dispatch_scroll(
         } else {
             ((old_x - dx).clamp(0, max_x), old_y)
         };
+        if crate::dbg_flag("SCROLLDBG") {
+            eprintln!(
+                "[scrolldbg] h{h} {desc} viewport={viewport_w}x{viewport_h} content={content_right}x{content_bottom} max={max_x},{max_y} old={old_x},{old_y} new={new_x},{new_y}"
+            );
+        }
         if new_x != old_x || new_y != old_y {
             pseudo_set(vm, h, P_SCROLL_X, V::I32(new_x));
             pseudo_set(vm, h, P_SCROLL_Y, V::I32(new_y));
