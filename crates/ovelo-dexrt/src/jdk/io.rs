@@ -624,7 +624,10 @@ pub(crate) fn call(
             | "getLastModified"
             | "getHeaderFieldInt"
             | "getHeaderFieldLong" => Some(Some(V::I64(0))),
-            "getInputStream" => Some(Some(host(vm, "Ljava/io/InputStream;", HostState::Empty))),
+            "getInputStream" => {
+                let url = args.first().and_then(|v| sv(vm, *v)).unwrap_or_default();
+                Some(Some(url_input_stream(vm, &url)))
+            }
             "getOutputStream" => Some(Some(host(vm, "Ljava/io/OutputStream;", HostState::Empty))),
             "getHeaderFields" => Some(Some(host(vm, "Ljava/util/Map;", HostState::Map(vec![])))),
             _ => None,
@@ -655,6 +658,30 @@ pub(crate) fn call(
     } else {
         return Ok(None);
     })
+}
+
+fn url_input_stream(vm: &mut Vm, url: &str) -> V {
+    if url.starts_with("http://") || url.starts_with("https://") {
+        if let Ok((code, bytes)) = super::http::blocking_get(url) {
+            if (200..300).contains(&code) {
+                return host(
+                    vm,
+                    "Ljava/io/ByteArrayInputStream;",
+                    HostState::Bytes(std::rc::Rc::new(bytes), 0),
+                );
+            }
+        }
+        return host(vm, "Ljava/io/InputStream;", HostState::Empty);
+    }
+    let path = url.strip_prefix("file:").unwrap_or(url);
+    match std::fs::read(path) {
+        Ok(bytes) => host(
+            vm,
+            "Ljava/io/ByteArrayInputStream;",
+            HostState::Bytes(std::rc::Rc::new(bytes), 0),
+        ),
+        Err(_) => host(vm, "Ljava/io/InputStream;", HostState::Empty),
+    }
 }
 
 // ---------------------------------------------------------------------
@@ -3843,11 +3870,12 @@ fn url_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             }
             Some(None)
         }
-        "openConnection" | "openStream" | "getContent" => Some(Some(host(
+        "openConnection" => Some(Some(host(
             vm,
             "Ljava/net/URLConnection;",
             HostState::StrBuf(t),
         ))),
+        "openStream" | "getContent" => Some(Some(url_input_stream(vm, &t))),
         "toURI" => Some(Some(host(vm, "Ljava/net/URI;", HostState::StrBuf(t)))),
         "toURL" => Some(Some(host(vm, "Ljava/net/URL;", HostState::StrBuf(t)))),
         "getProtocol" => {

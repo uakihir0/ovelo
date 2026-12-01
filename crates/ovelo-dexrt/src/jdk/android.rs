@@ -2212,6 +2212,14 @@ pub(crate) fn call(
                 "Landroid/content/res/XmlResourceParser;",
                 HostState::Empty,
             ))),
+            "parse" => {
+                if let (Some(V::Ref(source)), Some(V::Ref(handler))) =
+                    (args.first().copied(), args.get(2).copied())
+                {
+                    xml::sax_parse(vm, source, handler)?;
+                }
+                Some(None)
+            }
             _ => None,
         }
     } else if class == "Lorg/xmlpull/v1/XmlPullParserFactory;" {
