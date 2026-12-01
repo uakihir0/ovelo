@@ -3879,7 +3879,11 @@ fn url_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
         }
         "openConnection" => Some(Some(host(
             vm,
-            "Ljava/net/URLConnection;",
+            if t.starts_with("http:") || t.starts_with("https:") {
+                "Ljava/net/HttpURLConnection;"
+            } else {
+                "Ljava/net/URLConnection;"
+            },
             HostState::StrBuf(t),
         ))),
         "openStream" | "getContent" => Some(Some(url_input_stream(vm, &t))),
