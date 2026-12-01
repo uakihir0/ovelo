@@ -778,6 +778,16 @@ fn attr_positive_int(vm: &Vm, h: u32, name: &str) -> Option<i32> {
     attr_int(vm, h, name).filter(|n| *n > 0)
 }
 
+fn attr_f32(vm: &Vm, h: u32, name: &str) -> Option<f32> {
+    match attr_find(vm, h, name) {
+        Some(V::F32(f)) => Some(f),
+        Some(V::F64(f)) => Some(f as f32),
+        Some(V::I32(n)) => Some(n as f32),
+        Some(V::Ref(r)) => s(vm, r).and_then(|t| t.parse::<f32>().ok()),
+        _ => None,
+    }
+}
+
 /// `@bool/x` (possibly chained) → the boolean it holds.
 fn attr_bool_ref(vm: &Vm, id: u32) -> Option<bool> {
     let res = vm.apk_res.as_ref()?;
@@ -9337,6 +9347,8 @@ struct GridPlacement {
     mt: i32,
     mr: i32,
     mb: i32,
+    row_weight: f32,
+    col_weight: f32,
 }
 
 fn grid_column_count(vm: &Vm, this: u32) -> usize {
@@ -9476,6 +9488,8 @@ fn grid_placements(vm: &mut Vm, this: u32, kids: &[V]) -> Vec<GridPlacement> {
             mt,
             mr,
             mb,
+            row_weight: attr_f32(vm, ch, "layout_rowWeight").unwrap_or(0.0),
+            col_weight: attr_f32(vm, ch, "layout_columnWeight").unwrap_or(0.0),
         });
     }
     out
@@ -9527,8 +9541,7 @@ fn grid_axis_sizes(placements: &[GridPlacement], cols: usize, rows: usize) -> (V
 }
 
 fn grid_layout_fallback(vm: &mut Vm, this: u32, r: i32, b: i32, l: i32, t: i32) {
-    let _ = (r, b, l, t);
-    let (pad_l, pad_t, _, _) = view_padding(vm, this);
+    let (pad_l, pad_t, pad_r, pad_b) = view_padding(vm, this);
     let kids = children(vm, this);
     let mut placements = grid_placements(vm, this, &kids);
     let cols = grid_effective_cols(&placements, grid_column_count(vm, this));
@@ -9549,7 +9562,55 @@ fn grid_layout_fallback(vm: &mut Vm, this: u32, r: i32, b: i32, l: i32, t: i32) 
         .max()
         .unwrap_or(1)
         .max(1);
-    let (col_widths, row_heights) = grid_axis_sizes(&placements, cols, rows);
+    let (mut col_widths, mut row_heights) = grid_axis_sizes(&placements, cols, rows);
+    // GridLayout row/column weights distribute the parent surplus to the
+    // tracks carrying them. XML authors rely on this for keypad grids:
+    // wrap_content buttons both spread the tracks apart and stretch to
+    // the enlarged cells.
+    let distribute = |sizes: &mut [i32], weights: &[f32], avail: i32| {
+        let weight_sum: f32 = weights.iter().copied().filter(|w| *w > 0.0).sum();
+        if weight_sum <= 0.0 {
+            return;
+        }
+        let extra = (avail - sizes.iter().sum::<i32>()).max(0);
+        if extra == 0 {
+            return;
+        }
+        let mut used = 0i32;
+        let mut last = None;
+        for (i, w) in weights.iter().copied().enumerate() {
+            if w <= 0.0 || i >= sizes.len() {
+                continue;
+            }
+            let add = (extra as f32 * w / weight_sum) as i32;
+            sizes[i] += add;
+            used += add;
+            last = Some(i);
+        }
+        if let Some(i) = last {
+            sizes[i] += extra - used;
+        }
+    };
+    let mut col_weights = vec![0.0f32; cols];
+    let mut row_weights = vec![0.0f32; rows];
+    for c in &placements {
+        for w in &mut row_weights[c.row..(c.row + c.row_span).min(rows)] {
+            *w = w.max(c.row_weight);
+        }
+        for w in &mut col_weights[c.col..(c.col + c.col_span).min(cols)] {
+            *w = w.max(c.col_weight);
+        }
+    }
+    distribute(
+        &mut col_widths,
+        &col_weights,
+        (r - l - pad_l - pad_r).max(0),
+    );
+    distribute(
+        &mut row_heights,
+        &row_weights,
+        (b - t - pad_t - pad_b).max(0),
+    );
     let mut x_offsets = Vec::with_capacity(cols);
     let mut x = 0;
     for w in &col_widths {
@@ -9566,8 +9627,36 @@ fn grid_layout_fallback(vm: &mut Vm, this: u32, r: i32, b: i32, l: i32, t: i32) 
         if view_is_gone(vm, child.ch) {
             continue;
         }
-        let cw = child.width;
-        let chh = child.height;
+        let cell_w: i32 = col_widths
+            .get(child.col..(child.col + child.col_span).min(cols))
+            .unwrap_or(&[])
+            .iter()
+            .sum();
+        let cell_h: i32 = row_heights
+            .get(child.row..(child.row + child.row_span).min(rows))
+            .unwrap_or(&[])
+            .iter()
+            .sum();
+        let weighted_w = col_weights
+            .get(child.col..(child.col + child.col_span).min(cols))
+            .unwrap_or(&[])
+            .iter()
+            .any(|w| *w > 0.0);
+        let weighted_h = row_weights
+            .get(child.row..(child.row + child.row_span).min(rows))
+            .unwrap_or(&[])
+            .iter()
+            .any(|w| *w > 0.0);
+        let cw = if weighted_w {
+            (cell_w - child.ml - child.mr).max(child.width)
+        } else {
+            child.width
+        };
+        let chh = if weighted_h {
+            (cell_h - child.mt - child.mb).max(child.height)
+        } else {
+            child.height
+        };
         let cl = pad_l + x_offsets.get(child.col).copied().unwrap_or(0) + child.ml;
         let ct = pad_t + y_offsets.get(child.row).copied().unwrap_or(0) + child.mt;
         let _ = vm.call_virtual(
