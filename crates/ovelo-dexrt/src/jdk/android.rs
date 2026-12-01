@@ -1795,6 +1795,7 @@ pub(crate) fn call(
         || class.ends_with("Activity;")
         || class.ends_with("Application;")
         || class.ends_with("Service;")
+        || class == "Landroid/app/ActionBar;"
         // Dex-defined Context subclasses (custom Application/Service
         // classes like `PFSudoku extends MultiDexApplication`) — walk
         // the dex hierarchy to the framework Context.
