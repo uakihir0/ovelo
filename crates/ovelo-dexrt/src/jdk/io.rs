@@ -662,13 +662,26 @@ pub(crate) fn call(
 
 fn url_input_stream(vm: &mut Vm, url: &str) -> V {
     if url.starts_with("http://") || url.starts_with("https://") {
-        if let Ok((code, bytes)) = super::http::blocking_get(url) {
-            if (200..300).contains(&code) {
+        match super::http::blocking_get(url) {
+            Ok((code, bytes)) if (200..300).contains(&code) => {
+                if crate::dbg_flag("URLDBG") {
+                    eprintln!("[url] GET {url} -> {code} {} bytes", bytes.len());
+                }
                 return host(
                     vm,
                     "Ljava/io/ByteArrayInputStream;",
                     HostState::Bytes(std::rc::Rc::new(bytes), 0),
                 );
+            }
+            Ok((code, _)) => {
+                if crate::dbg_flag("URLDBG") {
+                    eprintln!("[url] GET {url} -> HTTP {code}");
+                }
+            }
+            Err(e) => {
+                if crate::dbg_flag("URLDBG") {
+                    eprintln!("[url] GET {url} -> {e}");
+                }
             }
         }
         return host(vm, "Ljava/io/InputStream;", HostState::Empty);
@@ -1077,6 +1090,28 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                         )?;
                         return Ok(Some(None));
                     }
+                }
+            }
+        }
+    }
+    // Binary output wrappers (BufferedOutputStream/DataOutputStream)
+    // record their sink in P_DATA. Forward byte writes into host-backed
+    // sinks such as ByteArrayOutputStream/FileOutputStream; otherwise the
+    // wrapper silently swallows every byte and callers see empty output.
+    if name == "write" {
+        if let Some(V::Ref(inner)) = pseudo_get(vm, this, P_DATA) {
+            if inner != 0 && inner != this {
+                let host_sink = matches!(
+                    vm.heap.get(inner),
+                    Some(Obj::Host {
+                        state: HostState::Bytes(..) | HostState::File(_),
+                        ..
+                    })
+                );
+                if host_sink {
+                    let mut inner_args = vec![V::Ref(inner)];
+                    inner_args.extend(args.iter().skip(1).copied());
+                    return stream_call(vm, name, &inner_args);
                 }
             }
         }
