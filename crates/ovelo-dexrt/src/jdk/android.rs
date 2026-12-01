@@ -42,7 +42,6 @@ const P_CLIP_URI: u32 = u32::MAX - 823;
 const P_CLIP_INTENT: u32 = u32::MAX - 824;
 const P_MEDIA_PREPARED: u32 = u32::MAX - 825;
 const P_MEDIA_COMPLETION: u32 = u32::MAX - 826;
-const P_ACTIVITY_ACTION_BAR: u32 = u32::MAX - 909;
 
 fn flt32(v: V) -> f32 {
     f64v(v) as f32
@@ -8317,6 +8316,70 @@ fn context_call(
                 .unwrap_or("activity");
             Some(Some(prefs_file(vm, &local.replace('$', "_"))))
         }
+        "setTitle" | "setSubtitle" => {
+            let this = match args.first() {
+                Some(V::Ref(h)) => *h,
+                _ => 0,
+            };
+            if this != 0 {
+                let text = view::menu_title(vm, args.get(1).copied().unwrap_or(V::Ref(0)));
+                let key = if class == "Landroid/app/ActionBar;" {
+                    if name == "setSubtitle" {
+                        view::P_ACTIONBAR_SUBTITLE
+                    } else {
+                        view::P_ACTIONBAR_TITLE
+                    }
+                } else {
+                    view::P_ACTIVITY_TITLE
+                };
+                pseudo_set(vm, this, key, text);
+                let activity = if class == "Landroid/app/ActionBar;" {
+                    match pseudo_get(vm, this, view::P_ACTIONBAR_ACTIVITY) {
+                        Some(V::Ref(a)) => a,
+                        _ => 0,
+                    }
+                } else {
+                    this
+                };
+                if activity != 0 {
+                    view::sync_legacy_action_bar(vm, activity);
+                }
+            }
+            Some(None)
+        }
+        "setCustomView" => {
+            let this = match args.first() {
+                Some(V::Ref(h)) => *h,
+                _ => 0,
+            };
+            if this != 0 && class == "Landroid/app/ActionBar;" {
+                let activity = match pseudo_get(vm, this, view::P_ACTIONBAR_ACTIVITY) {
+                    Some(V::Ref(a)) => a,
+                    _ => 0,
+                };
+                let v = args.get(1).copied().unwrap_or(V::Ref(0));
+                let custom = match v {
+                    V::I32(id) if id != 0 && activity != 0 => {
+                        view::inflate_res(vm, id as u32, V::Ref(activity))
+                    }
+                    _ => v,
+                };
+                pseudo_set(vm, this, view::P_ACTIONBAR_CUSTOM, custom);
+                if activity != 0 {
+                    view::sync_legacy_action_bar(vm, activity);
+                }
+            }
+            Some(None)
+        }
+        "getCustomView" => {
+            let this = match args.first() {
+                Some(V::Ref(h)) => *h,
+                _ => 0,
+            };
+            Some(Some(
+                pseudo_get(vm, this, view::P_ACTIONBAR_CUSTOM).unwrap_or(V::Ref(0)),
+            ))
+        }
         "invalidateOptionsMenu" => {
             let this = match args.first() {
                 Some(V::Ref(h)) => *h,
@@ -8331,7 +8394,6 @@ fn context_call(
         }
         "setIntent"
         | "requestWindowFeature"
-        | "setTitle"
         | "setTitleColor"
         | "setVisible"
         | "setRequestedOrientation"
@@ -8446,12 +8508,13 @@ fn context_call(
                 Some(V::Ref(h)) => *h,
                 _ => 0,
             };
-            let ab = match pseudo_get(vm, act, P_ACTIVITY_ACTION_BAR) {
+            let ab = match pseudo_get(vm, act, view::P_ACTIVITY_ACTION_BAR) {
                 Some(v @ V::Ref(h)) if h != 0 => v,
                 _ => {
                     let ab = host(vm, "Landroid/app/ActionBar;", HostState::Empty);
                     if let V::Ref(h) = ab {
-                        pseudo_set(vm, act, P_ACTIVITY_ACTION_BAR, V::Ref(h));
+                        pseudo_set(vm, act, view::P_ACTIVITY_ACTION_BAR, V::Ref(h));
+                        pseudo_set(vm, h, view::P_ACTIONBAR_ACTIVITY, V::Ref(act));
                     }
                     ab
                 }
@@ -8658,7 +8721,6 @@ fn context_call(
         | "setHomeActionContentDescription"
         | "setIcon"
         | "setLogo"
-        | "setCustomView"
         | "setBackgroundDrawable"
         | "setStackedBackgroundDrawable"
         | "setSplitBackgroundDrawable"
@@ -8680,7 +8742,7 @@ fn context_call(
         | "getNavigationItemCount"
         | "getTabCount"
         | "getDisplayOptions" => Some(Some(V::I32(0))),
-        "newTab" | "getCustomView" | "getThemedContext" | "getTabAt" => Some(Some(V::Ref(0))),
+        "newTab" | "getThemedContext" | "getTabAt" => Some(Some(V::Ref(0))),
         "onCreate"
         | "onStart"
         | "onResume"

@@ -152,6 +152,19 @@ const P_MENU_OVERFLOW_BUTTON: u32 = u32::MAX - 911;
 const P_MENU_ITEM_OVERFLOW: u32 = u32::MAX - 912;
 /// Pseudo key: window width for which synthetic action actions were partitioned.
 const P_LEGACY_ACTION_BAR_WIDTH: u32 = u32::MAX - 913;
+/// Activity's lazily minted framework ActionBar compatibility object.
+pub(crate) const P_ACTIVITY_ACTION_BAR: u32 = u32::MAX - 909;
+/// Activity/ActionBar title state for the synthetic legacy chrome.
+pub(crate) const P_ACTIVITY_TITLE: u32 = u32::MAX - 945;
+pub(crate) const P_ACTIONBAR_ACTIVITY: u32 = u32::MAX - 946;
+pub(crate) const P_ACTIONBAR_CUSTOM: u32 = u32::MAX - 947;
+pub(crate) const P_ACTIONBAR_TITLE: u32 = u32::MAX - 948;
+pub(crate) const P_ACTIONBAR_SUBTITLE: u32 = u32::MAX - 949;
+const P_AB_TITLE_VIEW: u32 = u32::MAX - 950;
+const P_AB_SUBTITLE_VIEW: u32 = u32::MAX - 951;
+const P_AB_NAV_VIEW: u32 = u32::MAX - 952;
+const P_NAV_LISTENER: u32 = u32::MAX - 953;
+const P_NAV_ICON: u32 = u32::MAX - 954;
 
 /// Backing store key on a dex menu object (`Obj::Instance` — e.g.
 /// androidx `MenuBuilder`): the item list lives on a lazily-minted host
@@ -3623,6 +3636,7 @@ pub(crate) fn call(
                 "setChecked" => P_MENU_CHK,
                 "setTitle" | "setTitleCondensed" => P_TEXT,
                 "setActionView" => P_MENU_ACTION_VIEW,
+                "setIcon" => P_IMAGE,
                 _ => P_TAG,
             };
             let v = args.get(1).copied().unwrap_or(V::Ref(0));
@@ -4763,6 +4777,26 @@ pub(crate) fn call(
                     }
                 }
             }
+            Some(None)
+        }
+        "setNavigationIcon" if class.contains("Toolbar") => {
+            pseudo_set(
+                vm,
+                this,
+                P_NAV_ICON,
+                args.get(1).copied().unwrap_or(V::Ref(0)),
+            );
+            sync_legacy_action_bar_for_view(vm, this);
+            Some(None)
+        }
+        "setNavigationOnClickListener" if class.contains("Toolbar") => {
+            pseudo_set(
+                vm,
+                this,
+                P_NAV_LISTENER,
+                args.get(1).copied().unwrap_or(V::Ref(0)),
+            );
+            sync_legacy_action_bar_for_view(vm, this);
             Some(None)
         }
         "setOnItemClickListener" => {
@@ -13236,6 +13270,26 @@ pub(crate) fn sync_legacy_action_bar_frames(vm: &mut Vm, decor: u32, w: i32, h: 
     true
 }
 
+fn activity_owning_chrome_view(vm: &Vm, view: u32) -> Option<u32> {
+    let mut cur = view;
+    for _ in 0..16 {
+        if let Some((activity, _)) = vm.decor_roots.iter().find(|(_, d)| **d == cur) {
+            return Some(*activity);
+        }
+        match pseudo_get(vm, cur, P_PARENT) {
+            Some(V::Ref(p)) if p != 0 => cur = p,
+            _ => break,
+        }
+    }
+    None
+}
+
+fn sync_legacy_action_bar_for_view(vm: &mut Vm, view: u32) {
+    if let Some(activity) = activity_owning_chrome_view(vm, view) {
+        sync_legacy_action_bar(vm, activity);
+    }
+}
+
 pub(crate) fn legacy_actionbar_decor(vm: &Vm, activity: u32) -> Option<u32> {
     let d = *vm.decor_roots.get(&activity)?;
     if pseudo_get(vm, d, P_LEGACY_ACTION_BAR_DECOR) == Some(V::I32(1)) {
@@ -13324,6 +13378,128 @@ fn toggle_menu_popup(vm: &mut Vm, menu: u32, decor: u32, only_overflow: bool) {
     mark_layout_requested(vm, root);
 }
 
+fn legacy_chrome_text_view(vm: &mut Vm, key: u32, ab: u32, size: f32, color: i32) -> u32 {
+    let existing = match pseudo_get(vm, ab, key) {
+        Some(V::Ref(h)) if h != 0 => Some(h),
+        _ => None,
+    };
+    if let Some(h) = existing {
+        return h;
+    }
+    let h = vm.alloc_host("Landroid/widget/TextView;", HostState::Empty);
+    pseudo_set(vm, h, P_IS_VIEW, V::I32(1));
+    pseudo_set(vm, h, P_TSIZE, V::F32(size));
+    pseudo_set(vm, h, P_TCOLOR, V::I32(color));
+    pseudo_set(vm, h, P_BGCOLOR, V::I32(0xff22_2222u32 as i32));
+    pseudo_set(vm, ab, key, V::Ref(h));
+    attach(vm, ab, V::Ref(h));
+    h
+}
+
+fn legacy_activity_title(vm: &mut Vm, activity: u32) -> String {
+    let actionbar = match pseudo_get(vm, activity, P_ACTIVITY_ACTION_BAR) {
+        Some(V::Ref(h)) if h != 0 => Some(h),
+        _ => None,
+    };
+    for (owner, key) in actionbar
+        .into_iter()
+        .map(|h| (h, P_ACTIONBAR_TITLE))
+        .chain([(activity, P_ACTIVITY_TITLE)])
+    {
+        if let Some(title) = pseudo_get(vm, owner, key).and_then(|v| sv(vm, v)) {
+            if !title.is_empty() {
+                return title;
+            }
+        }
+    }
+    let label = vm
+        .guest_package
+        .clone()
+        .and_then(|pkg| {
+            vm.installed_apk_paths
+                .get(&pkg)
+                .and_then(|path| std::fs::read(path).ok())
+                .and_then(|bytes| crate::package_label(&bytes))
+        })
+        .unwrap_or_else(|| {
+            vm.guest_package
+                .as_deref()
+                .and_then(|p| p.rsplit('.').next())
+                .unwrap_or("")
+                .to_string()
+        });
+    if !label.is_empty() {
+        let v = jstr(vm, &label);
+        pseudo_set(vm, activity, P_ACTIVITY_TITLE, v);
+    }
+    label
+}
+
+fn ensure_legacy_action_chrome(vm: &mut Vm, activity: u32, ab: u32) {
+    let nav_icon = pseudo_get(vm, ab, P_NAV_ICON).filter(|v| !matches!(v, V::Ref(0) | V::I32(0)));
+    let mut text_x = 12;
+    if let Some(icon) = nav_icon {
+        let nav = match pseudo_get(vm, ab, P_AB_NAV_VIEW) {
+            Some(V::Ref(h)) if h != 0 => h,
+            _ => {
+                let h = vm.alloc_host("Landroid/widget/ImageView;", HostState::Empty);
+                pseudo_set(vm, h, P_IS_VIEW, V::I32(1));
+                pseudo_set(vm, h, P_CLICKABLE, V::I32(1));
+                pseudo_set(vm, ab, P_AB_NAV_VIEW, V::Ref(h));
+                attach(vm, ab, V::Ref(h));
+                h
+            }
+        };
+        pseudo_set(vm, nav, P_IMAGE, icon);
+        if let Some(listener) = pseudo_get(vm, ab, P_NAV_LISTENER) {
+            pseudo_set(vm, nav, P_LISTENER, listener);
+        }
+        frame_set(vm, nav, 6, 8, 46, 48);
+        pseudo_set(vm, nav, P_LAYOUT_DONE, V::I32(1));
+        text_x = 54;
+    }
+
+    let title = legacy_activity_title(vm, activity);
+    if !title.is_empty() {
+        let tv = legacy_chrome_text_view(vm, P_AB_TITLE_VIEW, ab, 18.0, 0xffff_ffffu32 as i32);
+        let text = jstr(vm, &title);
+        pseudo_set(vm, tv, P_TEXT, text);
+        pseudo_set(vm, tv, P_TEXT_DISPLAY, text);
+        frame_set(vm, tv, text_x, 5, vm.window_size.0 - 120, 29);
+        pseudo_set(vm, tv, P_LAYOUT_DONE, V::I32(1));
+    }
+    let subtitle = match pseudo_get(vm, activity, P_ACTIVITY_ACTION_BAR) {
+        Some(V::Ref(actionbar)) if actionbar != 0 => {
+            pseudo_get(vm, actionbar, P_ACTIONBAR_SUBTITLE).and_then(|v| sv(vm, v))
+        }
+        _ => None,
+    };
+    if let Some(subtitle) = subtitle.filter(|s| !s.is_empty()) {
+        let tv = legacy_chrome_text_view(vm, P_AB_SUBTITLE_VIEW, ab, 12.0, 0xffcc_ccccu32 as i32);
+        let text = jstr(vm, &subtitle);
+        pseudo_set(vm, tv, P_TEXT, text);
+        pseudo_set(vm, tv, P_TEXT_DISPLAY, text);
+        frame_set(vm, tv, text_x, 29, vm.window_size.0 - 120, 50);
+        pseudo_set(vm, tv, P_LAYOUT_DONE, V::I32(1));
+    }
+
+    let custom = match pseudo_get(vm, activity, P_ACTIVITY_ACTION_BAR) {
+        Some(V::Ref(actionbar)) if actionbar != 0 => pseudo_get(vm, actionbar, P_ACTIONBAR_CUSTOM),
+        _ => None,
+    };
+    if let Some(V::Ref(cv)) = custom {
+        if cv != 0 {
+            if pseudo_get(vm, cv, P_PARENT) != Some(V::Ref(ab)) {
+                attach(vm, ab, V::Ref(cv));
+            }
+            let width = 110;
+            let x = ((vm.window_size.0 - width) / 2).max(text_x + 70);
+            frame_set(vm, cv, x, 7, x + width, 49);
+            pseudo_set(vm, cv, P_LAYOUT_DONE, V::I32(1));
+        }
+    }
+}
+
 pub(crate) fn sync_legacy_action_bar(vm: &mut Vm, activity: u32) {
     let Some(w) = window_of(vm, activity) else {
         return;
@@ -13332,6 +13508,7 @@ pub(crate) fn sync_legacy_action_bar(vm: &mut Vm, activity: u32) {
     let Some(ab) = find_in_tree(vm, d, ANDROID_ID_ACTION_BAR) else {
         return;
     };
+    ensure_legacy_action_chrome(vm, activity, ab);
     for c in children(vm, ab) {
         if let V::Ref(ch) = c {
             if pseudo_get(vm, ch, P_ACTION_BUTTON).is_some() {
@@ -13349,6 +13526,7 @@ pub(crate) fn sync_legacy_action_bar(vm: &mut Vm, activity: u32) {
         item: u32,
         title: String,
         show_as: i32,
+        icon: Option<V>,
         width: i32,
         direct: bool,
         x: i32,
@@ -13366,11 +13544,17 @@ pub(crate) fn sync_legacy_action_bar(vm: &mut Vm, activity: u32) {
             continue;
         }
         let show_as = pseudo_get(vm, ih, P_MENU_SHOW_AS).map(i32v).unwrap_or(0);
-        let width = (gfx::measure_text(&title.to_uppercase(), 14.0).ceil() as i32 + 20).max(48);
+        let icon = pseudo_get(vm, ih, P_IMAGE).filter(|v| !matches!(v, V::Ref(0) | V::I32(0)));
+        let width = if icon.is_some() {
+            40
+        } else {
+            (gfx::measure_text(&title.to_uppercase(), 14.0).ceil() as i32 + 20).max(48)
+        };
         entries.push(Entry {
             item: ih,
             title,
             show_as,
+            icon,
             width,
             direct: false,
             x: 0,
@@ -13467,7 +13651,14 @@ pub(crate) fn sync_legacy_action_bar(vm: &mut Vm, activity: u32) {
         pseudo_set(vm, b, P_ACTION_BUTTON, V::I32(1));
         pseudo_set(vm, b, P_MENU_ITEM_OBJ, V::Ref(e.item));
         pseudo_set(vm, b, P_CLICKABLE, V::I32(1));
-        let upper = e.title.to_uppercase();
+        if let Some(icon) = e.icon {
+            pseudo_set(vm, b, P_IMAGE, icon);
+        }
+        let upper = if e.icon.is_some() {
+            String::new()
+        } else {
+            e.title.to_uppercase()
+        };
         let title_text = jstr(vm, &upper);
         pseudo_set(vm, b, P_TEXT_DISPLAY, title_text);
         pseudo_set(vm, b, P_TEXT, title_text);
@@ -13756,7 +13947,7 @@ pub(crate) fn menu_find(vm: &mut Vm, menu_h: u32, id_v: Option<V>) -> V {
 
 /// `setTitle(int resId)` stores a resource id; resolve it to the real
 /// string so `getTitle()` hands the guest a CharSequence.
-fn menu_title(vm: &mut Vm, v: V) -> V {
+pub(crate) fn menu_title(vm: &mut Vm, v: V) -> V {
     if let V::I32(id) = v {
         if let Some(s) = vm.apk_res.as_ref().and_then(|r| r.string_of(id as u32)) {
             let s = s.to_string();
@@ -13857,6 +14048,25 @@ fn menu_inflate_level(vm: &mut Vm, doc: &[Element], i: &mut usize, depth: usize,
                 .unwrap_or(0);
             if show_as != 0 {
                 menu_item_show_as(vm, ih, show_as);
+            }
+            if let Some(icon_xml) = el.android("icon") {
+                let icon = match icon_xml {
+                    Value::Other {
+                        data_type: 0x02,
+                        data,
+                    } => theme_attr_entry(vm, *data)
+                        .map(|ev| entry_v(vm, &ev))
+                        .unwrap_or(V::Ref(0)),
+                    _ => attr_v(vm, icon_xml),
+                };
+                if !matches!(icon, V::Ref(0) | V::I32(0)) {
+                    pseudo_set(vm, ih, P_IMAGE, icon);
+                    if let Some(V::Ref(parent)) = pseudo_get(vm, ih, P_SUBMENU_ITEM) {
+                        if parent != 0 {
+                            pseudo_set(vm, parent, P_IMAGE, icon);
+                        }
+                    }
+                }
             }
             if let Some(action_class) = el
                 .attrs
