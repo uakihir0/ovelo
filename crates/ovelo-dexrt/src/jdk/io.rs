@@ -451,7 +451,6 @@ pub(crate) fn call(
         }
     } else if class == "Ljavax/net/ssl/X509TrustManager;"
         || class == "Ljavax/net/ssl/TrustManager;"
-        || class == "Ljavax/net/ssl/SSLSocketFactory;"
         || class == "Ljavax/net/ssl/SSLContext;"
     {
         match name {
