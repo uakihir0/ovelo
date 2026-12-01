@@ -1654,7 +1654,7 @@ fn jni_string(s: u64) -> Option<String> {
 extern "C" fn new_string_utf(_e: u64, p: u64) -> u64 {
     env_enter("new_string_utf");
     let s = cstr_ro(p);
-    vm().heap.intern_str(&s) as u64
+    vm().heap.alloc_str(&s) as u64
 }
 extern "C" fn new_string(_e: u64, p: u64, len: u64) -> u64 {
     env_enter("new_string");
@@ -1663,7 +1663,7 @@ extern "C" fn new_string(_e: u64, p: u64, len: u64) -> u64 {
     }
     let units = unsafe { std::slice::from_raw_parts(p as *const u16, len as usize) };
     let s = String::from_utf16_lossy(units);
-    vm().heap.intern_str(&s) as u64
+    vm().heap.alloc_str(&s) as u64
 }
 extern "C" fn get_string_length(_e: u64, s: u64) -> u64 {
     env_enter("get_string_length");
