@@ -485,9 +485,9 @@ pub(crate) fn call(
     } else if class == "Ljava/net/InetSocketAddress;" {
         inet_socket_address_call(vm, name, args)
     } else if class == "Ljava/net/Socket;" || class == "Ljavax/net/ssl/SSLSocket;" {
-        socket_call(vm, class, name, args)
+        socket_call(vm, class, name, args)?
     } else if class == "Ljavax/net/SocketFactory;" || class == "Ljavax/net/ssl/SSLSocketFactory;" {
-        socket_factory_call(vm, class, name, sig, args)
+        socket_factory_call(vm, class, name, sig, args)?
     } else if class == "Ljava/net/ProxySelector;" {
         match name {
             "getDefault" | "<init>" => {
@@ -6425,17 +6425,47 @@ fn tls_config() -> std::sync::Arc<rustls::ClientConfig> {
         .clone()
 }
 
+enum SocketConnectError {
+    Timeout(String),
+    Connect(String),
+}
+
 fn connect_socket_state(
     shared: &std::rc::Rc<std::cell::RefCell<SocketState>>,
     host_name: &str,
     port: u16,
     tls: bool,
-) -> bool {
-    let mut sock = match std::net::TcpStream::connect((host_name, port)) {
-        Ok(s) => s,
-        Err(_) => {
-            return false;
+    timeout_ms: u64,
+) -> Result<(), SocketConnectError> {
+    let addrs = match std::net::ToSocketAddrs::to_socket_addrs(&(host_name, port)) {
+        Ok(a) => a,
+        Err(e) => return Err(SocketConnectError::Connect(e.to_string())),
+    };
+    let mut sock = None;
+    let mut last = String::new();
+    for addr in addrs {
+        let attempt = if timeout_ms != 0 {
+            std::net::TcpStream::connect_timeout(
+                &addr,
+                std::time::Duration::from_millis(timeout_ms),
+            )
+        } else {
+            std::net::TcpStream::connect(addr)
+        };
+        match attempt {
+            Ok(s) => {
+                sock = Some(s);
+                break;
+            }
+            Err(e) => last = e.to_string(),
         }
+    }
+    let Some(mut sock) = sock else {
+        return Err(if timeout_ms != 0 {
+            SocketConnectError::Timeout(format!("connect timed out: {last}"))
+        } else {
+            SocketConnectError::Connect(format!("connect failed: {last}"))
+        });
     };
     let _ = sock.set_nodelay(true);
     let mut st = shared.borrow_mut();
@@ -6444,22 +6474,43 @@ fn connect_socket_state(
     if tls {
         let server_name = match rustls::pki_types::ServerName::try_from(host_name.to_string()) {
             Ok(n) => n,
-            Err(_) => return false,
+            Err(e) => return Err(SocketConnectError::Connect(e.to_string())),
         };
         let mut conn = match rustls::ClientConnection::new(tls_config(), server_name) {
             Ok(c) => c,
-            Err(_) => return false,
+            Err(e) => return Err(SocketConnectError::Connect(e.to_string())),
         };
         while conn.is_handshaking() {
-            if conn.complete_io(&mut sock).is_err() {
-                return false;
+            if let Err(e) = conn.complete_io(&mut sock) {
+                return Err(SocketConnectError::Connect(e.to_string()));
             }
         }
         st.tls = Some(rustls::StreamOwned::new(conn, sock));
     } else {
         st.plain = Some(sock);
     }
-    true
+    Ok(())
+}
+
+fn socket_connect_error(vm: &mut Vm, e: SocketConnectError) -> crate::E {
+    match e {
+        SocketConnectError::Timeout(m) => vm.throw_builtin("Ljava/net/SocketTimeoutException;", &m),
+        SocketConnectError::Connect(m) => vm.throw_builtin("Ljava/net/ConnectException;", &m),
+    }
+}
+
+fn internet_or_throw(vm: &mut Vm) -> Result<(), crate::E> {
+    if vm
+        .granted_permissions
+        .contains("android.permission.INTERNET")
+    {
+        Ok(())
+    } else {
+        Err(vm.throw_builtin(
+            "Ljava/lang/SecurityException;",
+            "Internet permission denied",
+        ))
+    }
 }
 
 fn new_socket(vm: &mut Vm, tls: bool, desc: &str) -> V {
@@ -6470,8 +6521,8 @@ fn new_socket(vm: &mut Vm, tls: bool, desc: &str) -> V {
     v
 }
 
-fn socket_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V>> {
-    match name {
+fn socket_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+    Ok(match name {
         "<init>" => {
             if let V::Ref(this) = args.first().copied().unwrap_or(V::Ref(0)) {
                 if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(this) {
@@ -6496,16 +6547,18 @@ fn socket_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Optio
                     _ => None,
                 });
                 if let (Some(host_name), Some(port)) = (host_name, port) {
+                    internet_or_throw(vm)?;
                     if let Some(Obj::Host {
                         state: HostState::Socket(shared),
                         ..
                     }) = vm.heap.get(this)
                     {
                         let tls = class == "Ljavax/net/ssl/SSLSocket;";
-                        if connect_socket_state(shared, &host_name, port, tls) {
-                            let peer = jstr(vm, &format!("{host_name}:{port}"));
-                            pseudo_set(vm, this, P_SOCKET_PEER, peer);
+                        if let Err(e) = connect_socket_state(shared, &host_name, port, tls, 0) {
+                            return Err(socket_connect_error(vm, e));
                         }
+                        let peer = jstr(vm, &format!("{host_name}:{port}"));
+                        pseudo_set(vm, this, P_SOCKET_PEER, peer);
                     }
                 }
             }
@@ -6515,28 +6568,32 @@ fn socket_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Optio
             let this = args.first().copied().unwrap_or(V::Ref(0));
             let addr = args.get(1).copied().unwrap_or(V::Ref(0));
             let timeout = args.get(2).map(|v| i64v(*v).max(0) as u64).unwrap_or(0);
-            let ok =
-                if let (V::Ref(this), Some((host_name, port))) = (this, inet_host_port(vm, addr)) {
-                    let tls = pseudo_get(vm, this, P_SOCKET_TLS).map(i32v) == Some(1);
-                    match vm.heap.get(this) {
-                        Some(Obj::Host {
-                            state: HostState::Socket(shared),
-                            ..
-                        }) => {
-                            let ok = connect_socket_state(shared, &host_name, port, tls);
-                            if ok && timeout != 0 {
-                                shared.borrow_mut().set_read_timeout(timeout);
-                                let peer = jstr(vm, &format!("{host_name}:{port}"));
-                                pseudo_set(vm, this, P_SOCKET_PEER, peer);
-                            }
-                            ok
+            if let (V::Ref(this), Some((host_name, port))) = (this, inet_host_port(vm, addr)) {
+                internet_or_throw(vm)?;
+                let tls = pseudo_get(vm, this, P_SOCKET_TLS).map(i32v) == Some(1);
+                match vm.heap.get(this) {
+                    Some(Obj::Host {
+                        state: HostState::Socket(shared),
+                        ..
+                    }) => {
+                        if let Err(e) = connect_socket_state(shared, &host_name, port, tls, timeout)
+                        {
+                            return Err(socket_connect_error(vm, e));
                         }
-                        _ => false,
+                        if timeout != 0 {
+                            shared.borrow_mut().set_read_timeout(timeout);
+                        }
+                        let peer = jstr(vm, &format!("{host_name}:{port}"));
+                        pseudo_set(vm, this, P_SOCKET_PEER, peer);
                     }
-                } else {
-                    false
-                };
-            let _ = ok;
+                    _ => {
+                        return Err(vm.throw_builtin(
+                            "Ljava/net/SocketException;",
+                            "socket is not initialized",
+                        ));
+                    }
+                }
+            }
             Some(None)
         }
         "getInputStream" | "getOutputStream" => {
@@ -6653,7 +6710,7 @@ fn socket_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Optio
         "getLocalPort" | "getSoTimeout" => Some(Some(V::I32(0))),
         "shutdownInput" | "shutdownOutput" => Some(None),
         _ => None,
-    }
+    })
 }
 
 fn socket_factory_call(
@@ -6662,9 +6719,9 @@ fn socket_factory_call(
     name: &str,
     sig: &str,
     args: &[V],
-) -> Option<Option<V>> {
+) -> Rt<Option<Option<V>>> {
     let tls = class == "Ljavax/net/ssl/SSLSocketFactory;";
-    match name {
+    Ok(match name {
         "getDefault" => Some(Some(host(vm, class, HostState::Empty))),
         "createSocket" => {
             let desc = if tls {
@@ -6689,20 +6746,22 @@ fn socket_factory_call(
                 .next();
             if sig != "()Ljava/net/Socket;" {
                 if let (V::Ref(sh), Some(host_name), Some(port)) = (sock, host_name, port) {
+                    internet_or_throw(vm)?;
                     if let Some(Obj::Host {
                         state: HostState::Socket(shared),
                         ..
                     }) = vm.heap.get(sh)
                     {
-                        if connect_socket_state(shared, &host_name, port, tls) {
-                            let peer = jstr(vm, &format!("{host_name}:{port}"));
-                            pseudo_set(vm, sh, P_SOCKET_PEER, peer);
+                        if let Err(e) = connect_socket_state(shared, &host_name, port, tls, 0) {
+                            return Err(socket_connect_error(vm, e));
                         }
+                        let peer = jstr(vm, &format!("{host_name}:{port}"));
+                        pseudo_set(vm, sh, P_SOCKET_PEER, peer);
                     }
                 }
             }
             Some(Some(sock))
         }
         _ => None,
-    }
+    })
 }
