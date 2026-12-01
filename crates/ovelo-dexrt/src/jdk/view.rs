@@ -24,9 +24,9 @@ const P_VIEW_ID: u32 = u32::MAX - 7;
 const P_CHILDREN: u32 = u32::MAX - 8;
 pub(crate) const P_PARENT: u32 = u32::MAX - 9;
 const P_TAG: u32 = u32::MAX - 10;
-/// Bumped by `invalidate`/`postInvalidate` — the value is never read;
-/// the write exists to move `view_gen` so draw-only changes repaint.
-const P_INVALID_SEQ: u32 = u32::MAX - 49;
+/// Bumped by `invalidate`/`postInvalidate` and drawable callbacks as a
+/// draw-only capture sequence. It deliberately does not dirty layout.
+pub(crate) const P_INVALID_SEQ: u32 = u32::MAX - 49;
 /// Set while the view is attached to a window — `isAttachedToWindow`
 /// must report false before `onAttachedToWindow` actually fires
 /// (AbstractComposeView defers `ensureCompositionCreated` until it
