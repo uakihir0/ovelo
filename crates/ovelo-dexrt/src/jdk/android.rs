@@ -1517,6 +1517,136 @@ pub(crate) fn call(
         || class == "Landroid/app/Notification$MediaStyle;"
     {
         notification_call(vm, class, name, args)
+    } else if class == "Landroid/app/LocaleManager;" {
+        match name {
+            "getApplicationLocales" => {
+                let v = args
+                    .first()
+                    .and_then(|v| match v {
+                        V::Ref(h) => pseudo_get(vm, *h, u32::MAX - 961),
+                        _ => None,
+                    })
+                    .unwrap_or_else(|| {
+                        host(
+                            vm,
+                            "Landroid/os/LocaleList;",
+                            HostState::StrBuf(String::new()),
+                        )
+                    });
+                Some(Some(v))
+            }
+            "setApplicationLocales" => {
+                if let Some(V::Ref(h)) = args.first() {
+                    pseudo_set(
+                        vm,
+                        *h,
+                        u32::MAX - 961,
+                        args.get(1).copied().unwrap_or(V::Ref(0)),
+                    );
+                }
+                Some(None)
+            }
+            "getSystemLocales" => Some(Some(host(
+                vm,
+                "Landroid/os/LocaleList;",
+                HostState::StrBuf("en-US".into()),
+            ))),
+            _ => None,
+        }
+    } else if class == "Landroid/icu/util/ULocale;" {
+        match name {
+            "forLocale" => {
+                let tag = args
+                    .first()
+                    .and_then(|v| match v {
+                        V::Ref(h) => Some(super::io::locale_tag(vm, *h)),
+                        _ => None,
+                    })
+                    .unwrap_or_else(|| "en-US".into());
+                Some(Some(host(vm, class, HostState::StrBuf(tag))))
+            }
+            "addLikelySubtags" => {
+                let mut tag = args
+                    .first()
+                    .and_then(|v| {
+                        s(
+                            vm,
+                            match v {
+                                V::Ref(h) => *h,
+                                _ => 0,
+                            },
+                        )
+                    })
+                    .unwrap_or_else(|| "en-US".into());
+                let has_script = tag
+                    .split(['-', '_'])
+                    .skip(1)
+                    .any(|p| p.len() == 4 && p.chars().all(|c| c.is_ascii_alphabetic()));
+                if !has_script {
+                    let lang = tag
+                        .split(['-', '_'])
+                        .next()
+                        .unwrap_or("en")
+                        .to_ascii_lowercase();
+                    let script = match lang.as_str() {
+                        "ja" => "Jpan",
+                        "ko" => "Kore",
+                        "zh" => "Hans",
+                        "ru" | "uk" | "bg" | "sr" | "be" | "kk" | "ky" | "mk" | "mn" => "Cyrl",
+                        "ar" | "fa" | "ur" => "Arab",
+                        "he" | "iw" | "yi" => "Hebr",
+                        "hi" | "mr" | "ne" | "sa" => "Deva",
+                        "bn" | "as" => "Beng",
+                        "pa" => "Guru",
+                        "ta" => "Taml",
+                        "te" => "Telu",
+                        "kn" => "Knda",
+                        "ml" => "Mlym",
+                        "th" => "Thai",
+                        "el" => "Grek",
+                        _ => "Latn",
+                    };
+                    tag = format!("{lang}-{script}");
+                }
+                Some(Some(host(vm, class, HostState::StrBuf(tag))))
+            }
+            "getScript" => {
+                let tag = args
+                    .first()
+                    .and_then(|v| {
+                        s(
+                            vm,
+                            match v {
+                                V::Ref(h) => *h,
+                                _ => 0,
+                            },
+                        )
+                    })
+                    .unwrap_or_default();
+                let script = tag
+                    .split(['-', '_'])
+                    .skip(1)
+                    .find(|p| p.len() == 4 && p.chars().all(|c| c.is_ascii_alphabetic()))
+                    .unwrap_or("");
+                Some(Some(jstr(vm, script)))
+            }
+            "toLanguageTag" | "toString" | "getName" => {
+                let tag = args
+                    .first()
+                    .and_then(|v| {
+                        s(
+                            vm,
+                            match v {
+                                V::Ref(h) => *h,
+                                _ => 0,
+                            },
+                        )
+                    })
+                    .unwrap_or_default();
+                Some(Some(jstr(vm, &tag)))
+            }
+            _ => None,
+        }
     } else if class == "Landroid/app/ActivityManager;" {
         // Report a normal modern-device memory budget. Coil derives
         // its memory-cache byte capacity from these values; the
@@ -7727,6 +7857,9 @@ fn context_call(
                 Some("jobscheduler") => "Landroid/app/job/JobScheduler;",
                 Some("keyguard") => "Landroid/app/KeyguardManager;",
                 Some("layout_inflater") => "Landroid/view/LayoutInflater;",
+                Some("locale") | Some("Landroid/app/LocaleManager;") => {
+                    "Landroid/app/LocaleManager;"
+                }
                 Some("location") => "Landroid/location/LocationManager;",
                 Some("media_session") => "Landroid/media/session/MediaSessionManager;",
                 Some("notification") => "Landroid/app/NotificationManager;",
@@ -10465,18 +10598,95 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
             _ => Some(None),
         },
         ("Landroid/os/LocaleList;", _) => match name {
-            "get" | "getFirstMatch" => Some(Some(host(
-                vm,
-                "Ljava/util/Locale;",
-                HostState::StrBuf("en-US".into()),
-            ))),
-            "size" => Some(Some(V::I32(1))),
-            "isEmpty" => Some(Some(V::I32(0))),
-            "indexOf" => Some(Some(V::I32(0))),
-            "getDefault" | "getAdjustedDefault" | "setDefault" => {
-                Some(Some(host(vm, "Landroid/os/LocaleList;", HostState::Empty)))
+            "forLanguageTags" | "getEmptyLocaleList" | "getDefault" | "getAdjustedDefault" => {
+                let tags = if name == "forLanguageTags" {
+                    args.first().and_then(|v| sv(vm, *v)).unwrap_or_default()
+                } else if name == "getEmptyLocaleList" {
+                    String::new()
+                } else {
+                    "en-US".into()
+                };
+                Some(Some(host(
+                    vm,
+                    "Landroid/os/LocaleList;",
+                    HostState::StrBuf(tags),
+                )))
             }
-            "toString" | "toLanguageTags" => Some(Some(jstr(vm, "en-US"))),
+            "setDefault" => Some(None),
+            "get" | "getFirstMatch" => {
+                let tags = args
+                    .first()
+                    .and_then(|v| {
+                        s(
+                            vm,
+                            match v {
+                                V::Ref(h) => *h,
+                                _ => 0,
+                            },
+                        )
+                    })
+                    .unwrap_or_else(|| "en-US".into());
+                let list: Vec<&str> = tags.split(',').filter(|t| !t.is_empty()).collect();
+                let idx = if name == "get" {
+                    i32v(args.get(1).copied().unwrap_or(V::I32(0))).max(0) as usize
+                } else {
+                    0
+                };
+                let tag = list.get(idx).copied().unwrap_or("en-US");
+                Some(Some(host(
+                    vm,
+                    "Ljava/util/Locale;",
+                    HostState::StrBuf(tag.into()),
+                )))
+            }
+            "size" => {
+                let n = args
+                    .first()
+                    .and_then(|v| {
+                        s(
+                            vm,
+                            match v {
+                                V::Ref(h) => *h,
+                                _ => 0,
+                            },
+                        )
+                    })
+                    .map(|t| t.split(',').filter(|x| !x.is_empty()).count())
+                    .unwrap_or(0);
+                Some(Some(V::I32(n as i32)))
+            }
+            "isEmpty" => {
+                let empty = args
+                    .first()
+                    .and_then(|v| {
+                        s(
+                            vm,
+                            match v {
+                                V::Ref(h) => *h,
+                                _ => 0,
+                            },
+                        )
+                    })
+                    .map(|t| t.is_empty())
+                    .unwrap_or(true);
+                Some(Some(V::I32(empty as i32)))
+            }
+            "indexOf" => Some(Some(V::I32(0))),
+            "toString" | "toLanguageTags" => {
+                let tags = args
+                    .first()
+                    .and_then(|v| {
+                        s(
+                            vm,
+                            match v {
+                                V::Ref(h) => *h,
+                                _ => 0,
+                            },
+                        )
+                    })
+                    .unwrap_or_default();
+                Some(Some(jstr(vm, &tags)))
+            }
             "matchesLanguageAndScript" => {
                 let lang = |v: V| {
                     let V::Ref(h) = v else {

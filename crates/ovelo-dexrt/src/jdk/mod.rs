@@ -4034,6 +4034,8 @@ pub(crate) fn host_supers(d: &str) -> &'static [&'static str] {
         | "Landroid/app/NotificationChannelGroup;"
         | "Landroid/app/AlarmManager;"
         | "Landroid/app/KeyguardManager;"
+        | "Landroid/app/LocaleManager;"
+        | "Landroid/icu/util/ULocale;"
         | "Landroid/app/SearchManager;"
         | "Landroid/app/DownloadManager;"
         | "Landroid/app/UiModeManager;"

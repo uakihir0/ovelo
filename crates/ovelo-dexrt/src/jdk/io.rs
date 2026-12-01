@@ -1053,6 +1053,18 @@ fn atomic_file_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>
             }
             None
         }
+        "openRead" => {
+            let guest = path_of(vm);
+            match std::fs::File::open(fspath(vm, &guest)) {
+                Ok(file) => Some(host(vm, "Ljava/io/FileInputStream;", HostState::File(file))),
+                Err(_) => {
+                    return Err(vm.throw_builtin(
+                        "Ljava/io/FileNotFoundException;",
+                        "AtomicFile base file not found",
+                    ));
+                }
+            }
+        }
         "readFully" => {
             let guest = path_of(vm);
             let bytes = std::fs::read(fspath(vm, &guest)).unwrap_or_default();
