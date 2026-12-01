@@ -8407,6 +8407,37 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
         // consume the input row in legacy vertical layouts.
         let parent_exact = ((if linear_v { ph } else { pw }) >> 30) == 1;
         if parent_exact && child_layout_weight(vm, ch) > 0.0 {
+            // Even when measurement is deferred, the weighted child's
+            // axis margins consume part of the exact parent extent.
+            let lp_obj = match pseudo_get(vm, ch, P_LP) {
+                Some(V::Ref(l)) => l,
+                _ => 0,
+            };
+            let margin_pair = |a: &str, b: &str, xa: &str, xb: &str| {
+                lp_field(vm, lp_obj, a)
+                    .and_then(|v| lp_px(vm, v))
+                    .or_else(|| attr_find(vm, ch, xa).map(|v| len_v(vm, v)))
+                    .unwrap_or(0)
+                    + lp_field(vm, lp_obj, b)
+                        .and_then(|v| lp_px(vm, v))
+                        .or_else(|| attr_find(vm, ch, xb).map(|v| len_v(vm, v)))
+                        .unwrap_or(0)
+            };
+            if linear_v {
+                chh += margin_pair(
+                    "topMargin",
+                    "bottomMargin",
+                    "layout_marginTop",
+                    "layout_marginBottom",
+                );
+            } else if linear_h {
+                cw += margin_pair(
+                    "leftMargin",
+                    "rightMargin",
+                    "layout_marginLeft",
+                    "layout_marginRight",
+                );
+            }
             continue;
         }
         // AOSP measureChildWithMargins: `heightUsed` is the running
@@ -8475,7 +8506,6 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
             axis_dim: i32,
             old_axis: i32,
             old_total: i32,
-            margin: i32,
             ml: i32,
             mv: i32,
         }
@@ -8545,7 +8575,6 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
                 axis_dim,
                 old_axis,
                 old_total,
-                margin,
                 ml,
                 mv,
             });
@@ -8566,8 +8595,12 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
             for item in shares {
                 let share = (distributable as f32 * item.weight / wsum) as i32;
                 let zero_weighted = matches!(item.axis_dim, -1 | 0);
+                // Margins were reserved in the first pass before the
+                // remaining extent was distributed. A zero-sized weighted
+                // child receives its full share as content extent; it is
+                // not reduced by the margins a second time.
                 let new_axis = if zero_weighted {
-                    (share - item.margin).max(0)
+                    share.max(0)
                 } else {
                     item.old_axis + share
                 };
@@ -8596,11 +8629,10 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
                     .call_virtual(item.ch, "measure", &[V::I32(ws), V::I32(hs)])
                     .is_ok()
                 {
-                    if zero_weighted {
-                        final_total += new_axis.max(0) + item.margin;
-                    } else {
-                        final_total += share.max(0);
-                    }
+                    // `base_total` already contains every margin and
+                    // every first-pass extent not being redistributed;
+                    // the second pass contributes only the added share.
+                    final_total += share.max(0);
                     let new_cross = if linear_v {
                         pint(vm, item.ch, P_MEAS_W) & 0x00FF_FFFF
                     } else {
