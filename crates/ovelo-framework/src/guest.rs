@@ -1789,6 +1789,7 @@ impl GuestUi {
             .collect::<Vec<_>>()
         {
             self.dex_views.remove(&h);
+            self.dex_attached.remove(&h);
         }
         for h in self
             .dex_kids
@@ -1798,6 +1799,7 @@ impl GuestUi {
             .collect::<Vec<_>>()
         {
             self.dex_kids.remove(&h);
+            self.dex_attached.remove(&h);
         }
         // Mount once per root: per-view objects persist across calls,
         // so the same SharedView stays attached and only changes
