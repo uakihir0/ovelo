@@ -2214,6 +2214,7 @@ pub(crate) fn is_viewish(vm: &Vm, class: &str, args: &[V]) -> bool {
             | "Landroid/view/ViewTreeObserver;"
             | "Landroid/view/MotionEvent;"
             | "Landroid/view/KeyEvent;"
+            | "Landroid/view/GestureDetector;"
             | "Landroid/view/WindowManager;"
             | "Landroid/view/Display;"
             | "Landroid/view/Display$Mode;"
@@ -2336,6 +2337,11 @@ const P_ADAPTERVIEW_COUNT: u32 = u32::MAX - 822;
 const P_NPICK_MIN: u32 = u32::MAX - 823;
 const P_NPICK_MAX: u32 = u32::MAX - 824;
 const P_NPICK_VALUE: u32 = u32::MAX - 825;
+/// GestureDetector listener and ACTION_DOWN snapshot used for fling detection.
+const P_GESTURE_LISTENER: u32 = u32::MAX - 957;
+const P_GESTURE_DOWN_X: u32 = u32::MAX - 958;
+const P_GESTURE_DOWN_Y: u32 = u32::MAX - 959;
+const P_GESTURE_DOWN_TIME: u32 = u32::MAX - 960;
 const P_ADAPTERVIEW_SCROLL_POS: u32 = u32::MAX - 905;
 const P_LP_WIDTH: u32 = u32::MAX - 813;
 const P_LP_HEIGHT: u32 = u32::MAX - 814;
@@ -3201,6 +3207,95 @@ pub(crate) fn call(
                 point_write(vm, largest, large, large);
             }
             Some(None)
+        }
+        "<init>" if class == "Landroid/view/GestureDetector;" => {
+            // Constructor overloads differ in whether Context/Handler are
+            // present, so select the argument that actually implements the
+            // guest gesture-listener surface.
+            let listener = args
+                .iter()
+                .filter_map(|v| match v {
+                    V::Ref(h) if *h != 0 && *h != this => Some(*h),
+                    _ => None,
+                })
+                .find(|h| {
+                    vm.has_dex_virtual(
+                        *h,
+                        "onFling",
+                        &[
+                            "Landroid/view/MotionEvent;",
+                            "Landroid/view/MotionEvent;",
+                            "F",
+                            "F",
+                        ],
+                    ) || vm.assignable_desc(
+                        &class_of(vm, V::Ref(*h)),
+                        "Landroid/view/GestureDetector$OnGestureListener;",
+                    )
+                })
+                .unwrap_or(0);
+            pseudo_set(vm, this, P_GESTURE_LISTENER, V::Ref(listener));
+            Some(None)
+        }
+        "onTouchEvent" if class == "Landroid/view/GestureDetector;" => {
+            let Some(V::Ref(evt)) = args.get(1).copied() else {
+                return Ok(Some(Some(V::I32(0))));
+            };
+            let action = pint(vm, evt, P_ME_ACTION);
+            if action == 0 {
+                for (src, dst) in [
+                    (P_ME_X, P_GESTURE_DOWN_X),
+                    (P_ME_Y, P_GESTURE_DOWN_Y),
+                    (P_ME_EVENT_TIME, P_GESTURE_DOWN_TIME),
+                ] {
+                    let v = pseudo_get(vm, evt, src).unwrap_or(V::I32(0));
+                    pseudo_set(vm, this, dst, v);
+                }
+                return Ok(Some(Some(V::I32(1))));
+            }
+            if action != 1 {
+                return Ok(Some(Some(V::I32(1))));
+            }
+            let Some(V::Ref(listener)) = pseudo_get(vm, this, P_GESTURE_LISTENER) else {
+                return Ok(Some(Some(V::I32(0))));
+            };
+            if listener == 0 {
+                return Ok(Some(Some(V::I32(0))));
+            }
+            let x0 = f64v(pseudo_get(vm, this, P_GESTURE_DOWN_X).unwrap_or(V::F32(0.0))) as f32;
+            let y0 = f64v(pseudo_get(vm, this, P_GESTURE_DOWN_Y).unwrap_or(V::F32(0.0))) as f32;
+            let x1 = f64v(pseudo_get(vm, evt, P_ME_X).unwrap_or(V::F32(0.0))) as f32;
+            let y1 = f64v(pseudo_get(vm, evt, P_ME_Y).unwrap_or(V::F32(0.0))) as f32;
+            let t0 = match pseudo_get(vm, this, P_GESTURE_DOWN_TIME) {
+                Some(V::I64(t)) => t,
+                _ => now_ms(),
+            };
+            let t1 = match pseudo_get(vm, evt, P_ME_EVENT_TIME) {
+                Some(V::I64(t)) => t,
+                _ => now_ms(),
+            };
+            let secs = ((t1 - t0).max(1) as f32) / 1000.0;
+            let vx = (x1 - x0) / secs;
+            let vy = (y1 - y0) / secs;
+            let V::Ref(down_evt) = host(vm, "Landroid/view/MotionEvent;", HostState::Empty) else {
+                return Ok(Some(Some(V::I32(0))));
+            };
+            pseudo_set(vm, down_evt, P_ME_ACTION, V::I32(0));
+            pseudo_set(vm, down_evt, P_ME_X, V::F32(x0));
+            pseudo_set(vm, down_evt, P_ME_Y, V::F32(y0));
+            pseudo_set(vm, down_evt, P_ME_RAWX, V::F32(x0));
+            pseudo_set(vm, down_evt, P_ME_RAWY, V::F32(y0));
+            pseudo_set(vm, down_evt, P_ME_DOWN_TIME, V::I64(t0));
+            pseudo_set(vm, down_evt, P_ME_EVENT_TIME, V::I64(t0));
+            let handled = matches!(
+                vm.call_virtual(
+                    listener,
+                    "onFling",
+                    &[V::Ref(down_evt), V::Ref(evt), V::F32(vx), V::F32(vy)],
+                ),
+                Ok(Some(rv)) if i32v(rv) != 0
+            );
+            Some(Some(V::I32(handled as i32)))
         }
         // ---------- MotionEvent ----------
         "<init>" if class == "Landroid/view/MotionEvent;" || class == "Landroid/view/KeyEvent;" => {
