@@ -2390,6 +2390,7 @@ pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, frame: u32, win_w: i32,
     struct Drive {
         layout: bool,
         scroll: bool,
+        legacy_chrome: bool,
     }
     fn walk(
         vm: &mut Vm,
@@ -2434,7 +2435,7 @@ pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, frame: u32, win_w: i32,
             && info.parent != 0
             && vm.is_dex_view(info.parent)
             && !ovelo_dexrt::is_popup_root(vm, h);
-        let root_extent = if depth == 0 {
+        let root_extent = if depth == 0 && drive.legacy_chrome {
             vm.dex_view(info.parent)
                 .and_then(|p| p.frame)
                 .map(|f| (f.2 - f.0, f.3 - f.1))
@@ -2619,6 +2620,7 @@ pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, frame: u32, win_w: i32,
         Drive {
             layout: do_layout,
             scroll: do_scroll,
+            legacy_chrome: vm.legacy_actionbar_decor(activity).is_some(),
         },
     );
     // Android fires OnGlobalLayoutListener after an actual layout pass.
