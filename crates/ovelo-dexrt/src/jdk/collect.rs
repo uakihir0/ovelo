@@ -1272,6 +1272,27 @@ fn tree_cmp(vm: &mut Vm, set: u32, a: V, b: V) -> Rt<i32> {
     natural_cmp_rt(vm, a, b)
 }
 
+/// Insert in sorted order using TreeSet comparison equality. Scan the
+/// whole backing store so duplicates are found even if an older unsorted
+/// store is encountered.
+fn tree_insert_value(vm: &mut Vm, set: u32, v: V) -> Rt<bool> {
+    let items = list_snapshot(vm, set).unwrap_or_default();
+    let mut at = items.len();
+    for (i, e) in items.iter().enumerate() {
+        let cmp = tree_cmp(vm, set, *e, v)?;
+        if cmp == 0 {
+            return Ok(false);
+        }
+        if cmp > 0 && at == items.len() {
+            at = i;
+        }
+    }
+    if let Some(l) = list_mut(vm, set) {
+        l.insert(at, v);
+    }
+    Ok(true)
+}
+
 fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     let V::Ref(h) = args.first().copied().unwrap_or(V::Ref(0)) else {
         return Ok(None);
@@ -1285,10 +1306,20 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
             }
             // List(Collection c): seed the new list with the source's
             // elements — the ctor otherwise lands as a no-op stub and
-            // silently empties the copy.
+            // silently empties the copy. TreeSet constructors establish
+            // the sorted, duplicate-free invariant instead of copying in
+            // source order.
             if let Some(V::Ref(sh)) = args.get(1).copied() {
                 let src = list_snapshot(vm, sh);
-                if let (Some(l), Some(src)) = (list_mut(vm, h), src) {
+                if is_tree_set_obj(vm, args[0])
+                    && params(sig).first() != Some(&"Ljava/util/Comparator;")
+                {
+                    if let Some(src) = src {
+                        for v in src {
+                            tree_insert_value(vm, h, v)?;
+                        }
+                    }
+                } else if let (Some(l), Some(src)) = (list_mut(vm, h), src) {
                     *l = src;
                 }
             }
@@ -1299,6 +1330,10 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
             // on `add` reporting "already present" via false.
             let is_set = is_set_obj(vm, args[0]);
             let is_tree = is_tree_set_obj(vm, args[0]);
+            if is_tree && !(args.len() > 2 && params(sig).first() == Some(&"I")) {
+                let added = tree_insert_value(vm, h, args[1])?;
+                return Ok(Some(Some(V::I32(added as i32))));
+            }
             let dup = is_set
                 && list_snapshot(vm, h)
                     .is_some_and(|l| l.iter().any(|e| value_eq(vm, *e, args[1])));
@@ -1309,29 +1344,6 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
             if args.len() > 2 && params(sig).first() == Some(&"I") {
                 l.insert((i32v(args[1]).max(0) as usize).min(l.len()), args[2]);
                 Some(None)
-            } else if is_tree {
-                let items = list_snapshot(vm, h).unwrap_or_default();
-                let mut at = items.len();
-                let mut dup = false;
-                for (i, e) in items.iter().enumerate() {
-                    let cmp = tree_cmp(vm, h, *e, args[1])?;
-                    if cmp == 0 {
-                        dup = true;
-                        break;
-                    }
-                    if cmp > 0 {
-                        at = i;
-                        break;
-                    }
-                }
-                if dup {
-                    Some(Some(V::I32(0)))
-                } else {
-                    if let Some(l) = list_mut(vm, h) {
-                        l.insert(at, args[1]);
-                    }
-                    Some(Some(V::I32(1)))
-                }
             } else if dup {
                 Some(Some(V::I32(0)))
             } else {
@@ -1348,6 +1360,13 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
                 _ => vec![],
             };
             let is_set = is_set_obj(vm, args[0]);
+            if is_tree_set_obj(vm, args[0]) {
+                let mut changed = false;
+                for v in src {
+                    changed |= tree_insert_value(vm, h, v)?;
+                }
+                return Ok(Some(Some(V::I32(changed as i32))));
+            }
             let src: Vec<V> = if is_set {
                 src.into_iter()
                     .filter(|v| {
@@ -4854,6 +4873,34 @@ mod set_tests {
         .unwrap_or(false));
         assert_eq!(list_len(&vm, set), Some(1));
         assert_eq!(list_get(&vm, set, 0), Some(high));
+    }
+
+    #[test]
+    fn tree_set_add_all_is_sorted_and_unique() {
+        let mut vm = tree_vm();
+        let set = vm.alloc_instance_raw("LMyTreeSet;").unwrap();
+        let one = super::super::boxed_integer(&mut vm, 1000);
+        let two = super::super::boxed_integer(&mut vm, 2000);
+        let dup = super::super::boxed_integer(&mut vm, 2000);
+        let src = host(
+            &mut vm,
+            "Ljava/util/ArrayList;",
+            HostState::List(vec![two, one, dup]),
+        );
+        assert!(list_call(
+            &mut vm,
+            "addAll",
+            "(Ljava/util/Collection;)Z",
+            &[V::Ref(set), src]
+        )
+        .ok()
+        .flatten()
+        .flatten()
+        .map(|v| i32v(v) == 1)
+        .unwrap_or(false));
+        assert_eq!(list_len(&vm, set), Some(2));
+        assert_eq!(list_get(&vm, set, 0), Some(one));
+        assert_eq!(list_get(&vm, set, 1), Some(two));
     }
 
     #[test]
