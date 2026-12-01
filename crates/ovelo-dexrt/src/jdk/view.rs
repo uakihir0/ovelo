@@ -12577,32 +12577,11 @@ pub(crate) fn sync_legacy_action_bar_frames(vm: &mut Vm, decor: u32, w: i32, h: 
         match pseudo_get(vm, ch, P_VIEW_ID) {
             Some(V::I32(id)) if id == ANDROID_ID_ACTION_BAR => {
                 frame_set(vm, ch, 0, 0, w, 56);
-                let buttons = children(vm, ch);
-                let overflow_left = buttons.iter().find_map(|b| match b {
-                    V::Ref(bh) if pseudo_get(vm, *bh, P_MENU_OVERFLOW_BUTTON).is_some() => {
-                        Some(w - 4 - (pint(vm, *bh, P_RIGHT) - pint(vm, *bh, P_LEFT)))
-                    }
-                    _ => None,
-                });
-                for b in buttons {
+                for b in children(vm, ch) {
                     if let V::Ref(bh) = b {
-                        if pseudo_get(vm, bh, P_ACTION_BUTTON).is_some() {
-                            let (mut l, mut r) =
-                                if pseudo_get(vm, bh, P_MENU_OVERFLOW_BUTTON).is_some() {
-                                    let r = w - 4;
-                                    (r - (pint(vm, bh, P_RIGHT) - pint(vm, bh, P_LEFT)), r)
-                                } else {
-                                    (pint(vm, bh, P_LEFT), pint(vm, bh, P_RIGHT))
-                                };
-                            if pseudo_get(vm, bh, P_MENU_OVERFLOW_BUTTON).is_none() {
-                                if let Some(limit) = overflow_left {
-                                    if r > limit {
-                                        r = limit;
-                                        l = l.min(r - 8);
-                                    }
-                                }
-                            }
-                            frame_set(vm, bh, l, 6, r, 50);
+                        if pseudo_get(vm, bh, P_MENU_OVERFLOW_BUTTON).is_some() {
+                            let width = pint(vm, bh, P_RIGHT) - pint(vm, bh, P_LEFT);
+                            frame_set(vm, bh, w - 4 - width, 6, w - 4, 50);
                         }
                     }
                 }
@@ -12715,8 +12694,16 @@ pub(crate) fn sync_legacy_action_bar(vm: &mut Vm, activity: u32) {
         _ => return,
     };
     list_popup_dismiss(vm, menu);
-    let mut x = 8;
-    let mut overflow_count = 0;
+
+    struct Entry {
+        item: u32,
+        title: String,
+        show_as: i32,
+        width: i32,
+        direct: bool,
+        x: i32,
+    }
+    let mut entries = Vec::new();
     for item in menu_items(vm, menu) {
         let V::Ref(ih) = item else { continue };
         if ih == 0 || pseudo_get(vm, ih, P_MENU_VIS) == Some(V::I32(0)) {
@@ -12729,22 +12716,94 @@ pub(crate) fn sync_legacy_action_bar(vm: &mut Vm, activity: u32) {
             continue;
         }
         let show_as = pseudo_get(vm, ih, P_MENU_SHOW_AS).map(i32v).unwrap_or(0);
-        if show_as & 0x3 == 0 {
-            pseudo_set(vm, ih, P_MENU_ITEM_OVERFLOW, V::I32(1));
+        let width = (gfx::measure_text(&title.to_uppercase(), 14.0).ceil() as i32 + 20).max(48);
+        entries.push(Entry {
+            item: ih,
+            title,
+            show_as,
+            width,
+            direct: false,
+            x: 0,
+        });
+    }
+
+    // ActionMenuView is effectively right-to-left: ALWAYS actions reserve
+    // the right side, the overflow affordance sits after them, and IF_ROOM
+    // actions take only what remains. Determine the IF_ROOM partition to a
+    // fixed point because moving the first such item itself creates the
+    // overflow affordance and shrinks the available width.
+    let base_overflow = entries.iter().any(|e| e.show_as & 0x3 == 0);
+    let always_w: i32 = entries
+        .iter()
+        .filter(|e| e.show_as & 0x2 != 0)
+        .map(|e| e.width + 4)
+        .sum();
+    let mut has_overflow = base_overflow;
+    for _ in 0..2 {
+        let reserve = if has_overflow { 40 } else { 0 };
+        let available = vm.window_size.0 - 8 - 4 - reserve - always_w;
+        let mut used = 0;
+        let mut if_room_overflow = false;
+        for e in &mut entries {
+            match e.show_as & 0x3 {
+                0 => e.direct = false,
+                2 => e.direct = true,
+                _ => {
+                    if used + e.width <= available {
+                        e.direct = true;
+                        used += e.width + 4;
+                    } else {
+                        e.direct = false;
+                        if_room_overflow = true;
+                    }
+                }
+            }
+        }
+        let new_overflow = base_overflow || if_room_overflow;
+        if new_overflow == has_overflow {
+            break;
+        }
+        has_overflow = new_overflow;
+    }
+
+    let mut x = 8;
+    for e in &mut entries {
+        if e.direct && e.show_as & 0x2 == 0 {
+            e.x = x;
+            x += e.width + 4;
+        }
+    }
+    let mut right = vm.window_size.0 - 4 - if has_overflow { 40 } else { 0 };
+    for e in entries.iter_mut().rev() {
+        if e.direct && e.show_as & 0x2 != 0 {
+            right -= e.width;
+            e.x = right;
+            right -= 4;
+        }
+    }
+
+    let mut overflow_count = 0;
+    for e in entries {
+        pseudo_set(
+            vm,
+            e.item,
+            P_MENU_ITEM_OVERFLOW,
+            V::I32(if e.direct { 0 } else { 1 }),
+        );
+        if !e.direct {
             overflow_count += 1;
             continue;
         }
-        pseudo_set(vm, ih, P_MENU_ITEM_OVERFLOW, V::I32(0));
         let b = vm.alloc_host("Landroid/widget/Button;", HostState::Empty);
         pseudo_set(vm, b, P_IS_VIEW, V::I32(1));
         pseudo_set(vm, b, P_ACTION_BUTTON, V::I32(1));
-        pseudo_set(vm, b, P_MENU_ITEM_OBJ, V::Ref(ih));
+        pseudo_set(vm, b, P_MENU_ITEM_OBJ, V::Ref(e.item));
         pseudo_set(vm, b, P_CLICKABLE, V::I32(1));
-        let upper = title.to_uppercase();
+        let upper = e.title.to_uppercase();
         let title_text = jstr(vm, &upper);
         pseudo_set(vm, b, P_TEXT_DISPLAY, title_text);
         pseudo_set(vm, b, P_TEXT, title_text);
-        let enabled = pseudo_get(vm, ih, P_MENU_EN) != Some(V::I32(0));
+        let enabled = pseudo_get(vm, e.item, P_MENU_EN) != Some(V::I32(0));
         pseudo_set(
             vm,
             b,
@@ -12757,17 +12816,9 @@ pub(crate) fn sync_legacy_action_bar(vm: &mut Vm, activity: u32) {
         );
         pseudo_set(vm, b, P_TSIZE, V::F32(14.0));
         pseudo_set(vm, b, P_BGCOLOR, V::I32(0xff22_2222u32 as i32));
-        let width = (gfx::measure_text(&upper, 14.0).ceil() as i32 + 20).max(48);
-        let overflow_right = vm.window_size.0 - 4;
-        if show_as & 0x2 == 0 && x + width > overflow_right - 36 {
-            pseudo_set(vm, ih, P_MENU_ITEM_OVERFLOW, V::I32(1));
-            overflow_count += 1;
-            continue;
-        }
-        let lp = frame_layout_params(vm, width, -1, 0);
+        let lp = frame_layout_params(vm, e.width, -1, 0);
         pseudo_set(vm, b, P_LP, lp);
-        frame_set(vm, b, x, 6, x + width, 50);
-        x += width + 4;
+        frame_set(vm, b, e.x, 6, e.x + e.width, 50);
         attach(vm, ab, V::Ref(b));
     }
     if overflow_count != 0 {
