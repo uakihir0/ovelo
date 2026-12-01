@@ -12566,15 +12566,31 @@ pub(crate) fn sync_legacy_action_bar_frames(vm: &mut Vm, decor: u32, w: i32, h: 
         match pseudo_get(vm, ch, P_VIEW_ID) {
             Some(V::I32(id)) if id == ANDROID_ID_ACTION_BAR => {
                 frame_set(vm, ch, 0, 0, w, 56);
-                for b in children(vm, ch) {
+                let buttons = children(vm, ch);
+                let overflow_left = buttons.iter().find_map(|b| match b {
+                    V::Ref(bh) if pseudo_get(vm, *bh, P_MENU_OVERFLOW_BUTTON).is_some() => {
+                        Some(w - 4 - (pint(vm, *bh, P_RIGHT) - pint(vm, *bh, P_LEFT)))
+                    }
+                    _ => None,
+                });
+                for b in buttons {
                     if let V::Ref(bh) = b {
                         if pseudo_get(vm, bh, P_ACTION_BUTTON).is_some() {
-                            let (l, r) = if pseudo_get(vm, bh, P_MENU_OVERFLOW_BUTTON).is_some() {
-                                let r = w - 4;
-                                (r - (pint(vm, bh, P_RIGHT) - pint(vm, bh, P_LEFT)), r)
-                            } else {
-                                (pint(vm, bh, P_LEFT), pint(vm, bh, P_RIGHT))
-                            };
+                            let (mut l, mut r) =
+                                if pseudo_get(vm, bh, P_MENU_OVERFLOW_BUTTON).is_some() {
+                                    let r = w - 4;
+                                    (r - (pint(vm, bh, P_RIGHT) - pint(vm, bh, P_LEFT)), r)
+                                } else {
+                                    (pint(vm, bh, P_LEFT), pint(vm, bh, P_RIGHT))
+                                };
+                            if pseudo_get(vm, bh, P_MENU_OVERFLOW_BUTTON).is_none() {
+                                if let Some(limit) = overflow_left {
+                                    if r > limit {
+                                        r = limit;
+                                        l = l.min(r - 8);
+                                    }
+                                }
+                            }
                             frame_set(vm, bh, l, 6, r, 50);
                         }
                     }
@@ -12731,6 +12747,12 @@ pub(crate) fn sync_legacy_action_bar(vm: &mut Vm, activity: u32) {
         pseudo_set(vm, b, P_TSIZE, V::F32(14.0));
         pseudo_set(vm, b, P_BGCOLOR, V::I32(0xff22_2222u32 as i32));
         let width = (gfx::measure_text(&upper, 14.0).ceil() as i32 + 20).max(48);
+        let overflow_right = vm.window_size.0 - 4;
+        if show_as & 0x2 == 0 && x + width > overflow_right - 36 {
+            pseudo_set(vm, ih, P_MENU_ITEM_OVERFLOW, V::I32(1));
+            overflow_count += 1;
+            continue;
+        }
         let lp = frame_layout_params(vm, width, -1, 0);
         pseudo_set(vm, b, P_LP, lp);
         frame_set(vm, b, x, 6, x + width, 50);
