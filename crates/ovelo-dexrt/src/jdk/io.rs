@@ -2694,11 +2694,18 @@ fn matcher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             Some(Some(args[0]))
         }
         "usePattern" => {
-            if let Some(&v) = args.get(1) {
-                pseudo_set(vm, h, P_RX_PATTERN, v);
-                if let Some(p2) = sv(vm, v) {
-                    let pv = jstr(vm, &p2);
-                    pseudo_set(vm, h, P_ACTION, pv);
+            match args.get(1) {
+                Some(V::Ref(0)) | None => {
+                    return Err(
+                        vm.throw_builtin("Ljava/lang/NullPointerException;", "usePattern(null)")
+                    );
+                }
+                Some(&v) => {
+                    pseudo_set(vm, h, P_RX_PATTERN, v);
+                    if let Some(p2) = sv(vm, v) {
+                        let pv = jstr(vm, &p2);
+                        pseudo_set(vm, h, P_ACTION, pv);
+                    }
                 }
             }
             Some(Some(args[0]))
@@ -7479,5 +7486,6 @@ mod regex_matcher_tests {
             .flatten()
             .unwrap();
         assert_eq!(i32v(found2), 0);
+        assert!(matcher_call(&mut vm, "usePattern", &[m_obj, V::Ref(0)]).is_err());
     }
 }
