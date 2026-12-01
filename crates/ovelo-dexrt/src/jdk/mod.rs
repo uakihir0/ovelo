@@ -3792,6 +3792,15 @@ pub(crate) fn host_supers(d: &str) -> &'static [&'static str] {
         "Ljava/io/InputStream;" => &["Ljava/io/Closeable;", OBJ],
         "Ljava/io/OutputStream;" => &["Ljava/io/Closeable;", "Ljava/io/Flushable;", OBJ],
         "Ljava/io/FilterInputStream;" => &["Ljava/io/InputStream;", OBJ],
+        "Ljava/util/zip/InflaterInputStream;" => {
+            &["Ljava/io/FilterInputStream;", "Ljava/io/InputStream;", OBJ]
+        }
+        "Ljava/util/zip/ZipInputStream;" => &[
+            "Ljava/util/zip/InflaterInputStream;",
+            "Ljava/io/FilterInputStream;",
+            "Ljava/io/InputStream;",
+            OBJ,
+        ],
         "Ljava/io/FilterOutputStream;" => &["Ljava/io/OutputStream;", OBJ],
         "Ljava/io/BufferedInputStream;" => {
             &["Ljava/io/FilterInputStream;", "Ljava/io/InputStream;", OBJ]
@@ -4209,13 +4218,18 @@ pub(crate) fn host_supers(d: &str) -> &'static [&'static str] {
             "Landroid/view/View;",
             OBJ,
         ],
+        "Landroid/widget/NumberPicker;" => &[
+            "Landroid/widget/LinearLayout;",
+            "Landroid/view/ViewGroup;",
+            "Landroid/view/View;",
+            OBJ,
+        ],
         "Landroid/widget/PopupWindow;"
         | "Landroid/widget/PopupMenu;"
         | "Landroid/widget/CheckedTextView;"
         | "Landroid/widget/CalendarView;"
         | "Landroid/widget/DatePicker;"
         | "Landroid/widget/TimePicker;"
-        | "Landroid/widget/NumberPicker;"
         | "Landroid/widget/SearchView;"
         | "Landroid/widget/TabHost;"
         | "Landroid/widget/TabWidget;"

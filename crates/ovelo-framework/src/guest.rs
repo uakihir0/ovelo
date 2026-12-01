@@ -523,6 +523,13 @@ fn make_dex_view(vm: &Vm, info: &ovelo_dexrt::DexViewInfo, fonts: &Rc<FontSet>) 
         && info.text.as_deref().is_some_and(|t| !t.is_empty())
     {
         GuestView::Text(TextView::new("", 14.0, dark, fonts.clone()))
+    } else if info.desc.contains("NumberPicker") || vm.extends_named(&info.desc, "NumberPicker") {
+        // Host-render the wheel as its current center value. Tapping the
+        // compact representation advances it in dexrt; the full Android
+        // wheel selector is intentionally not reproduced here.
+        let mut tv = TextView::new("", 28.0, dark, fonts.clone());
+        tv.gravity = 0x11;
+        GuestView::Text(tv)
     } else if info.is_group {
         // FrameLayout-style containers (Frame/Relative/Coordinator/
         // DrawerLayout, ConstraintLayout, decor frames…) lay children

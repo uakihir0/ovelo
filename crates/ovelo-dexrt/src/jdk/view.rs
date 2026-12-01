@@ -1620,6 +1620,13 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
             _ => None,
         })
     });
+    let text = if (desc.contains("NumberPicker") || vm.extends_named(&desc, "NumberPicker"))
+        && text.is_none()
+    {
+        Some(pint(vm, h, P_NPICK_VALUE).to_string())
+    } else {
+        text
+    };
     let mut hint = raw_view_hint(vm, h);
     // Material TextInputLayout owns the floating hint while its EditText
     // is nested inside an internal input frame. Render the collapsed hint
@@ -2324,6 +2331,11 @@ const P_ARRAYADAPTER_LAYOUT: u32 = u32::MAX - 808;
 const P_ARRAYADAPTER_TEXT_ID: u32 = u32::MAX - 809;
 const P_ARRAYADAPTER_CONTEXT: u32 = u32::MAX - 810;
 const P_ADAPTERVIEW_COUNT: u32 = u32::MAX - 822;
+/// NumberPicker value bounds/current value. The host renders a compact
+/// text picker approximation rather than Android's full wheel selector.
+const P_NPICK_MIN: u32 = u32::MAX - 823;
+const P_NPICK_MAX: u32 = u32::MAX - 824;
+const P_NPICK_VALUE: u32 = u32::MAX - 825;
 const P_ADAPTERVIEW_SCROLL_POS: u32 = u32::MAX - 905;
 const P_LP_WIDTH: u32 = u32::MAX - 813;
 const P_LP_HEIGHT: u32 = u32::MAX - 814;
@@ -4894,6 +4906,18 @@ pub(crate) fn call(
             let has_custom_click_listener =
                 matches!(pseudo_get(vm, this, P_LISTENER), Some(V::Ref(l)) if l != 0);
             if !has_custom_click_listener {
+                let desc = class_of(vm, V::Ref(this));
+                if desc.contains("NumberPicker") || vm.extends_named(&desc, "NumberPicker") {
+                    let min = pint(vm, this, P_NPICK_MIN);
+                    let max = pint(vm, this, P_NPICK_MAX).max(min);
+                    let cur = pint(vm, this, P_NPICK_VALUE);
+                    let next = if cur >= max { min } else { cur + 1 };
+                    pseudo_set(vm, this, P_NPICK_VALUE, V::I32(next));
+                    bump_invalid_seq(vm, this);
+                    return Ok(Some(Some(V::I32(1))));
+                }
+            }
+            if !has_custom_click_listener {
                 if let (Some(V::Ref(dialog)), Some(which_v)) = (
                     pseudo_get(vm, this, P_DIALOG_BUTTON_DIALOG),
                     pseudo_get(vm, this, P_DIALOG_BUTTON_WHICH),
@@ -5195,6 +5219,19 @@ pub(crate) fn call(
                     i32v(args.get(1).copied().unwrap_or(V::I32(0))),
                     i32v(args.get(2).copied().unwrap_or(V::I32(0))),
                 );
+                let desc = class_of(vm, V::Ref(this));
+                if (desc.contains("NumberPicker") || vm.extends_named(&desc, "NumberPicker"))
+                    && children(vm, this).is_empty()
+                {
+                    // The host approximation has no internal selector-wheel
+                    // children to measure, so give it the compact intrinsic
+                    // dimensions of Android's control instead of collapsing
+                    // to zero inside a weighted row.
+                    let wspec = i32v(args.get(1).copied().unwrap_or(V::I32(0)));
+                    let hspec = i32v(args.get(2).copied().unwrap_or(V::I32(0)));
+                    pseudo_set(vm, this, P_MEAS_W, V::I32(resolve_size(64, wspec, true)));
+                    pseudo_set(vm, this, P_MEAS_H, V::I32(resolve_size(112, hspec, true)));
+                }
             }
             Some(None)
         }
@@ -5775,6 +5812,27 @@ pub(crate) fn call(
         "getMax" => Some(Some(
             pseudo_get(vm, this, P_PROGRESS_MAX).unwrap_or(V::I32(100)),
         )),
+        "setMinValue" | "setMaxValue" | "setValue" | "setWrapSelectorWheel" => {
+            if name == "setWrapSelectorWheel" {
+                return Ok(Some(None));
+            }
+            let key = match name {
+                "setMinValue" => P_NPICK_MIN,
+                "setMaxValue" => P_NPICK_MAX,
+                _ => P_NPICK_VALUE,
+            };
+            let v = args.get(1).copied().map(i32v).unwrap_or(0);
+            pseudo_set(vm, this, key, V::I32(v));
+            let min = pint(vm, this, P_NPICK_MIN);
+            let max = pint(vm, this, P_NPICK_MAX).max(min);
+            let cur = pint(vm, this, P_NPICK_VALUE).clamp(min, max);
+            pseudo_set(vm, this, P_NPICK_VALUE, V::I32(cur));
+            bump_invalid_seq(vm, this);
+            Some(None)
+        }
+        "getValue" => Some(Some(V::I32(pint(vm, this, P_NPICK_VALUE)))),
+        "getMinValue" => Some(Some(V::I32(pint(vm, this, P_NPICK_MIN)))),
+        "getMaxValue" => Some(Some(V::I32(pint(vm, this, P_NPICK_MAX)))),
         "setClickable" => {
             pseudo_set(
                 vm,
@@ -6397,6 +6455,9 @@ fn make_view_named(vm: &mut Vm, tag: &str, attrs: V, ctx: V) -> V {
         eprintln!("[viewdbg] toolbar -> {h:?}");
     }
     pseudo_set(vm, h, P_IS_VIEW, V::I32(1));
+    if desc.contains("NumberPicker") || vm.extends_named(&desc, "NumberPicker") {
+        pseudo_set(vm, h, P_CLICKABLE, V::I32(1));
+    }
     if group {
         pseudo_set(vm, h, P_IS_GROUP, V::I32(1));
     }

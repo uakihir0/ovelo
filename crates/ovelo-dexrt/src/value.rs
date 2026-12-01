@@ -255,6 +255,21 @@ pub enum HostState {
         /// Verified signer certificate DER inherited from the archive.
         cert_der: Option<std::rc::Rc<Vec<u8>>>,
     },
+    /// A streaming `java.util.zip.ZipInputStream`. Small resource ZIPs are
+    /// buffered once and exposed one entry at a time; this preserves the
+    /// sequential API without implementing deflate streaming state.
+    ZipStream {
+        /// Complete archive bytes.
+        bytes: std::rc::Rc<Vec<u8>>,
+        /// Central-directory entries in archive order.
+        entries: std::rc::Rc<Vec<ovelo_apk::zip::CentralEntry>>,
+        /// Index of the next entry `getNextEntry` will expose.
+        next: usize,
+        /// Uncompressed bytes of the current entry.
+        current: Option<std::rc::Rc<Vec<u8>>>,
+        /// Read cursor into `current`.
+        pos: usize,
+    },
     /// A real writable file (`FileOutputStream` — SAF
     /// `openOutputStream` resolves documents to host files).
     File(std::fs::File),
