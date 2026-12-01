@@ -2921,6 +2921,7 @@ impl Vm {
             }));
         }
         roots.extend(self.pending_runnables.iter().map(|(h, _)| *h));
+        roots.extend(self.view_posts_after_layout.iter().map(|(h, _)| *h));
         roots.extend(self.single_executors.iter().copied());
         roots.extend(self.executor_active.keys().copied());
         roots.extend(self.executor_active.values().copied());
