@@ -26,6 +26,35 @@ fn default_store() -> Result<InstallStore, OveloError> {
     InstallStore::open(store_root()?)
 }
 
+/// Copy the previous temp-backed external-storage tree into the persistent
+/// store without overwriting files already created there. This is a migration
+/// bridge for installs written before shared storage became persistent.
+fn migrate_external_storage_tree(src: &std::path::Path, dst: &std::path::Path) {
+    if src == dst {
+        return;
+    }
+    let Ok(rd) = std::fs::read_dir(src) else {
+        return;
+    };
+    for entry in rd.flatten() {
+        let from = entry.path();
+        let to = dst.join(entry.file_name());
+        let Ok(ft) = entry.file_type() else {
+            continue;
+        };
+        if ft.is_dir() {
+            if std::fs::create_dir_all(&to).is_ok() {
+                migrate_external_storage_tree(&from, &to);
+            }
+        } else if ft.is_file() && !to.exists() {
+            if let Some(parent) = to.parent() {
+                let _ = std::fs::create_dir_all(parent);
+            }
+            let _ = std::fs::copy(&from, &to);
+        }
+    }
+}
+
 /// Canonical signer fingerprint for `bytes`, or `""` when unsigned
 /// (mirrors `install_apk`'s multi-signer join).
 fn apk_signer(bytes: &[u8]) -> String {
@@ -1726,6 +1755,12 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                     .join("shared-storage")
                     .join("emulated")
                     .join("0");
+                let legacy_external = std::env::temp_dir()
+                    .join("ovelo-guest")
+                    .join("storage")
+                    .join("emulated")
+                    .join("0");
+                migrate_external_storage_tree(&legacy_external, &v.external_root);
                 // The app's real package name — `getPackageName` and
                 // `Telephony.getDefaultSmsPackage` both answer with it, and
                 // SMS apps compare the two to decide they are the default
