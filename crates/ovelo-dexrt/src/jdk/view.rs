@@ -8811,13 +8811,24 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
                 );
             }
         }
+        let mut min_l = pad_l;
+        let mut min_t = pad_t;
         for k in ks {
-            let (_, _, r, b) = k.rect;
+            let (l, t, r, b) = k.rect;
+            min_l = min_l.min(l);
+            min_t = min_t.min(t);
             // rect coords include this view's padding (lead = pad +
             // margin) — strip it so `+ pad` below isn't double-counted.
             cw = cw.max(r + k.mr - pad_l);
             chh = chh.max(b + k.mb - pad_t);
         }
+        // A `layout_above`/`toLeftOf` chain hanging from a parent-edge
+        // anchor is provisionally negative while the wrap extent is
+        // unknown. That negative leading edge is occupied content too:
+        // shifting it back into the parent must grow the wrap size, or
+        // the whole chain is clipped away after layout.
+        cw += (pad_l - min_l).max(0);
+        chh += (pad_t - min_t).max(0);
     }
     let self_w = resolve_size(cw + pad_w, pw, true).max(0);
     let self_h = resolve_size(chh + pad_h, ph, true).max(0);
