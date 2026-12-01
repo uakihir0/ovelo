@@ -252,6 +252,8 @@ const P_RADIO_CHECKED: u32 = 0xFFFD_FFDB;
 const P_CLICKABLE: u32 = u32::MAX - 600;
 /// View alpha (`setAlpha`/XML alpha); zero-alpha views must not paint.
 const P_ALPHA: u32 = u32::MAX - 603;
+const P_TRANSX: u32 = u32::MAX - 943;
+const P_TRANSY: u32 = u32::MAX - 944;
 const P_ANIM_TARGET: u32 = u32::MAX - 604;
 const P_ANIM_ALPHA: u32 = u32::MAX - 605;
 const P_ANIM_START: u32 = u32::MAX - 606;
@@ -1718,7 +1720,11 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
         pseudo_get(vm, h, P_RIGHT),
         pseudo_get(vm, h, P_BOTTOM),
     ) {
-        (Some(V::I32(l)), Some(V::I32(t)), Some(V::I32(r)), Some(V::I32(b))) => Some((l, t, r, b)),
+        (Some(V::I32(l)), Some(V::I32(t)), Some(V::I32(r)), Some(V::I32(b))) => {
+            let tx = f64v(pseudo_get(vm, h, P_TRANSX).unwrap_or(V::F32(0.0))) as i32;
+            let ty = f64v(pseudo_get(vm, h, P_TRANSY).unwrap_or(V::F32(0.0))) as i32;
+            Some((l + tx, t + ty, r + tx, b + ty))
+        }
         _ => None,
     };
     let (pad_l, pad_t, pad_r, pad_b) = view_padding(vm, h);
@@ -5248,8 +5254,51 @@ pub(crate) fn call(
             pseudo_set(vm, this, P_LAYOUT_DONE, V::I32(1));
             Some(None)
         }
-        "getX" => Some(Some(V::F32(pint(vm, this, P_LEFT) as f32))),
-        "getY" => Some(Some(V::F32(pint(vm, this, P_TOP) as f32))),
+        "getX" => Some(Some(V::F32(
+            pint(vm, this, P_LEFT) as f32
+                + f64v(pseudo_get(vm, this, P_TRANSX).unwrap_or(V::F32(0.0))) as f32,
+        ))),
+        "getY" => Some(Some(V::F32(
+            pint(vm, this, P_TOP) as f32
+                + f64v(pseudo_get(vm, this, P_TRANSY).unwrap_or(V::F32(0.0))) as f32,
+        ))),
+        "setX" => {
+            let x = f64v(args.get(1).copied().unwrap_or(V::F32(0.0))) as f32;
+            pseudo_set(
+                vm,
+                this,
+                P_TRANSX,
+                V::F32(x - pint(vm, this, P_LEFT) as f32),
+            );
+            bump_invalid_seq(vm, this);
+            Some(None)
+        }
+        "setY" => {
+            let y = f64v(args.get(1).copied().unwrap_or(V::F32(0.0))) as f32;
+            pseudo_set(vm, this, P_TRANSY, V::F32(y - pint(vm, this, P_TOP) as f32));
+            bump_invalid_seq(vm, this);
+            Some(None)
+        }
+        "setTranslationX" => {
+            pseudo_set(
+                vm,
+                this,
+                P_TRANSX,
+                args.get(1).copied().unwrap_or(V::F32(0.0)),
+            );
+            bump_invalid_seq(vm, this);
+            Some(None)
+        }
+        "setTranslationY" => {
+            pseudo_set(
+                vm,
+                this,
+                P_TRANSY,
+                args.get(1).copied().unwrap_or(V::F32(0.0)),
+            );
+            bump_invalid_seq(vm, this);
+            Some(None)
+        }
         "getWidth" => Some(Some(V::I32(
             pint(vm, this, P_RIGHT).saturating_sub(pint(vm, this, P_LEFT)),
         ))),
@@ -5635,13 +5684,9 @@ pub(crate) fn call(
         }
         "setElevation"
         | "setShowDividers"
-        | "setTranslationX"
-        | "setTranslationY"
         | "setTranslationZ"
         | "setScaleX"
         | "setScaleY"
-        | "setX"
-        | "setY"
         | "setRotation"
         | "setSelected"
         | "setActivated"
@@ -10843,10 +10888,12 @@ pub(crate) fn dispatch_scroll(
         if pint(vm, h, P_VIS) != 0 {
             return;
         }
-        let l = ox + pint(vm, h, P_LEFT);
-        let t = oy + pint(vm, h, P_TOP);
-        let r = ox + pint(vm, h, P_RIGHT);
-        let b = oy + pint(vm, h, P_BOTTOM);
+        let tx = f64v(pseudo_get(vm, h, P_TRANSX).unwrap_or(V::F32(0.0))) as i32;
+        let ty = f64v(pseudo_get(vm, h, P_TRANSY).unwrap_or(V::F32(0.0))) as i32;
+        let l = ox + pint(vm, h, P_LEFT) + tx;
+        let t = oy + pint(vm, h, P_TOP) + ty;
+        let r = ox + pint(vm, h, P_RIGHT) + tx;
+        let b = oy + pint(vm, h, P_BOTTOM) + ty;
         let inside = x >= l && x < r && y >= t && y < b;
         if !inside && r > l && b > t {
             return;
@@ -11220,8 +11267,10 @@ pub(crate) fn dispatch_touch(
         let mut oy = 0;
         for i in 0..chain.len() {
             let h = chain[i];
-            ox += pint(vm, h, P_LEFT);
-            oy += pint(vm, h, P_TOP);
+            ox += pint(vm, h, P_LEFT)
+                + f64v(pseudo_get(vm, h, P_TRANSX).unwrap_or(V::F32(0.0))) as i32;
+            oy += pint(vm, h, P_TOP)
+                + f64v(pseudo_get(vm, h, P_TRANSY).unwrap_or(V::F32(0.0))) as i32;
             if i + 1 < chain.len() {
                 ox -= pint(vm, h, P_SCROLL_X);
                 oy -= pint(vm, h, P_SCROLL_Y);
