@@ -2608,9 +2608,15 @@ pub(crate) fn call(
                 "Ljava/io/File;",
                 HostState::Path("/cache".into()),
             ))),
-            "isExternalStorageRemovable"
-            | "isExternalStorageEmulated"
-            | "isExternalStorageManager" => Some(Some(V::I32(1))),
+            "isExternalStorageRemovable" | "isExternalStorageEmulated" => Some(Some(V::I32(1))),
+            // Modern scoped-storage apps are not legacy external-storage
+            // consumers. Glide probes this while sizing its disk cache;
+            // leaving it unsupported makes every image load unwind.
+            "isExternalStorageLegacy" => Some(Some(V::I32(0))),
+            // Ovelo already exposes the emulated shared storage tree;
+            // report the all-files capability so Fossify apps do not
+            // route users to an unimplemented system permission screen.
+            "isExternalStorageManager" => Some(Some(V::I32(1))),
             _ => Some(None),
         }
     } else if desc_is_a(class, "Landroid/os/AsyncTask;") {
@@ -7583,6 +7589,13 @@ fn context_call(
                 V::Ref(ch) => class_desc_of(vm, ch),
                 _ => None,
             });
+            if service.as_deref() == Some("media_metrics") {
+                // Media metrics are optional Android platform telemetry.
+                // Reporting the service as absent lets media3 skip its
+                // metrics listener instead of driving a half-backed
+                // PlaybackSession through unsupported runtime calls.
+                return Ok(Some(Some(V::Ref(0))));
+            }
             let desc = match service.as_deref() {
                 Some("activity") => "Landroid/app/ActivityManager;",
                 Some("alarm") => "Landroid/app/AlarmManager;",
