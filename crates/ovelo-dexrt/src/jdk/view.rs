@@ -11335,11 +11335,19 @@ pub(crate) fn dispatch_key(
             if keycode == 67 {
                 if ctrl {
                     let before = text.chars().count();
-                    while text.chars().last().is_some_and(char::is_whitespace) {
-                        text.pop();
-                    }
-                    while text.chars().last().is_some_and(|c| !c.is_whitespace()) {
-                        text.pop();
+                    if select_all {
+                        text.clear();
+                    } else {
+                        while text.chars().last().is_some_and(char::is_whitespace) {
+                            text.pop();
+                        }
+                        if text.chars().last().is_some_and(char::is_alphanumeric) {
+                            while text.chars().last().is_some_and(char::is_alphanumeric) {
+                                text.pop();
+                            }
+                        } else {
+                            text.pop();
+                        }
                     }
                     changed = text.chars().count() != before;
                 } else if select_all {
@@ -11377,8 +11385,8 @@ pub(crate) fn dispatch_key(
                     .or_else(|| attr_find(vm, view, "text"))
                     .and_then(|v| text_value_string(vm, v))
                     .unwrap_or_default();
-                let old_len = old_text.chars().count() as i32;
-                let new_len = text.chars().count() as i32;
+                let old_len = old_text.encode_utf16().count() as i32;
+                let new_len = text.encode_utf16().count() as i32;
                 let (start, removed, added) = if select_all {
                     (0, old_len, new_len)
                 } else if keycode == 67 {
