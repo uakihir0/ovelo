@@ -621,6 +621,11 @@ fn update_dex_view(g: &mut GuestView, info: &ovelo_dexrt::DexViewInfo) {
             v.background = bg;
             changed = true;
         }
+        let border = info.bg_stroke.map(|(c, w)| (argb(c), w));
+        if v.background_border != border {
+            v.background_border = border;
+            changed = true;
+        }
         let img_changed = match (&v.image, &info.image) {
             (None, None) => false,
             (Some((w, h, px)), Some((w2, h2, px2))) => {

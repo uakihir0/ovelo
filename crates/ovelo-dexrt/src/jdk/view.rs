@@ -436,6 +436,59 @@ pub(crate) fn content_root(vm: &mut Vm, h: u32) -> Option<u32> {
     }
 }
 
+fn drawable_res_id(vm: &Vm, v: V) -> Option<u32> {
+    let V::I32(id) = v else { return None };
+    if id <= 0 {
+        return None;
+    }
+    let res = vm.apk_res.as_ref()?;
+    let mut cur = id as u32;
+    for _ in 0..8 {
+        if res.document(cur).is_some() {
+            return Some(cur);
+        }
+        if res.type_name(cur) == Some("attr") {
+            let ev = res.style_item(vm.theme_id, cur)?;
+            if ev.data_type == 0x01 {
+                cur = ev.data;
+                continue;
+            }
+            return None;
+        }
+        let ev = res.entry_value(cur)?;
+        match ev.data_type {
+            0x01 => cur = ev.data,
+            0x02 => {
+                let next = res.style_item(vm.theme_id, ev.data)?;
+                if next.data_type == 0x01 {
+                    cur = next.data;
+                } else {
+                    return None;
+                }
+            }
+            _ => return None,
+        }
+    }
+    None
+}
+
+fn view_bg_stroke(vm: &Vm, h: u32) -> Option<(i32, i32)> {
+    let res_id = pseudo_get(vm, h, P_BGRES)
+        .and_then(|v| drawable_res_id(vm, v))
+        .or_else(|| attr_find(vm, h, "background").and_then(|v| drawable_res_id(vm, v)))
+        .or_else(|| match attr_find(vm, h, "style") {
+            Some(V::I32(style)) if style > 0 => {
+                let res = vm.apk_res.as_ref()?;
+                let ev = res.style_item(style as u32, 0x0101_00d4)?;
+                (ev.data_type == 0x01)
+                    .then_some(ev.data)
+                    .and_then(|id| drawable_res_id(vm, V::I32(id as i32)))
+            }
+            _ => None,
+        })?;
+    vector::drawable_shape_stroke(vector::rctx(vm)?, res_id).map(|(c, w)| (c as i32, w))
+}
+
 /// What a host renderer needs from one node of the dex view tree —
 /// a snapshot so the framework crate can materialize real `Drawable`s
 /// without touching pseudo-field internals.
@@ -458,6 +511,10 @@ pub struct DexViewInfo {
     /// `android:background` / `setBackgroundColor` as ARGB when it is a
     /// plain color (references resolve through the arsc table).
     pub bg_color: Option<i32>,
+    /// Shape drawable stroke `(ARGB, width_px)` when the background is a
+    /// shape/selector shape. Strokes are spatial and cannot be folded
+    /// into `bg_color`.
+    pub bg_stroke: Option<(i32, i32)>,
     /// Requested width: -1 match_parent, -2 wrap_content, else px.
     pub lp_w: i32,
     /// Requested height.
@@ -1779,6 +1836,7 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
         text_size,
         text_color,
         bg_color,
+        bg_stroke: view_bg_stroke(vm, h),
         lp_w,
         lp_h,
         lp_weight,

@@ -805,6 +805,48 @@ fn entry_color(res: &crate::res::ApkResources, ev: &ovelo_apk::arsc::EntryValue)
     None
 }
 
+/// Stroke `(argb, width_px)` for a `<shape>` drawable, following an
+/// unqualified `<selector>` item when needed. Shape fills are already
+/// approximated as flat backgrounds; the stroke is spatial and cannot be
+/// represented by that fill color.
+pub(crate) fn drawable_shape_stroke(rv: RCtx<'_>, res_id: u32) -> Option<(u32, i32)> {
+    if rv.depth >= 16 {
+        return None;
+    }
+    let els = rv.res.document(res_id)?;
+    if els.iter().any(|e| e.depth == 0 && e.name == "shape") {
+        let stroke = els.iter().find(|e| e.name == "stroke")?;
+        let color = color_attr(rv, stroke, "color")?;
+        let width = xml_dimen_attr(rv, stroke, "width")
+            .unwrap_or(1.0)
+            .round()
+            .max(1.0) as i32;
+        return Some((color, width));
+    }
+    if els.iter().any(|e| e.depth == 0 && e.name == "selector") {
+        for el in els.iter().filter(|e| e.depth == 1 && e.name == "item") {
+            let stated = el.attrs.iter().any(|a| {
+                a.name.starts_with("state_")
+                    && !(a.name == "state_enabled"
+                        && matches!(a.value, Value::Bool(true) | Value::Int(1)))
+            });
+            if stated {
+                continue;
+            }
+            if let Some(Value::Reference(child)) = el.android("drawable") {
+                return drawable_shape_stroke(
+                    RCtx {
+                        depth: rv.depth + 1,
+                        ..rv
+                    },
+                    *child,
+                );
+            }
+        }
+    }
+    None
+}
+
 /// A drawable resource's representative fill color — used when a view
 /// `background`/`foreground` resolves to an XML drawable we can't fully
 /// rasterize: `<shape><solid>`, `<color>`, `<ripple>`'s color, a
