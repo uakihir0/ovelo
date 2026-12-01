@@ -8526,7 +8526,12 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
             };
             let parent_exact = ((if linear_v { ph } else { pw }) >> 30) == 1;
             let old_axis = if parent_exact { 0 } else { measured_axis };
-            let old_total = old_axis + margin;
+            // A skipped exact-parent weighted child contributed neither
+            // its extent nor its margins to `axis_total`. Only subtract
+            // the weighted extent that the first pass actually included;
+            // treating its margin as already counted inflates the free
+            // space and pushes following siblings beyond the parent.
+            let old_total = if parent_exact { 0 } else { old_axis + margin };
             // MATCH_PARENT/zero weighted children are initially measured
             // at the whole parent extent. Exclude that speculative extent
             // from the free-space calculation; their real extent is the
