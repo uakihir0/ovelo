@@ -11341,8 +11341,11 @@ pub(crate) fn dispatch_key(
                         while text.chars().last().is_some_and(char::is_whitespace) {
                             text.pop();
                         }
-                        if text.chars().last().is_some_and(char::is_alphanumeric) {
-                            while text.chars().last().is_some_and(char::is_alphanumeric) {
+                        let word_char = |c: char| {
+                            c.is_alphanumeric() || unicode_normalization::char::is_combining_mark(c)
+                        };
+                        if text.chars().last().is_some_and(word_char) {
+                            while text.chars().last().is_some_and(word_char) {
                                 text.pop();
                             }
                         } else {
