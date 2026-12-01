@@ -286,6 +286,7 @@ const P_KE_UNICODE: u32 = u32::MAX - 66;
 const P_KE_REPEAT: u32 = u32::MAX - 67;
 const P_INPUT_CONN: u32 = u32::MAX - 68;
 const P_FOCUSED: u32 = u32::MAX - 69;
+const P_FOCUSABLE: u32 = u32::MAX - 902;
 const P_ME_X: u32 = u32::MAX - 46;
 const P_ME_Y: u32 = u32::MAX - 47;
 const P_ME_DOWN_TIME: u32 = u32::MAX - 60;
@@ -572,6 +573,37 @@ fn attr_single_line(vm: &Vm, h: u32) -> bool {
         Some(V::Ref(r)) => s(vm, r).is_some_and(|v| v == "true" || v == "1"),
         _ => false,
     }
+}
+
+fn xml_attr_bool(vm: &Vm, h: u32, name: &str) -> Option<bool> {
+    match attr_find(vm, h, name)? {
+        V::I32(0) => Some(false),
+        V::I32(n) if n > 0 && n as u32 >= 0x0100_0000 => attr_bool_ref(vm, n as u32).or(Some(true)),
+        V::I32(n) => Some(n != 0),
+        V::Ref(r) => s(vm, r).map(|t| t.trim() != "false" && t.trim() != "0"),
+        _ => None,
+    }
+}
+
+/// Android focus search skips merely visible views; plain TextView labels
+/// are not focusable unless the app explicitly makes them so. Inputs and
+/// button-like widgets receive the platform default.
+fn view_focusable(vm: &Vm, h: u32) -> bool {
+    if let Some(v) = pseudo_get(vm, h, P_FOCUSABLE) {
+        return i32v(v) != 0;
+    }
+    if let Some(v) = xml_attr_bool(vm, h, "focusable") {
+        return v;
+    }
+    let desc = class_of(vm, V::Ref(h));
+    is_edit_text(vm, h)
+        || desc.contains("Button")
+        || desc.contains("Spinner")
+        || desc.contains("SeekBar")
+        || desc.contains("RatingBar")
+        || vm.extends_named(&desc, "EditText")
+        || vm.extends_named(&desc, "Button")
+        || vm.extends_named(&desc, "CompoundButton")
 }
 
 fn attr_positive_int(vm: &Vm, h: u32, name: &str) -> Option<i32> {
@@ -5227,7 +5259,8 @@ pub(crate) fn call(
                         scan.into_iter().find(|v| {
                             matches!(v, V::Ref(h) if *h != 0
                                 && pseudo_get(vm, *h, P_IS_VIEW).is_some()
-                                && pseudo_get(vm, *h, P_VIS).map(i32v).unwrap_or(0) == 0)
+                                && pseudo_get(vm, *h, P_VIS).map(i32v).unwrap_or(0) == 0
+                                && view_focusable(vm, *h))
                         })
                     })
                 }
@@ -5326,6 +5359,11 @@ pub(crate) fn call(
             Some(None)
         }
         "getAlpha" => Some(Some(pseudo_get(vm, this, P_ALPHA).unwrap_or(V::F32(1.0)))),
+        "setFocusable" | "setFocusableInTouchMode" => {
+            let v = args.get(1).copied().map(i32v).unwrap_or(0);
+            pseudo_set(vm, this, P_FOCUSABLE, V::I32((v != 0) as i32));
+            Some(None)
+        }
         "setElevation"
         | "setShowDividers"
         | "setTranslationX"
@@ -5341,8 +5379,6 @@ pub(crate) fn call(
         | "setPressed"
         | "setEnabled"
         | "setLongClickable"
-        | "setFocusable"
-        | "setFocusableInTouchMode"
         | "setWillNotDraw"
         | "setDescendantFocusability"
         | "setClipToPadding"
