@@ -4928,7 +4928,12 @@ pub(crate) fn call(
                         // Like View.post, delayed view work commonly reads the
                         // laid-out size. Running it before the first layout
                         // races that size and can permanently bake in NaN/0.
-                        vm.enqueue_view_post_after_layout(r, true, this);
+                        vm.enqueue_view_post_after_layout_delayed(
+                            r,
+                            true,
+                            this,
+                            Some(args.get(2).map(|v| i64v(*v)).unwrap_or(0)),
+                        );
                     }
                 }
             }
