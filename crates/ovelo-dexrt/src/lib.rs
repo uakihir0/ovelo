@@ -2721,7 +2721,7 @@ impl Vm {
     /// so executor/thread dispatch and cancellation keep one ordering.
     pub fn release_view_posts_after_layout(&mut self) {
         for (r, on_main, _, delay_ms) in std::mem::take(&mut self.view_posts_after_layout) {
-            if let Some(delay_ms) = delay_ms {
+            if let Some(delay_ms) = delay_ms.filter(|d| *d > 0) {
                 self.enqueue_runnable_delayed(r, on_main, delay_ms);
             } else {
                 self.enqueue_runnable(r, on_main);
@@ -2743,7 +2743,7 @@ impl Vm {
             }
         }
         for (r, on_main, delay_ms) in ready {
-            if let Some(delay_ms) = delay_ms {
+            if let Some(delay_ms) = delay_ms.filter(|d| *d > 0) {
                 self.enqueue_runnable_delayed(r, on_main, delay_ms);
             } else {
                 self.enqueue_runnable(r, on_main);
