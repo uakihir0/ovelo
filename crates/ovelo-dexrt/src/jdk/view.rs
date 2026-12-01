@@ -2125,6 +2125,7 @@ const P_ADAPTERVIEW_SELECTED_POS: u32 = u32::MAX - 807;
 const P_ARRAYADAPTER_LAYOUT: u32 = u32::MAX - 808;
 const P_ARRAYADAPTER_TEXT_ID: u32 = u32::MAX - 809;
 const P_ARRAYADAPTER_CONTEXT: u32 = u32::MAX - 810;
+const P_ADAPTERVIEW_COUNT: u32 = u32::MAX - 811;
 const P_LP_WIDTH: u32 = u32::MAX - 813;
 const P_LP_HEIGHT: u32 = u32::MAX - 814;
 const P_LP_WEIGHT: u32 = u32::MAX - 815;
@@ -2243,6 +2244,7 @@ fn refresh_adapter_view(vm: &mut Vm, view: u32) {
         .map(i32v)
         .unwrap_or_else(|| array_adapter_count(vm, adapter))
         .clamp(0, 80);
+    pseudo_set(vm, view, P_ADAPTERVIEW_COUNT, V::I32(count));
     if crate::dbg_flag("ADAPTERDBG") {
         eprintln!("[adapter] refresh view h{view} adapter h{adapter} count={count}");
     }
@@ -4879,6 +4881,25 @@ pub(crate) fn call(
             Some(None)
         }
         "measure" => {
+            // Adapter rows are materialized eagerly because the framework
+            // ListView/AdapterView implementation is host-side. A backing
+            // List can therefore gain its initial rows after setAdapter but
+            // before first layout (legacy apps do this in onCreate); refresh
+            // when the adapter count observed at measure time changes.
+            if pseudo_get(vm, this, P_ADAPTERVIEW_ADAPTER).is_some() {
+                let count = match pseudo_get(vm, this, P_ADAPTERVIEW_ADAPTER) {
+                    Some(V::Ref(adapter)) if adapter != 0 => vm
+                        .call_virtual(adapter, "getCount", &[])
+                        .ok()
+                        .flatten()
+                        .map(i32v)
+                        .unwrap_or_else(|| array_adapter_count(vm, adapter)),
+                    _ => 0,
+                };
+                if pseudo_get(vm, this, P_ADAPTERVIEW_COUNT).map(i32v) != Some(count) {
+                    refresh_adapter_view(vm, this);
+                }
+            }
             // View.measure(wSpec, hSpec): the EXACTLY/AT_MOST size is
             // what getMeasured* reports until the dex onMeasure calls
             // setMeasuredDimension (which many custom views do).
