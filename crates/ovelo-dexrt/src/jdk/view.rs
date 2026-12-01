@@ -13646,10 +13646,243 @@ fn ov_menu_inflate(vm: &mut Vm, a: &[V]) -> ovelo_error::Result<Option<V>> {
     Ok(None)
 }
 
+fn lp_write_field_t(vm: &mut Vm, lp: u32, name: &str, ty: &str, v: V) -> bool {
+    let keys = vm.field_keys_named(name, ty);
+    let mut hier = hashbrown::HashSet::new();
+    let mut d = class_of(vm, V::Ref(lp));
+    for _ in 0..32 {
+        if !hier.insert(d.clone()) {
+            break;
+        }
+        let Some(next) = vm.super_desc(&d) else {
+            break;
+        };
+        d = next;
+    }
+    let key = keys
+        .iter()
+        .filter(|(owner, _)| hier.contains(owner))
+        .map(|(_, g)| *g)
+        .next()
+        .or_else(|| keys.first().map(|(_, g)| *g));
+    let Some(key) = key else {
+        return false;
+    };
+    match vm.heap.get_mut(lp) {
+        Some(Obj::Instance { fields, .. }) | Some(Obj::Host { fields, .. }) => {
+            fields.insert(key, v);
+            true
+        }
+        _ => false,
+    }
+}
+
+fn lp_f32(vm: &Vm, lp: u32, name: &str) -> Option<f32> {
+    match lp_field_t(vm, lp, name, "F") {
+        Some(V::F32(f)) => Some(f),
+        Some(V::I32(bits)) => Some(f32::from_bits(bits as u32)),
+        _ => None,
+    }
+}
+
+fn drawer_horizontal_gravity(gravity: i32) -> i32 {
+    gravity & 7
+}
+
+fn drawer_child_with_gravity(vm: &mut Vm, layout: u32, gravity: i32) -> u32 {
+    let want = drawer_horizontal_gravity(gravity);
+    let kids = children(vm, layout);
+    let mut first_drawer = 0;
+    for child in &kids {
+        let V::Ref(h) = child else {
+            continue;
+        };
+        let lp = match layout_params(vm, *h) {
+            V::Ref(lp) => lp,
+            _ => continue,
+        };
+        let g = lp_gravity_of(vm, lp);
+        if g != 0 && first_drawer == 0 {
+            first_drawer = *h;
+        }
+        if drawer_horizontal_gravity(g) == want {
+            return *h;
+        }
+    }
+    if first_drawer != 0 {
+        return first_drawer;
+    }
+    // DrawerLayout's XML contract is content first and drawer second. This
+    // fallback covers generated LayoutParams that lost layout_gravity.
+    match kids.get(1) {
+        Some(V::Ref(h)) => *h,
+        _ => 0,
+    }
+}
+
+fn object_field_named(vm: &Vm, h: u32, name: &str, ty: &str) -> Option<V> {
+    let keys = vm.field_keys_named(name, ty);
+    match vm.heap.get(h) {
+        Some(Obj::Instance { fields, .. }) | Some(Obj::Host { fields, .. }) => {
+            keys.iter().find_map(|(_, g)| fields.get(g).copied())
+        }
+        _ => None,
+    }
+}
+
+fn drawer_set_open(vm: &mut Vm, layout: u32, drawer: u32, open: bool) {
+    if drawer == 0 {
+        return;
+    }
+    let lp = match layout_params(vm, drawer) {
+        V::Ref(lp) => lp,
+        _ => 0,
+    };
+    if lp != 0 {
+        lp_write_field_t(
+            vm,
+            lp,
+            "onScreen",
+            "F",
+            V::F32(if open { 1.0 } else { 0.0 }),
+        );
+        lp_write_field_t(vm, lp, "knownOpen", "Z", V::I32(open as i32));
+    }
+    // ViewDragHelper normally animates and then publishes these states. The
+    // runtime has no drag settling pump, so make the end state immediate:
+    // closed drawers are offscreen and open drawers flush with their edge.
+    let gravity = if lp != 0 { lp_gravity_of(vm, lp) } else { 3 };
+    let right = drawer_horizontal_gravity(gravity) == 5;
+    let (mut width, mut height) = frame_size(vm, drawer);
+    if width <= 0 {
+        width = lp_field_t(vm, lp, "width", "I")
+            .map(i32v)
+            .unwrap_or(0)
+            .max(0);
+    }
+    if height <= 0 {
+        height = frame_size(vm, layout).1;
+    }
+    if width > 0 && height > 0 {
+        let parent_w = frame_size(vm, layout).0.max(vm.window_size.0);
+        let top = pint(vm, drawer, P_TOP);
+        let left = match (open, right) {
+            (true, false) => 0,
+            (true, true) => parent_w - width,
+            (false, false) => -width,
+            (false, true) => parent_w,
+        };
+        frame_set(vm, drawer, left, top, left + width, top + height);
+    }
+    pseudo_set(vm, drawer, P_LAYOUT_DONE, V::I32(1));
+    mark_layout_requested(vm, layout);
+    // DrawerListener is app behavior, not animation decoration: PipePanic
+    // pauses/resumes the game from these callbacks. ViewDragHelper normally
+    // emits them when settling finishes; this immediate end-state shim must
+    // do the same.
+    if let Some(V::Ref(listener)) = object_field_named(
+        vm,
+        layout,
+        "mListener",
+        "Landroid/support/v4/widget/DrawerLayout$DrawerListener;",
+    )
+    .or_else(|| {
+        object_field_named(
+            vm,
+            layout,
+            "mListener",
+            "Landroidx/drawerlayout/widget/DrawerLayout$DrawerListener;",
+        )
+    }) {
+        let cb = if open {
+            "onDrawerOpened"
+        } else {
+            "onDrawerClosed"
+        };
+        let _ = vm.call_virtual(listener, cb, &[V::Ref(drawer)]);
+    }
+}
+
+fn drawer_is_open(vm: &mut Vm, drawer: u32) -> bool {
+    if drawer == 0 {
+        return false;
+    }
+    let lp = match layout_params(vm, drawer) {
+        V::Ref(lp) => lp,
+        _ => return false,
+    };
+    if let Some(v) = lp_field_t(vm, lp, "knownOpen", "Z") {
+        return i32v(v) != 0;
+    }
+    lp_f32(vm, lp, "onScreen").is_some_and(|f| f >= 1.0)
+}
+
+fn ov_drawer_open(vm: &mut Vm, a: &[V]) -> ovelo_error::Result<Option<V>> {
+    let layout = match a.first() {
+        Some(V::Ref(h)) => *h,
+        _ => 0,
+    };
+    let drawer = match a.get(1) {
+        Some(V::Ref(h)) => *h,
+        Some(V::I32(g)) => drawer_child_with_gravity(vm, layout, *g),
+        _ => 0,
+    };
+    drawer_set_open(vm, layout, drawer, true);
+    Ok(None)
+}
+
+fn ov_drawer_close(vm: &mut Vm, a: &[V]) -> ovelo_error::Result<Option<V>> {
+    let layout = match a.first() {
+        Some(V::Ref(h)) => *h,
+        _ => 0,
+    };
+    let drawer = match a.get(1) {
+        Some(V::Ref(h)) => *h,
+        Some(V::I32(g)) => drawer_child_with_gravity(vm, layout, *g),
+        _ => 0,
+    };
+    drawer_set_open(vm, layout, drawer, false);
+    Ok(None)
+}
+
+fn ov_drawer_is_open(vm: &mut Vm, a: &[V]) -> ovelo_error::Result<Option<V>> {
+    let layout = match a.first() {
+        Some(V::Ref(h)) => *h,
+        _ => 0,
+    };
+    let drawer = match a.get(1) {
+        Some(V::Ref(h)) => *h,
+        Some(V::I32(g)) => drawer_child_with_gravity(vm, layout, *g),
+        _ => 0,
+    };
+    Ok(Some(V::I32(drawer_is_open(vm, drawer) as i32)))
+}
+
 /// Register `MenuInflater.inflate` overrides — dex menus receive their
 /// entries through `MenuBuilder.add`, so `findItem`, `getVisibleItems`
 /// and `MenuItemImpl` casts all work against the dex list.
 pub(crate) fn register_menu_overrides(vm: &mut Vm) {
+    use std::cell::RefCell;
+    use std::rc::Rc;
+    for class in [
+        "Landroid/support/v4/widget/DrawerLayout;",
+        "Landroidx/drawerlayout/widget/DrawerLayout;",
+    ] {
+        for (name, sig, f) in [
+            (
+                "openDrawer",
+                "(Landroid/view/View;)V",
+                ov_drawer_open as fn(&mut Vm, &[V]) -> ovelo_error::Result<Option<V>>,
+            ),
+            ("openDrawer", "(I)V", ov_drawer_open),
+            ("closeDrawer", "(Landroid/view/View;)V", ov_drawer_close),
+            ("closeDrawer", "(I)V", ov_drawer_close),
+            ("isDrawerOpen", "(Landroid/view/View;)Z", ov_drawer_is_open),
+            ("isDrawerOpen", "(I)Z", ov_drawer_is_open),
+        ] {
+            let _ = vm.register_host(class, name, sig, Rc::new(RefCell::new(f)) as HostCall);
+        }
+    }
     let popup_show: HostCall = std::rc::Rc::new(std::cell::RefCell::new(ov_popup_show));
     let popup_dismiss: HostCall = std::rc::Rc::new(std::cell::RefCell::new(ov_popup_dismiss));
     let show_ok = vm.register_host(
@@ -13667,8 +13900,6 @@ pub(crate) fn register_menu_overrides(vm: &mut Vm) {
         "()V",
         popup_dismiss,
     );
-    use std::cell::RefCell;
-    use std::rc::Rc;
     let mk = |f: fn(&mut Vm, &[V]) -> ovelo_error::Result<Option<V>>| -> HostCall {
         Rc::new(RefCell::new(f))
     };
