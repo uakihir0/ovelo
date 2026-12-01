@@ -4630,13 +4630,7 @@ fn audio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
             Some(Some(V::I32((rate * channels).max(2048) as i32)))
         }
         "getState" if class == "Landroid/media/AudioTrack;" => Some(Some(V::I32(1))),
-        "getPlayState" => Some(Some(V::I32(
-            if pseudo_i64(vm, this, P_AUDIO_PLAYING) != 0 {
-                3
-            } else {
-                2
-            },
-        ))),
+        "getPlayState" => Some(Some(V::I32(audio_track_state(vm, this) as i32))),
         "play" => {
             if crate::dbg_flag("AUDIODBG") {
                 eprintln!(
@@ -4645,10 +4639,11 @@ fn audio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
                     pseudo_i64(vm, this, P_AUDIO_WRITTEN)
                 );
             }
-            if pseudo_i64(vm, this, P_AUDIO_PLAYING) == 0 {
-                pseudo_set(vm, this, P_AUDIO_PLAYING, V::I32(1));
-                pseudo_set(vm, this, P_AUDIO_START_MS, V::I64(now_ms()));
-            }
+            audio_update_consumed(vm, this);
+            pseudo_set(vm, this, P_AUDIO_PLAY_STATE, V::I32(3));
+            pseudo_set(vm, this, P_AUDIO_PLAYING, V::I32(1));
+            pseudo_set(vm, this, P_AUDIO_START_MS, V::I64(now_ms()));
+            pseudo_set(vm, this, P_AUDIO_RESUME_ON_WRITE, V::I32(0));
             Some(None)
         }
         "setAudioSource" | "setOutputFormat" | "setAudioEncoder"
@@ -4893,7 +4888,7 @@ fn audio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
                     accepted += n;
                     pseudo_set(vm, this, P_AUDIO_WRITTEN, V::I64(written));
                     if pseudo_i64(vm, this, P_AUDIO_RESUME_ON_WRITE) != 0
-                        && audio_track_state(vm, this) == 1
+                        && matches!(audio_track_state(vm, this), 1 | 4)
                     {
                         pseudo_set(vm, this, P_AUDIO_PLAY_STATE, V::I32(3));
                         pseudo_set(vm, this, P_AUDIO_PLAYING, V::I32(1));
