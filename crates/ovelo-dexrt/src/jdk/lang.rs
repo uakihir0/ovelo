@@ -511,6 +511,26 @@ fn java_str_hash(t: &str) -> i32 {
         .fold(0i32, |h, c| h.wrapping_mul(31).wrapping_add(c as i32))
 }
 
+fn copy_get_chars(vm: &mut Vm, t: &str, args: &[V]) {
+    let (sb, se, db) = (
+        i32v(args.get(1).copied().unwrap_or(V::I32(0))).max(0) as usize,
+        i32v(args.get(2).copied().unwrap_or(V::I32(0))).max(0) as usize,
+        i32v(args.get(4).copied().unwrap_or(V::I32(0))).max(0) as usize,
+    );
+    let V::Ref(ah) = args.get(3).copied().unwrap_or(V::Ref(0)) else {
+        return;
+    };
+    let units: Vec<u16> = t.encode_utf16().collect();
+    if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(ah) {
+        for (i, u) in units.iter().enumerate().take(se).skip(sb) {
+            let at = db + i.saturating_sub(sb);
+            if at < data.len() {
+                data[at] = V::I32(*u as i32);
+            }
+        }
+    }
+}
+
 // ---------------------------------------------------------------------
 // String
 
@@ -764,8 +784,12 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Option<Option<
             Some(arr(vm, "B", bs))
         }
         "toCharArray" => {
-            let cs: Vec<V> = t.chars().map(|c| V::I32(c as i32)).collect();
+            let cs: Vec<V> = t.encode_utf16().map(|c| V::I32(c as i32)).collect();
             Some(arr(vm, "C", cs))
+        }
+        "getChars" => {
+            copy_get_chars(vm, &t, args);
+            None
         }
         "matches" => {
             let pat = sv(vm, args[1]).unwrap_or_default();
@@ -1133,7 +1157,10 @@ fn strbuf(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<V>
             }
             Some(Some(args[0]))
         }
-        "getChars" => Some(None),
+        "getChars" => {
+            copy_get_chars(vm, &s(vm, h).unwrap_or_default(), args);
+            Some(None)
+        }
         _ => None,
     })
 }
