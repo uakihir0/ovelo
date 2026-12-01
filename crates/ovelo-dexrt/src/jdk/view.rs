@@ -9158,8 +9158,6 @@ fn gravity_y(
     }
 }
 
-type GridChildSpec = (u32, usize, usize, Option<usize>, Option<usize>);
-
 #[derive(Clone)]
 struct GridPlacement {
     ch: u32,
@@ -9202,14 +9200,19 @@ fn grid_child_margins(vm: &Vm, ch: u32) -> (i32, i32, i32, i32) {
     )
 }
 
-/// Approximate GridLayout's row/column placement. Explicit XML cells win;
-/// unset axes are allocated in declaration order using the orientation's
-/// scan order. In vertical mode rowCount is the fixed axis and columns grow;
-/// in horizontal mode columnCount is fixed and rows grow.
-#[allow(clippy::needless_range_loop)]
+/// Approximate GridLayout's default row/column index generation. This is
+/// the same greedy cursor algorithm as AOSP: the orientation selects the
+/// minor axis whose count is fixed, explicit coordinates seed the cursor,
+/// and exact explicit cells may overlap.
 fn grid_placements(vm: &mut Vm, this: u32, kids: &[V]) -> Vec<GridPlacement> {
-    let fixed_cols = grid_column_count(vm, this);
     let horizontal = attr_int(vm, this, "orientation").unwrap_or(0) == 0;
+    let count = (if horizontal {
+        attr_positive_int(vm, this, "columnCount")
+    } else {
+        attr_positive_int(vm, this, "rowCount")
+    })
+    .filter(|n| *n > 0)
+    .unwrap_or(0) as usize;
     let visible: Vec<u32> = kids
         .iter()
         .filter_map(|c| match c {
@@ -9217,134 +9220,87 @@ fn grid_placements(vm: &mut Vm, this: u32, kids: &[V]) -> Vec<GridPlacement> {
             _ => None,
         })
         .collect();
-    let specs: Vec<GridChildSpec> = visible
-        .iter()
-        .map(|ch| {
-            let row_span = attr_positive_int(vm, *ch, "layout_rowSpan")
-                .unwrap_or(1)
-                .max(1) as usize;
-            let raw_col_span = attr_positive_int(vm, *ch, "layout_columnSpan")
-                .unwrap_or(1)
-                .max(1) as usize;
-            // A span wider than the fixed horizontal axis is invalid app
-            // input. Clip it rather than indexing outside the occupancy
-            // table; apps still get the largest representable span.
-            let col_span = if horizontal {
-                raw_col_span.min(fixed_cols).max(1)
-            } else {
-                raw_col_span
-            };
-            let fixed_row = attr_int(vm, *ch, "layout_row")
-                .filter(|n| *n >= 0)
-                .map(|n| n as usize);
-            let fixed_col = attr_int(vm, *ch, "layout_column")
-                .filter(|n| *n >= 0)
-                .map(|n| n as usize);
-            (*ch, row_span, col_span, fixed_row, fixed_col)
-        })
-        .collect();
-    let declared_rows = attr_positive_int(vm, this, "rowCount").unwrap_or(1).max(1) as usize;
-    let explicit_row_need = specs
-        .iter()
-        .map(|(_, row_span, _, fixed_row, _)| fixed_row.unwrap_or(0) + row_span)
-        .max()
-        .unwrap_or(1);
-    let row_capacity = if horizontal {
-        declared_rows
-            .max(visible.len())
-            .max(explicit_row_need)
-            .max(1)
-            + fixed_cols
-            + 1
-    } else {
-        declared_rows.max(explicit_row_need).max(1)
-    };
-    let explicit_col_need = specs
-        .iter()
-        .map(|(_, _, col_span, _, fixed_col)| fixed_col.unwrap_or(0) + col_span)
-        .max()
-        .unwrap_or(fixed_cols);
-    let col_scan_limit = fixed_cols + visible.len() + explicit_col_need + 2;
-    let mut occupied = vec![vec![false; fixed_cols]; row_capacity];
+    let mut major = 0usize;
+    let mut minor = 0usize;
+    let mut max_sizes = vec![0usize; count];
     let mut out = Vec::new();
+    for ch in visible {
+        let row_span = attr_positive_int(vm, ch, "layout_rowSpan")
+            .unwrap_or(1)
+            .max(1) as usize;
+        let col_span = attr_positive_int(vm, ch, "layout_columnSpan")
+            .unwrap_or(1)
+            .max(1) as usize;
+        let fixed_row = attr_int(vm, ch, "layout_row")
+            .filter(|n| *n >= 0)
+            .map(|n| n as usize);
+        let fixed_col = attr_int(vm, ch, "layout_column")
+            .filter(|n| *n >= 0)
+            .map(|n| n as usize);
 
-    fn ensure_col(occupied: &mut [Vec<bool>], col: usize) {
-        if occupied.first().is_some_and(|row| col < row.len()) {
-            return;
-        }
-        for row in occupied.iter_mut() {
-            row.resize(col + 1, false);
-        }
-    }
-
-    for (ch, row_span, col_span, fixed_row, fixed_col) in specs {
-        let mut chosen = None;
-        // Exact coordinates are placement constraints in GridLayout, not a
-        // uniqueness constraint: overlapping explicit cells are legal.
-        if let (Some(row), Some(col)) = (fixed_row, fixed_col) {
-            chosen = Some((row, col));
+        let (major_start, major_span, minor_start, minor_span_raw) = if horizontal {
+            (fixed_row, row_span, fixed_col, col_span)
         } else {
-            let major_len = if horizontal {
-                row_capacity
+            (fixed_col, col_span, fixed_row, row_span)
+        };
+        if let Some(start) = major_start {
+            major = start;
+        }
+        if let Some(start) = minor_start {
+            minor = if count == 0 {
+                start
             } else {
-                col_scan_limit
+                start.min(count - 1)
             };
-            let minor_len = if horizontal { fixed_cols } else { row_capacity };
-            'scan: for major in 0..major_len {
-                for minor in 0..minor_len {
-                    let (r, c) = if horizontal {
-                        (major, minor)
+        }
+        let minor_span = if count == 0 {
+            minor_span_raw
+        } else {
+            let start = if minor_start.is_some() {
+                minor.min(count)
+            } else {
+                0
+            };
+            minor_span_raw.min(count.saturating_sub(start)).max(1)
+        };
+
+        if count != 0 {
+            if major_start.is_none() || minor_start.is_none() {
+                loop {
+                    let end = minor + minor_span;
+                    let fits = end <= count && max_sizes[minor..end].iter().all(|m| *m <= major);
+                    if fits {
+                        break;
+                    }
+                    if minor_start.is_some() {
+                        major += 1;
+                    } else if end <= count {
+                        minor += 1;
                     } else {
-                        // Vertical orientation scans down rows before moving
-                        // to the next column.
-                        (minor, major)
-                    };
-                    if fixed_row.is_some_and(|fr| fr != r) || fixed_col.is_some_and(|fc| fc != c) {
-                        continue;
+                        minor = 0;
+                        major += 1;
                     }
-                    if r + row_span > row_capacity {
-                        continue;
-                    }
-                    if horizontal && c + col_span > fixed_cols {
-                        continue;
-                    }
-                    ensure_col(&mut occupied, c + col_span - 1);
-                    let mut fits = true;
-                    for rr in r..r + row_span {
-                        for cc in c..c + col_span {
-                            if occupied[rr][cc] {
-                                fits = false;
-                                break;
-                            }
-                        }
-                        if !fits {
-                            break;
-                        }
-                    }
-                    if !fits {
-                        continue;
-                    }
-                    chosen = Some((r, c));
-                    break 'scan;
                 }
             }
-        }
-        let Some((row, col)) = chosen else {
-            continue;
-        };
-        ensure_col(&mut occupied, col + col_span - 1);
-        for rr in row..row + row_span {
-            for cc in col..col + col_span {
-                occupied[rr][cc] = true;
+            let end = (minor + minor_span).min(count);
+            for occupied in &mut max_sizes[minor.min(count)..end] {
+                *occupied = major + major_span;
             }
         }
+
+        let (row, row_span_out, col, col_span_out) = if horizontal {
+            (major, major_span, minor, minor_span)
+        } else {
+            (minor, minor_span, major, major_span)
+        };
+        minor = minor.saturating_add(minor_span);
         let (ml, mt, mr, mb) = grid_child_margins(vm, ch);
         out.push(GridPlacement {
             ch,
             row,
             col,
-            row_span,
-            col_span,
+            row_span: row_span_out,
+            col_span: col_span_out,
             width: 0,
             height: 0,
             ml,
