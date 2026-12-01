@@ -13978,6 +13978,15 @@ fn menu_add_entry(
 /// `setVisible` on a minted host item or a dex `MenuItemImpl`.
 fn menu_item_visible(vm: &mut Vm, ih: u32, vis: i32) {
     pseudo_set(vm, ih, P_MENU_VIS, V::I32(vis));
+    // Host `addSubMenu` returns the submenu object, while the row in the
+    // parent menu is its representing item. XML inflation therefore calls
+    // item mutators on the submenu; mirror item-shaped state across the
+    // link so `android:visible="false"` hides the parent row too.
+    if let Some(V::Ref(parent)) = pseudo_get(vm, ih, P_SUBMENU_ITEM) {
+        if parent != 0 {
+            pseudo_set(vm, parent, P_MENU_VIS, V::I32(vis));
+        }
+    }
     if matches!(vm.heap.get(ih), Some(Obj::Instance { .. })) {
         let _ = vm.call_virtual_direct(ih, "setVisible", &[V::I32(vis)]);
     }
@@ -13987,6 +13996,11 @@ fn menu_item_visible(vm: &mut Vm, ih: u32, vis: i32) {
 /// store alone is invisible to ActionMenuPresenter's item partitioning.
 fn menu_item_show_as(vm: &mut Vm, ih: u32, flags: i32) {
     pseudo_set(vm, ih, P_MENU_SHOW_AS, V::I32(flags));
+    if let Some(V::Ref(parent)) = pseudo_get(vm, ih, P_SUBMENU_ITEM) {
+        if parent != 0 {
+            pseudo_set(vm, parent, P_MENU_SHOW_AS, V::I32(flags));
+        }
+    }
     if matches!(vm.heap.get(ih), Some(Obj::Instance { .. })) {
         let _ = vm.call_virtual_direct(ih, "setShowAsAction", &[V::I32(flags)]);
     }
