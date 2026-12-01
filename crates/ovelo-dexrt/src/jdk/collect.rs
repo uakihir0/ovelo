@@ -213,6 +213,7 @@ const P_ITER_LASTV: u32 = u32::MAX - 53;
 // Owning map of an entrySet entry — setValue must write through to
 // the backing map, not just the detached entry object.
 const P_ENTRY_MAP: u32 = u32::MAX - 916;
+const P_TREE_COMPARATOR: u32 = u32::MAX - 940;
 
 /// Copy-on-write collections iterate the array as of iterator
 /// creation — never the live list (Java spec: the snapshot does not
@@ -1152,12 +1153,33 @@ fn write_sorted_list(vm: &mut Vm, h: u32, items: Vec<V>) {
     }
 }
 
+fn is_tree_set_obj(vm: &Vm, v: V) -> bool {
+    runtime_class_is_a(vm, &class_of(vm, v), "Ljava/util/TreeSet;")
+}
+
+fn tree_cmp(vm: &mut Vm, set: u32, a: V, b: V) -> Rt<i32> {
+    if let Some(V::Ref(c)) = pseudo_get(vm, set, P_TREE_COMPARATOR) {
+        if c != 0 {
+            return Ok(vm
+                .call_virtual_rt(c, "compare", &[a, b])?
+                .map(i32v)
+                .unwrap_or(0));
+        }
+    }
+    Ok(natural_cmp(vm, a, b))
+}
+
 fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     let V::Ref(h) = args.first().copied().unwrap_or(V::Ref(0)) else {
         return Ok(None);
     };
     Ok(match name {
         "<init>" => {
+            if params(sig).first() == Some(&"Ljava/util/Comparator;")
+                && is_tree_set_obj(vm, args[0])
+            {
+                pseudo_set(vm, h, P_TREE_COMPARATOR, args[1]);
+            }
             // List(Collection c): seed the new list with the source's
             // elements — the ctor otherwise lands as a no-op stub and
             // silently empties the copy.
@@ -1173,6 +1195,7 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
             // Sets reject duplicates — `distinctBy`, `union` etc. rely
             // on `add` reporting "already present" via false.
             let is_set = is_set_obj(vm, args[0]);
+            let is_tree = is_tree_set_obj(vm, args[0]);
             let dup = is_set
                 && list_snapshot(vm, h)
                     .is_some_and(|l| l.iter().any(|e| value_eq(vm, *e, args[1])));
@@ -1183,6 +1206,29 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
             if args.len() > 2 && params(sig).first() == Some(&"I") {
                 l.insert((i32v(args[1]).max(0) as usize).min(l.len()), args[2]);
                 Some(None)
+            } else if is_tree {
+                let items = list_snapshot(vm, h).unwrap_or_default();
+                let mut at = items.len();
+                let mut dup = false;
+                for (i, e) in items.iter().enumerate() {
+                    let cmp = tree_cmp(vm, h, *e, args[1])?;
+                    if cmp == 0 {
+                        dup = true;
+                        break;
+                    }
+                    if cmp > 0 {
+                        at = i;
+                        break;
+                    }
+                }
+                if dup {
+                    Some(Some(V::I32(0)))
+                } else {
+                    if let Some(l) = list_mut(vm, h) {
+                        l.insert(at, args[1]);
+                    }
+                    Some(Some(V::I32(1)))
+                }
             } else if dup {
                 Some(Some(V::I32(0)))
             } else {
@@ -1289,10 +1335,19 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
                 let needle = args.get(1).copied().unwrap_or(V::Ref(0));
                 let items: Vec<V> = list_snapshot(vm, h).unwrap_or_default();
                 let mut pos = None;
-                for (i, e) in items.iter().enumerate() {
-                    if elem_eq(vm, *e, needle)? {
-                        pos = Some(i);
-                        break;
+                if is_tree_set_obj(vm, args[0]) {
+                    for (i, e) in items.iter().enumerate() {
+                        if tree_cmp(vm, h, *e, needle)? == 0 {
+                            pos = Some(i);
+                            break;
+                        }
+                    }
+                } else {
+                    for (i, e) in items.iter().enumerate() {
+                        if elem_eq(vm, *e, needle)? {
+                            pos = Some(i);
+                            break;
+                        }
                     }
                 }
                 match pos {
@@ -3400,6 +3455,7 @@ pub(crate) fn natural_cmp(vm: &mut Vm, a: V, b: V) -> i32 {
         (V::Ref(0), V::Ref(0)) => 0,
         (V::Ref(0), _) => -1,
         (_, V::Ref(0)) => 1,
+        (V::Ref(x), V::Ref(y)) if x == y => 0,
         (V::Ref(x), V::Ref(y)) => {
             let ca = class_of(vm, V::Ref(x));
             let cb = class_of(vm, V::Ref(y));
