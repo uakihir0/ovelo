@@ -198,7 +198,7 @@ pub(crate) const P_APPCLASS: u32 = u32::MAX - 54;
 /// renderer's bitmap field-walk (and `getBitmap`) find it.
 pub(crate) const P_BITMAP_SLOT: u64 = 0xFFFD_FEE0;
 /// A `ColorDrawable`'s fill ARGB — `Drawable.draw` emits a rect fill.
-pub(crate) const P_DRAW_COLOR: u64 = 0xFFFD_FEE1;
+pub const P_DRAW_COLOR: u64 = 0xFFFD_FEE1;
 /// A Drawable's cached ConstantState mirror object.
 pub(crate) const P_CONST_STATE: u64 = 0xFFFD_FEE4;
 /// `ByteBuffer` write/read cursor and endianness (1 = little) — the
@@ -1359,6 +1359,17 @@ pub fn pseudo_set(vm: &mut Vm, h: u32, key: impl Into<u64>, v: V) {
             key == view::P_IS_VIEW as u64 || f.contains_key(&(view::P_IS_VIEW as u64));
         f.insert(key, v);
         if affects_view {
+            vm.view_gen = vm.view_gen.wrapping_add(1);
+        }
+    }
+}
+
+/// Remove a pseudo field. Background setters replace rather than
+/// accumulate state, so stale keys must actually disappear.
+pub fn pseudo_remove(vm: &mut Vm, h: u32, key: impl Into<u64>) {
+    let key = key.into();
+    if let Some(f) = fields_mut(vm, h) {
+        if f.remove(&key).is_some() && f.contains_key(&(view::P_IS_VIEW as u64)) {
             vm.view_gen = vm.view_gen.wrapping_add(1);
         }
     }

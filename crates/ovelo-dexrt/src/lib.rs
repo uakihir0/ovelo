@@ -18,10 +18,13 @@ mod value;
 pub use aot::Aot;
 pub use jdk::view::{
     drive_compute_scroll, fire_global_layout, fire_pre_draw, is_popup_root,
-    mark_content_frame_layout_done, mark_layout_requested, DexViewInfo, P_BGCOLOR, P_TCOLOR,
-    P_TEXT, P_TSIZE,
+    mark_content_frame_layout_done, mark_layout_requested, DexViewInfo, P_BACKGROUND_DRAWABLE,
+    P_BGCOLOR, P_BGRES, P_TCOLOR, P_TEXT, P_TSIZE,
 };
-pub use jdk::{pseudo_get, pseudo_set, P_ACTION, P_APPINFO, P_COMPONENT, P_DATA, P_META, P_TARGET};
+pub use jdk::{
+    pseudo_get, pseudo_remove, pseudo_set, P_ACTION, P_APPINFO, P_COMPONENT, P_DATA, P_DRAW_COLOR,
+    P_META, P_TARGET,
+};
 pub use value::{CanvasOp, PaintState, PathCmd};
 pub use value::{Heap, HostState, Obj, V};
 
@@ -551,7 +554,7 @@ pub struct Vm {
     /// `View.post` actions queued before the target's first layout.
     /// Android's posted view actions observe measured dimensions, so the
     /// frame loop promotes these only after a layout pass has run.
-    pub(crate) view_posts_after_layout: Vec<(u32, bool)>,
+    pub(crate) view_posts_after_layout: Vec<(u32, bool, u32)>,
     /// Executor objects created by `Executors.newSingleThreadExecutor`.
     /// Their tasks must run one at a time; treating `execute` as an
     /// unbounded global queue lets rate limiters (kotlinx/Tasks.org
@@ -719,6 +722,9 @@ pub struct Vm {
     pub(crate) vto_predraw: HashMap<u32, Vec<u32>>,
     /// Reentrancy guard for `drain_runnables`.
     pub(crate) draining: bool,
+    /// Suppresses only the automatic post-invoke drain while host draw
+    /// capture is inside the UI bridge. Explicit frame/park drains still run.
+    pub(crate) invoke_drain_inhibit: u32,
     /// Nesting depth of inline drains issued from `park` — bounds the
     /// recursion when a task inside such a drain parks again.
     pub(crate) park_depth: u32,
@@ -1283,6 +1289,7 @@ impl Vm {
             vto_predraw: HashMap::new(),
             draining: false,
             park_depth: 0,
+            invoke_drain_inhibit: 0,
             compose_measure_active: Vec::new(),
             reparked: hashbrown::HashSet::new(),
             fill_bad: hashbrown::HashSet::new(),
@@ -2533,9 +2540,7 @@ impl Vm {
                 Err(errd("dexrt.exception.uncaught", d))
             }
         };
-        if self.depth == 0 {
-            self.drain_runnables(8);
-        }
+        self.drain_after_invoke();
         out
     }
 
@@ -2560,9 +2565,7 @@ impl Vm {
         a.push(V::Ref(this));
         a.extend_from_slice(&eff_args);
         let out = self.invoke(midx, a, InvokeKind::Virtual);
-        if self.depth == 0 {
-            self.drain_runnables(8);
-        }
+        self.drain_after_invoke();
         out
     }
 
@@ -2663,15 +2666,33 @@ impl Vm {
     /// internal queue, so all `reparked` tags are cleared — a waiting
     /// parker must retry those workers rather than assume they are
     /// still idle.
-    pub(crate) fn enqueue_view_post_after_layout(&mut self, r: u32, on_main: bool) {
-        self.view_posts_after_layout.push((r, on_main));
+    pub(crate) fn enqueue_view_post_after_layout(&mut self, r: u32, on_main: bool, view: u32) {
+        self.view_posts_after_layout.push((r, on_main, view));
     }
 
     /// Promote deferred view posts once a layout pass has published
     /// measured dimensions. They still run through the normal main queue
     /// so executor/thread dispatch and cancellation keep one ordering.
     pub fn release_view_posts_after_layout(&mut self) {
-        for (r, on_main) in std::mem::take(&mut self.view_posts_after_layout) {
+        for (r, on_main, _) in std::mem::take(&mut self.view_posts_after_layout) {
+            self.enqueue_runnable(r, on_main);
+        }
+    }
+
+    /// Promote deferred posts for one view once its host layout frame is
+    /// published, preserving their registration order relative to later posts.
+    pub fn release_view_posts_for_view(&mut self, view: u32) {
+        let mut ready = Vec::new();
+        let mut i = 0;
+        while i < self.view_posts_after_layout.len() {
+            if self.view_posts_after_layout[i].2 == view {
+                let (r, on_main, _) = self.view_posts_after_layout.remove(i);
+                ready.push((r, on_main));
+            } else {
+                i += 1;
+            }
+        }
+        for (r, on_main) in ready {
             self.enqueue_runnable(r, on_main);
         }
     }
@@ -2748,7 +2769,7 @@ impl Vm {
     /// drop a queued runnable without running it.
     pub(crate) fn remove_runnable(&mut self, r: u32) {
         self.pending_runnables.retain(|(h, _)| *h != r);
-        self.view_posts_after_layout.retain(|(h, _)| *h != r);
+        self.view_posts_after_layout.retain(|(h, ..)| *h != r);
         self.delayed_runnables.retain(|(h, _, _)| *h != r);
         self.unparkable_delayed.remove(&r);
         self.unparkable_delayed_due.remove(&r);
@@ -3003,7 +3024,7 @@ impl Vm {
             }));
         }
         roots.extend(self.pending_runnables.iter().map(|(h, _)| *h));
-        roots.extend(self.view_posts_after_layout.iter().map(|(h, _)| *h));
+        roots.extend(self.view_posts_after_layout.iter().map(|(h, ..)| *h));
         roots.extend(self.single_executors.iter().copied());
         roots.extend(self.executor_active.keys().copied());
         roots.extend(self.executor_active.values().copied());
@@ -3141,6 +3162,14 @@ impl Vm {
             );
         }
         freed
+    }
+
+    /// Automatic drain after a top-level host→guest invoke. Draw capture
+    /// inhibits this because the UI bridge is still borrowed there.
+    fn drain_after_invoke(&mut self) {
+        if self.depth == 0 && self.invoke_drain_inhibit == 0 {
+            self.drain_runnables(8);
+        }
     }
 
     /// Run up to `max` queued runnables (main + worker queues).
@@ -3688,6 +3717,8 @@ impl Vm {
     pub fn view_set_frame(&mut self, h: u32, l: i32, t: i32, r: i32, b: i32) {
         if h != 0 {
             jdk::view::frame_set(self, h, l, t, r, b);
+            jdk::pseudo_set(self, h, jdk::view::P_LAYOUT_PUBLISHED, V::I32(1));
+            self.release_view_posts_for_view(h);
             jdk::view::clear_layout_requested(self, h);
         }
     }
@@ -3696,6 +3727,12 @@ impl Vm {
     /// size pushes must not stomp it.
     pub fn view_layout_done(&self, h: u32) -> bool {
         jdk::view::layout_done(self, h)
+    }
+
+    /// Whether dex `layout()` produced this view's frame, as opposed to
+    /// a host-layout frame mirrored back for a bridged view.
+    pub fn view_dex_layout_done(&self, h: u32) -> bool {
+        jdk::view::dex_layout_done(self, h)
     }
 
     /// Record the host window size — decor views created lazily take
@@ -4450,9 +4487,7 @@ impl Vm {
                 Err(errd("dexrt.exception.uncaught", d))
             }
         };
-        if self.depth == 0 {
-            self.drain_runnables(8);
-        }
+        self.drain_after_invoke();
         out
     }
 
@@ -5999,9 +6034,7 @@ impl Vm {
                 Err(errd("dexrt.exception.uncaught", d))
             }
         };
-        if self.depth == 0 {
-            self.drain_runnables(8);
-        }
+        self.drain_after_invoke();
         out
     }
 
