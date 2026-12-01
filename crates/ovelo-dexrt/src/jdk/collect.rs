@@ -1191,6 +1191,12 @@ fn numeric_cmp_value(a: V, b: V) -> Option<i32> {
     }
 }
 
+fn java_string_cmp(a: &str, b: &str) -> i32 {
+    let x: Vec<u16> = a.encode_utf16().collect();
+    let y: Vec<u16> = b.encode_utf16().collect();
+    x.cmp(&y) as i32
+}
+
 fn natural_cmp_rt(vm: &mut Vm, a: V, b: V) -> Rt<i32> {
     if a == b {
         return Ok(0);
@@ -1202,6 +1208,11 @@ fn natural_cmp_rt(vm: &mut Vm, a: V, b: V) -> Rt<i32> {
         let (ca, cb) = (class_of(vm, a), class_of(vm, b));
         let (sa, sb) = (slot_of(vm, ah).unwrap_or(a), slot_of(vm, bh).unwrap_or(b));
         if ca == cb {
+            if ca == "Ljava/lang/String;" {
+                if let (Some(x), Some(y)) = (sv(vm, a), sv(vm, b)) {
+                    return Ok(java_string_cmp(&x, &y));
+                }
+            }
             if let Some(c) = numeric_cmp_value(sa, sb) {
                 return Ok(c);
             }
@@ -4854,6 +4865,18 @@ mod set_tests {
             .flatten()
             .map(i32v)
             .unwrap_or(-1)
+    }
+
+    #[test]
+    fn tree_set_strings_compare_naturally() {
+        let mut vm = tree_vm();
+        let set = vm.alloc_instance_raw("LMyTreeSet;").unwrap();
+        let b = jstr(&mut vm, "b");
+        let a = jstr(&mut vm, "a");
+        assert_eq!(add(&mut vm, set, b), 1);
+        assert_eq!(add(&mut vm, set, a), 1);
+        assert_eq!(list_get(&vm, set, 0), Some(a));
+        assert_eq!(list_get(&vm, set, 1), Some(b));
     }
 
     #[test]
