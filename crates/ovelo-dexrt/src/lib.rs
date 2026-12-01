@@ -2442,8 +2442,9 @@ impl Vm {
         keycode: i32,
         unicode: i32,
         repeat: bool,
+        meta_state: i32,
     ) -> Result<bool> {
-        jdk::view::dispatch_key(self, action, keycode, unicode, repeat)
+        jdk::view::dispatch_key(self, action, keycode, unicode, repeat, meta_state)
     }
 
     /// Invoke `name` on the object at `this` — resolves the method on

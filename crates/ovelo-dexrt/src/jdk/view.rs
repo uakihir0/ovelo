@@ -286,6 +286,8 @@ const P_KE_ACTION: u32 = u32::MAX - 64;
 const P_KE_CODE: u32 = u32::MAX - 65;
 const P_KE_UNICODE: u32 = u32::MAX - 66;
 const P_KE_REPEAT: u32 = u32::MAX - 67;
+const P_KE_META: u32 = u32::MAX - 903;
+const P_EDIT_SELECT_ALL: u32 = u32::MAX - 904;
 const P_INPUT_CONN: u32 = u32::MAX - 68;
 const P_FOCUSED: u32 = u32::MAX - 69;
 const P_FOCUSABLE: u32 = u32::MAX - 902;
@@ -3010,15 +3012,22 @@ pub(crate) fn call(
         "getDownTime" | "getEventTime" if class == "Landroid/view/KeyEvent;" => {
             Some(Some(V::I64(now_ms())))
         }
-        "getMetaState" | "getModifiers" | "getScanCode" | "getDeviceId"
-            if class == "Landroid/view/KeyEvent;" =>
-        {
+        "getMetaState" | "getModifiers" if class == "Landroid/view/KeyEvent;" => {
+            Some(Some(V::I32(pint(vm, this, P_KE_META))))
+        }
+        "getScanCode" | "getDeviceId" if class == "Landroid/view/KeyEvent;" => {
             Some(Some(V::I32(0)))
         }
         "isShiftPressed" | "isCtrlPressed" | "isAltPressed" | "isMetaPressed"
             if class == "Landroid/view/KeyEvent;" =>
         {
-            Some(Some(V::I32(0)))
+            let bit = match name {
+                "isShiftPressed" => 1,
+                "isAltPressed" => 2,
+                "isCtrlPressed" => 0x1000,
+                _ => 0x10000,
+            };
+            Some(Some(V::I32((pint(vm, this, P_KE_META) & bit != 0) as i32)))
         }
         "recycle" if class == "Landroid/view/KeyEvent;" => Some(None),
         "obtain" if class == "Landroid/view/MotionEvent;" => {
@@ -11113,6 +11122,7 @@ pub(crate) fn dispatch_key(
     keycode: i32,
     unicode: i32,
     repeat: bool,
+    meta_state: i32,
 ) -> ovelo_error::Result<bool> {
     fn dispatch_node(vm: &mut Vm, h: u32, evt: u32, depth: usize) -> ovelo_error::Result<bool> {
         if depth > 40 {
@@ -11268,6 +11278,7 @@ pub(crate) fn dispatch_key(
     pseudo_set(vm, evt, P_KE_CODE, V::I32(keycode));
     pseudo_set(vm, evt, P_KE_UNICODE, V::I32(unicode));
     pseudo_set(vm, evt, P_KE_REPEAT, V::I32(repeat as i32));
+    pseudo_set(vm, evt, P_KE_META, V::I32(meta_state));
 
     // Classic EditText is a framework skeleton here, so it has no dex
     // InputConnection implementation for `input_view` to discover. Give
@@ -11309,15 +11320,31 @@ pub(crate) fn dispatch_key(
             }
         }
         if action == 0 {
+            let ctrl = meta_state & 0x1000 != 0;
+            if ctrl && keycode == 29 {
+                pseudo_set(vm, view, P_EDIT_SELECT_ALL, V::I32(1));
+                return Ok(true);
+            }
             let mut text = pseudo_get(vm, view, P_TEXT)
                 .or_else(|| attr_find(vm, view, "text"))
                 .and_then(|v| text_value_string(vm, v))
                 .unwrap_or_default();
             let mut changed = false;
-            if keycode == 67 {
-                changed = text.pop().is_some();
-            } else if unicode != 0 {
+            let select_all = pseudo_get(vm, view, P_EDIT_SELECT_ALL).map(i32v) == Some(1);
+            if keycode == 67 && !ctrl {
+                if select_all {
+                    changed = !text.is_empty();
+                    text.clear();
+                } else {
+                    changed = text.pop().is_some();
+                }
+                pseudo_set(vm, view, P_EDIT_SELECT_ALL, V::I32(0));
+            } else if unicode != 0 && !ctrl {
                 if let Some(ch) = char::from_u32(unicode as u32) {
+                    if select_all {
+                        text.clear();
+                        pseudo_set(vm, view, P_EDIT_SELECT_ALL, V::I32(0));
+                    }
                     let capped = attr_positive_int(vm, view, "maxLength")
                         .is_some_and(|max| text.chars().count() as i32 >= max);
                     if !ch.is_control() && !capped {
@@ -11331,6 +11358,9 @@ pub(crate) fn dispatch_key(
                         changed = true;
                     }
                 }
+            } else if unicode != 0 && ctrl {
+                // Ctrl-modified printable keys are shortcuts, not text input.
+                return Ok(true);
             }
             if changed {
                 let old_text = pseudo_get(vm, view, P_TEXT)
