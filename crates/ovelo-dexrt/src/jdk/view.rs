@@ -12773,6 +12773,17 @@ pub(crate) fn sync_legacy_action_bar(vm: &mut Vm, activity: u32) {
         has_overflow = new_overflow;
     }
 
+    // ALWAYS has priority over merely IF_ROOM actions. Once even one
+    // mandatory action no longer fits, every optional action belongs in
+    // the overflow rather than occupying space the mandatory item needs.
+    if entries.iter().any(|e| e.show_as & 0x3 == 2 && !e.direct) {
+        for e in &mut entries {
+            if e.show_as & 0x3 == 1 {
+                e.direct = false;
+            }
+        }
+    }
+
     let mut x = 8;
     for e in &mut entries {
         if e.direct && e.show_as & 0x2 == 0 {
