@@ -7821,7 +7821,14 @@ fn context_call(
                     return Ok(Some(Some(V::I32(0))));
                 }
                 let mut desc = None;
+                let mut target_package = None;
                 if let Some(c) = pseudo_get(vm, ih, P_COMPONENT) {
+                    if let V::Ref(ch) = c {
+                        if ch != 0 {
+                            target_package =
+                                pseudo_get(vm, ch, P_COMPONENT).and_then(|v| sv(vm, v));
+                        }
+                    }
                     desc = match c {
                         // A ComponentName carries the target class
                         // dotted in P_DATA; Class mirrors and bare
@@ -7858,7 +7865,7 @@ fn context_call(
                             _ => (0, request_code),
                         })
                     });
-                    vm.pending_activity = Some((d, clone_intent(vm, ih)));
+                    vm.pending_activity = Some((d, clone_intent(vm, ih), target_package));
                 } else if action.as_deref() == Some("android.intent.action.VIEW")
                     && host_open_file_intent(vm, ih)
                 {

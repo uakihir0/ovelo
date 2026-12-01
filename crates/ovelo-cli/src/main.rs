@@ -1274,7 +1274,7 @@ fn drain_pending_activity(
     manifest: &ovelo_apk::manifest::ManifestInfo,
 ) {
     for _ in 0..4 {
-        let Some((next, intent)) = vm.pending_activity.take() else {
+        let Some((next, intent, target_package)) = vm.pending_activity.take() else {
             break;
         };
         // Resolve the target's own theme before instantiation — theme-
@@ -1319,11 +1319,22 @@ fn drain_pending_activity(
                     .trim_start_matches('L')
                     .trim_end_matches(';')
                     .replace('/', ".");
-                let external = vm
-                    .installed_launchers
-                    .iter()
-                    .find(|(pkg, act)| *pkg != manifest.package && *act == target)
-                    .map(|(pkg, _)| pkg.clone());
+                let external = target_package
+                    .as_deref()
+                    .and_then(|want| {
+                        vm.installed_launchers
+                            .iter()
+                            .find(|(pkg, act)| *pkg == want && *act == target)
+                            .map(|(pkg, _)| pkg.clone())
+                    })
+                    .or_else(|| {
+                        let mut matches = vm
+                            .installed_launchers
+                            .iter()
+                            .filter(|(pkg, act)| *pkg != manifest.package && *act == target);
+                        let first = matches.next().map(|(pkg, _)| pkg.clone());
+                        (first.is_some() && matches.next().is_none()).then_some(first?)
+                    });
                 if let Some(pkg) = external {
                     match std::env::current_exe().map(|exe| {
                         std::process::Command::new(exe)

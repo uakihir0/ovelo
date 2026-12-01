@@ -764,9 +764,10 @@ pub struct Vm {
     /// fires — either may feed a dropped worker's internal queue.
     parked_runnables: HashMap<u32, bool>,
     /// Activity a guest `startActivity` asked to launch — (class
-    /// descriptor, the Intent the caller passed). The runner drains
+    /// descriptor, the Intent the caller passed, and the explicit target
+    /// package when the component carried one). The runner drains
     /// it into a real second-Activity dispatch.
-    pub pending_activity: Option<(String, V)>,
+    pub pending_activity: Option<(String, V, Option<String>)>,
     /// Caller activities awaiting a finished child activity.
     pub activity_back: Vec<u32>,
     /// Caller/request code associated with the next pending activity launch.
@@ -3172,7 +3173,7 @@ impl Vm {
             V::Ref(h) if *h != 0 => Some(*h),
             _ => None,
         }));
-        if let Some((_, V::Ref(h))) = &self.pending_activity {
+        if let Some((_, V::Ref(h), _)) = &self.pending_activity {
             if *h != 0 {
                 roots.push(*h);
             }
