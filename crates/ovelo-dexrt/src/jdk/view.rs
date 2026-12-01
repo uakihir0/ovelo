@@ -1440,8 +1440,8 @@ fn raw_view_hint(vm: &Vm, h: u32) -> Option<String> {
 fn seekbar_max(vm: &Vm, h: u32) -> i32 {
     pseudo_get(vm, h, P_PROGRESS_MAX)
         .map(i32v)
-        .filter(|n| *n > 0)
-        .or_else(|| attr_int(vm, h, "max").filter(|n| *n > 0))
+        .filter(|n| *n >= 0)
+        .or_else(|| attr_int(vm, h, "max").filter(|n| *n >= 0))
         .unwrap_or(100)
 }
 
@@ -5491,7 +5491,7 @@ pub(crate) fn call(
         )))),
         "getProgress" => Some(Some(pseudo_get(vm, this, P_PROGRESS).unwrap_or(V::I32(0)))),
         "setMax" if is_seekbar_view(vm, this) => {
-            let max = i32v(args.get(1).copied().unwrap_or(V::I32(0))).max(1);
+            let max = i32v(args.get(1).copied().unwrap_or(V::I32(0))).max(0);
             pseudo_set(vm, this, P_PROGRESS_MAX, V::I32(max));
             let progress = seekbar_progress(vm, this, max).min(max);
             pseudo_set(vm, this, P_PROGRESS, V::I32(progress));
