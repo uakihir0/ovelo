@@ -104,6 +104,23 @@ impl Drawable for View {
         }
     }
     fn measure(&mut self, w: MeasureSpec, h: MeasureSpec) -> Size {
+        if self.seek.is_some() {
+            // SeekBar/ProgressBar have a real minimum intrinsic height;
+            // bare custom views below still use View.getDefaultSize.
+            self.measured = Size {
+                w: match w {
+                    MeasureSpec::Exactly(s) => s,
+                    MeasureSpec::AtMost(s) => self.desired.w.min(s),
+                    MeasureSpec::Unspecified => self.desired.w,
+                },
+                h: match h {
+                    MeasureSpec::Exactly(s) => s,
+                    MeasureSpec::AtMost(s) => self.desired.h.min(s),
+                    MeasureSpec::Unspecified => self.desired.h,
+                },
+            };
+            return self.measured;
+        }
         // AOSP's default `onMeasure` is `getDefaultSize` — a plain View
         // FILLS the spec under EXACTLY and AT_MOST (only UNSPECIFIED
         // reports the desired size). Widgets that wrap content
@@ -131,6 +148,46 @@ impl Drawable for View {
         let s = self.measured;
         if let Some(bg) = self.background {
             c.draw_rect(Rect::new(self.left, self.top, s.w, s.h), Paint::color(bg));
+        }
+        if let Some((progress, max)) = self.seek {
+            let (pad_l, pad_t, pad_r, pad_b) = self.padding;
+            let content_w = (s.w - pad_l - pad_r).max(1);
+            let content_h = (s.h - pad_t - pad_b).max(1);
+            let thumb_w = 14.min(content_w);
+            let usable = (content_w - thumb_w).max(1);
+            let ratio = if max > 0 {
+                (progress.clamp(0, max) as f32) / (max as f32)
+            } else {
+                0.0
+            };
+            let center_x = self.left + pad_l + thumb_w / 2 + (usable as f32 * ratio) as i32;
+            let center_y = self.top + pad_t + content_h / 2;
+            let track_h = 4.min(content_h.max(1));
+            let track_y = center_y - track_h / 2;
+            let track_x = self.left + pad_l + thumb_w / 2;
+            c.draw_round_rect(
+                Rect::new(track_x, track_y, usable.max(1), track_h),
+                track_h / 2,
+                Paint::color(Color::from_srgb8(255, 255, 255, 96)),
+            );
+            let fill_w = (center_x - track_x).max(0);
+            if fill_w > 0 {
+                c.draw_round_rect(
+                    Rect::new(track_x, track_y, fill_w, track_h),
+                    track_h / 2,
+                    Paint::color(Color::srgb(63, 154, 255)),
+                );
+            }
+            c.draw_round_rect(
+                Rect::new(
+                    center_x - thumb_w / 2,
+                    center_y - thumb_w / 2,
+                    thumb_w,
+                    thumb_w,
+                ),
+                thumb_w / 2,
+                Paint::color(Color::srgb(245, 245, 245)),
+            );
         }
         if let Some((iw, ih, px)) = &self.image {
             let (pl, pt, pr, pb) = self.padding;
