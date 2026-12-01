@@ -6514,13 +6514,17 @@ fn connect_socket_state(
         });
     };
     let _ = sock.set_nodelay(true);
-    let mut st = shared.borrow_mut();
-    st.is_tls = tls;
-    st.closed = false;
+    {
+        let mut st = shared.borrow_mut();
+        st.is_tls = tls;
+        st.closed = false;
+        if !tls {
+            st.plain = Some(sock);
+        }
+    }
     if tls {
         connect_tls_stream(shared, sock, host_name)
     } else {
-        st.plain = Some(sock);
         Ok(())
     }
 }
@@ -6643,9 +6647,6 @@ fn socket_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Op
                         if let Err(e) = connect_socket_state(shared, &host_name, port, tls, timeout)
                         {
                             return Err(socket_connect_error(vm, e));
-                        }
-                        if timeout != 0 {
-                            shared.borrow_mut().set_read_timeout(timeout);
                         }
                         let peer = jstr(vm, &format!("{host_name}:{port}"));
                         pseudo_set(vm, this, P_SOCKET_PEER, peer);
@@ -6837,8 +6838,7 @@ fn socket_factory_call(
                         let result = if let Some(raw_sock) = layered {
                             connect_tls_stream(shared, raw_sock, &host_name)
                         } else {
-                            let timeout = shared.borrow().read_timeout_ms;
-                            connect_socket_state(shared, &host_name, port, tls, timeout)
+                            connect_socket_state(shared, &host_name, port, tls, 0)
                         };
                         if let Err(e) = result {
                             return Err(socket_connect_error(vm, e));
