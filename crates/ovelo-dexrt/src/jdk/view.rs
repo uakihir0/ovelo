@@ -575,14 +575,54 @@ fn attr_single_line(vm: &Vm, h: u32) -> bool {
     }
 }
 
-fn xml_attr_bool(vm: &Vm, h: u32, name: &str) -> Option<bool> {
-    match attr_find(vm, h, name)? {
-        V::I32(0) => Some(false),
-        V::I32(n) if n > 0 && n as u32 >= 0x0100_0000 => attr_bool_ref(vm, n as u32).or(Some(true)),
-        V::I32(n) => Some(n != 0),
-        V::Ref(r) => s(vm, r).map(|t| t.trim() != "false" && t.trim() != "0"),
-        _ => None,
+fn resource_entry_bool(vm: &Vm, mut ev: ovelo_apk::arsc::EntryValue) -> Option<bool> {
+    let res = vm.apk_res.as_ref()?;
+    for _ in 0..8 {
+        match ev.data_type {
+            0x12 | 0x10 | 0x11 | 0x04 => return Some(ev.data != 0),
+            0x01 => return attr_bool_ref(vm, ev.data),
+            // A style item may itself be a theme-attribute reference.
+            0x02 => ev = res.style_item(vm.theme_id, ev.data)?.clone(),
+            0x03 => {
+                return ev
+                    .string
+                    .as_deref()
+                    .map(|t| t.trim() != "false" && t.trim() != "0")
+            }
+            _ => return None,
+        }
     }
+    None
+}
+
+fn xml_attr_bool(vm: &Vm, h: u32, name: &str) -> Option<bool> {
+    if let Some(v) = attr_find(vm, h, name) {
+        return match v {
+            V::I32(0) => Some(false),
+            V::I32(n) if n > 0 && n as u32 >= 0x0100_0000 => {
+                attr_bool_ref(vm, n as u32).or(Some(true))
+            }
+            V::I32(n) => Some(n != 0),
+            V::Ref(r) => s(vm, r).map(|t| t.trim() != "false" && t.trim() != "0"),
+            _ => None,
+        };
+    }
+    // Inflation stores `style=` separately from the tag's direct attrs.
+    // Keyboard behavior inherits through that shared style too; otherwise
+    // style-only focusable text rows are skipped by focus search.
+    if name == "focusable" {
+        let style = match attr_find(vm, h, "style") {
+            Some(V::I32(id)) if id > 0 => id as u32,
+            _ => return None,
+        };
+        let ev = vm
+            .apk_res
+            .as_ref()
+            .and_then(|r| r.style_item(style, 0x0101_00da))?
+            .clone();
+        return resource_entry_bool(vm, ev);
+    }
+    None
 }
 
 /// Android focus search skips merely visible views; plain TextView labels
