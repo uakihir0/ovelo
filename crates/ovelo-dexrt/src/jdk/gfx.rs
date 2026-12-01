@@ -4268,6 +4268,17 @@ fn expand_nested_alpha(
     alpha: f32,
 ) -> Vec<CanvasOp> {
     let mut out = Vec::with_capacity(ops.len());
+    expand_nested_alpha_into(vm, ops, path, alpha, &mut out);
+    out
+}
+
+fn expand_nested_alpha_into(
+    vm: &Vm,
+    ops: &[CanvasOp],
+    path: &mut Vec<u32>,
+    alpha: f32,
+    out: &mut Vec<CanvasOp>,
+) {
     for op in ops {
         let CanvasOp::Nested { node } = op else {
             out.push(scale_op_alpha(op, alpha));
@@ -4276,15 +4287,15 @@ fn expand_nested_alpha(
         if path.contains(node) {
             continue;
         }
-        let inner = match pseudo_get(vm, *node, PK_RECCANVAS) {
+        let inner: &[CanvasOp] = match pseudo_get(vm, *node, PK_RECCANVAS) {
             Some(V::Ref(ch)) if ch != 0 => match vm.heap.get(ch) {
                 Some(Obj::Host {
                     state: HostState::CanvasOps(inner),
                     ..
-                }) => inner.clone(),
-                _ => Vec::new(),
+                }) => inner,
+                _ => &[],
             },
-            _ => Vec::new(),
+            _ => &[],
         };
         if crate::dbg_flag("OVELO_DRAWDBG_DUMP") {
             eprintln!(
@@ -4321,11 +4332,10 @@ fn expand_nested_alpha(
             out.push(CanvasOp::Translate { dx, dy });
         }
         path.push(*node);
-        out.extend(expand_nested_alpha(vm, &inner, path, node_alpha));
+        expand_nested_alpha_into(vm, inner, path, node_alpha, out);
         path.pop();
         out.push(CanvasOp::Restore);
     }
-    out
 }
 
 impl Default for PaintState {
