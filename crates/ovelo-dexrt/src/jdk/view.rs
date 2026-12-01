@@ -12447,7 +12447,8 @@ pub(crate) fn sync_legacy_action_bar(vm: &mut Vm, activity: u32) {
         pseudo_set(vm, b, P_ACTION_BUTTON, V::I32(1));
         pseudo_set(vm, b, P_MENU_ITEM_OBJ, V::Ref(ih));
         pseudo_set(vm, b, P_CLICKABLE, V::I32(1));
-        let title_text = jstr(vm, &title.to_uppercase());
+        let upper = title.to_uppercase();
+        let title_text = jstr(vm, &upper);
         pseudo_set(vm, b, P_TEXT_DISPLAY, title_text);
         pseudo_set(vm, b, P_TEXT, title_text);
         let enabled = pseudo_get(vm, ih, P_MENU_EN) != Some(V::I32(0));
@@ -12463,7 +12464,7 @@ pub(crate) fn sync_legacy_action_bar(vm: &mut Vm, activity: u32) {
         );
         pseudo_set(vm, b, P_TSIZE, V::F32(14.0));
         pseudo_set(vm, b, P_BGCOLOR, V::I32(0xff22_2222u32 as i32));
-        let width = (title.chars().count() as i32 * 9 + 28).max(56);
+        let width = (gfx::measure_text(&upper, 14.0).ceil() as i32 + 20).max(48);
         let lp = frame_layout_params(vm, width, -1, 0);
         pseudo_set(vm, b, P_LP, lp);
         frame_set(vm, b, x, 6, x + width, 50);
