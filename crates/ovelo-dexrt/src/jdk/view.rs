@@ -283,6 +283,9 @@ pub const P_TSIZE: u32 = 0xFFFD_FFE2;
 pub const P_BGCOLOR: u32 = 0xFFFD_FFE1;
 /// Live `setBackgroundResource` res id — resolved by `color_v`.
 pub const P_BGRES: u32 = 0xFFFD_FFE0;
+/// Live object passed to `setBackground` — gradient/color drawables
+/// contribute their current color to the host-rendered background.
+pub const P_BACKGROUND_DRAWABLE: u32 = u32::MAX - 914;
 /// Resolved layout direction stored on a `*LayoutParams` by
 /// `resolveLayoutDirection` (AOSP `mLayoutDirection`).
 const P_LP_DIR: u32 = u32::MAX - 29;
@@ -1568,26 +1571,34 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
         // ARGB; a positive int is a low-alpha color, not a res id.
         Some(V::I32(c)) => Some(c),
         Some(v) => color_v(vm, v),
-        _ => match pseudo_get(vm, h, P_BGRES) {
-            Some(v) => color_v(vm, v),
-            None => attr_find(vm, h, "background")
-                .and_then(|v| color_v(vm, v))
-                .or_else(|| match attr_find(vm, h, "style") {
-                    Some(V::I32(style)) if style > 0 => {
-                        style_attr_color(vm, style as u32, 0x0101_00d4).or_else(|| {
-                            vm.apk_res
-                                .as_ref()
-                                .and_then(|r| r.attr_id_named("backgroundTint"))
-                                .and_then(|attr| style_attr_color(vm, style as u32, attr))
-                        })
-                    }
-                    _ => None,
-                })
-                .or_else(|| {
-                    themed_widget_style(vm, &desc)
-                        .and_then(|style| style_attr_color(vm, style, 0x0101_00d4))
-                }),
-        },
+        _ => {
+            let drawable_color = match pseudo_get(vm, h, P_BACKGROUND_DRAWABLE) {
+                Some(V::Ref(dh)) if dh != 0 => {
+                    pseudo_get(vm, dh, P_DRAW_COLOR).and_then(|v| color_v(vm, v))
+                }
+                _ => None,
+            };
+            drawable_color.or_else(|| match pseudo_get(vm, h, P_BGRES) {
+                Some(v) => color_v(vm, v),
+                None => attr_find(vm, h, "background")
+                    .and_then(|v| color_v(vm, v))
+                    .or_else(|| match attr_find(vm, h, "style") {
+                        Some(V::I32(style)) if style > 0 => {
+                            style_attr_color(vm, style as u32, 0x0101_00d4).or_else(|| {
+                                vm.apk_res
+                                    .as_ref()
+                                    .and_then(|r| r.attr_id_named("backgroundTint"))
+                                    .and_then(|attr| style_attr_color(vm, style as u32, attr))
+                            })
+                        }
+                        _ => None,
+                    })
+                    .or_else(|| {
+                        themed_widget_style(vm, &desc)
+                            .and_then(|style| style_attr_color(vm, style, 0x0101_00d4))
+                    }),
+            })
+        }
     };
     let lp_obj = match pseudo_get(vm, h, P_LP) {
         Some(V::Ref(lp)) if lp != 0 => Some(lp),
@@ -5408,6 +5419,18 @@ pub(crate) fn call(
             );
             Some(None)
         }
+        "setBackground" => {
+            let bg = args.get(1).copied().unwrap_or(V::Ref(0));
+            pseudo_set(vm, this, P_BACKGROUND_DRAWABLE, bg);
+            if let V::Ref(dh) = bg {
+                if dh != 0 {
+                    pseudo_set(vm, dh, P_DRAWABLE_CALLBACK, V::Ref(this));
+                }
+            }
+            let n = pint(vm, this, P_INVALID_SEQ);
+            pseudo_set(vm, this, P_INVALID_SEQ, V::I32(n.wrapping_add(1)));
+            Some(None)
+        }
         "setBackgroundResource" => {
             pseudo_set(vm, this, P_BGRES, args.get(1).cloned().unwrap_or(V::I32(0)));
             Some(None)
@@ -5596,7 +5619,6 @@ pub(crate) fn call(
         | "setTransitionName"
         | "setImportantForAccessibility"
         | "setAccessibilityLiveRegion"
-        | "setBackground"
         | "setTextColor"
         | "setTypeface"
         | "setInputType"

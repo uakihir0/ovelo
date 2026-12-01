@@ -1335,6 +1335,33 @@ impl GuestUi {
                 rc.borrow_mut().view_mut().invalidate();
                 Ok(None)
             });
+            Self::on(
+                ui,
+                vm,
+                cls,
+                "setBackground",
+                "(Landroid/graphics/drawable/Drawable;)V",
+                |ui, vm, a| {
+                    let this = ref_arg(a, 0)?;
+                    let bg = a.get(1).copied().unwrap_or(V::Ref(0));
+                    ovelo_dexrt::pseudo_set(vm, this, ovelo_dexrt::P_BACKGROUND_DRAWABLE, bg);
+                    let Some(rc) = ui.views.get(&this).cloned() else {
+                        return Ok(None);
+                    };
+                    let color = match bg {
+                        V::Ref(dh) if dh != 0 => {
+                            match ovelo_dexrt::pseudo_get(vm, dh, ovelo_dexrt::P_DRAW_COLOR) {
+                                Some(V::I32(raw)) => Some(argb(raw)),
+                                _ => None,
+                            }
+                        }
+                        _ => None,
+                    };
+                    rc.borrow_mut().view_mut().background = color;
+                    rc.borrow_mut().view_mut().invalidate();
+                    Ok(None)
+                },
+            );
             Self::on_rc(
                 ui,
                 vm,

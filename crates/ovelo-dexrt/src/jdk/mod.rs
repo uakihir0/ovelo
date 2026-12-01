@@ -198,7 +198,7 @@ pub(crate) const P_APPCLASS: u32 = u32::MAX - 54;
 /// renderer's bitmap field-walk (and `getBitmap`) find it.
 pub(crate) const P_BITMAP_SLOT: u64 = 0xFFFD_FEE0;
 /// A `ColorDrawable`'s fill ARGB — `Drawable.draw` emits a rect fill.
-pub(crate) const P_DRAW_COLOR: u64 = 0xFFFD_FEE1;
+pub const P_DRAW_COLOR: u64 = 0xFFFD_FEE1;
 /// A Drawable's cached ConstantState mirror object.
 pub(crate) const P_CONST_STATE: u64 = 0xFFFD_FEE4;
 /// `ByteBuffer` write/read cursor and endianness (1 = little) — the
