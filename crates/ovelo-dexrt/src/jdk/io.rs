@@ -2496,13 +2496,22 @@ fn file_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
                 .collect();
             if let Some(V::Ref(h)) = args.first() {
                 if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(*h) {
-                    *state = HostState::Path(parts.join("/"));
+                    let joined = parts.join("/");
+                    if std::env::var("OVELO_FILEDBG").is_ok() {
+                        eprintln!("[filedbg] <init> parts={parts:?} -> {joined:?}");
+                    }
+                    *state = HostState::Path(joined);
                 }
             }
             // Void: the class-not-in-DEX stub already answers handled.
             None
         }
-        "getPath" | "toString" => Some(jstr(vm, &path)),
+        "getPath" | "toString" => {
+            if std::env::var("OVELO_FILEDBG").is_ok() {
+                eprintln!("[filedbg] {name} -> {path:?}");
+            }
+            Some(jstr(vm, &path))
+        }
         "getAbsolutePath" | "getCanonicalPath" => {
             let p = abs_guest_path(&path);
             let p = if name == "getCanonicalPath" {
@@ -2654,12 +2663,39 @@ fn file_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
             } else if matches!(name, "toURI" | "toURL") {
                 Some(V::Ref(0))
             } else if name == "compareTo" {
-                Some(V::I32(0))
+                let other = args.get(1).copied().and_then(|v| match v {
+                    V::Ref(h) if h != 0 => s(vm, h),
+                    _ => None,
+                });
+                let ord = match other {
+                    Some(o) => path.cmp(&o) as i32,
+                    None => 1,
+                };
+                Some(V::I32(ord))
             } else {
                 Some(V::I32(1))
             }
         }
-        "equals" | "hashCode" => Some(V::I32(1)),
+        // kotlin.io's startsWith/relativeTo decompose paths into per-segment
+        // File objects and compare them with List equality — identity or
+        // always-true equality both corrupt that evaluation (Material Files'
+        // root-access decision misroutes every path). Real semantics compare
+        // the exact path strings.
+        "equals" => {
+            let other = args.get(1).copied().and_then(|v| match v {
+                V::Ref(h) if h != 0 => s(vm, h),
+                _ => None,
+            });
+            Some(V::I32((other.as_deref() == Some(path.as_str())) as i32))
+        }
+        // java.io.File.hashCode: path.hashCode() ^ 1234321.
+        "hashCode" => {
+            let mut h: i32 = 0;
+            for c in path.chars() {
+                h = h.wrapping_mul(31).wrapping_add(c as i32);
+            }
+            Some(V::I32((h as i64 ^ 1234321) as i32))
+        }
         _ => return None,
     }
     .map(Some)
