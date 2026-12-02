@@ -2175,6 +2175,50 @@ fn options_include(vm: &mut Vm, args: &[V], idx: usize, needle: &str) -> bool {
 }
 
 fn nio_file_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+    if class == "Ljava/nio/file/FileSystem;" {
+        // Glue surface: a path's filesystem object. Real usage in the
+        // java8.nio backport only ever routes back to the provider.
+        return Ok(Some(match name {
+            "provider" => Some(host(
+                vm,
+                "Ljava/nio/file/spi/FileSystemProvider;",
+                HostState::Empty,
+            )),
+            "getPath" => {
+                let mut out =
+                    sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+                if let Some(V::Ref(more)) = args.get(2) {
+                    if let Some(Obj::Array { data, .. }) = vm.heap.get(*more) {
+                        for part in data {
+                            if let Some(p) = sv(vm, *part) {
+                                if !p.is_empty() {
+                                    if !out.is_empty() && !out.ends_with('/') {
+                                        out.push('/');
+                                    }
+                                    out.push_str(p.trim_start_matches('/'));
+                                }
+                            }
+                        }
+                    }
+                }
+                Some(host(vm, "Ljava/nio/file/Path;", HostState::Path(out)))
+            }
+            "getSeparator" => Some(jstr(vm, "/")),
+            "isOpen" | "isReadOnly" => Some(V::I32(1)),
+            _ => return Ok(None),
+        }));
+    }
+    if class == "Ljava/nio/file/spi/FileSystemProvider;" {
+        // Provider face of the host filesystem — the backport funnels
+        // nearly every Files.* call through one of these.
+        return Ok(Some(match name {
+            "getFileSystem" | "getFileStore" => {
+                Some(host(vm, "Ljava/nio/file/FileSystem;", HostState::Empty))
+            }
+            "getScheme" => Some(jstr(vm, "file")),
+            _ => return Ok(None),
+        }));
+    }
     if class == "Ljava/nio/file/Paths;" && name == "get" {
         let mut out = sv(vm, args.first().copied().unwrap_or(V::Ref(0))).unwrap_or_default();
         if let Some(V::Ref(more)) = args.get(1) {
@@ -2231,6 +2275,7 @@ fn nio_file_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<
             }
             "toAbsolutePath" | "normalize" => Some(host(vm, class, HostState::Path(path))),
             "toFile" => Some(host(vm, "Ljava/io/File;", HostState::Path(path))),
+            "getFileSystem" => Some(host(vm, "Ljava/nio/file/FileSystem;", HostState::Empty)),
             _ => return Ok(None),
         }));
     }
