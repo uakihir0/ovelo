@@ -3531,6 +3531,26 @@ pub(crate) fn call(
             }
             _ => Some(Some(V::Ref(0))),
         }
+    } else if class == "Landroid/app/NotificationChannel;"
+        || class == "Landroid/app/NotificationChannelGroup;"
+    {
+        match name {
+            "<init>"
+            | "setDescription"
+            | "setVibrationPattern"
+            | "enableVibration"
+            | "setSound"
+            | "setLightColor"
+            | "enableLights"
+            | "setLockscreenVisibility"
+            | "setImportance"
+            | "setName"
+            | "setBypassDnd"
+            | "setShowBadge" => Some(None),
+            "getId" | "getName" | "getDescription" => Some(Some(jstr(vm, ""))),
+            "getImportance" => Some(Some(V::I32(3))),
+            _ => Some(Some(V::Ref(0))),
+        }
     } else if class == "Landroid/app/NotificationManager;"
         || class == "Landroid/app/NotificationManagerCompat;"
     {
@@ -10134,6 +10154,12 @@ fn fill_typed_value_ev(vm: &mut Vm, tv: V, ev: &ovelo_apk::arsc::EntryValue, res
 
 fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     Ok(match (class, name) {
+        (
+            "Landroid/content/res/Configuration;"
+            | "Landroid/util/TypedValue;"
+            | "Landroid/util/DisplayMetrics;",
+            "<init>",
+        ) => Some(None),
         ("Landroid/util/DisplayMetrics;", "scaledDensity") => Some(Some(V::F32(1.0))),
         ("Landroid/util/DisplayMetrics;", _) => None,
         ("Landroid/content/res/TypedArray;", "getString" | "getText") => {

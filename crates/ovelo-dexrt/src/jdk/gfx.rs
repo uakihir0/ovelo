@@ -3782,6 +3782,9 @@ pub(crate) fn call(
             rendernode_call(vm, name, args)
         }
         "Landroid/graphics/Paint;" | "Landroid/text/TextPaint;" => paint_call(vm, name, sig, args),
+        "Landroid/graphics/Xfermode;" | "Landroid/graphics/PorterDuffXfermode;" => {
+            Ok(if name == "<init>" { Some(None) } else { None })
+        }
         "Landroid/graphics/BlendModeColorFilter;"
         | "Landroid/graphics/PorterDuffColorFilter;"
         | "Landroid/graphics/LightingColorFilter;"
