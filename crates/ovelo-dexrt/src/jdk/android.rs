@@ -10685,9 +10685,30 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
             // vectors/bitmaps into a BitmapDrawable callers can draw.
             // `TintTypedArray` delegates to the wrapped TypedArray and
             // lands here too.
-            let d = match ta_index(vm, args).and_then(|(h, i)| view::ta_lookup(vm, h, i)) {
+            let found = ta_index(vm, args).and_then(|(h, i)| view::ta_lookup(vm, h, i));
+            let d = match found {
                 Some(V::I32(res)) if res > 0 => super::vector::drawable_for_res(vm, res as u32),
-                _ => V::Ref(0),
+                _ => {
+                    // Framework drawable attrs (`selectableItemBackground`
+                    // et al.) resolve through the platform theme, which
+                    // the app's resources.arsc does not package. Surface
+                    // a transparent stand-in rather than null — callers
+                    // like `getDrawableByAttr` dereference the result.
+                    let theme_scoped = ta_index(vm, args).is_some_and(|(h, _)| {
+                        !matches!(pseudo_get(vm, h, view::P_TA_SET), Some(V::Ref(s)) if s != 0)
+                    });
+                    let attr = ta_index(vm, args)
+                        .and_then(|(h, i)| view::ta_attrs(vm, h).get(i).copied())
+                        .map(|a| a as u32);
+                    match attr {
+                        Some(a) if theme_scoped && (0x0101_0000..0x0102_0000).contains(&a) => host(
+                            vm,
+                            "Landroid/graphics/drawable/ColorDrawable;",
+                            HostState::Slot(V::I32(0)),
+                        ),
+                        _ => V::Ref(0),
+                    }
+                }
             };
             Some(Some(d))
         }
