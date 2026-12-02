@@ -3474,6 +3474,16 @@ pub(crate) fn call(
             refresh_adapter_view(vm, this);
             Some(None)
         }
+        "getAdapter"
+            if class.contains("AdapterView")
+                || class.contains("ListView")
+                || class.contains("GridView")
+                || vm.assignable_desc(class, "Landroid/widget/AdapterView;") =>
+        {
+            Some(Some(
+                pseudo_get(vm, this, P_ADAPTERVIEW_ADAPTER).unwrap_or(V::Ref(0)),
+            ))
+        }
         "getCount" if is_adapter_notify_desc(vm, class) => {
             Some(Some(V::I32(array_adapter_count(vm, this))))
         }
