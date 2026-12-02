@@ -3941,6 +3941,53 @@ pub(crate) fn call(
             ))),
             _ => Some(None),
         }
+    } else if class == "Landroid/animation/ValueAnimator;"
+        || class == "Landroid/animation/ObjectAnimator;"
+        || class == "Landroid/animation/AnimatorSet;"
+    {
+        // Minimal animator lifecycle: factories must return a live object
+        // (null crashes every material animation path), fluent setters
+        // chain, start/end are host no-ops — frames are driven by the
+        // property values guests apply directly, not wall-clock here.
+        match name {
+            "ofFloat" | "ofInt" | "ofArgb" | "ofObject" | "ofPropertyValuesHolder" => {
+                let desc = if class == "Landroid/animation/AnimatorSet;" {
+                    "Landroid/animation/AnimatorSet;"
+                } else if name == "ofFloat" || name == "ofInt" || name == "ofArgb" || name == "ofObject" {
+                    if class == "Landroid/animation/ObjectAnimator;" {
+                        "Landroid/animation/ObjectAnimator;"
+                    } else {
+                        "Landroid/animation/ValueAnimator;"
+                    }
+                } else {
+                    "Landroid/animation/ValueAnimator;"
+                };
+                Some(Some(host(vm, desc, HostState::Empty)))
+            }
+            "setDuration" | "setStartDelay" | "setRepeatCount" | "setRepeatMode"
+            | "setFloatValues" | "setIntValues" | "setObjectValues" | "setValues"
+            | "setPropertyName" | "setTarget" | "setEvaluator" => {
+                if matches!(
+                    name,
+                    "setDuration" | "setTarget" | "setPropertyName" | "setEvaluator"
+                ) {
+                    Some(Some(args[0]))
+                } else {
+                    Some(None)
+                }
+            }
+            "setInterpolator" => Some(None),
+            "addUpdateListener" | "addListener" | "addPauseListener"
+            | "removeUpdateListener" | "removeListener" | "removeAllListeners" => Some(None),
+            "start" | "cancel" | "end" | "reverse" | "pause" | "resume" | "setupStartValues"
+            | "setupEndValues" => Some(None),
+            "isRunning" | "isStarted" | "isPaused" => Some(Some(V::I32(0))),
+            "getDuration" => Some(Some(V::I64(300))),
+            "getAnimatedValue" => Some(Some(V::Ref(0))),
+            "play" | "playTogether" | "playSequentially" => Some(Some(args[0])),
+            "clone" => Some(Some(args[0])),
+            _ => None,
+        }
     } else if class == "Landroid/app/role/RoleManager;" {
         // SMS-role gate: fossify messages finishes when ROLE_SMS is
         // unavailable or not held — report both so the app proceeds as
@@ -7354,6 +7401,9 @@ fn job_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
         _ => 0,
     };
     Ok(match (class, name) {
+        // forNamespace is the same service scoped to a namespace — one
+        // scheduler host serves all namespaces here.
+        ("Landroid/app/job/JobScheduler;", "forNamespace") => Some(Some(args[0])),
         ("Landroid/app/job/JobInfo$Builder;", "<init>") => {
             pseudo_set(vm, this, P_FLAGS, args.get(1).copied().unwrap_or(V::I32(0)));
             pseudo_set(
@@ -11930,6 +11980,18 @@ fn graphics_call(
         return Ok(None);
     }
     Ok(match (class, name) {
+        // Custom font loading — ovelo renders with one host typeface
+        // regardless; the object just needs to be live so setTypeface
+        // chains proceed.
+        ("Landroid/graphics/Typeface;", "createFromAsset")
+        | ("Landroid/graphics/Typeface;", "createFromFile")
+        | ("Landroid/graphics/Typeface;", "createFromResources")
+        | ("Landroid/graphics/Typeface;", "create")
+        | ("Landroid/graphics/Typeface;", "defaultFromStyle") => {
+            Some(Some(host(vm, "Landroid/graphics/Typeface;", HostState::Empty)))
+        }
+        ("Landroid/graphics/Typeface;", "getStyle") => Some(Some(V::I32(0))),
+        ("Landroid/graphics/Typeface;", "isBold" | "isItalic") => Some(Some(V::I32(0))),
         ("Landroid/graphics/Color;", "argb") | ("Landroid/graphics/Color;", "rgb") => {
             let (a, r, g, b) = if name == "argb" && args.len() >= 4 {
                 (i32v(args[0]), i32v(args[1]), i32v(args[2]), i32v(args[3]))
