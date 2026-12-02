@@ -2318,9 +2318,23 @@ fn class_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
                 .collect();
             Some(Some(arr(vm, "Ljava/lang/reflect/Type;", items)))
         }
+        "getEnumConstants" => {
+            let d = class_desc_of(
+                vm,
+                match args[0] {
+                    V::Ref(h) => h,
+                    _ => 0,
+                },
+            )
+            .unwrap_or_default();
+            // The array's runtime type is the enum class itself — guests
+            // check-cast the result (`[Le00;` passes `[Ljava/lang/Enum;`,
+            // an Object[] never does), and Kotlin's enum iteration reads
+            // the constants back out of it.
+            Some(Some(enum_values(vm, &d)))
+        }
         "getConstructors"
         | "getDeclaredConstructors"
-        | "getEnumConstants"
         | "getPermittedSubclasses"
         | "getSigners"
         | "getRecordComponents"
