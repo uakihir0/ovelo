@@ -6393,6 +6393,9 @@ impl Vm {
                         if td.starts_with("Lkotlinx/coroutines/") && matches!(n.as_str(), "run" | "resume" | "dispatch" | "invokeSuspend" | "runSafely" | "execute" | "runTask") {
                             eprintln!("[cordbg] {td}.{n}");
                         }
+                        if n == "setContent" || td.starts_with("Landroidx/compose/ui/platform/") || td.starts_with("Landroidx/compose/runtime/") {
+                            eprintln!("[cordbg] COMPOSE {td}.{n}");
+                        }
                     }
                 }
             }
