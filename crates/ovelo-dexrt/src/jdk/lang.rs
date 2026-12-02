@@ -385,6 +385,57 @@ pub(crate) fn call(
         unsafe_call(vm, name, args)?
     } else if class == "Ljava/lang/StackTraceElement;" {
         stacktrace_call(vm, name, args)
+    } else if class == "Ljava/lang/reflect/Proxy;" {
+        // Dynamic proxies: the object is typed as the first interface so
+        // check-cast/instanceof against it succeed; every invoke on the
+        // receiver is routed to the InvocationHandler in the interpreter
+        // dispatch (`P_PROXY_HANDLER`). Retrofit/Room/Koin-style libraries
+        // stand or fall with this.
+        match name {
+            "newProxyInstance" => {
+                let ifaces: Vec<V> = match args.get(1) {
+                    Some(V::Ref(ah)) => match vm.heap.get(*ah) {
+                        Some(Obj::Array { data, .. }) => data.clone(),
+                        _ => vec![],
+                    },
+                    _ => vec![],
+                };
+                let first = ifaces
+                    .first()
+                    .and_then(|v| match v {
+                        V::Ref(ch) => class_desc_of(vm, *ch),
+                        _ => None,
+                    })
+                    .unwrap_or_else(|| "Ljava/lang/Object;".to_string());
+                let handler = args.get(2).copied().unwrap_or(V::Ref(0));
+                let pv = host(vm, &first, HostState::Empty);
+                if let V::Ref(ph) = pv {
+                    pseudo_set(vm, ph, P_PROXY_HANDLER, handler);
+                    let fj = jstr(vm, &first);
+                    pseudo_set(vm, ph, P_DATA, fj);
+                }
+                Some(Some(pv))
+            }
+            "isProxyClass" => {
+                let r = match args.first() {
+                    Some(V::Ref(h)) if *h != 0 => {
+                        if pseudo_get(vm, *h, P_PROXY_HANDLER).is_some() { 1 } else { 0 }
+                    }
+                    _ => 0,
+                };
+                Some(Some(V::I32(r)))
+            }
+            "getInvocationHandler" => {
+                let r = match args.first() {
+                    Some(V::Ref(h)) if *h != 0 => {
+                        pseudo_get(vm, *h, P_PROXY_HANDLER).unwrap_or(V::Ref(0))
+                    }
+                    _ => V::Ref(0),
+                };
+                Some(Some(r))
+            }
+            _ => None,
+        }
     } else if class.starts_with("Ljava/lang/reflect/") {
         reflect_call(vm, class, name, sig, args)?
     } else if class == "Ljava/lang/ref/ReferenceQueue;" {

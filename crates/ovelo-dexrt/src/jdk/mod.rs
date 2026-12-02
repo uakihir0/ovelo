@@ -75,6 +75,8 @@ pub(crate) const P_INTERP_A: u32 = u32::MAX - 450;
 pub(crate) const P_INTERP_B: u32 = u32::MAX - 451;
 pub(crate) const P_INTERP_C: u32 = u32::MAX - 452;
 pub(crate) const P_INTERP_D: u32 = u32::MAX - 453;
+/// InvocationHandler ref of a `Proxy.newProxyInstance` object.
+pub(crate) const P_PROXY_HANDLER: u32 = u32::MAX - 462;
 
 pub(crate) fn point_write(vm: &mut Vm, h: u32, x: i32, y: i32) {
     pseudo_set(vm, h, P_POINT_X, V::I32(x));
