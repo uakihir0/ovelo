@@ -14144,9 +14144,17 @@ fn graphics_call(
                 }
                 "contains" => {
                     let (l, t, r, b) = rectf_edges(vm, this);
-                    let inside = if args.len() >= 4 {
+                    let inside = if args.len() >= 5 {
+                        let (x0, y0, x1, y1) = (
+                            flt32(args[1]),
+                            flt32(args[2]),
+                            flt32(args[3]),
+                            flt32(args[4]),
+                        );
+                        l < r && t < b && l <= x0 && t <= y0 && r >= x1 && b >= y1
+                    } else if args.len() >= 3 {
                         let (x, y) = (flt32(args[1]), flt32(args[2]));
-                        x >= l && x < r && y >= t && y < b
+                        l < r && t < b && x >= l && x < r && y >= t && y < b
                     } else {
                         false
                     };
