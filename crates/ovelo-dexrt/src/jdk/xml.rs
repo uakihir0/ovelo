@@ -608,6 +608,325 @@ fn text_pull_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<O
     })
 }
 
+// ---------------------------------------------------------------------
+// Minimal W3C DOM over the same text XML parser. This is not a full DOM,
+// but it implements the readonly tree/attribute surface small resource
+// XML consumers use (`DocumentBuilder.parse`, node iteration, attrs).
+
+#[derive(Clone)]
+struct DomBuild {
+    node_type: i32,
+    name: String,
+    text: String,
+    attrs: Vec<TextXmlAttr>,
+    children: Vec<usize>,
+    parent: Option<usize>,
+    index: usize,
+}
+
+type DomParts = (i32, String, String, Vec<TextXmlAttr>, Vec<V>, V, usize);
+
+fn dom_parts(vm: &Vm, h: u32) -> Option<DomParts> {
+    match vm.heap.get(h) {
+        Some(Obj::Host {
+            state:
+                HostState::Dom {
+                    node_type,
+                    name,
+                    text,
+                    attrs,
+                    children,
+                    parent,
+                    index,
+                },
+            ..
+        }) => Some((
+            *node_type,
+            name.clone(),
+            text.clone(),
+            attrs.clone(),
+            children.clone(),
+            *parent,
+            *index,
+        )),
+        _ => None,
+    }
+}
+
+fn build_dom(vm: &mut Vm, text: &str) -> V {
+    let events = parse_text_xml(text);
+    let mut nodes: Vec<DomBuild> = Vec::new();
+    let mut stack: Vec<usize> = Vec::new();
+    let mut root = None;
+    for event in events {
+        match event {
+            TextXmlEvent::Start(el) => {
+                let idx = nodes.len();
+                let parent = stack.last().copied();
+                let index = parent
+                    .and_then(|p| nodes.get(p).map(|n| n.children.len()))
+                    .unwrap_or(0);
+                nodes.push(DomBuild {
+                    node_type: 1,
+                    name: el.name,
+                    text: String::new(),
+                    attrs: el.attrs,
+                    children: Vec::new(),
+                    parent,
+                    index,
+                });
+                if let Some(p) = parent {
+                    nodes[p].children.push(idx);
+                } else if root.is_none() {
+                    root = Some(idx);
+                }
+                stack.push(idx);
+            }
+            TextXmlEvent::End(_) => {
+                stack.pop();
+            }
+            TextXmlEvent::Text(text) => {
+                if let Some(p) = stack.last().copied() {
+                    let idx = nodes.len();
+                    let index = nodes[p].children.len();
+                    nodes.push(DomBuild {
+                        node_type: 3,
+                        name: "#text".into(),
+                        text,
+                        attrs: Vec::new(),
+                        children: Vec::new(),
+                        parent: Some(p),
+                        index,
+                    });
+                    nodes[p].children.push(idx);
+                }
+            }
+            _ => {}
+        }
+    }
+    let document = vm.alloc_host("Lorg/w3c/dom/Document;", HostState::Empty);
+    let mut handles = Vec::with_capacity(nodes.len());
+    for n in &nodes {
+        let desc = if n.node_type == 1 {
+            "Lorg/w3c/dom/Element;"
+        } else {
+            "Lorg/w3c/dom/Text;"
+        };
+        handles.push(vm.alloc_host(desc, HostState::Empty));
+    }
+    for (i, n) in nodes.iter().enumerate() {
+        let h = handles[i];
+        if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(h) {
+            *state = HostState::Dom {
+                node_type: n.node_type,
+                name: n.name.clone(),
+                text: n.text.clone(),
+                attrs: n.attrs.clone(),
+                children: n.children.iter().map(|c| V::Ref(handles[*c])).collect(),
+                parent: n
+                    .parent
+                    .map(|p| V::Ref(handles[p]))
+                    .unwrap_or(V::Ref(document)),
+                index: n.index,
+            };
+        }
+    }
+    let root_children = root.map(|r| vec![V::Ref(handles[r])]).unwrap_or_default();
+    if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(document) {
+        *state = HostState::Dom {
+            node_type: 9,
+            name: "#document".into(),
+            text: String::new(),
+            attrs: Vec::new(),
+            children: root_children,
+            parent: V::Ref(0),
+            index: 0,
+        };
+    }
+    V::Ref(document)
+}
+
+fn dom_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V>> {
+    if class.starts_with("Ljavax/xml/parsers/") {
+        return Some(match (class, name) {
+            ("Ljavax/xml/parsers/DocumentBuilderFactory;", "newInstance") => Some(host(
+                vm,
+                "Ljavax/xml/parsers/DocumentBuilderFactory;",
+                HostState::Empty,
+            )),
+            ("Ljavax/xml/parsers/DocumentBuilderFactory;", "newDocumentBuilder") => Some(host(
+                vm,
+                "Ljavax/xml/parsers/DocumentBuilder;",
+                HostState::Empty,
+            )),
+            ("Ljavax/xml/parsers/DocumentBuilderFactory;", "setNamespaceAware")
+            | ("Ljavax/xml/parsers/DocumentBuilderFactory;", "setValidating")
+            | ("Ljavax/xml/parsers/DocumentBuilderFactory;", "setIgnoringComments")
+            | (
+                "Ljavax/xml/parsers/DocumentBuilderFactory;",
+                "setIgnoringElementContentWhitespace",
+            )
+            | ("Ljavax/xml/parsers/DocumentBuilderFactory;", "setExpandEntityReferences")
+            | ("Ljavax/xml/parsers/DocumentBuilderFactory;", "setCoalescing")
+            | ("Ljavax/xml/parsers/DocumentBuilderFactory;", "setFeature")
+            | ("Ljavax/xml/parsers/DocumentBuilderFactory;", "setAttribute") => None,
+            ("Ljavax/xml/parsers/DocumentBuilder;", "parse") => {
+                let text = args
+                    .get(1)
+                    .and_then(|v| match v {
+                        V::Ref(h) => read_reader_text(vm, *h),
+                        _ => None,
+                    })
+                    .unwrap_or_default();
+                Some(build_dom(vm, &text))
+            }
+            ("Ljavax/xml/parsers/DocumentBuilder;", "isNamespaceAware") => Some(V::I32(1)),
+            ("Ljavax/xml/parsers/DocumentBuilder;", "isValidating") => Some(V::I32(0)),
+            _ => return None,
+        });
+    }
+    if class == "Lorg/w3c/dom/NodeList;" {
+        let h = match args.first() {
+            Some(V::Ref(h)) => *h,
+            _ => 0,
+        };
+        let items = match vm.heap.get(h) {
+            Some(Obj::Host {
+                state: HostState::List(items),
+                ..
+            }) => items.clone(),
+            _ => Vec::new(),
+        };
+        return Some(match name {
+            "getLength" => Some(V::I32(items.len() as i32)),
+            "item" => Some(
+                items
+                    .get(i32v(args.get(1).copied().unwrap_or(V::I32(0))).max(0) as usize)
+                    .copied()
+                    .unwrap_or(V::Ref(0)),
+            ),
+            _ => return None,
+        });
+    }
+    if !class.starts_with("Lorg/w3c/dom/") {
+        return None;
+    }
+    let h = match args.first() {
+        Some(V::Ref(h)) => *h,
+        _ => 0,
+    };
+    let (node_type, node_name, text, attrs, children, parent, index) = dom_parts(vm, h)?;
+    Some(match name {
+        "getNodeType" => Some(V::I32(node_type)),
+        "getNodeName" => Some(jdynstr(vm, &node_name)),
+        "getLocalName" => Some(jdynstr(vm, &node_name)),
+        "getNodeValue" | "getTextContent" => {
+            if node_type == 1 {
+                // Concatenate descendant text nodes in document order.
+                fn collect_text(vm: &Vm, h: u32, out: &mut String, depth: usize) {
+                    if depth > 128 {
+                        return;
+                    }
+                    if let Some((ty, _, text, _, children, _, _)) = dom_parts(vm, h) {
+                        if ty == 3 {
+                            out.push_str(&text);
+                        }
+                        for child in children {
+                            if let V::Ref(ch) = child {
+                                collect_text(vm, ch, out, depth + 1);
+                            }
+                        }
+                    }
+                }
+                let mut out = String::new();
+                collect_text(vm, h, &mut out, 0);
+                Some(jdynstr(vm, &out))
+            } else {
+                Some(jdynstr(vm, &text))
+            }
+        }
+        "getFirstChild" => Some(children.first().copied().unwrap_or(V::Ref(0))),
+        "getLastChild" => Some(children.last().copied().unwrap_or(V::Ref(0))),
+        "getNextSibling" => {
+            let next = if let V::Ref(ph) = parent {
+                dom_parts(vm, ph)
+                    .and_then(|(_, _, _, _, siblings, _, _)| siblings.get(index + 1).copied())
+                    .unwrap_or(V::Ref(0))
+            } else {
+                V::Ref(0)
+            };
+            Some(next)
+        }
+        "getPreviousSibling" => {
+            let prev = if index > 0 {
+                if let V::Ref(ph) = parent {
+                    dom_parts(vm, ph)
+                        .and_then(|(_, _, _, _, siblings, _, _)| siblings.get(index - 1).copied())
+                        .unwrap_or(V::Ref(0))
+                } else {
+                    V::Ref(0)
+                }
+            } else {
+                V::Ref(0)
+            };
+            Some(prev)
+        }
+        "getParentNode" => Some(parent),
+        "getChildNodes" => {
+            let list = host(
+                vm,
+                "Lorg/w3c/dom/NodeList;",
+                HostState::List(children.clone()),
+            );
+            Some(list)
+        }
+        "hasChildNodes" => Some(V::I32((!children.is_empty()) as i32)),
+        "getDocumentElement" => Some(children.first().copied().unwrap_or(V::Ref(0))),
+        "getAttribute" => {
+            let want = args.get(1).and_then(|v| sv(vm, *v)).unwrap_or_default();
+            let value = attrs
+                .iter()
+                .find(|a| a.name == want || a.qname == want)
+                .map(|a| a.value.clone())
+                .unwrap_or_default();
+            Some(jdynstr(vm, &value))
+        }
+        "hasAttribute" => {
+            let want = args.get(1).and_then(|v| sv(vm, *v)).unwrap_or_default();
+            Some(V::I32(
+                attrs.iter().any(|a| a.name == want || a.qname == want) as i32,
+            ))
+        }
+        "getTagName" => Some(jdynstr(vm, &node_name)),
+        "getElementsByTagName" => {
+            let want = args.get(1).and_then(|v| sv(vm, *v)).unwrap_or_default();
+            let mut found = Vec::new();
+            fn walk_elements(vm: &Vm, h: u32, want: &str, found: &mut Vec<V>, depth: usize) {
+                if depth > 256 {
+                    return;
+                }
+                if let Some((ty, name, _, _, children, _, _)) = dom_parts(vm, h) {
+                    if ty == 1 && (want == "*" || name == want) {
+                        found.push(V::Ref(h));
+                    }
+                    for child in children {
+                        if let V::Ref(ch) = child {
+                            walk_elements(vm, ch, want, found, depth + 1);
+                        }
+                    }
+                }
+            }
+            for child in &children {
+                if let V::Ref(ch) = child {
+                    walk_elements(vm, *ch, &want, &mut found, 0);
+                }
+            }
+            Some(host(vm, "Lorg/w3c/dom/NodeList;", HostState::List(found)))
+        }
+        _ => return None,
+    })
+}
+
 fn sax_attrs(vm: &mut Vm, attrs: &[TextXmlAttr]) -> V {
     host(
         vm,
@@ -756,6 +1075,9 @@ pub(crate) fn sax_parse(vm: &mut Vm, input_source: u32, handler: u32) -> Rt<()> 
 }
 
 pub(crate) fn sax_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+    if class.starts_with("Lorg/w3c/dom/") || class.contains("DocumentBuilder") {
+        return Ok(dom_call(vm, class, name, args));
+    }
     if class == "Lorg/xml/sax/InputSource;" {
         let this = match args.first() {
             Some(V::Ref(h)) => *h,

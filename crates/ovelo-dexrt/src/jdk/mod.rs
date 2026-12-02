@@ -3904,6 +3904,10 @@ pub(crate) fn host_supers(d: &str) -> &'static [&'static str] {
             OBJ,
         ],
         "Ljava/nio/charset/Charset;" => &["Ljava/lang/Comparable;", OBJ],
+        "Lorg/w3c/dom/Node;" | "Lorg/w3c/dom/NodeList;" => &[OBJ],
+        "Lorg/w3c/dom/Document;" | "Lorg/w3c/dom/Element;" => &["Lorg/w3c/dom/Node;", OBJ],
+        "Lorg/w3c/dom/Text;" => &["Lorg/w3c/dom/CharacterData;", "Lorg/w3c/dom/Node;", OBJ],
+        "Lorg/w3c/dom/CharacterData;" => &["Lorg/w3c/dom/Node;", OBJ],
         "Ljava/nio/charset/StandardCharsets;"
         | "Ljava/nio/charset/CharsetEncoder;"
         | "Ljava/nio/charset/CharsetDecoder;"

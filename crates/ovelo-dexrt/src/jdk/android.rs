@@ -2431,7 +2431,10 @@ pub(crate) fn call(
         }
     } else if class == "Lorg/xmlpull/v1/XmlPullParserFactory;" {
         xml::factory_call(vm, name, args)
-    } else if class.starts_with("Ljavax/xml/parsers/") || class.starts_with("Lorg/xml/sax/") {
+    } else if class.starts_with("Ljavax/xml/parsers/")
+        || class.starts_with("Lorg/xml/sax/")
+        || class.starts_with("Lorg/w3c/dom/")
+    {
         xml::sax_call(vm, class, name, args)?
     } else if class == "Landroid/content/res/XmlResourceParser;"
         || class == "Lorg/xmlpull/v1/XmlPullParser;"

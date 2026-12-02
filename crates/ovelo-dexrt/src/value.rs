@@ -237,6 +237,23 @@ pub enum HostState {
     /// `StringReader`/`CharArrayReader`/`InputStreamReader`):
     /// buffer + read cursor + mark.
     Chars(std::rc::Rc<Vec<u16>>, usize, usize),
+    /// A small W3C DOM node used by javax.xml.parsers DocumentBuilder.
+    Dom {
+        /// DOM node type (`ELEMENT_NODE=1`, `TEXT_NODE=3`, `DOCUMENT_NODE=9`).
+        node_type: i32,
+        /// Element tag/local name, or the DOM pseudo-name for text/document.
+        name: String,
+        /// Text content for text nodes.
+        text: String,
+        /// Element attributes.
+        attrs: Vec<TextXmlAttr>,
+        /// Child node handles.
+        children: Vec<V>,
+        /// Parent node handle, or null for the document.
+        parent: V,
+        /// Index within the parent's child list.
+        index: usize,
+    },
     /// A parsed ZIP/JAR archive.
     ZipArchive {
         /// Complete archive bytes.
