@@ -9979,13 +9979,30 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
         // Measuring a weighted ListView first lets its unbounded content
         // consume the input row in legacy vertical layouts.
         let parent_exact = ((if linear_v { ph } else { pw }) >> 30) == 1;
-        if parent_exact && child_layout_weight(vm, ch) > 0.0 {
+        let weight = child_layout_weight(vm, ch);
+        let lp_obj = match pseudo_get(vm, ch, P_LP) {
+            Some(V::Ref(l)) => l,
+            _ => 0,
+        };
+        let axis_dim = if linear_v {
+            lp_field(vm, lp_obj, "height")
+                .and_then(|v| lp_px(vm, v))
+                .or_else(|| attr_find(vm, ch, "layout_height").map(|v| len_v(vm, v)))
+                .unwrap_or(-2)
+        } else {
+            lp_field(vm, lp_obj, "width")
+                .and_then(|v| lp_px(vm, v))
+                .or_else(|| attr_find(vm, ch, "layout_width").map(|v| len_v(vm, v)))
+                .unwrap_or(-2)
+        };
+        // AOSP defers only zero-sized weighted children in an exact
+        // parent. WRAP_CONTENT weighted children keep their intrinsic
+        // measurement and receive leftover space in addition to it;
+        // treating every weighted child as deferred erases the intrinsic
+        // width of text such as alarm times beside a heavier empty label.
+        if parent_exact && weight > 0.0 && axis_dim == 0 {
             // Even when measurement is deferred, the weighted child's
             // axis margins consume part of the exact parent extent.
-            let lp_obj = match pseudo_get(vm, ch, P_LP) {
-                Some(V::Ref(l)) => l,
-                _ => 0,
-            };
             let margin_pair = |a: &str, b: &str, xa: &str, xb: &str| {
                 lp_field(vm, lp_obj, a)
                     .and_then(|v| lp_px(vm, v))
