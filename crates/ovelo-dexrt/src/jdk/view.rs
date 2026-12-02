@@ -1214,15 +1214,25 @@ pub fn drive_compute_scroll(vm: &mut Vm, h: u32) {
 /// `View.requestLayout`'s upward propagation through the parent chain.
 pub fn mark_layout_requested(vm: &mut Vm, h: u32) {
     let mut cur = h;
+    let mut marked = false;
     for _ in 0..64 {
         if cur == 0 || pseudo_get(vm, cur, P_IS_VIEW).is_none() {
             break;
+        }
+        if pint(vm, cur, P_LAYOUT_REQ) == 0 {
+            marked = true;
         }
         pseudo_set(vm, cur, P_LAYOUT_REQ, V::I32(1));
         cur = match pseudo_get(vm, cur, P_PARENT) {
             Some(V::Ref(p)) => p,
             _ => 0,
         };
+    }
+    if marked {
+        // Layout passes are gated on view_gen; without this a dex-side
+        // requestLayout (e.g. RecyclerView adapter data change) would only
+        // be picked up by the slow periodic pass, leaving stale content.
+        vm.view_gen = vm.view_gen.wrapping_add(1);
     }
 }
 
