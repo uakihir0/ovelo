@@ -50,6 +50,17 @@ const P_LEGACY_FRAGMENT_ACT: u32 = u32::MAX - 1026;
 const P_LEGACY_FRAGMENT_ROOT: u32 = u32::MAX - 1027;
 const P_LEGACY_PREF_XML: u32 = u32::MAX - 1028;
 const P_LEGACY_PREF_SCREEN: u32 = u32::MAX - 1133;
+const P_LEGACY_LOADER_MANAGER: u32 = u32::MAX - 1142;
+const P_LEGACY_LM_ACTIVITY: u32 = u32::MAX - 1143;
+const P_LEGACY_LOADER: u32 = u32::MAX - 1144;
+const P_LEGACY_LOADER_CALLBACK: u32 = u32::MAX - 1145;
+const P_CURSORLOADER_CTX: u32 = u32::MAX - 1146;
+const P_CURSORLOADER_URI: u32 = u32::MAX - 1147;
+const P_CURSORLOADER_PROJECTION: u32 = u32::MAX - 1148;
+const P_CURSORLOADER_SELECTION: u32 = u32::MAX - 1149;
+const P_CURSORLOADER_ARGS: u32 = u32::MAX - 1150;
+const P_CURSORLOADER_SORT: u32 = u32::MAX - 1151;
+const P_CURSORLOADER_CURSOR: u32 = u32::MAX - 1152;
 const P_PREFERENCE_ROW: u32 = u32::MAX - 1137;
 const P_TAB_TEXT: u32 = u32::MAX - 1124;
 const P_TAB_ICON: u32 = u32::MAX - 1125;
@@ -228,6 +239,51 @@ fn legacy_fragment_manager(vm: &mut Vm, activity: u32) -> V {
         }
     }
     out
+}
+
+fn legacy_loader_manager(vm: &mut Vm, activity: u32) -> V {
+    if activity != 0 {
+        if let Some(v @ V::Ref(mgr)) = pseudo_get(vm, activity, P_LEGACY_LOADER_MANAGER) {
+            if mgr != 0 {
+                return v;
+            }
+        }
+    }
+    let out = host(vm, "Landroid/app/LoaderManager;", HostState::Empty);
+    if let V::Ref(mgr) = out {
+        pseudo_set(vm, mgr, P_LEGACY_LM_ACTIVITY, V::Ref(activity));
+        if activity != 0 {
+            pseudo_set(vm, activity, P_LEGACY_LOADER_MANAGER, V::Ref(mgr));
+        }
+    }
+    out
+}
+
+fn cursor_loader_load(vm: &mut Vm, loader: u32) -> V {
+    let uri = pseudo_get(vm, loader, P_CURSORLOADER_URI).unwrap_or(V::Ref(0));
+    let projection = pseudo_get(vm, loader, P_CURSORLOADER_PROJECTION).unwrap_or(V::Ref(0));
+    let selection = pseudo_get(vm, loader, P_CURSORLOADER_SELECTION).unwrap_or(V::Ref(0));
+    let selection_args = pseudo_get(vm, loader, P_CURSORLOADER_ARGS).unwrap_or(V::Ref(0));
+    let sort_order = pseudo_get(vm, loader, P_CURSORLOADER_SORT).unwrap_or(V::Ref(0));
+    let resolver = host(vm, "Landroid/content/ContentResolver;", HostState::Empty);
+    let resolver = match resolver {
+        V::Ref(h) => h,
+        _ => return V::Ref(0),
+    };
+    let qargs = vec![
+        V::Ref(resolver),
+        uri,
+        projection,
+        selection,
+        selection_args,
+        sort_order,
+    ];
+    let cursor = match call(vm, "Landroid/content/ContentResolver;", "query", "", &qargs) {
+        Ok(Some(Some(v))) => v,
+        _ => V::Ref(0),
+    };
+    pseudo_set(vm, loader, P_CURSORLOADER_CURSOR, cursor);
+    cursor
 }
 
 fn legacy_fragment_transaction(vm: &mut Vm, manager: u32) -> V {
@@ -3112,6 +3168,85 @@ pub(crate) fn call(
         )
     {
         item_info_call(vm, name, args)?
+    } else if class == "Landroid/app/LoaderManager;" {
+        match name {
+            "<init>" => Some(None),
+            "initLoader" | "restartLoader" => {
+                let id = args.get(1).copied().unwrap_or(V::I32(0));
+                let bundle = args.get(2).copied().unwrap_or(V::Ref(0));
+                let callbacks = args.get(3).copied().unwrap_or(V::Ref(0));
+                let loader = match callbacks {
+                    V::Ref(cb) if cb != 0 => vm
+                        .call_virtual(cb, "onCreateLoader", &[id, bundle])
+                        .ok()
+                        .flatten()
+                        .unwrap_or(V::Ref(0)),
+                    _ => V::Ref(0),
+                };
+                if let V::Ref(lh) = loader {
+                    if lh != 0 {
+                        pseudo_set(vm, lh, P_LEGACY_LOADER_CALLBACK, callbacks);
+                        if let V::Ref(mgr) = args.first().copied().unwrap_or(V::Ref(0)) {
+                            pseudo_set(vm, mgr, P_LEGACY_LOADER, V::Ref(lh));
+                        }
+                        let _ = vm.call_virtual(lh, "forceLoad", &[]);
+                    }
+                }
+                Some(Some(loader))
+            }
+            "getLoader" => {
+                let mgr = match args.first().copied() {
+                    Some(V::Ref(h)) => h,
+                    _ => 0,
+                };
+                Some(Some(
+                    pseudo_get(vm, mgr, P_LEGACY_LOADER).unwrap_or(V::Ref(0)),
+                ))
+            }
+            "destroyLoader" => Some(None),
+            _ => None,
+        }
+    } else if class == "Landroid/content/CursorLoader;" || class == "Landroid/content/Loader;" {
+        match name {
+            "<init>" => {
+                if let V::Ref(this) = args.first().copied().unwrap_or(V::Ref(0)) {
+                    for (idx, key) in [
+                        P_CURSORLOADER_CTX,
+                        P_CURSORLOADER_URI,
+                        P_CURSORLOADER_PROJECTION,
+                        P_CURSORLOADER_SELECTION,
+                        P_CURSORLOADER_ARGS,
+                        P_CURSORLOADER_SORT,
+                    ]
+                    .into_iter()
+                    .enumerate()
+                    {
+                        if let Some(v) = args.get(idx + 1).copied() {
+                            pseudo_set(vm, this, key, v);
+                        }
+                    }
+                }
+                Some(None)
+            }
+            "forceLoad" | "loadInBackground" => {
+                let this = match args.first().copied() {
+                    Some(V::Ref(h)) => h,
+                    _ => 0,
+                };
+                let cursor = cursor_loader_load(vm, this);
+                if name == "loadInBackground" {
+                    Some(Some(cursor))
+                } else {
+                    if let Some(V::Ref(cb)) = pseudo_get(vm, this, P_LEGACY_LOADER_CALLBACK) {
+                        if cb != 0 {
+                            let _ = vm.call_virtual(cb, "onLoadFinished", &[V::Ref(this), cursor]);
+                        }
+                    }
+                    Some(None)
+                }
+            }
+            _ => None,
+        }
     } else if class == "Landroid/content/ContentResolver;" || class.ends_with("ContentResolver;") {
         match name {
             "query" | "rawQuery" => {
@@ -10848,8 +10983,14 @@ fn context_call(
             };
             Some(Some(legacy_fragment_manager(vm, activity)))
         }
+        "getLoaderManager" => {
+            let activity = match args.first() {
+                Some(V::Ref(h)) => *h,
+                _ => 0,
+            };
+            Some(Some(legacy_loader_manager(vm, activity)))
+        }
         "getWindowManager"
-        | "getLoaderManager"
         | "getMediaController"
         | "getSearchEvent"
         | "getCallingActivity"
