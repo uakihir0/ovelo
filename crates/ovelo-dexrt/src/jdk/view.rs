@@ -10330,7 +10330,11 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
     // frame and Glide's SizeDeterminer waits on getWidth()>0.
     const EXACTLY: i32 = 1 << 30;
     const MODE_MASK: i32 = 0x3 << 30;
-    if (pw & MODE_MASK) != EXACTLY || (ph & MODE_MASK) != EXACTLY {
+    let scroll_container = {
+        let desc = class_of(vm, V::Ref(this));
+        desc.contains("HorizontalScrollView") || desc.contains("ScrollView")
+    };
+    if !scroll_container && ((pw & MODE_MASK) != EXACTLY || (ph & MODE_MASK) != EXACTLY) {
         let cw_in = self_w - pad_w;
         let ch_in = self_h - pad_h;
         if cw_in > 0 || ch_in > 0 {
