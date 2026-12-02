@@ -2912,6 +2912,30 @@ pub(crate) fn call(
             "isExternalStorageManager" => Some(Some(V::I32(1))),
             _ => Some(None),
         }
+    } else if class == "Landroid/system/OsConstants;" {
+        // Mode-bit predicates — asm-generic values, no per-version drift.
+        let bits = |m: i32| -> (i32, i32) { (m & 0o170000, m) };
+        match name {
+            "S_ISREG" | "S_ISDIR" | "S_ISLNK" | "S_ISCHR" | "S_ISBLK" | "S_ISFIFO"
+            | "S_ISSOCK" => {
+                let m = match args.first() {
+                    Some(V::I32(m)) => *m,
+                    _ => 0,
+                };
+                let (fmt, _) = bits(m);
+                let want = match name {
+                    "S_ISREG" => 0o100000,
+                    "S_ISDIR" => 0o040000,
+                    "S_ISLNK" => 0o120000,
+                    "S_ISCHR" => 0o020000,
+                    "S_ISBLK" => 0o060000,
+                    "S_ISFIFO" => 0o010000,
+                    _ => 0o140000,
+                };
+                Some(Some(V::I32((fmt == want) as i32)))
+            }
+            _ => Some(None),
+        }
     } else if class == "Landroid/os/storage/StorageManager;" {
         match name {
             // The guest sandbox exposes exactly one volume: the primary

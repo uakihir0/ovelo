@@ -3397,7 +3397,16 @@ pub(crate) fn enum_value_list(vm: &mut Vm, class: &str) -> Vec<V> {
         }
     }
     if crate::dbg_flag("OVELO_ENUMDBG") {
-        eprintln!("[enumdbg] {class} -> {} values", vals.len());
+        let names: Vec<String> = vals
+            .iter()
+            .map(|v| match v {
+                V::Ref(h) => pseudo_get(vm, *h, P_DATA)
+                    .and_then(|s| sv(vm, s))
+                    .unwrap_or_else(|| "?".into()),
+                _ => "?".into(),
+            })
+            .collect();
+        eprintln!("[enumdbg] {class} -> {} values [{}]", vals.len(), names.join(","));
     }
     if vals.is_empty() {
         // Platform enums (android.graphics.* etc.) have no dex class
