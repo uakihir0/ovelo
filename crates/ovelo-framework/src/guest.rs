@@ -2536,6 +2536,22 @@ fn abs_origin(vm: &Vm, views: &HashMap<u32, Rc<RefCell<GuestView>>>, mut cur: u3
 /// `win_w`/`win_h` — the real window size the unframed root measures
 /// against: a hardcoded size lays out the content wider than the
 /// buffer and clips the right/bottom columns offscreen.
+fn subtree_has_zero_frame(vm: &mut Vm, h: u32, depth: u32) -> bool {
+    if depth > 48 {
+        return false;
+    }
+    let Some(info) = vm.dex_view(h) else {
+        return false;
+    };
+    match info.frame {
+        Some((_, _, w, ht)) if w > 0 && ht > 0 => {}
+        _ => return true,
+    }
+    info.children
+        .iter()
+        .any(|c| subtree_has_zero_frame(vm, *c, depth + 1))
+}
+
 pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, frame: u32, win_w: i32, win_h: i32) {
     // The caller already gates this pass on view-tree mutations (plus a
     // slow catch-all). Suppressing the first mutated traversal until a
@@ -2614,7 +2630,17 @@ pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, frame: u32, win_w: i32,
             && info
                 .frame
                 .is_some_and(|f| (f.2 - f.0, f.3 - f.1) != root_extent);
-        let needs_layout = root_size_changed || info.frame.is_none() || info.layout_requested;
+        // Compose-style toolkits dirty their nodes through their own
+        // scheduling, not `View.requestLayout` — once the initial pass
+        // completes, every flag above stays false and the subtree is
+        // never re-measured even though parts of it are still 0x0
+        // (measured before content existed). Re-drive any dex-subtree
+        // root whose tree still contains a zero-sized frame: when
+        // measurement eventually succeeds the scan turns negative and
+        // the re-driving stops on its own.
+        let zero_frame_below = !parent_is_dex && subtree_has_zero_frame(vm, h, 0);
+        let needs_layout =
+            root_size_changed || info.frame.is_none() || info.layout_requested || zero_frame_below;
         if viewdbg() && !parent_is_dex {
             eprintln!(
                 "[viewdbg] layout? h{h} {} need={} frame={:?} req={} rootchg={}",
