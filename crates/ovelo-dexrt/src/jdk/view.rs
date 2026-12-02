@@ -7530,6 +7530,7 @@ fn make_view_named(vm: &mut Vm, tag: &str, attrs: V, ctx: V) -> V {
                 _ => None,
             }) {
                 let id = attrset_value(vm, attrs, "id").map(i32v).unwrap_or(0);
+                pseudo_set(vm, h, P_ATTRS, attrs);
                 inflate_static_fragment(vm, &class_name, id, ctx, h, attrs);
             }
         }
@@ -7684,6 +7685,105 @@ fn instantiate_nav_controller(vm: &mut Vm, ctx: V) -> V {
     V::Ref(0)
 }
 
+fn axml_res_id(v: &Value) -> Option<u32> {
+    match v {
+        Value::Reference(r) if *r > 0 => Some(*r),
+        Value::Int(r) if *r > 0 => Some(*r as u32),
+        _ => None,
+    }
+}
+
+fn snake_case(s: &str) -> String {
+    let mut out = String::new();
+    for (i, ch) in s.chars().enumerate() {
+        if ch.is_ascii_uppercase() {
+            if i != 0 {
+                out.push('_');
+            }
+            out.push(ch.to_ascii_lowercase());
+        } else {
+            out.push(ch.to_ascii_lowercase());
+        }
+    }
+    out
+}
+
+/// Minimal Jetpack Navigation start-destination bridge. Full fragment
+/// transactions are dex-side and often R8-renamed; parse the XML graph
+/// and inflate the start fragment's conventional layout directly into
+/// the host container so single-activity navigation apps still reach
+/// their initial interactive screen.
+fn inflate_nav_start(vm: &mut Vm, container: u32, ctx: V) {
+    if !children(vm, container).is_empty() {
+        return;
+    }
+    let graph = match attr_find(vm, container, "navGraph") {
+        Some(V::I32(id)) if id > 0 => id,
+        _ => return,
+    };
+    let Some(res) = vm.apk_res.as_ref() else {
+        return;
+    };
+    let doc = res.document(graph as u32);
+    if crate::dbg_flag("OVELO_FRAGDBG") {
+        eprintln!(
+            "[fragdbg] nav graph {graph:#x} doc={:?}",
+            doc.as_ref().map(|d| d.len())
+        );
+    }
+    let Some(doc) = doc else { return };
+    let Some(root) = doc.iter().find(|el| el.name == "navigation") else {
+        return;
+    };
+    let start = root
+        .attrs
+        .iter()
+        .find(|a| a.name == "startDestination")
+        .and_then(|a| axml_res_id(&a.value));
+    let frag_el = doc.iter().find(|el| {
+        el.name == "fragment"
+            && start.is_some_and(|sid| el.android("id").and_then(axml_res_id) == Some(sid))
+    });
+    let Some(fel) = frag_el else {
+        return;
+    };
+    let Some(cls) = fel.android_str("name") else {
+        return;
+    };
+    let simple = cls.rsplit('.').next().unwrap_or(cls);
+    let base = simple.strip_suffix("Fragment").unwrap_or(simple);
+    let snake = snake_case(base);
+    let names = [
+        format!("fragment_{snake}"),
+        snake.clone(),
+        format!("layout_fragment_{snake}"),
+    ];
+    let layout = names
+        .iter()
+        .find_map(|n| res.entry_named(n, "layout"))
+        .or_else(|| res.entry_named(&snake, "layout"));
+    let Some(layout) = layout else {
+        return;
+    };
+    let rootv = inflate_res(vm, layout, ctx);
+    if crate::dbg_flag("OVELO_FRAGDBG") {
+        eprintln!("[fragdbg] nav start {cls} layout {layout:#x} -> {rootv:?}");
+    }
+    if let V::Ref(root) = rootv {
+        if root != 0 {
+            if vm.nav_controller_obj != 0 {
+                pseudo_set(
+                    vm,
+                    root,
+                    tag_key(2_131_231_001),
+                    V::Ref(vm.nav_controller_obj),
+                );
+            }
+            attach(vm, container, rootv);
+        }
+    }
+}
+
 /// Instantiate and wire a static `<fragment>` enough for the dex
 /// FragmentManager's own lookup/lifecycle code to use it. AndroidX in
 /// these APKs is often class-merged or partially obfuscated, so the
@@ -7710,9 +7810,6 @@ fn inflate_static_fragment(
     };
     if desc == "Landroidx/navigation/fragment/NavHostFragment;" {
         let nav = instantiate_nav_controller(vm, ctx);
-        if crate::dbg_flag("OVELO_FRAGDBG") {
-            eprintln!("[fragdbg] navhost container h{container} nav={nav:?}");
-        }
         if let V::Ref(navh) = nav {
             if navh != 0 {
                 pseudo_set(vm, container, tag_key(2_131_231_001), nav);
@@ -7723,6 +7820,7 @@ fn inflate_static_fragment(
                 }
             }
         }
+        inflate_nav_start(vm, container, ctx);
     }
     let mut host = 0u32;
     let mut manager = 0u32;
