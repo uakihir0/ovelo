@@ -2470,6 +2470,17 @@ fn universal(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &[V]) -> Rt<
                     state: HostState::Map(m.clone()),
                     fields: fields.clone(),
                 }),
+                Some(Obj::Host {
+                    class_idx,
+                    desc,
+                    state: HostState::Millis(ms),
+                    fields,
+                }) => Some(Obj::Host {
+                    class_idx: *class_idx,
+                    desc: desc.clone(),
+                    state: HostState::Millis(*ms),
+                    fields: fields.clone(),
+                }),
                 Some(Obj::Instance { class_idx, fields }) => Some(Obj::Instance {
                     class_idx: *class_idx,
                     fields: fields.clone(),
