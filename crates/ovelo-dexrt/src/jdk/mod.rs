@@ -2134,6 +2134,29 @@ pub(crate) fn call(
             return Ok(Some(r));
         }
     }
+    // AccessController.doPrivileged just runs the action — there is no
+    // security manager, but the wrapped classloading/crypto/IO must
+    // still execute. A stubbed null here silently drops whatever the
+    // action was meant to produce.
+    if (class == "Ljava/security/AccessController;" || class == "Ljavax/security/auth/Subject;")
+        && name == "doPrivileged"
+    {
+        if let Some(V::Ref(action)) = args.first().copied() {
+            if action != 0 {
+                let r = vm.call_virtual_rt(action, "run", &[])?;
+                return Ok(Some(Some(r.unwrap_or(V::Ref(0)))));
+            }
+        }
+        return Ok(Some(Some(V::Ref(0))));
+    }
+    // java.util.logging — nearly every library (okhttp, smbj, BC)
+    // configures loggers; returning real objects instead of stub-nulls
+    // avoids NPE cascades in logging setup. Behavior stays silent.
+    if class.starts_with("Ljava/util/logging/") {
+        if let Some(r) = jul_call(vm, class, name, args) {
+            return Ok(Some(r));
+        }
+    }
     if let Some(r) = universal(vm, class, name, sig, args)? {
         return Ok(Some(r));
     }
@@ -2515,6 +2538,45 @@ pub(crate) fn sfield(vm: &mut Vm, owner: &str, name: &str, ftype: &str) -> Optio
         return Some(host(vm, "Lsun/misc/Unsafe;", HostState::Empty));
     }
     let v: V = match (owner, name) {
+        // Legacy `android.os.AsyncTask` executors are still read directly
+        // by a lot of library code. SERIAL executes one task at a time;
+        // THREAD_POOL admits them all — both ride the executor queue.
+        ("Ljava/util/logging/Level;", "SEVERE") => {
+            return Some(host(vm, "Ljava/util/logging/Level;", HostState::Slot(V::I32(1000))));
+        }
+        ("Ljava/util/logging/Level;", "WARNING") => {
+            return Some(host(vm, "Ljava/util/logging/Level;", HostState::Slot(V::I32(900))));
+        }
+        ("Ljava/util/logging/Level;", "INFO") => {
+            return Some(host(vm, "Ljava/util/logging/Level;", HostState::Slot(V::I32(800))));
+        }
+        ("Ljava/util/logging/Level;", "CONFIG") => {
+            return Some(host(vm, "Ljava/util/logging/Level;", HostState::Slot(V::I32(700))));
+        }
+        ("Ljava/util/logging/Level;", "FINE") => {
+            return Some(host(vm, "Ljava/util/logging/Level;", HostState::Slot(V::I32(500))));
+        }
+        ("Ljava/util/logging/Level;", "FINER") => {
+            return Some(host(vm, "Ljava/util/logging/Level;", HostState::Slot(V::I32(400))));
+        }
+        ("Ljava/util/logging/Level;", "FINEST") => {
+            return Some(host(vm, "Ljava/util/logging/Level;", HostState::Slot(V::I32(300))));
+        }
+        ("Ljava/util/logging/Level;", "ALL") => {
+            return Some(host(vm, "Ljava/util/logging/Level;", HostState::Slot(V::I32(i32::MIN))));
+        }
+        ("Ljava/util/logging/Level;", "OFF") => {
+            return Some(host(vm, "Ljava/util/logging/Level;", HostState::Slot(V::I32(i32::MAX))));
+        }
+        ("Landroid/os/AsyncTask;", "THREAD_POOL_EXECUTOR") | ("Landroid/os/AsyncTask;", "SERIAL_EXECUTOR") => {
+            let v = host(vm, "Ljava/util/concurrent/ExecutorService;", HostState::Empty);
+            if name == "SERIAL_EXECUTOR" {
+                if let V::Ref(h) = v {
+                    vm.single_executors.insert(h);
+                }
+            }
+            return Some(v);
+        }
         ("Ljava/lang/Integer;", "MAX_VALUE") => V::I32(i32::MAX),
         ("Ljava/lang/Integer;", "MIN_VALUE") => V::I32(i32::MIN),
         ("Ljava/lang/Integer;", "SIZE") => V::I32(32),
@@ -4713,4 +4775,84 @@ pub(crate) fn host_supers(d: &str) -> &'static [&'static str] {
         | "Ljavax/crypto/spec/GCMParameterSpec;" => &[OBJ],
         _ => &[],
     }
+}
+
+/// java.util.logging surface: loggers are identity-stable per name,
+/// all sinks are silent no-ops, levels carry their int values.
+fn jul_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V>> {
+    if class == "Ljava/util/logging/Logger;" {
+        return Some(match name {
+            "getLogger" | "getAnonymousLogger" => {
+                let key = args
+                    .first()
+                    .and_then(|v| sv(vm, *v))
+                    .unwrap_or_else(|| "anonymous".to_string());
+                let cache_key = format!("Ljava/util/logging/Logger;#{key}");
+                Some(fw_singleton(vm, &cache_key))
+            }
+            "getName" => Some(jstr(vm, "ovelo")),
+            "isLoggable" | "getUseParentHandlers" => Some(V::I32(1)),
+            "getLevel" => Some(host(vm, "Ljava/util/logging/Level;", HostState::Slot(V::I32(800)))),
+            "getHandlers" => Some(arr(vm, "Ljava/util/logging/Handler;", vec![])),
+            "getParent" => Some(V::Ref(0)),
+            "getFilter" => Some(V::Ref(0)),
+            "log"
+            | "logp"
+            | "logrb"
+            | "setLevel"
+            | "setUseParentHandlers"
+            | "addHandler"
+            | "removeHandler"
+            | "setFilter"
+            | "setParent"
+            | "entering"
+            | "exiting"
+            | "throwing"
+            | "fine"
+            | "finer"
+            | "finest"
+            | "info"
+            | "warning"
+            | "severe"
+            | "config"
+            | "<init>" => None,
+            _ => return None,
+        });
+    }
+    if class == "Ljava/util/logging/Level;" {
+        return Some(match name {
+            "intValue" => {
+                let v = match args.first().copied().unwrap_or(V::Ref(0)) {
+                    V::Ref(h) => match vm.heap.get(h) {
+                        Some(Obj::Host {
+                            state: HostState::Slot(v),
+                            ..
+                        }) => *v,
+                        _ => V::I32(800),
+                    },
+                    _ => V::I32(800),
+                };
+                Some(v)
+            }
+            "getName" => Some(jstr(vm, "INFO")),
+            "toString" => Some(jstr(vm, "INFO")),
+            _ => return None,
+        });
+    }
+    if class == "Ljava/util/logging/Handler;" || class == "Ljava/util/logging/ConsoleHandler;" {
+        return Some(match name {
+            "<init>" | "publish" | "flush" | "close" | "setLevel" | "setFormatter" | "setFilter" | "setEncoding" => None,
+            "isLoggable" => Some(V::I32(1)),
+            _ => return None,
+        });
+    }
+    if class == "Ljava/util/logging/LogManager;" {
+        return Some(match name {
+            "getLogManager" => Some(fw_singleton(vm, "Ljava/util/logging/LogManager;")),
+            "getLogger" => Some(V::Ref(0)),
+            "addLogger" | "removeLogger" | "reset" | "readConfiguration" => None,
+            _ => return None,
+        });
+    }
+    None
 }

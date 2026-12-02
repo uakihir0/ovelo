@@ -4972,6 +4972,7 @@ impl Vm {
             "Ljava/lang/StringBuilder;" | "Ljava/lang/StringBuffer;" => {
                 HostState::StrBuf(String::new())
             }
+            "Ljava/util/StringTokenizer;" => HostState::StrBuf(String::new()),
             // Writers that accumulate characters in memory — writes
             // append to the buffer and toString() yields it back.
             "Ljava/io/StringWriter;" | "Ljava/io/CharArrayWriter;" => {
