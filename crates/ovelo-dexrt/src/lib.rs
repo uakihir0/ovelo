@@ -787,6 +787,10 @@ pub struct Vm {
     /// .getInstance` and friends must be identity-stable because guest
     /// code compares and reuses them.
     pub fw_singletons: HashMap<String, u32>,
+    /// Memoized guest `hashCode` per object handle — recomputing it
+    /// on every map scan turned composite-key lookups quadratic in
+    /// deep structural equality.
+    pub key_hashes: HashMap<u32, i32>,
     /// Installed content-provider authority → live provider handle.
     pub provider_authorities: HashMap<String, u32>,
     /// Activities whose options menu was already created.
@@ -1262,6 +1266,7 @@ impl Vm {
             activity_callers: HashMap::new(),
             activity_themes: HashMap::new(),
             fw_singletons: HashMap::new(),
+            key_hashes: HashMap::new(),
             provider_authorities: HashMap::new(),
             activity_menu_created: hashbrown::HashSet::new(),
             pending_runnables: std::collections::VecDeque::new(),

@@ -1975,9 +1975,64 @@ fn map_pairs_for_lookup(vm: &Vm, h: u32) -> Vec<(V, V)> {
     }
 }
 
+/// Hash used to pre-filter map scans. Java's contract makes equal
+/// keys hash equal, so a mismatch proves inequality *without* the
+/// structural equality walk. Strings/primitives hash exactly; guest
+/// objects go through their own `hashCode` once per handle, memoized
+/// on the Vm.
+fn key_hash(vm: &mut Vm, k: V) -> Option<i32> {
+    match k {
+        V::Ref(0) => Some(0),
+        V::Ref(h) => {
+            if let Some(cached) = vm.key_hashes.get(&h) {
+                return Some(*cached);
+            }
+            let exact = matches!(
+                vm.heap.get(h),
+                Some(Obj::Str(_)) | Some(Obj::Host {
+                    state: HostState::Slot(_),
+                    ..
+                })
+            );
+            if exact {
+                return match collect::hash_of_pub(vm, k) {
+                    V::I32(i) => Some(i),
+                    _ => None,
+                };
+            }
+            let hashed = match vm.call_virtual_rt(h, "hashCode", &[]) {
+                Ok(Some(v)) => Some(i32v(v)),
+                _ => match collect::hash_of_pub(vm, k) {
+                    V::I32(i) => Some(i),
+                    _ => None,
+                },
+            };
+            if let Some(v) = hashed {
+                vm.key_hashes.insert(h, v);
+            }
+            hashed
+        }
+        V::I32(i) => Some(i),
+        V::I64(i) => Some((i ^ (i >> 32)) as i32),
+        _ => None,
+    }
+}
+
 fn map_key_pos(vm: &mut Vm, h: u32, k: V) -> Option<usize> {
     let pairs = map_pairs_for_lookup(vm, h);
+    let kh = key_hash(vm, k);
     for (i, (ek, _)) in pairs.into_iter().enumerate() {
+        // Identity always compares equal — and short-circuits before
+        // any hashing or structural walk.
+        let identical = matches!((ek, k), (V::Ref(a), V::Ref(b)) if a == b);
+        if identical {
+            return Some(i);
+        }
+        if let (Some(want), Some(got)) = (kh, key_hash(vm, ek)) {
+            if want != got {
+                continue;
+            }
+        }
         if map_key_eq(vm, ek, k) {
             return Some(i);
         }
