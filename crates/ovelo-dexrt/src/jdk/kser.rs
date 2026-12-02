@@ -826,33 +826,42 @@ fn kotlin_rand(vm: &mut Vm, h: u32) -> u64 {
 }
 
 fn register_kotlin_random(vm: &mut Vm) {
-    for (name, sig) in [
-        ("nextInt", "()I"),
-        ("nextInt", "(I)I"),
-        ("nextInt", "(II)I"),
-        ("nextBits", "(I)I"),
+    fn next(vm: &mut Vm, h: u32, a: &[V]) -> V {
+        let bits = (kotlin_rand(vm, h) >> 16) as u32;
+        V::I32(match a.len() {
+            1 => bits as i32,
+            2 => (bits % i32v(a.get(1).copied().unwrap_or(V::I32(1))).max(1) as u32) as i32,
+            3 => {
+                let lo = i32v(a.get(1).copied().unwrap_or(V::I32(0)));
+                let hi = i32v(a.get(2).copied().unwrap_or(V::I32(0)));
+                let span = hi.wrapping_sub(lo).max(1) as u32;
+                lo.wrapping_add((bits % span) as i32)
+            }
+            _ => bits as i32,
+        })
+    }
+    for owner in [
+        "Lkotlin/random/Random;",
+        "Lkotlin/random/Random$Default;",
+        "Lkotlin/random/AbstractPlatformRandom;",
+        "Lkotlin/random/jdk8/PlatformThreadLocalRandom;",
     ] {
-        let _ = vm.register_host(
-            "Lkotlin/random/Random;",
-            name,
-            sig,
-            Rc::new(RefCell::new(|vm: &mut Vm, a: &[V]| {
-                let h = this(a);
-                let bits = (kotlin_rand(vm, h) >> 16) as u32;
-                let out = match a.len() {
-                    1 => bits as i32,
-                    2 => (bits % i32v(a.get(1).copied().unwrap_or(V::I32(1))).max(1) as u32) as i32,
-                    3 => {
-                        let lo = i32v(a.get(1).copied().unwrap_or(V::I32(0)));
-                        let hi = i32v(a.get(2).copied().unwrap_or(V::I32(0)));
-                        let span = hi.wrapping_sub(lo).max(1) as u32;
-                        lo.wrapping_add((bits % span) as i32)
-                    }
-                    _ => bits as i32,
-                };
-                Ok(Some(V::I32(out)))
-            })) as crate::HostCall,
-        );
+        for (name, sig) in [
+            ("nextInt", "()I"),
+            ("nextInt", "(I)I"),
+            ("nextInt", "(II)I"),
+            ("nextBits", "(I)I"),
+        ] {
+            let _ = vm.register_host(
+                owner,
+                name,
+                sig,
+                Rc::new(RefCell::new(|vm: &mut Vm, a: &[V]| {
+                    let h = this(a);
+                    Ok(Some(next(vm, h, a)))
+                })) as crate::HostCall,
+            );
+        }
     }
 }
 
