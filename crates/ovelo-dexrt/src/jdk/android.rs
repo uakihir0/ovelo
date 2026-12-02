@@ -8039,12 +8039,13 @@ fn context_call(
             HostState::Empty,
         ))),
         "setTheme" => {
-            // Theme-swapping apps (AntennaPod's ThemeSwitcher) setTheme
-            // before setContentView — theme-scoped attr resolution must
-            // follow, else AppCompat's feature check sees the manifest
-            // (splash) theme and throws.
-            if let Some(v) = args.get(1).copied() {
-                vm.theme_id = i32v(v) as u32;
+            // Android themes are per-context: record the override on the
+            // receiver object instead of the global fallback, so a
+            // ContextThemeWrapper's ThemeOverlay never clobbers the
+            // activity theme for arrays created elsewhere. TypedArray
+            // creation prefers this receiver-keyed value.
+            if let (Some(V::Ref(cx)), Some(v)) = (args.first().copied(), args.get(1).copied()) {
+                pseudo_set(vm, cx, view::P_THEME_ID, V::I32(i32v(v)));
             }
             Some(None)
         }
