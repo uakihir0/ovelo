@@ -5321,7 +5321,11 @@ pub(crate) fn call(
                     }
                     if action == 1 && down_target != 0 && view_or_descendant(vm, this, down_target)
                     {
-                        let cr = vm.call_virtual(l, "onClick", &[V::Ref(this)]);
+                        // AOSP routes this through performClick, not directly
+                        // through the listener. CompoundButton.performClick
+                        // toggles before user code reads isChecked; skipping
+                        // that step made Switch listeners persist the old state.
+                        let cr = vm.call_virtual(this, "performClick", &[]);
                         if crate::dbg_flag("OVELO_TOUCHDBG") {
                             eprintln!("[touchdbg] onClick result: {cr:?}");
                         }
