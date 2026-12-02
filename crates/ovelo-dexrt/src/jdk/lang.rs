@@ -3964,10 +3964,8 @@ fn reflect_call(
                         // arriving as a boxed Integer otherwise dies with a
                         // register type error on its first bitmask test.
                         for (v, d) in av.iter_mut().zip(descs.iter()) {
-                            if !matches!(
-                                d.as_str(),
-                                "Z" | "B" | "S" | "C" | "I" | "J" | "F" | "D"
-                            ) {
+                            if !matches!(d.as_str(), "Z" | "B" | "S" | "C" | "I" | "J" | "F" | "D")
+                            {
                                 continue;
                             }
                             if let V::Ref(bh) = *v {

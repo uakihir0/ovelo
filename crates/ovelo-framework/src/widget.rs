@@ -41,6 +41,10 @@ pub trait Drawable {
     fn lp_gravity(&self) -> i32 {
         0
     }
+    /// `getVisibility`: 0 visible, 4 invisible, 8 gone.
+    fn visibility(&self) -> i32 {
+        0
+    }
     /// Dex-assigned frame `(l, t, r, b)` relative to the parent, when
     /// the guest already laid this node out — the parent's `layout`
     /// positions the child at `(left + l, top + t)` instead of its
@@ -133,6 +137,9 @@ impl Drawable for View {
         } else {
             release_hit(self, x, y)
         }
+    }
+    fn visibility(&self) -> i32 {
+        self.visibility
     }
     fn measure(&mut self, w: MeasureSpec, h: MeasureSpec) -> Size {
         if self.seek.is_some() {
@@ -281,10 +288,16 @@ impl Drawable for View {
 
 impl Drawable for ViewGroup {
     fn dispatch_touch(&mut self, down: bool, x: i32, y: i32) -> bool {
+        if self.view.visibility != 0 {
+            return false;
+        }
         if down {
             // Topmost first: later-drawn children get the first shot.
             let (cx, cy) = (x + self.scroll_x, y + self.scroll_y);
             for (i, ch) in self.children.iter_mut().enumerate().rev() {
+                if ch.visibility() != 0 {
+                    continue;
+                }
                 if ch.dispatch_touch(true, cx, cy) {
                     self.pressed_child = Some(i);
                     return true;
@@ -306,7 +319,13 @@ impl Drawable for ViewGroup {
     fn layout(&mut self, left: i32, top: i32) {
         self.layout(left, top)
     }
+    fn visibility(&self) -> i32 {
+        self.view.visibility
+    }
     fn draw(&mut self, c: &mut Canvas) {
+        if self.view.visibility != 0 {
+            return;
+        }
         c.multiply_alpha(self.view.alpha);
         let s = self.view.measured;
         draw_view_background(c, &self.view);
@@ -323,6 +342,9 @@ impl Drawable for ViewGroup {
         // coords), clipped to their bounds unless the app opted out
         // with clipChildren=false (overflowing menus, FABs, …).
         for ch in &mut self.children {
+            if ch.visibility() != 0 {
+                continue;
+            }
             if self.clip_children {
                 if dbg_flag("OVELO_CLIPDBG") {
                     eprintln!(
@@ -547,6 +569,9 @@ fn ellipsized_singleline(text: &str, fonts: &FontSet, size: f32, avail: i32, mod
 }
 
 impl Drawable for TextView {
+    fn visibility(&self) -> i32 {
+        self.view.visibility
+    }
     fn dispatch_touch(&mut self, down: bool, x: i32, y: i32) -> bool {
         if down {
             press_hit(&mut self.view, x, y)
@@ -745,6 +770,9 @@ impl Button {
 }
 
 impl Drawable for Button {
+    fn visibility(&self) -> i32 {
+        self.tv.view.visibility
+    }
     fn dispatch_touch(&mut self, down: bool, x: i32, y: i32) -> bool {
         if down {
             if inside(&self.tv.view, x, y)

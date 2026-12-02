@@ -89,6 +89,8 @@ pub struct View {
     pub top: i32,
     /// `setAlpha` — inherited by descendants while drawing.
     pub alpha: f32,
+    /// `setVisibility` — 0 visible, 4 invisible, 8 gone.
+    pub visibility: i32,
     /// `setBackgroundColor` — drawn under `draw` when set.
     pub background: Option<Color>,
     /// Shape drawable border `(color, width_px)`.
@@ -141,6 +143,7 @@ impl View {
             left: 0,
             top: 0,
             alpha: 1.0,
+            visibility: 0,
             background: None,
             background_border: None,
             background_image: None,
@@ -291,6 +294,9 @@ impl ViewGroup {
         let mut mh = 0;
         let mut total_weight = 0.0;
         for c in &mut self.children {
+            if c.visibility() == 8 {
+                continue;
+            }
             let (lp_w, lp_h) = c.lp();
             let (ml, mt, mr, mb) = c.lp_margins();
             let cs = c.measure(
@@ -322,6 +328,9 @@ impl ViewGroup {
             if let Some(axis_size) = axis_size {
                 let mut fixed_total = 0;
                 for c in &self.children {
+                    if c.visibility() == 8 {
+                        continue;
+                    }
                     let weight = c.lp_weight();
                     let (lp_w, lp_h) = c.lp();
                     let (ml, mt, mr, mb) = c.lp_margins();
@@ -342,6 +351,9 @@ impl ViewGroup {
                 }
                 let distributable = (axis_size - fixed_total).max(0);
                 for c in &mut self.children {
+                    if c.visibility() == 8 {
+                        continue;
+                    }
                     let weight = c.lp_weight();
                     if weight <= 0.0 {
                         continue;
@@ -372,6 +384,9 @@ impl ViewGroup {
                 mw = 0;
                 mh = 0;
                 for c in &self.children {
+                    if c.visibility() == 8 {
+                        continue;
+                    }
                     let cs = c.measured();
                     let (ml, mt, mr, mb) = c.lp_margins();
                     if horizontal {
@@ -404,6 +419,9 @@ impl ViewGroup {
         let mut axis_total = 0;
         if !self.overlay {
             for c in &self.children {
+                if c.visibility() == 8 {
+                    continue;
+                }
                 let (ml, mt, mr, mb) = c.lp_margins();
                 let cs = c.measured();
                 axis_total += if horizontal {
@@ -431,6 +449,9 @@ impl ViewGroup {
             };
         }
         for c in &mut self.children {
+            if c.visibility() == 8 {
+                continue;
+            }
             let (ml, mt, mr, mb) = c.lp_margins();
             let cs = c.measured();
             let child_gravity = c.lp_gravity();

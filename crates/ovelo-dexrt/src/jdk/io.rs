@@ -623,22 +623,94 @@ pub(crate) fn call(
             | "setChunkedStreamingMode"
             | "setFixedLengthStreamingMode"
             | "setInstanceFollowRedirects" => Some(None),
-            "getResponseCode" => Some(Some(V::I32(200))),
-            "getResponseMessage" | "getContentType" | "getContentEncoding" | "getHeaderField"
-            | "getRequestProperty" | "getURL" => Some(Some(V::Ref(0))),
-            "getContentLength"
-            | "getContentLengthLong"
-            | "getDate"
-            | "getExpiration"
-            | "getLastModified"
-            | "getHeaderFieldInt"
-            | "getHeaderFieldLong" => Some(Some(V::I64(0))),
-            "getInputStream" => {
-                let url = args.first().and_then(|v| sv(vm, *v)).unwrap_or_default();
-                Some(Some(url_input_stream(vm, &url)))
+            "getResponseCode" => {
+                let this = match args.first() {
+                    Some(V::Ref(h)) => *h,
+                    _ => 0,
+                };
+                ensure_urlconn_response(vm, this);
+                Some(Some(
+                    pseudo_get(vm, this, P_URLCONN_CODE).unwrap_or(V::I32(0)),
+                ))
+            }
+            "getResponseMessage" => {
+                let this = match args.first() {
+                    Some(V::Ref(h)) => *h,
+                    _ => 0,
+                };
+                ensure_urlconn_response(vm, this);
+                Some(Some(
+                    pseudo_get(vm, this, P_URLCONN_MESSAGE).unwrap_or(V::Ref(0)),
+                ))
+            }
+            "getContentType" | "getContentEncoding" | "getHeaderField" => {
+                let this = match args.first() {
+                    Some(V::Ref(h)) => *h,
+                    _ => 0,
+                };
+                let header_name = if name == "getHeaderField" {
+                    sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))).unwrap_or_default()
+                } else if name == "getContentType" {
+                    "content-type".into()
+                } else {
+                    "content-encoding".into()
+                };
+                let values = urlconn_header_values(vm, this, &header_name);
+                Some(Some(match values.first() {
+                    Some(v) => jstr(vm, v),
+                    None => V::Ref(0),
+                }))
+            }
+            "getRequestProperty" => Some(Some(V::Ref(0))),
+            "getURL" => {
+                let this = match args.first() {
+                    Some(V::Ref(h)) => *h,
+                    _ => 0,
+                };
+                let url = urlconn_url(vm, this);
+                Some(Some(host(vm, "Ljava/net/URL;", HostState::StrBuf(url))))
+            }
+            "getContentLength" | "getContentLengthLong" => {
+                let this = match args.first() {
+                    Some(V::Ref(h)) => *h,
+                    _ => 0,
+                };
+                let values = urlconn_header_values(vm, this, "content-length");
+                let n = values
+                    .first()
+                    .and_then(|v| v.parse::<i64>().ok())
+                    .unwrap_or(-1);
+                Some(Some(if name.ends_with("Long") {
+                    V::I64(n)
+                } else {
+                    V::I32(n as i32)
+                }))
+            }
+            "getDate" | "getExpiration" | "getLastModified" => Some(Some(V::I64(0))),
+            "getHeaderFieldInt" | "getHeaderFieldLong" => Some(Some(V::I64(0))),
+            "getInputStream" | "getErrorStream" => {
+                let this = match args.first() {
+                    Some(V::Ref(h)) => *h,
+                    _ => 0,
+                };
+                ensure_urlconn_response(vm, this);
+                let stream = pseudo_get(vm, this, P_URLCONN_STREAM).unwrap_or_else(|| {
+                    let url = urlconn_url(vm, this);
+                    url_input_stream(vm, &url)
+                });
+                Some(Some(stream))
             }
             "getOutputStream" => Some(Some(host(vm, "Ljava/io/OutputStream;", HostState::Empty))),
-            "getHeaderFields" => Some(Some(host(vm, "Ljava/util/Map;", HostState::Map(vec![])))),
+            "getHeaderFields" => {
+                let this = match args.first() {
+                    Some(V::Ref(h)) => *h,
+                    _ => 0,
+                };
+                ensure_urlconn_response(vm, this);
+                Some(Some(
+                    pseudo_get(vm, this, P_URLCONN_HEADERS).unwrap_or(V::Ref(0)),
+                ))
+            }
             _ => None,
         }
     } else if desc_is_a(class, "Ljava/nio/charset/Charset;")
@@ -667,6 +739,99 @@ pub(crate) fn call(
     } else {
         return Ok(None);
     })
+}
+
+const P_URLCONN_DONE: u32 = u32::MAX - 1010;
+const P_URLCONN_CODE: u32 = u32::MAX - 1011;
+const P_URLCONN_MESSAGE: u32 = u32::MAX - 1012;
+const P_URLCONN_STREAM: u32 = u32::MAX - 1013;
+const P_URLCONN_HEADERS: u32 = u32::MAX - 1014;
+
+fn urlconn_url(vm: &Vm, h: u32) -> String {
+    match vm.heap().get(h) {
+        Some(Obj::Host {
+            state: HostState::StrBuf(url),
+            ..
+        }) => url.clone(),
+        _ => String::new(),
+    }
+}
+
+fn ensure_urlconn_response(vm: &mut Vm, h: u32) {
+    if pseudo_get(vm, h, P_URLCONN_DONE).is_some() {
+        return;
+    }
+    pseudo_set(vm, h, P_URLCONN_DONE, V::I32(1));
+    let url = urlconn_url(vm, h);
+    if !(url.starts_with("http://") || url.starts_with("https://")) {
+        pseudo_set(vm, h, P_URLCONN_CODE, V::I32(0));
+        return;
+    }
+    let result = super::http::blocking_get_full(&url);
+    let (code, message, headers, body) = match result {
+        Ok(resp) => (resp.code as i32, resp.message, resp.headers, resp.body),
+        Err(_) => (0, String::new(), Vec::new(), Vec::new()),
+    };
+    pseudo_set(vm, h, P_URLCONN_CODE, V::I32(code));
+    let message_v = jstr(vm, &message);
+    pseudo_set(vm, h, P_URLCONN_MESSAGE, message_v);
+    let stream = host(
+        vm,
+        "Ljava/io/ByteArrayInputStream;",
+        HostState::Bytes(std::rc::Rc::new(body), 0),
+    );
+    pseudo_set(vm, h, P_URLCONN_STREAM, stream);
+    let mut entries = Vec::new();
+    let mut grouped: Vec<(String, Vec<String>)> = Vec::new();
+    for (k, v) in headers {
+        if let Some((_, vals)) = grouped
+            .iter_mut()
+            .find(|(existing, _)| existing.eq_ignore_ascii_case(&k))
+        {
+            vals.push(v);
+        } else {
+            grouped.push((k, vec![v]));
+        }
+    }
+    for (k, vals) in grouped {
+        let key = jstr(vm, &k);
+        let vals = vals.iter().map(|v| jstr(vm, v)).collect();
+        let list = host(vm, "Ljava/util/ArrayList;", HostState::List(vals));
+        entries.push((key, list));
+    }
+    let map = host(vm, "Ljava/util/LinkedHashMap;", HostState::Map(entries));
+    pseudo_set(vm, h, P_URLCONN_HEADERS, map);
+}
+
+fn urlconn_header_values(vm: &mut Vm, h: u32, name: &str) -> Vec<String> {
+    ensure_urlconn_response(vm, h);
+    let Some(V::Ref(map)) = pseudo_get(vm, h, P_URLCONN_HEADERS) else {
+        return Vec::new();
+    };
+    let entries = match vm.heap().get(map) {
+        Some(Obj::Host {
+            state: HostState::Map(entries),
+            ..
+        }) => entries.clone(),
+        _ => return Vec::new(),
+    };
+    let mut out = Vec::new();
+    for (k, v) in entries {
+        let key = sv(vm, k).unwrap_or_default();
+        if !key.eq_ignore_ascii_case(name) {
+            continue;
+        }
+        if let V::Ref(list) = v {
+            if let Some(Obj::Host {
+                state: HostState::List(vals),
+                ..
+            }) = vm.heap().get(list)
+            {
+                out.extend(vals.iter().filter_map(|v| sv(vm, *v)));
+            }
+        }
+    }
+    out
 }
 
 fn url_input_stream(vm: &mut Vm, url: &str) -> V {
