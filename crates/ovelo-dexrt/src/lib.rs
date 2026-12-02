@@ -3250,6 +3250,60 @@ impl Vm {
 
     /// Run up to `max` queued runnables (main + worker queues).
     /// Returns how many completed — re-parked workers don't count.
+    /// Diagnostic snapshot of the cooperative scheduler state — which
+    /// queues hold how much work and what class each pending runnable is.
+    /// The K-9 compose stall needs this: after the deterministic startup
+    /// burst the VM goes idle with the flow pipeline incomplete, and the
+    /// question is exactly which queue the continuation is stuck in.
+    pub fn sched_state_dump(&self) -> String {
+        let cls = |h: u32| -> String {
+            match self.heap.get(h) {
+                Some(Obj::Instance { class_idx, .. }) | Some(Obj::Host { class_idx, .. }) => {
+                    self.type_desc_of(*class_idx)
+                        .unwrap_or_else(|_| "?".into())
+                }
+                _ => "?".into(),
+            }
+        };
+        let pend: Vec<String> = self
+            .pending_runnables
+            .iter()
+            .take(6)
+            .map(|(r, on_main)| format!("{}({}{})", cls(*r), r, if *on_main { " main" } else { "" }))
+            .collect();
+        let ready: Vec<String> = self
+            .coroutine_ready
+            .iter()
+            .take(6)
+            .map(|r| format!("{}({})", cls(*r), r))
+            .collect();
+        let sleepers: Vec<String> = self
+            .coroutine_sleepers
+            .iter()
+            .take(6)
+            .map(|(r, due)| format!("{}({} due{})", cls(*r), r, due))
+            .collect();
+        let parked: Vec<String> = self
+            .park_waiters
+            .iter()
+            .take(6)
+            .map(|r| format!("{}({})", cls(*r), r))
+            .collect();
+        format!(
+            "pending={} {:?} | ready={} {:?} | sleepers={} {:?} | parked={} {:?} | delayed={} worker_waiters={}",
+            self.pending_runnables.len(),
+            pend,
+            self.coroutine_ready.len(),
+            ready,
+            self.coroutine_sleepers.len(),
+            sleepers,
+            self.park_waiters.len(),
+            parked,
+            self.delayed_runnables.len(),
+            self.worker_waiters.len(),
+        )
+    }
+
     pub fn drain_runnables(&mut self, max: usize) -> usize {
         self.drain_runnables_impl(max, false)
     }

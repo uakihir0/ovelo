@@ -198,6 +198,15 @@ pub(crate) fn call(
             "force" => Some(None),
             _ => None,
         }
+    } else if class.ends_with("FileOutputStream;") && name == "getFD" {
+        // A live descriptor carrier — sync() on it is a durability no-op
+        // (host fs writes flush eagerly enough for guest purposes).
+        return Ok(Some(Some(host(vm, "Ljava/io/FileDescriptor;", HostState::Empty))));
+    } else if class == "Ljava/io/FileDescriptor;" && matches!(name, "sync" | "valid" | "<init>") {
+        return Ok(Some(match name {
+            "valid" => Some(V::I32(1)),
+            _ => None,
+        }));
     } else if class.ends_with("FileOutputStream;") && name == "<init>" {
         let arg = args.get(1).copied().unwrap_or(V::Ref(0));
         let fd_flags = pseudo_get(
@@ -2210,14 +2219,130 @@ fn nio_file_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<
     }
     if class == "Ljava/nio/file/spi/FileSystemProvider;" {
         // Provider face of the host filesystem — the backport funnels
-        // nearly every Files.* call through one of these.
+        // nearly every Files.* call through one of these. The desugared
+        // java8.nio backport calls the PROVIDER methods directly (not the
+        // Files facade), so the fs operations must live here.
+        let arg_path = |vm: &Vm| -> String {
+            args.get(1)
+                .copied()
+                .and_then(|v| path_text(vm, v))
+                .unwrap_or_default()
+        };
         return Ok(Some(match name {
             "getFileSystem" | "getFileStore" => {
                 Some(host(vm, "Ljava/nio/file/FileSystem;", HostState::Empty))
             }
             "getScheme" => Some(jstr(vm, "file")),
+            "createDirectory" => {
+                let guest = arg_path(vm);
+                let _ = std::fs::create_dir_all(fspath(vm, &guest));
+                Some(args.get(1).copied().unwrap_or(V::Ref(0)))
+            }
+            "delete" | "deleteIfExists" => {
+                let guest = arg_path(vm);
+                let p = fspath(vm, &guest);
+                let Ok(meta) = std::fs::symlink_metadata(&p) else {
+                    return Ok(Some(Some(V::I32(0))));
+                };
+                let ok = if meta.is_dir() && !meta.file_type().is_symlink() {
+                    std::fs::remove_dir(&p).is_ok()
+                } else {
+                    std::fs::remove_file(&p).is_ok()
+                };
+                let _ = ok;
+                Some(V::I32(1))
+            }
+            "readAttributes" => {
+                // (Path, Class, options) → BasicFileAttributes carrier —
+                // accessors read live metadata off the stored path.
+                let guest = arg_path(vm);
+                Some(host(
+                    vm,
+                    "Ljava/nio/file/attribute/BasicFileAttributes;",
+                    HostState::Path(guest),
+                ))
+            }
+            "getFileAttributeView" => {
+                let guest = arg_path(vm);
+                Some(host(
+                    vm,
+                    "Ljava/nio/file/attribute/PosixFileAttributeView;",
+                    HostState::Path(guest),
+                ))
+            }
+            "exists" | "notExists" | "isDirectory" | "isRegularFile" => {
+                let p = fspath(vm, &arg_path(vm));
+                let yes = match name {
+                    "exists" => p.exists(),
+                    "notExists" => !p.exists(),
+                    "isDirectory" => p.is_dir(),
+                    _ => p.is_file(),
+                };
+                Some(V::I32(yes as i32))
+            }
             _ => return Ok(None),
         }));
+    }
+    if class == "Ljava/nio/file/attribute/BasicFileAttributes;"
+        || class.ends_with("PosixFileAttributeView;")
+        || class.ends_with("BasicFileAttributeView;")
+    {
+        // Attribute carriers: HostState::Path holds the guest path; every
+        // accessor resolves live host metadata so existence/type/size
+        // checks in the backport behave like real Files calls.
+        let this = args.first().copied().unwrap_or(V::Ref(0));
+        let guest = path_text(vm, this).unwrap_or_default();
+        let p = fspath(vm, &guest);
+        let meta = std::fs::symlink_metadata(&p).ok();
+        return Ok(Some(match name {
+            "isDirectory" => Some(V::I32(meta.as_ref().is_some_and(|m| m.is_dir()) as i32)),
+            "isRegularFile" => Some(V::I32(meta.as_ref().is_some_and(|m| m.is_file()) as i32)),
+            "isSymbolicLink" => {
+                Some(V::I32(meta.as_ref().is_some_and(|m| m.file_type().is_symlink()) as i32))
+            }
+            "isOther" => Some(V::I32(0)),
+            "size" => Some(V::I64(meta.as_ref().map(|m| m.len() as i64).unwrap_or(0))),
+            "exists" => Some(V::I32(meta.is_some() as i32)),
+            "lastModifiedTime" | "creationTime" | "lastAccessTime" => {
+                let millis = meta
+                    .as_ref()
+                    .and_then(|m| m.modified().ok())
+                    .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                    .map(|d| d.as_millis() as i64)
+                    .unwrap_or(0);
+                Some(host(vm, "Ljava/nio/file/attribute/FileTime;", HostState::Millis(millis)))
+            }
+            "readAttributes" => Some(host(
+                vm,
+                "Ljava/nio/file/attribute/BasicFileAttributes;",
+                HostState::Path(guest),
+            )),
+            _ => return Ok(None),
+        }));
+    }
+    if class == "Ljava/nio/file/attribute/FileTime;" {
+        let millis = match args.first().copied() {
+            Some(V::Ref(th)) => match vm.heap.get(th) {
+                Some(Obj::Host {
+                    state: HostState::Millis(m),
+                    ..
+                }) => *m,
+                _ => 0,
+            },
+            _ => 0,
+        };
+        return Ok(Some(match name {
+            "toMillis" => Some(V::I64(millis)),
+            "toString" => Some(jstr(vm, &format!("{millis}ms"))),
+            _ => return Ok(None),
+        }));
+    }
+    if class == "Ljava/nio/file/FileSystems;" && name == "getDefault" {
+        return Ok(Some(Some(host(
+            vm,
+            "Ljava/nio/file/FileSystem;",
+            HostState::Empty,
+        ))));
     }
     if class == "Ljava/nio/file/Paths;" && name == "get" {
         let mut out = sv(vm, args.first().copied().unwrap_or(V::Ref(0))).unwrap_or_default();
