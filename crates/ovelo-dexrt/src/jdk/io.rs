@@ -19,6 +19,19 @@ pub(crate) fn call(
     } else if desc_is_a(class, "Ljava/io/PrintStream;") || desc_is_a(class, "Ljava/io/PrintWriter;")
     {
         print_call(vm, name, sig, args)
+    } else if class == "Ljava/security/Security;" {
+        match name {
+            // Provider registration — ovelo's crypto surface is builtin,
+            // so registration is accepted and dropped; callers treat the
+            // provider as present either way.
+            "insertProviderAt" | "addProvider" => Some(Some(V::I32(1))),
+            "removeProvider" => Some(None),
+            "getProviders" => Some(Some(arr(vm, "Ljava/security/Provider;", Vec::new()))),
+            "getProvider" => Some(Some(V::Ref(0))),
+            "getProperty" => Some(Some(V::Ref(0))),
+            "setProperty" => Some(None),
+            _ => None,
+        }
     } else if class == "Ljava/security/MessageDigest;" {
         digest_call(vm, name, args)?
     } else if class == "Ljavax/crypto/Mac;" {
@@ -216,6 +229,19 @@ pub(crate) fn call(
         // A live descriptor carrier — sync() on it is a durability no-op
         // (host fs writes flush eagerly enough for guest purposes).
         return Ok(Some(Some(host(vm, "Ljava/io/FileDescriptor;", HostState::Empty))));
+    } else if class.ends_with("FileOutputStream;") && name == "getChannel" {
+        let this = match args.first() {
+            Some(V::Ref(h)) => *h,
+            _ => 0,
+        };
+        let state = match vm.heap.get_mut(this) {
+            Some(Obj::Host {
+                state: HostState::File(f),
+                ..
+            }) => f.try_clone().map(HostState::File).unwrap_or(HostState::Empty),
+            _ => HostState::Empty,
+        };
+        return Ok(Some(Some(host(vm, "Ljava/nio/channels/FileChannel;", state))));
     } else if class == "Ljava/io/FileDescriptor;" && matches!(name, "sync" | "valid" | "<init>") {
         return Ok(Some(match name {
             "valid" => Some(V::I32(1)),
@@ -1300,6 +1326,36 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                         return Ok(Some(None));
                     }
                 }
+            }
+        }
+    }
+    // DataOutputStream primitive writes — big-endian bytes forwarded
+    // into the recorded sink through the same write path.
+    if matches!(
+        name,
+        "writeShort" | "writeInt" | "writeLong" | "writeByte" | "writeBoolean" | "writeChar" | "writeFloat" | "writeDouble"
+    ) {
+        let bytes: Vec<u8> = match name {
+            "writeShort" | "writeChar" => (i64v(args.get(1).copied().unwrap_or(V::I32(0))) as u16)
+                .to_be_bytes()
+                .to_vec(),
+            "writeInt" | "writeFloat" => (i64v(args.get(1).copied().unwrap_or(V::I32(0))) as u32)
+                .to_be_bytes()
+                .to_vec(),
+            "writeLong" | "writeDouble" => (match args.get(1).copied().unwrap_or(V::I64(0)) {
+                V::I64(i) => i as u64,
+                v => i64v(v) as u64,
+            })
+            .to_be_bytes()
+            .to_vec(),
+            _ => vec![i64v(args.get(1).copied().unwrap_or(V::I32(0))) as u8],
+        };
+        if let Some(V::Ref(inner)) = pseudo_get(vm, this, P_DATA) {
+            if inner != 0 && inner != this {
+                let vals: Vec<V> = bytes.iter().map(|b| V::I32(*b as i8 as i32)).collect();
+                let ba = arr(vm, "B", vals);
+                let inner_args = vec![V::Ref(inner), ba, V::I32(0), V::I32(bytes.len() as i32)];
+                return stream_call(vm, "write", &inner_args);
             }
         }
     }
