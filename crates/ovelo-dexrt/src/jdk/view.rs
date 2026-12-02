@@ -2931,6 +2931,37 @@ fn adapter_notify_views(vm: &mut Vm, adapter: u32) {
     }
 }
 
+fn array_adapter_from_resource(vm: &mut Vm, ctx: V, array_id: u32, layout_id: i32) -> V {
+    let items = vm
+        .apk_res
+        .as_ref()
+        .map(|r| r.array_items(array_id))
+        .unwrap_or_default()
+        .iter()
+        .map(|v| match v.string.as_deref() {
+            Some(text) => jstr(vm, text),
+            None if v.data_type == 0x01 => {
+                let resolved = vm
+                    .apk_res
+                    .as_ref()
+                    .and_then(|r| r.string_of(v.data))
+                    .map(|s| s.to_string());
+                jstr(vm, &resolved.unwrap_or_else(|| v.data.to_string()))
+            }
+            None => jstr(vm, &v.data.to_string()),
+        })
+        .collect();
+    let data = host(vm, "Ljava/util/ArrayList;", HostState::List(items));
+    let adapter = vm.alloc_host("Landroid/widget/ArrayAdapter;", HostState::Empty);
+    pseudo_set(vm, adapter, P_IS_VIEW, V::I32(1));
+    pseudo_set(vm, adapter, P_ARRAYADAPTER_CONTEXT, ctx);
+    pseudo_set(vm, adapter, P_ARRAYADAPTER_LAYOUT, V::I32(layout_id));
+    if let V::Ref(data) = data {
+        pseudo_set(vm, adapter, P_ARRAYADAPTER_DATA, V::Ref(data));
+    }
+    V::Ref(adapter)
+}
+
 fn mutate_array_adapter(vm: &mut Vm, adapter: u32, add: Option<Vec<V>>, clear: bool) {
     let Some(data) = array_adapter_data(vm, adapter) else {
         adapter_notify_views(vm, adapter);
@@ -2973,36 +3004,10 @@ pub(crate) fn call(
         "createFromResource" if is_array_adapter_desc(vm, class) => {
             let array_id = args.get(1).copied().map(i32v).unwrap_or(0) as u32;
             let layout_id = args.get(2).copied().map(i32v).unwrap_or(0);
-            let items = vm
-                .apk_res
-                .as_ref()
-                .map(|r| r.array_items(array_id))
-                .unwrap_or_default()
-                .iter()
-                .map(|v| match v.string.as_deref() {
-                    Some(text) => jstr(vm, text),
-                    None if v.data_type == 0x01 => {
-                        let resolved = vm
-                            .apk_res
-                            .as_ref()
-                            .and_then(|r| r.string_of(v.data))
-                            .map(|s| s.to_string());
-                        jstr(vm, &resolved.unwrap_or_else(|| v.data.to_string()))
-                    }
-                    None => jstr(vm, &v.data.to_string()),
-                })
-                .collect();
-            let data = host(vm, "Ljava/util/ArrayList;", HostState::List(items));
-            let adapter = vm.alloc_host("Landroid/widget/ArrayAdapter;", HostState::Empty);
-            pseudo_set(vm, adapter, P_IS_VIEW, V::I32(1));
-            if let Some(ctx) = args.first().copied() {
-                pseudo_set(vm, adapter, P_ARRAYADAPTER_CONTEXT, ctx);
-            }
-            pseudo_set(vm, adapter, P_ARRAYADAPTER_LAYOUT, V::I32(layout_id));
-            if let V::Ref(data) = data {
-                pseudo_set(vm, adapter, P_ARRAYADAPTER_DATA, V::Ref(data));
-            }
-            Some(Some(V::Ref(adapter)))
+            let ctx = args.first().copied().unwrap_or(V::Ref(0));
+            Some(Some(array_adapter_from_resource(
+                vm, ctx, array_id, layout_id,
+            )))
         }
         "<init>" if this_cursor_adapter => {
             if let Some(V::Ref(ctx)) = args.get(1).copied() {
@@ -11785,6 +11790,28 @@ fn build_tree(vm: &mut Vm, elems: &[Element], ctx: V) -> V {
         if is_compound_desc(vm, &class_of(vm, V::Ref(h))) {
             if let Some(checked) = el.android("checked").and_then(|v| xml_value_bool(vm, v)) {
                 pseudo_set(vm, h, P_CHECKED, V::I32(checked as i32));
+            }
+        }
+        // `android:entries` is consumed by Spinner's XML constructor on a
+        // real device. Build the same default ArrayAdapter here so legacy
+        // layouts expose their first selection and dropdown items.
+        let desc = class_of(vm, V::Ref(h));
+        if desc.contains("Spinner") || vm.assignable_desc(&desc, "Landroid/widget/Spinner;") {
+            let entries_id = match el.android("entries") {
+                Some(Value::Reference(id)) | Some(Value::Other { data: id, .. }) => *id,
+                Some(Value::Int(id)) if *id > 0 => *id as u32,
+                _ => 0,
+            };
+            if entries_id != 0 {
+                // android.R.layout.simple_spinner_item.
+                let adapter = array_adapter_from_resource(vm, ctx, entries_id, 0x0109_0008);
+                pseudo_set(vm, h, P_ADAPTERVIEW_ADAPTER, adapter);
+                if let V::Ref(adapter_h) = adapter {
+                    adapter_track_view(vm, adapter_h, h);
+                }
+                pseudo_set(vm, h, P_ADAPTERVIEW_SELECTED_POS, V::I32(0));
+                pseudo_set(vm, h, P_CLICKABLE, V::I32(1));
+                refresh_adapter_view(vm, h);
             }
         }
         // ImageView sources declared in XML (`android:src` /
