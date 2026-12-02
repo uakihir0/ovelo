@@ -2796,6 +2796,17 @@ fn refresh_adapter_view(vm: &mut Vm, view: u32) {
                     _ => {
                         let h = vm.alloc_host("Landroid/widget/TextView;", HostState::Empty);
                         pseudo_set(vm, h, P_IS_VIEW, V::I32(1));
+                        // android.R.layout.simple_list_item_1 is not packaged
+                        // in the guest APK: it is a platform layout. Its
+                        // visual contract is a list-preferred 48dp row with
+                        // horizontal padding and centered text, which the
+                        // fallback must seed explicitly.
+                        pseudo_set(vm, h, P_MINH, V::I32(48));
+                        pseudo_set(vm, h, P_MINH_SET, V::I32(1));
+                        pseudo_set(vm, h, P_PAD_L, V::I32(16));
+                        pseudo_set(vm, h, P_PAD_R, V::I32(16));
+                        pseudo_set(vm, h, P_GRAVITY, V::I32(0x10));
+                        pseudo_set(vm, h, P_TSIZE, V::F32(18.0));
                         if let V::Ref(ctx) = ctx {
                             pseudo_set(vm, h, P_CONTEXT, V::Ref(ctx));
                         }
