@@ -5010,6 +5010,27 @@ pub(crate) fn host_supers(d: &str) -> &'static [&'static str] {
 /// java.util.logging surface: loggers are identity-stable per name,
 /// all sinks are silent no-ops, levels carry their int values.
 fn jul_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V>> {
+    if class == "Ljava/util/logging/LogManager;" {
+        return Some(match name {
+            "getLogManager" | "getLoggingMXBean" => {
+                Some(fw_singleton(vm, "Ljava/util/logging/LogManager;#singleton"))
+            }
+            // LogManager.getLogger routes into the same cache as
+            // Logger.getLogger — JUL treats both as the one registry, and
+            // library setup code (kermit, okhttp) chains
+            // getLogManager().getLogger(...) expecting a live object.
+            "getLogger" => {
+                let key = args
+                    .first()
+                    .and_then(|v| sv(vm, *v))
+                    .unwrap_or_else(|| "anonymous".to_string());
+                let cache_key = format!("Ljava/util/logging/Logger;#{key}");
+                Some(fw_singleton(vm, &cache_key))
+            }
+            "addLogger" | "removeLogger" | "reset" | "readConfiguration" | "<init>" => None,
+            _ => return None,
+        });
+    }
     if class == "Ljava/util/logging/Logger;" {
         return Some(match name {
             "getLogger" | "getAnonymousLogger" => {
@@ -5018,7 +5039,11 @@ fn jul_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
                     .and_then(|v| sv(vm, *v))
                     .unwrap_or_else(|| "anonymous".to_string());
                 let cache_key = format!("Ljava/util/logging/Logger;#{key}");
-                Some(fw_singleton(vm, &cache_key))
+                let r = fw_singleton(vm, &cache_key);
+                if crate::dbg_flag("OVELO_JULDBG") {
+                    eprintln!("[juldbg] getLogger({key:?}) -> {r:?}");
+                }
+                Some(r)
             }
             "getName" => Some(jstr(vm, "ovelo")),
             "isLoggable" | "getUseParentHandlers" => Some(V::I32(1)),
