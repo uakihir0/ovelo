@@ -10700,8 +10700,25 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
                     let attr = ta_index(vm, args)
                         .and_then(|(h, i)| view::ta_attrs(vm, h).get(i).copied())
                         .map(|a| a as u32);
+                    let fastscroll = attr.and_then(|a| {
+                        vm.apk_res
+                            .as_ref()
+                            .and_then(|r| r.attr_name(a).map(|n| n.starts_with("fastScroll")))
+                    });
                     match attr {
                         Some(a) if theme_scoped && (0x0101_0000..0x0102_0000).contains(&a) => host(
+                            vm,
+                            "Landroid/graphics/drawable/ColorDrawable;",
+                            HostState::Slot(V::I32(0)),
+                        ),
+                        // androidx `FastScroller` hard-throws when the
+                        // thumb/track drawables are null, killing the
+                        // whole RecyclerView inflation (AnkiDroid's deck
+                        // list). Themed resolution of these attrs is not
+                        // wired yet; a transparent stand-in keeps the
+                        // inflation correct-by-construction — the scroller
+                        // simply renders nothing.
+                        _ if fastscroll == Some(true) => host(
                             vm,
                             "Landroid/graphics/drawable/ColorDrawable;",
                             HostState::Slot(V::I32(0)),
