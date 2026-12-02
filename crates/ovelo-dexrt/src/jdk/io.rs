@@ -3677,6 +3677,22 @@ fn json_dump_d(vm: &Vm, v: V, depth: u32) -> String {
                     }
                 }
                 Some(Obj::Host {
+                    desc,
+                    state: HostState::Slot(v),
+                    ..
+                }) if matches!(
+                    desc.as_str(),
+                    "Ljava/lang/Byte;"
+                        | "Ljava/lang/Short;"
+                        | "Ljava/lang/Integer;"
+                        | "Ljava/lang/Long;"
+                        | "Ljava/lang/Float;"
+                        | "Ljava/lang/Double;"
+                ) =>
+                {
+                    fmt_v(*v)
+                }
+                Some(Obj::Host {
                     state: HostState::Map(m),
                     ..
                 }) => format!(
