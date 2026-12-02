@@ -13021,14 +13021,29 @@ pub(crate) fn dispatch_touch(
         }
         if let Some(V::Ref(l)) = pseudo_get(vm, v, P_TOUCH_L) {
             if l != 0 {
-                if dbg {
-                    eprintln!("[touchdbg] h{v} OnTouchListener.onTouch l{l}");
-                }
-                if matches!(
-                    vm.call_virtual(l, "onTouch", &[V::Ref(v), V::Ref(evt)]),
-                    Ok(Some(rv)) if i32v(rv) != 0
-                ) {
-                    return Ok(true);
+                // View dispatch is gesture-scoped: a listener that declines
+                // ACTION_DOWN is not consulted for the following MOVE/UP
+                // events. Sudoku's cell selector relies on this — it toggles
+                // selection every time it is called and would immediately
+                // undo the DOWN selection on UP.
+                let active =
+                    action == 0 || vm.touch_listener_active.get(&v).copied().unwrap_or(false);
+                if active {
+                    if dbg {
+                        eprintln!("[touchdbg] h{v} OnTouchListener.onTouch l{l}");
+                    }
+                    let handled = matches!(
+                        vm.call_virtual(l, "onTouch", &[V::Ref(v), V::Ref(evt)]),
+                        Ok(Some(rv)) if i32v(rv) != 0
+                    );
+                    if action == 0 {
+                        vm.touch_listener_active.insert(v, handled);
+                    } else if action == 1 || action == 3 {
+                        vm.touch_listener_active.remove(&v);
+                    }
+                    if handled {
+                        return Ok(true);
+                    }
                 }
             }
         }

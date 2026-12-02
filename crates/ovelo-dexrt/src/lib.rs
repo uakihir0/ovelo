@@ -358,6 +358,9 @@ pub struct Vm {
     pub(crate) touch_gesture_long_attempted: bool,
     pub(crate) touch_gesture_long_fired: bool,
     pub(crate) touch_gesture_long_canceled: bool,
+    /// Whether each view's OnTouchListener consumed ACTION_DOWN. Android
+    /// stops sending the rest of the gesture to listeners that declined it.
+    pub(crate) touch_listener_active: hashbrown::HashMap<u32, bool>,
     /// Held DPAD directions used as a desktop tilt input for sensor games.
     pub(crate) sensor_key_mask: u32,
     /// Interned host enum constants, keyed (desc, ordinal) — so
@@ -1244,6 +1247,7 @@ impl Vm {
             touch_gesture_long_attempted: false,
             touch_gesture_long_fired: false,
             touch_gesture_long_canceled: false,
+            touch_listener_active: hashbrown::HashMap::new(),
             sensor_key_mask: 0,
             enum_cache: HashMap::new(),
             enum_name_cache: HashMap::new(),
