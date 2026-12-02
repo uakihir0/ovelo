@@ -7833,6 +7833,9 @@ impl Vm {
                     || n == "setMeasureResult$ui"
                     || ((n == "getWidth" || n == "getHeight") && args.len() == 1)
                     || n == "measure-3p2s80s"
+                    || n == "performRecompose" || n == "applyChanges" || n == "observeReads"
+                    || n == "scheduleUpdate" || n == "invalidate" || n == "recordWrite"
+                    || n == "composeRuntimeError" || n.starts_with("recompose")
                     || n == "placeChildren" || n.starts_with("placeAt") || n == "layoutChildren"
                     || n == "onPlaced" || n == "placeOuterCoordinator-MLgxB_4" || n.starts_with("placeSelf")
                     || (n == "coerceIn" && sig.0.contains("MathKt")) {

@@ -2059,15 +2059,27 @@ impl GuestUi {
                     let g = rc.borrow();
                     (g.view().raw_custom_ops.clone(), g.view().raw_custom_ops_seq)
                 };
-                let valid = existing.is_some() && existing_seq == vm.view_invalid_seq(h);
-                let Some(raw) = (if valid { existing } else { None }).or_else(|| {
+                let valid = existing.is_some() && existing_seq == vm.view_invalid_seq(h) && std::env::var_os("OVELO_COMPOSE_REDRAW").is_none();
+                let redraw = std::env::var_os("OVELO_REDRAWDBG").is_some();
+                let forced = std::env::var_os("OVELO_COMPOSE_REDRAW").is_some();
+                let Some(raw) = (if valid { existing.clone() } else { None }).or_else(|| {
                     let captured = vm.guest_draw_ops_raw(h, w, hh);
-                    (!captured.is_empty()).then(|| {
+                    if redraw {
+                        eprintln!("[redraw] h{h} capture ops={} cache={}", captured.len(), existing.as_ref().map_or(0, |r| r.len()));
+                    }
+                    if !captured.is_empty() {
                         let raw = Rc::new(captured);
                         let seq = vm.view_invalid_seq(h);
                         captured_raw = Some((raw.clone(), seq, (w, hh)));
-                        raw
-                    })
+                        Some(raw)
+                    } else if forced {
+                        // fall back to the stale cache rather than drawing
+                        // nothing at all — an empty capture means compose
+                        // was mid-measure, not that the tree vanished.
+                        existing.clone()
+                    } else {
+                        None
+                    }
                 }) else {
                     continue;
                 };
@@ -2677,6 +2689,26 @@ pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, frame: u32, win_w: i32,
                     })
                     .unwrap_or((win_w, win_h))
             };
+            // Compose no-dirty short-circuit workaround: AndroidComposeView's
+            // measure pass no-ops once the first (zero-content) pass consumed
+            // the root's dirty flag, so content measured later never bubbles
+            // up. Force the root subtree dirty before driving measure while
+            // the view still has no frame — once measurement succeeds the
+            // zero-frame scan stops re-entering this path.
+            if info.desc.contains("AndroidComposeView") && info.frame.map(|f| f.2 - f.0 == 0 || f.3 - f.1 == 0).unwrap_or(true) {
+                if let Some(V::Ref(root)) = vm.get_object_field(
+                    h,
+                    "Landroidx/compose/ui/platform/AndroidComposeView;",
+                    "root",
+                ) {
+                    if root != 0 {
+                        let r = vm.call_virtual(root, "forceMeasureTheSubtree", &[]);
+                        if viewdbg() {
+                            eprintln!("[viewdbg] forceMeasureTheSubtree h{root} -> {:?}", r.is_ok());
+                        }
+                    }
+                }
+            }
             if let Err(e) = vm.call_virtual(
                 h,
                 "measure",
