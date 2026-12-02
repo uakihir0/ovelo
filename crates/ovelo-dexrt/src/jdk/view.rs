@@ -202,6 +202,8 @@ pub(crate) const P_PREFERENCE_KIND: u32 = u32::MAX - 1135;
 pub(crate) const P_PREFERENCE_OBJECT: u32 = u32::MAX - 1136;
 pub(crate) const P_LIST_ACTIVITY_OWNER: u32 = u32::MAX - 1138;
 const P_WEBVIEW_CLIENT: u32 = u32::MAX - 1153;
+/// Runtime column count for legacy `GridView` (`setNumColumns`).
+const P_GRID_COLUMNS: u32 = u32::MAX - 1154;
 
 /// Backing store key on a dex menu object (`Obj::Instance` — e.g.
 /// androidx `MenuBuilder`): the item list lives on a lazily-minted host
@@ -3587,6 +3589,23 @@ pub(crate) fn call(
             }
             refresh_adapter_view(vm, this);
             Some(None)
+        }
+        "setNumColumns" if class.contains("GridView") || class.contains("AbsListView") => {
+            pseudo_set(
+                vm,
+                this,
+                P_GRID_COLUMNS,
+                args.get(1).copied().unwrap_or(V::I32(1)),
+            );
+            mark_layout_requested(vm, this);
+            Some(None)
+        }
+        "getNumColumns" if class.contains("GridView") || class.contains("AbsListView") => {
+            Some(Some(
+                pseudo_get(vm, this, P_GRID_COLUMNS)
+                    .or_else(|| attr_find(vm, this, "numColumns"))
+                    .unwrap_or(V::I32(1)),
+            ))
         }
         "getAdapter"
             if class.contains("AdapterView")
@@ -11455,6 +11474,49 @@ fn grid_layout_fallback(vm: &mut Vm, this: u32, r: i32, b: i32, l: i32, t: i32) 
     }
 }
 
+fn legacy_gridview_layout(vm: &mut Vm, this: u32, width: i32) {
+    let cols = pseudo_get(vm, this, P_GRID_COLUMNS)
+        .or_else(|| attr_find(vm, this, "numColumns"))
+        .map(i32v)
+        .unwrap_or(1)
+        .max(1);
+    let (pad_l, pad_t, pad_r, _) = view_padding(vm, this);
+    let hs = attr_find(vm, this, "horizontalSpacing")
+        .and_then(|v| lp_px(vm, v))
+        .unwrap_or(0);
+    let vs = attr_find(vm, this, "verticalSpacing")
+        .and_then(|v| lp_px(vm, v))
+        .unwrap_or(0);
+    let content_w = (width - pad_l - pad_r).max(0);
+    let cell_w = ((content_w - hs * (cols - 1)) / cols).max(1);
+    let kids = children(vm, this);
+    let mut row_h = 1i32;
+    for c in &kids {
+        if let V::Ref(ch) = c {
+            if *ch != 0 {
+                row_h = row_h.max(pint(vm, *ch, P_MEAS_H) & 0x00ff_ffff);
+            }
+        }
+    }
+    for (i, c) in kids.iter().enumerate() {
+        let V::Ref(ch) = c else { continue };
+        if *ch == 0 || view_is_gone(vm, *ch) {
+            continue;
+        }
+        let col = i as i32 % cols;
+        let row = i as i32 / cols;
+        let cw = (pint(vm, *ch, P_MEAS_W) & 0x00ff_ffff).max(1).min(cell_w);
+        let chh = (pint(vm, *ch, P_MEAS_H) & 0x00ff_ffff).max(1);
+        let x = pad_l + col * (cell_w + hs);
+        let y = pad_t + row * (row_h + vs);
+        let _ = vm.call_virtual(
+            *ch,
+            "layout",
+            &[V::I32(x), V::I32(y), V::I32(x + cw), V::I32(y + chh)],
+        );
+    }
+}
+
 fn group_layout_fallback(vm: &mut Vm, this: u32, _l: i32, _t: i32, r: i32, b: i32) {
     let (pad_l, pad_t, pad_r, pad_b) = view_padding(vm, this);
     let desc = class_of(vm, V::Ref(this));
@@ -11467,6 +11529,10 @@ fn group_layout_fallback(vm: &mut Vm, this: u32, _l: i32, _t: i32, r: i32, b: i3
         || vm.extends_named(&desc, "LinearLayout")
         || vm.extends_named(&desc, "AdapterView");
     let linear_h = linear && !linear_vertical(vm, this);
+    if desc.contains("GridView") || vm.assignable_desc(&desc, "Landroid/widget/GridView;") {
+        legacy_gridview_layout(vm, this, r - _l);
+        return;
+    }
     if !linear && vm.extends_named(&desc, "RelativeLayout") {
         relative_layout_fallback(vm, this, r - _l, b - _t);
         return;
