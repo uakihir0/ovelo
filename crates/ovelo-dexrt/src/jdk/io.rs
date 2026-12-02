@@ -1407,6 +1407,101 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             _ => {}
         }
     }
+    // Real readable files (AtomicFile/FileInputStream): byte reads must
+    // consume the host file. Without this FileInputStream reports EOF
+    // immediately, so persistence readers decode an empty string.
+    if matches!(name, "read" | "available" | "skip" | "close")
+        && matches!(
+            vm.heap.get(this),
+            Some(Obj::Host {
+                state: HostState::File(_),
+                ..
+            })
+        )
+    {
+        match name {
+            "read" => {
+                use std::io::Read as _;
+                if args.len() == 1 {
+                    let mut b = [0u8; 1];
+                    let n = match vm.heap.get_mut(this) {
+                        Some(Obj::Host {
+                            state: HostState::File(f),
+                            ..
+                        }) => f.read(&mut b).unwrap_or(0),
+                        _ => 0,
+                    };
+                    return Ok(Some(Some(if n == 0 {
+                        V::I32(-1)
+                    } else {
+                        V::I32(b[0] as i8 as i32)
+                    })));
+                }
+                let len = first_array_len.unwrap_or(0);
+                let off = args.get(2).map(|v| i64v(*v).max(0) as usize).unwrap_or(0);
+                let want = args
+                    .get(3)
+                    .map(|v| i64v(*v).max(0) as usize)
+                    .unwrap_or(len.saturating_sub(off))
+                    .min(len.saturating_sub(off));
+                let mut buf = vec![0u8; want];
+                let n = match vm.heap.get_mut(this) {
+                    Some(Obj::Host {
+                        state: HostState::File(f),
+                        ..
+                    }) => f.read(&mut buf).unwrap_or(0),
+                    _ => 0,
+                };
+                if n == 0 && want != 0 {
+                    return Ok(Some(Some(V::I32(-1))));
+                }
+                if let Some(&V::Ref(dst)) = args.get(1) {
+                    if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(dst) {
+                        for (i, b) in buf.iter().take(n).enumerate() {
+                            if off + i < data.len() {
+                                data[off + i] = V::I32(*b as i8 as i32);
+                            }
+                        }
+                    }
+                }
+                return Ok(Some(Some(V::I32(n as i32))));
+            }
+            "available" => {
+                use std::io::Seek as _;
+                let n = match vm.heap.get_mut(this) {
+                    Some(Obj::Host {
+                        state: HostState::File(f),
+                        ..
+                    }) => {
+                        let end = f.metadata().map(|m| m.len()).unwrap_or(0);
+                        let pos = f.stream_position().unwrap_or(end);
+                        end.saturating_sub(pos).min(i32::MAX as u64) as i32
+                    }
+                    _ => 0,
+                };
+                return Ok(Some(Some(V::I32(n))));
+            }
+            "skip" => {
+                use std::io::Seek as _;
+                let n = i64v(args.get(1).copied().unwrap_or(V::I64(0))).max(0);
+                let took = match vm.heap.get_mut(this) {
+                    Some(Obj::Host {
+                        state: HostState::File(f),
+                        ..
+                    }) => {
+                        let end = f.metadata().map(|m| m.len()).unwrap_or(0);
+                        let pos = f.stream_position().unwrap_or(end);
+                        let took = (n as u64).min(end.saturating_sub(pos));
+                        let _ = f.seek(std::io::SeekFrom::Start(pos + took));
+                        took
+                    }
+                    _ => 0,
+                };
+                return Ok(Some(Some(V::I64(took as i64))));
+            }
+            _ => return Ok(Some(None)),
+        }
+    }
     // Char-backed readers (StringReader & friends): real char reads.
     if let Some(Obj::Host {
         state: HostState::Chars(data, pos, mark),
