@@ -240,11 +240,24 @@ pub(crate) fn call(
             },
             _ => None,
         };
-        let bytes = fd_bytes.unwrap_or_else(|| {
-            stream_arg_path(vm, arg)
-                .and_then(|p| std::fs::read(fspath(vm, &p)).ok())
-                .unwrap_or_default()
-        });
+        let bytes = match fd_bytes {
+            Some(bytes) => bytes,
+            None => {
+                if let Some(p) = stream_arg_path(vm, arg) {
+                    match std::fs::read(fspath(vm, &p)) {
+                        Ok(bytes) => bytes,
+                        Err(_) => {
+                            return Err(vm.throw_builtin(
+                                "Ljava/io/FileNotFoundException;",
+                                &format!("{p}: open failed: ENOENT"),
+                            ));
+                        }
+                    }
+                } else {
+                    Vec::new()
+                }
+            }
+        };
         if let Some(V::Ref(this)) = args.first() {
             let (ci, d, fs) = match vm.heap.get(*this) {
                 Some(Obj::Host {
