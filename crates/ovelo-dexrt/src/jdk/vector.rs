@@ -15,7 +15,7 @@ use crate::res::ApkResources;
 use crate::value::{HostState, V};
 use crate::Vm;
 
-use super::{host, pseudo_set, P_BITMAP_SLOT, P_DRAW_COLOR};
+use super::{host, pseudo_get, pseudo_set, P_BITMAP_SLOT, P_DRAW_COLOR};
 
 /// Resources + theme the decode/color helpers consume — a `Vm` is not
 /// needed, so foreign APK resources (installed-app icons) go through
@@ -345,6 +345,32 @@ pub(crate) fn drawable_for_res(vm: &mut Vm, res_id: u32) -> V {
             host(vm, "Landroid/graphics/drawable/Drawable;", HostState::Empty)
         }
     }
+}
+
+/// Platform `Resources/Context.getDrawable` representation for a vector.
+/// Appcompat paths intentionally receive VectorDrawableCompat, but core
+/// framework accessors on API 24+ expose android.graphics.drawable
+/// .VectorDrawable. Keep the rasterized bitmap payload identical so the
+/// existing host bitmap drawing path applies to either wrapper.
+pub(crate) fn framework_drawable_for_res(vm: &mut Vm, res_id: u32) -> V {
+    let compat = drawable_for_res(vm, res_id);
+    let is_vector = rctx(vm).is_some_and(|rv| root_is(rv, res_id, "vector"));
+    if !is_vector {
+        return compat;
+    }
+    let bitmap = match compat {
+        V::Ref(h) => pseudo_get(vm, h, P_BITMAP_SLOT),
+        _ => None,
+    };
+    let d = host(
+        vm,
+        "Landroid/graphics/drawable/VectorDrawable;",
+        HostState::Empty,
+    );
+    if let (V::Ref(dh), Some(bmp)) = (d, bitmap) {
+        pseudo_set(vm, dh, P_BITMAP_SLOT, bmp);
+    }
+    d
 }
 
 /// Output pixels per viewport unit — a 24-unit icon renders at 96px.

@@ -7798,7 +7798,7 @@ fn context_call(
                     .and_then(|r| super::vector::drawable_bitmap(r, res_id))
                     .is_some()
             {
-                super::vector::drawable_for_res(vm, res_id)
+                super::vector::framework_drawable_for_res(vm, res_id)
             } else {
                 [
                     "Landroidx/vectordrawable/graphics/drawable/VectorDrawableCompat;".to_string(),
@@ -9808,7 +9808,7 @@ fn resources_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
                     .and_then(|r| super::vector::drawable_bitmap(r, res_id))
                     .is_some()
             {
-                super::vector::drawable_for_res(vm, res_id)
+                super::vector::framework_drawable_for_res(vm, res_id)
             } else {
                 [
                     "Landroidx/vectordrawable/graphics/drawable/VectorDrawableCompat;".to_string(),
