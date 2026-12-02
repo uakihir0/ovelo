@@ -7724,6 +7724,29 @@ fn prefs_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
 // ---------------------------------------------------------------------
 // Context family
 
+fn list_activity_list_view(vm: &mut Vm, activity: u32) -> V {
+    const ANDROID_ID_LIST: i32 = 0x0102_000a;
+    let hit = view::window_of(vm, activity)
+        .and_then(|w| view::decor_of(vm, w))
+        .and_then(|root| view::find_in_tree(vm, root, ANDROID_ID_LIST))
+        .or_else(|| {
+            view::content_root(vm, activity)
+                .and_then(|root| view::find_in_tree(vm, root, ANDROID_ID_LIST))
+        })
+        .unwrap_or(0);
+    if hit != 0 {
+        return V::Ref(hit);
+    }
+    let list = host(vm, "Landroid/widget/ListView;", HostState::Empty);
+    if let V::Ref(h) = list {
+        pseudo_set(vm, h, view::P_IS_VIEW, V::I32(1));
+        pseudo_set(vm, h, view::P_IS_GROUP, V::I32(1));
+        pseudo_set(vm, h, view::P_VIEW_ID, V::I32(ANDROID_ID_LIST));
+        view::set_content_view(vm, activity, list);
+    }
+    list
+}
+
 fn context_call(
     vm: &mut Vm,
     class: &str,
@@ -8784,6 +8807,33 @@ fn context_call(
             Some(None)
         }
         "setContentView_Int" => Some(None),
+        "getListView" => {
+            let act = match args.first() {
+                Some(V::Ref(h)) => *h,
+                _ => 0,
+            };
+            Some(Some(list_activity_list_view(vm, act)))
+        }
+        "setListAdapter" => {
+            let act = match args.first() {
+                Some(V::Ref(h)) => *h,
+                _ => 0,
+            };
+            let list = list_activity_list_view(vm, act);
+            let adapter = args.get(1).copied().unwrap_or(V::Ref(0));
+            if let V::Ref(h) = list {
+                pseudo_set(vm, act, P_DATA, adapter);
+                let _ = vm.call_virtual(h, "setAdapter", &[V::Ref(h), adapter]);
+            }
+            Some(None)
+        }
+        "getListAdapter" => {
+            let act = match args.first() {
+                Some(V::Ref(h)) => *h,
+                _ => 0,
+            };
+            Some(Some(pseudo_get(vm, act, P_DATA).unwrap_or(V::Ref(0))))
+        }
         "getWindow" => {
             let act = match args.first() {
                 Some(V::Ref(h)) => *h,

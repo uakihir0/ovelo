@@ -20,7 +20,7 @@ const DISPLAY_MODE_WIDTH: u32 = u32::MAX - 500;
 const DISPLAY_MODE_HEIGHT: u32 = u32::MAX - 501;
 
 // Pseudo keys for view-tree state (see mod.rs for the other P_* slots).
-const P_VIEW_ID: u32 = u32::MAX - 7;
+pub(crate) const P_VIEW_ID: u32 = u32::MAX - 7;
 const P_CHILDREN: u32 = u32::MAX - 8;
 pub(crate) const P_PARENT: u32 = u32::MAX - 9;
 const P_TAG: u32 = u32::MAX - 10;
