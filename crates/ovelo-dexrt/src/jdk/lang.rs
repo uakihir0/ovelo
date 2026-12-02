@@ -3333,6 +3333,18 @@ fn throwable_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<
         "printStackTrace" => {
             let d = class_of(vm, args[0]);
             let mut msg = slot_of(vm, h).and_then(|v| sv(vm, v)).unwrap_or_default();
+            // Dex exception subclasses frequently override getMessage()
+            // to format lazy detail (java.nio.file.FileSystemException
+            // stores the path/reason in fields and passes a null
+            // detailMessage) — the raw slot then reads empty and the
+            // log line carries no information. Ask the object itself.
+            if msg.is_empty() {
+                if let Ok(Some(v)) = vm.call_virtual_rt(h, "getMessage", &[]) {
+                    if let Some(m) = sv(vm, v) {
+                        msg = m;
+                    }
+                }
+            }
             // Runtime-generated throwables keep their message and throw
             // site on the Obj::Throwable itself rather than in a detail
             // field — surface both so printStackTrace shows something
