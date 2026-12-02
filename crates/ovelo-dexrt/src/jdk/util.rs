@@ -26,6 +26,75 @@ fn stream_obj(vm: &mut Vm, items: Vec<V>) -> V {
     host(vm, "Ljava/util/stream/Stream;", HostState::List(items))
 }
 
+fn service_binary_name(desc: &str) -> String {
+    desc.trim_start_matches('L')
+        .trim_end_matches(';')
+        .replace('/', ".")
+}
+
+fn service_descriptor(name: &str) -> String {
+    if name.starts_with('L') && name.ends_with(';') {
+        name.to_string()
+    } else {
+        format!("L{};", name.replace('.', "/"))
+    }
+}
+
+fn apk_entry_bytes(vm: &Vm, wanted: &str) -> Option<Vec<u8>> {
+    let paths: Vec<std::path::PathBuf> = if let Some(pkg) = vm.guest_package.as_ref() {
+        vm.installed_apk_paths
+            .get(pkg)
+            .cloned()
+            .into_iter()
+            .collect()
+    } else {
+        vm.installed_apk_paths.values().cloned().collect()
+    };
+    for path in paths {
+        let Ok(bytes) = std::fs::read(path) else {
+            continue;
+        };
+        let Ok(entries) =
+            ovelo_apk::zip::parse_central_directory(&bytes, &ovelo_apk::zip::ZipLimits::default())
+        else {
+            continue;
+        };
+        for entry in entries.1 {
+            if entry.name == wanted {
+                return ovelo_apk::zip::read_entry(&bytes, &entry).ok();
+            }
+        }
+    }
+    None
+}
+
+fn service_loader_providers(vm: &mut Vm, service: V) -> Vec<V> {
+    let desc = match service {
+        V::Ref(h) if h != 0 => class_desc_of(vm, h).unwrap_or_default(),
+        _ => String::new(),
+    };
+    if desc.is_empty() {
+        return Vec::new();
+    }
+    let entry = format!("META-INF/services/{}", service_binary_name(&desc));
+    let Some(bytes) = apk_entry_bytes(vm, &entry) else {
+        return Vec::new();
+    };
+    let text = String::from_utf8_lossy(&bytes);
+    let mut out = Vec::new();
+    for line in text.lines() {
+        let name = line.split('#').next().unwrap_or("").trim();
+        if name.is_empty() {
+            continue;
+        }
+        let desc = service_descriptor(name);
+        if let Ok(h) = vm.instantiate(&desc) {
+            out.push(V::Ref(h));
+        }
+    }
+    out
+}
+
 fn i64num(v: V) -> i64 {
     match v {
         V::I32(i) => i as i64,
@@ -219,8 +288,18 @@ pub(crate) fn call(
                         HostState::Iter(std::rc::Rc::new(items), 0),
                     )))
                 }
-                "load" | "loadInstalled" | "stream" => {
-                    Some(Some(host(vm, class, HostState::Empty)))
+                "load" | "loadInstalled" => {
+                    let service = args.first().copied().unwrap_or(V::Ref(0));
+                    let providers = service_loader_providers(vm, service);
+                    Some(Some(host(
+                        vm,
+                        "Ljava/util/ServiceLoader;",
+                        HostState::List(providers),
+                    )))
+                }
+                "stream" => {
+                    let items = stream_items(vm, args.first().copied().unwrap_or(V::Ref(0)));
+                    Some(Some(stream_obj(vm, items)))
                 }
                 "collect" | "toList" | "toArray" | "count" | "forEach" | "forEachOrdered"
                 | "filter" | "map" | "flatMap" | "mapToInt" | "mapToLong" | "mapToDouble"

@@ -7091,6 +7091,24 @@ impl Vm {
     /// mirror carries the exact field index in `P_DATA` so `Field.get`
     /// and `getType`/`getModifiers` answer for the real member.
     pub(crate) fn declared_field_mirrors(&mut self, owner: &str) -> Vec<V> {
+        // Host-only classes have no dex class-data table. `sun.misc.Unsafe`
+        // is nevertheless reflection-scanned by protobuf/kotlinx for its
+        // singleton `theUnsafe`; exposing that one real static field keeps
+        // their portable Unsafe path on the same implementation as direct
+        // `getUnsafe` calls.
+        if owner == "Lsun/misc/Unsafe;" {
+            let cv = jdk::jstr(self, owner);
+            let hv = jdk::host(
+                self,
+                "Ljava/lang/reflect/Field;",
+                HostState::StrBuf("theUnsafe".into()),
+            );
+            if let V::Ref(h) = hv {
+                jdk::pseudo_set(self, h, jdk::P_COMPONENT, cv);
+                jdk::pseudo_set(self, h, jdk::P_FLAGS, V::I32(0x1a));
+            }
+            return vec![hv];
+        }
         let mut specs: Vec<(GIdx, String, u32)> = Vec::new();
         {
             let Some(ci) = self.type_index_of(owner) else {
