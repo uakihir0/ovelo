@@ -6441,14 +6441,14 @@ impl Vm {
         kind: InvokeKind,
         skip_host: bool,
     ) -> Rt<Option<V>> {
-        if crate::dbg_flag("OVELO_CORDBG") {
+        if crate::dbg_flag("OVELO_CORDBG") || crate::dbg_flag("OVELO_APPDBG") {
             if let Some(d) = self.dex_of(midx) {
                 if let Ok(m) = d.method(gl(midx)) {
                     if let (Ok(td), Ok(n)) = (d.type_descriptor(m.class_idx as u32), d.string(m.name_idx)) {
-                        if td.starts_with("Lkotlinx/coroutines/") && matches!(n.as_str(), "run" | "resume" | "dispatch" | "invokeSuspend" | "runSafely" | "execute" | "runTask") {
+                        if crate::dbg_flag("OVELO_CORDBG") && td.starts_with("Lkotlinx/coroutines/") && matches!(n.as_str(), "run" | "resume" | "dispatch" | "invokeSuspend" | "runSafely" | "execute" | "runTask") {
                             eprintln!("[cordbg] {td}.{n}");
                         }
-                        if n == "setContent" || td.starts_with("Landroidx/compose/ui/platform/") || td.starts_with("Landroidx/compose/runtime/") {
+                        if crate::dbg_flag("OVELO_CORDBG") && (n == "setContent" || td.starts_with("Landroidx/compose/ui/platform/") || td.starts_with("Landroidx/compose/runtime/")) {
                             eprintln!("[cordbg] COMPOSE {td}.{n}");
                         }
                         if crate::dbg_flag("OVELO_APPDBG") && (td.starts_with("Lnet/thunderbird/") || td.starts_with("Lcom/fsck/")) && matches!(n.as_str(), "invokeSuspend" | "emit" | "setContent" | "route" | "navigate" | "initialize" | "launch") {
