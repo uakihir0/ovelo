@@ -1738,6 +1738,16 @@ pub(crate) fn call(
             "isUserUnlocked" => Some(Some(V::I32(1))),
             "isSystemUser" | "isPrimaryUser" => Some(Some(V::I32(1))),
             "isGuestUser" | "isRestrictedProfile" | "isUserAGoat" => Some(Some(V::I32(0))),
+            // Never null per the platform contract — launchers enumerate
+            // profiles to build their app list (KISS crashed its onResume
+            // iterating the null stub).
+            "getUserProfiles" => {
+                // Contains at least the current user on real devices —
+                // launchers enumerate apps per profile, so an empty list
+                // would mean an empty app drawer.
+                let me = host(vm, "Landroid/os/UserHandle;", HostState::Slot(V::I32(0)));
+                Some(Some(host(vm, "Ljava/util/ArrayList;", HostState::List(vec![me]))))
+            }
             _ => None,
         }
     } else if class == "Landroid/view/inputmethod/InputMethodManager;" {
@@ -2086,6 +2096,16 @@ pub(crate) fn call(
         view::popup_menu_call(vm, name, args)
     } else if class == "Landroid/content/pm/PackageManager;" || class.ends_with("PackageManager;") {
         pm_call(vm, name, args)?
+    } else if class == "Landroid/content/pm/LauncherApps;" {
+        match name {
+            // Never null per the platform contract. A single-guest runtime
+            // has no other installed apps to enumerate, but launchers
+            // iterate the result unconditionally (KISS onResume cascade).
+            "getActivityList" | "getProfiles" => {
+                Some(Some(host(vm, "Ljava/util/ArrayList;", HostState::List(vec![]))))
+            }
+            _ => None,
+        }
     } else if class == "Landroid/content/pm/PackageItemInfo;"
         || matches!(
             class,
