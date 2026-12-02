@@ -342,6 +342,22 @@ pub(crate) fn call(
         system_call(vm, name, sig, args)?
     } else if class == "Ljava/lang/Runtime;" {
         runtime_call(vm, name, args)
+    } else if class == "Ljava/lang/ProcessHandle;" || class == "Ljava/lang/ProcessHandle$Info;" {
+        // Java 9+ API absent on Android — but tinylog probes it
+        // reflectively and treats a resolution failure (rather than a
+        // clean ClassNotFound) as fatal, cascading clinit failures
+        // through the whole app. A minimal live surface is simpler and
+        // more correct than tuning reflection exception types.
+        match name {
+            "current" => Some(Some(host(vm, "Ljava/lang/ProcessHandle;", HostState::Slot(V::I64(42))))),
+            "pid" => Some(Some(V::I64(42))),
+            "info" => Some(Some(host(vm, "Ljava/lang/ProcessHandle$Info;", HostState::Empty))),
+            "command" | "commandLine" | "start" | "user" => {
+                Some(Some(host(vm, "Ljava/util/Optional;", HostState::Empty)))
+            }
+            "isAlive" => Some(Some(V::I32(1))),
+            _ => Some(Some(V::Ref(0))),
+        }
     } else if desc_is_a(class, "Ljava/lang/Class;") {
         class_call(vm, name, sig, args)?
     } else if desc_is_a(class, "Ljava/lang/ClassLoader;") || class.ends_with("ClassLoader;") {

@@ -48,6 +48,7 @@ Legend:
 | Material Files | `me.zhanghai.android.files` | 🟡 | Lifecycle completes with **zero crashes** after hash-first map keys (#173); rendering/input depth unverified |
 | K-9 Mail | `com.fsck.k9` | 🟡 | Lifecycle completes with **zero crashes** after getComponentType + attachBaseContext fixes (#180) — Koin DI starts fully; window opens but content doesn't render yet (fragment pipeline depth) |
 | Tusky | `com.keylesspalace.tusky` | 🟡 | Application.onCreate completes after NotificationManager empty-list fix; remaining: dagger scoped-provider identity instability (false circular-dependency), appcompat theme features |
+| FairEmail | `eu.faircode.email` | 🟡 | Lifecycle completes with **zero crashes** after ProcessHandle surface (tinylog probes it reflectively at clinit); render depth unverified |
 | Neumorphic Calculator | `com.neumorphic.calculator` | ⛔ | Flutter app — the entire UI runs in `libflutter.so`'s Dart VM, outside the dex runtime's scope |
 | AntennaPod | `de.danoeh.antennapod` | 🟢 | **Renders real UI**: welcome screen centered with app icon, "Welcome to AntennaPod!" text, hint arrow graphic. Splash→MainActivity works (RxJava subscribeOn→observeOn→Handler chain). Fixed: Callable-only drain dispatch, setTheme, generateViewId, foreign-LP wrap, sw600dp qualifier selection |
 
