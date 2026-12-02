@@ -1216,15 +1216,25 @@ pub fn drive_compute_scroll(vm: &mut Vm, h: u32) {
 /// `View.requestLayout`'s upward propagation through the parent chain.
 pub fn mark_layout_requested(vm: &mut Vm, h: u32) {
     let mut cur = h;
+    let mut marked = false;
     for _ in 0..64 {
         if cur == 0 || pseudo_get(vm, cur, P_IS_VIEW).is_none() {
             break;
+        }
+        if pint(vm, cur, P_LAYOUT_REQ) == 0 {
+            marked = true;
         }
         pseudo_set(vm, cur, P_LAYOUT_REQ, V::I32(1));
         cur = match pseudo_get(vm, cur, P_PARENT) {
             Some(V::Ref(p)) => p,
             _ => 0,
         };
+    }
+    if marked {
+        // Layout passes are gated on view_gen; without this a dex-side
+        // requestLayout (e.g. RecyclerView adapter data change) would only
+        // be picked up by the slow periodic pass, leaving stale content.
+        vm.view_gen = vm.view_gen.wrapping_add(1);
     }
 }
 
@@ -3384,16 +3394,29 @@ pub(crate) fn call(
         | "notifyDataSetInvalidated"
         | "notifyItemInserted"
         | "notifyItemRangeInserted"
+        | "notifyItemRemoved"
+        | "notifyItemRangeRemoved"
+        | "notifyItemMoved"
         | "notifyItemChanged"
         | "notifyItemRangeChanged"
             if is_recycler_adapter_desc(vm, class) =>
         {
+            let mut tracked = 0usize;
             if let Some(V::Ref(views)) = pseudo_get(vm, this, P_ARRAYADAPTER_VIEWS) {
-                for view in list_values(vm, views).unwrap_or_default() {
+                let values = list_values(vm, views).unwrap_or_default();
+                tracked = values.len();
+                for view in values {
                     if let V::Ref(view) = view {
                         mark_layout_requested(vm, view);
                     }
                 }
+            }
+            // Adapter data mutation is a view-tree mutation. Without a
+            // generation bump the CLI cannot tell it apart from an idle
+            // frame and a refreshed list waits for the slow catch-all.
+            vm.view_gen = vm.view_gen.wrapping_add(1);
+            if crate::dbg_flag("OVELO_ADAPTERDBG") {
+                eprintln!("[adapterdbg] h{this} {class} {name} tracked={tracked}");
             }
             // Fall through to the dex implementation; RecyclerView's own
             // observers still need the notification.
@@ -5847,7 +5870,7 @@ pub(crate) fn call(
                                 eprintln!("[viewdbg] onLayout h{this} vmerr {oe}")
                             }
                             crate::E::Throw(th) => {
-                                eprintln!("[viewdbg] onLayout h{this} throw h{th}")
+                                eprintln!("[viewdbg] onLayout h{this} throw {}", vm.describe_throw(*th))
                             }
                         }
                     }
@@ -12358,25 +12381,48 @@ pub(crate) fn dispatch_touch(
             let mut hits = Vec::new();
             collect_hits(vm, scan_root, x, y, 0, 0, &mut hits);
             if !hits.is_empty() {
+                if dbg {
+                    let descs: Vec<String> = hits
+                        .iter()
+                        .map(|h| format!("h{h}:{}", vm.dbg_class_of(*h)))
+                        .collect();
+                    eprintln!("[touchdbg]   hits={}", descs.join(" "));
+                }
+                // AOSP dispatches depth-first: the topmost branch gets
+                // the event first, and a container only owns it when the
+                // deeper branches don't consume. Two passes mirror that:
+                // a hit that is *itself* interactive (the clickable row)
+                // always beats a transparent overlay sibling whose only
+                // claim is an interactive ancestor — otherwise a
+                // full-screen fragment container covering the content
+                // swallow-tagged every row tap in Material Files.
                 let mut preferred = None;
                 for hit in hits.iter().copied() {
-                    let mut cur_pref = hit;
-                    for _ in 0..32 {
-                        if class_of(vm, V::Ref(cur_pref)).contains("AndroidComposeView") {
-                            break;
-                        }
-                        let interactive = interactive_view(vm, cur_pref);
-                        if interactive {
-                            preferred = Some(hit);
-                            break;
-                        }
-                        cur_pref = match pseudo_get(vm, cur_pref, P_PARENT) {
-                            Some(V::Ref(p)) if p != 0 && p != cur_pref => p,
-                            _ => break,
-                        };
-                    }
-                    if preferred.is_some() {
+                    if interactive_view(vm, hit) {
+                        preferred = Some(hit);
                         break;
+                    }
+                }
+                if preferred.is_none() {
+                    for hit in hits.iter().copied() {
+                        let mut cur_pref = hit;
+                        for _ in 0..32 {
+                            if class_of(vm, V::Ref(cur_pref)).contains("AndroidComposeView") {
+                                break;
+                            }
+                            let interactive = interactive_view(vm, cur_pref);
+                            if interactive {
+                                preferred = Some(hit);
+                                break;
+                            }
+                            cur_pref = match pseudo_get(vm, cur_pref, P_PARENT) {
+                                Some(V::Ref(p)) if p != 0 && p != cur_pref => p,
+                                _ => break,
+                            };
+                        }
+                        if preferred.is_some() {
+                            break;
+                        }
                     }
                 }
                 let v = preferred.unwrap_or(hits[0]);

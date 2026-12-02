@@ -3587,6 +3587,16 @@ pub(crate) fn platform_enum_consts(class: &str) -> Option<&'static [&'static str
             "NULL",
             "END_DOCUMENT",
         ],
+        "Landroid/widget/ImageView$ScaleType;" => &[
+            "MATRIX",
+            "FIT_XY",
+            "FIT_START",
+            "FIT_CENTER",
+            "FIT_END",
+            "CENTER",
+            "CENTER_CROP",
+            "CENTER_INSIDE",
+        ],
         "Landroid/graphics/Bitmap$Config;" => &[
             "ALPHA_8",
             "RGB_565",

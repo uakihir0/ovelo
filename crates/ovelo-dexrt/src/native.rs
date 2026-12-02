@@ -3468,6 +3468,9 @@ extern "C" fn sh_opendir(path: *const i8) -> *mut c_void {
         .to_string_lossy());
     }
     let d = unsafe { opendir(p) };
+    if crate::dbg_flag("OVELO_DIRDBG") {
+        eprintln!("[dirdbg] opendir -> {d:?}");
+    }
     if d.is_null() {
         set_linux_errno(unsafe { *__error() });
     }
@@ -3480,6 +3483,9 @@ extern "C" fn sh_closedir(d: *mut c_void) -> i32 {
 extern "C" fn sh_readdir64(d: *mut c_void) -> *mut u8 {
     // Darwin dirent: d_ino u64 @0, d_seekoff u64 @8, d_reclen u16 @16,
     // d_namlen u16 @18, d_type u8 @20, d_name @21.
+    if crate::dbg_flag("OVELO_DIRDBG") {
+        eprintln!("[dirdbg] readdir d={d:?}");
+    }
     let h = unsafe { readdir(d) };
     if h.is_null() {
         let e = unsafe { *__error() };
@@ -3493,6 +3499,10 @@ extern "C" fn sh_readdir64(d: *mut c_void) -> *mut u8 {
         let namlen = (h.add(18) as *const u16).read_unaligned() as usize;
         let dtype = h.add(20).read();
         let name = h.add(21);
+        if crate::dbg_flag("OVELO_DIRDBG") {
+            let nm = std::ffi::CStr::from_ptr(name as *const i8).to_string_lossy();
+            eprintln!("[dirdbg]   entry {nm:?} type={dtype}");
+        }
         DIRENT_BUFS.with(|m| {
             let mut map = m.borrow_mut();
             let buf = map
