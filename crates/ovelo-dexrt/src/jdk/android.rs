@@ -13510,7 +13510,50 @@ fn graphics_call(
             });
             Some(Some(V::I32(v as i32)))
         }
-        ("Landroid/graphics/Color;", "HSVToColor") => Some(Some(V::I32(0))),
+        ("Landroid/graphics/Color;", "HSVToColor") => {
+            let (alpha, arr) = if args.len() >= 2 {
+                (i32v(args[0]), args[1])
+            } else {
+                (255, args.first().copied().unwrap_or(V::Ref(0)))
+            };
+            let hsv: Vec<f32> = match arr {
+                V::Ref(h) => match vm.heap.get(h) {
+                    Some(Obj::Array { data, .. }) => data.iter().map(|v| flt32(*v)).collect(),
+                    _ => Vec::new(),
+                },
+                _ => Vec::new(),
+            };
+            if hsv.len() < 3 {
+                Some(Some(V::I32(0)))
+            } else {
+                let h = (hsv[0] % 360.0 + 360.0) % 360.0;
+                let sat = hsv[1].clamp(0.0, 1.0);
+                let val = hsv[2].clamp(0.0, 1.0);
+                let c = val * sat;
+                let hp = h / 60.0;
+                let x = c * (1.0 - ((hp % 2.0) - 1.0).abs());
+                let (r1, g1, b1) = if hp < 1.0 {
+                    (c, x, 0.0)
+                } else if hp < 2.0 {
+                    (x, c, 0.0)
+                } else if hp < 3.0 {
+                    (0.0, c, x)
+                } else if hp < 4.0 {
+                    (0.0, x, c)
+                } else if hp < 5.0 {
+                    (x, 0.0, c)
+                } else {
+                    (c, 0.0, x)
+                };
+                let m = val - c;
+                let r = ((r1 + m) * 255.0).round() as i32;
+                let g = ((g1 + m) * 255.0).round() as i32;
+                let b = ((b1 + m) * 255.0).round() as i32;
+                Some(Some(V::I32(
+                    (alpha & 0xff) << 24 | (r & 0xff) << 16 | (g & 0xff) << 8 | (b & 0xff),
+                )))
+            }
+        }
         ("Landroid/graphics/Color;", "colorToHSV" | "valueOf" | "luminance") => {
             Some(Some(V::I32(0)))
         }
