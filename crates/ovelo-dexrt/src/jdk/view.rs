@@ -130,6 +130,8 @@ pub(crate) const P_NOTIF_TITLE: u32 = u32::MAX - 1118;
 pub(crate) const P_NOTIF_TEXT: u32 = u32::MAX - 1119;
 pub(crate) const P_NOTIF_ACTIONS: u32 = u32::MAX - 1120;
 pub(crate) const P_NOTIF_ID: u32 = u32::MAX - 1121;
+pub(crate) const P_NOTIF_ACTION_PI: u32 = u32::MAX - 1122;
+pub(crate) const P_NOTIF_ACTION_PIS: u32 = u32::MAX - 1123;
 /// Dialog cancelable flag (`setCancelable(false)` stores 0).
 const P_DIALOG_CANCELABLE: u32 = u32::MAX - 34;
 /// Toast duration flag (`LENGTH_SHORT`/`LENGTH_LONG`).
@@ -5343,6 +5345,14 @@ pub(crate) fn call(
                     if action == 1 && class_of(vm, V::Ref(this)).contains("ActionMenuItemView") {
                         let _ = vm.call_virtual(this, "onClick", &[V::Ref(this)]);
                         Some(Some(V::I32(1)))
+                    } else if action == 1
+                        && pint(vm, this, P_CLICKABLE) != 0
+                        && vm.touch_gesture_target != 0
+                        && view_or_descendant(vm, this, vm.touch_gesture_target)
+                    {
+                        let _ = vm.call_virtual(this, "performClick", &[]);
+                        vm.touch_gesture_target = 0;
+                        Some(Some(V::I32(1)))
                     } else {
                         Some(Some(V::I32(0)))
                     }
@@ -5618,6 +5628,11 @@ pub(crate) fn call(
                         }
                     }
                     dialog_dismiss(vm, dialog);
+                    return Ok(Some(Some(V::I32(1))));
+                }
+            }
+            if let Some(pi @ V::Ref(pih)) = pseudo_get(vm, this, P_NOTIF_ACTION_PI) {
+                if pih != 0 && super::android::deliver_pending_intent(vm, pi) {
                     return Ok(Some(Some(V::I32(1))));
                 }
             }
@@ -16735,10 +16750,26 @@ pub(crate) fn notification_show(vm: &mut Vm, notification: u32, id: i32) {
     };
     add_label(vm, &title, 15.0, 0xffff_ffffu32 as i32, 22);
     add_label(vm, &body, 13.0, 0xffcc_ccccu32 as i32, 20);
-    if !actions.is_empty() {
-        add_label(vm, &actions.join("    "), 13.0, 0xff8a_d0ffu32 as i32, 22);
+    let action_pis: Vec<V> = match pseudo_get(vm, notification, P_NOTIF_ACTION_PIS) {
+        Some(V::Ref(list)) if list != 0 => match vm.heap.get(list) {
+            Some(Obj::Host {
+                state: HostState::List(items),
+                ..
+            }) => items.clone(),
+            _ => Vec::new(),
+        },
+        _ => Vec::new(),
+    };
+    for (ix, action) in actions.iter().enumerate() {
+        add_label(vm, action, 13.0, 0xff8a_d0ffu32 as i32, 22);
+        if let Some(pi) = action_pis.get(ix).copied() {
+            if let Some(V::Ref(label)) = children(vm, panel).last().copied() {
+                pseudo_set(vm, label, P_CLICKABLE, V::I32(1));
+                pseudo_set(vm, label, P_NOTIF_ACTION_PI, pi);
+            }
+        }
     }
-    let height = (y + 8).clamp(48, 120);
+    let height = (y + 8).clamp(48, 160);
     frame_set(vm, panel, 6, 20, 6 + width, 20 + height);
     let (pl, pt) = if parent != 0 {
         (pint(vm, parent, P_LEFT), pint(vm, parent, P_TOP))

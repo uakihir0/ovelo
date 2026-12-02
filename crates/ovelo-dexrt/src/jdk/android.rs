@@ -940,6 +940,64 @@ fn deliver_pending_broadcast(vm: &mut Vm, sender: u32) {
     }
 }
 
+/// Deliver a service/broadcast PendingIntent. Notification actions use
+/// service senders heavily; returning false leaves activity senders for a
+/// future task switch implementation.
+pub(crate) fn deliver_pending_intent(vm: &mut Vm, pending: V) -> bool {
+    let V::Ref(ph) = pending else { return false };
+    let kind = pseudo_get(vm, ph, P_ACTION)
+        .and_then(|v| sv(vm, v))
+        .unwrap_or_default();
+    let intent = pseudo_get(vm, ph, P_DATA).unwrap_or(V::Ref(0));
+    if kind == "broadcast" {
+        deliver_pending_broadcast(vm, ph);
+        return true;
+    }
+    if !matches!(kind.as_str(), "service" | "foregroundservice") {
+        return false;
+    }
+    let V::Ref(ih) = intent else { return false };
+    let desc = match pseudo_get(vm, ih, P_COMPONENT) {
+        Some(V::Ref(ch)) if ch != 0 => vm
+            .class_descriptor_of(ch)
+            .or_else(|| sv(vm, V::Ref(ch)))
+            .or_else(|| pseudo_get(vm, ch, P_DATA).and_then(|v| sv(vm, v)))
+            .map(|d| {
+                if d.starts_with('L') {
+                    d
+                } else {
+                    format!("L{};", d.replace('.', "/"))
+                }
+            }),
+        _ => resolve_implicit_service(vm, ih),
+    };
+    let Some(desc) = desc else { return false };
+    let sh = match vm.services.get(&desc).copied() {
+        Some(h) => h,
+        None => {
+            let Ok(h) = vm.instantiate(&desc) else {
+                return false;
+            };
+            let _ = vm.call_virtual(h, "onCreate", &[]);
+            if vm.service_stop_pending.remove(&h) {
+                return false;
+            }
+            vm.services.insert(desc, h);
+            h
+        }
+    };
+    vm.service_started.insert(sh);
+    vm.service_seq += 1;
+    let sid = vm.service_seq;
+    vm.service_start_id.insert(sh, sid);
+    let _ = vm.call_virtual(
+        sh,
+        "onStartCommand",
+        &[V::Ref(ih), V::I32(0), V::I32(sid as i32)],
+    );
+    true
+}
+
 fn new_clip_item(vm: &mut Vm, text: V, uri: V, intent: V) -> u32 {
     let item = vm.alloc_host("Landroid/content/ClipData$Item;", HostState::Empty);
     pseudo_set(vm, item, P_CLIP_TEXT, text);
@@ -3834,7 +3892,10 @@ pub(crate) fn call(
                     };
                     let kv = jstr(vm, kind);
                     pseudo_set(vm, ph, P_ACTION, kv);
-                    if let Some(intent) = args.get(3).copied() {
+                    // Static factory args are (context, requestCode,
+                    // intent, flags); unlike instance calls there is no
+                    // receiver occupying args[0].
+                    if let Some(intent) = args.get(2).copied() {
                         pseudo_set(vm, ph, P_DATA, intent);
                     }
                 }
@@ -3852,7 +3913,12 @@ pub(crate) fn call(
                     .unwrap_or_default();
                 Some(Some(V::I32((actual == wanted) as i32)))
             }
-            "send" | "sendAndReturnResult" => Some(None),
+            "send" | "sendAndReturnResult" => {
+                if let Some(pending) = args.first().copied() {
+                    deliver_pending_intent(vm, pending);
+                }
+                Some(None)
+            }
             "cancel" => Some(None),
             "getIntentSender" => {
                 let sender = host(vm, "Landroid/content/IntentSender;", HostState::Empty);
@@ -6388,6 +6454,23 @@ fn notification_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option
                     }) = vm.heap.get_mut(lh)
                     {
                         items.push(title);
+                    }
+                }
+                let pis = match pseudo_get(vm, nh, view::P_NOTIF_ACTION_PIS) {
+                    Some(V::Ref(h)) if h != 0 => V::Ref(h),
+                    _ => {
+                        let h = host(vm, "Ljava/util/ArrayList;", HostState::List(vec![]));
+                        pseudo_set(vm, nh, view::P_NOTIF_ACTION_PIS, h);
+                        h
+                    }
+                };
+                if let (V::Ref(lh), Some(pi)) = (pis, args.get(3).copied()) {
+                    if let Some(Obj::Host {
+                        state: HostState::List(items),
+                        ..
+                    }) = vm.heap.get_mut(lh)
+                    {
+                        items.push(pi);
                     }
                 }
             }
@@ -9248,7 +9331,10 @@ fn context_call(
             // reuse a service that already finished its work (NewPipe's
             // FeedLoadService calls stopSelf when the fetch is done;
             // the next refresh then got no onStartCommand work cycle).
-            let this = i64v(args[0]).max(0) as u32;
+            let this = match args[0] {
+                V::Ref(h) => h,
+                _ => 0,
+            };
             // stopSelf(startId)/stopSelfResult(startId) only stop when
             // the id matches the latest delivered start request — an
             // earlier request finishing must not tear down a service
