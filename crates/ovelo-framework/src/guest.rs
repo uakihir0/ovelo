@@ -2536,7 +2536,7 @@ fn abs_origin(vm: &Vm, views: &HashMap<u32, Rc<RefCell<GuestView>>>, mut cur: u3
 /// `win_w`/`win_h` — the real window size the unframed root measures
 /// against: a hardcoded size lays out the content wider than the
 /// buffer and clips the right/bottom columns offscreen.
-pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, _frame: u32, win_w: i32, win_h: i32) {
+pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, frame: u32, win_w: i32, win_h: i32) {
     // The caller already gates this pass on view-tree mutations (plus a
     // slow catch-all). Suppressing the first mutated traversal until a
     // later frame can leave a freshly attached content root permanently
@@ -2810,6 +2810,66 @@ pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, _frame: u32, win_w: i32
             ovelo_dexrt::fire_global_layout(vm, root);
         }
         vm.layout_gen_done.set(vm.view_gen);
+    }
+    if std::env::var_os("OVELO_RVDBG").is_some() {
+        fn brief(vm: &Vm, h: u32, depth: usize, out: &mut Vec<String>) {
+            if depth > 3 || out.len() >= 18 {
+                return;
+            }
+            let Some(info) = vm.dex_view(h) else { return };
+            let text = info
+                .text
+                .as_deref()
+                .map(|t| format!(" text={:?}", &t.chars().take(32).collect::<String>()))
+                .unwrap_or_default();
+            out.push(format!(
+                "{}h{} {} frame={:?} vis={} a={:.2} kids={}{}",
+                "  ".repeat(depth),
+                h,
+                info.desc,
+                info.frame,
+                info.visible,
+                info.alpha,
+                info.children.len(),
+                text
+            ));
+            for ch in info.children.iter().take(6) {
+                brief(vm, *ch, depth + 1, out);
+            }
+        }
+        for h in vm.heap.live_handles() {
+            let Some(info) = vm.dex_view(h) else { continue };
+            if !info.desc.contains("RecyclerView") {
+                continue;
+            }
+            let mut lines = Vec::new();
+            brief(vm, h, 0, &mut lines);
+            let count = vm
+                .call_virtual(h, "getAdapter", &[])
+                .ok()
+                .flatten()
+                .and_then(|v| match v {
+                    V::Ref(ad) if ad != 0 => vm
+                        .call_virtual(ad, "getItemCount", &[])
+                        .ok()
+                        .flatten()
+                        .map(|c| format!("{c:?}")),
+                    _ => None,
+                })
+                .unwrap_or_else(|| "?".into());
+            eprintln!(
+                "[rvdbg] frame={frame} rv h{} count={} kids={} frame={:?} req={} vis={}",
+                h,
+                count,
+                info.children.len(),
+                info.frame,
+                info.layout_requested,
+                info.visible
+            );
+            for line in lines.into_iter().take(18) {
+                eprintln!("[rvdbg]   {line}");
+            }
+        }
     }
 }
 
