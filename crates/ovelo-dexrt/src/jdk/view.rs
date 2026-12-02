@@ -5119,6 +5119,44 @@ pub(crate) fn call(
                     let next = if cur >= max { min } else { cur + 1 };
                     pseudo_set(vm, this, P_NPICK_VALUE, V::I32(next));
                     bump_invalid_seq(vm, this);
+                    if let Some(V::Ref(parent)) = pseudo_get(vm, this, P_PARENT) {
+                        if parent != 0 {
+                            let kind = embedded_picker_kind(vm, parent);
+                            if kind != 0 {
+                                if let Some(V::Ref(listener)) =
+                                    pseudo_get(vm, parent, P_PICKER_LISTENER)
+                                {
+                                    if listener != 0 {
+                                        let pick = |key| match pseudo_get(vm, parent, key) {
+                                            Some(V::Ref(h)) if h != 0 => pint(vm, h, P_NPICK_VALUE),
+                                            _ => 0,
+                                        };
+                                        let first = pick(P_PICKER_FIRST_VIEW);
+                                        let second = pick(P_PICKER_SECOND_VIEW);
+                                        let third = pick(P_PICKER_THIRD_VIEW);
+                                        if kind == 1 {
+                                            let _ = vm.call_virtual(
+                                                listener,
+                                                "onDateChanged",
+                                                &[
+                                                    V::Ref(parent),
+                                                    V::I32(first),
+                                                    V::I32((second - 1).max(0)),
+                                                    V::I32(third),
+                                                ],
+                                            );
+                                        } else {
+                                            let _ = vm.call_virtual(
+                                                listener,
+                                                "onTimeChanged",
+                                                &[V::Ref(parent), V::I32(first), V::I32(second)],
+                                            );
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                     return Ok(Some(Some(V::I32(1))));
                 }
             }
