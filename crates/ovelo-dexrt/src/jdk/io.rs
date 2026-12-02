@@ -7,6 +7,33 @@ use hmac::Mac as _;
 use sha2::Digest as _;
 use x509_parser::prelude::FromDer as _;
 
+fn virtual_system_file(path: &str) -> Option<Vec<u8>> {
+    match path {
+        "/proc/version" => Some(
+            b"Linux version 6.6.0-ovelo (devin@ovelo) (clang version 17.0.0) #1 SMP PREEMPT\n"
+                .to_vec(),
+        ),
+        "/sys/devices/system/cpu/cpu0/cpufreq/stats/time_in_state" => {
+            static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+            let d = START.get_or_init(std::time::Instant::now).elapsed();
+            let centis = 360_000 + d.as_secs() * 100 + u64::from(d.subsec_nanos() / 10_000_000);
+            // Android exposes cumulative jiffies per frequency. ovelo has no
+            // Android cpufreq device underneath, so expose a deterministic
+            // monotonically increasing virtual policy instead of making every
+            // cpufreq consumer render as unsupported hardware.
+            let weights = [3u64, 5, 8, 12, 16];
+            let total: u64 = weights.iter().sum();
+            let freqs = [384000u64, 768000, 1_152_000, 1_536_000, 1_920_000];
+            let mut out = String::new();
+            for (freq, weight) in freqs.iter().zip(weights) {
+                out.push_str(&format!("{} {}\n", freq, centis * weight / total));
+            }
+            Some(out.into_bytes())
+        }
+        _ => None,
+    }
+}
+
 pub(crate) fn call(
     vm: &mut Vm,
     class: &str,
@@ -257,9 +284,9 @@ pub(crate) fn call(
             Some(bytes) => bytes,
             None => {
                 if let Some(p) = stream_arg_path(vm, arg) {
-                    match std::fs::read(fspath(vm, &p)) {
-                        Ok(bytes) => bytes,
-                        Err(_) => {
+                    match virtual_system_file(&p).or_else(|| std::fs::read(fspath(vm, &p)).ok()) {
+                        Some(bytes) => bytes,
+                        None => {
                             return Err(vm.throw_builtin(
                                 "Ljava/io/FileNotFoundException;",
                                 &format!("{p}: open failed: ENOENT"),
