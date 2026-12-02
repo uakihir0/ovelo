@@ -1243,9 +1243,26 @@ pub(crate) fn invalid_seq(vm: &Vm, h: u32) -> i32 {
 }
 
 pub(crate) fn bump_invalid_seq(vm: &mut Vm, h: u32) {
+    if crate::dbg_flag("OVELO_INVALDBG") {
+        let fr = vm.dex_view(h).and_then(|i| i.frame);
+        eprintln!("[invaldbg] invalidate h{} {} frame={:?}", h, vm.dbg_class_of(h), fr);
+    }
     let n = pint(vm, h, P_INVALID_SEQ);
     pseudo_set(vm, h, P_INVALID_SEQ, V::I32(n.wrapping_add(1)));
     vm.draw_gen = vm.draw_gen.wrapping_add(1);
+    // Compose and other self-rendering content invalidates without ever
+    // calling requestLayout; if the view was measured before its content
+    // existed (common for AndroidComposeView at startup) it stays 0x0
+    // forever. Treat invalidation of a zero-frame view as a layout request
+    // and propagate it up to the subtree root — the walker only re-drives
+    // measure at dex-subtree roots, so flagging the leaf alone never
+    // triggers a re-measure.
+    if let Some(info) = vm.dex_view(h) {
+        let zero = matches!(info.frame, Some((_, _, w, hgt)) if w == 0 || hgt == 0) || info.frame.is_none();
+        if zero {
+            mark_layout_requested(vm, h);
+        }
+    }
 }
 
 fn value_references_bitmap(vm: &Vm, v: V, bitmap: u32) -> bool {

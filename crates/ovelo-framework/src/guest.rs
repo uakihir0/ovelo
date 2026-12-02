@@ -2536,6 +2536,22 @@ fn abs_origin(vm: &Vm, views: &HashMap<u32, Rc<RefCell<GuestView>>>, mut cur: u3
 /// `win_w`/`win_h` — the real window size the unframed root measures
 /// against: a hardcoded size lays out the content wider than the
 /// buffer and clips the right/bottom columns offscreen.
+fn subtree_has_zero_frame(vm: &mut Vm, h: u32, depth: u32) -> bool {
+    if depth > 48 {
+        return false;
+    }
+    let Some(info) = vm.dex_view(h) else {
+        return false;
+    };
+    match info.frame {
+        Some((_, _, w, ht)) if w > 0 && ht > 0 => {}
+        _ => return true,
+    }
+    info.children
+        .iter()
+        .any(|c| subtree_has_zero_frame(vm, *c, depth + 1))
+}
+
 pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, frame: u32, win_w: i32, win_h: i32) {
     // The caller already gates this pass on view-tree mutations (plus a
     // slow catch-all). Suppressing the first mutated traversal until a
@@ -2614,7 +2630,15 @@ pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, frame: u32, win_w: i32,
             && info
                 .frame
                 .is_some_and(|f| (f.2 - f.0, f.3 - f.1) != root_extent);
-        let needs_layout = root_size_changed || info.frame.is_none() || info.layout_requested;
+        // Self-rendering content (compose) measured before its content
+        // existed keeps a zero frame and never requestLayouts, so without
+        // this the subtree is never re-measured. Re-drive measure while any
+        // descendant frame is still zero — self-limiting once content
+        // measures nonzero.
+        let needs_layout = root_size_changed
+            || info.frame.is_none()
+            || info.layout_requested
+            || (!parent_is_dex && subtree_has_zero_frame(vm, h, 0));
         if viewdbg() && !parent_is_dex {
             eprintln!(
                 "[viewdbg] layout? h{h} {} need={} frame={:?} req={} rootchg={}",
