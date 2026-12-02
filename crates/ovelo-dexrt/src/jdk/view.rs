@@ -2465,6 +2465,31 @@ pub(crate) fn is_viewish(vm: &Vm, class: &str, args: &[V]) -> bool {
     }
 }
 
+fn queue_animator_auto_end(vm: &mut Vm, animator: u32) {
+    // Android starts a ViewPropertyAnimator on the next frame even when
+    // the caller never invokes `start()` explicitly. Queue only the end
+    // state here; an explicit later start() still replaces this task and
+    // installs the precise duration/callback sequencing.
+    if matches!(pseudo_get(vm, animator, P_ANIM_END_TASK), Some(V::Ref(h)) if h != 0) {
+        return;
+    }
+    let target = pseudo_get(vm, animator, P_ANIM_TARGET).unwrap_or(V::Ref(0));
+    let task = host(vm, "Lovelo/ViewPropertyAnimatorEnd;", HostState::Empty);
+    if let V::Ref(task_h) = task {
+        pseudo_set(vm, task_h, P_ANIM_TARGET, target);
+        pseudo_set(vm, task_h, P_ANIM_TASK_MARKER, V::I32(1));
+        pseudo_set(vm, task_h, P_ANIM_OWNER, V::Ref(animator));
+        pseudo_set(vm, animator, P_ANIM_END_TASK, V::Ref(task_h));
+        if let V::Ref(target_h) = target {
+            if target_h != 0 {
+                pseudo_set(vm, target_h, P_ANIM_END_TASK, V::Ref(task_h));
+            }
+        }
+        // ViewPropertyAnimator's platform default duration is 300ms.
+        vm.enqueue_runnable_delayed(task_h, true, 300);
+    }
+}
+
 pub(crate) fn is_animator_task(vm: &Vm, r: u32) -> bool {
     matches!(
         pseudo_get(vm, r, P_ANIM_TASK_MARKER),
@@ -2518,18 +2543,31 @@ pub(crate) fn animator_task_run(
             pseudo_set(vm, target_h, P_ANIM_END_TASK, V::Ref(0));
         }
     }
-    if let (V::Ref(target), Some(V::F32(alpha))) = (target, pseudo_get(vm, r, P_ANIM_ALPHA)) {
+    let owner = pseudo_get(vm, r, P_ANIM_OWNER).unwrap_or(V::Ref(0));
+    let alpha = pseudo_get(vm, r, P_ANIM_ALPHA).or_else(|| match owner {
+        V::Ref(owner_h) if owner_h != 0 => pseudo_get(vm, owner_h, P_ANIM_ALPHA),
+        _ => None,
+    });
+    if let (V::Ref(target), Some(V::F32(alpha))) = (target, alpha) {
         if target != 0 {
             pseudo_set(vm, target, P_ALPHA, V::F32(alpha));
             mark_layout_requested(vm, target);
         }
     }
-    if let Some(V::Ref(listener)) = pseudo_get(vm, r, P_ANIM_LISTENER) {
+    let listener = pseudo_get(vm, r, P_ANIM_LISTENER).or_else(|| match owner {
+        V::Ref(owner_h) if owner_h != 0 => pseudo_get(vm, owner_h, P_ANIM_LISTENER),
+        _ => None,
+    });
+    if let Some(V::Ref(listener)) = listener {
         if listener != 0 {
             let _ = vm.call_virtual(listener, "onAnimationEnd", &[target]);
         }
     }
-    if let Some(V::Ref(action)) = pseudo_get(vm, r, P_ANIM_END) {
+    let action = pseudo_get(vm, r, P_ANIM_END).or_else(|| match owner {
+        V::Ref(owner_h) if owner_h != 0 => pseudo_get(vm, owner_h, P_ANIM_END),
+        _ => None,
+    });
+    if let Some(V::Ref(action)) = action {
         if action != 0 {
             let _ = vm.call_virtual(action, "run", &[]);
         }
@@ -3105,6 +3143,9 @@ pub(crate) fn call(
                     _ => 1.0,
                 };
                 pseudo_set(vm, this, P_ANIM_ALPHA, V::F32(alpha));
+                if let V::Ref(this_h) = args[0] {
+                    queue_animator_auto_end(vm, this_h);
+                }
                 Some(Some(args[0]))
             }
             "setDuration" => {
