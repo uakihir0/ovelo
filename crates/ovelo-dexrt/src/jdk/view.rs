@@ -113,6 +113,16 @@ const P_DIALOG_MESSAGE: u32 = u32::MAX - 819;
 const P_DIALOG_TITLE_VIEW: u32 = u32::MAX - 820;
 /// ViewAnimator/ViewSwitcher index of the one visible child.
 const P_DISPLAYED_CHILD: u32 = u32::MAX - 821;
+/// Date/TimePickerDialog constructor state and its synthetic pickers.
+const P_PICKER_LISTENER: u32 = u32::MAX - 831;
+const P_PICKER_KIND: u32 = u32::MAX - 832;
+const P_PICKER_FIRST: u32 = u32::MAX - 833;
+const P_PICKER_SECOND: u32 = u32::MAX - 834;
+const P_PICKER_THIRD: u32 = u32::MAX - 835;
+const P_PICKER_FIRST_VIEW: u32 = u32::MAX - 836;
+const P_PICKER_SECOND_VIEW: u32 = u32::MAX - 837;
+const P_PICKER_THIRD_VIEW: u32 = u32::MAX - 838;
+const P_PICKER_VIEW: u32 = u32::MAX - 839;
 /// Dialog cancelable flag (`setCancelable(false)` stores 0).
 const P_DIALOG_CANCELABLE: u32 = u32::MAX - 34;
 /// Toast duration flag (`LENGTH_SHORT`/`LENGTH_LONG`).
@@ -5023,7 +5033,42 @@ pub(crate) fn call(
                     } else {
                         pseudo_get(vm, dialog, P_DIALOG_NEG_LISTENER)
                     };
-                    if let Some(V::Ref(l)) = listener {
+                    if which == -1 && pint(vm, dialog, P_PICKER_KIND) != 0 {
+                        if let Some(V::Ref(l)) = pseudo_get(vm, dialog, P_PICKER_LISTENER) {
+                            if l != 0 {
+                                let pick = |key| match pseudo_get(vm, dialog, key) {
+                                    Some(V::Ref(h)) if h != 0 => pint(vm, h, P_NPICK_VALUE),
+                                    _ => 0,
+                                };
+                                let first = pick(P_PICKER_FIRST_VIEW);
+                                let second = pick(P_PICKER_SECOND_VIEW);
+                                let third = pick(P_PICKER_THIRD_VIEW);
+                                let date = pint(vm, dialog, P_PICKER_KIND) == 1;
+                                let picker =
+                                    pseudo_get(vm, dialog, P_PICKER_VIEW).unwrap_or(V::Ref(0));
+                                if date {
+                                    // DatePicker months are zero-based;
+                                    // the compact control displays 1..12.
+                                    let _ = vm.call_virtual(
+                                        l,
+                                        "onDateSet",
+                                        &[
+                                            picker,
+                                            V::I32(first),
+                                            V::I32((second - 1).max(0)),
+                                            V::I32(third),
+                                        ],
+                                    );
+                                } else {
+                                    let _ = vm.call_virtual(
+                                        l,
+                                        "onTimeSet",
+                                        &[picker, V::I32(first), V::I32(second)],
+                                    );
+                                }
+                            }
+                        }
+                    } else if let Some(V::Ref(l)) = listener {
                         if l != 0 {
                             let _ = vm.call_virtual(l, "onClick", &[V::Ref(dialog), V::I32(which)]);
                         }
@@ -15678,6 +15723,187 @@ fn layout_dialog_root(vm: &mut Vm, dialog: u32, root: u32) {
     mark_layout_requested(vm, root);
 }
 
+fn picker_number(vm: &mut Vm, min: i32, max: i32, value: i32) -> u32 {
+    let h = vm.alloc_host("Landroid/widget/NumberPicker;", HostState::Empty);
+    pseudo_set(vm, h, P_IS_VIEW, V::I32(1));
+    pseudo_set(vm, h, P_CLICKABLE, V::I32(1));
+    pseudo_set(vm, h, P_NPICK_MIN, V::I32(min));
+    pseudo_set(vm, h, P_NPICK_MAX, V::I32(max));
+    pseudo_set(vm, h, P_NPICK_VALUE, V::I32(value.clamp(min, max)));
+    h
+}
+
+/// Materialize the compact host approximation of a framework date/time
+/// picker dialog: one tappable NumberPicker per component. Android's
+/// wheel chrome is not reproduced, but the values and callbacks are real.
+fn picker_dialog_content(vm: &mut Vm, dialog: u32) -> Option<u32> {
+    let kind = pint(vm, dialog, P_PICKER_KIND);
+    if kind == 0 {
+        return None;
+    }
+    if let Some(V::Ref(existing)) = pseudo_get(vm, dialog, P_PICKER_VIEW) {
+        if existing != 0 {
+            return Some(existing);
+        }
+    }
+    let date = kind == 1;
+    // Use a real horizontal LinearLayout as the materialized container.
+    // DatePicker/TimePicker themselves are frame-style composites in this
+    // runtime, which would stack the three compact wheels on top of one
+    // another; the object is only needed as a callback/token carrier.
+    let root = vm.alloc_host("Landroid/widget/LinearLayout;", HostState::Empty);
+    pseudo_set(vm, root, P_IS_VIEW, V::I32(1));
+    pseudo_set(vm, root, P_IS_GROUP, V::I32(1));
+    pseudo_set(vm, root, P_ORIENTATION, V::I32(0));
+    let first = pint(vm, dialog, P_PICKER_FIRST);
+    let second = pint(vm, dialog, P_PICKER_SECOND);
+    let third = pint(vm, dialog, P_PICKER_THIRD);
+    let (a, b, c) = if date {
+        (
+            picker_number(vm, 1900, 2200, first),
+            picker_number(vm, 1, 12, second + 1),
+            picker_number(vm, 1, 31, third),
+        )
+    } else {
+        (
+            picker_number(vm, 0, 23, first),
+            picker_number(vm, 0, 59, second),
+            0,
+        )
+    };
+    pseudo_set(vm, dialog, P_PICKER_FIRST_VIEW, V::Ref(a));
+    pseudo_set(vm, dialog, P_PICKER_SECOND_VIEW, V::Ref(b));
+    pseudo_set(vm, dialog, P_PICKER_THIRD_VIEW, V::Ref(c));
+    attach_at(vm, root, V::Ref(a), None, false, None);
+    attach_at(vm, root, V::Ref(b), None, false, None);
+    if c != 0 {
+        attach_at(vm, root, V::Ref(c), None, false, None);
+    }
+    pseudo_set(vm, dialog, P_PICKER_VIEW, V::Ref(root));
+    Some(root)
+}
+
+/// Framework DatePickerDialog/TimePickerDialog construction and value
+/// accessors. The generic Dialog implementation supplies windowing,
+/// while this captures the listener and initial values lost by the
+/// missing framework widget implementation.
+pub(crate) fn picker_dialog_call(
+    vm: &mut Vm,
+    class: &str,
+    name: &str,
+    args: &[V],
+) -> Option<Option<V>> {
+    let date = class == "Landroid/app/DatePickerDialog;";
+    let time = class == "Landroid/app/TimePickerDialog;";
+    if !date && !time {
+        return None;
+    }
+    let this = match args.first() {
+        Some(V::Ref(h)) if *h != 0 => *h,
+        _ => return Some(None),
+    };
+    match name {
+        "<init>" => {
+            dialog_window(vm, this);
+            pseudo_set(
+                vm,
+                this,
+                P_CONTEXT,
+                args.get(1).copied().unwrap_or(V::Ref(0)),
+            );
+            pseudo_set(vm, this, P_PICKER_KIND, V::I32(if date { 1 } else { 2 }));
+            // Non-theme constructors put the listener at index 2; the
+            // theme-res overload inserts one int before it.
+            let theme = args.len() >= 7;
+            let base = if theme { 3 } else { 2 };
+            pseudo_set(
+                vm,
+                this,
+                P_PICKER_LISTENER,
+                args.get(base).copied().unwrap_or(V::Ref(0)),
+            );
+            pseudo_set(
+                vm,
+                this,
+                P_PICKER_FIRST,
+                args.get(base + 1).copied().unwrap_or(V::I32(0)),
+            );
+            pseudo_set(
+                vm,
+                this,
+                P_PICKER_SECOND,
+                args.get(base + 2).copied().unwrap_or(V::I32(0)),
+            );
+            pseudo_set(
+                vm,
+                this,
+                P_PICKER_THIRD,
+                if date {
+                    args.get(base + 3).copied().unwrap_or(V::I32(1))
+                } else {
+                    V::I32(0)
+                },
+            );
+            // Framework picker dialogs have OK/Cancel actions even when
+            // their callback is picker-specific rather than a dialog click
+            // listener.
+            let ok = jstr(vm, "OK");
+            let cancel = jstr(vm, "Cancel");
+            pseudo_set(vm, this, P_DIALOG_POS_LABEL, ok);
+            pseudo_set(vm, this, P_DIALOG_NEG_LABEL, cancel);
+            Some(None)
+        }
+        "getDatePicker" | "getTimePicker" => {
+            picker_dialog_content(vm, this);
+            Some(Some(
+                pseudo_get(vm, this, P_PICKER_VIEW).unwrap_or(V::Ref(0)),
+            ))
+        }
+        "updateDate" => {
+            let y = args.get(1).copied().unwrap_or(V::I32(0));
+            let mo = args.get(2).copied().unwrap_or(V::I32(0));
+            let d = args.get(3).copied().unwrap_or(V::I32(1));
+            pseudo_set(vm, this, P_PICKER_FIRST, y);
+            pseudo_set(vm, this, P_PICKER_SECOND, mo);
+            pseudo_set(vm, this, P_PICKER_THIRD, d);
+            let vals = [
+                (P_PICKER_FIRST_VIEW, i32v(y)),
+                (P_PICKER_SECOND_VIEW, i32v(mo) + 1),
+                (P_PICKER_THIRD_VIEW, i32v(d)),
+            ];
+            for (key, val) in vals {
+                if let Some(V::Ref(h)) = pseudo_get(vm, this, key) {
+                    if h != 0 {
+                        pseudo_set(vm, h, P_NPICK_VALUE, V::I32(val));
+                        bump_invalid_seq(vm, h);
+                    }
+                }
+            }
+            Some(None)
+        }
+        "updateTime" => {
+            let hour = args.get(1).copied().unwrap_or(V::I32(0));
+            let minute = args.get(2).copied().unwrap_or(V::I32(0));
+            pseudo_set(vm, this, P_PICKER_FIRST, hour);
+            pseudo_set(vm, this, P_PICKER_SECOND, minute);
+            let vals = [
+                (P_PICKER_FIRST_VIEW, i32v(hour)),
+                (P_PICKER_SECOND_VIEW, i32v(minute)),
+            ];
+            for (key, val) in vals {
+                if let Some(V::Ref(h)) = pseudo_get(vm, this, key) {
+                    if h != 0 {
+                        pseudo_set(vm, h, P_NPICK_VALUE, V::I32(val));
+                        bump_invalid_seq(vm, h);
+                    }
+                }
+            }
+            Some(None)
+        }
+        _ => None,
+    }
+}
+
 pub(crate) fn dialog_set_title(vm: &mut Vm, dialog: u32, value: V) {
     pseudo_set(vm, dialog, P_DIALOG_TITLE, value);
     if matches!(pseudo_get(vm, dialog, P_POPUP_ROOT), Some(V::Ref(h)) if h != 0) {
@@ -15696,33 +15922,37 @@ pub(crate) fn dialog_show(vm: &mut Vm, dialog: u32) {
     };
     let mut seen = std::collections::HashSet::new();
     let scanned = dialog_view_scan(vm, dialog, 0, &mut seen).map(|x| x.0);
-    let content = explicit.or(scanned).or_else(|| {
-        let title = pseudo_get(vm, dialog, P_DIALOG_TITLE).and_then(|v| text_value_string(vm, v));
-        let message =
-            pseudo_get(vm, dialog, P_DIALOG_MESSAGE).and_then(|v| text_value_string(vm, v));
-        if title.is_none() && message.is_none() {
-            return None;
-        }
-        let panel = vm.alloc_host("Landroid/widget/LinearLayout;", HostState::Empty);
-        pseudo_set(vm, panel, P_IS_VIEW, V::I32(1));
-        pseudo_set(vm, panel, P_IS_GROUP, V::I32(1));
-        pseudo_set(vm, panel, P_ORIENTATION, V::I32(1));
-        if let Some(text) = message {
-            let sv = vm.alloc_host("Landroid/widget/ScrollView;", HostState::Empty);
-            pseudo_set(vm, sv, P_IS_VIEW, V::I32(1));
-            pseudo_set(vm, sv, P_IS_GROUP, V::I32(1));
-            pseudo_set(vm, sv, P_LP_WIDTH, V::I32(-1));
-            pseudo_set(vm, sv, P_LP_HEIGHT, V::I32(-2));
-            let tv = vm.alloc_host("Landroid/widget/TextView;", HostState::Empty);
-            pseudo_set(vm, tv, P_IS_VIEW, V::I32(1));
-            let text_v = jstr(vm, &text);
-            pseudo_set(vm, tv, P_TEXT, text_v);
-            pseudo_set(vm, tv, P_TSIZE, V::F32(14.0));
-            attach_at(vm, sv, V::Ref(tv), None, false, None);
-            attach_at(vm, panel, V::Ref(sv), None, false, None);
-        }
-        Some(panel)
-    });
+    let content = explicit
+        .or(scanned)
+        .or_else(|| picker_dialog_content(vm, dialog))
+        .or_else(|| {
+            let title =
+                pseudo_get(vm, dialog, P_DIALOG_TITLE).and_then(|v| text_value_string(vm, v));
+            let message =
+                pseudo_get(vm, dialog, P_DIALOG_MESSAGE).and_then(|v| text_value_string(vm, v));
+            if title.is_none() && message.is_none() {
+                return None;
+            }
+            let panel = vm.alloc_host("Landroid/widget/LinearLayout;", HostState::Empty);
+            pseudo_set(vm, panel, P_IS_VIEW, V::I32(1));
+            pseudo_set(vm, panel, P_IS_GROUP, V::I32(1));
+            pseudo_set(vm, panel, P_ORIENTATION, V::I32(1));
+            if let Some(text) = message {
+                let sv = vm.alloc_host("Landroid/widget/ScrollView;", HostState::Empty);
+                pseudo_set(vm, sv, P_IS_VIEW, V::I32(1));
+                pseudo_set(vm, sv, P_IS_GROUP, V::I32(1));
+                pseudo_set(vm, sv, P_LP_WIDTH, V::I32(-1));
+                pseudo_set(vm, sv, P_LP_HEIGHT, V::I32(-2));
+                let tv = vm.alloc_host("Landroid/widget/TextView;", HostState::Empty);
+                pseudo_set(vm, tv, P_IS_VIEW, V::I32(1));
+                let text_v = jstr(vm, &text);
+                pseudo_set(vm, tv, P_TEXT, text_v);
+                pseudo_set(vm, tv, P_TSIZE, V::F32(14.0));
+                attach_at(vm, sv, V::Ref(tv), None, false, None);
+                attach_at(vm, panel, V::Ref(sv), None, false, None);
+            }
+            Some(panel)
+        });
     let Some(content) = content else {
         return;
     };

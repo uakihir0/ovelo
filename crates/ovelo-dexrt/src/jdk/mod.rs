@@ -3745,11 +3745,13 @@ pub(crate) fn host_supers(d: &str) -> &'static [&'static str] {
         "Ljava/util/TimeZone;" => &["Ljava/io/Serializable;", "Ljava/lang/Cloneable;", OBJ],
         "Ljava/util/SimpleTimeZone;" => &["Ljava/util/TimeZone;", OBJ],
         // ----- java.time
+        "Ljava/time/Clock;" => &[OBJ],
         "Ljava/time/Instant;" => &["Ljava/lang/Comparable;", "Ljava/io/Serializable;", OBJ],
+        "Ljava/time/chrono/ChronoZonedDateTime;" => &[OBJ],
+        "Ljava/time/chrono/ChronoLocalDate;" => &[OBJ],
         "Ljava/time/LocalDate;"
         | "Ljava/time/LocalTime;"
         | "Ljava/time/LocalDateTime;"
-        | "Ljava/time/ZonedDateTime;"
         | "Ljava/time/OffsetDateTime;"
         | "Ljava/time/OffsetTime;"
         | "Ljava/time/Duration;"
@@ -3763,6 +3765,11 @@ pub(crate) fn host_supers(d: &str) -> &'static [&'static str] {
         "Ljava/net/Proxy$Type;" => &[
             "Ljava/lang/Enum;",
             "Ljava/lang/Comparable;",
+            "Ljava/io/Serializable;",
+            OBJ,
+        ],
+        "Ljava/time/ZonedDateTime;" => &[
+            "Ljava/time/chrono/ChronoZonedDateTime;",
             "Ljava/io/Serializable;",
             OBJ,
         ],
@@ -4019,6 +4026,9 @@ pub(crate) fn host_supers(d: &str) -> &'static [&'static str] {
         "Landroid/app/Dialog;" => &[OBJ],
         "Landroid/app/AlertDialog;" => &["Landroid/app/Dialog;", OBJ],
         "Landroid/app/ProgressDialog;" => {
+            &["Landroid/app/AlertDialog;", "Landroid/app/Dialog;", OBJ]
+        }
+        "Landroid/app/DatePickerDialog;" | "Landroid/app/TimePickerDialog;" => {
             &["Landroid/app/AlertDialog;", "Landroid/app/Dialog;", OBJ]
         }
         "Landroid/app/AlertDialog$Builder;" => &[OBJ],
