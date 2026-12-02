@@ -5954,10 +5954,59 @@ fn uri_query_encode(s: &str) -> String {
     out
 }
 
-fn uri_split_path_query_fragment(t: &str) -> (String, String, String) {
-    let (before_frag, frag) = t.split_once('#').unwrap_or((t, ""));
-    let (before_q, query) = before_frag.split_once('?').unwrap_or((before_frag, ""));
-    (before_q.to_string(), query.to_string(), frag.to_string())
+#[derive(Default, Clone)]
+struct UriBuilderParts {
+    scheme: String,
+    authority: String,
+    path: String,
+    query: String,
+    fragment: String,
+}
+
+fn uri_builder_parts(t: &str) -> UriBuilderParts {
+    let (no_frag, fragment) = t.split_once('#').unwrap_or((t, ""));
+    let (no_query, query) = no_frag.split_once('?').unwrap_or((no_frag, ""));
+    let colon = no_query.find(':');
+    let first_sep = no_query.find(['/', '?', '#']).unwrap_or(no_query.len());
+    let (scheme, rest) = match colon {
+        Some(pos) if pos <= first_sep => (&no_query[..pos], &no_query[pos + 1..]),
+        _ => ("", no_query),
+    };
+    let (authority, path) = if let Some(rest) = rest.strip_prefix("//") {
+        let end = rest.find('/').unwrap_or(rest.len());
+        (&rest[..end], &rest[end..])
+    } else {
+        ("", rest)
+    };
+    UriBuilderParts {
+        scheme: scheme.to_string(),
+        authority: authority.to_string(),
+        path: path.to_string(),
+        query: query.to_string(),
+        fragment: fragment.to_string(),
+    }
+}
+
+fn uri_builder_compose(parts: &UriBuilderParts) -> String {
+    let mut out = String::new();
+    if !parts.scheme.is_empty() {
+        out.push_str(&parts.scheme);
+        out.push(':');
+    }
+    if !parts.authority.is_empty() {
+        out.push_str("//");
+        out.push_str(&parts.authority);
+    }
+    out.push_str(&parts.path);
+    if !parts.query.is_empty() {
+        out.push('?');
+        out.push_str(&parts.query);
+    }
+    if !parts.fragment.is_empty() {
+        out.push('#');
+        out.push_str(&parts.fragment);
+    }
+    out
 }
 
 fn uri_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
@@ -6153,127 +6202,52 @@ fn uri_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             if let V::Ref(bh) = args[0] {
                 let mut t = uri_builder_read(vm, bh);
                 let val = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+                let mut parts = uri_builder_parts(&t);
                 match name {
-                    "scheme" => {
-                        let rest = t.split_once(':').map(|(_, r)| r).unwrap_or(&t);
-                        t = format!("{val}:{rest}");
-                    }
-                    "authority" | "encodedAuthority" => {
-                        let (scheme, rest) = t.split_once(':').unwrap_or(("", t.as_str()));
-                        let rest = rest.trim_start_matches('/');
-                        let suffix_start = rest.find(['/', '?', '#']).unwrap_or(rest.len());
-                        let suffix = &rest[suffix_start..];
-                        t = if scheme.is_empty() {
-                            format!("//{val}{suffix}")
-                        } else {
-                            format!("{scheme}://{val}{suffix}")
-                        };
-                    }
+                    "scheme" => parts.scheme = val,
+                    "authority" | "encodedAuthority" => parts.authority = val,
                     "path" | "encodedPath" => {
-                        let (_, q, f) = uri_split_path_query_fragment(&t);
-                        let (scheme_auth, _) = t.split_once('/').unwrap_or((t.as_str(), ""));
-                        let mut base = if t.contains("://") {
-                            t.split("://").take(2).collect::<Vec<_>>().join("://")
+                        parts.path = if !parts.authority.is_empty()
+                            && !val.is_empty()
+                            && !val.starts_with('/')
+                        {
+                            format!("/{val}")
                         } else {
-                            scheme_auth.to_string()
+                            val
                         };
-                        if base.ends_with('/') && val.starts_with('/') {
-                            base.pop();
-                        }
-                        t = format!("{base}{val}");
-                        if !q.is_empty() {
-                            t.push('?');
-                            t.push_str(&q);
-                        }
-                        if !f.is_empty() {
-                            t.push('#');
-                            t.push_str(&f);
-                        }
                     }
                     "appendPath" | "appendEncodedPath" => {
-                        let (base, q, f) = uri_split_path_query_fragment(&t);
-                        let mut base = base;
-                        if !base.ends_with('/') && !base.is_empty() {
-                            base.push('/');
+                        if !parts.path.is_empty() && !parts.path.ends_with('/') {
+                            parts.path.push('/');
                         }
-                        base.push_str(val.trim_start_matches('/'));
-                        t = base;
-                        if !q.is_empty() {
-                            t.push('?');
-                            t.push_str(&q);
+                        if parts.path.is_empty() && !parts.authority.is_empty() {
+                            parts.path.push('/');
                         }
-                        if !f.is_empty() {
-                            t.push('#');
-                            t.push_str(&f);
-                        }
+                        parts.path.push_str(val.trim_start_matches('/'));
                     }
-                    "query" | "encodedQuery" => {
-                        let (base, _, f) = uri_split_path_query_fragment(&t);
-                        t = base;
-                        if !val.is_empty() {
-                            t.push('?');
-                            t.push_str(&val);
-                        }
-                        if !f.is_empty() {
-                            t.push('#');
-                            t.push_str(&f);
-                        }
-                    }
+                    "query" | "encodedQuery" => parts.query = val,
                     "appendQueryParameter" | "appendBooleanQueryParameter" => {
-                        let key = val;
                         let value = if name == "appendBooleanQueryParameter" {
                             (i32v(args.get(2).copied().unwrap_or(V::I32(0))) != 0).to_string()
                         } else {
                             sv(vm, args.get(2).copied().unwrap_or(V::Ref(0))).unwrap_or_default()
                         };
-                        let pair =
-                            format!("{}={}", uri_query_encode(&key), uri_query_encode(&value));
-                        let (base, q, f) = uri_split_path_query_fragment(&t);
-                        t = base;
-                        t.push('?');
-                        if !q.is_empty() {
-                            t.push_str(&q);
-                            t.push('&');
+                        if !parts.query.is_empty() {
+                            parts.query.push('&');
                         }
-                        t.push_str(&pair);
-                        if !f.is_empty() {
-                            t.push('#');
-                            t.push_str(&f);
-                        }
+                        parts.query.push_str(&uri_query_encode(&val));
+                        parts.query.push('=');
+                        parts.query.push_str(&uri_query_encode(&value));
                     }
-                    "clearQuery" => {
-                        let (base, _, f) = uri_split_path_query_fragment(&t);
-                        t = base;
-                        if !f.is_empty() {
-                            t.push('#');
-                            t.push_str(&f);
-                        }
-                    }
-                    "fragment" | "encodedFragment" => {
-                        let (base, q, _) = uri_split_path_query_fragment(&t);
-                        t = base;
-                        if !q.is_empty() {
-                            t.push('?');
-                            t.push_str(&q);
-                        }
-                        if !val.is_empty() {
-                            t.push('#');
-                            t.push_str(&val);
-                        }
-                    }
+                    "clearQuery" => parts.query.clear(),
+                    "fragment" | "encodedFragment" => parts.fragment = val,
                     "opaquePart" | "encodedOpaquePart" => {
-                        let scheme = t
-                            .split_once(':')
-                            .map(|(s, _)| s.to_string())
-                            .unwrap_or_default();
-                        t = if scheme.is_empty() {
-                            val
-                        } else {
-                            format!("{scheme}:{val}")
-                        };
+                        parts.authority.clear();
+                        parts.path = val;
                     }
                     _ => {}
                 }
+                t = uri_builder_compose(&parts);
                 uri_builder_write(vm, bh, t);
             }
             Some(Some(args[0]))
