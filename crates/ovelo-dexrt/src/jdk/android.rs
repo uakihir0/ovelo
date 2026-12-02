@@ -8944,7 +8944,10 @@ fn context_call(
         | "setProgressBarVisibility"
         | "setProgress"
         | "setSecondaryProgress"
+        | "setVolumeControlStream"
+        | "setRequestedOrientation"
         | "setFeatureInt"
+        | "setTitleColor"
         | "setDefaultKeyMode" => {
             match name {
                 "getTaskId" => Some(Some(V::I32(1))),
