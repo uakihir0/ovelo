@@ -201,7 +201,11 @@ pub(crate) fn call(
     } else if class.ends_with("FileOutputStream;") && name == "getFD" {
         // A live descriptor carrier — sync() on it is a durability no-op
         // (host fs writes flush eagerly enough for guest purposes).
-        return Ok(Some(Some(host(vm, "Ljava/io/FileDescriptor;", HostState::Empty))));
+        return Ok(Some(Some(host(
+            vm,
+            "Ljava/io/FileDescriptor;",
+            HostState::Empty,
+        ))));
     } else if class == "Ljava/io/FileDescriptor;" && matches!(name, "sync" | "valid" | "<init>") {
         return Ok(Some(match name {
             "valid" => Some(V::I32(1)),
@@ -2452,8 +2456,7 @@ fn nio_file_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<
                 HostState::Empty,
             )),
             "getPath" => {
-                let mut out =
-                    sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+                let mut out = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
                 if let Some(V::Ref(more)) = args.get(2) {
                     if let Some(Obj::Array { data, .. }) = vm.heap.get(*more) {
                         for part in data {
@@ -2555,9 +2558,9 @@ fn nio_file_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<
         return Ok(Some(match name {
             "isDirectory" => Some(V::I32(meta.as_ref().is_some_and(|m| m.is_dir()) as i32)),
             "isRegularFile" => Some(V::I32(meta.as_ref().is_some_and(|m| m.is_file()) as i32)),
-            "isSymbolicLink" => {
-                Some(V::I32(meta.as_ref().is_some_and(|m| m.file_type().is_symlink()) as i32))
-            }
+            "isSymbolicLink" => Some(V::I32(
+                meta.as_ref().is_some_and(|m| m.file_type().is_symlink()) as i32,
+            )),
             "isOther" => Some(V::I32(0)),
             "size" => Some(V::I64(meta.as_ref().map(|m| m.len() as i64).unwrap_or(0))),
             "exists" => Some(V::I32(meta.is_some() as i32)),
@@ -2568,7 +2571,11 @@ fn nio_file_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<
                     .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
                     .map(|d| d.as_millis() as i64)
                     .unwrap_or(0);
-                Some(host(vm, "Ljava/nio/file/attribute/FileTime;", HostState::Millis(millis)))
+                Some(host(
+                    vm,
+                    "Ljava/nio/file/attribute/FileTime;",
+                    HostState::Millis(millis),
+                ))
             }
             "readAttributes" => Some(host(
                 vm,

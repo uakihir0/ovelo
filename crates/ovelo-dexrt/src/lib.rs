@@ -3291,8 +3291,7 @@ impl Vm {
         let cls = |h: u32| -> String {
             match self.heap.get(h) {
                 Some(Obj::Instance { class_idx, .. }) | Some(Obj::Host { class_idx, .. }) => {
-                    self.type_desc_of(*class_idx)
-                        .unwrap_or_else(|_| "?".into())
+                    self.type_desc_of(*class_idx).unwrap_or_else(|_| "?".into())
                 }
                 _ => "?".into(),
             }
@@ -3301,7 +3300,9 @@ impl Vm {
             .pending_runnables
             .iter()
             .take(6)
-            .map(|(r, on_main)| format!("{}({}{})", cls(*r), r, if *on_main { " main" } else { "" }))
+            .map(|(r, on_main)| {
+                format!("{}({}{})", cls(*r), r, if *on_main { " main" } else { "" })
+            })
             .collect();
         let ready: Vec<String> = self
             .coroutine_ready
@@ -6483,14 +6484,41 @@ impl Vm {
         if crate::dbg_flag("OVELO_CORDBG") {
             if let Some(d) = self.dex_of(midx) {
                 if let Ok(m) = d.method(gl(midx)) {
-                    if let (Ok(td), Ok(n)) = (d.type_descriptor(m.class_idx as u32), d.string(m.name_idx)) {
-                        if td.starts_with("Lkotlinx/coroutines/") && matches!(n.as_str(), "run" | "resume" | "dispatch" | "invokeSuspend" | "runSafely" | "execute" | "runTask") {
+                    if let (Ok(td), Ok(n)) =
+                        (d.type_descriptor(m.class_idx as u32), d.string(m.name_idx))
+                    {
+                        if td.starts_with("Lkotlinx/coroutines/")
+                            && matches!(
+                                n.as_str(),
+                                "run"
+                                    | "resume"
+                                    | "dispatch"
+                                    | "invokeSuspend"
+                                    | "runSafely"
+                                    | "execute"
+                                    | "runTask"
+                            )
+                        {
                             eprintln!("[cordbg] {td}.{n}");
                         }
-                        if n == "setContent" || td.starts_with("Landroidx/compose/ui/platform/") || td.starts_with("Landroidx/compose/runtime/") {
+                        if n == "setContent"
+                            || td.starts_with("Landroidx/compose/ui/platform/")
+                            || td.starts_with("Landroidx/compose/runtime/")
+                        {
                             eprintln!("[cordbg] COMPOSE {td}.{n}");
                         }
-                        if crate::dbg_flag("OVELO_APPDBG") && (td.starts_with("Lnet/thunderbird/") || td.starts_with("Lcom/fsck/")) && matches!(n.as_str(), "invokeSuspend" | "invoke" | "emit" | "setContent" | "route" | "navigate") {
+                        if crate::dbg_flag("OVELO_APPDBG")
+                            && (td.starts_with("Lnet/thunderbird/") || td.starts_with("Lcom/fsck/"))
+                            && matches!(
+                                n.as_str(),
+                                "invokeSuspend"
+                                    | "invoke"
+                                    | "emit"
+                                    | "setContent"
+                                    | "route"
+                                    | "navigate"
+                            )
+                        {
                             eprintln!("[appdbg] {td}.{n}");
                         }
                     }

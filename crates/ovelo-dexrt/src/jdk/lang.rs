@@ -4185,7 +4185,10 @@ fn reflect_call(
                             // caller's init chain (AnkiDroid drawer setup).
                             if matches!(stored, V::Ref(0))
                                 && owner == "Landroid/view/WindowManagerGlobal;"
-                                && matches!(member.as_str(), "mViews" | "mParams" | "mRoots" | "mDyingViews")
+                                && matches!(
+                                    member.as_str(),
+                                    "mViews" | "mParams" | "mRoots" | "mDyingViews"
+                                )
                             {
                                 host(vm, "Ljava/util/ArrayList;", HostState::Empty)
                             } else {
