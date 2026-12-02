@@ -6454,6 +6454,9 @@ impl Vm {
                         if crate::dbg_flag("OVELO_APPDBG") && (td.starts_with("Lnet/thunderbird/") || td.starts_with("Lcom/fsck/")) && matches!(n.as_str(), "invokeSuspend" | "emit" | "setContent" | "route" | "navigate" | "initialize" | "launch") {
                             eprintln!("[appdbg] {td}.{n}");
                         }
+                        if crate::dbg_flag("OVELO_DSDBG") && (td.contains("datastore") || td.contains("okio") || matches!(n.as_str(), "atomicMove" | "renameTo" | "move" | "delete" | "writeData")) {
+                            eprintln!("[dsdbg] {td}.{n}");
+                        }
                     }
                 }
             }
@@ -8863,6 +8866,9 @@ impl Vm {
                     .statics
                     .get(&f)
                     .copied();
+                if crate::dbg_flag("OVELO_FFDBG") && self.dbg_field_name(f).contains("CatalogFeatureFlagProvider") {
+                    eprintln!("[ffdbg] sget {} = {:?}", self.dbg_field_name(f), stored);
+                }
                 if crate::dbg_flag("OVELO_SGETDBG") && !matches!(stored, Some(V::Ref(h)) if h != 0)
                 {
                     let fd = self.dexes[di].field(fl).map_err(E::Vm)?;
