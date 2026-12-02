@@ -3953,10 +3953,35 @@ fn reflect_call(
                 V::Ref(h) => match pseudo_get(vm, h, P_CTOR) {
                     Some(V::I64(m)) => {
                         // Pad/truncate to the ctor's declared arity.
-                        let n = vm.method_params(m as u64).len();
+                        let descs = vm.method_param_descs(m as u64);
+                        let n = descs.len();
                         let mut av = argv;
                         av.resize(n, V::I32(0));
                         av.truncate(n);
+                        // Reflection passes primitives boxed — the callee
+                        // frame expects raw values in those slots, so a
+                        // Kotlin default-constructor mask (an `int` param)
+                        // arriving as a boxed Integer otherwise dies with a
+                        // register type error on its first bitmask test.
+                        for (v, d) in av.iter_mut().zip(descs.iter()) {
+                            if !matches!(
+                                d.as_str(),
+                                "Z" | "B" | "S" | "C" | "I" | "J" | "F" | "D"
+                            ) {
+                                continue;
+                            }
+                            if let V::Ref(bh) = *v {
+                                if bh == 0 {
+                                    *v = V::I32(0);
+                                } else if let Some(Obj::Host {
+                                    state: HostState::Slot(s),
+                                    ..
+                                }) = vm.heap.get(bh)
+                                {
+                                    *v = *s;
+                                }
+                            }
+                        }
                         vm.instantiate_ctor(&owner, m as u64, &av)
                     }
                     _ => vm.instantiate_with(&owner, &argv),
