@@ -812,7 +812,48 @@ fn register_string_lexer(vm: &mut Vm) {
     }
 }
 
+fn register_ranges(vm: &mut Vm) {
+    // Kotlin's integer progression getters live on the superclass while
+    // call sites target IntRange. Resolve those hot accessor calls against
+    // the same dex instance fields rather than falling through to zero.
+    for owner in ["Lkotlin/ranges/IntRange;", "Lkotlin/ranges/IntProgression;"] {
+        for (name, field_name) in [
+            ("getFirst", "first"),
+            ("getLast", "last"),
+            ("getStep", "step"),
+        ] {
+            let _ = vm.register_host(
+                owner,
+                name,
+                "()I",
+                Rc::new(RefCell::new(move |vm: &mut Vm, a: &[V]| {
+                    Ok(Some(
+                        field(vm, this(a), "Lkotlin/ranges/IntProgression;", field_name)
+                            .unwrap_or(V::I32(0)),
+                    ))
+                })) as crate::HostCall,
+            );
+        }
+        let _ = vm.register_host(
+            owner,
+            "isEmpty",
+            "()Z",
+            Rc::new(RefCell::new(|vm: &mut Vm, a: &[V]| {
+                let h = this(a);
+                let first = field(vm, h, "Lkotlin/ranges/IntProgression;", "first")
+                    .map(i32v)
+                    .unwrap_or(0);
+                let last = field(vm, h, "Lkotlin/ranges/IntProgression;", "last")
+                    .map(i32v)
+                    .unwrap_or(0);
+                Ok(Some(V::I32((first > last) as i32)))
+            })) as crate::HostCall,
+        );
+    }
+}
+
 pub(crate) fn register(vm: &mut Vm) {
+    register_ranges(vm);
     register_seq(vm);
     register_writer(vm);
     register_lexer(vm);
