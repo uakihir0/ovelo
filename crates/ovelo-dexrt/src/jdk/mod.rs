@@ -4913,15 +4913,32 @@ pub(crate) fn host_supers(d: &str) -> &'static [&'static str] {
         // ----- android.database / provider
         // `Cursor`/`SQLiteClosable` implement `Closeable` — kotlin's
         // `use`-extension close helpers reject anything else.
+        "Landroid/database/sqlite/SQLiteClosable;" => {
+            &["Ljava/io/Closeable;", "Ljava/lang/AutoCloseable;", OBJ]
+        }
+        "Landroid/database/sqlite/SQLiteProgram;" => &[
+            "Landroid/database/sqlite/SQLiteClosable;",
+            "Ljava/io/Closeable;",
+            "Ljava/lang/AutoCloseable;",
+            OBJ,
+        ],
+        "Landroid/database/sqlite/SQLiteStatement;" | "Landroid/database/sqlite/SQLiteQuery;" => &[
+            "Landroid/database/sqlite/SQLiteProgram;",
+            "Landroid/database/sqlite/SQLiteClosable;",
+            "Ljava/io/Closeable;",
+            "Ljava/lang/AutoCloseable;",
+            OBJ,
+        ],
+        "Landroid/database/sqlite/SQLiteDatabase;" => &[
+            "Landroid/database/sqlite/SQLiteClosable;",
+            "Ljava/io/Closeable;",
+            "Ljava/lang/AutoCloseable;",
+            OBJ,
+        ],
         "Landroid/database/Cursor;"
         | "Landroid/database/MatrixCursor;"
         | "Landroid/database/CursorWrapper;"
-        | "Landroid/database/sqlite/SQLiteDatabase;"
-        | "Landroid/database/sqlite/SQLiteOpenHelper;"
-        | "Landroid/database/sqlite/SQLiteStatement;"
-        | "Landroid/database/sqlite/SQLiteProgram;"
-        | "Landroid/database/sqlite/SQLiteQuery;"
-        | "Landroid/database/sqlite/SQLiteClosable;" => {
+        | "Landroid/database/sqlite/SQLiteOpenHelper;" => {
             &["Ljava/io/Closeable;", "Ljava/lang/AutoCloseable;", OBJ]
         }
         "Landroid/database/DatabaseUtils;"

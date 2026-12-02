@@ -9261,14 +9261,41 @@ fn attrset_value(vm: &mut Vm, set: V, name: &str) -> Option<V> {
             state: HostState::Map(m),
             ..
         }) => {
-            let v = m.iter().find_map(|(k, v)| {
+            if let Some(v) = m.iter().find_map(|(k, v)| {
                 if sv(vm, *k).as_deref() == Some(name) {
                     Some(*v)
                 } else {
                     None
                 }
+            }) {
+                return Some(v);
+            }
+            // `LinearLayout.LayoutParams(Context, AttributeSet)` applies
+            // layout attrs inherited through the element's `style` as
+            // well as attrs written literally on the tag. Keypad/pad
+            // styles commonly carry `0dp`+`layout_weight` this way.
+            let style = m.iter().find_map(|(k, v)| {
+                if sv(vm, *k).as_deref() == Some("style") {
+                    match v {
+                        V::I32(id) if *id > 0 => Some(*id as u32),
+                        _ => None,
+                    }
+                } else {
+                    None
+                }
             })?;
-            Some(v)
+            let res = vm.apk_res.as_ref()?;
+            let attr_id = res
+                .attr_id_named(name)
+                .or_else(|| crate::res_attrs::framework_attr_id(name))?;
+            let mut ev = res.style_item(style, attr_id)?.clone();
+            for _ in 0..8 {
+                if ev.data_type != 0x02 {
+                    break;
+                }
+                ev = res.style_item(vm.theme_id, ev.data)?.clone();
+            }
+            Some(entry_v(vm, &ev))
         }
         Some(Obj::Host {
             state: HostState::Xml { .. },
