@@ -1587,6 +1587,8 @@ pub(crate) fn call(
         network_call(vm, class, name, sig, args)
     } else if desc_is_a(class, "Landroid/net/Uri;") || class == "Landroid/net/Uri$Builder;" {
         uri_call(vm, name, args)?
+    } else if class == "Landroid/content/UriMatcher;" {
+        urimatcher_call(vm, name, args)?
     } else if desc_is_a(class, "Landroid/content/Intent;") {
         intent_call(vm, name, sig, args)?
     } else if class == "Landroid/content/ComponentName;" {
@@ -6175,6 +6177,105 @@ fn uri_builder_compose(parts: &UriBuilderParts) -> String {
         out.push_str(&parts.fragment);
     }
     out
+}
+
+/// `android.net.UriMatcher` — a registration-ordered list of
+/// (authority, pattern) → code entries kept in a `HostState::Map` keyed
+/// by `authority\0pattern`. `#` matches a numeric segment, `*` any
+/// single segment; first registration order wins on ambiguity.
+fn urimatcher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+    match name {
+        "<init>" => {
+            if let Some(V::Ref(h)) = args.first().copied() {
+                if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(h) {
+                    *state = HostState::Map(Vec::new());
+                }
+            }
+            Ok(Some(None))
+        }
+        "addURI" => {
+            let (Some(V::Ref(h)), Some(auth), Some(path), Some(code)) =
+                (args.first().copied(), args.get(1).copied(), args.get(2).copied(), args.get(3).copied())
+            else {
+                return Ok(Some(None));
+            };
+            let sval = |vm: &Vm, v: V| -> String {
+                match v {
+                    V::Ref(hh) => vm.heap.str_val(hh).unwrap_or_default().to_string(),
+                    _ => String::new(),
+                }
+            };
+            let key = format!("{}\0{}", sval(vm, auth), sval(vm, path));
+            let kv = jstr(vm, &key);
+            if let Some(Obj::Host {
+                state: HostState::Map(entries),
+                ..
+            }) = vm.heap.get_mut(h)
+            {
+                entries.push((kv, code));
+            }
+            Ok(Some(None))
+        }
+        "match" => {
+            let (Some(V::Ref(h)), Some(V::Ref(uri))) = (args.first().copied(), args.get(1).copied()) else {
+                return Ok(Some(Some(V::I32(-1))));
+            };
+            let uri_str = match vm.heap.get(uri) {
+                Some(Obj::Host {
+                    state: HostState::StrBuf(s),
+                    ..
+                }) => s.clone(),
+                _ => match vm.heap.get(uri) {
+                    Some(Obj::Str(s)) => s.clone(),
+                    _ => return Ok(Some(Some(V::I32(-1)))),
+                },
+            };
+            // Split scheme://authority/path into parts without a real
+            // URL parser — provider URIs are always absolute hierarchical.
+            let after_scheme = uri_str.split_once("://").map(|(_, r)| r).unwrap_or(uri_str.as_str());
+            let (authority, path) = match after_scheme.split_once('/') {
+                Some((a, p)) => (a.to_string(), p.split(['?', '#']).next().unwrap_or("").to_string()),
+                None => (after_scheme.to_string(), String::new()),
+            };
+            let segs: Vec<&str> = path.split('/').filter(|s| !s.is_empty()).collect();
+            let entries = match vm.heap.get(h) {
+                Some(Obj::Host {
+                    state: HostState::Map(entries),
+                    ..
+                }) => entries.clone(),
+                _ => Vec::new(),
+            };
+            for (k, code) in entries {
+                let V::Ref(kh) = k else { continue };
+                let Some(key) = vm.heap.str_val(kh) else { continue };
+                let Some((auth_pat, path_pat)) = key.split_once('\0') else { continue };
+                if auth_pat != authority {
+                    continue;
+                }
+                let pat_segs: Vec<&str> = path_pat.split('/').filter(|s| !s.is_empty()).collect();
+                if pat_segs.len() != segs.len() {
+                    continue;
+                }
+                let mut ok = true;
+                for (p, s) in pat_segs.iter().zip(segs.iter()) {
+                    let hit = match *p {
+                        "*" => true,
+                        "#" => !s.is_empty() && s.chars().all(|c| c.is_ascii_digit()),
+                        lit => lit == *s,
+                    };
+                    if !hit {
+                        ok = false;
+                        break;
+                    }
+                }
+                if ok {
+                    return Ok(Some(Some(code)));
+                }
+            }
+            Ok(Some(Some(V::I32(-1))))
+        }
+        _ => Ok(None),
+    }
 }
 
 fn uri_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
