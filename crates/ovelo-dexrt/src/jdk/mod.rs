@@ -4739,10 +4739,17 @@ pub(crate) fn host_supers(d: &str) -> &'static [&'static str] {
         | "Landroid/graphics/drawable/InsetDrawable;"
         | "Landroid/graphics/drawable/RotateDrawable;"
         | "Landroid/graphics/drawable/ScaleDrawable;"
-        | "Landroid/graphics/drawable/RippleDrawable;"
         | "Landroid/graphics/drawable/NinePatchDrawable;" => {
             &["Landroid/graphics/drawable/Drawable;", OBJ]
         }
+        // Really `LayerDrawable` — ripple content layers are addressed
+        // with `findDrawableByLayerId`, a LayerDrawable method.
+        "Landroid/graphics/drawable/RippleDrawable;" => &[
+            "Landroid/graphics/drawable/LayerDrawable;",
+            "Landroid/graphics/drawable/DrawableContainer;",
+            "Landroid/graphics/drawable/Drawable;",
+            OBJ,
+        ],
         // ----- android.content.res
         "Landroid/content/res/Resources;"
         | "Landroid/content/res/AssetManager;"

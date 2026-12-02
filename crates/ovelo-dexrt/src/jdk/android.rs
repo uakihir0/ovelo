@@ -10655,20 +10655,12 @@ fn resources_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
             {
                 super::vector::framework_drawable_for_res(vm, res_id)
             } else {
-                [
-                    "Landroidx/vectordrawable/graphics/drawable/VectorDrawableCompat;".to_string(),
-                    "Landroid/support/graphics/drawable/VectorDrawableCompat;".to_string(),
-                ]
-                .into_iter()
-                .chain(vm.vector_compat_class())
-                .find_map(|c| vm.instantiate(&c).ok().map(V::Ref))
-                .unwrap_or_else(|| {
-                    host(
-                        vm,
-                        "Landroid/graphics/drawable/VectorDrawable;",
-                        HostState::Empty,
-                    )
-                })
+                // Not a rasterizable bitmap/vector: `<ripple>`/`<selector>`/
+                // `<shape>`/… drawables land here. `drawable_for_res` types
+                // the host by the XML root element — minting a
+                // VectorDrawableCompat regardless made typed casts like
+                // `(RippleDrawable) getDrawable(ripple_res)` throw.
+                super::vector::drawable_for_res(vm, res_id)
             };
             Some(Some(d))
         }
