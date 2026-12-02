@@ -1215,6 +1215,29 @@ pub(crate) fn call(
             "<init>" => Some(None),
             _ => None,
         }
+    } else if class == "Landroid/util/StateSet;" {
+        // trimStateSet(states, newSize): copy the prefix into an exact-size
+        // array — drawable state resolution depends on the length match.
+        if name == "trimStateSet" {
+            let arr = args.first().copied().unwrap_or(V::Ref(0));
+            let n = i32v(args.get(1).copied().unwrap_or(V::I32(0))).max(0) as usize;
+            let mut out: Vec<V> = Vec::new();
+            if let V::Ref(h) = arr {
+                if let Some(Obj::Array { data, .. }) = vm.heap.get(h) {
+                    out = data.iter().copied().take(n).collect();
+                }
+            }
+            while out.len() < n {
+                out.push(V::I32(0));
+            }
+            let h = vm.heap.alloc(Obj::Array { elem: "I".into(), data: out });
+            return Ok(Some(Some(V::Ref(h))));
+        }
+        // StateSet.isWildcard/stateSetMatches: default-permissive true.
+        if name.starts_with("stateSetMatches") || name == "isWildcard" {
+            return Ok(Some(Some(V::I32(1))));
+        }
+        return Ok(None);
     } else if class == "Landroid/util/Log;" {
         log_call(vm, name, args)
     } else if class == "Landroid/window/OnBackInvokedDispatcher;" {
@@ -9291,6 +9314,7 @@ fn context_call(
         | "getMaxNumPictureInPictureActions"
         | "getParentActivityIntent"
         | "getLocalClassName"
+        | "getLaunchedFromUid"
         | "getTitle"
         | "getComponentName"
         | "getVoiceInteractor"
