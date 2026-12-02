@@ -1685,10 +1685,25 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
             Some(Some(std::mem::replace(&mut l[i], args[2])))
         }
         "size" => {
+            // A dex collection subclass with its own size implementation
+            // (Kotlin's AbstractList bridge, for example) is not backed
+            // by the host list store; let its real dex method run.
+            if matches!(vm.heap.get(h), Some(Obj::Instance { .. }))
+                && vm.has_dex_virtual(h, "size", &[])
+            {
+                return Ok(None);
+            }
             let n = list_len(vm, h).unwrap_or(0);
             Some(Some(V::I32(n as i32)))
         }
         "isEmpty" | "empty" => {
+            if matches!(vm.heap.get(h), Some(Obj::Instance { .. }))
+                && vm.has_dex_virtual(h, "size", &[])
+            {
+                if let Some(n) = vm.call_virtual_rt(h, "size", &[])? {
+                    return Ok(Some(Some(V::I32((i32v(n) == 0) as i32))));
+                }
+            }
             let e = list_len(vm, h).unwrap_or(0) == 0;
             Some(Some(V::I32(e as i32)))
         }
