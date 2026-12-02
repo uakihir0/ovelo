@@ -401,6 +401,16 @@ impl ApkResources {
         self.id_by_name.get(name).copied()
     }
 
+    /// Named resource of a specific type → res_id.
+    pub fn entry_named(&self, name: &str, ty: &str) -> Option<u32> {
+        self.entry_names
+            .iter()
+            .find(|(id, n)| {
+                n.as_str() == name && (ty.is_empty() || self.type_name(**id) == Some(ty))
+            })
+            .map(|(id, _)| *id)
+    }
+
     /// Named `attr` resource → res_id (e.g. `colorSurface` for a
     /// material attr the app defines).
     pub fn attr_id_named(&self, name: &str) -> Option<u32> {

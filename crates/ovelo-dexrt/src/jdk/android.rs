@@ -11695,7 +11695,13 @@ fn resources_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
             } else {
                 vm.apk_res
                     .as_ref()
-                    .and_then(|r| r.id_named(&name_s))
+                    .and_then(|r| {
+                        r.entry_named(&name_s, &def_type).or_else(|| {
+                            (def_type.is_empty() || def_type == "id")
+                                .then(|| r.id_named(&name_s))
+                                .flatten()
+                        })
+                    })
                     .unwrap_or(0)
             };
             Some(Some(V::I32(hit as i32)))
