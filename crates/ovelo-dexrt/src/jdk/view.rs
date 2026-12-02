@@ -11667,6 +11667,10 @@ pub(crate) fn dispatch_touch(
     fn interactive_view(vm: &Vm, h: u32) -> bool {
         matches!(pseudo_get(vm, h, P_LISTENER), Some(V::Ref(l)) if l != 0)
             || matches!(pseudo_get(vm, h, P_TOUCH_L), Some(V::Ref(l)) if l != 0)
+            // Layout XML android:onClick creates a DeclaredOnClickListener
+            // in AOSP, making the view an interactive hit target even before
+            // any explicit clickable flag is set.
+            || attr_find(vm, h, "onClick").is_some()
             || pseudo_get(vm, h, P_DIALOG_BUTTON_WHICH).is_some()
             || pseudo_get(vm, h, P_MENU_ITEM_OBJ).is_some()
             || pint(vm, h, P_CLICKABLE) != 0
