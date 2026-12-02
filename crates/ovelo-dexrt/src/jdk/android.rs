@@ -82,6 +82,35 @@ pub(crate) fn call_async_task_cancelled(vm: &mut Vm, this: u32, result: V) -> Rt
     Ok(())
 }
 
+fn default_prefs_name(vm: &Vm) -> String {
+    format!(
+        "{}_preferences",
+        vm.guest_package.as_deref().unwrap_or("app")
+    )
+}
+
+pub(crate) fn get_default_preference_boolean(vm: &mut Vm, key: &str, default: bool) -> bool {
+    let file = default_prefs_name(vm);
+    let prefs = prefs_file(vm, &file);
+    if let V::Ref(h) = prefs {
+        let key_v = jstr(vm, key);
+        if let Some(v) = map_get(vm, h, key_v) {
+            return i32v(v) != 0;
+        }
+    }
+    default
+}
+
+pub(crate) fn set_default_preference_boolean(vm: &mut Vm, key: &str, value: bool) {
+    let file = default_prefs_name(vm);
+    let prefs = prefs_file(vm, &file);
+    if let V::Ref(h) = prefs {
+        let key_v = jstr(vm, key);
+        map_put(vm, h, key_v, V::I32(value as i32));
+        save_prefs(vm, &file, h);
+    }
+}
+
 fn legacy_fragment_manager(vm: &mut Vm, activity: u32) -> V {
     if activity != 0 {
         if let Some(v @ V::Ref(mgr)) = pseudo_get(vm, activity, P_LEGACY_FRAGMENT_MANAGER) {
@@ -235,11 +264,20 @@ fn preference_fragment_view(vm: &mut Vm, fragment: u32) -> V {
             view::attach(vm, row, V::Ref(summary_h));
         }
         if el.name == "SwitchPreference" || el.name == "CheckBoxPreference" {
-            let state = el
+            let key = el
+                .android("key")
+                .and_then(|v| pref_text_value(vm, v))
+                .unwrap_or_default();
+            let default = el
                 .android("defaultValue")
                 .and_then(|v| pref_text_value(vm, v))
                 .map(|v| v != "false" && v != "0")
                 .unwrap_or(false);
+            let state = if key.is_empty() {
+                default
+            } else {
+                get_default_preference_boolean(vm, &key, default)
+            };
             let state_h = pref_text_view(
                 vm,
                 if state { "ON" } else { "OFF" },
@@ -247,6 +285,13 @@ fn preference_fragment_view(vm: &mut Vm, fragment: u32) -> V {
                 0xff42_85f4u32 as i32,
             );
             pseudo_set(vm, state_h, view::P_PAD_T, V::I32(4));
+            if !key.is_empty() {
+                let key_v = jstr(vm, &key);
+                pseudo_set(vm, row, view::P_PREFERENCE_KEY, key_v);
+                pseudo_set(vm, row, view::P_PREFERENCE_STATE_VIEW, V::Ref(state_h));
+                pseudo_set(vm, row, view::P_CHECKED, V::I32(state as i32));
+                pseudo_set(vm, row, view::P_CLICKABLE, V::I32(1));
+            }
             view::attach(vm, row, V::Ref(state_h));
         }
         view::attach(vm, root, V::Ref(row));

@@ -184,6 +184,9 @@ const P_CONTEXT_MENU_ACT: u32 = u32::MAX - 1112;
 const P_MENU_CONTEXT_ACT: u32 = u32::MAX - 1113;
 /// ContextMenuInfo attached to context-menu items.
 const P_MENU_INFO: u32 = u32::MAX - 1114;
+/// Synthetic legacy-preference row state.
+pub(crate) const P_PREFERENCE_KEY: u32 = u32::MAX - 1115;
+pub(crate) const P_PREFERENCE_STATE_VIEW: u32 = u32::MAX - 1116;
 
 /// Backing store key on a dex menu object (`Obj::Instance` — e.g.
 /// androidx `MenuBuilder`): the item list lives on a lazily-minted host
@@ -283,12 +286,12 @@ const P_HEIGHT_EXACT: u32 = u32::MAX - 812;
 /// `LinearLayout.setOrientation` — 0=HORIZONTAL, 1=VERTICAL.
 pub(crate) const P_ORIENTATION: u32 = 0xFFFD_FFDD;
 /// CompoundButton checked state / RadioGroup's checked child id.
-const P_CHECKED: u32 = 0xFFFD_FFDC;
+pub(crate) const P_CHECKED: u32 = 0xFFFD_FFDC;
 const P_RADIO_CHECKED: u32 = 0xFFFD_FFDB;
 /// Explicit `setClickable` state. Android views consume touches when
 /// clickable even without an OnClickListener — TabView relies on its
 /// performClick override exactly that way.
-const P_CLICKABLE: u32 = u32::MAX - 600;
+pub(crate) const P_CLICKABLE: u32 = u32::MAX - 600;
 /// View alpha (`setAlpha`/XML alpha); zero-alpha views must not paint.
 const P_ALPHA: u32 = u32::MAX - 603;
 const P_TRANSX: u32 = u32::MAX - 943;
@@ -12730,6 +12733,23 @@ pub(crate) fn dispatch_touch(
                                 "[touchdbg] h{v} performClick listener={listener:?} class={}",
                                 listener.map(|h| vm.dbg_class_of(h)).unwrap_or_default()
                             );
+                        }
+                        if let Some(key_v) = pseudo_get(vm, v, P_PREFERENCE_KEY) {
+                            let checked = pint(vm, v, P_CHECKED) == 0;
+                            pseudo_set(vm, v, P_CHECKED, V::I32(checked as i32));
+                            if let Some(key) = sv(vm, key_v) {
+                                super::android::set_default_preference_boolean(vm, &key, checked);
+                            }
+                            if let Some(V::Ref(state_h)) =
+                                pseudo_get(vm, v, P_PREFERENCE_STATE_VIEW)
+                            {
+                                let label = jstr(vm, if checked { "ON" } else { "OFF" });
+                                pseudo_set(vm, state_h, P_TEXT, label);
+                                pseudo_set(vm, state_h, P_TEXT_DISPLAY, label);
+                                mark_layout_requested(vm, state_h);
+                            }
+                            vm.touch_gesture_target = 0;
+                            return Ok(true);
                         }
                         if let Some(V::Ref(menu)) = pseudo_get(vm, v, P_MENU_OVERFLOW_BUTTON) {
                             if menu != 0 {
