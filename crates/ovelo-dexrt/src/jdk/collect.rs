@@ -4002,10 +4002,6 @@ fn strtokenizer_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>
         "<init>" => {
             if let Some(V::Ref(h)) = args.first() {
                 let text = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
-                let delims = match args.get(2) {
-                    Some(v) => sv(vm, *v).unwrap_or_default(),
-                    None => String::new(),
-                };
                 let ret = matches!(args.get(3), Some(V::I32(1)));
                 if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(*h) {
                     *state = HostState::StrBuf(text);
