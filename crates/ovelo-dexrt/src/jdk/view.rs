@@ -15380,6 +15380,9 @@ pub(crate) fn add_content_view(vm: &mut Vm, activity: u32, content: V) {
 
 pub(crate) fn set_content_view(vm: &mut Vm, activity: u32, content: V) {
     let cv = content_view_value(vm, activity, content);
+    if crate::dbg_flag("OVELO_VIEWDBG") {
+        eprintln!("[viewdbg] set_content_view act=h{activity} content={content:?} cv={cv:?}");
+    }
     if matches!(cv, V::Ref(0)) {
         return;
     }

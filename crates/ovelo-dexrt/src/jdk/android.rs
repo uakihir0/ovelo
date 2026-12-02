@@ -9165,13 +9165,34 @@ fn context_call(
                 .and_then(|w| view::decor_of(vm, w))
                 .and_then(|root| view::find_in_tree(vm, root, id))
                 .unwrap_or(0);
-            let hit = if decor_hit != 0 {
+            let mut hit = if decor_hit != 0 {
                 decor_hit
             } else {
                 view::content_root(vm, act)
                     .and_then(|root| view::find_in_tree(vm, root, id))
                     .unwrap_or(0)
             };
+            if hit == 0 {
+                // AppCompat inflates into its own decor subtree whose
+                // attachment to the window decor is dex-side best-effort;
+                // when that link is missing the lookup must still find the
+                // content — retry across every inflated root like the
+                // Window arm does. NewPipe's drawer_layout lives exactly
+                // there: fully inflated, attached under the DrawerLayout,
+                // yet invisible to Activity.findViewById without this.
+                for i in (0..vm.view_roots.len()).rev() {
+                    if let Some(h) = view::find_in_tree(vm, vm.view_roots[i], id) {
+                        hit = h;
+                        break;
+                    }
+                }
+            }
+            if hit == 0 && crate::dbg_flag("OVELO_VIEWDBG") {
+                eprintln!(
+                    "[viewdbg] actFindViewById {id:#x} miss roots={:?}",
+                    vm.view_roots
+                );
+            }
             Some(Some(V::Ref(hit)))
         }
         "setContentView" => {
