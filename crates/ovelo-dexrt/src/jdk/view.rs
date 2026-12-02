@@ -3145,6 +3145,16 @@ pub(crate) fn call(
                 ))
             } else if name == "convertToString" {
                 Some(Some(jstr(vm, "")))
+            } else if name == "swapCursor" || name == "changeCursor" {
+                let old = pseudo_get(vm, this, P_CURSORADAPTER_CURSOR).unwrap_or(V::Ref(0));
+                let cursor = args.get(1).copied().unwrap_or(V::Ref(0));
+                pseudo_set(vm, this, P_CURSORADAPTER_CURSOR, cursor);
+                adapter_notify_views(vm, this);
+                if name == "swapCursor" {
+                    Some(Some(old))
+                } else {
+                    Some(Some(V::Ref(0)))
+                }
             } else {
                 Some(Some(V::Ref(0)))
             }
