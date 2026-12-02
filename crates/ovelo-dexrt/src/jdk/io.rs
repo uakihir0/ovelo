@@ -2489,9 +2489,19 @@ fn file_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
             // File(path) / File(parent, child) — fold the args into the
             // receiver's stored path. A File parent contributes its own
             // stored path; everything else reads as its string form.
+            // A File parent contributes its stored path — sv() cannot
+            // stringify host objects, which used to silently drop the
+            // parent from File(parent, child) constructions.
             let parts: Vec<String> = args[1..]
                 .iter()
-                .map(|v| sv(vm, *v).unwrap_or_default())
+                .map(|v| {
+                    sv(vm, *v)
+                        .or_else(|| match v {
+                            V::Ref(h) => s(vm, *h),
+                            _ => None,
+                        })
+                        .unwrap_or_default()
+                })
                 .filter(|p| !p.is_empty())
                 .collect();
             if let Some(V::Ref(h)) = args.first() {
