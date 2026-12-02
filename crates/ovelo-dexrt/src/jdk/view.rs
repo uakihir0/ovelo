@@ -2342,6 +2342,7 @@ const P_ARRAYADAPTER_LAYOUT: u32 = u32::MAX - 808;
 const P_ARRAYADAPTER_TEXT_ID: u32 = u32::MAX - 809;
 const P_ARRAYADAPTER_CONTEXT: u32 = u32::MAX - 810;
 const P_ADAPTERVIEW_COUNT: u32 = u32::MAX - 822;
+const P_ADAPTERVIEW_EMPTY: u32 = u32::MAX - 826;
 /// NumberPicker value bounds/current value. The host renders a compact
 /// text picker approximation rather than Android's full wheel selector.
 const P_NPICK_MIN: u32 = u32::MAX - 823;
@@ -2442,6 +2443,21 @@ fn adapter_track_view(vm: &mut Vm, adapter: u32, view: u32) {
             items.push(V::Ref(view));
         }
     }
+}
+
+fn update_adapter_empty_state(vm: &mut Vm, view: u32) {
+    let empty = match pseudo_get(vm, view, P_ADAPTERVIEW_EMPTY) {
+        Some(V::Ref(h)) if h != 0 => h,
+        _ => return,
+    };
+    let count = pseudo_get(vm, view, P_ADAPTERVIEW_COUNT)
+        .map(i32v)
+        .unwrap_or(0);
+    let has_items = count > 0;
+    pseudo_set(vm, empty, P_VIS, V::I32(if has_items { 8 } else { 0 }));
+    pseudo_set(vm, view, P_VIS, V::I32(if has_items { 0 } else { 8 }));
+    mark_layout_requested(vm, empty);
+    mark_layout_requested(vm, view);
 }
 
 fn refresh_adapter_view(vm: &mut Vm, view: u32) {
@@ -2593,6 +2609,7 @@ fn refresh_adapter_view(vm: &mut Vm, view: u32) {
     }
     mark_layout_requested(vm, view);
     vm.view_gen = vm.view_gen.wrapping_add(1);
+    update_adapter_empty_state(vm, view);
 }
 
 fn adapter_notify_views(vm: &mut Vm, adapter: u32) {
@@ -3002,6 +3019,13 @@ pub(crate) fn call(
                 _ => V::Ref(0),
             };
             Some(Some(item))
+        }
+        "setEmptyView" => {
+            if let Some(V::Ref(empty)) = args.get(1).copied() {
+                pseudo_set(vm, this, P_ADAPTERVIEW_EMPTY, V::Ref(empty));
+                update_adapter_empty_state(vm, this);
+            }
+            Some(None)
         }
         "setAdapter"
             if class.contains("RecyclerView")
