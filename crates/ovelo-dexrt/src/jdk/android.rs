@@ -9555,19 +9555,14 @@ fn context_call(
         | "onActivityResult"
         | "onNewIntent"
         | "onRequestPermissionsResult"
-        | "onCreateOptionsMenu"
-        | "onOptionsItemSelected"
         | "onCreateContextMenu"
-        | "onContextItemSelected"
         | "onOptionsMenuClosed"
-        | "onPrepareOptionsMenu"
         | "onConfigurationChanged"
         | "onLowMemory"
         | "onTrimMemory"
         | "onMultiWindowModeChanged"
         | "onPictureInPictureModeChanged"
         | "onWindowAttributesChanged"
-        | "onMenuOpened"
         | "onContextMenuClosed"
         | "onAttachedToWindow"
         | "onDetachedFromWindow"
@@ -9584,6 +9579,12 @@ fn context_call(
             // re-dispatching here would recurse through super.onX().
             Some(None)
         }
+        // These Activity callbacks are boolean even when their default
+        // implementation is otherwise empty. Returning the void sentinel
+        // here makes a guest that inherits the framework implementation
+        // fail verification with a result-type mismatch.
+        "onCreateOptionsMenu" | "onPrepareOptionsMenu" => Some(Some(V::I32(1))),
+        "onOptionsItemSelected" | "onContextItemSelected" | "onMenuOpened" => Some(Some(V::I32(0))),
         _ => {
             let _ = (class, sig);
             None
