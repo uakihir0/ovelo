@@ -6386,6 +6386,17 @@ impl Vm {
         kind: InvokeKind,
         skip_host: bool,
     ) -> Rt<Option<V>> {
+        if crate::dbg_flag("OVELO_CORDBG") {
+            if let Some(d) = self.dex_of(midx) {
+                if let Ok(m) = d.method(gl(midx)) {
+                    if let (Ok(td), Ok(n)) = (d.type_descriptor(m.class_idx as u32), d.string(m.name_idx)) {
+                        if td.starts_with("Lkotlinx/coroutines/") && matches!(n.as_str(), "run" | "resume" | "dispatch" | "invokeSuspend" | "runSafely" | "execute" | "runTask") {
+                            eprintln!("[cordbg] {td}.{n}");
+                        }
+                    }
+                }
+            }
+        }
         // Serialize with JNI entry points: guest `.so`s spawn real
         // pthreads whose env calls must not alias the interpreter's
         // heap access (recursive mutex — nested invoke/JNI re-enters
