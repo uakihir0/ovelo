@@ -4122,7 +4122,80 @@ fn url_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             // URL(String) / URL(URL, String) — keep the spec text so the
             // component getters can parse it. A base URL resolves a
             // relative spec by joining at the last '/' of its path.
-            let (spec, base) = if args.len() >= 3 {
+            // URI's componentwise constructors (scheme, authority, path,
+            // ...) are strings too: rebuild the composite instead of
+            // dropping every part but one.
+            let componentwise = args.len() >= 3
+                && args[1..]
+                    .iter()
+                    .all(|v| matches!(v, V::Ref(_) | V::I32(_)))
+                && {
+                    // (URL, String) is a base+spec pair — the first arg is a
+                    // URL host object, not a scheme string.
+                    !matches!(args.get(1), Some(V::Ref(h)) if matches!(vm.heap.get(*h), Some(Obj::Host { desc, .. }) if desc == "Ljava/net/URL;"))
+                };
+            let parts: Vec<String> = if componentwise {
+                args[1..]
+                    .iter()
+                    .map(|v| match v {
+                        V::Ref(_) => sv(vm, *v).unwrap_or_default(),
+                        V::I32(i) => i.to_string(),
+                        _ => String::new(),
+                    })
+                    .collect()
+            } else {
+                vec![]
+            };
+            let (spec, base) = if componentwise {
+                let scheme = parts.first().cloned().unwrap_or_default();
+                let rest = &parts[1..];
+                let has_port_form = rest.len() >= 6;
+                let (authority, path, query, fragment) = if has_port_form {
+                    // (scheme, userInfo, host, port, path, query, fragment)
+                    let userinfo = &rest[0];
+                    let host = &rest[1];
+                    let port = &rest[2];
+                    let auth = if host.is_empty() {
+                        String::new()
+                    } else if port != "-1" {
+                        format!("{host}:{port}")
+                    } else {
+                        host.clone()
+                    };
+                    let auth = if !userinfo.is_empty() {
+                        format!("{userinfo}@{auth}")
+                    } else {
+                        auth
+                    };
+                    (auth, rest[3].clone(), rest[4].clone(), rest[5].clone())
+                } else {
+                    // (scheme, authority, path[, query[, fragment]])
+                    let authority = rest.first().cloned().unwrap_or_default();
+                    let path = rest.get(1).cloned().unwrap_or_default();
+                    let query = rest.get(2).cloned().unwrap_or_default();
+                    let fragment = rest.get(3).cloned().unwrap_or_default();
+                    (authority, path, query, fragment)
+                };
+                let mut u = String::new();
+                if !scheme.is_empty() {
+                    u.push_str(&scheme);
+                    u.push(':');
+                }
+                if !authority.is_empty() {
+                    u.push_str("//");
+                    u.push_str(&authority);
+                }
+                u.push_str(&path);
+                if !query.is_empty() {
+                    u.push('?');
+                    u.push_str(&query);
+                }
+                if !fragment.is_empty() {
+                    u.push('#');
+                    u.push_str(&fragment);
+                }
+                (u, String::new())
+            } else if args.len() >= 3 {
                 (sv(vm, args[2]).unwrap_or_default(), t.clone())
             } else {
                 (
@@ -4161,9 +4234,18 @@ fn url_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
         "openStream" | "getContent" => Some(Some(url_input_stream(vm, &t))),
         "toURI" => Some(Some(host(vm, "Ljava/net/URI;", HostState::StrBuf(t)))),
         "toURL" => Some(Some(host(vm, "Ljava/net/URL;", HostState::StrBuf(t)))),
-        "getProtocol" => {
+        "getProtocol" | "getScheme" => {
             let (scheme, ..) = url_parts(&t);
             Some(Some(jstr(vm, &scheme)))
+        }
+        "create" => {
+            // static URI.create(String)
+            let spec = sv(vm, args.first().copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+            Some(Some(host(vm, "Ljava/net/URI;", HostState::StrBuf(spec))))
+        }
+        "getFragment" => {
+            let (_, _, _, _, _, frag) = url_parts(&t);
+            Some(Some(jstr(vm, &frag)))
         }
         "getHost" => {
             let (_, host_s, ..) = url_parts(&t);
