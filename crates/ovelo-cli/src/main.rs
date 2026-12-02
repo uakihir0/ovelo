@@ -1204,8 +1204,9 @@ fn register_compat_shims(
             })) as ovelo_dexrt::HostCall,
         );
     }
-    // getServiceInfo/getReceiverInfo/getActivityInfo → the declared
-    // info object, or NameNotFoundException like a real PackageManager.
+    // getServiceInfo/getReceiverInfo → the declared info object, or
+    // NameNotFoundException like a real PackageManager. ActivityInfo is
+    // handled by the dexrt builtin so it can carry manifest meta-data.
     for (info_desc, meth, ret_desc, names) in [
         (
             "Landroid/content/pm/ServiceInfo;",
@@ -1218,12 +1219,6 @@ fn register_compat_shims(
             "getReceiverInfo",
             "(Landroid/content/ComponentName;I)Landroid/content/pm/ActivityInfo;",
             manifest.receivers.clone(),
-        ),
-        (
-            "Landroid/content/pm/ActivityInfo;",
-            "getActivityInfo",
-            "(Landroid/content/ComponentName;I)Landroid/content/pm/ActivityInfo;",
-            manifest.activities.clone(),
         ),
     ] {
         let pkg = manifest.package.clone();

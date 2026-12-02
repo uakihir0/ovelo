@@ -8429,10 +8429,12 @@ fn component_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
             if let Some(p) = pkg.filter(|p| !p.is_empty()) {
                 let v = jstr(vm, &p);
                 pseudo_set(vm, this, P_COMPONENT, v);
+                vm.set_object_field(this, "Landroid/content/ComponentName;", "mPackage", v);
             }
             if let Some(c) = cls.filter(|c| !c.is_empty()) {
                 let v = jstr(vm, &c);
                 pseudo_set(vm, this, P_DATA, v);
+                vm.set_object_field(this, "Landroid/content/ComponentName;", "mClass", v);
             }
             Some(None)
         }
@@ -10495,6 +10497,8 @@ fn context_call(
                         let cls = jstr(vm, &dotted(&class_of(vm, args[0])));
                         pseudo_set(vm, ch, P_COMPONENT, pkg);
                         pseudo_set(vm, ch, P_DATA, cls);
+                        vm.set_object_field(ch, "Landroid/content/ComponentName;", "mPackage", pkg);
+                        vm.set_object_field(ch, "Landroid/content/ComponentName;", "mClass", cls);
                     }
                     Some(Some(cn))
                 }
@@ -14306,7 +14310,14 @@ fn activity_info(vm: &mut Vm, component: V) -> V {
         }
     }
     let bundle = vm.alloc_host("Landroid/os/Bundle;", HostState::Map(entries));
-    pseudo_set(vm, h, crate::P_META as u32, V::Ref(bundle));
+
+    pseudo_set(vm, h, crate::P_META, V::Ref(bundle));
+    if let Some(fidx) = vm
+        .field_index_of("Landroid/content/pm/ActivityInfo;", "metaData")
+        .map(|g| vm.canon_field(g))
+    {
+        pseudo_set(vm, h, fidx, V::Ref(bundle));
+    }
     V::Ref(h)
 }
 
