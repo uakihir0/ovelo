@@ -10144,13 +10144,14 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
                 pint(vm, ch, P_MEAS_W) & 0x00FF_FFFF
             };
             let parent_exact = ((if linear_v { ph } else { pw }) >> 30) == 1;
-            let old_axis = if parent_exact { 0 } else { measured_axis };
+            let was_deferred = parent_exact && weight > 0.0 && axis_dim == 0;
+            let old_axis = if was_deferred { 0 } else { measured_axis };
             // Margins are real occupied extent whether or not the child
             // content measurement is speculative. Subtract only the
             // content extent being redistributed; keeping margins in
             // `base_total` prevents the final layout from overflowing
             // when margins are applied a second time during placement.
-            let old_total = if parent_exact { 0 } else { old_axis };
+            let old_total = if was_deferred { 0 } else { old_axis };
             // MATCH_PARENT/zero weighted children are initially measured
             // at the whole parent extent. Exclude that speculative extent
             // from the free-space calculation; their real extent is the

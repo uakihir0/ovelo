@@ -2690,6 +2690,21 @@ pub(crate) fn sfield(vm: &mut Vm, owner: &str, name: &str, ftype: &str) -> Optio
     if (owner, name) == ("Lsun/misc/Unsafe;", "theUnsafe") {
         return Some(host(vm, "Lsun/misc/Unsafe;", HostState::Empty));
     }
+    if owner == "Landroid/provider/Settings$System;" {
+        let path = match name {
+            "DEFAULT_RINGTONE_URI" => Some("ringtone"),
+            "DEFAULT_NOTIFICATION_URI" => Some("notification_sound"),
+            "DEFAULT_ALARM_ALERT_URI" => Some("alarm_alert"),
+            _ => None,
+        };
+        if let Some(path) = path {
+            return Some(host(
+                vm,
+                "Landroid/net/Uri;",
+                HostState::StrBuf(format!("content://settings/system/{path}")),
+            ));
+        }
+    }
     // android.system.OsConstants: bionic uses the Linux asm-generic
     // numbers. javac/kotlinc cannot inline them when the compiling
     // android.jar stub lacks the `final` values, so they arrive as real
