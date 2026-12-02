@@ -3037,6 +3037,12 @@ pub(crate) fn call(
             "getPrimaryStorageVolume" => {
                 Some(Some(host(vm, "Landroid/os/storage/StorageVolume;", HostState::Empty)))
             }
+            // Per-file lookup — the sandbox has exactly one volume and every
+            // guest path lives inside it, so this is the primary volume for
+            // any argument (null on real android only for unmounted paths).
+            "getStorageVolume" => {
+                Some(Some(host(vm, "Landroid/os/storage/StorageVolume;", HostState::Empty)))
+            }
             _ => Some(None),
         }
     } else if class == "Landroid/os/storage/StorageVolume;" {
