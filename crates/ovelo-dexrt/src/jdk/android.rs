@@ -10852,7 +10852,7 @@ fn context_call(
         | "onProvideKeyboardShortcuts" => Some(None),
         // Activity.findViewById searches the decor tree under the content
         // view set by setContentView; miss → null like real Android.
-        "findViewById" => {
+        "findViewById" | "requireViewById" => {
             let act = match args.first() {
                 Some(V::Ref(h)) => *h,
                 _ => 0,

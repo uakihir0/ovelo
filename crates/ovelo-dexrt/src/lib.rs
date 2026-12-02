@@ -626,6 +626,12 @@ pub struct Vm {
     /// resolved from the owning view's frame at delivery, not when
     /// `addCallback` runs (the view may not be laid out yet).
     pub(crate) pending_surface: Vec<(u32, u32, u32)>,
+    /// Canonical host view and controller for a Jetpack Navigation
+    /// `NavHostFragment`. AppCompat's inflater can create a duplicate
+    /// host-side view for the same id; keyed navigation tags therefore
+    /// need a canonical parent fallback.
+    pub(crate) nav_host_view: u32,
+    pub(crate) nav_controller_obj: u32,
     /// Registered `(holder, callback)` pairs kept for redispatching
     /// `surfaceChanged` when the owning view's frame later changes
     /// (e.g. it was 0x0 when `addCallback` ran).
@@ -1309,6 +1315,8 @@ impl Vm {
             activity_callbacks: Vec::new(),
             delayed_runnables: Vec::new(),
             pending_surface: Vec::new(),
+            nav_host_view: 0,
+            nav_controller_obj: 0,
             surface_cbs: Vec::new(),
             pending_host_retry: Vec::new(),
             host_throw: None,

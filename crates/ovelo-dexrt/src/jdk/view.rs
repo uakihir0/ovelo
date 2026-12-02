@@ -5100,7 +5100,17 @@ pub(crate) fn call(
             let tag = args.get(1).copied().unwrap_or(V::Ref(0));
             Some(Some(V::Ref(find_tag_in_tree(vm, this, tag).unwrap_or(0))))
         }
-        "getParent" => Some(Some(pseudo_get(vm, this, P_PARENT).unwrap_or(V::Ref(0)))),
+        "getParent" => {
+            let mut parent = pseudo_get(vm, this, P_PARENT).unwrap_or(V::Ref(0));
+            if matches!(parent, V::Ref(0))
+                && vm.nav_host_view != 0
+                && this != vm.nav_host_view
+                && view_id(vm, this) == view_id(vm, vm.nav_host_view)
+            {
+                parent = V::Ref(vm.nav_host_view);
+            }
+            Some(Some(parent))
+        }
         "getRootView" => {
             let mut cur = this;
             for _ in 0..64 {
@@ -7633,6 +7643,47 @@ fn new_fragment_host_callbacks(vm: &mut Vm, activity: u32) -> Option<u32> {
     vm.instantiate_ctor(desc, midx, &[V::Ref(activity)]).ok()
 }
 
+fn instantiate_nav_controller(vm: &mut Vm, ctx: V) -> V {
+    let mut candidates = vec![
+        "Landroidx/navigation/NavHostController;".to_string(),
+        "Landroidx/navigation/o;".to_string(),
+        "Landroidx/navigation/NavController;".to_string(),
+    ];
+    // R8 frequently renames NavHostController, while its public base
+    // class keeps the canonical name. Scan for any dex subclass so the
+    // same host bridge works across per-app obfuscation maps.
+    for d in &vm.dexes {
+        for def in d.class_defs() {
+            let Ok(desc) = d.type_descriptor(def.class_idx) else {
+                continue;
+            };
+            if desc != "Landroidx/navigation/NavController;"
+                && vm.extends_named(&desc, "NavController")
+                && !candidates.contains(&desc)
+            {
+                candidates.insert(0, desc);
+            }
+        }
+    }
+    for desc in candidates {
+        if vm.type_index_of(&desc).is_none() {
+            continue;
+        }
+        let Some((ctor, _)) = vm
+            .ctor_list(&desc)
+            .iter()
+            .find(|(_, ps)| ps.len() == 1)
+            .cloned()
+        else {
+            continue;
+        };
+        if let Ok(h) = vm.instantiate_ctor(&desc, ctor, &[ctx]) {
+            return V::Ref(h);
+        }
+    }
+    V::Ref(0)
+}
+
 /// Instantiate and wire a static `<fragment>` enough for the dex
 /// FragmentManager's own lookup/lifecycle code to use it. AndroidX in
 /// these APKs is often class-merged or partially obfuscated, so the
@@ -7657,6 +7708,22 @@ fn inflate_static_fragment(
     let Ok(frag) = vm.instantiate_ctor(&desc, midx, &[]) else {
         return;
     };
+    if desc == "Landroidx/navigation/fragment/NavHostFragment;" {
+        let nav = instantiate_nav_controller(vm, ctx);
+        if crate::dbg_flag("OVELO_FRAGDBG") {
+            eprintln!("[fragdbg] navhost container h{container} nav={nav:?}");
+        }
+        if let V::Ref(navh) = nav {
+            if navh != 0 {
+                pseudo_set(vm, container, tag_key(2_131_231_001), nav);
+                pseudo_set(vm, frag, tag_key(2_131_231_001), nav);
+                vm.nav_host_view = container;
+                if let V::Ref(nh) = nav {
+                    vm.nav_controller_obj = nh;
+                }
+            }
+        }
+    }
     let mut host = 0u32;
     let mut manager = 0u32;
     if let V::Ref(act) = ctx {
