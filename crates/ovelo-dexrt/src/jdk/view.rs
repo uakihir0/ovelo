@@ -9205,7 +9205,19 @@ fn lp_px(vm: &Vm, v: V) -> Option<i32> {
         // decoding loses the TYPE_ATTRIBUTE tag, but values in this id
         // range are never literal pixels; resolving a missing theme item
         // to None is still the safe outcome.
-        let mut ev = theme_attr_entry(vm, id)?.clone();
+        let mut ev = match theme_attr_entry(vm, id) {
+            Some(ev) => ev.clone(),
+            None if id == 0x0101_02eb || res.entry_name(id) == Some("actionBarSize") => {
+                // AppCompat themes normally bind actionBarSize to
+                // mtrl_toolbar_default_height (56dp at the runtime's mdpi
+                // metrics). When a partially materialized theme chain lacks
+                // that item, Android still cannot treat the raw attribute id
+                // as pixels; use the platform control height rather than
+                // collapsing the content margin/toolbar measurement.
+                return Some(56);
+            }
+            None => return None,
+        };
         for _ in 0..8 {
             match ev.data_type {
                 0x05..=0x06 => return Some(crate::res::typed_px(&ev) as i32),
