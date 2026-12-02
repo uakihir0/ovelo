@@ -2912,6 +2912,41 @@ pub(crate) fn call(
             "isExternalStorageManager" => Some(Some(V::I32(1))),
             _ => Some(None),
         }
+    } else if class == "Landroid/os/storage/StorageManager;" {
+        match name {
+            // The guest sandbox exposes exactly one volume: the primary
+            // emulated shared storage tree. Apps enumerate it through
+            // the (hidden on newer APIs) volume list — Material Files
+            // crashes when no primary volume shows up.
+            "getStorageVolumes" | "getVolumeList" => {
+                let vol = host(vm, "Landroid/os/storage/StorageVolume;", HostState::Empty);
+                Some(Some(host(vm, "Ljava/util/ArrayList;", HostState::List(vec![vol]))))
+            }
+            "getPrimaryStorageVolume" => {
+                Some(Some(host(vm, "Landroid/os/storage/StorageVolume;", HostState::Empty)))
+            }
+            _ => Some(None),
+        }
+    } else if class == "Landroid/os/storage/StorageVolume;" {
+        match name {
+            // Hidden pre-R accessors that Material Files reaches
+            // reflectively — keep them exact so `Method.invoke` resolves.
+            "getPath" => Some(Some(jstr(vm, "/storage/emulated/0"))),
+            "getPathFile" | "getDirectory" => Some(Some(host(
+                vm,
+                "Ljava/io/File;",
+                HostState::Path("/storage/emulated/0".into()),
+            ))),
+            "isPrimary" => Some(Some(V::I32(1))),
+            "isRemovable" => Some(Some(V::I32(0))),
+            "isEmulated" => Some(Some(V::I32(1))),
+            "getState" => Some(Some(jstr(vm, "mounted"))),
+            "getDescription" => Some(Some(jstr(vm, "Internal storage"))),
+            // The primary volume has no UUID on Android (null).
+            "getUuid" => Some(Some(V::Ref(0))),
+            "getMediaStoreVolumeName" => Some(Some(jstr(vm, "external_primary"))),
+            _ => Some(None),
+        }
     } else if desc_is_a(class, "Landroid/os/AsyncTask;") {
         match name {
             "execute" | "executeOnExecutor" => {
