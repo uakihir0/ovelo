@@ -10488,11 +10488,16 @@ fn context_call(
                     let c = class_of(vm, args[0]);
                     Some(Some(jstr(vm, &dotted(&c))))
                 }
-                "getComponentName" => Some(Some(host(
-                    vm,
-                    "Landroid/content/ComponentName;",
-                    HostState::StrBuf(dotted(&class_of(vm, args[0]))),
-                ))),
+                "getComponentName" => {
+                    let cn = host(vm, "Landroid/content/ComponentName;", HostState::Empty);
+                    if let V::Ref(ch) = cn {
+                        let pkg = jstr(vm, &vm.guest_package.clone().unwrap_or_default());
+                        let cls = jstr(vm, &dotted(&class_of(vm, args[0])));
+                        pseudo_set(vm, ch, P_COMPONENT, pkg);
+                        pseudo_set(vm, ch, P_DATA, cls);
+                    }
+                    Some(Some(cn))
+                }
                 "getIntent" => {
                     // The launch Intent recorded by the runner when the
                     // activity was started via startActivity; otherwise a
