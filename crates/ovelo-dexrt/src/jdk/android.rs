@@ -8737,6 +8737,8 @@ fn context_call(
         | "dismissDialog"
         | "removeDialog"
         | "managedQuery"
+        | "startManagingCursor"
+        | "stopManagingCursor"
         | "requestDragAndDropPermissions"
         | "startLocalVoiceInteraction"
         | "stopLocalVoiceInteraction"
