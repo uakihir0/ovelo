@@ -6582,10 +6582,18 @@ impl Vm {
                     return self.invoke_proxy(midx, recv, &args);
                 }
                 let ci = self.heap.class_of(recv).unwrap_or(GX_NONE);
-                match self.resolve_virtual(midx, ci, true) {
+                let rl = match self.resolve_virtual(midx, ci, true) {
                     Ok(l) => l,
                     Err(_) => return self.call_builtin(midx, &args, true),
+                };
+                if crate::dbg_flag("OVELO_IRESDBG") {
+                    if let Ok(ms) = self.method_sig(midx) {
+                        if ms.1 == "getWidth" || ms.1 == "getHeight" {
+                            eprintln!("[ires] {} recvclass={} -> resolved {}", self.describe_method(midx), self.dbg_class_of(recv), self.describe_method(rl.midx));
+                        }
+                    }
                 }
+                rl
             }
             InvokeKind::Super { caller_class } => {
                 let sup = self
@@ -6791,6 +6799,13 @@ impl Vm {
                             },
                         },
                     };
+                    if crate::dbg_flag("OVELO_IRESDBG") {
+                        if let Ok(ms) = self.method_sig(loc.midx) {
+                            if ms.1 == "getWidth" || ms.1 == "getHeight" {
+                                eprintln!("[fastget] {} h{h} field={} stored={:?} -> {:?}", self.describe_method(loc.midx), self.describe_field(f), stored, v);
+                            }
+                        }
+                    }
                     return Ok(Some(v));
                 }
             }
@@ -7807,6 +7822,22 @@ impl Vm {
                 } else { None }
             } else { None }
         } else { None };
+        let cimpl_sample: Option<String> = if !*ADBG.get_or_init(|| std::env::var_os("OVELO_AEQDBG").is_some()) { None } else { match self.method_sig(loc.midx) {
+            Ok(sig) => {
+                let n = &sig.1;
+                if ((n.starts_with("getMaxWidth-impl") || n.starts_with("getMinWidth-impl") || n.starts_with("getMaxHeight-impl") || n.starts_with("getMinHeight-impl")) && sig.0.contains("Constraints"))
+                    || n == "onMeasuredSizeChanged"
+                    || (n == "equals-impl0" && (sig.0.contains("Constraints") || sig.0.contains("IntSize")) && args.len() == 2 && matches!(args[0], V::I64(x) if x != 0))
+                    || n.starts_with("setMeasuredSize") || n.starts_with("setMeasurementConstraints")
+                    || n == "setMeasureResult$ui"
+                    || ((n == "getWidth" || n == "getHeight") && args.len() == 1)
+                    || n == "measure-3p2s80s" 
+                    || (n == "coerceIn" && sig.0.contains("MathKt")) {
+                    Some(format!("{}.{}{} args={:?}", sig.0, sig.1, sig.2, args))
+                } else { None }
+            }
+            _ => None,
+        } };
         let out = self.exec_frame_inner(loc, args);
         if let Some((a, b)) = ae_sample {
             let desc = |v: &V| match v {
@@ -7840,6 +7871,9 @@ impl Vm {
                 other => format!("{other:?}"),
             };
             eprintln!("[aeqr] {} vs {} -> {:?}", desc(&a), desc(&b), out.as_ref().ok().copied().flatten());
+        }
+        if let Some(d) = cimpl_sample {
+            eprintln!("[cimpl] {d} -> {:?}", out.as_ref().ok().copied().flatten());
         }
         out
     }
@@ -7882,7 +7916,7 @@ impl Vm {
         if *CDBG.get_or_init(|| std::env::var_os("OVELO_CONSTRAINTDBG").is_some()) {
             if let Ok(sig) = self.method_sig(loc.midx) {
                 let n = &sig.1;
-                if n.contains("onstraints") || n.starts_with("measureAndLayout") || n.starts_with("doRemeasure") || n.starts_with("remeasure") || n.starts_with("forceMeasure") {
+                if n.contains("onstraints") || n.starts_with("measureAndLayout") || n.starts_with("doRemeasure") || n.starts_with("remeasure") || n.starts_with("forceMeasure") || (n == "layout" && sig.0.contains("compose")) || (n == "measure" && sig.0.contains("compose")) {
                     eprintln!("[cstr] {}.{}{} args={:?}", sig.0, sig.1, sig.2, args);
                 }
                 if n == "areEqual" && sig.0.contains("Intrinsics") && false {
