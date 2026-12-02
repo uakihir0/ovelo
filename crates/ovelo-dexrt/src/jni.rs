@@ -956,8 +956,24 @@ fn find_field_id(clazz: u64, name_p: u64, sig_p: u64, is_static: bool) -> u64 {
             v.jni_fids.push(g);
             return v.jni_fids.len() as u64;
         }
-        eprintln!("[jni] GetFieldID miss {name}");
-        return 0;
+        // No dex reference exists when only native code touches the
+        // field (`FileDescriptor.descriptor` is written/read purely
+        // inside JNI syscall libs). Object field storage is keyed by
+        // the fid bits alone, so a stable named ref works the same as
+        // for statics — as long as repeat lookups dedup to one slot.
+        let owner = desc.clone().unwrap_or_default();
+        if let Some(idx) = v
+            .jni_named_fields
+            .iter()
+            .position(|(o, n, t)| *o == owner && *n == name && *t == sig)
+        {
+            v.jni_fids.push(GX_NAMED | idx as u64);
+            return v.jni_fids.len() as u64;
+        }
+        v.jni_named_fields.push((owner, name.clone(), sig.clone()));
+        let idx = (v.jni_named_fields.len() - 1) as u64;
+        v.jni_fids.push(GX_NAMED | idx);
+        return v.jni_fids.len() as u64;
     }
     let Some(ci) = ci else { return 0 };
     if is_static {

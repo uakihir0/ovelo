@@ -6622,15 +6622,30 @@ impl Vm {
                 // A dex `native` method resolves to a loaded `.so`: the
                 // `Java_<cls>_<name>` symbol or a RegisterNatives binding.
                 if let Some(addr) = jni::native_addr(self, &class, &name, &sig) {
-                    return jni::dispatch_native(
+                    let r = jni::dispatch_native(
                         self,
                         addr,
                         &class,
                         &ret_desc,
                         matches!(kind, InvokeKind::Static),
                         &args,
-                    )
-                    .map(void_resolved);
+                    );
+                    // A native that throws through the JNI env (Throw /
+                    // ThrowNew) expects the exception to be pending in the
+                    // caller — propagate it instead of resuming with the
+                    // native's (typically null) return bits.
+                    if self.jni_pending_exc != 0 {
+                        let h = self.jni_pending_exc;
+                        self.jni_pending_exc = 0;
+                        if h == u32::MAX {
+                            return Err(self.throw_builtin(
+                                "Ljava/lang/RuntimeException;",
+                                "JNI ThrowNew",
+                            ));
+                        }
+                        return Err(E::Throw(h));
+                    }
+                    return r.map(void_resolved);
                 }
                 return self
                     .stub_placeholder(loc.midx, &ret_desc, &name, &class, &args)
