@@ -3818,7 +3818,7 @@ fn random_call(vm: &mut Vm, name: &str, args: &[V], secure: bool) -> Option<Opti
                     }
                 }
             }
-            return None;
+            return Some(None);
         }
         "ints" | "longs" | "doubles" => {
             return Some(Some(host(
