@@ -30,11 +30,11 @@ struct HttpSpec {
     body: Vec<u8>,
 }
 
-struct HttpResp {
-    code: u16,
-    message: String,
-    headers: Vec<(String, String)>,
-    body: Vec<u8>,
+pub(crate) struct HttpResp {
+    pub(crate) code: u16,
+    pub(crate) message: String,
+    pub(crate) headers: Vec<(String, String)>,
+    pub(crate) body: Vec<u8>,
 }
 
 struct HttpSlot {
@@ -61,13 +61,17 @@ fn agent() -> &'static ureq::Agent {
 }
 
 pub(crate) fn blocking_get(url: &str) -> std::result::Result<(u16, Vec<u8>), String> {
-    let r = do_fetch(HttpSpec {
+    let r = blocking_get_full(url)?;
+    Ok((r.code, r.body))
+}
+
+pub(crate) fn blocking_get_full(url: &str) -> std::result::Result<HttpResp, String> {
+    do_fetch(HttpSpec {
         method: "GET".into(),
         url: url.into(),
         headers: vec![("Accept".into(), "*/*".into())],
         body: vec![],
-    })?;
-    Ok((r.code, r.body))
+    })
 }
 
 fn do_fetch(spec: HttpSpec) -> std::result::Result<HttpResp, String> {
