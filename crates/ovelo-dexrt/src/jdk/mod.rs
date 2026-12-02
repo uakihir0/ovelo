@@ -2515,6 +2515,18 @@ pub(crate) fn sfield(vm: &mut Vm, owner: &str, name: &str, ftype: &str) -> Optio
         return Some(host(vm, "Lsun/misc/Unsafe;", HostState::Empty));
     }
     let v: V = match (owner, name) {
+        // Legacy `android.os.AsyncTask` executors are still read directly
+        // by a lot of library code. SERIAL executes one task at a time;
+        // THREAD_POOL admits them all — both ride the executor queue.
+        ("Landroid/os/AsyncTask;", "THREAD_POOL_EXECUTOR") | ("Landroid/os/AsyncTask;", "SERIAL_EXECUTOR") => {
+            let v = host(vm, "Ljava/util/concurrent/ExecutorService;", HostState::Empty);
+            if name == "SERIAL_EXECUTOR" {
+                if let V::Ref(h) = v {
+                    vm.single_executors.insert(h);
+                }
+            }
+            return Some(v);
+        }
         ("Ljava/lang/Integer;", "MAX_VALUE") => V::I32(i32::MAX),
         ("Ljava/lang/Integer;", "MIN_VALUE") => V::I32(i32::MIN),
         ("Ljava/lang/Integer;", "SIZE") => V::I32(32),
