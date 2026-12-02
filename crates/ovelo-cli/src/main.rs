@@ -1728,6 +1728,23 @@ fn webview_file_request(
     data_dir: &std::path::Path,
     url: &str,
 ) -> Option<ovelo_host::WebViewRequest> {
+    for scheme in ["https://localhost", "http://localhost"] {
+        if let Some(rest) = url.strip_prefix(scheme) {
+            let root = extract_webview_assets(vm, data_dir)?;
+            // Capacitor's local bridge origin represents the configured
+            // webDir (`public` in the stock template), not the APK asset root.
+            let web_root = if root.join("public/index.html").is_file() {
+                root.join("public")
+            } else {
+                root
+            };
+            let port = webview_asset_server(&web_root)?;
+            let path = rest.split(['?', '#']).next().unwrap_or_default();
+            return Some(ovelo_host::WebViewRequest::LoadUrl(format!(
+                "http://127.0.0.1:{port}/{path}"
+            )));
+        }
+    }
     if let Some(asset) = url.strip_prefix("https://appassets.androidplatform.net/assets/") {
         let asset = asset.split(['?', '#']).next().unwrap_or_default();
         if asset.is_empty() {

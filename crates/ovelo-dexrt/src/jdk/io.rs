@@ -4413,22 +4413,32 @@ fn json_obj(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
                     let t = v_to_s(vm, x);
                     jstr(vm, &t)
                 }
-                None => jstr(
+                None if name == "optString" => jstr(
                     vm,
                     &args.get(2).and_then(|d| sv(vm, *d)).unwrap_or_default(),
                 ),
+                None => {
+                    let key = sv(vm, args[1]).unwrap_or_default();
+                    return Err(vm.throw_builtin(
+                        "Lorg/json/JSONException;",
+                        &format!("No value for {key}"),
+                    ));
+                }
             })
         }
         "getInt" | "optInt" | "getLong" | "optLong" | "getDouble" | "optDouble" | "getBoolean"
-        | "optBoolean" => {
-            let dflt = args.get(1 + (name.starts_with('o') as usize));
-            match map_get(vm, h, args[1]) {
-                Some(v) if !matches!(v, V::Ref(0)) => {
-                    Some(json_coerce_number(vm, json_unbox(vm, v), name))
-                }
-                _ => Some(dflt.copied().unwrap_or(V::I32(0))),
+        | "optBoolean" => match map_get(vm, h, args[1]) {
+            Some(v) if !matches!(v, V::Ref(0)) => {
+                Some(json_coerce_number(vm, json_unbox(vm, v), name))
             }
-        }
+            _ if name.starts_with('o') => Some(args.get(2).copied().unwrap_or(V::I32(0))),
+            _ => {
+                let key = sv(vm, args[1]).unwrap_or_default();
+                return Err(
+                    vm.throw_builtin("Lorg/json/JSONException;", &format!("No value for {key}"))
+                );
+            }
+        },
         "has" | "isNull" => {
             let has = map_get(vm, h, args[1]);
             Some(V::I32(

@@ -2971,7 +2971,7 @@ pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, frame: u32, win_w: i32,
             let text = info
                 .text
                 .as_deref()
-                .map(|t| format!(" text={:?}", &t.chars().take(32).collect::<String>()))
+                .map(|t| format!(" text={:?}", t.chars().take(32).collect::<String>()))
                 .unwrap_or_default();
             out.push(format!(
                 "{}h{} {} frame={:?} vis={} a={:.2} kids={}{}",
