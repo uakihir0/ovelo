@@ -9291,6 +9291,7 @@ fn context_call(
         | "getMaxNumPictureInPictureActions"
         | "getParentActivityIntent"
         | "getLocalClassName"
+        | "getTitle"
         | "getComponentName"
         | "getVoiceInteractor"
         | "getActivityToken"

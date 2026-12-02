@@ -6114,10 +6114,18 @@ impl Vm {
         if crate::dbg_flag("OVELO_STUBDBG") {
             eprintln!("[stub] {trace} -> {ret} args={}", args.len());
         }
-        if self.stub_trace.len() >= 32 {
-            self.stub_trace.remove(0);
+        // Constructors on framework host classes are not real stubs:
+        // the host model is structural (state lives in pseudo fields,
+        // not dex-visible ctor side effects), so a no-op `<init>` is the
+        // correct implementation — recording it only drowned the signal
+        // (Drawable.<init>/ConstantState.<init> were the top hits in
+        // every app while meaning nothing).
+        if name != "<init>" {
+            if self.stub_trace.len() >= 32 {
+                self.stub_trace.remove(0);
+            }
+            self.stub_trace.push(trace.to_string());
         }
-        self.stub_trace.push(trace.to_string());
         // Throwable.<init>(message): keep the message on the
         // host object so describe_throw can report *why*.
         if name == "<init>"
