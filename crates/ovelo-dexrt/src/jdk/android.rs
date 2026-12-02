@@ -57,6 +57,7 @@ const P_TAB_LISTENER: u32 = u32::MAX - 1127;
 const P_AB_TABS: u32 = u32::MAX - 1129;
 const P_AB_SELECTED: u32 = u32::MAX - 1130;
 const P_TAB_POSITION: u32 = u32::MAX - 1131;
+const P_FRAGMENT_ARGUMENTS: u32 = u32::MAX - 1132;
 
 fn flt32(v: V) -> f32 {
     f64v(v) as f32
@@ -2636,10 +2637,82 @@ pub(crate) fn call(
             _ => None,
         }
     } else if class == "Landroid/app/Fragment;"
+        || class == "Landroid/app/DialogFragment;"
         || class == "Landroid/preference/PreferenceFragment;"
         || vm.assignable_desc(class, "Landroid/app/Fragment;")
+        || vm.assignable_desc(class, "Landroid/app/DialogFragment;")
     {
         match name {
+            "show"
+                if vm.assignable_desc(class, "Landroid/app/DialogFragment;")
+                    || class == "Landroid/app/DialogFragment;" =>
+            {
+                let fragment = match args.first() {
+                    Some(V::Ref(h)) => *h,
+                    _ => 0,
+                };
+                let manager = match args.get(1) {
+                    Some(V::Ref(h)) => *h,
+                    _ => 0,
+                };
+                let activity = pseudo_get(vm, manager, P_LEGACY_FM_ACTIVITY)
+                    .and_then(|v| match v {
+                        V::Ref(h) if h != 0 => Some(h),
+                        _ => None,
+                    })
+                    .or_else(|| match pseudo_get(vm, fragment, P_LEGACY_FRAGMENT_ACT) {
+                        Some(V::Ref(h)) if h != 0 => Some(h),
+                        _ => None,
+                    })
+                    .unwrap_or(vm.cur_activity);
+                if fragment != 0 && activity != 0 {
+                    pseudo_set(vm, fragment, P_LEGACY_FRAGMENT_ACT, V::Ref(activity));
+                    let _ = vm.call_virtual(fragment, "onAttach", &[V::Ref(activity)]);
+                    let _ = vm.call_virtual(fragment, "onCreate", &[V::Ref(0)]);
+                    let dialog = vm
+                        .call_virtual(fragment, "onCreateDialog", &[V::Ref(0)])
+                        .ok()
+                        .flatten()
+                        .unwrap_or(V::Ref(0));
+                    if let V::Ref(dialog_h) = dialog {
+                        if dialog_h != 0 {
+                            let _ = vm.call_virtual(dialog_h, "show", &[]);
+                        }
+                    }
+                }
+                Some(None)
+            }
+            "onCreateDialog" => {
+                let fragment = match args.first() {
+                    Some(V::Ref(h)) => *h,
+                    _ => 0,
+                };
+                let ctx = pseudo_get(vm, fragment, P_LEGACY_FRAGMENT_ACT).unwrap_or(V::Ref(0));
+                let dialog = vm.alloc_host("Landroid/app/Dialog;", HostState::Empty);
+                view::dialog_window(vm, dialog);
+                view::set_dialog_ctx(vm, dialog, ctx);
+                Some(Some(V::Ref(dialog)))
+            }
+            "setArguments" => {
+                if let V::Ref(this) = args[0] {
+                    pseudo_set(
+                        vm,
+                        this,
+                        P_FRAGMENT_ARGUMENTS,
+                        args.get(1).copied().unwrap_or(V::Ref(0)),
+                    );
+                }
+                Some(None)
+            }
+            "getArguments" => {
+                let this = match args.first() {
+                    Some(V::Ref(h)) => *h,
+                    _ => 0,
+                };
+                Some(Some(
+                    pseudo_get(vm, this, P_FRAGMENT_ARGUMENTS).unwrap_or(V::Ref(0)),
+                ))
+            }
             "instantiate" => {
                 let fname = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
                 let desc = if fname.starts_with('L') {
