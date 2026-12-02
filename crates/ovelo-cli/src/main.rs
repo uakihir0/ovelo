@@ -2481,7 +2481,10 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                 // media playback without touching the view tree; treating
                 // their progress as a layout change re-ran the recursive
                 // interpreter measure pass on every tick.
-                if vm.view_gen != vm.layout_gen_done.get() || dex_frame.is_multiple_of(600) {
+                if vm.view_gen != vm.layout_gen_done.get()
+                    || vm.scroll_animation_active()
+                    || dex_frame.is_multiple_of(600)
+                {
                     // Run adapter containers' layout pass OUTSIDE the ui
                     // borrow — guest code re-enters bridged view methods.
                     let (win_w, win_h) = {
