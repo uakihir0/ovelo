@@ -683,8 +683,11 @@ fn zoneddatetime_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V
 fn jtime_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     Ok(match (class, name) {
         ("Ljava/time/Instant;", "now") => Some(Some(host(vm, class, HostState::Millis(now_ms())))),
-        ("Ljava/time/Instant;", "ofEpochMilli" | "ofEpochSecond") => {
-            let ms = if name == "ofEpochMilli" {
+        ("Ljava/time/Instant;", "ofEpochMilli" | "ofEpochSecond" | "parse") => {
+            let ms = if name == "parse" {
+                let t = sv(vm, args.first().copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+                parse_date(t.trim_end_matches('Z'))
+            } else if name == "ofEpochMilli" {
                 i64v(args[0])
             } else {
                 i64v(args[0]) * 1000
@@ -692,6 +695,13 @@ fn jtime_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
             Some(Some(host(vm, class, HostState::Millis(ms))))
         }
         ("Ljava/time/Instant;", "toEpochMilli") => Some(Some(V::I64(millis_of(vm, args[0])))),
+        ("Ljava/time/Instant;", "toString") => {
+            let (y, mo, d, h, mi, sec, _) = ms_fields(millis_of(vm, args[0]));
+            Some(Some(jstr(
+                vm,
+                &format!("{y:04}-{mo:02}-{d:02}T{h:02}:{mi:02}:{sec:02}Z"),
+            )))
+        }
         ("Ljava/time/Instant;", "getEpochSecond") => {
             Some(Some(V::I64(millis_of(vm, args[0]) / 1000)))
         }
