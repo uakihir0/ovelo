@@ -4592,6 +4592,100 @@ impl Vm {
         Ok(None)
     }
 
+    /// First method on `class_desc` whose declared parameter and return
+    /// descriptors match exactly, regardless of its compile-time name.
+    /// R8 may rename Android framework overrides (`onCreate` → `K`); the
+    /// framework signature remains stable even when the name does not.
+    pub(crate) fn find_method_anysig(
+        &self,
+        class_desc: &str,
+        params: &[&str],
+        ret: &str,
+    ) -> Result<Option<GIdx>> {
+        let Some(&(di, def_i)) = self.defs.get(class_desc) else {
+            return Ok(None);
+        };
+        let d = &self.dexes[di];
+        let def = &d.class_defs()[def_i];
+        let cd = d.class_data_rc(def)?;
+        for m in cd.direct_methods.iter().chain(cd.virtual_methods.iter()) {
+            let mid = d.method(m.method_idx)?;
+            let name = d.string(mid.name_idx)?;
+            if name == "<init>" || name == "<clinit>" {
+                continue;
+            }
+            let p = d.proto(mid.proto_idx as u32)?;
+            let got: Vec<String> = d
+                .proto_params(p)?
+                .iter()
+                .filter_map(|t| d.type_descriptor(*t as u32).ok())
+                .collect();
+            if !got.iter().map(String::as_str).eq(params.iter().copied()) {
+                continue;
+            }
+            if d.type_descriptor(p.return_type_idx)? != ret {
+                continue;
+            }
+            return Ok(Some(gx(di, m.method_idx)));
+        }
+        Ok(None)
+    }
+
+    /// Walk a superclass chain for [`find_method_anysig`], most-derived first.
+    pub(crate) fn find_method_on_chain_anysig(
+        &self,
+        mut class_idx: GIdx,
+        params: &[&str],
+        ret: &str,
+    ) -> Result<Option<GIdx>> {
+        for _ in 0..64 {
+            let Some((cg, def)) = self.def_loc_of(class_idx) else {
+                break;
+            };
+            let sup = def.superclass_idx;
+            let desc = self.type_desc_of(cg)?;
+            if let Some(m) = self.find_method_anysig(&desc, params, ret)? {
+                return Ok(Some(m));
+            }
+            if sup == u32::MAX {
+                return Ok(None);
+            }
+            class_idx = gx(gd(cg), sup);
+        }
+        Ok(None)
+    }
+
+    /// Invoke a framework callback selected by signature rather than name.
+    /// This is the obfuscation-tolerant form of [`call_virtual_sig`].
+    pub(crate) fn call_virtual_anysig(
+        &mut self,
+        this: u32,
+        params: &[&str],
+        ret: &str,
+        args: &[V],
+    ) -> Result<Option<V>> {
+        let ci = self
+            .heap
+            .class_of(this)
+            .ok_or_else(|| errd("dexrt.bad_this", "anysig".to_string()))?;
+        let Some(midx) = self.find_method_on_chain_anysig(ci, params, ret)? else {
+            return Ok(None);
+        };
+        let mut a = Vec::with_capacity(args.len() + 1);
+        a.push(V::Ref(this));
+        a.extend_from_slice(args);
+        let out = match self.invoke(midx, a, InvokeKind::Virtual) {
+            Ok(v) => Ok(v),
+            Err(E::Vm(e)) => Err(e),
+            Err(E::Throw(r)) => {
+                let d = self.describe_throw(r);
+                Err(errd("dexrt.exception.uncaught", d))
+            }
+        };
+        self.drain_after_invoke();
+        out
+    }
+
     /// Walk `class_idx`'s superclass chain for a signature-exact
     /// `name(params)` — like [`find_method_on_chain`] but resolved by
     /// signature rather than slot count.

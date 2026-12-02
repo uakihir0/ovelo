@@ -7,7 +7,7 @@
 //! `findChildViewById` walk real structure instead of nulls.
 
 use super::*;
-use crate::{GIdx, HostCall, InvokeKind, E};
+use crate::{gx, GIdx, HostCall, InvokeKind, E};
 use ovelo_apk::manifest::{Attribute, Element, Value};
 
 const VIEW: &str = "Landroid/view/View;";
@@ -5866,7 +5866,15 @@ pub(crate) fn call(
                         )?
                         .is_some()
                     } else {
-                        vm.call_virtual(l, "onClick", &[V::Ref(this)]).is_ok()
+                        match vm.call_virtual(l, "onClick", &[V::Ref(this)]) {
+                            Ok(_) => true,
+                            Err(e) => {
+                                if crate::dbg_flag("OVELO_TOUCHDBG") {
+                                    eprintln!("[touchdbg] listener onClick error: {e:?}");
+                                }
+                                false
+                            }
+                        }
                     }
                 }
                 _ => false,
@@ -7531,7 +7539,7 @@ fn make_view_named(vm: &mut Vm, tag: &str, attrs: V, ctx: V) -> V {
             }) {
                 let id = attrset_value(vm, attrs, "id").map(i32v).unwrap_or(0);
                 pseudo_set(vm, h, P_ATTRS, attrs);
-                inflate_static_fragment(vm, &class_name, id, ctx, h, attrs);
+                inflate_static_fragment(vm, &class_name, id, ctx, h, attrs, V::Ref(0));
             }
         }
     }
@@ -7708,13 +7716,152 @@ fn snake_case(s: &str) -> String {
     out
 }
 
+fn nav_action_destination(vm: &Vm, graph: i32, action: i32) -> Option<(i32, String)> {
+    let res = vm.apk_res.as_ref()?;
+    let doc = res.document(graph as u32)?;
+    for el in doc.iter() {
+        if el.name == "action" {
+            let aid = el.android("id").and_then(axml_res_id).unwrap_or(0) as i32;
+            if aid != action {
+                continue;
+            }
+            let dest = el
+                .attrs
+                .iter()
+                .find(|a| a.name == "destination")
+                .and_then(|a| axml_res_id(&a.value))? as i32;
+            // Actions are globally unique in Android navigation graphs;
+            // the destination id is enough for the materialization bridge.
+            return Some((dest, String::new()));
+        }
+    }
+    None
+}
+
+fn nav_destination_class(vm: &Vm, graph: i32, dest: i32) -> Option<String> {
+    let res = vm.apk_res.as_ref()?;
+    let doc = res.document(graph as u32)?;
+    doc.iter()
+        .find(|el| {
+            el.name == "fragment" && el.android("id").and_then(axml_res_id) == Some(dest as u32)
+        })?
+        .android_str("name")
+        .map(str::to_string)
+}
+
+fn nav_target_container(vm: &Vm, container: u32) -> u32 {
+    let outer_kids = children(vm, container);
+    if outer_kids.len() == 1 {
+        if let V::Ref(inner) = outer_kids[0] {
+            if inner != 0 {
+                return inner;
+            }
+        }
+    }
+    container
+}
+
+/// Intercept the obfuscated three/four-argument NavController.navigate
+/// shape and perform the fragment materialization host-side. The dex
+/// FragmentManager transaction pipeline is only partially modeled, while
+/// the fragment lifecycle bridge above can already construct destination
+/// fragments faithfully.
+fn register_navigate_intercepts(vm: &mut Vm, graph: i32) {
+    let mut hits = Vec::new();
+    for (di, d) in vm.dexes.iter().enumerate() {
+        for def in d.class_defs() {
+            let Ok(desc) = d.type_descriptor(def.class_idx) else {
+                continue;
+            };
+            if desc != "Landroidx/navigation/NavController;" {
+                continue;
+            }
+            let Ok(cd) = d.class_data_rc(def) else {
+                continue;
+            };
+            for m in cd.direct_methods.iter().chain(cd.virtual_methods.iter()) {
+                let Ok(mid) = d.method(m.method_idx) else {
+                    continue;
+                };
+                let Ok(p) = d.proto(mid.proto_idx as u32) else {
+                    continue;
+                };
+                let params: Vec<String> = d
+                    .proto_params(p)
+                    .map(|list| {
+                        list.iter()
+                            .filter_map(|t| d.type_descriptor(*t as u32).ok())
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                if params.len() >= 3 && params[0] == "I" && params[1] == "Landroid/os/Bundle;" {
+                    hits.push(gx(di, m.method_idx));
+                }
+            }
+        }
+    }
+    if hits.is_empty() {
+        return;
+    }
+    let f: crate::HostCall =
+        std::rc::Rc::new(std::cell::RefCell::new(move |vm: &mut Vm, args: &[V]| {
+            let action = args.get(1).map(|v| i32v(*v)).unwrap_or(0);
+            let bundle = args.get(2).copied().unwrap_or(V::Ref(0));
+            let Some((dest, _)) = nav_action_destination(vm, graph, action) else {
+                return Ok(None);
+            };
+            let Some(cls) = nav_destination_class(vm, graph, dest) else {
+                return Ok(None);
+            };
+            let container = vm.nav_host_view;
+            if container == 0 {
+                return Ok(None);
+            }
+            let target = nav_target_container(vm, container);
+            for child in children(vm, target) {
+                detach(vm, target, child, false);
+            }
+            let ctx = pseudo_get(vm, container, P_CONTEXT)
+                .or_else(|| (vm.cur_activity != 0).then_some(V::Ref(vm.cur_activity)))
+                .unwrap_or(V::Ref(0));
+            let attrs = pseudo_get(vm, container, P_ATTRS).unwrap_or(V::Ref(0));
+            let container_id = view_id(vm, target);
+            inflate_static_fragment(vm, &cls, container_id, ctx, target, attrs, bundle);
+            for child in children(vm, target) {
+                if let V::Ref(root) = child {
+                    if root != 0 && vm.nav_controller_obj != 0 {
+                        pseudo_set(
+                            vm,
+                            root,
+                            tag_key(2_131_231_001),
+                            V::Ref(vm.nav_controller_obj),
+                        );
+                    }
+                }
+            }
+            Ok(None)
+        }));
+    for midx in hits {
+        vm.hosts.insert(midx, f.clone());
+    }
+}
+
 /// Minimal Jetpack Navigation start-destination bridge. Full fragment
 /// transactions are dex-side and often R8-renamed; parse the XML graph
 /// and inflate the start fragment's conventional layout directly into
 /// the host container so single-activity navigation apps still reach
 /// their initial interactive screen.
-fn inflate_nav_start(vm: &mut Vm, container: u32, ctx: V) {
-    if !children(vm, container).is_empty() {
+fn inflate_nav_start(vm: &mut Vm, container: u32, ctx: V, attrs: V) {
+    let mut target = container;
+    let outer_kids = children(vm, container);
+    if outer_kids.len() == 1 {
+        if let V::Ref(inner) = outer_kids[0] {
+            if inner != 0 {
+                target = inner;
+            }
+        }
+    }
+    if !children(vm, target).is_empty() {
         return;
     }
     let graph = match attr_find(vm, container, "navGraph") {
@@ -7750,7 +7897,9 @@ fn inflate_nav_start(vm: &mut Vm, container: u32, ctx: V) {
     let Some(cls) = fel.android_str("name") else {
         return;
     };
-    let simple = cls.rsplit('.').next().unwrap_or(cls);
+    let cls = cls.to_string();
+    let dest_id = start.unwrap_or(0) as i32;
+    let simple = cls.rsplit('.').next().unwrap_or(&cls);
     let base = simple.strip_suffix("Fragment").unwrap_or(simple);
     let snake = snake_case(base);
     let names = [
@@ -7762,6 +7911,24 @@ fn inflate_nav_start(vm: &mut Vm, container: u32, ctx: V) {
         .iter()
         .find_map(|n| res.entry_named(n, "layout"))
         .or_else(|| res.entry_named(&snake, "layout"));
+    let container_id = view_id(vm, target);
+    let _ = dest_id;
+    inflate_static_fragment(vm, &cls, container_id, ctx, target, attrs, V::Ref(0));
+    for child in children(vm, target) {
+        if let V::Ref(root) = child {
+            if root != 0 && vm.nav_controller_obj != 0 {
+                pseudo_set(
+                    vm,
+                    root,
+                    tag_key(2_131_231_001),
+                    V::Ref(vm.nav_controller_obj),
+                );
+            }
+        }
+    }
+    if !children(vm, target).is_empty() {
+        return;
+    }
     let Some(layout) = layout else {
         return;
     };
@@ -7779,7 +7946,7 @@ fn inflate_nav_start(vm: &mut Vm, container: u32, ctx: V) {
                     V::Ref(vm.nav_controller_obj),
                 );
             }
-            attach(vm, container, rootv);
+            attach(vm, target, rootv);
         }
     }
 }
@@ -7796,6 +7963,7 @@ fn inflate_static_fragment(
     ctx: V,
     container: u32,
     attrs: V,
+    arguments: V,
 ) {
     let desc = format!("L{};", class_name.replace('.', "/"));
     if vm.type_index_of(&desc).is_none() {
@@ -7808,7 +7976,31 @@ fn inflate_static_fragment(
     let Ok(frag) = vm.instantiate_ctor(&desc, midx, &[]) else {
         return;
     };
+    if !matches!(arguments, V::Ref(0) | V::I32(0)) {
+        set_named_field_all(vm, frag, "mArguments", "Landroid/os/Bundle;", arguments);
+        vm.set_object_field(frag, "Landroidx/fragment/app/n;", "j", arguments);
+    }
     if desc == "Landroidx/navigation/fragment/NavHostFragment;" {
+        // `app:navGraph` lives in the app's own namespace. The TypedArray
+        // compatibility path does not always expose those custom attrs to
+        // the obfuscated onInflate override, so seed the field the override
+        // would have written before running the lifecycle.
+        if let Some(V::I32(graph)) = attr_find(vm, container, "navGraph") {
+            vm.set_object_field(
+                frag,
+                "Landroidx/navigation/fragment/NavHostFragment;",
+                "b0",
+                V::I32(graph),
+            );
+        }
+        if matches!(attr_find(vm, container, "defaultNavHost"), Some(V::I32(1))) {
+            vm.set_object_field(
+                frag,
+                "Landroidx/navigation/fragment/NavHostFragment;",
+                "c0",
+                V::I32(1),
+            );
+        }
         let nav = instantiate_nav_controller(vm, ctx);
         if let V::Ref(navh) = nav {
             if navh != 0 {
@@ -7820,7 +8012,6 @@ fn inflate_static_fragment(
                 }
             }
         }
-        inflate_nav_start(vm, container, ctx);
     }
     let mut host = 0u32;
     let mut manager = 0u32;
@@ -7867,6 +8058,50 @@ fn inflate_static_fragment(
         }
     }
 
+    // R8-renamed AndroidX fragment support (common in release APKs):
+    // FragmentActivity → q, Fragment → n, host callback holder → x/z,
+    // FragmentManager → c0. Recover the already-constructed host object
+    // structurally by the field names that AndroidX's own dex uses.
+    let obf_fragment = vm.type_index_of("Landroidx/fragment/app/n;").is_some()
+        && vm
+            .type_index_of("Landroidx/fragment/app/Fragment;")
+            .is_none();
+    if obf_fragment {
+        if let V::Ref(act) = ctx {
+            if crate::dbg_flag("OVELO_FRAGDBG") {
+                if let Some(Obj::Instance { fields, .. }) | Some(Obj::Host { fields, .. }) =
+                    vm.heap.get(act)
+                {
+                    let names: Vec<String> = fields
+                        .keys()
+                        .map(|g| format!("{}={:?}", vm.dbg_field_name(*g), fields[g]))
+                        .collect();
+                    eprintln!(
+                        "[fragdbg] act h{act} {} fields {names:?}",
+                        class_of(vm, ctx)
+                    );
+                }
+            }
+            if host == 0 {
+                if let Some(V::Ref(holder)) =
+                    vm.get_object_field(act, "Landroidx/fragment/app/q;", "l")
+                {
+                    if let Some(V::Ref(h)) =
+                        vm.get_object_field(holder, "Landroidx/fragment/app/x;", "a")
+                    {
+                        host = h;
+                    }
+                }
+            }
+            if manager == 0 && host != 0 {
+                if let Some(V::Ref(m)) = vm.get_object_field(host, "Landroidx/fragment/app/z;", "h")
+                {
+                    manager = m;
+                }
+            }
+        }
+    }
+
     let fdesc = "Landroidx/fragment/app/Fragment;";
     set_named_field_all(vm, frag, "mFragmentId", "I", V::I32(id));
     set_named_field_all(vm, frag, "mContainerId", "I", V::I32(id));
@@ -7891,6 +8126,53 @@ fn inflate_static_fragment(
             V::Ref(manager),
         );
         register_static_fragment(vm, manager, frag);
+    }
+
+    if obf_fragment {
+        if host != 0 {
+            vm.set_object_field(frag, "Landroidx/fragment/app/n;", "w", V::Ref(host));
+        }
+        if manager != 0 {
+            vm.set_object_field(frag, "Landroidx/fragment/app/n;", "v", V::Ref(manager));
+        }
+        vm.set_object_field(frag, "Landroidx/fragment/app/n;", "z", V::I32(id));
+        vm.set_object_field(frag, "Landroidx/fragment/app/n;", "A", V::I32(id));
+        vm.set_object_field(frag, "Landroidx/fragment/app/n;", "p", V::I32(1));
+        if let Some(V::Ref(child_mgr)) = vm.get_object_field(frag, "Landroidx/fragment/app/n;", "x")
+        {
+            if host != 0 {
+                vm.set_object_field(child_mgr, "Landroidx/fragment/app/c0;", "q", V::Ref(host));
+                vm.set_object_field(child_mgr, "Landroidx/fragment/app/c0;", "r", V::Ref(host));
+            }
+            vm.set_object_field(child_mgr, "Landroidx/fragment/app/c0;", "s", V::Ref(frag));
+        }
+        let ncd = "Landroidx/fragment/app/f0;";
+        if let Some((ncctor, _)) = vm
+            .ctor_list(ncd)
+            .iter()
+            .find(|(_, ps)| ps.as_slice() == ["Z"])
+            .cloned()
+        {
+            let child = vm
+                .get_object_field(frag, "Landroidx/fragment/app/n;", "x")
+                .and_then(|v| match v {
+                    V::Ref(h) => Some(h),
+                    _ => None,
+                })
+                .unwrap_or(0);
+            for mgr in [manager, child] {
+                if mgr != 0
+                    && matches!(
+                        vm.get_object_field(mgr, "Landroidx/fragment/app/c0;", "J"),
+                        None | Some(V::Ref(0)) | Some(V::I32(0))
+                    )
+                {
+                    if let Ok(nc) = vm.instantiate_ctor(ncd, ncctor, &[V::I32(0)]) {
+                        vm.set_object_field(mgr, "Landroidx/fragment/app/c0;", "J", V::Ref(nc));
+                    }
+                }
+            }
+        }
     }
 
     if let Some(V::Ref(child_mgr)) = vm.get_object_field(frag, fdesc, "mChildFragmentManager") {
@@ -7935,47 +8217,129 @@ fn inflate_static_fragment(
             }
         }
     }
-    let _ = vm.call_virtual_sig(
-        frag,
-        "onInflate",
-        &[
-            "Landroid/content/Context;",
-            "Landroid/util/AttributeSet;",
-            "Landroid/os/Bundle;",
-        ],
-        &[ctx, attrs, V::Ref(0)],
-    );
-    let ra = vm.call_virtual(frag, "onAttach", &[ctx]);
-    let rc = vm.call_virtual(frag, "onCreate", &[V::Ref(0)]);
+    let (ra, rc) = if obf_fragment {
+        let ri = vm.call_virtual_anysig(
+            frag,
+            &[
+                "Landroid/content/Context;",
+                "Landroid/util/AttributeSet;",
+                "Landroid/os/Bundle;",
+            ],
+            "V",
+            &[ctx, attrs, V::Ref(0)],
+        );
+        if crate::dbg_flag("OVELO_FRAGDBG") {
+            eprintln!("[fragdbg] {class_name} obf inflate={ri:?}");
+        }
+        (
+            vm.call_virtual_anysig(frag, &["Landroid/content/Context;"], "V", &[ctx]),
+            vm.call_virtual_anysig(frag, &["Landroid/os/Bundle;"], "V", &[V::Ref(0)]),
+        )
+    } else {
+        let _ = vm.call_virtual_sig(
+            frag,
+            "onInflate",
+            &[
+                "Landroid/content/Context;",
+                "Landroid/util/AttributeSet;",
+                "Landroid/os/Bundle;",
+            ],
+            &[ctx, attrs, V::Ref(0)],
+        );
+        (
+            vm.call_virtual(frag, "onAttach", &[ctx]),
+            vm.call_virtual(frag, "onCreate", &[V::Ref(0)]),
+        )
+    };
     if crate::dbg_flag("OVELO_FRAGDBG") {
         eprintln!("[fragdbg] {class_name} frag h{frag} attach={ra:?} create={rc:?} host{host} mgr{manager}");
     }
     let inf = inflater(vm, Some(ctx));
     let create_args = [inf, V::Ref(container), V::Ref(0)];
-    let performed = vm
-        .call_virtual(frag, "performCreateView", &create_args)
-        .is_ok();
-    let mut fv = match vm.get_object_field(frag, fdesc, "mView") {
-        Some(V::Ref(v)) if v != 0 => v,
-        _ => 0,
-    };
-    if fv == 0 || !performed {
-        if let Ok(Some(V::Ref(direct))) = vm.call_virtual(frag, "onCreateView", &create_args) {
-            fv = direct;
-            set_named_field_all(vm, frag, "mView", "Landroid/view/View;", V::Ref(fv));
+    let fv = if obf_fragment {
+        match vm.call_virtual_anysig(
+            frag,
+            &[
+                "Landroid/view/LayoutInflater;",
+                "Landroid/view/ViewGroup;",
+                "Landroid/os/Bundle;",
+            ],
+            "Landroid/view/View;",
+            &create_args,
+        ) {
+            Ok(Some(V::Ref(direct))) if direct != 0 => {
+                vm.set_object_field(frag, "Landroidx/fragment/app/n;", "I", V::Ref(direct));
+                direct
+            }
+            _ => match vm.get_object_field(frag, "Landroidx/fragment/app/n;", "I") {
+                Some(V::Ref(v)) if v != 0 => v,
+                _ => 0,
+            },
         }
-    }
+    } else {
+        let performed = vm
+            .call_virtual(frag, "performCreateView", &create_args)
+            .is_ok();
+        let mut fv = match vm.get_object_field(frag, fdesc, "mView") {
+            Some(V::Ref(v)) if v != 0 => v,
+            _ => 0,
+        };
+        if fv == 0 || !performed {
+            if let Ok(Some(V::Ref(direct))) = vm.call_virtual(frag, "onCreateView", &create_args) {
+                fv = direct;
+                set_named_field_all(vm, frag, "mView", "Landroid/view/View;", V::Ref(fv));
+            }
+        }
+        fv
+    };
     if fv != 0 {
         if pseudo_get(vm, fv, P_PARENT).is_none() {
             attach_at(vm, container, V::Ref(fv), None, false, None);
         }
-        let _ = vm.call_virtual(frag, "onViewCreated", &[V::Ref(fv), V::Ref(0)]);
-        // Static fragments are materialized outside FragmentManager's
-        // state machine. Drive the same resumed lifecycle or
-        // repeatOnLifecycle(RESUMED) collectors never start.
-        let _ = vm.call_virtual(frag, "onStart", &[]);
-        let _ = vm.call_virtual(frag, "onResume", &[]);
-        advance_fragment_view_lifecycle(vm, frag);
+        if desc == "Landroidx/navigation/fragment/NavHostFragment;" {
+            if let Some(V::Ref(lph)) = pseudo_get(vm, fv, P_LP) {
+                if lph != 0 {
+                    set_named_field_all(vm, lph, "width", "I", V::I32(-1));
+                    set_named_field_all(vm, lph, "height", "I", V::I32(-1));
+                }
+            }
+        }
+        if obf_fragment {
+            let rvc = vm.call_virtual_anysig(
+                frag,
+                &["Landroid/view/View;", "Landroid/os/Bundle;"],
+                "V",
+                &[V::Ref(fv), V::Ref(0)],
+            );
+            let rs = vm.call_virtual_anysig(frag, &[], "V", &[]);
+            if crate::dbg_flag("OVELO_FRAGDBG") {
+                eprintln!("[fragdbg] {class_name} obf viewcreated={rvc:?} start0={rs:?}");
+            }
+        } else {
+            let _ = vm.call_virtual(frag, "onViewCreated", &[V::Ref(fv), V::Ref(0)]);
+            // Static fragments are materialized outside FragmentManager's
+            // state machine. Drive the same resumed lifecycle or
+            // repeatOnLifecycle(RESUMED) collectors never start.
+            let _ = vm.call_virtual(frag, "onStart", &[]);
+            let _ = vm.call_virtual(frag, "onResume", &[]);
+            advance_fragment_view_lifecycle(vm, frag);
+        }
+    }
+    if desc == "Landroidx/navigation/fragment/NavHostFragment;" {
+        if obf_fragment {
+            if let Some(V::Ref(real_nav)) =
+                vm.get_object_field(frag, "Landroidx/navigation/fragment/NavHostFragment;", "Y")
+            {
+                if real_nav != 0 {
+                    vm.nav_controller_obj = real_nav;
+                    pseudo_set(vm, container, tag_key(2_131_231_001), V::Ref(real_nav));
+                }
+            }
+        }
+        if let Some(V::I32(graph)) = attr_find(vm, container, "navGraph") {
+            register_navigate_intercepts(vm, graph);
+        }
+        inflate_nav_start(vm, container, ctx, attrs);
     }
 }
 
@@ -14409,6 +14773,23 @@ pub(crate) fn attach_at(
         // silently drop and the child lands at x=0.
         if let Some(lp @ V::Ref(_)) = pseudo_get(vm, ch, P_LP) {
             lp_resolve_dir_dex(vm, lp);
+        }
+        // FrameLayout's default child params are MATCH_PARENT x MATCH_PARENT.
+        // Programmatically returned fragment container views carry no attrs,
+        // and without this correction they measure as wrap-content shells
+        // around an already constraint-sized fragment (Jetpack Navigation).
+        if matches!(pseudo_get(vm, ch, P_ATTRS), None | Some(V::Ref(0)))
+            && vm.extends_named(&class_of(vm, V::Ref(parent)), "FrameLayout")
+        {
+            if let Some(V::Ref(lph)) = pseudo_get(vm, ch, P_LP) {
+                if lph != 0
+                    && lp_field(vm, lph, "width").and_then(|x| lp_px(vm, x)) == Some(-2)
+                    && lp_field(vm, lph, "height").and_then(|x| lp_px(vm, x)) == Some(-2)
+                {
+                    set_named_field_all(vm, lph, "width", "I", V::I32(-1));
+                    set_named_field_all(vm, lph, "height", "I", V::I32(-1));
+                }
+            }
         }
         // AOSP ViewGroup.addViewInner notifies onViewAdded — dex parents
         // (ConstraintLayout) use it to arm mDirtyHierarchy and register
