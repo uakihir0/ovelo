@@ -25,6 +25,10 @@ pub(crate) const P_SQL: u32 = u32::MAX - 33;
 const P_CUR_DB: u32 = u32::MAX - 1019;
 const P_CUR_BINDS: u32 = u32::MAX - 1020;
 const P_CUR_DATA_OBSERVERS: u32 = u32::MAX - 1021;
+/// Original SQL retained for Cursor.requery. This must not share P_SQL:
+/// db_call uses P_SQL as the SQLiteStatement marker, and a cursor carrying
+/// it would have every accessor routed into statement dispatch instead.
+const P_CUR_SQL: u32 = u32::MAX - 1117;
 pub(crate) const P_DBNAME: u32 = u32::MAX - 34;
 pub(crate) const P_DBVER: u32 = u32::MAX - 35;
 /// Marker: this helper's `onOpen` already ran for the current open.
@@ -347,7 +351,7 @@ fn run_query(vm: &mut Vm, h: u32, sql: &str, binds: V) -> Result<V, E> {
     // that array rather than copying its elements.
     pseudo_set(vm, c, P_CUR_DB, V::Ref(h));
     let sql_j = jstr(vm, sql);
-    pseudo_set(vm, c, P_SQL, sql_j);
+    pseudo_set(vm, c, P_CUR_SQL, sql_j);
     pseudo_set(vm, c, P_CUR_BINDS, binds);
     Ok(V::Ref(c))
 }
@@ -366,7 +370,8 @@ fn cursor_data_observers(vm: &mut Vm, h: u32) -> Option<u32> {
 }
 
 fn cursor_requery(vm: &mut Vm, h: u32) -> Result<bool, E> {
-    let (Some(V::Ref(dbh)), Some(sql_v)) = (pseudo_get(vm, h, P_CUR_DB), pseudo_get(vm, h, P_SQL))
+    let (Some(V::Ref(dbh)), Some(sql_v)) =
+        (pseudo_get(vm, h, P_CUR_DB), pseudo_get(vm, h, P_CUR_SQL))
     else {
         return Ok(false);
     };

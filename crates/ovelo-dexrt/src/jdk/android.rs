@@ -111,6 +111,24 @@ pub(crate) fn set_default_preference_boolean(vm: &mut Vm, key: &str, value: bool
     }
 }
 
+fn observable_m_observers_get(vm: &Vm, h: u32, class: &str) -> Option<V> {
+    field_get(vm, h, class, "mObservers")
+        .or_else(|| field_get(vm, h, "Landroid/database/Observable;", "mObservers"))
+}
+
+fn observable_m_observers_set(vm: &mut Vm, h: u32, class: &str, v: V) {
+    // Dex field references to inherited members may carry the concrete
+    // subclass owner even when the constructor call itself is resolved
+    // through android.database.Observable. Populate every plausible owner
+    // key so direct dex reads resolve regardless of that reference shape.
+    field_set(vm, h, class, "mObservers", v);
+    field_set(vm, h, "Landroid/database/Observable;", "mObservers", v);
+    let runtime = class_of(vm, V::Ref(h));
+    if runtime != class {
+        field_set(vm, h, &runtime, "mObservers", v);
+    }
+}
+
 fn legacy_fragment_manager(vm: &mut Vm, activity: u32) -> V {
     if activity != 0 {
         if let Some(v @ V::Ref(mgr)) = pseudo_get(vm, activity, P_LEGACY_FRAGMENT_MANAGER) {
@@ -2359,14 +2377,16 @@ pub(crate) fn call(
             "<init>" => {
                 let list = host(vm, "Ljava/util/ArrayList;", HostState::List(vec![]));
                 if let V::Ref(this) = args[0] {
-                    field_set(vm, this, class, "mObservers", list);
+                    // The observer field reference may be keyed by either the
+                    // concrete subclass or android.database.Observable.
+                    observable_m_observers_set(vm, this, class, list);
                 }
                 Some(None)
             }
             "registerObserver" => {
                 if let V::Ref(this) = args[0] {
                     let obs = args.get(1).copied().unwrap_or(V::Ref(0));
-                    if let Some(V::Ref(lh)) = field_get(vm, this, class, "mObservers") {
+                    if let Some(V::Ref(lh)) = observable_m_observers_get(vm, this, class) {
                         if let Some(Obj::Host {
                             state: HostState::List(l),
                             ..
@@ -2383,7 +2403,7 @@ pub(crate) fn call(
             "unregisterObserver" => {
                 if let V::Ref(this) = args[0] {
                     let obs = args.get(1).copied().unwrap_or(V::Ref(0));
-                    if let Some(V::Ref(lh)) = field_get(vm, this, class, "mObservers") {
+                    if let Some(V::Ref(lh)) = observable_m_observers_get(vm, this, class) {
                         if let Some(Obj::Host {
                             state: HostState::List(l),
                             ..
@@ -2397,7 +2417,7 @@ pub(crate) fn call(
             }
             "unregisterAll" => {
                 if let V::Ref(this) = args[0] {
-                    if let Some(V::Ref(lh)) = field_get(vm, this, class, "mObservers") {
+                    if let Some(V::Ref(lh)) = observable_m_observers_get(vm, this, class) {
                         if let Some(Obj::Host {
                             state: HostState::List(l),
                             ..
