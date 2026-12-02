@@ -5387,6 +5387,10 @@ pub(crate) fn call(
         | "setImageResource" => {
             let image = args.get(1).copied().unwrap_or(V::I32(0));
             pseudo_set(vm, this, P_IMAGE, image);
+            // ImageView's wrap_content intrinsic extent changes with the
+            // drawable (notably initially-empty card slots), so this is a
+            // layout mutation as well as a redraw.
+            mark_layout_requested(vm, this);
             bump_invalid_seq(vm, this);
             if name == "setImageDrawable" {
                 if let V::Ref(dh) = image {
@@ -11141,12 +11145,21 @@ fn relative_positions(vm: &mut Vm, this: u32, w: i32, h: i32) -> Vec<RelKid> {
     let margin = |vm: &Vm, ch: u32, name: &str| -> i32 {
         if let Some(V::Ref(lp)) = pseudo_get(vm, ch, P_LP) {
             if lp != 0 {
-                return lp_field(vm, lp, name)
-                    .and_then(|f| lp_px(vm, f))
-                    .unwrap_or(0);
+                if let Some(px) = lp_field(vm, lp, name).and_then(|f| lp_px(vm, f)) {
+                    return px;
+                }
             }
         }
-        0
+        let attr = match name {
+            "leftMargin" => "layout_marginLeft",
+            "topMargin" => "layout_marginTop",
+            "rightMargin" => "layout_marginRight",
+            "bottomMargin" => "layout_marginBottom",
+            _ => name,
+        };
+        attr_find(vm, ch, attr)
+            .and_then(|v| lp_px(vm, v))
+            .unwrap_or(0)
     };
     let mut ks: Vec<RelKid> = Vec::with_capacity(n);
     for &ch in &kids {
