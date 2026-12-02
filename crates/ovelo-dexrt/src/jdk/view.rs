@@ -213,6 +213,13 @@ pub(crate) const P_TA_DEF_RES: u32 = 0xFFFD_FFFB;
 pub(crate) const P_TA_ITEMS: u32 = u32::MAX - 900;
 /// Pseudo key: `Resources.obtainAttributes` only exposes explicit XML attrs.
 pub(crate) const P_TA_XML_ONLY: u32 = u32::MAX - 901;
+/// Effective theme res id captured when the TypedArray was created —
+/// Android themes are per-context, so a `ContextThemeWrapper`'s overlay
+/// must only apply to arrays created through that wrapper, never to the
+/// activity-wide fallback in `vm.theme_id`.
+pub(crate) const P_TA_THEME: u32 = u32::MAX - 902;
+/// Per-object theme override set by `setTheme` (receiver-keyed).
+pub(crate) const P_THEME_ID: u32 = u32::MAX - 903;
 /// Pseudo key: the `AttributeSet` a view was inflated with (for
 /// `getLayoutParams` re-parse).
 const P_ATTRS: u32 = 0xFFFD_FFFA;
@@ -7814,6 +7821,14 @@ pub(crate) fn typed_array(vm: &mut Vm, args: &[V]) -> V {
     let h = vm.alloc_host("Landroid/content/res/TypedArray;", HostState::Empty);
     pseudo_set(vm, h, P_TA_ATTRS, V::Ref(arr_h));
     pseudo_set(vm, h, P_TA_SET, V::Ref(set_h));
+    let eff_theme = match args.first() {
+        Some(V::Ref(cx)) if *cx != 0 => match pseudo_get(vm, *cx, P_THEME_ID) {
+            Some(V::I32(t)) if t != 0 => t as u32,
+            _ => vm.theme_id,
+        },
+        _ => vm.theme_id,
+    };
+    pseudo_set(vm, h, P_TA_THEME, V::I32(eff_theme as i32));
     // Int args before the styleable array are an explicit style res id
     // (`obtainStyledAttributes(resId, attrs)`); after it, `defStyleAttr`
     // and `defStyleRes`.
@@ -7858,7 +7873,22 @@ pub(crate) fn ta_lookup(vm: &mut Vm, h: u32, index: usize) -> Option<V> {
         let n = ta_attrs(vm, h).len();
         eprintln!("[viewdbg] ta_lookup[{index}] out-of-range attrs_len={n} h={h}");
     }
-    let attr_id = *ta_attrs(vm, h).get(index)? as u32;
+    let ta_theme = match pseudo_get(vm, h, P_TA_THEME) {
+        Some(V::I32(t)) if t != 0 => t as u32,
+        _ => vm.theme_id,
+    };
+    let attr_id = match ta_attrs(vm, h).get(index) {
+        Some(a) => *a as u32,
+        None => {
+            if std::env::var("OVELO_THEMEDBG").is_ok() {
+                eprintln!(
+                    "[themedbg] oor index={index} attrs={:?}",
+                    ta_attrs(vm, h)
+                );
+            }
+            return None;
+        }
+    };
     if crate::dbg_flag("OVELO_VIEWDBG") {
         let aname = vm
             .apk_res
@@ -7932,10 +7962,16 @@ pub(crate) fn ta_lookup(vm: &mut Vm, h: u32, index: usize) -> Option<V> {
                 if ev.data_type != 0x02 {
                     break;
                 }
-                match res.style_item(vm.theme_id, ev.data) {
+                match res.style_item(ta_theme, ev.data) {
                     Some(next) => ev = next.clone(),
                     None => break,
                 }
+            }
+            if std::env::var("OVELO_THEMEDBG").is_ok() {
+                eprintln!(
+                    "[themedbg] hit attr={attr_id:#x} theme={:#x} dt={:#x} data={:#x}",
+                    vm.theme_id, ev.data_type, ev.data
+                );
             }
             if ev.data_type != 0x02 {
                 return Some(entry_v(vm, &ev));
@@ -7959,7 +7995,7 @@ pub(crate) fn ta_lookup(vm: &mut Vm, h: u32, index: usize) -> Option<V> {
     }
     // 3) defStyleAttr: an attr whose theme value is a style reference.
     if let Some(V::I32(a)) = pseudo_get(vm, h, P_TA_DEF_ATTR) {
-        if let Some(style_ref) = res.style_item(vm.theme_id, a as u32).map(|ev| ev.data) {
+        if let Some(style_ref) = res.style_item(ta_theme, a as u32).map(|ev| ev.data) {
             if let Some(ev) = res.style_item(style_ref, attr_id) {
                 style_hit!(ev);
             }
@@ -7971,9 +8007,42 @@ pub(crate) fn ta_lookup(vm: &mut Vm, h: u32, index: usize) -> Option<V> {
             style_hit!(ev);
         }
     }
-    // 5) The Activity theme (manifest `android:theme`).
-    if let Some(ev) = res.style_item(vm.theme_id, attr_id) {
+    // 5) The creating context's theme (receiver override, else the
+    // activity-wide manifest theme) — Android themes are per-context.
+    if let Some(ev) = res.style_item(ta_theme, attr_id) {
         style_hit!(ev);
+    }
+    // 5b) Overlays never replace the base theme on Android — they are
+    // merged over it. When the receiver-keyed theme (often a
+    // `ThemeOverlay.*` applied via a wrapper) lacks the attr, fall
+    // through to the activity-wide theme the way the merged base would
+    // provide it.
+    if ta_theme != vm.theme_id {
+        if let Some(ev) = res.style_item(vm.theme_id, attr_id) {
+            style_hit!(ev);
+        }
+    }
+    if std::env::var("OVELO_THEMEDBG").is_ok() {
+        eprintln!(
+            "[themedbg] miss attr={attr_id:#x} theme={:#x} parent0={:?}",
+            vm.theme_id,
+            res.style_parent(vm.theme_id),
+        );
+        use std::sync::Once;
+        static DUMP: Once = Once::new();
+        DUMP.call_once(|| {
+            let mut cur = vm.theme_id;
+            for _ in 0..14 {
+                let nm = res.entry_name(cur).unwrap_or("?").to_string();
+                let p = res.style_parent(cur);
+                let nitems = res.style_attrs(cur).len();
+                eprintln!("[chaindump] {cur:#x} {nm} parent={p:?} items={nitems}");
+                match p {
+                    Some(p) if p != 0 && p != cur => cur = p,
+                    _ => break,
+                }
+            }
+        });
     }
     None
 }
@@ -17235,8 +17304,11 @@ pub(crate) fn register_menu_overrides(vm: &mut Vm) {
             "setTheme",
             "(I)V",
             Rc::new(RefCell::new(|vm: &mut Vm, a: &[V]| {
-                if let Some(v) = a.get(1).copied() {
-                    vm.theme_id = i32v(v) as u32;
+                // Per-context theming: the override belongs to the
+                // receiver (the Activity or wrapper), not the global
+                // fallback — see Context.setTheme.
+                if let (Some(V::Ref(cx)), Some(v)) = (a.first().copied(), a.get(1).copied()) {
+                    pseudo_set(vm, cx, P_THEME_ID, V::I32(i32v(v)));
                 }
                 Ok(None)
             })) as HostCall,
