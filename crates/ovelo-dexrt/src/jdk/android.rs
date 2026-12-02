@@ -8048,6 +8048,12 @@ fn context_call(
             }
             Some(None)
         }
+        "getThemeResId" => {
+            // Hidden API reachable only via reflection (Material Files
+            // reads it reflectively to re-resolve its theme) — boxing the
+            // int is what the reflective caller expects.
+            Some(Some(boxed_integer(vm, vm.theme_id as i32)))
+        }
         "getAssets" => Some(Some(host(
             vm,
             "Landroid/content/res/AssetManager;",

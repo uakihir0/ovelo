@@ -2318,9 +2318,23 @@ fn class_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
                 .collect();
             Some(Some(arr(vm, "Ljava/lang/reflect/Type;", items)))
         }
+        "getEnumConstants" => {
+            let d = class_desc_of(
+                vm,
+                match args[0] {
+                    V::Ref(h) => h,
+                    _ => 0,
+                },
+            )
+            .unwrap_or_default();
+            // The array's runtime type is the enum class itself — guests
+            // check-cast the result (`[Le00;` passes `[Ljava/lang/Enum;`,
+            // an Object[] never does), and Kotlin's enum iteration reads
+            // the constants back out of it.
+            Some(Some(enum_values(vm, &d)))
+        }
         "getConstructors"
         | "getDeclaredConstructors"
-        | "getEnumConstants"
         | "getPermittedSubclasses"
         | "getSigners"
         | "getRecordComponents"
@@ -3939,10 +3953,35 @@ fn reflect_call(
                 V::Ref(h) => match pseudo_get(vm, h, P_CTOR) {
                     Some(V::I64(m)) => {
                         // Pad/truncate to the ctor's declared arity.
-                        let n = vm.method_params(m as u64).len();
+                        let descs = vm.method_param_descs(m as u64);
+                        let n = descs.len();
                         let mut av = argv;
                         av.resize(n, V::I32(0));
                         av.truncate(n);
+                        // Reflection passes primitives boxed — the callee
+                        // frame expects raw values in those slots, so a
+                        // Kotlin default-constructor mask (an `int` param)
+                        // arriving as a boxed Integer otherwise dies with a
+                        // register type error on its first bitmask test.
+                        for (v, d) in av.iter_mut().zip(descs.iter()) {
+                            if !matches!(
+                                d.as_str(),
+                                "Z" | "B" | "S" | "C" | "I" | "J" | "F" | "D"
+                            ) {
+                                continue;
+                            }
+                            if let V::Ref(bh) = *v {
+                                if bh == 0 {
+                                    *v = V::I32(0);
+                                } else if let Some(Obj::Host {
+                                    state: HostState::Slot(s),
+                                    ..
+                                }) = vm.heap.get(bh)
+                                {
+                                    *v = *s;
+                                }
+                            }
+                        }
                         vm.instantiate_ctor(&owner, m as u64, &av)
                     }
                     _ => vm.instantiate_with(&owner, &argv),

@@ -818,7 +818,10 @@ mod thunk {
             }
             // ldr at insn 13 (byte 52) -> literal at insn 19 (byte 76): off 24
             let lit = (at + 76) as *mut usize;
-            lit.write_volatile(target);
+            // the literal sits at byte 76 of the slot, which is only 4-aligned;
+            // AArch64 LDR tolerates the unaligned read, so write it unaligned
+            // instead of tripping the debug-alignment check in write_volatile
+            core::ptr::write_unaligned(lit, target);
             pthread_jit_write_protect_np(1);
             sys_icache_invalidate(at as *mut c_void, SLOT);
         }
@@ -3797,6 +3800,43 @@ extern "C" fn sh_log_print(
 }
 extern "C" fn sh_log_write(prio: i32, tag: *const i8, text: *const i8) -> i32 {
     sh_log_print(prio, tag, text, 0, 0, 0, 0)
+}
+// `__android_log_buf_write`/`buf_print` add a leading buffer id (main,
+// system, crash, …) — every buffer lands on the host log the same way.
+extern "C" fn sh_log_buf_write(buf_id: i32, prio: i32, tag: *const i8, text: *const i8) -> i32 {
+    let _ = buf_id;
+    sh_log_print(prio, tag, text, 0, 0, 0, 0)
+}
+extern "C" fn sh_log_buf_print(
+    buf_id: i32,
+    prio: i32,
+    tag: *const i8,
+    fmt: *const i8,
+    a4: usize,
+    a5: usize,
+    a6: usize,
+    a7: usize,
+) -> i32 {
+    let _ = buf_id;
+    sh_log_print(prio, tag, fmt, a4, a5, a6, a7)
+}
+// `__android_log_assert` is variadic and aborts after printing; guests
+// survive more often when the message is logged and execution carries
+// on — a compat runtime prefers a degraded app over a dead one.
+extern "C" fn sh_log_assert(
+    cond: *const i8,
+    tag: *const i8,
+    fmt: *const i8,
+    a3: usize,
+    a4: usize,
+    a5: usize,
+    a6: usize,
+) {
+    let prio = sh_log_print(7, tag, fmt, a3, a4, a5, a6);
+    let _ = prio;
+    if !cond.is_null() {
+        eprintln!("[alog:assert] cond failed");
+    }
 }
 /// Guest-private malloc zone. Guest `.so` code runs in this address
 /// space and its imports resolve to real host functions — if `malloc`
@@ -7905,7 +7945,13 @@ pub(crate) mod excport {
                     // is unrecoverable by definition; anything else
                     // may still be a healable TLS/data fault the BSD
                     // handler recovers — never suspend those.
-                    if n == 8 && code1 == 0 {
+                    // Dump the full context for ANY fault that repeats
+                    // identically 8 times — the repetition itself proves the
+                    // BSD handler is not recovering it, whatever the address.
+                    // Suspension stays limited to the null-branch signature:
+                    // a same-address repetition can still be a TLS heal loop
+                    // making progress elsewhere.
+                    if n == 8 {
                         extern "C" {
                             fn thread_suspend(t: u32) -> i32;
                             fn thread_get_state(
@@ -8010,7 +8056,9 @@ pub(crate) mod excport {
                                 "[mach-exc] tport={thread_port} unrecoverable at pc={pc:#x} (get_state kr={gkr}); suspending"
                             );
                         }
-                        thread_suspend(thread_port);
+                        if code1 == 0 {
+                            thread_suspend(thread_port);
+                        }
                     }
                     // Reply: echo state verbatim, nonzero RetCode ->
                     // "not handled" -> kernel continues to BSD signals.
@@ -8863,6 +8911,9 @@ fn builtin_shim(name: &str) -> Option<usize> {
         "AndroidBitmap_unlockPixels" => sh_ab_unlock_pixels as *const () as usize,
         "__android_log_print" | "__android_log_vprint" => sh_log_print as *const () as usize,
         "__android_log_write" => sh_log_write as *const () as usize,
+        "__android_log_buf_write" => sh_log_buf_write as *const () as usize,
+        "__android_log_buf_print" => sh_log_buf_print as *const () as usize,
+        "__android_log_assert" => sh_log_assert as *const () as usize,
         #[cfg(target_os = "macos")]
         "exit" | "exit_group" => sh_exit as *const () as usize,
         #[cfg(target_os = "macos")]

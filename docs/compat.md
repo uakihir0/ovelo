@@ -26,7 +26,7 @@ Legend:
 | Fossify Calendar | `org.fossify.calendar` | 🟢 | **Renders real data**: clean month grid — November title, Sun–Sat headers, day cells with today circled, next-month days greyed; lifecycle crash-free after obfuscated-ring list fix |
 | Fossify Clock | `org.fossify.clock` | 🟢 | **Renders real data**: clock page shows live time + date, tab bar (Clock/Alarm/Stopwatch/Timer); alarm list RecyclerViews are legitimately empty |
 | Fossify Messages | `org.fossify.messages` | 🟡 | Lifecycle completes to correct end state: "No stored conversations" empty state + FAB render (DB is empty) |
-| Fossify Paint | `org.fossify.paint` | 🟡 | Full lifecycle; toolbar + canvas render, brush strokes register (stroke position offset from touch point) |
+| Fossify Paint | `org.fossify.paint` | 🟡 | Full lifecycle; toolbar + canvas render, brush strokes register. Input verified pixel-accurate in the upper canvas (synthetic CGEvent strokes land within ~2px); the perceived offset is the layout — the content view only fills the upper ~2/3 of the surface, black below |
 | Fossify Contacts | `org.fossify.contacts` | 🟡 | Lifecycle completes with zero crashes; contact grid with avatar placeholders + tab bar (Contacts/Favorites/Groups) renders |
 | Fossify Documents | `org.fossify.documents` | 🟡 | Lifecycle completes; UI is Compose (`ViewTreeLifecycleOwner`) — no render path yet |
 | Fossify Home (launcher) | `org.fossify.home` | 🟢 | Renders correct end state: "No items found." empty grid on a clean install |
@@ -41,7 +41,7 @@ Legend:
 | Privacy Friendly Sudoku | `org.secuso.privacyfriendlysudoku` | 🟡 | SplashActivity → TutorialActivity transition runs fully in dex; Welcome screen renders real text (layout rough — overlapping strings). Unblocked by dex-enum `compareTo` fix (LifecycleRegistry sync) |
 | Aegis Authenticator | `com.beemdevelopment.aegis` | 🟢 | Intro wizard renders real content (Welcome slide + logo + import prompt); ViewPager2 page containers materialize. Layout rough (overlapping header) |
 | Markor | `net.gsantner.markor` | 🟢 | **Renders real UI**: Documents file list with real entries + dates, preview pane, FAB, bottom nav (Files/To-Do/QuickNote/LinkBox/More) |
-| Tasks.org | `org.tasks` | 🟡 | Lifecycle and window open; onboarding routing reaches the Welcome destination internally, but Navigation/AnimatedContent never lays it out (black window). Background coroutine work still loops heavily |
+| Tasks.org | `org.tasks` | 🟡 | Lifecycle and window open; composition DOES complete (~90s in, startup is glacial under interpretation) and the full compose layout pass runs with real frames, but zero draw ops ever capture (`onDraw -> Ok(None)` for every view incl. classic FrameLayouts) so the window stays black forever. The blocker is op capture, not layout/navigation. Background coroutine work still loops heavily |
 | Neumorphic Calculator | `com.neumorphic.calculator` | ⛔ | Flutter app — the entire UI runs in `libflutter.so`'s Dart VM, outside the dex runtime's scope |
 | AntennaPod | `de.danoeh.antennapod` | 🟢 | **Renders real UI**: welcome screen centered with app icon, "Welcome to AntennaPod!" text, hint arrow graphic. Splash→MainActivity works (RxJava subscribeOn→observeOn→Handler chain). Fixed: Callable-only drain dispatch, setTheme, generateViewId, foreign-LP wrap, sw600dp qualifier selection |
 
