@@ -6096,14 +6096,22 @@ pub(crate) fn call(
         )),
         "setIs24HourView" if embedded_picker_kind(vm, this) == 2 => Some(None),
         "setCurrentHour" | "setHour" if embedded_picker_kind(vm, this) == 2 => {
-            let hour = args.get(1).copied().map(i32v).unwrap_or(0);
+            let hour = args
+                .get(1)
+                .copied()
+                .map(|v| numeric_view_arg(vm, v))
+                .unwrap_or(0);
             let minute = pint(vm, this, P_PICKER_SECOND);
             set_embedded_picker_values(vm, this, hour, minute, 0);
             Some(None)
         }
         "setCurrentMinute" | "setMinute" if embedded_picker_kind(vm, this) == 2 => {
             let hour = pint(vm, this, P_PICKER_FIRST);
-            let minute = args.get(1).copied().map(i32v).unwrap_or(0);
+            let minute = args
+                .get(1)
+                .copied()
+                .map(|v| numeric_view_arg(vm, v))
+                .unwrap_or(0);
             set_embedded_picker_values(vm, this, hour, minute, 0);
             Some(None)
         }
@@ -15941,6 +15949,13 @@ fn embedded_picker_kind(vm: &Vm, h: u32) -> i32 {
         2
     } else {
         0
+    }
+}
+
+fn numeric_view_arg(vm: &Vm, v: V) -> i32 {
+    match v {
+        V::Ref(h) if h != 0 => slot_of(vm, h).map(i32v).unwrap_or(0),
+        x => i32v(x),
     }
 }
 
