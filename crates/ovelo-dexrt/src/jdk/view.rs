@@ -108,8 +108,8 @@ const P_DIALOG_POS_LISTENER: u32 = u32::MAX - 57;
 const P_DIALOG_NEG_LISTENER: u32 = u32::MAX - 58;
 const P_DIALOG_CONTENT: u32 = u32::MAX - 59;
 const P_DIALOG_POS_LABEL: u32 = u32::MAX - 816;
-const P_DIALOG_NEU_LISTENER: u32 = u32::MAX - 818;
-const P_DIALOG_NEU_LABEL: u32 = u32::MAX - 819;
+const P_DIALOG_NEU_LISTENER: u32 = u32::MAX - 1140;
+const P_DIALOG_NEU_LABEL: u32 = u32::MAX - 1141;
 const P_DIALOG_NEG_LABEL: u32 = u32::MAX - 817;
 const P_DIALOG_TITLE: u32 = u32::MAX - 818;
 const P_DIALOG_MESSAGE: u32 = u32::MAX - 819;
@@ -17617,6 +17617,17 @@ pub(crate) fn picker_dialog_call(
         }
         _ => None,
     }
+}
+
+pub(crate) fn dialog_set_content(vm: &mut Vm, dialog: u32, value: V) {
+    let content = match value {
+        V::I32(id) if id > 0 => {
+            let ctx = pseudo_get(vm, dialog, P_CONTEXT).unwrap_or(V::Ref(0));
+            inflate_res(vm, id as u32, ctx)
+        }
+        v => v,
+    };
+    pseudo_set(vm, dialog, P_CONTENT, content);
 }
 
 pub(crate) fn dialog_set_title(vm: &mut Vm, dialog: u32, value: V) {

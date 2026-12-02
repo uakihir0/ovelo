@@ -8394,7 +8394,7 @@ fn dialog_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
         ),
         "setContentView" => {
             if let Some(V::Ref(this)) = args.first().copied() {
-                view::set_content_view(vm, this, args.get(1).copied().unwrap_or(V::Ref(0)));
+                view::dialog_set_content(vm, this, args.get(1).copied().unwrap_or(V::Ref(0)));
             }
             None
         }
@@ -8457,7 +8457,6 @@ fn dialog_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
         | "setFeatureDrawableResource"
         | "setFeatureDrawable"
         | "requestWindowFeature"
-        | "addContentView"
         | "dismissWithBehaviour"
         | "takeKeyEvents"
         | "onWindowAttributesChanged"
@@ -10493,6 +10492,50 @@ fn context_call(
             }
             Some(None)
         }
+        "showDialog" => {
+            let act = match args.first() {
+                Some(V::Ref(h)) => *h,
+                _ => 0,
+            };
+            let id = args.get(1).copied().map(i32v).unwrap_or(0);
+            let key = 0xFFFD_D100u64 + id.max(0) as u64;
+            let mut dialog = pseudo_get(vm, act, key).unwrap_or(V::Ref(0));
+            if is_null(dialog) && act != 0 {
+                dialog = vm
+                    .call_virtual(act, "onCreateDialog", &[V::I32(id)])
+                    .ok()
+                    .flatten()
+                    .unwrap_or(V::Ref(0));
+                if !is_null(dialog) {
+                    pseudo_set(vm, act, key, dialog);
+                }
+            }
+            if let V::Ref(dialog_h) = dialog {
+                if dialog_h != 0 {
+                    let _ =
+                        vm.call_virtual(act, "onPrepareDialog", &[V::I32(id), V::Ref(dialog_h)]);
+                    let _ = vm.call_virtual(dialog_h, "show", &[]);
+                }
+            }
+            Some(None)
+        }
+        "dismissDialog" | "removeDialog" => {
+            let act = match args.first() {
+                Some(V::Ref(h)) => *h,
+                _ => 0,
+            };
+            let id = args.get(1).copied().map(i32v).unwrap_or(0);
+            let key = 0xFFFD_D100u64 + id.max(0) as u64;
+            if let Some(V::Ref(dialog_h)) = pseudo_get(vm, act, key) {
+                if dialog_h != 0 {
+                    let _ = vm.call_virtual(dialog_h, "dismiss", &[]);
+                }
+            }
+            if name == "removeDialog" {
+                pseudo_set(vm, act, key, V::Ref(0));
+            }
+            Some(None)
+        }
         "setIntent"
         | "requestWindowFeature"
         | "setVisible"
@@ -10502,9 +10545,6 @@ fn context_call(
         | "openOptionsMenu"
         | "closeOptionsMenu"
         | "closeContextMenu"
-        | "showDialog"
-        | "dismissDialog"
-        | "removeDialog"
         | "managedQuery"
         | "startManagingCursor"
         | "stopManagingCursor"
