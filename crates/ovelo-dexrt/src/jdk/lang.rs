@@ -2174,7 +2174,29 @@ fn class_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
             .unwrap_or_default();
             Some(Some(V::I32(class_is_interface(vm, &d) as i32)))
         }
-        "isPrimitive" | "isEnum" | "isAnnotation" | "isSynthetic" | "isAnonymousClass"
+        "isEnum" | "isAnnotation" => {
+            // Real detection: androidx.navigation's EnumType constructor
+            // validates `clazz.isEnum()` and throws when it reports false —
+            // hardcoded false killed every enum-typed nav route (K-9 feature
+            // launcher's ChangeLogMode). Enum = 0x4000, annotation = 0x2000.
+            let d = class_desc_of(
+                vm,
+                match args[0] {
+                    V::Ref(h) => h,
+                    _ => 0,
+                },
+            )
+            .unwrap_or_default();
+            let flag = if name == "isEnum" { 0x4000 } else { 0x2000 };
+            let yes = (|| {
+                let cg = vm.class_gidx_of(&d)?;
+                let (_, def) = vm.def_loc_of(cg)?;
+                Some(def.access_flags & flag != 0)
+            })()
+            .unwrap_or(false);
+            Some(Some(V::I32(yes as i32)))
+        }
+        "isPrimitive" | "isSynthetic" | "isAnonymousClass"
         | "isLocalClass" | "isMemberClass" | "isSealed" | "isRecord" | "isHidden" => {
             Some(Some(V::I32(0)))
         }
