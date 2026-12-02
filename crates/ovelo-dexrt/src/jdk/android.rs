@@ -42,6 +42,13 @@ const P_CLIP_URI: u32 = u32::MAX - 823;
 const P_CLIP_INTENT: u32 = u32::MAX - 824;
 const P_MEDIA_PREPARED: u32 = u32::MAX - 825;
 const P_MEDIA_COMPLETION: u32 = u32::MAX - 826;
+const P_LEGACY_FRAGMENT_MANAGER: u32 = u32::MAX - 1022;
+const P_LEGACY_FM_ACTIVITY: u32 = u32::MAX - 1023;
+const P_LEGACY_TX_OPS: u32 = u32::MAX - 1024;
+const P_LEGACY_FRAGMENT_VIEW: u32 = u32::MAX - 1025;
+const P_LEGACY_FRAGMENT_ACT: u32 = u32::MAX - 1026;
+const P_LEGACY_FRAGMENT_ROOT: u32 = u32::MAX - 1027;
+const P_LEGACY_PREF_XML: u32 = u32::MAX - 1028;
 
 fn flt32(v: V) -> f32 {
     f64v(v) as f32
@@ -73,6 +80,306 @@ pub(crate) fn call_async_task_cancelled(vm: &mut Vm, this: u32, result: V) -> Rt
         let _ = vm.call_virtual_rt(this, "onCancelled", &[])?;
     }
     Ok(())
+}
+
+fn legacy_fragment_manager(vm: &mut Vm, activity: u32) -> V {
+    if activity != 0 {
+        if let Some(v @ V::Ref(mgr)) = pseudo_get(vm, activity, P_LEGACY_FRAGMENT_MANAGER) {
+            if mgr != 0 {
+                return v;
+            }
+        }
+    }
+    let out = host(vm, "Landroid/app/FragmentManager;", HostState::Empty);
+    if let V::Ref(mgr) = out {
+        pseudo_set(vm, mgr, P_LEGACY_FM_ACTIVITY, V::Ref(activity));
+        if activity != 0 {
+            pseudo_set(vm, activity, P_LEGACY_FRAGMENT_MANAGER, V::Ref(mgr));
+        }
+    }
+    out
+}
+
+fn legacy_fragment_transaction(vm: &mut Vm, manager: u32) -> V {
+    let out = host(vm, "Landroid/app/FragmentTransaction;", HostState::Empty);
+    let activity = pseudo_get(vm, manager, P_LEGACY_FM_ACTIVITY).unwrap_or(V::Ref(0));
+    if let V::Ref(tx) = out {
+        pseudo_set(vm, tx, P_LEGACY_FM_ACTIVITY, activity);
+        let ops = host(vm, "Ljava/util/ArrayList;", HostState::List(vec![]));
+        if let V::Ref(ops) = ops {
+            pseudo_set(vm, tx, P_LEGACY_TX_OPS, V::Ref(ops));
+        }
+    }
+    out
+}
+
+fn legacy_tx_record(vm: &mut Vm, tx: u32, op: &str, id: i32, fragment: V) {
+    let Some(V::Ref(ops)) = pseudo_get(vm, tx, P_LEGACY_TX_OPS) else {
+        return;
+    };
+    let op_name = jstr(vm, op);
+    let entry = host(
+        vm,
+        "Ljava/util/ArrayList;",
+        HostState::List(vec![op_name, V::I32(id), fragment]),
+    );
+    if let Some(Obj::Host {
+        state: HostState::List(items),
+        ..
+    }) = vm.heap.get_mut(ops)
+    {
+        items.push(entry);
+    }
+}
+
+fn legacy_fragment_container(vm: &Vm, activity: u32, id: i32) -> Option<u32> {
+    // android.R.id.content names the decor frame even when the activity
+    // never calls setContentView itself (legacy preference/settings
+    // activities). Prefer that real container; activity_content is only
+    // a fallback for simpler windows whose root itself is the content.
+    if let Some(decor) = vm.decor_roots.get(&activity).copied() {
+        if let Some(hit) = view::find_in_tree(vm, decor, id) {
+            return Some(hit);
+        }
+    }
+    let root = view::activity_content(vm, activity)?;
+    if id == 16_908_290 {
+        return Some(root);
+    }
+    view::find_in_tree(vm, root, id).or(Some(root))
+}
+
+fn pref_text_value(vm: &mut Vm, v: &ovelo_apk::manifest::Value) -> Option<String> {
+    match v {
+        ovelo_apk::manifest::Value::Str(text) => Some(text.clone()),
+        ovelo_apk::manifest::Value::Reference(id) => vm
+            .apk_res
+            .as_ref()
+            .and_then(|r| r.string_of(*id))
+            .map(|s| s.to_string()),
+        _ => {
+            let value = view::attr_v(vm, v);
+            sv(vm, value)
+        }
+    }
+}
+
+fn pref_text_view(vm: &mut Vm, text: &str, size: f32, color: i32) -> u32 {
+    let h = vm.alloc_host("Landroid/widget/TextView;", HostState::Empty);
+    pseudo_set(vm, h, view::P_IS_VIEW, V::I32(1));
+    let text_v = jstr(vm, text);
+    pseudo_set(vm, h, view::P_TEXT, text_v);
+    pseudo_set(vm, h, view::P_TSIZE, V::F32(size));
+    pseudo_set(vm, h, view::P_TCOLOR, V::I32(color));
+    pseudo_set(vm, h, view::P_LP_WIDTH, V::I32(-1));
+    pseudo_set(vm, h, view::P_LP_HEIGHT, V::I32(-2));
+    h
+}
+
+fn preference_fragment_view(vm: &mut Vm, fragment: u32) -> V {
+    let res_id = match pseudo_get(vm, fragment, P_LEGACY_PREF_XML) {
+        Some(V::I32(id)) if id > 0 => id as u32,
+        _ => return V::Ref(0),
+    };
+    let Some(doc) = vm.apk_res.as_ref().and_then(|r| r.document(res_id)) else {
+        return V::Ref(0);
+    };
+    let root = vm.alloc_host("Landroid/widget/LinearLayout;", HostState::Empty);
+    pseudo_set(vm, root, view::P_IS_VIEW, V::I32(1));
+    pseudo_set(vm, root, view::P_IS_GROUP, V::I32(1));
+    pseudo_set(vm, root, view::P_ORIENTATION, V::I32(1));
+    pseudo_set(vm, root, view::P_LP_WIDTH, V::I32(-1));
+    pseudo_set(vm, root, view::P_LP_HEIGHT, V::I32(-1));
+    pseudo_set(vm, root, view::P_PAD_L, V::I32(16));
+    pseudo_set(vm, root, view::P_PAD_R, V::I32(16));
+    pseudo_set(vm, root, view::P_PAD_T, V::I32(12));
+    pseudo_set(vm, root, view::P_PAD_B, V::I32(12));
+    pseudo_set(vm, root, view::P_BGCOLOR, V::I32(0xffff_ffffu32 as i32));
+    for el in doc.iter() {
+        let is_category = el.name == "PreferenceCategory";
+        let is_preference = el.name.ends_with("Preference");
+        if !is_category && !is_preference {
+            continue;
+        }
+        let title = el
+            .android("title")
+            .and_then(|v| pref_text_value(vm, v))
+            .unwrap_or_default();
+        if title.is_empty() {
+            continue;
+        }
+        if is_category {
+            let head = pref_text_view(vm, &title, 13.0, 0xff76_7676u32 as i32);
+            pseudo_set(vm, head, view::P_PAD_T, V::I32(14));
+            pseudo_set(vm, head, view::P_PAD_B, V::I32(6));
+            view::attach(vm, root, V::Ref(head));
+            continue;
+        }
+        let row = vm.alloc_host("Landroid/widget/LinearLayout;", HostState::Empty);
+        pseudo_set(vm, row, view::P_IS_VIEW, V::I32(1));
+        pseudo_set(vm, row, view::P_IS_GROUP, V::I32(1));
+        pseudo_set(vm, row, view::P_ORIENTATION, V::I32(1));
+        pseudo_set(vm, row, view::P_LP_WIDTH, V::I32(-1));
+        pseudo_set(vm, row, view::P_LP_HEIGHT, V::I32(-2));
+        pseudo_set(vm, row, view::P_PAD_T, V::I32(10));
+        pseudo_set(vm, row, view::P_PAD_B, V::I32(10));
+        let title_h = pref_text_view(vm, &title, 16.0, 0xff21_2121u32 as i32);
+        view::attach(vm, row, V::Ref(title_h));
+        if let Some(summary) = el
+            .android("summary")
+            .and_then(|v| pref_text_value(vm, v))
+            .filter(|t| !t.is_empty())
+        {
+            let summary_h = pref_text_view(vm, &summary, 13.0, 0xff75_7575u32 as i32);
+            pseudo_set(vm, summary_h, view::P_PAD_T, V::I32(2));
+            view::attach(vm, row, V::Ref(summary_h));
+        }
+        if el.name == "SwitchPreference" || el.name == "CheckBoxPreference" {
+            let state = el
+                .android("defaultValue")
+                .and_then(|v| pref_text_value(vm, v))
+                .map(|v| v != "false" && v != "0")
+                .unwrap_or(false);
+            let state_h = pref_text_view(
+                vm,
+                if state { "ON" } else { "OFF" },
+                13.0,
+                0xff42_85f4u32 as i32,
+            );
+            pseudo_set(vm, state_h, view::P_PAD_T, V::I32(4));
+            view::attach(vm, row, V::Ref(state_h));
+        }
+        view::attach(vm, root, V::Ref(row));
+    }
+    V::Ref(root)
+}
+
+fn legacy_fragment_start(vm: &mut Vm, activity: u32, fragment: u32, container: u32) {
+    if fragment == 0 || container == 0 {
+        return;
+    }
+    pseudo_set(vm, fragment, P_LEGACY_FRAGMENT_ACT, V::Ref(activity));
+    let _ = vm.call_virtual(fragment, "onAttach", &[V::Ref(activity)]);
+    let _ = vm.call_virtual(fragment, "onCreate", &[V::Ref(0)]);
+    let inflater = view::inflater(vm, Some(V::Ref(activity)));
+    let mut view_v = vm
+        .call_virtual(
+            fragment,
+            "onCreateView",
+            &[inflater, V::Ref(container), V::Ref(0)],
+        )
+        .ok()
+        .flatten()
+        .filter(|v| !is_null(*v))
+        .unwrap_or(V::Ref(0));
+    if is_null(view_v) && pseudo_get(vm, fragment, P_LEGACY_PREF_XML).is_some() {
+        view_v = preference_fragment_view(vm, fragment);
+    }
+    if let V::Ref(view) = view_v {
+        if view != 0 {
+            pseudo_set(vm, fragment, P_LEGACY_FRAGMENT_VIEW, V::Ref(view));
+            pseudo_set(vm, view, P_LEGACY_FRAGMENT_ROOT, V::I32(1));
+            if let Some(V::Ref(ctx)) = pseudo_get(vm, container, view::P_CONTEXT) {
+                if pseudo_get(vm, view, view::P_CONTEXT).is_none() {
+                    pseudo_set(vm, view, view::P_CONTEXT, V::Ref(ctx));
+                }
+            }
+            view::attach(vm, container, V::Ref(view));
+        }
+    }
+    let _ = vm.call_virtual(fragment, "onActivityCreated", &[V::Ref(0)]);
+    let _ = vm.call_virtual(fragment, "onStart", &[]);
+    let _ = vm.call_virtual(fragment, "onResume", &[]);
+    view::mark_layout_requested(vm, container);
+    vm.view_gen = vm.view_gen.wrapping_add(1);
+}
+
+pub(crate) fn legacy_fragment_commit(vm: &mut Vm, tx: u32) -> bool {
+    let activity = match pseudo_get(vm, tx, P_LEGACY_FM_ACTIVITY) {
+        Some(V::Ref(a)) => a,
+        _ => 0,
+    };
+    let ops = match pseudo_get(vm, tx, P_LEGACY_TX_OPS) {
+        Some(V::Ref(ops)) => match vm.heap.get(ops) {
+            Some(Obj::Host {
+                state: HostState::List(items),
+                ..
+            }) => items.clone(),
+            _ => vec![],
+        },
+        _ => vec![],
+    };
+    // FragmentManager commits normally run after the current lifecycle
+    // batch. If the content frame is not in the decor yet, leave every op
+    // queued and let the posted transaction retry rather than dropping it.
+    for op in &ops {
+        let V::Ref(op_h) = op else { continue };
+        let fields = match vm.heap.get(*op_h) {
+            Some(Obj::Host {
+                state: HostState::List(items),
+                ..
+            }) => items.clone(),
+            _ => vec![],
+        };
+        if fields.len() < 3 {
+            continue;
+        }
+        let op_name = sv(vm, fields[0]).unwrap_or_default();
+        if op_name == "remove" {
+            continue;
+        }
+        let container_id = i32v(fields[1]);
+        if legacy_fragment_container(vm, activity, container_id).is_none() {
+            return false;
+        }
+    }
+    for op in ops {
+        let V::Ref(op_h) = op else { continue };
+        let fields = match vm.heap.get(op_h) {
+            Some(Obj::Host {
+                state: HostState::List(items),
+                ..
+            }) => items.clone(),
+            _ => vec![],
+        };
+        if fields.len() < 3 {
+            continue;
+        }
+        let op_name = sv(vm, fields[0]).unwrap_or_default();
+        let container_id = i32v(fields[1]);
+        let V::Ref(fragment) = fields[2] else {
+            continue;
+        };
+        let Some(container) = legacy_fragment_container(vm, activity, container_id) else {
+            continue;
+        };
+        if op_name == "replace" || op_name == "add" {
+            if op_name == "replace" {
+                for child in view::children(vm, container) {
+                    if let V::Ref(ch) = child {
+                        if pseudo_get(vm, ch, P_LEGACY_FRAGMENT_ROOT) == Some(V::I32(1)) {
+                            view::detach(vm, container, child, false);
+                        }
+                    }
+                }
+            }
+            legacy_fragment_start(vm, activity, fragment, container);
+        } else if op_name == "remove" {
+            if let Some(view @ V::Ref(_)) = pseudo_get(vm, fragment, P_LEGACY_FRAGMENT_VIEW) {
+                view::detach(vm, container, view, false);
+            }
+        }
+    }
+    if let Some(V::Ref(ops_h)) = pseudo_get(vm, tx, P_LEGACY_TX_OPS) {
+        if let Some(Obj::Host {
+            state: HostState::List(items),
+            ..
+        }) = vm.heap.get_mut(ops_h)
+        {
+            items.clear();
+        }
+    }
+    true
 }
 
 struct JsonParser<'a> {
@@ -2054,6 +2361,107 @@ pub(crate) fn call(
                             l.clear();
                         }
                     }
+                }
+                Some(None)
+            }
+            _ => None,
+        }
+    } else if class == "Landroid/app/FragmentManager;" {
+        match name {
+            "<init>" => Some(None),
+            "beginTransaction" => {
+                let this = match args.first() {
+                    Some(V::Ref(h)) => *h,
+                    _ => 0,
+                };
+                Some(Some(legacy_fragment_transaction(vm, this)))
+            }
+            "executePendingTransactions" => Some(Some(V::I32(1))),
+            "findFragmentById" | "findFragmentByTag" => Some(Some(V::Ref(0))),
+            "popBackStack" | "popBackStackImmediate" => Some(None),
+            _ => None,
+        }
+    } else if class == "Landroid/app/FragmentTransaction;" {
+        match name {
+            "<init>" => Some(None),
+            "add" | "replace" => {
+                if let V::Ref(tx) = args[0] {
+                    let id = args.get(1).copied().map(i32v).unwrap_or(0);
+                    let fragment = args.get(2).copied().unwrap_or(V::Ref(0));
+                    legacy_tx_record(vm, tx, name, id, fragment);
+                }
+                Some(Some(args[0]))
+            }
+            "remove" => {
+                if let V::Ref(tx) = args[0] {
+                    legacy_tx_record(vm, tx, name, 0, args.get(1).copied().unwrap_or(V::Ref(0)));
+                }
+                Some(Some(args[0]))
+            }
+            "addToBackStack" | "setTransition" | "setTransitionStyle" | "setCustomAnimations" => {
+                Some(Some(args[0]))
+            }
+            "commit" | "commitAllowingStateLoss" => {
+                if let V::Ref(tx) = args[0] {
+                    let task = vm.alloc_host("Ljava/lang/Runnable;", HostState::Empty);
+                    pseudo_set(vm, task, crate::jdk::P_LEGACY_FRAGMENT_TX, V::Ref(tx));
+                    vm.enqueue_runnable(task, true);
+                }
+                Some(Some(V::I32(0)))
+            }
+            "commitNow" | "commitNowAllowingStateLoss" => {
+                if let V::Ref(tx) = args[0] {
+                    legacy_fragment_commit(vm, tx);
+                }
+                Some(None)
+            }
+            "isEmpty" => Some(Some(V::I32(0))),
+            _ => None,
+        }
+    } else if class == "Landroid/app/Fragment;"
+        || class == "Landroid/preference/PreferenceFragment;"
+        || vm.assignable_desc(class, "Landroid/app/Fragment;")
+    {
+        match name {
+            "<init>"
+            | "onAttach"
+            | "onCreate"
+            | "onActivityCreated"
+            | "onStart"
+            | "onResume"
+            | "onPause"
+            | "onStop"
+            | "onDestroy"
+            | "onDetach"
+            | "onSaveInstanceState"
+            | "onViewCreated" => Some(None),
+            "onCreateView" => Some(Some(V::Ref(0))),
+            "getActivity" | "getContext" => Some(Some(
+                args.first()
+                    .copied()
+                    .and_then(|v| match v {
+                        V::Ref(h) => pseudo_get(vm, h, P_LEGACY_FRAGMENT_ACT),
+                        _ => None,
+                    })
+                    .unwrap_or(V::Ref(0)),
+            )),
+            "getView" => Some(Some(
+                args.first()
+                    .copied()
+                    .and_then(|v| match v {
+                        V::Ref(h) => pseudo_get(vm, h, P_LEGACY_FRAGMENT_VIEW),
+                        _ => None,
+                    })
+                    .unwrap_or(V::Ref(0)),
+            )),
+            "addPreferencesFromResource" => {
+                if let V::Ref(this) = args[0] {
+                    pseudo_set(
+                        vm,
+                        this,
+                        P_LEGACY_PREF_XML,
+                        args.get(1).copied().unwrap_or(V::I32(0)),
+                    );
                 }
                 Some(None)
             }
@@ -9328,8 +9736,14 @@ fn context_call(
             };
             Some(Some(ab))
         }
+        "getFragmentManager" => {
+            let activity = match args.first() {
+                Some(V::Ref(h)) => *h,
+                _ => 0,
+            };
+            Some(Some(legacy_fragment_manager(vm, activity)))
+        }
         "getWindowManager"
-        | "getFragmentManager"
         | "getLoaderManager"
         | "getMediaController"
         | "getSearchEvent"

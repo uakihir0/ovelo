@@ -317,6 +317,7 @@ pub(crate) const P_LATCH_COUNT: u64 = 0xFFFD_FE27;
 pub(crate) const P_LATCH_WAITERS: u64 = 0xFFFD_FE28;
 pub(crate) const P_LATCH_DEADLINE: u64 = 0xFFFD_FE29;
 pub(crate) const P_ASYNC_TASK: u64 = 0xFFFD_FE2A;
+pub(crate) const P_LEGACY_FRAGMENT_TX: u64 = 0xFFFD_FE2B;
 pub(crate) const P_ASYNC_PARAMS: u64 = 0xFFFD_FE2B;
 pub(crate) const P_ASYNC_RESULT: u64 = 0xFFFD_FE2C;
 
@@ -809,6 +810,12 @@ fn dispatch_task(vm: &mut Vm, r: u32) -> std::result::Result<Option<V>, ovelo_er
             );
         }
         out?;
+        return Ok(None);
+    }
+    if let Some(V::Ref(tx)) = pseudo_get(vm, r, P_LEGACY_FRAGMENT_TX) {
+        if !crate::jdk::android::legacy_fragment_commit(vm, tx) {
+            vm.enqueue_runnable_delayed(r, true, 20);
+        }
         return Ok(None);
     }
     if view::is_animator_task(vm, r) {
@@ -4173,8 +4180,9 @@ pub(crate) fn host_supers(d: &str) -> &'static [&'static str] {
             &["Landroid/app/AlertDialog;", "Landroid/app/Dialog;", OBJ]
         }
         "Landroid/app/AlertDialog$Builder;" => &[OBJ],
-        "Landroid/app/Fragment;"
-        | "Landroid/app/FragmentManager;"
+        "Landroid/app/Fragment;" => &[OBJ],
+        "Landroid/preference/PreferenceFragment;" => &["Landroid/app/Fragment;", OBJ],
+        "Landroid/app/FragmentManager;"
         | "Landroid/app/LoaderManager;"
         | "Landroid/app/PendingIntent;"
         | "Landroid/app/ActivityManager;"

@@ -281,7 +281,7 @@ const P_LP_MB: u32 = u32::MAX - 87;
 const P_WIDTH_EXACT: u32 = u32::MAX - 811;
 const P_HEIGHT_EXACT: u32 = u32::MAX - 812;
 /// `LinearLayout.setOrientation` — 0=HORIZONTAL, 1=VERTICAL.
-const P_ORIENTATION: u32 = 0xFFFD_FFDD;
+pub(crate) const P_ORIENTATION: u32 = 0xFFFD_FFDD;
 /// CompoundButton checked state / RadioGroup's checked child id.
 const P_CHECKED: u32 = 0xFFFD_FFDC;
 const P_RADIO_CHECKED: u32 = 0xFFFD_FFDB;
@@ -317,10 +317,10 @@ const P_CHECK_LISTENER: u32 = 0xFFFD_FFD3;
 const P_CHECK_BROADCAST: u32 = 0xFFFD_FFD2;
 const P_SCROLL_X: u32 = 0xFFFD_FFD9;
 const P_SCROLL_Y: u32 = 0xFFFD_FFD8;
-const P_PAD_L: u32 = 0xFFFD_FFD7;
-const P_PAD_T: u32 = 0xFFFD_FFD6;
-const P_PAD_R: u32 = 0xFFFD_FFD5;
-const P_PAD_B: u32 = 0xFFFD_FFD4;
+pub(crate) const P_PAD_L: u32 = 0xFFFD_FFD7;
+pub(crate) const P_PAD_T: u32 = 0xFFFD_FFD6;
+pub(crate) const P_PAD_R: u32 = 0xFFFD_FFD5;
+pub(crate) const P_PAD_B: u32 = 0xFFFD_FFD4;
 /// TextView compound drawables in start/top/end/bottom order.
 const P_COMPOUND_DRAWABLES: u32 = 0xFFFD_FFDA;
 /// Live `setTextColor` ARGB — written by the guest bridge's
@@ -2567,8 +2567,8 @@ const P_GESTURE_DOWN_X: u32 = u32::MAX - 958;
 const P_GESTURE_DOWN_Y: u32 = u32::MAX - 959;
 const P_GESTURE_DOWN_TIME: u32 = u32::MAX - 960;
 const P_ADAPTERVIEW_SCROLL_POS: u32 = u32::MAX - 905;
-const P_LP_WIDTH: u32 = u32::MAX - 813;
-const P_LP_HEIGHT: u32 = u32::MAX - 814;
+pub(crate) const P_LP_WIDTH: u32 = u32::MAX - 813;
+pub(crate) const P_LP_HEIGHT: u32 = u32::MAX - 814;
 const P_LP_WEIGHT: u32 = u32::MAX - 815;
 
 fn list_values(vm: &Vm, h: u32) -> Option<Vec<V>> {
