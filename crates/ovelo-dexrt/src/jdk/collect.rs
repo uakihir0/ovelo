@@ -495,6 +495,16 @@ pub(crate) fn call(
         random_call(vm, name, args, true)
     } else if class == "Ljava/util/Random;" {
         random_call(vm, name, args, false)
+    } else if class == "Ljava/util/concurrent/ThreadLocalRandom;" {
+        // ThreadLocalRandom is a Random specialization; coroutine-heavy
+        // code (kotlinx) calls current() constantly — a shared plain
+        // Random host object carries the same contract here.
+        if name == "current" {
+            let h = vm.alloc_host("Ljava/util/Random;", HostState::Empty);
+            Some(Some(V::Ref(h)))
+        } else {
+            random_call(vm, name, args, false)
+        }
     } else if class == "Ljava/util/UUID;" {
         uuid_call(vm, name, args)
     } else if class == "Ljava/util/StringTokenizer;" {
