@@ -2363,7 +2363,7 @@ fn universal(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &[V]) -> Rt<
         // kotlinx MainCoroutineDispatcher.getImmediate() returns the
         // dispatcher itself.
         "getImmediate" => Some(Some(args[0])),
-        "notify" | "notifyAll" => {
+        "notify" | "notifyAll" if sig == "()V" => {
             // Generation-count the target so an in-line waiter can observe
             // the notification without unwinding its Java stack. Waking
             // sleepers remains necessary for runnables parked by older
