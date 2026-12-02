@@ -3970,14 +3970,68 @@ fn uuid_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
 }
 
 fn strtokenizer_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+    // State: the un-tokenized remainder lives in the StrBuf; the
+    // delimiter set in P_DATA (as a string value) and the returnDelims
+    // flag in P_FLAGS. Real semantics: delimiter runs are skipped
+    // unless returnDelims, and an exhausted tokenizer throws
+    // NoSuchElementException from nextToken.
+    fn delims_of(vm: &Vm, h: u32) -> String {
+        match pseudo_get(vm, h, P_DATA) {
+            Some(v) => sv(vm, v).unwrap_or_else(|| " \t\n\r\x0c".to_string()),
+            None => " \t\n\r\x0c".to_string(),
+        }
+    }
+    fn retflag(vm: &Vm, h: u32) -> bool {
+        matches!(pseudo_get(vm, h, P_FLAGS), Some(V::I32(1)))
+    }
+    fn is_delim(c: char, delims: &str) -> bool {
+        delims.chars().any(|d| d == c)
+    }
+    fn skip_delims<'a>(s: &'a str, delims: &str) -> &'a str {
+        let mut out = s;
+        while let Some(c) = out.chars().next() {
+            if is_delim(c, delims) {
+                out = &out[c.len_utf8()..];
+            } else {
+                break;
+            }
+        }
+        out
+    }
     Ok(match name {
+        "<init>" => {
+            if let Some(V::Ref(h)) = args.first() {
+                let text = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+                let delims = match args.get(2) {
+                    Some(v) => sv(vm, *v).unwrap_or_default(),
+                    None => String::new(),
+                };
+                let ret = matches!(args.get(3), Some(V::I32(1)));
+                if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(*h) {
+                    *state = HostState::StrBuf(text);
+                }
+                if args.len() >= 3 {
+                    let dv = args[2];
+                    pseudo_set(vm, *h, P_DATA, dv);
+                }
+                pseudo_set(vm, *h, P_FLAGS, V::I32(ret as i32));
+            }
+            Some(None)
+        }
         "hasMoreTokens" | "hasMoreElements" => {
             let n = match args[0] {
                 V::Ref(h) => match vm.heap.get(h) {
                     Some(Obj::Host {
                         state: HostState::StrBuf(t),
                         ..
-                    }) => (!t.is_empty()) as i32,
+                    }) => {
+                        let delims = delims_of(vm, h);
+                        if retflag(vm, h) {
+                            (!t.is_empty()) as i32
+                        } else {
+                            (!skip_delims(t, &delims).is_empty()) as i32
+                        }
+                    }
                     _ => 0,
                 },
                 _ => 0,
@@ -3985,25 +4039,108 @@ fn strtokenizer_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>
             Some(Some(V::I32(n)))
         }
         "nextToken" | "nextElement" => {
+            let mut empty = false;
             let out = match args[0] {
-                V::Ref(h) => match vm.heap.get_mut(h) {
+                V::Ref(h) => {
+                    let (t0, delims, ret) = match vm.heap.get(h) {
+                        Some(Obj::Host {
+                            state: HostState::StrBuf(t),
+                            ..
+                        }) => (t.clone(), delims_of(vm, h), retflag(vm, h)),
+                        _ => (String::new(), String::new(), false),
+                    };
+                    let mut rest: &str = &t0;
+                    if !ret {
+                        rest = skip_delims(rest, &delims);
+                    }
+                    if rest.is_empty() {
+                        empty = true;
+                        String::new()
+                    } else {
+                        let first = rest.chars().next().unwrap();
+                        let tok;
+                        if ret && is_delim(first, &delims) {
+                            tok = first.to_string();
+                            rest = &rest[first.len_utf8()..];
+                        } else {
+                            let mut end = rest.len();
+                            let mut byte_i = 0usize;
+                            for c in rest.chars() {
+                                if is_delim(c, &delims) {
+                                    end = byte_i;
+                                    break;
+                                }
+                                byte_i += c.len_utf8();
+                            }
+                            tok = rest[..end].to_string();
+                            rest = &rest[end..];
+                        }
+                        if let Some(Obj::Host {
+                            state: HostState::StrBuf(t),
+                            ..
+                        }) = vm.heap.get_mut(h)
+                        {
+                            *t = rest.to_string();
+                        }
+                        tok
+                    }
+                }
+                _ => {
+                    empty = true;
+                    String::new()
+                }
+            };
+            if empty {
+                return Err(vm.throw_builtin(
+                    "Ljava/util/NoSuchElementException;",
+                    "StringTokenizer exhausted",
+                ));
+            }
+            Some(Some(jstr(vm, &out)))
+        }
+        "countTokens" => {
+            let n = match args[0] {
+                V::Ref(h) => match vm.heap.get(h) {
                     Some(Obj::Host {
                         state: HostState::StrBuf(t),
                         ..
                     }) => {
-                        let t2 = t.clone();
-                        let mut it = t2.splitn(2, |c: char| java_props_space(c) || c == ',');
-                        let tok = it.next().unwrap_or("").to_string();
-                        *t = it.next().unwrap_or("").to_string();
-                        tok
+                        let delims = delims_of(vm, h);
+                        let ret = retflag(vm, h);
+                        let mut rest: &str = t;
+                        let mut count = 0i32;
+                        loop {
+                            if !ret {
+                                rest = skip_delims(rest, &delims);
+                            }
+                            if rest.is_empty() {
+                                break;
+                            }
+                            let first = rest.chars().next().unwrap();
+                            count += 1;
+                            if ret && is_delim(first, &delims) {
+                                rest = &rest[first.len_utf8()..];
+                            } else {
+                                let mut end = rest.len();
+                                let mut byte_i = 0usize;
+                                for c in rest.chars() {
+                                    if is_delim(c, &delims) {
+                                        end = byte_i;
+                                        break;
+                                    }
+                                    byte_i += c.len_utf8();
+                                }
+                                rest = &rest[end..];
+                            }
+                        }
+                        count
                     }
-                    _ => String::new(),
+                    _ => 0,
                 },
-                _ => String::new(),
+                _ => 0,
             };
-            Some(Some(jstr(vm, &out)))
+            Some(Some(V::I32(n)))
         }
-        "countTokens" => Some(Some(V::I32(1))),
         _ => None,
     })
 }
