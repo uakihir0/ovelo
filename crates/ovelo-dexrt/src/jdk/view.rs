@@ -15725,6 +15725,16 @@ fn list_popup_show(vm: &mut Vm, popup: u32) {
                 });
                 let row_h = vm.alloc_host("Landroid/widget/TextView;", HostState::Empty);
                 pseudo_set(vm, row_h, P_IS_VIEW, V::I32(1));
+                // android.R.layout.simple_spinner_dropdown_item is a
+                // checked text row with list-preferred minimum height and
+                // horizontal padding. The host fallback has no XML style,
+                // so seed those dimensions explicitly or measurement makes
+                // every dropdown row one bare line high.
+                pseudo_set(vm, row_h, P_MINH, V::I32(48));
+                pseudo_set(vm, row_h, P_MINH_SET, V::I32(1));
+                pseudo_set(vm, row_h, P_PAD_L, V::I32(16));
+                pseudo_set(vm, row_h, P_PAD_R, V::I32(16));
+                pseudo_set(vm, row_h, P_GRAVITY, V::I32(0x10));
                 if let V::Ref(ctx) = lpw_field(vm, popup, "context") {
                     if ctx != 0 {
                         pseudo_set(vm, row_h, P_CONTEXT, V::Ref(ctx));
