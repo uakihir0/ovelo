@@ -1839,11 +1839,12 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
                 0
             };
             let pos = pos.min(items.len());
-            let it = host(
-                vm,
-                "Ljava/util/Iterator;",
-                HostState::Iter(Rc::new(items), pos),
-            );
+            let desc = if name == "listIterator" {
+                "Ljava/util/ListIterator;"
+            } else {
+                "Ljava/util/Iterator;"
+            };
+            let it = host(vm, desc, HostState::Iter(Rc::new(items), pos));
             if let V::Ref(ih) = it {
                 pseudo_set(vm, ih, P_ITER_SOURCE, V::Ref(h));
                 pseudo_set(vm, ih, P_ITER_LAST, V::I32(-1));
