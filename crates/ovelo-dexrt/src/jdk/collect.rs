@@ -1562,7 +1562,7 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
                 )))
             }
         }
-        "get" => {
+        "get" | "elementAt" => {
             if list_len(vm, h).is_none() {
                 return Ok(None);
             }
