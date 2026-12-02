@@ -4154,12 +4154,28 @@ fn reflect_call(
                 | "getChar" | "getFloat" | "getDouble" => {
                     let obj = args.get(1).copied().unwrap_or(V::Ref(0));
                     let v = match obj {
-                        V::Ref(oh) if oh != 0 => match vm.heap.get(oh) {
-                            Some(Obj::Instance { fields, .. }) | Some(Obj::Host { fields, .. }) => {
-                                fields.get(&fid).copied().unwrap_or(V::Ref(0))
+                        V::Ref(oh) if oh != 0 => {
+                            let stored = match vm.heap.get(oh) {
+                                Some(Obj::Instance { fields, .. })
+                                | Some(Obj::Host { fields, .. }) => {
+                                    fields.get(&fid).copied().unwrap_or(V::Ref(0))
+                                }
+                                _ => V::Ref(0),
+                            };
+                            // Framework reflection surface: WindowManagerSpy-
+                            // style probes read WindowManagerGlobal's private
+                            // collections — they must be live empty lists, not
+                            // null, or the spy's unchecked cast crashes the
+                            // caller's init chain (AnkiDroid drawer setup).
+                            if matches!(stored, V::Ref(0))
+                                && owner == "Landroid/view/WindowManagerGlobal;"
+                                && matches!(member.as_str(), "mViews" | "mParams" | "mRoots" | "mDyingViews")
+                            {
+                                host(vm, "Ljava/util/ArrayList;", HostState::Empty)
+                            } else {
+                                stored
                             }
-                            _ => V::Ref(0),
-                        },
+                        }
                         // `Field.get(null)` reads a static field — pull the
                         // real stored value first (kotlinx.serialization's
                         // `INSTANCE`/`Companion` probes depend on it),
