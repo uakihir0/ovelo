@@ -5969,7 +5969,35 @@ pub(crate) fn call(
                 // completely unreadable (Fossify Clock alarm rows).
                 if class_of(vm, V::Ref(this)).contains("ConstraintLayout") {
                     let inner_w = (r - l).max(0);
-                    for child in children(vm, this) {
+                    let (_, _, pad_r, _) = view_padding(vm, this);
+                    let kids = children(vm, this);
+                    // A failed solver pass often stretches wrap-content
+                    // compound controls across the whole constraint parent.
+                    // Restore their compact intrinsic footprint at the end
+                    // edge so text constrained before them keeps usable room.
+                    let mut text_limit = inner_w;
+                    for child in kids.iter().copied() {
+                        let V::Ref(ch) = child else { continue };
+                        let cd = class_of(vm, V::Ref(ch));
+                        if !is_compound_desc(vm, &cd) {
+                            continue;
+                        }
+                        let (cl, ct, cr, cb) = (
+                            pint(vm, ch, P_LEFT),
+                            pint(vm, ch, P_TOP),
+                            pint(vm, ch, P_RIGHT),
+                            pint(vm, ch, P_BOTTOM),
+                        );
+                        if inner_w > 0 && cr - cl >= (inner_w * 2) / 3 {
+                            let cw = 52.min(inner_w);
+                            let nr = (inner_w - pad_r).max(cw);
+                            let nl = (nr - cw).max(0);
+                            let (nt, nb) = if cb > ct { (ct, cb) } else { (ct, ct + 32) };
+                            frame_set(vm, ch, nl, nt, nr, nb);
+                            text_limit = text_limit.min((nl - 8).max(0));
+                        }
+                    }
+                    for child in kids {
                         let V::Ref(ch) = child else { continue };
                         let cd = class_of(vm, V::Ref(ch));
                         if !cd.contains("TextView") && !vm.extends_named(&cd, "TextView") {
@@ -5981,8 +6009,8 @@ pub(crate) fn call(
                             pint(vm, ch, P_RIGHT),
                             pint(vm, ch, P_BOTTOM),
                         );
-                        if cr == cl && cb > ct && inner_w > 0 {
-                            frame_set(vm, ch, cl, ct, cl + inner_w, cb);
+                        if cr == cl && cb > ct && text_limit > cl {
+                            frame_set(vm, ch, cl, ct, text_limit, cb);
                         }
                     }
                 }
