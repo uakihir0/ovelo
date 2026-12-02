@@ -108,6 +108,8 @@ const P_DIALOG_POS_LISTENER: u32 = u32::MAX - 57;
 const P_DIALOG_NEG_LISTENER: u32 = u32::MAX - 58;
 const P_DIALOG_CONTENT: u32 = u32::MAX - 59;
 const P_DIALOG_POS_LABEL: u32 = u32::MAX - 816;
+const P_DIALOG_NEU_LISTENER: u32 = u32::MAX - 818;
+const P_DIALOG_NEU_LABEL: u32 = u32::MAX - 819;
 const P_DIALOG_NEG_LABEL: u32 = u32::MAX - 817;
 const P_DIALOG_TITLE: u32 = u32::MAX - 818;
 const P_DIALOG_MESSAGE: u32 = u32::MAX - 819;
@@ -6575,10 +6577,18 @@ pub(crate) fn call(
         }),
 
         // ---------- Window ----------
-        "getDecorView" | "peekDecorView" => Some(Some(V::Ref(decor_of(vm, this).unwrap_or(0)))),
+        "getDecorView" | "peekDecorView" => {
+            if crate::dbg_flag("OVELO_VIEWDBG") {
+                eprintln!("[viewdbg] getDecorView h{this} -> {:?}", decor_of(vm, this));
+            }
+            Some(Some(V::Ref(decor_of(vm, this).unwrap_or(0))))
+        }
         "setContentView" if class == WINDOW => {
             // Window.setContentView(int|View): inflate if an id, then parent
             // the result under the decor view.
+            if crate::dbg_flag("OVELO_VIEWDBG") {
+                eprintln!("[viewdbg] Window.setContentView h{this} arg={:?}", args.get(1));
+            }
             let content = match args.get(1).copied() {
                 Some(V::I32(id)) if id != 0 => inflate_res(vm, id as u32, V::Ref(0)),
                 Some(v @ V::Ref(_)) => v,
@@ -16153,6 +16163,21 @@ pub(crate) fn alert_builder_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<
             );
             Some(Some(V::Ref(this)))
         }
+        "setNeutralButton" => {
+            pseudo_set(
+                vm,
+                this,
+                P_DIALOG_NEU_LABEL,
+                args.get(1).copied().unwrap_or(V::Ref(0)),
+            );
+            pseudo_set(
+                vm,
+                this,
+                P_DIALOG_NEU_LISTENER,
+                args.get(2).copied().unwrap_or(V::Ref(0)),
+            );
+            Some(Some(V::Ref(this)))
+        }
         "create" | "show" => {
             let dialog = vm.alloc_host("Landroid/app/AlertDialog;", HostState::Empty);
             dialog_window(vm, dialog);
@@ -16164,6 +16189,8 @@ pub(crate) fn alert_builder_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<
                 P_DIALOG_NEG_LISTENER,
                 P_DIALOG_POS_LABEL,
                 P_DIALOG_NEG_LABEL,
+                P_DIALOG_NEU_LABEL,
+                P_DIALOG_NEU_LISTENER,
                 P_DIALOG_TITLE,
                 P_DIALOG_MESSAGE,
                 P_DIALOG_CANCELABLE,
@@ -16763,6 +16790,20 @@ pub(crate) fn dialog_show(vm: &mut Vm, dialog: u32) {
         let button = dialog_button(vm, dialog, -2, label);
         attach_at(vm, root, V::Ref(button), None, false, None);
         negative_button = button;
+        any_buttons = true;
+    }
+    let neu_listener = match pseudo_get(vm, dialog, P_DIALOG_NEU_LISTENER) {
+        Some(V::Ref(h)) => h,
+        _ => 0,
+    };
+    let neu_label =
+        pseudo_get(vm, dialog, P_DIALOG_NEU_LABEL).and_then(|v| text_value_string(vm, v));
+    let mut neutral_button = 0;
+    if neu_label.is_some() || neu_listener != 0 {
+        let label = neu_label.as_deref().unwrap_or("");
+        let button = dialog_button(vm, dialog, -3, label);
+        attach_at(vm, root, V::Ref(button), None, false, None);
+        neutral_button = button;
         any_buttons = true;
     }
     link_alert_controller_buttons(
