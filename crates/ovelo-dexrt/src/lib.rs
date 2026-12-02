@@ -7713,6 +7713,42 @@ impl Vm {
     }
 
     fn exec_frame(&mut self, loc: Loc, args: Vec<V>) -> Rt<Option<V>> {
+        static TDBG: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        if *TDBG.get_or_init(|| std::env::var_os("OVELO_TOPMETHODS").is_some()) {
+            thread_local! {
+                static COUNTS: std::cell::RefCell<std::collections::HashMap<GIdx, u64>> = std::cell::RefCell::new(std::collections::HashMap::new());
+                static TOTAL: std::cell::Cell<u64> = std::cell::Cell::new(0);
+                static NEXTDUMP: std::cell::Cell<u64> = std::cell::Cell::new(100_000);
+            }
+            let midx = loc.midx;
+            let (total, dump) = TOTAL.with(|t| {
+                let n = t.get() + 1;
+                t.set(n);
+                COUNTS.with(|c| {
+                    *c.borrow_mut().entry(midx).or_insert(0) += 1;
+                });
+                NEXTDUMP.with(|d| (n, n >= d.get()))
+            });
+            let _ = total;
+            if dump {
+                NEXTDUMP.with(|d| d.set(d.get() * 2));
+                let mut top: Vec<(GIdx, u64)> = COUNTS.with(|c| c.borrow().iter().map(|(k, v)| (*k, *v)).collect::<Vec<_>>());
+                top.sort_by_key(|(_, n)| std::cmp::Reverse(*n));
+                eprintln!("[topmethods] total_frames={total}");
+                for (m, n) in top.iter().take(45) {
+                    eprintln!("  {n:>9} {}", self.describe_method(*m));
+                }
+            }
+        }
+        static CDBG: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        if *CDBG.get_or_init(|| std::env::var_os("OVELO_CONSTRAINTDBG").is_some()) {
+            if let Ok(sig) = self.method_sig(loc.midx) {
+                let n = &sig.1;
+                if n.contains("onstraints") || n.starts_with("measureAndLayout") || n.starts_with("doRemeasure") || n.starts_with("remeasure") || n.starts_with("forceMeasure") {
+                    eprintln!("[cstr] {}.{}{} args={:?}", sig.0, sig.1, sig.2, args);
+                }
+            }
+        }
         let code_hit = self.code_cache.borrow().get(&loc.midx).cloned();
         let code = if let Some(c) = code_hit {
             c
