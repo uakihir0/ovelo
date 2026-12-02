@@ -7798,7 +7798,17 @@ impl Vm {
                         }
                         s
                     },
-                    Some(Obj::Host { desc, state, .. }) => format!("host#{h}:{desc}<{}>", match state { HostState::Slot(v) => format!("slot:{v:?}"), HostState::Empty => "empty".into(), _ => "other".into() }),
+                    Some(Obj::Host { desc, state, fields, .. }) => {
+                        let base = format!("host#{h}:{desc}<{}>", match state { HostState::Slot(v) => format!("slot:{v:?}"), HostState::Empty => "empty".into(), _ => "other".into() });
+                        if desc == "Ljava/lang/String;" {
+                            if let Some(&V::Ref(rh)) = fields.get(&(jdk::P_DATA as u64)) {
+                                if let Some(Obj::Str(t)) = self.heap.get(rh) {
+                                    return format!("hoststr:{:?}", &t[..t.len().min(40)]);
+                                }
+                            }
+                        }
+                        base
+                    },
                     Some(Obj::Str(s)) => format!("str:{:?}", &s[..s.len().min(30)]),
                     Some(_) => format!("obj#{h}"),
                     None => format!("dead#{h}"),

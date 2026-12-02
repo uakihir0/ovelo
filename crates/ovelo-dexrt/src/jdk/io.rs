@@ -2294,6 +2294,40 @@ fn nio_file_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<
                 };
                 Some(V::I32(yes as i32))
             }
+            // DataStore commits preferences with write-tmp + atomic
+            // rename through the PROVIDER (desugared java8.nio backport) —
+            // a stubbed move silently dropped every commit, leaving only
+            // the orphaned `.tmp` behind (K-9 feature-flag store).
+            "move" | "copy" => {
+                let from = arg_path(vm);
+                let to = args
+                    .get(2)
+                    .copied()
+                    .and_then(|v| path_text(vm, v))
+                    .unwrap_or_default();
+                let (from_h, to_h) = (fspath(vm, &from), fspath(vm, &to));
+                if std::fs::symlink_metadata(&from_h).is_err() {
+                    return Err(vm.throw_builtin("Ljava/nio/file/NoSuchFileException;", &from));
+                }
+                let replace = options_include(vm, args, 3, "REPLACE_EXISTING");
+                if std::fs::symlink_metadata(&to_h).is_ok() && !replace {
+                    return Err(vm.throw_builtin("Ljava/nio/file/FileAlreadyExistsException;", &to));
+                }
+                if let Some(parent) = to_h.parent() {
+                    let _ = std::fs::create_dir_all(parent);
+                }
+                let ok = if name == "move" {
+                    std::fs::rename(&from_h, &to_h).is_ok()
+                        || (std::fs::copy(&from_h, &to_h).is_ok()
+                            && std::fs::remove_file(&from_h).is_ok())
+                } else {
+                    std::fs::copy(&from_h, &to_h).is_ok()
+                };
+                if !ok {
+                    return Err(vm.throw_builtin("Ljava/io/IOException;", "file operation failed"));
+                }
+                Some(V::Ref(0))
+            }
             _ => return Ok(None),
         }));
     }
