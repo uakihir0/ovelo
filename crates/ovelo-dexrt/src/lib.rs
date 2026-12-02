@@ -7713,6 +7713,37 @@ impl Vm {
     }
 
     fn exec_frame(&mut self, loc: Loc, args: Vec<V>) -> Rt<Option<V>> {
+        static ADBG: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        let ae_sample: Option<(V, V)> = if *ADBG.get_or_init(|| std::env::var_os("OVELO_AEQDBG").is_some()) {
+            let is_ae = self.method_sig(loc.midx).map(|s| s.1 == "areEqual" && s.0.contains("Intrinsics")).unwrap_or(false);
+            if is_ae {
+                thread_local! {
+                    static AECTR2: std::cell::Cell<u64> = std::cell::Cell::new(0);
+                }
+                let c = AECTR2.with(|c| { let n = c.get() + 1; c.set(n); n });
+                if c % 499 == 0 && c < 30000 && args.len() == 2 {
+                    Some((args[0], args[1]))
+                } else { None }
+            } else { None }
+        } else { None };
+        let out = self.exec_frame_inner(loc, args);
+        if let Some((a, b)) = ae_sample {
+            let desc = |v: &V| match v {
+                V::Ref(h) if *h != 0 => match self.heap.get(*h) {
+                    Some(Obj::Instance { class_idx, .. }) => format!("inst#{h}:{}", self.type_desc_of(*class_idx as _).map(|s| s.to_string()).unwrap_or_default()),
+                    Some(Obj::Host { desc, state, .. }) => format!("host#{h}:{desc}<{}>", match state { HostState::Slot(v) => format!("slot:{v:?}"), HostState::Empty => "empty".into(), _ => "other".into() }),
+                    Some(Obj::Str(s)) => format!("str:{:?}", &s[..s.len().min(30)]),
+                    Some(_) => format!("obj#{h}"),
+                    None => format!("dead#{h}"),
+                },
+                other => format!("{other:?}"),
+            };
+            eprintln!("[aeqr] {} vs {} -> {:?}", desc(&a), desc(&b), out.as_ref().ok().copied().flatten());
+        }
+        out
+    }
+
+    fn exec_frame_inner(&mut self, loc: Loc, args: Vec<V>) -> Rt<Option<V>> {
         static TDBG: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
         if *TDBG.get_or_init(|| std::env::var_os("OVELO_TOPMETHODS").is_some()) {
             thread_local! {
@@ -7746,6 +7777,29 @@ impl Vm {
                 let n = &sig.1;
                 if n.contains("onstraints") || n.starts_with("measureAndLayout") || n.starts_with("doRemeasure") || n.starts_with("remeasure") || n.starts_with("forceMeasure") {
                     eprintln!("[cstr] {}.{}{} args={:?}", sig.0, sig.1, sig.2, args);
+                }
+                if n == "areEqual" && sig.0.contains("Intrinsics") && false {
+                    thread_local! {
+                        static AECTR: std::cell::Cell<u64> = std::cell::Cell::new(0);
+                    }
+                    let c = AECTR.with(|c| { let n = c.get() + 1; c.set(n); n });
+                    if c % 997 == 0 && c < 20000 {
+                        let desc = |v: &V| match v {
+                            V::Ref(h) if *h != 0 => {
+                                match self.heap.get(*h) {
+                                    Some(Obj::Instance { class_idx, .. }) => format!("inst#{h}:{}", self.type_desc_of(*class_idx as _).map(|s| s.to_string()).unwrap_or_default()),
+                                    Some(Obj::Host { desc, state, .. }) => format!("host#{h}:{desc}<{}>", match state { HostState::Slot(v) => format!("slot:{v:?}"), HostState::Empty => "empty".into(), _ => "other".into() }),
+                                    Some(Obj::Str(s)) => format!("str:{:?}", &s[..s.len().min(30)]),
+                                    Some(_) => format!("obj#{h}"),
+                                    None => format!("dead#{h}"),
+                                }
+                            }
+                            other => format!("{other:?}"),
+                        };
+                        let a = args.first().map(desc).unwrap_or_default();
+                        let b = args.get(1).map(desc).unwrap_or_default();
+                        eprintln!("[aeq] {a} vs {b}");
+                    }
                 }
             }
         }
