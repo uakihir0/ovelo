@@ -3597,14 +3597,30 @@ fn enosys64() -> i64 {
 extern "C" fn sh_enosys0() -> i32 {
     enosys32()
 }
+// inotify has no macOS equivalent. Rather than failing init (which
+// kills the caller's whole watch-service constructor), hand back a real
+// pipe fd that never becomes readable: watches "succeed", no events
+// ever arrive, and poll/read just idle — directory change notification
+// degrades off while everything else works.
 extern "C" fn sh_inotify_init1(_flags: i32) -> i32 {
-    enosys32()
+    unsafe extern "C" {
+        fn pipe(fds: *mut i32) -> i32;
+    }
+    let mut fds = [0i32; 2];
+    if unsafe { pipe(fds.as_mut_ptr()) } != 0 {
+        set_linux_errno(unsafe { *__error() });
+        return -1;
+    }
+    // Keep the write end open but never written (intentionally leaked):
+    // the read end blocks forever instead of surfacing EOF-as-zero-length-reads.
+    fds[0]
 }
 extern "C" fn sh_inotify_add_watch(_fd: i32, _path: *const i8, _mask: u32) -> i32 {
-    enosys32()
+    static WD: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(1);
+    WD.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
 }
 extern "C" fn sh_inotify_rm_watch(_fd: i32, _wd: i32) -> i32 {
-    enosys32()
+    0
 }
 extern "C" fn sh_xattr_ret(_a: usize, name: usize, value: usize, size: usize) -> isize {
     // Android files always carry a security.selinux context; answering
