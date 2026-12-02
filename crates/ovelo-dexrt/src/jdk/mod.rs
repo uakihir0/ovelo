@@ -937,7 +937,14 @@ pub(crate) fn run_on_worker(
         return v;
     }
     if !vm.worker_coroutines.contains_key(&r) {
-        let co = crate::WorkerCoroutine::new(|yielder, (ptr, r)| {
+        // The interpreter is recursive — a deep guest call chain
+        // (measure/layout passes, initializer plumbing) nests host frames
+        // kilobytes at a time, and the 1 MiB coroutine default overflows
+        // long before the thread stack it replaced did. Virtual memory is
+        // cheap; the pages commit only as the stack actually grows.
+        let stack = corosensei::stack::DefaultStack::new(64 * 1024 * 1024)
+            .expect("worker coroutine stack");
+        let co = crate::WorkerCoroutine::with_stack(stack, |yielder, (ptr, r)| {
             let vm = unsafe { &mut *ptr };
             vm.worker_yielders
                 .insert(r, yielder as *const crate::WorkerYielder as usize);
