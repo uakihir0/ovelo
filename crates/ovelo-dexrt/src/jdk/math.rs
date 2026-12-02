@@ -485,8 +485,15 @@ pub(crate) fn call(
     Ok(match name {
         "<init>" => {
             if let V::Ref(h) = this {
-                let f = args.get(1).copied().map(|v| num(vm, v)).unwrap_or(0.0);
-                set_bd(vm, h, apply_mc(vm, args, f));
+                if let Some(s) = args.get(1).copied().and_then(|v| value_string(vm, v)) {
+                    let Ok(f) = s.trim().parse::<f64>() else {
+                        return Err(vm.throw_builtin("Ljava/lang/NumberFormatException;", &s));
+                    };
+                    set_bd(vm, h, apply_mc(vm, args, f));
+                } else {
+                    let f = args.get(1).copied().map(|v| num(vm, v)).unwrap_or(0.0);
+                    set_bd(vm, h, apply_mc(vm, args, f));
+                }
             }
             Some(None)
         }

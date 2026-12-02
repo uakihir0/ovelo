@@ -1261,6 +1261,7 @@ pub(crate) fn value_eq(vm: &Vm, a: V, b: V) -> bool {
                                 | "Ljava/lang/Long;"
                                 | "Ljava/lang/Float;"
                                 | "Ljava/lang/Double;"
+                                | "Ljava/math/BigDecimal;"
                         )
                         && match (da.as_str(), *a, *b) {
                             ("Ljava/lang/Float;", V::F32(x), V::F32(y)) => {
