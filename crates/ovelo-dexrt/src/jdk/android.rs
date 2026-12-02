@@ -3738,6 +3738,12 @@ pub(crate) fn call(
             // notify/cancel are presentation-only — succeed silently.
             "cancel" | "cancelAll" | "notify" => Some(None),
             "areNotificationsEnabled" => Some(Some(V::I32(1))),
+            // Android never returns null here — an empty list when no
+            // channels exist. Tusky iterates the result unconditionally
+            // in Application.onCreate and NPEs on a null stub.
+            "getNotificationChannels" | "getNotificationChannelGroups" => {
+                Some(Some(host(vm, "Ljava/util/ArrayList;", HostState::List(vec![]))))
+            }
             _ => Some(Some(V::Ref(0))),
         }
     } else if class == "Landroid/database/Cursor;"
