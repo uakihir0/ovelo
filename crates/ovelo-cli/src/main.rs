@@ -1723,7 +1723,23 @@ fn webview_asset_server(root: &Path) -> Option<u16> {
     if let Some(port) = servers.get(root) {
         return Some(*port);
     }
-    let listener = TcpListener::bind(("127.0.0.1", 0)).ok()?;
+    // WebKit keys localStorage and IndexedDB by origin. A random port
+    // would silently erase an app's local WebView state on every restart,
+    // so derive a stable preferred port from the extracted asset root and
+    // only probe forward when another server already occupies it.
+    use std::hash::{Hash, Hasher};
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    root.hash(&mut hasher);
+    let base = 20_000u16 + (hasher.finish() % 30_000) as u16;
+    let mut listener = None;
+    for step in 0..100u16 {
+        let candidate = base.wrapping_add(step);
+        if let Ok(l) = TcpListener::bind(("127.0.0.1", candidate)) {
+            listener = Some(l);
+            break;
+        }
+    }
+    let listener = listener.or_else(|| TcpListener::bind(("127.0.0.1", 0)).ok())?;
     let port = listener.local_addr().ok()?.port();
     let root_owned = root.to_path_buf();
     std::thread::spawn(move || {
