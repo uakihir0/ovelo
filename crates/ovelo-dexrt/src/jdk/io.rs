@@ -2696,7 +2696,11 @@ fn file_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
                 V::Ref(h) if h != 0 => s(vm, h),
                 _ => None,
             });
-            Some(V::I32((other.as_deref() == Some(path.as_str())) as i32))
+            let eq = other.as_deref() == Some(path.as_str());
+            if std::env::var("OVELO_FILEDBG").is_ok() {
+                eprintln!("[filedbg] equals {path:?} vs {other:?} -> {eq}");
+            }
+            Some(V::I32(eq as i32))
         }
         // java.io.File.hashCode: path.hashCode() ^ 1234321.
         "hashCode" => {

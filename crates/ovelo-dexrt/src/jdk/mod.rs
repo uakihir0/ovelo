@@ -1281,6 +1281,33 @@ pub(crate) fn value_eq(vm: &Vm, a: V, b: V) -> bool {
                         _ => false,
                     }
                 }
+                // java.io.File / java.nio.file.Path are HostState::Path
+                // carriers — the universal Object.equals must compare
+                // path content, not box identity. kotlin's `areEqual`
+                // and the stdlib path algebra (`startsWith`, list
+                // `equals` on segment Files) compile to invoke-virtual
+                // Object.equals, which for dex-absent platform classes
+                // resolves to the declared Object method and lands here
+                // — identity comparison made every equal pair of File
+                // segments unequal and broke all kotlin path logic.
+                (
+                    Some(Obj::Host {
+                        desc: da,
+                        state: HostState::Path(pa),
+                        ..
+                    }),
+                    Some(Obj::Host {
+                        desc: db,
+                        state: HostState::Path(pb),
+                        ..
+                    }),
+                ) => {
+                    if crate::dbg_flag("OVELO_FILEDBG") {
+                        eprintln!("[filedbg] objeq {pa:?} vs {pb:?} -> {}", da == db && pa == pb);
+                    }
+                    da == db && pa == pb
+                }
+
                 (
                     Some(Obj::Host {
                         desc: da,
@@ -2319,9 +2346,46 @@ fn universal(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &[V]) -> Rt<
         // Object.equals; let the collections module implement it. Treating
         // it as identity makes two freshly copied empty input arrays differ,
         // which breaks Compose `rememberSaveable` across recompositions.
-        "equals" if class != "Ljava/util/Arrays;" && !lang::primitive_type(class) => Some(Some(
-            V::I32((args.len() > 1 && value_eq(vm, args[0], args[1])) as i32),
-        )),
+        "equals" if class != "Ljava/util/Arrays;" && !lang::primitive_type(class) => {
+            // Host collections reaching this universal fallback are
+            // instances whose virtual dispatch never found the platform
+            // override (the class isn't in any dex) — but java.util
+            // collections DO override equals with content comparison,
+            // so route them there rather than identity. kotlin's path
+            // algebra compares segment lists this way, and identity
+            // made every equal list unequal.
+            let host_kind = match args.first() {
+                Some(V::Ref(h)) if *h != 0 => match vm.heap.get(*h) {
+                    Some(Obj::Host {
+                        state: HostState::List(_),
+                        ..
+                    }) => Some(1),
+                    Some(Obj::Host {
+                        state: HostState::Map(_),
+                        ..
+                    }) => Some(2),
+                    _ => None,
+                },
+                _ => None,
+            };
+            if host_kind.is_some() {
+                let rh = match args.first() {
+                    Some(V::Ref(h)) => *h,
+                    _ => 0,
+                };
+                if let Some(V::Ref(oh)) = args.get(1).copied().filter(|v| matches!(v, V::Ref(x) if *x != 0)) {
+                    let eq = collect::collections_eq(vm, rh, oh, 0)?.unwrap_or(false);
+                    if crate::dbg_flag("OVELO_FILEDBG") {
+                        eprintln!("[filedbg] colleq kind={} -> {eq}", host_kind.unwrap_or(0));
+                    }
+                    return Ok(Some(Some(V::I32(eq as i32))));
+                }
+                return Ok(Some(Some(V::I32(0))));
+            }
+            Some(Some(
+                V::I32((args.len() > 1 && value_eq(vm, args[0], args[1])) as i32),
+            ))
+        }
         "compare" if class == "Ljava/util/Comparator;" => {
             let mode = match args.first().copied().unwrap_or(V::Ref(0)) {
                 V::Ref(h) => slot_of(vm, h).unwrap_or(V::I32(0)),

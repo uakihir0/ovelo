@@ -3453,6 +3453,13 @@ thread_local! {
 
 extern "C" fn sh_opendir(path: *const i8) -> *mut c_void {
     let (p, _t) = xlate(path);
+    if std::env::var("OVELO_DIRDBG").is_ok() {
+        let raw = unsafe { std::ffi::CStr::from_ptr(path) }.to_string_lossy();
+        eprintln!("[dirdbg] opendir guest={raw:?} host={:?}", unsafe {
+            std::ffi::CStr::from_ptr(p)
+        }
+        .to_string_lossy());
+    }
     let d = unsafe { opendir(p) };
     if d.is_null() {
         set_linux_errno(unsafe { *__error() });
