@@ -4552,6 +4552,7 @@ impl Vm {
     }
 
     /// Declared parameter descriptors of the method `midx` names.
+    #[allow(dead_code)]
     pub(crate) fn method_params(&self, midx: GIdx) -> Vec<String> {
         let Some(d) = self.dex_of(midx) else {
             return Vec::new();
