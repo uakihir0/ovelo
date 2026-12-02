@@ -452,7 +452,7 @@ pub(crate) fn call(
     {
         format_call(vm, name, args)
     } else if class == "Lorg/json/JSONObject;" {
-        json_obj(vm, name, args)?
+        json_obj(vm, name, sig, args)?
     } else if class == "Lorg/json/JSONArray;" {
         json_arr(vm, name, args)
     } else if class == "Ljavax/net/ssl/TrustManagerFactory;" {
@@ -3491,10 +3491,18 @@ fn json_value(vm: &mut Vm, b: &[char], i: &mut usize, depth: u32) -> Option<V> {
                 "null" | "null." | "" => Some(V::Ref(0)),
                 _ => {
                     if c == '-' || c.is_ascii_digit() {
-                        tok.parse::<i64>()
-                            .map(V::I64)
-                            .or_else(|_| tok.parse::<f64>().map(V::F64))
-                            .ok()
+                        if let Ok(i) = tok.parse::<i64>() {
+                            let (desc, v) = if i32::try_from(i).is_ok() {
+                                ("Ljava/lang/Integer;", V::I32(i as i32))
+                            } else {
+                                ("Ljava/lang/Long;", V::I64(i))
+                            };
+                            Some(host(vm, desc, HostState::Slot(v)))
+                        } else if let Ok(f) = tok.parse::<f64>() {
+                            Some(host(vm, "Ljava/lang/Double;", HostState::Slot(V::F64(f))))
+                        } else {
+                            None
+                        }
                     } else {
                         None
                     }
@@ -3641,7 +3649,7 @@ fn json_coerce_number(vm: &Vm, v: V, name: &str) -> V {
     }
 }
 
-fn json_obj(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+fn json_obj(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     let h = match args.first() {
         Some(V::Ref(h)) => *h,
         _ => return Ok(None),
@@ -3667,7 +3675,30 @@ fn json_obj(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             None
         }
         "put" | "accumulate" | "append" => {
-            map_put(vm, h, args[1], args.get(2).copied().unwrap_or(V::Ref(0)));
+            let mut v = args.get(2).copied().unwrap_or(V::Ref(0));
+            // org.json stores the primitive overloads as boxed Number /
+            // Boolean objects. Apps legitimately inspect them with
+            // `instanceof Integer`, so raw dex primitives must not leak
+            // into the container representation.
+            let boxed = match (sig, v) {
+                ("(Ljava/lang/String;I)Lorg/json/JSONObject;", V::I32(i)) => {
+                    Some(("Ljava/lang/Integer;", V::I32(i)))
+                }
+                ("(Ljava/lang/String;J)Lorg/json/JSONObject;", V::I64(i)) => {
+                    Some(("Ljava/lang/Long;", V::I64(i)))
+                }
+                ("(Ljava/lang/String;D)Lorg/json/JSONObject;", V::F64(f)) => {
+                    Some(("Ljava/lang/Double;", V::F64(f)))
+                }
+                ("(Ljava/lang/String;Z)Lorg/json/JSONObject;", V::I32(i)) => {
+                    Some(("Ljava/lang/Boolean;", V::I32(i)))
+                }
+                _ => None,
+            };
+            if let Some((desc, inner)) = boxed {
+                v = host(vm, desc, HostState::Slot(inner));
+            }
+            map_put(vm, h, args[1], v);
             Some(V::Ref(h))
         }
         "get" | "opt" => match map_get(vm, h, args[1]) {
