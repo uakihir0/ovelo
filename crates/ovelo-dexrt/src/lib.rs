@@ -7067,6 +7067,22 @@ impl Vm {
     /// mirror carries the exact field index in `P_DATA` so `Field.get`
     /// and `getType`/`getModifiers` answer for the real member.
     pub(crate) fn declared_field_mirrors(&mut self, owner: &str) -> Vec<V> {
+        // Framework classes carry no dex field table, yet probes
+        // iterate their declared fields — protobuf finds `theUnsafe`
+        // exactly this way (per-field `get(null)` + isInstance).
+        if owner == "Lsun/misc/Unsafe;" {
+            let cv = jdk::jstr(self, owner);
+            let hv = jdk::host(
+                self,
+                "Ljava/lang/reflect/Field;",
+                HostState::StrBuf("theUnsafe".to_string()),
+            );
+            if let V::Ref(h) = hv {
+                jdk::pseudo_set(self, h, jdk::P_COMPONENT, cv);
+                jdk::pseudo_set(self, h, jdk::P_FLAGS, V::I32(0x1a));
+            }
+            return vec![hv];
+        }
         let mut specs: Vec<(GIdx, String, u32)> = Vec::new();
         {
             let Some(ci) = self.type_index_of(owner) else {
