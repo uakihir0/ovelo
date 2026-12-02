@@ -8030,9 +8030,10 @@ impl Vm {
             0x21 => {
                 let h = Self::refv(r(1)?)?;
                 if h == 0 {
+                    let m = self.describe_method(fr.loc.midx);
                     return Err(self.throw_builtin(
                         "Ljava/lang/NullPointerException;",
-                        &format!("array-length at pc {pc:04x}"),
+                        &format!("array-length at pc {pc:04x} in {m}"),
                     ));
                 }
                 let n = match self.heap.get(h) {
