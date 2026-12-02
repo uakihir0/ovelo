@@ -44,7 +44,7 @@ Legend:
 | Tasks.org | `org.tasks` | 🟡 | Lifecycle completes with zero crashes after #173; composition/render depth under review |
 | AnkiDroid | `com.ichi2.anki` | 🟡 | protobuf-lite unblocked (#167), SavedState issue resolved (#173); remaining: drawerToggle lateinit in DeckPicker onCreate chain |
 | KeePassDX | `com.kunzisoft.keepass.libre` | 🟡 | **Renders real UI on first try**: welcome screen with correct branding/colors — "KeePass DX" title, lock-icon background, Create/Open vault buttons; minor layout artifacts (mispositioned toolbar element) |
-| KISS Launcher | `fr.neamar.kiss` | 🟡 | Lifecycle completes after hash-first map keys (#173) — previously hung in map scans; remaining: onResume NPE cascade |
+| KISS Launcher | `fr.neamar.kiss` | 🟢 | Zero crashes, real UI visually verified — onboarding overlay, bottom search bar, vector graphics render correctly |
 | Material Files | `me.zhanghai.android.files` | 🟡 | **Renders real data**: file listing enumerates `/storage/emulated/0` through the local provider in both root strategies (NEVER and AUTOMATIC after the equality-dispatch fix #181) — folders + files with icons render; opendir host translation works |
 | K-9 Mail | `com.fsck.k9` | 🟡 | Lifecycle completes with **zero crashes** after getComponentType + attachBaseContext fixes (#180) — Koin DI starts fully; window opens but content doesn't render yet (fragment pipeline depth) |
 | Tusky | `com.keylesspalace.tusky` | 🟢 | **Renders real UI**: login screen with vector elephant mascot, "Which instance?" prompt, Login with Tusky button, correct dark theming; MainActivity→LoginActivity flow works — dagger graph initializes fully after #180/#182; remaining: appcompat onPostCreate check, onCreateOptionsMenu |

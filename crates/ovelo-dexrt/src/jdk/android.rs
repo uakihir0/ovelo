@@ -1595,6 +1595,8 @@ pub(crate) fn call(
         component_call(vm, name, args)?
     } else if class.starts_with("Landroid/app/ActivityManager$TaskDescription") {
         task_description_call(vm, class, name, args)?
+    } else if class.starts_with("Landroid/provider/Settings$") {
+        settings_call(vm, class, name, args)?
     } else if class == "Landroid/media/MediaRecorder;"
         || class == "Landroid/media/MediaPlayer;"
         || class.starts_with("Landroid/media/Audio")
@@ -7511,6 +7513,96 @@ pub(crate) fn drain_jobs(vm: &mut Vm) {
         vm.last_job_runs.insert(desc.clone(), now_ms());
         let _ = vm.call_virtual(sh, "onStartJob", &[V::Ref(ph)]);
     }
+}
+
+/// `Settings.System/Secure/Global` — static key/value accessors. Real
+/// Android returns null for keys that were never written; ovelo seeds a few
+/// well-known keys with plausible defaults (apps commonly dereference them
+/// unchecked — e.g. `default_input_method` for keyboard-capability probing)
+/// and falls through to null for the rest, matching the documented contract.
+fn settings_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+    fn default_for(key: &str) -> Option<&'static str> {
+        match key {
+            "default_input_method" => Some("com.android.inputmethod.latin/.LatinIME"),
+            "android_id" => Some("0123456789abcdef0"),
+            "enabled_input_methods" => Some("com.android.inputmethod.latin/.LatinIME"),
+            "time_12_24" => Some("24"),
+            _ => None,
+        }
+    }
+    let out: Option<V> = match name {
+        "getString" | "getStringForUser" => {
+            let key = args
+                .iter()
+                .skip(1)
+                .find_map(|a| match a {
+                    V::Ref(h) => vm.heap.str_val(*h).map(|s| s.to_string()),
+                    _ => None,
+                })
+                .unwrap_or_default();
+            match default_for(&key) {
+                Some(val) => Some(jstr(vm, val)),
+                None => Some(V::Ref(0)),
+            }
+        }
+        "getInt" | "getIntForUser" => {
+            let def = args
+                .iter()
+                .rev()
+                .find_map(|a| match a {
+                    V::I32(i) => Some(*i),
+                    _ => None,
+                })
+                .unwrap_or(0);
+            Some(V::I32(def))
+        }
+        "getLong" | "getLongForUser" => {
+            let def = args
+                .iter()
+                .rev()
+                .find_map(|a| match a {
+                    V::I64(i) => Some(*i),
+                    V::I32(i) => Some(*i as i64),
+                    _ => None,
+                })
+                .unwrap_or(0);
+            Some(V::I64(def))
+        }
+        "getFloat" | "getFloatForUser" => {
+            let def = args
+                .iter()
+                .rev()
+                .find_map(|a| match a {
+                    V::F32(f) => Some(*f),
+                    _ => None,
+                })
+                .unwrap_or(0.0);
+            Some(V::F32(def))
+        }
+        "putString" | "putInt" | "putLong" | "putFloat" | "putStringForUser"
+        | "putIntForUser" | "putLongForUser" | "putFloatForUser" => Some(V::I32(1)),
+        "getUriFor" => {
+            let base = if class.contains("Secure") {
+                "content://settings/secure"
+            } else if class.contains("Global") {
+                "content://settings/global"
+            } else {
+                "content://settings/system"
+            };
+            let key = args
+                .first()
+                .and_then(|a| match a {
+                    V::Ref(h) => vm.heap.str_val(*h).map(|s| s.to_string()),
+                    _ => None,
+                })
+                .unwrap_or_default();
+            let uri_s = format!("{base}/{key}");
+            Some(host(vm, "Landroid/net/Uri;", HostState::StrBuf(uri_s)))
+        }
+        _ => return Ok(None),
+    };
+    let _ = class;
+    Ok(Some(out))
 }
 
 /// `ActivityManager.TaskDescription` (+ Builder) — the recents-screen
