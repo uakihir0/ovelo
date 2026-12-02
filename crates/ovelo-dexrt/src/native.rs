@@ -2990,7 +2990,14 @@ extern "C" fn sh_fcntl(fd: i32, cmd: i32, arg: usize) -> i32 {
         }
         return unsafe { fcntl(fd, cmd, host) };
     }
+    if crate::dbg_flag("OVELO_FCNTLDBG") && !matches!(cmd, 1 | 2) {
+        eprintln!("[fcntl] fd={fd} cmd={cmd} arg={arg:#x}");
+    }
     let rc = unsafe { fcntl(fd, cmd, arg) };
+    if crate::dbg_flag("OVELO_FCNTLDBG") && rc < 0 {
+        let e = std::io::Error::last_os_error();
+        eprintln!("[fcntl] fd={fd} cmd={cmd} -> FAIL {e}");
+    }
     if cmd == 3 && rc >= 0 {
         // F_GETFL: hand Linux/Bionic flag values back to the guest.
         let mut guest = rc & 0x3;
