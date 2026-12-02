@@ -8014,7 +8014,12 @@ impl Vm {
             }
             0x21 => {
                 let h = Self::refv(r(1)?)?;
-                self.null_check(h, "array-length")?;
+                if h == 0 {
+                    return Err(self.throw_builtin(
+                        "Ljava/lang/NullPointerException;",
+                        &format!("array-length at pc {pc:04x}"),
+                    ));
+                }
                 let n = match self.heap.get(h) {
                     Some(Obj::Array { data, .. }) => data.len() as i32,
                     other => {
