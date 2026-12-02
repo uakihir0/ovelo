@@ -2134,6 +2134,21 @@ pub(crate) fn call(
             return Ok(Some(r));
         }
     }
+    // AccessController.doPrivileged just runs the action — there is no
+    // security manager, but the wrapped classloading/crypto/IO must
+    // still execute. A stubbed null here silently drops whatever the
+    // action was meant to produce.
+    if (class == "Ljava/security/AccessController;" || class == "Ljavax/security/auth/Subject;")
+        && name == "doPrivileged"
+    {
+        if let Some(V::Ref(action)) = args.first().copied() {
+            if action != 0 {
+                let r = vm.call_virtual_rt(action, "run", &[])?;
+                return Ok(Some(Some(r.unwrap_or(V::Ref(0)))));
+            }
+        }
+        return Ok(Some(Some(V::Ref(0))));
+    }
     // java.util.logging — nearly every library (okhttp, smbj, BC)
     // configures loggers; returning real objects instead of stub-nulls
     // avoids NPE cascades in logging setup. Behavior stays silent.
