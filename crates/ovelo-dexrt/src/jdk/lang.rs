@@ -418,9 +418,8 @@ pub(crate) fn call(
             }
             "isProxyClass" => {
                 let r = match args.first() {
-                    Some(V::Ref(h)) if *h != 0 => {
-                        if pseudo_get(vm, *h, P_PROXY_HANDLER).is_some() { 1 } else { 0 }
-                    }
+                    Some(V::Ref(h)) if *h != 0
+                        && pseudo_get(vm, *h, P_PROXY_HANDLER).is_some() => { 1 }
                     _ => 0,
                 };
                 Some(Some(V::I32(r)))

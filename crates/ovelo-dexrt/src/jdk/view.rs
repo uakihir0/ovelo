@@ -16844,12 +16844,10 @@ pub(crate) fn dialog_show(vm: &mut Vm, dialog: u32) {
     };
     let neu_label =
         pseudo_get(vm, dialog, P_DIALOG_NEU_LABEL).and_then(|v| text_value_string(vm, v));
-    let mut neutral_button = 0;
     if neu_label.is_some() || neu_listener != 0 {
         let label = neu_label.as_deref().unwrap_or("");
         let button = dialog_button(vm, dialog, -3, label);
         attach_at(vm, root, V::Ref(button), None, false, None);
-        neutral_button = button;
         any_buttons = true;
     }
     link_alert_controller_buttons(

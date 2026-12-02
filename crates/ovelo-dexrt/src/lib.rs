@@ -3304,6 +3304,7 @@ impl Vm {
         )
     }
 
+    /// Drain up to `max` pending main-loop callbacks.
     pub fn drain_runnables(&mut self, max: usize) -> usize {
         self.drain_runnables_impl(max, false)
     }
@@ -7772,10 +7773,12 @@ impl Vm {
             let is_ae = self.method_sig(loc.midx).map(|s| s.1 == "areEqual" && s.0.contains("Intrinsics")).unwrap_or(false);
             if is_ae {
                 thread_local! {
-                    static AECTR2: std::cell::Cell<u64> = std::cell::Cell::new(0);
+                    static AECTR2: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
                 }
                 let c = AECTR2.with(|c| { let n = c.get() + 1; c.set(n); n });
-                if c % 499 == 0 && c < 30000 && args.len() == 2 {
+                let bool_pair = args.len() == 2 && args.iter().all(|v| matches!(v, V::Ref(h) if *h != 0 && matches!(self.heap.get(*h), Some(Obj::Host { desc, .. }) if desc == "Ljava/lang/Boolean;")));
+                let inst_pair = args.len() == 2 && matches!(args[0], V::Ref(h) if h != 0) && args[0] != args[1] && match (args[0], args[1]) { (V::Ref(x), V::Ref(y)) => match (self.heap.get(x), self.heap.get(y)) { (Some(Obj::Instance { class_idx: a, .. }), Some(Obj::Instance { class_idx: b, .. })) => a == b && self.type_desc_of(*a as _).map(|d| d.contains("LanguageQualifier") || d.contains("RegionQualifier") || d.contains("Density") ).unwrap_or(false), _ => false }, _ => false };
+                if (c.is_multiple_of(499) && c < 30000 && args.len() == 2) || bool_pair || inst_pair {
                     Some((args[0], args[1]))
                 } else { None }
             } else { None }
@@ -7784,7 +7787,17 @@ impl Vm {
         if let Some((a, b)) = ae_sample {
             let desc = |v: &V| match v {
                 V::Ref(h) if *h != 0 => match self.heap.get(*h) {
-                    Some(Obj::Instance { class_idx, .. }) => format!("inst#{h}:{}", self.type_desc_of(*class_idx as _).map(|s| s.to_string()).unwrap_or_default()),
+                    Some(Obj::Instance { class_idx, fields, .. }) => {
+                        let mut s = format!("inst#{h}:{}", self.type_desc_of(*class_idx as _).map(|s| s.to_string()).unwrap_or_default());
+                        for (fk, fv) in fields.iter().take(3) {
+                            if let V::Ref(rh) = fv {
+                                if let Some(Obj::Str(t)) = self.heap.get(*rh) {
+                                    s.push_str(&format!(" {}={t:?}", self.describe_field(*fk)));
+                                }
+                            }
+                        }
+                        s
+                    },
                     Some(Obj::Host { desc, state, .. }) => format!("host#{h}:{desc}<{}>", match state { HostState::Slot(v) => format!("slot:{v:?}"), HostState::Empty => "empty".into(), _ => "other".into() }),
                     Some(Obj::Str(s)) => format!("str:{:?}", &s[..s.len().min(30)]),
                     Some(_) => format!("obj#{h}"),
@@ -7802,8 +7815,8 @@ impl Vm {
         if *TDBG.get_or_init(|| std::env::var_os("OVELO_TOPMETHODS").is_some()) {
             thread_local! {
                 static COUNTS: std::cell::RefCell<std::collections::HashMap<GIdx, u64>> = std::cell::RefCell::new(std::collections::HashMap::new());
-                static TOTAL: std::cell::Cell<u64> = std::cell::Cell::new(0);
-                static NEXTDUMP: std::cell::Cell<u64> = std::cell::Cell::new(100_000);
+                static TOTAL: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+                static NEXTDUMP: std::cell::Cell<u64> = const { std::cell::Cell::new(100_000) };
             }
             let midx = loc.midx;
             let (total, dump) = TOTAL.with(|t| {
@@ -7823,6 +7836,12 @@ impl Vm {
                 for (m, n) in top.iter().take(45) {
                     eprintln!("  {n:>9} {}", self.describe_method(*m));
                 }
+                for (m, n) in top.iter() {
+                    let d = self.describe_method(*m);
+                    if d.contains("requestRemeasure") || d.contains("markNodeAsDirty") || d.contains("applyChanges") || d.contains("performRecompose") || d.contains("remeasureAndRelayout") || d.contains("invalidateParentData") || d.contains("requestMeasure") || d.contains("onMeasure") {
+                        eprintln!("  [key] {n:>9} {d}");
+                    }
+                }
             }
         }
         static CDBG: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
@@ -7834,14 +7853,24 @@ impl Vm {
                 }
                 if n == "areEqual" && sig.0.contains("Intrinsics") && false {
                     thread_local! {
-                        static AECTR: std::cell::Cell<u64> = std::cell::Cell::new(0);
+                        static AECTR: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
                     }
                     let c = AECTR.with(|c| { let n = c.get() + 1; c.set(n); n });
-                    if c % 997 == 0 && c < 20000 {
+                    if c.is_multiple_of(997) && c < 20000 {
                         let desc = |v: &V| match v {
                             V::Ref(h) if *h != 0 => {
                                 match self.heap.get(*h) {
-                                    Some(Obj::Instance { class_idx, .. }) => format!("inst#{h}:{}", self.type_desc_of(*class_idx as _).map(|s| s.to_string()).unwrap_or_default()),
+                                    Some(Obj::Instance { class_idx, fields, .. }) => {
+                        let mut s = format!("inst#{h}:{}", self.type_desc_of(*class_idx as _).map(|s| s.to_string()).unwrap_or_default());
+                        for (fk, fv) in fields.iter().take(3) {
+                            if let V::Ref(rh) = fv {
+                                if let Some(Obj::Str(t)) = self.heap.get(*rh) {
+                                    s.push_str(&format!(" {}={t:?}", self.describe_field(*fk)));
+                                }
+                            }
+                        }
+                        s
+                    },
                                     Some(Obj::Host { desc, state, .. }) => format!("host#{h}:{desc}<{}>", match state { HostState::Slot(v) => format!("slot:{v:?}"), HostState::Empty => "empty".into(), _ => "other".into() }),
                                     Some(Obj::Str(s)) => format!("str:{:?}", &s[..s.len().min(30)]),
                                     Some(_) => format!("obj#{h}"),
