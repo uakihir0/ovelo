@@ -11135,10 +11135,32 @@ fn graphics_call(
             })))
         }
         ("Landroid/graphics/Color;", "parseColor") => {
-            let t = sv(vm, args[0]).unwrap_or_default();
-            let t = t.trim_start_matches('#');
-            let v = u32::from_str_radix(t, 16).unwrap_or(0xFF000000);
-            let v = if t.len() == 6 { v | 0xFF000000 } else { v };
+            let raw = sv(vm, args[0]).unwrap_or_default();
+            let lower = raw.to_ascii_lowercase();
+            let named = match lower.as_str() {
+                "black" => Some(0xff000000),
+                "dkgray" | "darkgray" | "darkgrey" => Some(0xff444444),
+                "gray" | "grey" => Some(0xff888888),
+                "ltgray" | "lightgray" | "lightgrey" => Some(0xffcccccc),
+                "white" => Some(0xffffffff),
+                "red" => Some(0xffff0000),
+                "green" => Some(0xff00ff00),
+                "blue" => Some(0xff0000ff),
+                "yellow" => Some(0xffffff00),
+                "cyan" => Some(0xff00ffff),
+                "magenta" => Some(0xffff00ff),
+                "transparent" => Some(0x00000000),
+                _ => None,
+            };
+            let t = raw.trim_start_matches('#');
+            let v = named.unwrap_or_else(|| {
+                let parsed = u32::from_str_radix(t, 16).unwrap_or(0xFF000000);
+                if t.len() == 6 {
+                    parsed | 0xFF000000
+                } else {
+                    parsed
+                }
+            });
             Some(Some(V::I32(v as i32)))
         }
         ("Landroid/graphics/Color;", "HSVToColor") => Some(Some(V::I32(0))),
