@@ -1,3 +1,5 @@
+//! Dex analysis/debugging example tool.
+
 use ovelo_dex::{decode_all, DexFile};
 fn main() {
     let args: Vec<String> = std::env::args().collect();
