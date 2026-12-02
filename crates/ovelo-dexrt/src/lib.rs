@@ -782,6 +782,11 @@ pub struct Vm {
     pub activity_callers: HashMap<u32, (u32, i32)>,
     /// Theme resource selected while each activity is foregrounded.
     pub activity_themes: HashMap<u32, u32>,
+    /// Framework singleton host objects keyed by class descriptor —
+    /// `ActivityThread.currentActivityThread`, `WindowManagerGlobal
+    /// .getInstance` and friends must be identity-stable because guest
+    /// code compares and reuses them.
+    pub fw_singletons: HashMap<String, u32>,
     /// Installed content-provider authority → live provider handle.
     pub provider_authorities: HashMap<String, u32>,
     /// Activities whose options menu was already created.
@@ -1256,6 +1261,7 @@ impl Vm {
             pending_activity_caller: None,
             activity_callers: HashMap::new(),
             activity_themes: HashMap::new(),
+            fw_singletons: HashMap::new(),
             provider_authorities: HashMap::new(),
             activity_menu_created: hashbrown::HashSet::new(),
             pending_runnables: std::collections::VecDeque::new(),

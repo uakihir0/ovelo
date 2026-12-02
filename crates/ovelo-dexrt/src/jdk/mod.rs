@@ -496,6 +496,19 @@ pub(crate) fn boxed_integer(vm: &mut Vm, value: i32) -> V {
     }
 }
 
+/// Identity-stable framework singleton: reflective callers compare
+/// these across calls (`ActivityThread.currentActivityThread()`).
+pub(crate) fn fw_singleton(vm: &mut Vm, desc: &str) -> V {
+    if let Some(&h) = vm.fw_singletons.get(desc) {
+        return V::Ref(h);
+    }
+    let v = host(vm, desc, HostState::Empty);
+    if let V::Ref(h) = v {
+        vm.fw_singletons.insert(desc.to_string(), h);
+    }
+    v
+}
+
 pub(crate) fn host(vm: &mut Vm, desc: &str, state: HostState) -> V {
     V::Ref(vm.alloc_host(desc, state))
 }
