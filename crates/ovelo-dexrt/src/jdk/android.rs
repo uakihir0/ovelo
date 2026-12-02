@@ -11144,10 +11144,9 @@ fn pm_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
         | "getModuleInfo"
         | "getInstallReason"
         | "getInstallSourceInfo" => match name {
-            "getActivityInfo" => Some(Some(host(
+            "getActivityInfo" => Some(Some(activity_info(
                 vm,
-                "Landroid/content/pm/ActivityInfo;",
-                HostState::Empty,
+                args.get(1).copied().unwrap_or(V::Ref(0)),
             ))),
             "getServiceInfo" => Some(Some(host(
                 vm,
@@ -14238,6 +14237,72 @@ fn gravity_apply(
         eprintln!("[viewdbg] gravity apply h{oh} c=({cl},{ct},{cr},{cb}) -> ({l},{t},{r},{b})");
     }
     rect_write(vm, oh, l, t, r, b);
+}
+
+/// Manifest-backed `ActivityInfo`, including the activity-scoped
+/// `<meta-data>` bundle. Several small Veldmobile-style apps store their
+/// splash timeout and redirect activity there and silently never navigate
+/// when the bundle is missing.
+fn activity_info(vm: &mut Vm, component: V) -> V {
+    let h = vm.alloc_host("Landroid/content/pm/ActivityInfo;", HostState::Empty);
+    let cls = match component {
+        V::Ref(ch) if ch != 0 => pseudo_get(vm, ch, P_DATA)
+            .and_then(|v| sv(vm, v))
+            .or_else(|| s(vm, ch))
+            .unwrap_or_default(),
+        _ => String::new(),
+    };
+    let pkg = vm.guest_package.clone().unwrap_or_else(|| "app".into());
+    let cv = jstr(vm, &cls);
+    let pv = jstr(vm, &pkg);
+    pseudo_set(vm, h, P_DATA, cv);
+    pseudo_set(vm, h, P_COMPONENT, pv);
+    let mut entries = Vec::new();
+    if let Some(xml) = vm
+        .apk_res
+        .as_ref()
+        .and_then(|r| r.read("AndroidManifest.xml"))
+    {
+        if let Ok(elems) = ovelo_apk::manifest::parse_axml(&xml) {
+            let qualify = |name: &str| {
+                if name.starts_with('.') {
+                    format!("{pkg}{name}")
+                } else if name.contains('.') {
+                    name.to_string()
+                } else {
+                    format!("{pkg}.{name}")
+                }
+            };
+            let mut in_target: Option<usize> = None;
+            for e in elems {
+                if e.name == "activity" {
+                    in_target =
+                        (qualify(e.android_str("name").unwrap_or("")) == cls).then_some(e.depth);
+                    continue;
+                }
+                if let Some(depth) = in_target {
+                    if e.depth <= depth {
+                        in_target = None;
+                    } else if e.name == "meta-data" {
+                        if let Some(key) = e.android_str("name") {
+                            let value = match e.android("value") {
+                                Some(ovelo_apk::manifest::Value::Str(v)) => jstr(vm, v),
+                                Some(ovelo_apk::manifest::Value::Int(v)) => V::I32(*v as i32),
+                                Some(ovelo_apk::manifest::Value::Bool(v)) => V::I32(*v as i32),
+                                Some(ovelo_apk::manifest::Value::Reference(v)) => V::I32(*v as i32),
+                                Some(ovelo_apk::manifest::Value::Float(v)) => V::F32(*v),
+                                _ => V::Ref(0),
+                            };
+                            entries.push((jstr(vm, key), value));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    let bundle = vm.alloc_host("Landroid/os/Bundle;", HostState::Map(entries));
+    pseudo_set(vm, h, crate::P_META as u32, V::Ref(bundle));
+    V::Ref(h)
 }
 
 /// `ApplicationInfo` with the path fields populated — guests read

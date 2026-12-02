@@ -3308,7 +3308,8 @@ pub(crate) fn ifield(vm: &Vm, h: u32, owner: &str, name: &str) -> Option<V> {
         ("Landroid/content/res/Configuration;", "fontScale") => Some(V::F32(1.0)),
         // androidx.startup reads `getProviderInfo(...).metaData` for the
         // manifest <meta-data> bundle — the handle our CLI attaches.
-        ("Landroid/content/pm/ProviderInfo;", "metaData") => {
+        ("Landroid/content/pm/ProviderInfo;", "metaData")
+        | ("Landroid/content/pm/ActivityInfo;", "metaData") => {
             Some(pseudo_get(vm, h, P_META).unwrap_or(V::Ref(0)))
         }
         ("Landroid/content/pm/FeatureInfo;", "name") => {
