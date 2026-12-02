@@ -158,6 +158,9 @@ impl Drawable for GuestView {
             GuestView::Group(g) => g.lp_gravity(),
         }
     }
+    fn visibility(&self) -> i32 {
+        self.view().visibility
+    }
     fn dispatch_touch(&mut self, down: bool, x: i32, y: i32) -> bool {
         match self {
             GuestView::Plain(v) => v.dispatch_touch(down, x, y),
@@ -210,6 +213,9 @@ impl Drawable for SharedView {
     }
     fn lp_gravity(&self) -> i32 {
         self.0.borrow().lp_gravity()
+    }
+    fn visibility(&self) -> i32 {
+        self.0.borrow().visibility()
     }
     fn as_any(&mut self) -> Option<&mut dyn std::any::Any> {
         Some(self)
@@ -279,6 +285,9 @@ impl Drawable for AbsView {
     fn lp_gravity(&self) -> i32 {
         self.inner.lp_gravity()
     }
+    fn visibility(&self) -> i32 {
+        self.inner.visibility()
+    }
     fn dex_frame(&self) -> Option<(i32, i32, i32, i32)> {
         Some(self.rect)
     }
@@ -340,6 +349,9 @@ impl Drawable for WindowAbsView {
     }
     fn lp_gravity(&self) -> i32 {
         self.inner.lp_gravity()
+    }
+    fn visibility(&self) -> i32 {
+        self.inner.visibility()
     }
     fn dex_frame(&self) -> Option<(i32, i32, i32, i32)> {
         Some(self.rect)
@@ -1009,6 +1021,7 @@ impl GuestUi {
             "Landroid/widget/RelativeLayout;",
             "Landroid/widget/AbsoluteLayout;",
             "Landroid/widget/ScrollView;",
+            "Landroid/widget/HorizontalScrollView;",
         ] {
             Self::ctor(ui, vm, cls, |_ui| {
                 GuestView::Group(ViewGroup::overlay(Length::MatchParent, Length::MatchParent))
@@ -1021,7 +1034,15 @@ impl GuestUi {
         // pump anyway. Apps inflate children through it directly
         // (fossify documents' ViewPager did) — an unregistered call
         // attached children parent_att=0 and they never drew.
-        for cls in ["Landroid/view/ViewGroup;", "Landroid/widget/LinearLayout;"] {
+        for cls in [
+            "Landroid/view/ViewGroup;",
+            "Landroid/widget/LinearLayout;",
+            "Landroid/widget/FrameLayout;",
+            "Landroid/widget/RelativeLayout;",
+            "Landroid/widget/AbsoluteLayout;",
+            "Landroid/widget/ScrollView;",
+            "Landroid/widget/HorizontalScrollView;",
+        ] {
             for (name, sig) in [
                 ("addView", "(Landroid/view/View;)V"),
                 ("addView", "(Landroid/view/View;I)V"),
@@ -1345,6 +1366,11 @@ impl GuestUi {
             "Landroid/widget/TextView;",
             "Landroid/widget/Button;",
             "Landroid/widget/LinearLayout;",
+            "Landroid/widget/FrameLayout;",
+            "Landroid/widget/RelativeLayout;",
+            "Landroid/widget/AbsoluteLayout;",
+            "Landroid/widget/ScrollView;",
+            "Landroid/widget/HorizontalScrollView;",
         ] {
             Self::on(ui, vm, cls, "setBackgroundColor", "(I)V", |ui, vm, a| {
                 let this = ref_arg(a, 0)?;
@@ -1362,6 +1388,20 @@ impl GuestUi {
                 let color = argb(raw);
                 rc.borrow_mut().view_mut().background = Some(color);
                 rc.borrow_mut().view_mut().invalidate();
+                Ok(None)
+            });
+            Self::on(ui, vm, cls, "setVisibility", "(I)V", |ui, vm, a| {
+                let this = ref_arg(a, 0)?;
+                let vis = match a.get(1) {
+                    Some(V::I32(v)) => *v,
+                    _ => return Err(crate::err("guest.arg.type")),
+                };
+                ovelo_dexrt::pseudo_set(vm, this, ovelo_dexrt::P_VIS, V::I32(vis));
+                if let Some(rc) = ui.views.get(&this).cloned() {
+                    let mut g = rc.borrow_mut();
+                    g.view_mut().visibility = vis;
+                    g.view_mut().invalidate();
+                }
                 Ok(None)
             });
             Self::on(

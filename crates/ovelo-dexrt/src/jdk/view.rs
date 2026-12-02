@@ -71,7 +71,8 @@ const P_IME_OPTIONS: u32 = u32::MAX - 76;
 /// The `Context` a view was constructed with — read by `getContext`.
 /// pub(crate): `call_builtin` sets it for host-registered ctors too.
 pub(crate) const P_CONTEXT: u32 = u32::MAX - 18;
-const P_VIS: u32 = u32::MAX - 19;
+/// View visibility pseudo-state (0 visible, 4 invisible, 8 gone).
+pub const P_VIS: u32 = u32::MAX - 19;
 /// Pseudo key: root element was `<merge>` — splice children on attach.
 const P_MERGE: u32 = u32::MAX - 21;
 /// `setClipChildren(bool)` / `android:clipChildren` — I32 1 clips

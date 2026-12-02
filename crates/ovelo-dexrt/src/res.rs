@@ -188,9 +188,7 @@ impl ApkResources {
                         }
                     }
                     if t.name == "style" {
-                        res.style_by_name
-                            .entry(e.key.clone())
-                            .or_insert(e.res_id);
+                        res.style_by_name.entry(e.key.clone()).or_insert(e.res_id);
                     }
                     // A complex (style) entry: either a parent or items
                     // marks it — a `<style name="X" parent="Y"/>` with no
