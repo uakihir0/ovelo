@@ -5029,6 +5029,10 @@ pub(crate) fn call(
             }
             Some(Some(V::I32(cancel as i32)))
         }
+        "findViewWithTag" => {
+            let tag = args.get(1).copied().unwrap_or(V::Ref(0));
+            Some(Some(V::Ref(find_tag_in_tree(vm, this, tag).unwrap_or(0))))
+        }
         "getParent" => Some(Some(pseudo_get(vm, this, P_PARENT).unwrap_or(V::Ref(0)))),
         "getRootView" => {
             let mut cur = this;
@@ -14150,6 +14154,40 @@ fn clear_attached(vm: &mut Vm, h: u32, depth: u32) {
             clear_attached(vm, ch, depth + 1);
         }
     }
+}
+
+fn tag_values_equal(vm: &Vm, a: V, b: V) -> bool {
+    if a == b {
+        return true;
+    }
+    match (a, b) {
+        (V::Ref(ra), V::Ref(rb)) if ra != 0 && rb != 0 => match (sv(vm, a), sv(vm, b)) {
+            (Some(sa), Some(sb)) => sa == sb,
+            _ => false,
+        },
+        _ => false,
+    }
+}
+
+fn find_tag_in_tree_at(vm: &Vm, root: u32, tag: V, depth: u32) -> Option<u32> {
+    if root == 0 || depth > 128 {
+        return None;
+    }
+    if pseudo_get(vm, root, P_TAG).is_some_and(|t| tag_values_equal(vm, t, tag)) {
+        return Some(root);
+    }
+    for c in children(vm, root) {
+        if let V::Ref(ch) = c {
+            if let Some(f) = find_tag_in_tree_at(vm, ch, tag, depth + 1) {
+                return Some(f);
+            }
+        }
+    }
+    None
+}
+
+fn find_tag_in_tree(vm: &Vm, root: u32, tag: V) -> Option<u32> {
+    find_tag_in_tree_at(vm, root, tag, 0)
 }
 
 /// Depth-first search for a view whose `android:id` equals `id`.

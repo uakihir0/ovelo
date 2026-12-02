@@ -460,7 +460,7 @@ pub(crate) fn call(
         || class == "Ljava/text/DecimalFormat;"
         || class == "Ljava/text/DecimalFormatSymbols;"
     {
-        format_call(vm, name, args)
+        format_call(vm, class, name, args)
     } else if class == "Lorg/json/JSONObject;" {
         json_obj(vm, name, sig, args)?
     } else if class == "Lorg/json/JSONArray;" {
@@ -3800,7 +3800,7 @@ fn parse_date_pattern(pat: &str, text: &str) -> Option<i64> {
 // ---------------------------------------------------------------------
 // java.text.Format family
 
-fn format_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
+fn format_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V>> {
     fn set_pattern(vm: &mut Vm, this: u32, pat: String) {
         if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(this) {
             *state = HostState::StrBuf(pat);
@@ -3813,6 +3813,74 @@ fn format_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
                 ..
             }) if !p.is_empty() => Some(p.clone()),
             _ => None,
+        }
+    }
+    fn numeric_arg(vm: &Vm, v: V) -> Option<f64> {
+        match v {
+            V::F64(f) => Some(f),
+            V::F32(f) => Some(f as f64),
+            V::I64(i) => Some(i as f64),
+            V::I32(i) => Some(i as f64),
+            V::Ref(h) if h != 0 => match vm.heap.get(h) {
+                Some(Obj::Host {
+                    state: HostState::Slot(inner),
+                    ..
+                }) => numeric_arg(vm, *inner),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+    fn decimal_pattern(p: &str) -> bool {
+        p.contains('#') || p.contains('@')
+    }
+    fn trim_frac(mut s: String, min_frac: usize) -> String {
+        if s.contains('.') {
+            while s.ends_with('0') && s.rsplit('.').next().is_some_and(|f| f.len() > min_frac) {
+                s.pop();
+            }
+            if s.ends_with('.') && min_frac == 0 {
+                s.pop();
+            }
+        }
+        s
+    }
+    fn format_decimal(p: &str, x: f64) -> String {
+        let positive = p.split(';').next().unwrap_or(p);
+        if positive.contains('@') {
+            let max_sig = positive
+                .chars()
+                .filter(|c| matches!(c, '@' | '#'))
+                .count()
+                .max(1) as i32;
+            if x == 0.0 || !x.is_finite() {
+                return format!("{x}");
+            }
+            if positive.contains('E') {
+                let exp = x.abs().log10().floor() as i32;
+                let mant = x / 10f64.powi(exp);
+                let mut m = format!("{:.prec$}", mant, prec = (max_sig - 1).max(0) as usize);
+                m = trim_frac(m, 0);
+                return format!("{m}E{exp}");
+            }
+            let exp = x.abs().log10().floor() as i32;
+            let frac = (max_sig - 1 - exp).max(0) as usize;
+            trim_frac(format!("{x:.frac$}"), 0)
+        } else {
+            let frac_spec = positive
+                .split('.')
+                .nth(1)
+                .unwrap_or("")
+                .split('E')
+                .next()
+                .unwrap_or("");
+            let max_frac = frac_spec.chars().filter(|c| matches!(c, '0' | '#')).count();
+            let min_frac = frac_spec.chars().filter(|c| *c == '0').count();
+            if max_frac == 0 {
+                format!("{x:.0}")
+            } else {
+                trim_frac(format!("{x:.max_frac$}"), min_frac)
+            }
         }
     }
     match name {
@@ -3863,12 +3931,36 @@ fn format_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
                 };
                 Some(Some(jstr(vm, &text)))
             } else {
-                let t = v_to_s(vm, *args.get(1).unwrap_or(&V::Ref(0)));
+                let value = numeric_arg(vm, *args.get(1).unwrap_or(&V::Ref(0)));
+                let pat = match args.first().copied() {
+                    Some(V::Ref(this)) => pattern_of(vm, this),
+                    _ => None,
+                };
+                let t = match (pat.as_deref(), value) {
+                    (Some(p), Some(x)) if decimal_pattern(p) => format_decimal(p, x),
+                    _ => v_to_s(vm, *args.get(1).unwrap_or(&V::Ref(0))),
+                };
                 Some(Some(jstr(vm, &t)))
             }
         }
         "parse" => {
             let t = sv(vm, *args.get(1).unwrap_or(&V::Ref(0))).unwrap_or_default();
+            let numeric_fmt = match args.first().copied() {
+                Some(V::Ref(this)) => {
+                    pattern_of(vm, this).as_deref().is_some_and(decimal_pattern)
+                        || class_of(vm, V::Ref(this)).contains("NumberFormat")
+                        || class_of(vm, V::Ref(this)).contains("DecimalFormat")
+                }
+                _ => false,
+            };
+            if numeric_fmt {
+                let n = t.trim().parse::<f64>().unwrap_or(0.0);
+                return Some(Some(host(
+                    vm,
+                    "Ljava/lang/Double;",
+                    HostState::Slot(V::F64(n)),
+                )));
+            }
             let ms = match args.first().copied() {
                 Some(V::Ref(this)) => pattern_of(vm, this)
                     .and_then(|p| parse_date_pattern(&p, &t))
@@ -3913,11 +4005,21 @@ fn format_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
         | "getNumberInstance"
         | "getIntegerInstance"
         | "getCurrencyInstance"
-        | "getPercentInstance" => Some(Some(host(
-            vm,
-            "Ljava/text/SimpleDateFormat;",
-            HostState::Empty,
-        ))),
+        | "getPercentInstance" => {
+            let desc = if class == "Ljava/text/NumberFormat;"
+                || matches!(
+                    name,
+                    "getNumberInstance"
+                        | "getIntegerInstance"
+                        | "getCurrencyInstance"
+                        | "getPercentInstance"
+                ) {
+                "Ljava/text/DecimalFormat;"
+            } else {
+                "Ljava/text/SimpleDateFormat;"
+            };
+            Some(Some(host(vm, desc, HostState::Empty)))
+        }
         "getAvailableLocales" => Some(Some(arr(vm, "Ljava/util/Locale;", vec![]))),
         "getDecimalSeparator" => Some(Some(V::I32('.' as i32))),
         "getGroupingSeparator" => Some(Some(V::I32(',' as i32))),
