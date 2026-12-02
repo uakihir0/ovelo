@@ -4739,7 +4739,13 @@ pub(crate) fn call(
                     // getText never exposes a null CharSequence.
                     Some(V::Ref(0)) | Some(V::I32(0)) => String::new(),
                     Some(v) => text_value_string(vm, v).unwrap_or_default(),
-                    None => String::new(),
+                    // Constructors consume the inflated android:text attr
+                    // internally in AOSP. The runtime keeps that attr in
+                    // P_ATTRS when no dex setText call ran, so expose the
+                    // same initial value instead of an empty Editable.
+                    None => attr_find(vm, this, "text")
+                        .and_then(|v| text_value_string(vm, v))
+                        .unwrap_or_default(),
                 };
                 let cached = pseudo_get(vm, this, P_EDIT_TEXT_OBJ);
                 let editable = match cached {
@@ -4768,7 +4774,11 @@ pub(crate) fn call(
                 editable
             } else {
                 match raw {
-                    Some(V::Ref(0)) | Some(V::I32(0)) | None => jstr(vm, ""),
+                    Some(V::Ref(0)) | Some(V::I32(0)) => jstr(vm, ""),
+                    None => attr_find(vm, this, "text")
+                        .and_then(|v| text_value_string(vm, v))
+                        .map(|t| jdynstr(vm, &t))
+                        .unwrap_or_else(|| jstr(vm, "")),
                     // TextView.getText returns the CharSequence instance it
                     // was given; replacing a SpannableString with String breaks
                     // callers that cast back to Spanned.
