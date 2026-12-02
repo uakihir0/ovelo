@@ -627,7 +627,14 @@ impl ApkResources {
     /// Parse a layout's binary XML into flat start-elements (depth-sorted).
     pub fn layout_elements(&self, res_id: u32) -> Option<Vec<Element>> {
         let xml = self.read(self.layout_path(res_id)?)?;
-        parse_axml(&xml).ok()
+        let r = parse_axml(&xml);
+        if std::env::var("OVELO_AXMLDBG").is_ok() {
+            eprintln!("[axmldbg] layout {res_id:#x} -> {}", match &r {
+                Ok(e) => format!("{} elems root={}", e.len(), e.first().map(|x| x.name.as_str()).unwrap_or("?")),
+                Err(e) => format!("ERR {e}"),
+            });
+        }
+        r.ok()
     }
 }
 
