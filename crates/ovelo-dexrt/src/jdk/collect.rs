@@ -512,7 +512,9 @@ pub(crate) fn call(
         }
     } else if class == "Landroid/util/Pair;" || class == "Landroidx/core/util/Pair;" {
         pair_call(vm, name, args)?
-    } else if class.starts_with("Landroid/util/Sparse") {
+    } else if class.starts_with("Landroid/util/Sparse")
+        || class.starts_with("Landroidx/collection/Sparse")
+    {
         sparse_call(vm, class, name, args)?
     } else if class == "Ljava/util/concurrent/FutureTask;" {
         let this = args.first().copied().unwrap_or(V::Ref(0));
@@ -4758,6 +4760,12 @@ fn sparse_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Op
         return Ok(None);
     };
     Ok(match name {
+        "<init>" => {
+            if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(h) {
+                *state = HostState::Map(Vec::new());
+            }
+            Some(None)
+        }
         "put" | "append" | "setValueAt" => {
             map_put(vm, h, V::I32(i32v(args[1])), *args.last().unwrap());
             Some(None)
