@@ -11511,7 +11511,7 @@ fn build_tree(vm: &mut Vm, elems: &[Element], ctx: V) -> V {
         let attrs = attrset_of(vm, el);
         let v = make_view_named(vm, &name, attrs, ctx);
         if crate::dbg_flag("OVELO_VIEWDBG") {
-            eprintln!("[viewdbg] elem d{} {} -> {v:?}", el.depth, el.name);
+            eprintln!("[viewdbg] elem d{} {} -> {v:?} id={:x?} attrs={:?}", el.depth, el.name, el_id(vm, el), el.attrs.iter().map(|a| format!("{}={:?}", a.name, a.value)).collect::<Vec<_>>());
         }
         let V::Ref(h) = v else {
             continue;
