@@ -2194,6 +2194,149 @@ fn decode_image(bytes: &[u8]) -> Option<(u32, u32, std::rc::Rc<Vec<u8>>)> {
     Some((w, h, std::rc::Rc::new(rgba.into_raw())))
 }
 
+fn is_cursor_adapter_desc(vm: &Vm, class: &str) -> bool {
+    class.contains("CursorAdapter") || vm.assignable_desc(class, "Landroid/widget/CursorAdapter;")
+}
+
+fn cursor_adapter_count(vm: &mut Vm, adapter: u32) -> i32 {
+    match pseudo_get(vm, adapter, P_CURSORADAPTER_CURSOR) {
+        Some(V::Ref(cursor)) if cursor != 0 => vm
+            .call_virtual(cursor, "getCount", &[])
+            .ok()
+            .flatten()
+            .map(i32v)
+            .unwrap_or(0),
+        _ => 0,
+    }
+}
+
+fn cursor_adapter_move(vm: &mut Vm, adapter: u32, pos: i32) -> Option<u32> {
+    match pseudo_get(vm, adapter, P_CURSORADAPTER_CURSOR) {
+        Some(V::Ref(cursor)) if cursor != 0 => {
+            let _ = vm.call_virtual(cursor, "moveToPosition", &[V::I32(pos)]);
+            Some(cursor)
+        }
+        _ => None,
+    }
+}
+
+fn cursor_adapter_text_view(vm: &mut Vm, id: i32, size: f32) -> u32 {
+    let h = vm.alloc_host("Landroid/widget/TextView;", HostState::Empty);
+    pseudo_set(vm, h, P_IS_VIEW, V::I32(1));
+    pseudo_set(vm, h, P_VIEW_ID, V::I32(id));
+    pseudo_set(vm, h, P_TSIZE, V::F32(size));
+    pseudo_set(vm, h, P_LP_WIDTH, V::I32(-1));
+    pseudo_set(vm, h, P_LP_HEIGHT, V::I32(-2));
+    h
+}
+
+fn cursor_adapter_new_row(vm: &mut Vm, adapter: u32, parent: u32) -> u32 {
+    let layout_id = match pseudo_get(vm, adapter, P_ARRAYADAPTER_LAYOUT) {
+        Some(V::I32(id)) if id > 0 => id as u32,
+        _ => 0,
+    };
+    let ctx = pseudo_get(vm, adapter, P_ARRAYADAPTER_CONTEXT)
+        .filter(|v| !is_null(*v))
+        .or_else(|| pseudo_get(vm, parent, P_CONTEXT))
+        .unwrap_or(V::Ref(0));
+    let layout_exists = layout_id != 0
+        && vm
+            .apk_res
+            .as_ref()
+            .and_then(|r| r.layout_elements(layout_id))
+            .is_some_and(|els| !els.is_empty());
+    if layout_exists {
+        if let V::Ref(row) = inflate_res(vm, layout_id, ctx) {
+            if row != 0 {
+                return row;
+            }
+        }
+    }
+    // android.R.layout.simple_list_item_2 and small custom rows are
+    // represented by a vertical two-line host row. The view ids are the
+    // framework ids so the adapter's `to` mapping still applies.
+    let row = vm.alloc_host("Landroid/widget/LinearLayout;", HostState::Empty);
+    pseudo_set(vm, row, P_IS_VIEW, V::I32(1));
+    pseudo_set(vm, row, P_IS_GROUP, V::I32(1));
+    pseudo_set(vm, row, P_ORIENTATION, V::I32(1));
+    pseudo_set(vm, row, P_LP_WIDTH, V::I32(-1));
+    pseudo_set(vm, row, P_LP_HEIGHT, V::I32(-2));
+    if let V::Ref(c) = ctx {
+        pseudo_set(vm, row, P_CONTEXT, V::Ref(c));
+    }
+    let one = cursor_adapter_text_view(vm, 16_908_308, 18.0);
+    let two = cursor_adapter_text_view(vm, 16_908_309, 14.0);
+    attach_at(vm, row, V::Ref(one), None, false, None);
+    attach_at(vm, row, V::Ref(two), None, false, None);
+    row
+}
+
+fn cursor_adapter_get_view(vm: &mut Vm, adapter: u32, pos: i32, parent: u32) -> V {
+    let Some(cursor) = cursor_adapter_move(vm, adapter, pos) else {
+        return V::Ref(0);
+    };
+    let row = cursor_adapter_new_row(vm, adapter, parent);
+    let from_vals: Vec<V> = match pseudo_get(vm, adapter, P_CURSORADAPTER_FROM) {
+        Some(V::Ref(ah)) => match vm.heap.get(ah) {
+            Some(Obj::Array { data, .. }) => data.clone(),
+            _ => Vec::new(),
+        },
+        _ => Vec::new(),
+    };
+    let to_vals: Vec<i32> = match pseudo_get(vm, adapter, P_CURSORADAPTER_TO) {
+        Some(V::Ref(ah)) => match vm.heap.get(ah) {
+            Some(Obj::Array { data, .. }) => data.iter().map(|v| i32v(*v)).collect(),
+            _ => Vec::new(),
+        },
+        _ => Vec::new(),
+    };
+    let binder = pseudo_get(vm, adapter, P_CURSORADAPTER_BINDER);
+    for (i, from) in from_vals.iter().enumerate() {
+        let col = vm
+            .call_virtual(cursor, "getColumnIndex", &[*from])
+            .ok()
+            .flatten()
+            .map(i32v)
+            .unwrap_or(-1);
+        if col < 0 {
+            continue;
+        }
+        let target = to_vals
+            .get(i)
+            .copied()
+            .and_then(|id| find_in_tree(vm, row, id))
+            .or(if i == 0 {
+                find_in_tree(vm, row, 16_908_308)
+            } else {
+                find_in_tree(vm, row, 16_908_309)
+            });
+        let Some(target) = target else { continue };
+        let bound = match binder {
+            Some(V::Ref(b)) if b != 0 => vm
+                .call_virtual(
+                    b,
+                    "setViewValue",
+                    &[V::Ref(target), V::Ref(cursor), V::I32(col)],
+                )
+                .ok()
+                .flatten()
+                .map(|v| i32v(v) != 0)
+                .unwrap_or(false),
+            _ => false,
+        };
+        if !bound {
+            if let Some(text) = vm
+                .call_virtual(cursor, "getString", &[V::I32(col)])
+                .ok()
+                .flatten()
+            {
+                set_text_value(vm, target, text);
+            }
+        }
+    }
+    V::Ref(row)
+}
+
 fn is_array_adapter_desc(vm: &Vm, class: &str) -> bool {
     class == "Landroid/widget/ArrayAdapter;"
         || vm.assignable_desc(class, "Landroid/widget/ArrayAdapter;")
@@ -2356,6 +2499,10 @@ const P_ADAPTERVIEW_SELECTED_POS: u32 = u32::MAX - 807;
 const P_ARRAYADAPTER_LAYOUT: u32 = u32::MAX - 808;
 const P_ARRAYADAPTER_TEXT_ID: u32 = u32::MAX - 809;
 const P_ARRAYADAPTER_CONTEXT: u32 = u32::MAX - 810;
+const P_CURSORADAPTER_CURSOR: u32 = u32::MAX - 790;
+const P_CURSORADAPTER_FROM: u32 = u32::MAX - 791;
+const P_CURSORADAPTER_TO: u32 = u32::MAX - 792;
+const P_CURSORADAPTER_BINDER: u32 = u32::MAX - 793;
 const P_ADAPTERVIEW_COUNT: u32 = u32::MAX - 822;
 const P_ADAPTERVIEW_EMPTY: u32 = u32::MAX - 826;
 const P_DIALOG_ONCREATE_DONE: u32 = u32::MAX - 827;
@@ -2501,7 +2648,14 @@ fn refresh_adapter_view(vm: &mut Vm, view: u32) {
         .ok()
         .flatten()
         .map(i32v)
-        .unwrap_or_else(|| array_adapter_count(vm, adapter));
+        .unwrap_or_else(|| {
+            let n = array_adapter_count(vm, adapter);
+            if n != 0 {
+                n
+            } else {
+                cursor_adapter_count(vm, adapter)
+            }
+        });
     let count = raw_count.clamp(0, 80);
     pseudo_set(vm, view, P_ADAPTERVIEW_COUNT, V::I32(raw_count));
     if crate::dbg_flag("ADAPTERDBG") {
@@ -2555,6 +2709,12 @@ fn refresh_adapter_view(vm: &mut Vm, view: u32) {
         }
         let row_h = match row {
             Ok(Some(V::Ref(row_h))) if row_h != 0 => row_h,
+            _ if is_cursor_adapter_desc(vm, &class_of(vm, V::Ref(adapter))) => {
+                match cursor_adapter_get_view(vm, adapter, pos, view) {
+                    V::Ref(row_h) if row_h != 0 => row_h,
+                    _ => continue,
+                }
+            }
             _ if is_array_adapter_desc(vm, &class_of(vm, V::Ref(adapter))) => {
                 // Framework ArrayAdapter is a host skeleton without dex
                 // getView bytecode. Inflate the row layout it was constructed
@@ -2691,6 +2851,10 @@ pub(crate) fn call(
         Some(V::Ref(h)) => *h,
         _ => 0,
     };
+    let this_cursor_adapter = this != 0 && {
+        let desc = class_of(vm, V::Ref(this));
+        is_cursor_adapter_desc(vm, &desc)
+    };
     Ok(match name {
         // ArrayAdapter.createFromResource(context, textArrayResId, resource).
         // The framework implementation resolves the resource array and then
@@ -2728,6 +2892,99 @@ pub(crate) fn call(
                 pseudo_set(vm, adapter, P_ARRAYADAPTER_DATA, V::Ref(data));
             }
             Some(Some(V::Ref(adapter)))
+        }
+        "<init>" if this_cursor_adapter => {
+            if let Some(V::Ref(ctx)) = args.get(1).copied() {
+                if ctx != 0 {
+                    pseudo_set(vm, this, P_ARRAYADAPTER_CONTEXT, V::Ref(ctx));
+                }
+            }
+            if let Some(V::I32(layout)) = args.get(2).copied() {
+                pseudo_set(vm, this, P_ARRAYADAPTER_LAYOUT, V::I32(layout));
+            }
+            if let Some(cursor @ V::Ref(_)) = args.get(3).copied() {
+                pseudo_set(vm, this, P_CURSORADAPTER_CURSOR, cursor);
+            }
+            if let Some(from @ V::Ref(_)) = args.get(4).copied() {
+                pseudo_set(vm, this, P_CURSORADAPTER_FROM, from);
+            }
+            if let Some(to @ V::Ref(_)) = args.get(5).copied() {
+                pseudo_set(vm, this, P_CURSORADAPTER_TO, to);
+            }
+            Some(None)
+        }
+        "setViewBinder" if this_cursor_adapter => {
+            pseudo_set(
+                vm,
+                this,
+                P_CURSORADAPTER_BINDER,
+                args.get(1).copied().unwrap_or(V::Ref(0)),
+            );
+            adapter_notify_views(vm, this);
+            Some(None)
+        }
+        "getCount" if this_cursor_adapter => Some(Some(V::I32(cursor_adapter_count(vm, this)))),
+        "getItem" if this_cursor_adapter => {
+            let pos = args.get(1).copied().map(i32v).unwrap_or(0);
+            Some(Some(
+                cursor_adapter_move(vm, this, pos)
+                    .map(V::Ref)
+                    .unwrap_or(V::Ref(0)),
+            ))
+        }
+        "getItemId" if this_cursor_adapter => {
+            let pos = args.get(1).copied().map(i32v).unwrap_or(0);
+            let id = match cursor_adapter_move(vm, this, pos) {
+                Some(cursor) => {
+                    let id_name = jstr(vm, "_id");
+                    let col = vm
+                        .call_virtual(cursor, "getColumnIndex", &[id_name])
+                        .ok()
+                        .flatten()
+                        .map(i32v)
+                        .unwrap_or(-1);
+                    if col >= 0 {
+                        vm.call_virtual(cursor, "getLong", &[V::I32(col)])
+                            .ok()
+                            .flatten()
+                            .map(i64v)
+                            .unwrap_or(pos as i64)
+                    } else {
+                        pos as i64
+                    }
+                }
+                None => pos as i64,
+            };
+            Some(Some(V::I64(id)))
+        }
+        "getView" if this_cursor_adapter => {
+            let pos = args.get(1).copied().map(i32v).unwrap_or(0);
+            let parent = args
+                .get(3)
+                .copied()
+                .and_then(|v| match v {
+                    V::Ref(h) if h != 0 => Some(h),
+                    _ => None,
+                })
+                .unwrap_or(0);
+            Some(Some(cursor_adapter_get_view(vm, this, pos, parent)))
+        }
+        "getCursor"
+        | "swapCursor"
+        | "changeCursor"
+        | "convertToString"
+        | "runQueryOnBackgroundThread"
+            if is_cursor_adapter_desc(vm, class) =>
+        {
+            if name == "getCursor" {
+                Some(Some(
+                    pseudo_get(vm, this, P_CURSORADAPTER_CURSOR).unwrap_or(V::Ref(0)),
+                ))
+            } else if name == "convertToString" {
+                Some(Some(jstr(vm, "")))
+            } else {
+                Some(Some(V::Ref(0)))
+            }
         }
         "<init>" if is_array_adapter_desc(vm, class) => {
             if let Some(V::Ref(ctx)) = args.get(1).copied() {

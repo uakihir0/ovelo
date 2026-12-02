@@ -1427,6 +1427,35 @@ pub(crate) fn call(
         }
     } else if class == "Landroid/text/format/DateUtils;" {
         match name {
+            "formatDateTime" => {
+                // Context receiver is args[0]; flags are Android's bitmask.
+                // Implement the common SHOW_TIME/SHOW_DATE combination used
+                // by legacy list rows rather than leaving the detail line empty.
+                let ms = args.get(1).copied().map(i64v).unwrap_or(0);
+                let flags = args.get(2).copied().map(i64v).unwrap_or(0);
+                let (y, mo, d, hh, mi, _, _) = time::ms_fields(ms);
+                let months = [
+                    "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov",
+                    "Dec",
+                ];
+                let date = format!("{} {}, {}", months[(mo.clamp(1, 12) - 1) as usize], d, y);
+                let hour12 = {
+                    let h = hh % 12;
+                    if h == 0 {
+                        12
+                    } else {
+                        h
+                    }
+                };
+                let time = format!("{}:{:02} {}", hour12, mi, if hh < 12 { "AM" } else { "PM" });
+                let out = match (flags & 0x10 != 0, flags & 0x1 != 0) {
+                    (true, true) => format!("{date}, {time}"),
+                    (true, false) => date,
+                    (false, true) => time,
+                    _ => format!("{date}, {time}"),
+                };
+                Some(Some(jstr(vm, &out)))
+            }
             "getRelativeTimeSpanString" => {
                 let start = if matches!(args.first(), Some(V::Ref(h)) if *h != 0) {
                     1
@@ -8845,7 +8874,7 @@ fn context_call(
             let adapter = args.get(1).copied().unwrap_or(V::Ref(0));
             if let V::Ref(h) = list {
                 pseudo_set(vm, act, P_DATA, adapter);
-                let _ = vm.call_virtual(h, "setAdapter", &[V::Ref(h), adapter]);
+                let _ = vm.call_virtual(h, "setAdapter", &[adapter]);
             }
             Some(None)
         }

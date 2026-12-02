@@ -4177,6 +4177,9 @@ pub(crate) fn host_supers(d: &str) -> &'static [&'static str] {
             OBJ,
         ],
         "Landroid/widget/ArrayAdapter;" => &["Landroid/widget/BaseAdapter;", OBJ],
+        "Landroid/widget/CursorAdapter;" => &["Landroid/widget/BaseAdapter;", OBJ],
+        "Landroid/widget/ResourceCursorAdapter;" => &["Landroid/widget/CursorAdapter;", OBJ],
+        "Landroid/widget/SimpleCursorAdapter;" => &["Landroid/widget/ResourceCursorAdapter;", OBJ],
         // TextClock/Chronometer/DigitalClock are TextViews — guest
         // widgets (MyTextClock) extend them and must check-cast to View.
         "Landroid/widget/TextClock;"
@@ -4277,9 +4280,6 @@ pub(crate) fn host_supers(d: &str) -> &'static [&'static str] {
         | "Landroid/widget/ExpandableListView;"
         | "Landroid/widget/QuickContactBadge;"
         | "Landroid/widget/SimpleAdapter;"
-        | "Landroid/widget/CursorAdapter;"
-        | "Landroid/widget/ResourceCursorAdapter;"
-        | "Landroid/widget/SimpleCursorAdapter;"
         | "Landroid/widget/Scroller;"
         | "Landroid/widget/OverScroller;"
         | "Landroid/widget/EdgeEffect;"
