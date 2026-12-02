@@ -5543,6 +5543,112 @@ fn mp4_box_duration(data: &[u8], mut off: usize, end: usize, depth: u8) -> Optio
     None
 }
 
+fn mime_accepts_path(mime: &str, path: &std::path::Path) -> bool {
+    if mime.is_empty() || mime == "*/*" {
+        return true;
+    }
+    let ext = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    if let Some(cat) = mime.strip_suffix("/*") {
+        return match cat {
+            "audio" => matches!(
+                ext.as_str(),
+                "mp3" | "wav" | "ogg" | "oga" | "m4a" | "aac" | "flac" | "opus" | "mid" | "amr"
+            ),
+            "image" => matches!(
+                ext.as_str(),
+                "png" | "jpg" | "jpeg" | "gif" | "webp" | "bmp" | "svg" | "heic"
+            ),
+            "video" => matches!(
+                ext.as_str(),
+                "mp4" | "mkv" | "webm" | "mov" | "avi" | "3gp" | "m4v"
+            ),
+            "text" => matches!(
+                ext.as_str(),
+                "txt" | "md" | "log" | "csv" | "json" | "xml" | "html"
+            ),
+            _ => true,
+        };
+    }
+    match mime {
+        "audio/mpeg" | "audio/mp3" => ext == "mp3",
+        "audio/wav" | "audio/x-wav" | "audio/vnd.wave" => ext == "wav",
+        "audio/ogg" | "application/ogg" => matches!(ext.as_str(), "ogg" | "oga"),
+        "audio/flac" => ext == "flac",
+        "image/png" => ext == "png",
+        "image/jpeg" => matches!(ext.as_str(), "jpg" | "jpeg"),
+        "application/pdf" => ext == "pdf",
+        _ => true,
+    }
+}
+
+/// First regular shared-storage file matching an intent MIME filter.
+/// macOS has no Android document picker, so `GET_CONTENT`/`OPEN_DOCUMENT`
+/// complete against this deterministic host-backed choice.
+fn first_external_file_for_mime(vm: &Vm, mime: &str) -> Option<String> {
+    fn walk(dir: &std::path::Path, depth: usize, out: &mut Vec<std::path::PathBuf>) {
+        if depth > 5 || out.len() >= 4096 {
+            return;
+        }
+        let mut entries: Vec<_> = match std::fs::read_dir(dir) {
+            Ok(rd) => rd.flatten().collect(),
+            Err(_) => return,
+        };
+        entries.sort_by_key(|e| e.file_name());
+        for entry in entries {
+            let path = entry.path();
+            let name = entry.file_name();
+            if name.to_string_lossy().starts_with('.') {
+                continue;
+            }
+            if path.is_dir() {
+                walk(&path, depth + 1, out);
+            } else if path.is_file() {
+                out.push(path);
+                if out.len() >= 4096 {
+                    return;
+                }
+            }
+        }
+    }
+    let mut files = Vec::new();
+    walk(&vm.external_root, 0, &mut files);
+    files.into_iter().find_map(|path| {
+        if !mime_accepts_path(mime, &path) {
+            return None;
+        }
+        let rel = path.strip_prefix(&vm.external_root).ok()?;
+        let rel = rel
+            .components()
+            .filter_map(|c| c.as_os_str().to_str())
+            .filter(|c| !c.is_empty() && *c != "." && *c != "..")
+            .collect::<Vec<_>>()
+            .join("/");
+        (!rel.is_empty()).then_some(rel)
+    })
+}
+
+fn document_picker_result(vm: &mut Vm, ih: u32) -> Option<(V, V)> {
+    let mime = pseudo_get(vm, ih, P_TYPE)
+        .and_then(|v| sv(vm, v))
+        .unwrap_or_default();
+    let rel = first_external_file_for_mime(vm, &mime)?;
+    let doc_id = format!("primary:{rel}");
+    let uri = format!(
+        "content://com.android.externalstorage.documents/document/{}",
+        db::pct_enc(&doc_id)
+    );
+    let uh = host(vm, "Landroid/net/Uri;", HostState::StrBuf(uri));
+    let data = host(vm, "Landroid/content/Intent;", HostState::Map(vec![]));
+    if let V::Ref(dh) = data {
+        pseudo_set(vm, dh, P_DATA, uh);
+    }
+    Some((data, V::I32(-1)))
+}
+
 fn media_player_position_ms(vm: &mut Vm, this: u32) -> i64 {
     let duration = pseudo_i64(vm, this, P_AUDIO_BUFFER_SIZE).max(0);
     let base = pseudo_i64(vm, this, P_PLAY_POSITION).max(0);
@@ -8341,6 +8447,26 @@ fn context_call(
             // sees the caller's extras/URI.
             if let Some(V::Ref(ih)) = args.get(1).copied() {
                 let action = pseudo_get(vm, ih, P_ACTION).and_then(|v| sv(vm, v));
+                if name == "startActivityForResult"
+                    && matches!(
+                        action.as_deref(),
+                        Some("android.intent.action.GET_CONTENT")
+                            | Some("android.intent.action.OPEN_DOCUMENT")
+                            | Some("android.intent.action.PICK")
+                    )
+                {
+                    if let Some((data, result)) = document_picker_result(vm, ih) {
+                        let request = args.get(2).map(|v| i32v(*v)).unwrap_or(-1);
+                        if let (V::Ref(caller), true) = (args[0], request >= 0) {
+                            let _ = vm.call_virtual(
+                                caller,
+                                "onActivityResult",
+                                &[V::I32(request), result, data],
+                            );
+                        }
+                        return Ok(Some(Some(V::I32(0))));
+                    }
+                }
                 if name == "startActivityForResult"
                     && action.as_deref() == Some("android.intent.action.CREATE_DOCUMENT")
                 {
