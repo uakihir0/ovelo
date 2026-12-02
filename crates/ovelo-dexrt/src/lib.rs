@@ -7808,6 +7808,7 @@ impl Vm {
 
     fn exec_frame(&mut self, loc: Loc, args: Vec<V>) -> Rt<Option<V>> {
         static ADBG: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        let is_ae_frame = *ADBG.get_or_init(|| std::env::var_os("OVELO_AEQDBG").is_some()) && self.method_sig(loc.midx).map(|s| s.1 == "areEqual" && s.0.contains("Intrinsics")).unwrap_or(false) && args.len() == 2;
         let ae_sample: Option<(V, V)> = if *ADBG.get_or_init(|| std::env::var_os("OVELO_AEQDBG").is_some()) {
             let is_ae = self.method_sig(loc.midx).map(|s| s.1 == "areEqual" && s.0.contains("Intrinsics")).unwrap_or(false);
             if is_ae {
@@ -7840,7 +7841,33 @@ impl Vm {
             }
             _ => None,
         } };
+        let ae_key: Option<(String, String)> = if is_ae_frame {
+            let short = |v: &V| match v {
+                V::Ref(h) if *h != 0 => self.dbg_class_of(*h),
+                other => format!("{other:?}"),
+            };
+            Some((short(&args[0]), short(&args[1])))
+        } else { None };
         let out = self.exec_frame_inner(loc, args);
+        if let Some(key) = ae_key {
+            thread_local! {
+                static AEHIST: std::cell::RefCell<hashbrown::HashMap<(String, String), u64>> = std::cell::RefCell::new(hashbrown::HashMap::new());
+                static AECTR3: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+            }
+            AEHIST.with(|h| {
+                let mut m = h.borrow_mut();
+                *m.entry(key).or_insert(0) += 1;
+            });
+            let total = AECTR3.with(|c| { let n = c.get() + 1; c.set(n); n });
+            if total.is_multiple_of(4000) {
+                let mut rows: Vec<((String, String), u64)> = AEHIST.with(|h| h.borrow().iter().map(|(k, v)| (k.clone(), *v)).collect());
+                rows.sort_by_key(|r| std::cmp::Reverse(r.1));
+                eprintln!("[aehist] total={total}");
+                for ((ka, kb), cnt) in rows.iter().take(10) {
+                    eprintln!("  {cnt} {} vs {}", ka, kb);
+                }
+            }
+        }
         if let Some((a, b)) = ae_sample {
             let desc = |v: &V| match v {
                 V::Ref(h) if *h != 0 => match self.heap.get(*h) {
