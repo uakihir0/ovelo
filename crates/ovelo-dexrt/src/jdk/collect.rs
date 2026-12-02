@@ -681,6 +681,12 @@ pub(crate) fn call(
         && !is_map(class)
     {
         match name {
+            "allowCoreThreadTimeOut" | "setCorePoolSize" | "setMaximumPoolSize"
+            | "setKeepAliveTime" => {
+                // Pool tuning hints — the cooperative scheduler sizes itself.
+                Some(None)
+            }
+            "prestartCoreThread" | "prestartAllCoreThreads" => Some(Some(V::I32(1))),
             "execute" => {
                 if let (V::Ref(ex), V::Ref(r)) = (args[0], args[1]) {
                     // Executor jobs are async — defer to the work queue
