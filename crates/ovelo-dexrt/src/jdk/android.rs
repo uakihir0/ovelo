@@ -1215,6 +1215,34 @@ pub(crate) fn call(
             "registerOnBackInvokedCallback" | "unregisterOnBackInvokedCallback" => Some(None),
             _ => None,
         }
+    } else if class == "Landroid/app/ActivityThread;" {
+        // Framework class reached only reflectively — apps use it to
+        // fish out the Application or system context. Identity-stable
+        // singletons, behavior stays surface-limited.
+        match name {
+            "currentActivityThread" => Some(Some(fw_singleton(vm, "Landroid/app/ActivityThread;"))),
+            "currentApplication" | "getApplication" | "currentActivityThreadOrNull" => {
+                Some(Some(fw_singleton(vm, "Landroid/app/Application;")))
+            }
+            "getSystemContext" | "getSystemUiContext" => {
+                Some(Some(fw_singleton(vm, "Landroid/app/ContextImpl;")))
+            }
+            "getPackageManager" => Some(Some(fw_singleton(vm, "Landroid/content/pm/IPackageManager$Stub$Proxy;"))),
+            "isSystemMainThread" | "inCafeSanUser" => Some(Some(V::I32(1))),
+            "getProcessName" => { let p = vm.guest_package.clone().unwrap_or_default(); Some(Some(jstr(vm, &p))) }
+            _ => None,
+        }
+    } else if class == "Landroid/view/WindowManagerGlobal;" {
+        match name {
+            "getInstance" => Some(Some(fw_singleton(vm, "Landroid/view/WindowManagerGlobal;"))),
+            "getWindowManagerService" => {
+                Some(Some(fw_singleton(vm, "Landroid/view/IWindowManager$Stub$Proxy;")))
+            }
+            "getWindowSession" => Some(Some(fw_singleton(vm, "Landroid/view/IWindowSession$Stub$Proxy;"))),
+            "getViewRootImplCount" | "getRootViewsSize" => Some(Some(V::I32(0))),
+            "getRootViews" | "getRootView" => Some(Some(host(vm, "Ljava/util/ArrayList;", HostState::Empty))),
+            _ => None,
+        }
     } else if class == "Landroid/webkit/MimeTypeMap;" {
         fn mime_of(ext: &str) -> Option<&'static str> {
             Some(match ext {
