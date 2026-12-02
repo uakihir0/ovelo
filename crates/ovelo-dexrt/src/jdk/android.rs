@@ -6797,7 +6797,6 @@ fn dialog_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
         | "setOnShowListener"
         | "setOnKeyListener"
         | "setOwnerActivity"
-        | "setVolumeControlStream"
         | "setFeatureDrawableResource"
         | "setFeatureDrawable"
         | "requestWindowFeature"
@@ -8701,11 +8700,8 @@ fn context_call(
         }
         "setIntent"
         | "requestWindowFeature"
-        | "setTitleColor"
         | "setVisible"
-        | "setRequestedOrientation"
         | "setTaskDescription"
-        | "setVolumeControlStream"
         | "supportRequestWindowFeature"
         | "onWindowFocusChanged"
         | "openOptionsMenu"
@@ -8871,7 +8867,13 @@ fn context_call(
         | "onPostCreate"
         | "navigateUpTo"
         | "navigateUpToFromChild"
-        | "shouldUpRecreateTask" => {
+        | "shouldUpRecreateTask"
+        | "setProgressBarIndeterminateVisibility"
+        | "setProgressBarVisibility"
+        | "setProgress"
+        | "setSecondaryProgress"
+        | "setFeatureInt"
+        | "setDefaultKeyMode" => {
             match name {
                 "getTaskId" => Some(Some(V::I32(1))),
                 "isFinishing" => Some(Some(V::I32(match args[0] {
@@ -8916,7 +8918,16 @@ fn context_call(
                     }
                     Some(None)
                 }
-                "onUserInteraction"
+                "setProgressBarIndeterminateVisibility"
+                | "setProgressBarVisibility"
+                | "setProgress"
+                | "setSecondaryProgress"
+                | "setVolumeControlStream"
+                | "setRequestedOrientation"
+                | "setFeatureInt"
+                | "setTitleColor"
+                | "setDefaultKeyMode"
+                | "onUserInteraction"
                 | "onPostResume"
                 | "onPostCreate"
                 | "onRetainNonConfigurationInstance"
