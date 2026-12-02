@@ -1167,6 +1167,22 @@ pub(crate) fn call(
             }
         }
     }
+    if name == "onStartCommand" {
+        if let Some(V::Ref(h)) = args.first().copied() {
+            let desc = class_of(vm, V::Ref(h));
+            if vm.assignable_desc(&desc, "Landroid/app/IntentService;") {
+                // IntentService queues work onto a worker and stops when a
+                // start request is fully handled. The runtime scheduler is
+                // cooperative, so run the unit synchronously here and mirror
+                // the completion/result semantics for small command services.
+                let intent = args.get(1).copied().unwrap_or(V::Ref(0));
+                let start_id = args.get(3).copied().unwrap_or(V::I32(0));
+                let _ = vm.call_virtual(h, "onHandleIntent", &[intent]);
+                let _ = vm.call_virtual(h, "stopSelf", &[start_id]);
+                return Ok(Some(Some(V::I32(1))));
+            }
+        }
+    }
     if class == SENSOR_RUNNER && name == "run" {
         return Ok(sensor_runner_run(vm, args));
     }
@@ -5901,6 +5917,49 @@ fn textutils_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
 // ---------------------------------------------------------------------
 // Uri — stored as StrBuf text
 
+fn uri_builder_read(vm: &Vm, h: u32) -> String {
+    if let Some(Obj::Host {
+        state: HostState::StrBuf(t),
+        ..
+    }) = vm.heap.get(h)
+    {
+        return t.clone();
+    }
+    pseudo_get(vm, h, P_DATA)
+        .and_then(|v| sv(vm, v))
+        .unwrap_or_default()
+}
+
+fn uri_builder_write(vm: &mut Vm, h: u32, text: String) {
+    let is_host = matches!(vm.heap.get(h), Some(Obj::Host { .. }));
+    if is_host {
+        if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(h) {
+            *state = HostState::StrBuf(text);
+        }
+    } else {
+        let v = jstr(vm, &text);
+        pseudo_set(vm, h, P_DATA, v);
+    }
+}
+
+fn uri_query_encode(s: &str) -> String {
+    let mut out = String::new();
+    for b in s.bytes() {
+        if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~') {
+            out.push(b as char);
+        } else {
+            out.push_str(&format!("%{b:02X}"));
+        }
+    }
+    out
+}
+
+fn uri_split_path_query_fragment(t: &str) -> (String, String, String) {
+    let (before_frag, frag) = t.split_once('#').unwrap_or((t, ""));
+    let (before_q, query) = before_frag.split_once('?').unwrap_or((before_frag, ""));
+    (before_q.to_string(), query.to_string(), frag.to_string())
+}
+
 fn uri_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     let text = s(
         vm,
@@ -6091,35 +6150,139 @@ fn uri_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
         | "encodedAuthority"
         | "opaquePart"
         | "encodedOpaquePart" => {
-            // Uri.Builder mutators — keep appended text.
             if let V::Ref(bh) = args[0] {
-                if name.starts_with("append") && args.len() > 1 {
-                    let add = sv(vm, args[1]).unwrap_or_default();
-                    if let Some(Obj::Host {
-                        state: HostState::StrBuf(b),
-                        ..
-                    }) = vm.heap.get_mut(bh)
-                    {
-                        if name.contains("Query") {
-                            b.push('?');
-                        } else {
-                            b.push('/');
-                        }
-                        b.push_str(&add);
+                let mut t = uri_builder_read(vm, bh);
+                let val = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+                match name {
+                    "scheme" => {
+                        let rest = t.split_once(':').map(|(_, r)| r).unwrap_or(&t);
+                        t = format!("{val}:{rest}");
                     }
+                    "authority" | "encodedAuthority" => {
+                        let (scheme, rest) = t.split_once(':').unwrap_or(("", t.as_str()));
+                        let rest = rest.trim_start_matches('/');
+                        let suffix_start = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+                        let suffix = &rest[suffix_start..];
+                        t = if scheme.is_empty() {
+                            format!("//{val}{suffix}")
+                        } else {
+                            format!("{scheme}://{val}{suffix}")
+                        };
+                    }
+                    "path" | "encodedPath" => {
+                        let (_, q, f) = uri_split_path_query_fragment(&t);
+                        let (scheme_auth, _) = t.split_once('/').unwrap_or((t.as_str(), ""));
+                        let mut base = if t.contains("://") {
+                            t.split("://").take(2).collect::<Vec<_>>().join("://")
+                        } else {
+                            scheme_auth.to_string()
+                        };
+                        if base.ends_with('/') && val.starts_with('/') {
+                            base.pop();
+                        }
+                        t = format!("{base}{val}");
+                        if !q.is_empty() {
+                            t.push('?');
+                            t.push_str(&q);
+                        }
+                        if !f.is_empty() {
+                            t.push('#');
+                            t.push_str(&f);
+                        }
+                    }
+                    "appendPath" | "appendEncodedPath" => {
+                        let (base, q, f) = uri_split_path_query_fragment(&t);
+                        let mut base = base;
+                        if !base.ends_with('/') && !base.is_empty() {
+                            base.push('/');
+                        }
+                        base.push_str(val.trim_start_matches('/'));
+                        t = base;
+                        if !q.is_empty() {
+                            t.push('?');
+                            t.push_str(&q);
+                        }
+                        if !f.is_empty() {
+                            t.push('#');
+                            t.push_str(&f);
+                        }
+                    }
+                    "query" | "encodedQuery" => {
+                        let (base, _, f) = uri_split_path_query_fragment(&t);
+                        t = base;
+                        if !val.is_empty() {
+                            t.push('?');
+                            t.push_str(&val);
+                        }
+                        if !f.is_empty() {
+                            t.push('#');
+                            t.push_str(&f);
+                        }
+                    }
+                    "appendQueryParameter" | "appendBooleanQueryParameter" => {
+                        let key = val;
+                        let value = if name == "appendBooleanQueryParameter" {
+                            (i32v(args.get(2).copied().unwrap_or(V::I32(0))) != 0).to_string()
+                        } else {
+                            sv(vm, args.get(2).copied().unwrap_or(V::Ref(0))).unwrap_or_default()
+                        };
+                        let pair =
+                            format!("{}={}", uri_query_encode(&key), uri_query_encode(&value));
+                        let (base, q, f) = uri_split_path_query_fragment(&t);
+                        t = base;
+                        t.push('?');
+                        if !q.is_empty() {
+                            t.push_str(&q);
+                            t.push('&');
+                        }
+                        t.push_str(&pair);
+                        if !f.is_empty() {
+                            t.push('#');
+                            t.push_str(&f);
+                        }
+                    }
+                    "clearQuery" => {
+                        let (base, _, f) = uri_split_path_query_fragment(&t);
+                        t = base;
+                        if !f.is_empty() {
+                            t.push('#');
+                            t.push_str(&f);
+                        }
+                    }
+                    "fragment" | "encodedFragment" => {
+                        let (base, q, _) = uri_split_path_query_fragment(&t);
+                        t = base;
+                        if !q.is_empty() {
+                            t.push('?');
+                            t.push_str(&q);
+                        }
+                        if !val.is_empty() {
+                            t.push('#');
+                            t.push_str(&val);
+                        }
+                    }
+                    "opaquePart" | "encodedOpaquePart" => {
+                        let scheme = t
+                            .split_once(':')
+                            .map(|(s, _)| s.to_string())
+                            .unwrap_or_default();
+                        t = if scheme.is_empty() {
+                            val
+                        } else {
+                            format!("{scheme}:{val}")
+                        };
+                    }
+                    _ => {}
                 }
+                uri_builder_write(vm, bh, t);
             }
             Some(Some(args[0]))
         }
         "build" => {
-            let t = s(
-                vm,
-                match args[0] {
-                    V::Ref(h) => h,
-                    _ => 0,
-                },
-            )
-            .unwrap_or_default();
+            let t = match args[0] {
+                V::Ref(h) => uri_builder_read(vm, h),
+                _ => String::new(),
+            };
             Some(Some(host(vm, "Landroid/net/Uri;", HostState::StrBuf(t))))
         }
         "fromFile" => {
@@ -6388,6 +6551,39 @@ fn resolve_implicit_activity(vm: &mut Vm, ih: u32) -> Option<String> {
         }
         let activity = filter.activity.replace('.', "/");
         Some(format!("L{activity};"))
+    })
+}
+
+fn resolve_implicit_service(vm: &mut Vm, ih: u32) -> Option<String> {
+    let action = pseudo_get(vm, ih, P_ACTION).and_then(|v| sv(vm, v))?;
+    if action.is_empty() {
+        return None;
+    }
+    if let Some(package) = pseudo_get(vm, ih, P_PACKAGE).and_then(|v| sv(vm, v)) {
+        if !package.is_empty() && vm.guest_package.as_deref() != Some(package.as_str()) {
+            return None;
+        }
+    }
+    let data = pseudo_get(vm, ih, P_DATA)
+        .and_then(|v| sv(vm, v))
+        .unwrap_or_default();
+    let scheme = uri_scheme(&data).to_string();
+    let mime = pseudo_get(vm, ih, P_TYPE)
+        .and_then(|v| sv(vm, v))
+        .unwrap_or_default();
+    vm.service_intent_filters.iter().find_map(|filter| {
+        if !filter.actions.iter().any(|a| a == &action) {
+            return None;
+        }
+        if !filter.schemes.is_empty()
+            && (scheme.is_empty() || !filter.schemes.iter().any(|s| s == &scheme))
+        {
+            return None;
+        }
+        if !mime.is_empty() && !filter.mime_types.iter().any(|m| mime_matches(m, &mime)) {
+            return None;
+        }
+        Some(format!("L{};", filter.activity.replace('.', "/")))
     })
 }
 
@@ -8275,18 +8471,20 @@ fn context_call(
                 let V::Ref(ih) = args.get(1).copied()? else {
                     return None;
                 };
-                let V::Ref(ch) = pseudo_get(vm, ih, P_COMPONENT)? else {
-                    return None;
-                };
-                component = V::Ref(ch);
-                let desc = vm
-                    .class_descriptor_of(ch)
-                    .or_else(|| sv(vm, V::Ref(ch)))
-                    .or_else(|| pseudo_get(vm, ch, P_DATA).and_then(|v| sv(vm, v)))?;
-                let desc = if desc.starts_with('L') {
-                    desc
-                } else {
-                    format!("L{};", desc.replace('.', "/"))
+                let desc = match pseudo_get(vm, ih, P_COMPONENT) {
+                    Some(V::Ref(ch)) if ch != 0 => {
+                        component = V::Ref(ch);
+                        let d = vm
+                            .class_descriptor_of(ch)
+                            .or_else(|| sv(vm, V::Ref(ch)))
+                            .or_else(|| pseudo_get(vm, ch, P_DATA).and_then(|v| sv(vm, v)))?;
+                        if d.starts_with('L') {
+                            d
+                        } else {
+                            format!("L{};", d.replace('.', "/"))
+                        }
+                    }
+                    _ => resolve_implicit_service(vm, ih)?,
                 };
                 let sh = match vm.services.get(&desc) {
                     Some(&h) => h,
