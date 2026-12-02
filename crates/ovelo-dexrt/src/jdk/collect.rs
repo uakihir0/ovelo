@@ -839,6 +839,9 @@ pub(crate) fn call(
             "isDone" | "isCancelled" => Some(Some(V::I32(1))),
             "cancel" => Some(Some(V::I32(1))),
             "park" | "parkNanos" | "parkUntil" => {
+                if crate::dbg_flag("OVELO_CORDBG") {
+                    eprintln!("[cordbg] {name} cur_thread={} cur_runnable={}", vm.cur_thread, vm.cur_runnable);
+                }
                 // LockSupport.park* — a timed park records its wake
                 // deadline so an idling thread (kotlinx scheduler
                 // worker, ~60s keep-alive) sleeps in `delayed_runnables`
@@ -947,6 +950,9 @@ pub(crate) fn call(
                 Some(None)
             }
             "unpark" => {
+                if crate::dbg_flag("OVELO_CORDBG") {
+                    eprintln!("[cordbg] unpark args0={:?}", args.first());
+                }
                 if let Some(V::Ref(thread)) = args.first().copied() {
                     vm.unpark_thread(thread);
                 } else {
