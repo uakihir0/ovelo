@@ -3591,6 +3591,10 @@ fn objects_static(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
     })
 }
 
+pub(crate) fn hash_of_pub(vm: &Vm, v: V) -> V {
+    hash_of(vm, v)
+}
+
 fn hash_of(vm: &Vm, v: V) -> V {
     match v {
         V::Ref(0) => V::I32(0),
