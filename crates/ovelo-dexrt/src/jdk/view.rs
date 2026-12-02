@@ -3036,6 +3036,22 @@ pub(crate) fn call(
             };
             Some(Some(item))
         }
+        "addHeaderView" | "addFooterView" => {
+            // ListView headers/footers are not adapter rows in AOSP, but
+            // hosting them as stable direct children preserves their
+            // visibility and XML onClick behavior. Adapter refresh detaches
+            // only generated rows, so these stay in place while data rows
+            // are appended after headers.
+            if let Some(v @ V::Ref(h)) = args.get(1).copied() {
+                if h != 0 {
+                    vm.view_roots.retain(|r| *r != h);
+                    attach_at(vm, this, v, None, false, None);
+                    mark_layout_requested(vm, this);
+                    vm.view_gen = vm.view_gen.wrapping_add(1);
+                }
+            }
+            Some(None)
+        }
         "setEmptyView" => {
             if let Some(V::Ref(empty)) = args.get(1).copied() {
                 pseudo_set(vm, this, P_ADAPTERVIEW_EMPTY, V::Ref(empty));
