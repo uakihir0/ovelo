@@ -8045,6 +8045,9 @@ fn context_call(
             // activity theme for arrays created elsewhere. TypedArray
             // creation prefers this receiver-keyed value.
             if let (Some(V::Ref(cx)), Some(v)) = (args.first().copied(), args.get(1).copied()) {
+                if std::env::var("OVELO_THEMEDBG").is_ok() {
+                    eprintln!("[themedbg] setTheme cx=h{cx} val={:#x}", i32v(v));
+                }
                 pseudo_set(vm, cx, view::P_THEME_ID, V::I32(i32v(v)));
             }
             Some(None)

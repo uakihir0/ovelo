@@ -8012,6 +8012,16 @@ pub(crate) fn ta_lookup(vm: &mut Vm, h: u32, index: usize) -> Option<V> {
     if let Some(ev) = res.style_item(ta_theme, attr_id) {
         style_hit!(ev);
     }
+    // 5b) Overlays never replace the base theme on Android — they are
+    // merged over it. When the receiver-keyed theme (often a
+    // `ThemeOverlay.*` applied via a wrapper) lacks the attr, fall
+    // through to the activity-wide theme the way the merged base would
+    // provide it.
+    if ta_theme != vm.theme_id {
+        if let Some(ev) = res.style_item(vm.theme_id, attr_id) {
+            style_hit!(ev);
+        }
+    }
     if std::env::var("OVELO_THEMEDBG").is_ok() {
         eprintln!(
             "[themedbg] miss attr={attr_id:#x} theme={:#x} parent0={:?}",
