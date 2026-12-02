@@ -13,7 +13,7 @@ pub(crate) mod gl;
 pub(crate) mod http;
 pub(crate) mod io;
 pub(crate) mod kser;
-mod lang;
+pub(crate) mod lang;
 mod math;
 mod rx;
 mod text;
