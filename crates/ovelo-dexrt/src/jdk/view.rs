@@ -200,6 +200,7 @@ pub(crate) const P_PREFERENCE_STATE_VIEW: u32 = u32::MAX - 1116;
 pub(crate) const P_PREFERENCE_SUMMARY_VIEW: u32 = u32::MAX - 1134;
 pub(crate) const P_PREFERENCE_KIND: u32 = u32::MAX - 1135;
 pub(crate) const P_PREFERENCE_OBJECT: u32 = u32::MAX - 1136;
+pub(crate) const P_LIST_ACTIVITY_OWNER: u32 = u32::MAX - 1138;
 
 /// Backing store key on a dex menu object (`Obj::Instance` — e.g.
 /// androidx `MenuBuilder`): the item list lives on a lazily-minted host
@@ -3028,6 +3029,10 @@ pub(crate) fn call(
         let desc = class_of(vm, V::Ref(this));
         is_cursor_adapter_desc(vm, &desc)
     };
+    let this_adapter_notify = this != 0 && {
+        let desc = class_of(vm, V::Ref(this));
+        is_adapter_notify_desc(vm, &desc)
+    };
     Ok(match name {
         // ArrayAdapter.createFromResource(context, textArrayResId, resource).
         // The framework implementation resolves the resource array and then
@@ -3582,16 +3587,20 @@ pub(crate) fn call(
                 pseudo_get(vm, this, P_ADAPTERVIEW_ADAPTER).unwrap_or(V::Ref(0)),
             ))
         }
-        "getCount" if is_adapter_notify_desc(vm, class) => {
-            Some(Some(V::I32(array_adapter_count(vm, this))))
-        }
-        "getItem" if is_adapter_notify_desc(vm, class) => {
+        "getCount" if this_adapter_notify => Some(Some(V::I32(array_adapter_count(vm, this)))),
+        "getItem" if this_adapter_notify => {
             let pos = i32v(args.get(1).copied().unwrap_or(V::I32(0))).max(0) as usize;
             let item = array_adapter_data(vm, this)
                 .and_then(|h| list_values(vm, h))
                 .and_then(|items| items.get(pos).copied())
                 .unwrap_or(V::Ref(0));
             Some(Some(item))
+        }
+        "getItemId" if this_adapter_notify => Some(Some(V::I64(i32v(
+            args.get(1).copied().unwrap_or(V::I32(0)),
+        ) as i64))),
+        "isEmpty" if this_adapter_notify => {
+            Some(Some(V::I32((array_adapter_count(vm, this) == 0) as i32)))
         }
         "clear" if is_array_adapter_desc(vm, class) => {
             mutate_array_adapter(vm, this, None, true);
@@ -5614,6 +5623,37 @@ pub(crate) fn call(
                                 &[V::Ref(parent), V::Ref(this), V::I32(pos), V::I64(item_id)],
                             );
                             return Ok(Some(Some(V::I32(1))));
+                        }
+                    }
+                    let list_owner = pseudo_get(vm, parent, P_LIST_ACTIVITY_OWNER)
+                        .or_else(|| (vm.cur_activity != 0).then_some(V::Ref(vm.cur_activity)));
+                    if let Some(V::Ref(owner)) = list_owner {
+                        if owner != 0 {
+                            let pos = match pseudo_get(vm, this, P_ADAPTER_ROW_POS) {
+                                Some(v) => i32v(v),
+                                None => 0,
+                            };
+                            let header_count = pint(vm, parent, P_ADAPTERVIEW_HEADERS);
+                            let adapter_pos = (pos - header_count).max(0);
+                            let item_id = match pseudo_get(vm, parent, P_ADAPTERVIEW_ADAPTER) {
+                                Some(V::Ref(adapter)) if adapter != 0 => vm
+                                    .call_virtual(adapter, "getItemId", &[V::I32(adapter_pos)])
+                                    .ok()
+                                    .flatten()
+                                    .map(i64v)
+                                    .unwrap_or(adapter_pos as i64),
+                                _ => adapter_pos as i64,
+                            };
+                            if vm
+                                .call_virtual(
+                                    owner,
+                                    "onListItemClick",
+                                    &[V::Ref(parent), V::Ref(this), V::I32(pos), V::I64(item_id)],
+                                )
+                                .is_ok()
+                            {
+                                return Ok(Some(Some(V::I32(1))));
+                            }
                         }
                     }
                 }
@@ -17777,12 +17817,10 @@ pub(crate) fn dialog_show(vm: &mut Vm, dialog: u32) {
     };
     let neu_label =
         pseudo_get(vm, dialog, P_DIALOG_NEU_LABEL).and_then(|v| text_value_string(vm, v));
-    let mut neutral_button = 0;
     if neu_label.is_some() || neu_listener != 0 {
         let label = neu_label.as_deref().unwrap_or("");
         let button = dialog_button(vm, dialog, -3, label);
         attach_at(vm, root, V::Ref(button), None, false, None);
-        neutral_button = button;
         any_buttons = true;
     }
     link_alert_controller_buttons(

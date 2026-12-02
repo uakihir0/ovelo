@@ -1932,6 +1932,25 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
                 },
                 _ => "Ljava/lang/Object;".into(),
             };
+            if let Some(V::Ref(ah)) = args.get(1) {
+                let large_enough = match vm.heap.get(*ah) {
+                    Some(Obj::Array { data, .. }) => data.len() >= items.len(),
+                    _ => false,
+                };
+                if large_enough {
+                    if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(*ah) {
+                        for (i, item) in items.iter().copied().enumerate() {
+                            if i < data.len() {
+                                data[i] = item;
+                            }
+                        }
+                        if items.len() < data.len() {
+                            data[items.len()] = V::Ref(0);
+                        }
+                    }
+                    return Ok(Some(Some(V::Ref(*ah))));
+                }
+            }
             Some(Some(arr(vm, &elem, items)))
         }
         "subList" => {

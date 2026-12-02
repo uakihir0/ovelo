@@ -9408,6 +9408,9 @@ fn list_activity_list_view(vm: &mut Vm, activity: u32) -> V {
         })
         .unwrap_or(0);
     if hit != 0 {
+        if let V::Ref(h) = V::Ref(hit) {
+            pseudo_set(vm, h, view::P_LIST_ACTIVITY_OWNER, V::Ref(activity));
+        }
         return V::Ref(hit);
     }
     let list = host(vm, "Landroid/widget/ListView;", HostState::Empty);
@@ -9415,6 +9418,7 @@ fn list_activity_list_view(vm: &mut Vm, activity: u32) -> V {
         pseudo_set(vm, h, view::P_IS_VIEW, V::I32(1));
         pseudo_set(vm, h, view::P_IS_GROUP, V::I32(1));
         pseudo_set(vm, h, view::P_VIEW_ID, V::I32(ANDROID_ID_LIST));
+        pseudo_set(vm, h, view::P_LIST_ACTIVITY_OWNER, V::Ref(activity));
         view::set_content_view(vm, activity, list);
     }
     list

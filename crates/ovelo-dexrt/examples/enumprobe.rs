@@ -1,3 +1,5 @@
+//! Probe enum field initialization behavior in the DEX runtime.
+
 use ovelo_dex::DexFile;
 use ovelo_dexrt::{Obj, Vm, V};
 

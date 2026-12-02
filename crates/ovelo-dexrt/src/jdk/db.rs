@@ -1596,6 +1596,13 @@ fn sqlite_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             Some(Some(V::Ref(st)))
         }
         "insert" | "insertOrThrow" | "insertWithOnConflict" | "replace" | "replaceOrThrow" => {
+            fn content_key(k: &str) -> &str {
+                // Android interpolates ContentValues keys without adding
+                // identifier quotes; apps quote SQL keywords themselves.
+                k.strip_prefix('"')
+                    .and_then(|k| k.strip_suffix('"'))
+                    .unwrap_or(k)
+            }
             let t = first_string(vm, &args[1..]).unwrap_or_default();
             let pairs = content_values(vm, find_map_arg(vm, args));
             let verb = if name.starts_with("replace") {
@@ -1608,7 +1615,7 @@ fn sqlite_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             } else {
                 let cols = pairs
                     .iter()
-                    .map(|(k, _)| format!("\"{k}\""))
+                    .map(|(k, _)| format!("\"{}\"", content_key(k)))
                     .collect::<Vec<_>>()
                     .join(", ");
                 let qs = pairs.iter().map(|_| "?").collect::<Vec<_>>().join(", ");
@@ -1626,6 +1633,11 @@ fn sqlite_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             Some(Some(V::I64(id)))
         }
         "update" | "updateWithOnConflict" => {
+            fn content_key(k: &str) -> &str {
+                k.strip_prefix('"')
+                    .and_then(|k| k.strip_suffix('"'))
+                    .unwrap_or(k)
+            }
             let t = first_string(vm, &args[1..]).unwrap_or_default();
             let pairs = content_values(vm, find_map_arg(vm, args));
             let where_ = args
@@ -1635,7 +1647,7 @@ fn sqlite_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 .unwrap_or_default();
             let set = pairs
                 .iter()
-                .map(|(k, _)| format!("\"{k}\"=?"))
+                .map(|(k, _)| format!("\"{}\"=?", content_key(k)))
                 .collect::<Vec<_>>()
                 .join(", ");
             let mut sql = format!("UPDATE \"{t}\" SET {set}");
