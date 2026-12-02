@@ -3531,6 +3531,34 @@ pub(crate) fn call(
             }
             _ => Some(Some(V::Ref(0))),
         }
+    } else if class == "Landroid/hardware/camera2/CameraManager;"
+        || class == "Landroid/hardware/camera2/CameraCharacteristics;"
+    {
+        match (class, name) {
+            ("Landroid/hardware/camera2/CameraManager;", "getCameraIdList") => {
+                let id = jstr(vm, "0");
+                Some(Some(arr(vm, "Ljava/lang/String;", vec![id])))
+            }
+            ("Landroid/hardware/camera2/CameraManager;", "getCameraCharacteristics") => {
+                Some(Some(host(
+                    vm,
+                    "Landroid/hardware/camera2/CameraCharacteristics;",
+                    HostState::Empty,
+                )))
+            }
+            ("Landroid/hardware/camera2/CameraCharacteristics;", "get") => {
+                // The flashlight apps query FLASH_INFO_AVAILABLE and
+                // FLASH_INFO_STRENGTH_MAXIMUM_LEVEL through Key objects;
+                // expose one capable virtual torch instead of failing camera
+                // acquisition on a desktop host without camera hardware.
+                Some(Some(super::boxed_integer(vm, 10)))
+            }
+            ("Landroid/hardware/camera2/CameraManager;", "setTorchMode")
+            | ("Landroid/hardware/camera2/CameraManager;", "turnOnTorchWithStrengthLevel")
+            | ("Landroid/hardware/camera2/CameraManager;", "registerTorchCallback")
+            | ("Landroid/hardware/camera2/CameraManager;", "unregisterTorchCallback") => Some(None),
+            _ => Some(Some(V::Ref(0))),
+        }
     } else if class == "Landroid/app/NotificationChannel;"
         || class == "Landroid/app/NotificationChannelGroup;"
     {
@@ -7875,6 +7903,7 @@ fn context_call(
                 Some("alarm") => "Landroid/app/AlarmManager;",
                 Some("appops") => "Landroid/app/AppOpsManager;",
                 Some("audio") => "Landroid/media/AudioManager;",
+                Some("camera") => "Landroid/hardware/camera2/CameraManager;",
                 Some("clipboard") => "Landroid/content/ClipboardManager;",
                 Some("connectivity") | Some("Landroid/net/ConnectivityManager;") => {
                     "Landroid/net/ConnectivityManager;"
