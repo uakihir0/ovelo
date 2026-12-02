@@ -8502,17 +8502,56 @@ fn dialog_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
 const P_JOB_CONTENT_TRIGGER: u32 = u32::MAX - 602;
 
 fn copy_job_fields(vm: &mut Vm, from: u32, to: u32) {
-    for k in [
-        P_COMPONENT,
-        P_DATA,
-        P_FLAGS,
-        P_META as u32,
-        P_JOB_CONTENT_TRIGGER,
-    ] {
+    for k in [P_COMPONENT, P_DATA, P_FLAGS, P_JOB_CONTENT_TRIGGER] {
         if let Some(v) = pseudo_get(vm, from, k) {
             pseudo_set(vm, to, k, v);
         }
     }
+    // P_META lives above the u32 pseudo-key namespace; copying it through
+    // the legacy keys as `as u32` truncates the key and drops the value.
+    if let Some(v) = pseudo_get(vm, from, P_META) {
+        pseudo_set(vm, to, P_META, v);
+    }
+}
+
+const P_JOB_WORK_QUEUE: u64 = 0xFFFD_D300;
+
+fn job_work_queue(vm: &mut Vm, owner: u32) -> u32 {
+    if let Some(V::Ref(q)) = pseudo_get(vm, owner, P_JOB_WORK_QUEUE) {
+        if q != 0 {
+            return q;
+        }
+    }
+    let q = vm.alloc_host("Ljava/util/ArrayList;", HostState::List(Vec::new()));
+    pseudo_set(vm, owner, P_JOB_WORK_QUEUE, V::Ref(q));
+    q
+}
+
+fn accept_job(vm: &mut Vm, jh: u32) {
+    if jh == 0 {
+        return;
+    }
+    let Some(V::Ref(ch)) = pseudo_get(vm, jh, P_COMPONENT) else {
+        return;
+    };
+    if ch == 0 {
+        return;
+    }
+    // JobScheduler.replace semantics: another schedule for the same job id
+    // supersedes the still-pending request.
+    let id = pseudo_get(vm, jh, P_FLAGS).unwrap_or(V::I32(0));
+    let keep: Vec<_> = vm
+        .pending_jobs
+        .iter()
+        .filter(|(pj, _, _)| pseudo_get(vm, *pj, P_FLAGS).unwrap_or(V::I32(0)) != id)
+        .copied()
+        .collect();
+    vm.pending_jobs = keep;
+    let latency = pseudo_get(vm, jh, P_META).map(i64v).unwrap_or(0);
+    if crate::dbg_flag("OVELO_JOBDBG") {
+        eprintln!("[job] schedule id={id:?} latency={latency}");
+    }
+    vm.pending_jobs.push((jh, ch, now_ms() + latency.max(0)));
 }
 
 fn job_service_desc(vm: &Vm, component: u32) -> Option<String> {
@@ -8582,29 +8621,48 @@ fn job_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
         ("Landroid/app/job/JobParameters;", "getTriggeredContentUris")
         | ("Landroid/app/job/JobParameters;", "getTriggeredContentAuthorities")
         | ("Landroid/app/job/JobParameters;", "getNetwork") => Some(Some(V::Ref(0))),
+        ("Landroid/app/job/JobParameters;", "dequeueWork") => {
+            let item = match pseudo_get(vm, this, P_JOB_WORK_QUEUE) {
+                Some(V::Ref(q)) if q != 0 => match vm.heap.get_mut(q) {
+                    Some(Obj::Host {
+                        state: HostState::List(items),
+                        ..
+                    }) if !items.is_empty() => items.remove(0),
+                    _ => V::Ref(0),
+                },
+                _ => V::Ref(0),
+            };
+            Some(Some(item))
+        }
+        ("Landroid/app/job/JobParameters;", "completeWork") => Some(None),
+        ("Landroid/app/job/JobWorkItem;", "<init>") => {
+            pseudo_set(vm, this, P_DATA, args.get(1).copied().unwrap_or(V::Ref(0)));
+            Some(None)
+        }
+        ("Landroid/app/job/JobWorkItem;", "getIntent") => {
+            Some(Some(pseudo_get(vm, this, P_DATA).unwrap_or(V::Ref(0))))
+        }
         ("Landroid/app/job/JobScheduler;", "schedule") => {
-            if let (V::Ref(jh), Some(V::Ref(ch))) = (
+            if let V::Ref(jh) = args.get(1).copied().unwrap_or(V::Ref(0)) {
+                accept_job(vm, jh);
+            }
+            Some(Some(V::I32(1)))
+        }
+        ("Landroid/app/job/JobScheduler;", "enqueue") => {
+            if let (V::Ref(jh), V::Ref(work)) = (
                 args.get(1).copied().unwrap_or(V::Ref(0)),
-                pseudo_get_optional_job_component(vm, args),
+                args.get(2).copied().unwrap_or(V::Ref(0)),
             ) {
-                if jh != 0 && ch != 0 {
-                    // JobScheduler.replace semantics: another schedule for
-                    // the same job id supersedes the still-pending request.
-                    let id = pseudo_get(vm, jh, P_FLAGS).unwrap_or(V::I32(0));
-                    let keep: Vec<_> = vm
-                        .pending_jobs
-                        .iter()
-                        .filter(|(pj, _, _)| {
-                            pseudo_get(vm, *pj, P_FLAGS).unwrap_or(V::I32(0)) != id
-                        })
-                        .copied()
-                        .collect();
-                    vm.pending_jobs = keep;
-                    let latency = pseudo_get(vm, jh, P_META).map(i64v).unwrap_or(0);
-                    if crate::dbg_flag("OVELO_JOBDBG") {
-                        eprintln!("[job] schedule id={id:?} latency={latency}");
+                if jh != 0 && work != 0 {
+                    let q = job_work_queue(vm, jh);
+                    if let Some(Obj::Host {
+                        state: HostState::List(items),
+                        ..
+                    }) = vm.heap.get_mut(q)
+                    {
+                        items.push(V::Ref(work));
                     }
-                    vm.pending_jobs.push((jh, ch, now_ms() + latency.max(0)));
+                    accept_job(vm, jh);
                 }
             }
             Some(Some(V::I32(1)))
@@ -8643,13 +8701,6 @@ fn job_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
     })
 }
 
-fn pseudo_get_optional_job_component(vm: &Vm, args: &[V]) -> Option<V> {
-    match args.get(1).copied() {
-        Some(V::Ref(jh)) if jh != 0 => pseudo_get(vm, jh, P_COMPONENT),
-        _ => None,
-    }
-}
-
 /// Dispatch accepted JobScheduler jobs between guest activations. This
 /// is deliberately best-effort rather than a constraint scheduler: an
 /// Android runtime without system job infrastructure still must run
@@ -8667,6 +8718,9 @@ pub(crate) fn drain_jobs(vm: &mut Vm) {
             continue;
         }
         let Some(desc) = job_service_desc(vm, ch) else {
+            if crate::dbg_flag("OVELO_JOBDBG") {
+                eprintln!("[job] no service descriptor for component {ch}");
+            }
             continue;
         };
         // A job may reschedule itself with zero latency (Tasks.org's
@@ -8701,8 +8755,29 @@ pub(crate) fn drain_jobs(vm: &mut Vm) {
             HostState::Map(Vec::new()),
         );
         copy_job_fields(vm, jh, ph);
+        if let Some(q) = pseudo_get(vm, jh, P_JOB_WORK_QUEUE) {
+            pseudo_set(vm, ph, P_JOB_WORK_QUEUE, q);
+        }
         vm.last_job_runs.insert(desc.clone(), now_ms());
-        let _ = vm.call_virtual(sh, "onStartJob", &[V::Ref(ph)]);
+        if crate::dbg_flag("OVELO_JOBDBG") {
+            eprintln!("[job] start {desc}");
+        }
+        // androidx JobIntentService is not itself a JobService on API 26+:
+        // its onCreate constructs a JobServiceEngineImpl in mJobImpl, and
+        // the system invokes onStartJob on that engine. WorkManager-style
+        // JobService subclasses receive the callback directly instead.
+        let target = if vm.assignable_desc(&desc, "Landroidx/core/app/JobIntentService;") {
+            match vm.get_object_field(sh, "Landroidx/core/app/JobIntentService;", "mJobImpl") {
+                Some(V::Ref(engine)) if engine != 0 => engine,
+                _ => sh,
+            }
+        } else {
+            sh
+        };
+        let r = vm.call_virtual(target, "onStartJob", &[V::Ref(ph)]);
+        if crate::dbg_flag("OVELO_JOBDBG") {
+            eprintln!("[job] started {desc}: {:?}", r.is_ok());
+        }
     }
 }
 
