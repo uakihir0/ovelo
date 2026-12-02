@@ -971,6 +971,13 @@ fn mint_package_info(vm: &mut Vm, pkg: &str) -> V {
         }
         pseudo_set(vm, h, fidx, ai);
     }
+    if let Some(fidx) = vm
+        .field_index_of("Landroid/content/pm/PackageInfo;", "signingInfo")
+        .map(|g| vm.canon_field(g))
+    {
+        let si = host(vm, "Landroid/content/pm/SigningInfo;", HostState::Empty);
+        pseudo_set(vm, h, fidx, si);
+    }
     V::Ref(h)
 }
 
@@ -1755,6 +1762,32 @@ pub(crate) fn call(
             "<init>" => Some(None),
             _ => None,
         }
+    } else if class == "Landroid/util/StateSet;" {
+        // trimStateSet(states, newSize): copy the prefix into an exact-size
+        // array — drawable state resolution depends on the length match.
+        if name == "trimStateSet" {
+            let arr = args.first().copied().unwrap_or(V::Ref(0));
+            let n = i32v(args.get(1).copied().unwrap_or(V::I32(0))).max(0) as usize;
+            let mut out: Vec<V> = Vec::new();
+            if let V::Ref(h) = arr {
+                if let Some(Obj::Array { data, .. }) = vm.heap.get(h) {
+                    out = data.iter().copied().take(n).collect();
+                }
+            }
+            while out.len() < n {
+                out.push(V::I32(0));
+            }
+            let h = vm.heap.alloc(Obj::Array {
+                elem: "I".into(),
+                data: out,
+            });
+            return Ok(Some(Some(V::Ref(h))));
+        }
+        // StateSet.isWildcard/stateSetMatches: default-permissive true.
+        if name.starts_with("stateSetMatches") || name == "isWildcard" {
+            return Ok(Some(Some(V::I32(1))));
+        }
+        return Ok(None);
     } else if class == "Landroid/util/Log;" {
         log_call(vm, name, args)
     } else if class == "Landroid/window/OnBackInvokedDispatcher;" {
@@ -2370,6 +2403,20 @@ pub(crate) fn call(
             "isUserUnlocked" => Some(Some(V::I32(1))),
             "isSystemUser" | "isPrimaryUser" => Some(Some(V::I32(1))),
             "isGuestUser" | "isRestrictedProfile" | "isUserAGoat" => Some(Some(V::I32(0))),
+            // Never null per the platform contract — launchers enumerate
+            // profiles to build their app list (KISS crashed its onResume
+            // iterating the null stub).
+            "getUserProfiles" => {
+                // Contains at least the current user on real devices —
+                // launchers enumerate apps per profile, so an empty list
+                // would mean an empty app drawer.
+                let me = host(vm, "Landroid/os/UserHandle;", HostState::Slot(V::I32(0)));
+                Some(Some(host(
+                    vm,
+                    "Ljava/util/ArrayList;",
+                    HostState::List(vec![me]),
+                )))
+            }
             _ => None,
         }
     } else if class == "Landroid/view/inputmethod/InputMethodManager;" {
@@ -3084,6 +3131,43 @@ pub(crate) fn call(
         view::popup_menu_call(vm, name, args)
     } else if class == "Landroid/content/pm/PackageManager;" || class.ends_with("PackageManager;") {
         pm_call(vm, name, args)?
+    } else if class == "Landroid/content/pm/LauncherApps;" {
+        match name {
+            // Never null per the platform contract. A single-guest runtime
+            // has no other installed apps to enumerate, but launchers
+            // iterate the result unconditionally (KISS onResume cascade).
+            "getActivityList" | "getProfiles" => Some(Some(host(
+                vm,
+                "Ljava/util/ArrayList;",
+                HostState::List(vec![]),
+            ))),
+            _ => None,
+        }
+    } else if class == "Landroid/content/pm/SigningInfo;" {
+        // Single-guest runtime: exactly one (synthetic) signer, never
+        // multiple. ACRA enumerates signing state unconditionally and
+        // treats null as fatal (NewPipe onCreate).
+        match name {
+            "hasMultipleSigners" => Some(Some(V::I32(0))),
+            "getApkContentsSigners" | "getSigningCertificateHistory" => {
+                let sig = host(vm, "Landroid/content/pm/Signature;", HostState::Empty);
+                Some(Some(arr(vm, "Landroid/content/pm/Signature;", vec![sig])))
+            }
+            _ => Some(Some(V::Ref(0))),
+        }
+    } else if class == "Landroid/content/pm/Signature;" {
+        match name {
+            "toCharsString" | "toByteArray" | "getPublicKey" => {
+                if name == "toByteArray" {
+                    Some(Some(arr(vm, "B", vec![])))
+                } else if name == "toCharsString" {
+                    Some(Some(jstr(vm, "")))
+                } else {
+                    Some(Some(V::Ref(0)))
+                }
+            }
+            _ => None,
+        }
     } else if class == "Landroid/content/pm/PackageItemInfo;"
         || matches!(
             class,
@@ -8513,6 +8597,20 @@ fn job_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
             vm.pending_jobs.clear();
             Some(None)
         }
+        ("Landroid/app/job/JobScheduler;", "getAllPendingJobs") => {
+            // Never null per the platform contract — WorkManager
+            // reconciles against this list on startup.
+            let items: Vec<V> = vm
+                .pending_jobs
+                .iter()
+                .map(|(jh, _, _)| V::Ref(*jh))
+                .collect();
+            Some(Some(host(
+                vm,
+                "Ljava/util/ArrayList;",
+                HostState::List(items),
+            )))
+        }
         ("Landroid/app/job/JobService;", "jobFinished") => Some(None),
         _ => None,
     })
@@ -10450,13 +10548,34 @@ fn context_call(
                 .and_then(|w| view::decor_of(vm, w))
                 .and_then(|root| view::find_in_tree(vm, root, id))
                 .unwrap_or(0);
-            let hit = if decor_hit != 0 {
+            let mut hit = if decor_hit != 0 {
                 decor_hit
             } else {
                 view::content_root(vm, act)
                     .and_then(|root| view::find_in_tree(vm, root, id))
                     .unwrap_or(0)
             };
+            if hit == 0 {
+                // AppCompat inflates into its own decor subtree whose
+                // attachment to the window decor is dex-side best-effort;
+                // when that link is missing the lookup must still find the
+                // content — retry across every inflated root like the
+                // Window arm does. NewPipe's drawer_layout lives exactly
+                // there: fully inflated, attached under the DrawerLayout,
+                // yet invisible to Activity.findViewById without this.
+                for i in (0..vm.view_roots.len()).rev() {
+                    if let Some(h) = view::find_in_tree(vm, vm.view_roots[i], id) {
+                        hit = h;
+                        break;
+                    }
+                }
+            }
+            if hit == 0 && crate::dbg_flag("OVELO_VIEWDBG") {
+                eprintln!(
+                    "[viewdbg] actFindViewById {id:#x} miss roots={:?}",
+                    vm.view_roots
+                );
+            }
             Some(Some(V::Ref(hit)))
         }
         "setContentView" => {
@@ -10561,6 +10680,8 @@ fn context_call(
         | "getMaxNumPictureInPictureActions"
         | "getParentActivityIntent"
         | "getLocalClassName"
+        | "getLaunchedFromUid"
+        | "getTitle"
         | "getComponentName"
         | "getVoiceInteractor"
         | "getActivityToken"

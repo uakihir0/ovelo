@@ -2495,6 +2495,7 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                 if vm.view_gen != vm.layout_gen_done.get()
                     || vm.scroll_animation_active()
                     || dex_frame.is_multiple_of(600)
+                    || (std::env::var_os("OVELO_RVDBG").is_some() && dex_frame.is_multiple_of(120))
                 {
                     // Run adapter containers' layout pass OUTSIDE the ui
                     // borrow — guest code re-enters bridged view methods.

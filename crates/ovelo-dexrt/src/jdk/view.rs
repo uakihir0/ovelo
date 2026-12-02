@@ -108,6 +108,8 @@ const P_DIALOG_POS_LISTENER: u32 = u32::MAX - 57;
 const P_DIALOG_NEG_LISTENER: u32 = u32::MAX - 58;
 const P_DIALOG_CONTENT: u32 = u32::MAX - 59;
 const P_DIALOG_POS_LABEL: u32 = u32::MAX - 816;
+const P_DIALOG_NEU_LISTENER: u32 = u32::MAX - 818;
+const P_DIALOG_NEU_LABEL: u32 = u32::MAX - 819;
 const P_DIALOG_NEG_LABEL: u32 = u32::MAX - 817;
 const P_DIALOG_TITLE: u32 = u32::MAX - 818;
 const P_DIALOG_MESSAGE: u32 = u32::MAX - 819;
@@ -1234,15 +1236,25 @@ pub fn drive_compute_scroll(vm: &mut Vm, h: u32) {
 /// `View.requestLayout`'s upward propagation through the parent chain.
 pub fn mark_layout_requested(vm: &mut Vm, h: u32) {
     let mut cur = h;
+    let mut marked = false;
     for _ in 0..64 {
         if cur == 0 || pseudo_get(vm, cur, P_IS_VIEW).is_none() {
             break;
+        }
+        if pint(vm, cur, P_LAYOUT_REQ) == 0 {
+            marked = true;
         }
         pseudo_set(vm, cur, P_LAYOUT_REQ, V::I32(1));
         cur = match pseudo_get(vm, cur, P_PARENT) {
             Some(V::Ref(p)) => p,
             _ => 0,
         };
+    }
+    if marked {
+        // Layout passes are gated on view_gen; without this a dex-side
+        // requestLayout (e.g. RecyclerView adapter data change) would only
+        // be picked up by the slow periodic pass, leaving stale content.
+        vm.view_gen = vm.view_gen.wrapping_add(1);
     }
 }
 
@@ -3511,16 +3523,29 @@ pub(crate) fn call(
         | "notifyDataSetInvalidated"
         | "notifyItemInserted"
         | "notifyItemRangeInserted"
+        | "notifyItemRemoved"
+        | "notifyItemRangeRemoved"
+        | "notifyItemMoved"
         | "notifyItemChanged"
         | "notifyItemRangeChanged"
             if is_recycler_adapter_desc(vm, class) =>
         {
+            let mut tracked = 0usize;
             if let Some(V::Ref(views)) = pseudo_get(vm, this, P_ARRAYADAPTER_VIEWS) {
-                for view in list_values(vm, views).unwrap_or_default() {
+                let values = list_values(vm, views).unwrap_or_default();
+                tracked = values.len();
+                for view in values {
                     if let V::Ref(view) = view {
                         mark_layout_requested(vm, view);
                     }
                 }
+            }
+            // Adapter data mutation is a view-tree mutation. Without a
+            // generation bump the CLI cannot tell it apart from an idle
+            // frame and a refreshed list waits for the slow catch-all.
+            vm.view_gen = vm.view_gen.wrapping_add(1);
+            if crate::dbg_flag("OVELO_ADAPTERDBG") {
+                eprintln!("[adapterdbg] h{this} {class} {name} tracked={tracked}");
             }
             // Fall through to the dex implementation; RecyclerView's own
             // observers still need the notification.
@@ -6066,7 +6091,10 @@ pub(crate) fn call(
                                 eprintln!("[viewdbg] onLayout h{this} vmerr {oe}")
                             }
                             crate::E::Throw(th) => {
-                                eprintln!("[viewdbg] onLayout h{this} throw h{th}")
+                                eprintln!(
+                                    "[viewdbg] onLayout h{this} throw {}",
+                                    vm.describe_throw(*th)
+                                )
                             }
                         }
                     }
@@ -6848,10 +6876,21 @@ pub(crate) fn call(
         }),
 
         // ---------- Window ----------
-        "getDecorView" | "peekDecorView" => Some(Some(V::Ref(decor_of(vm, this).unwrap_or(0)))),
+        "getDecorView" | "peekDecorView" => {
+            if crate::dbg_flag("OVELO_VIEWDBG") {
+                eprintln!("[viewdbg] getDecorView h{this} -> {:?}", decor_of(vm, this));
+            }
+            Some(Some(V::Ref(decor_of(vm, this).unwrap_or(0))))
+        }
         "setContentView" if class == WINDOW => {
             // Window.setContentView(int|View): inflate if an id, then parent
             // the result under the decor view.
+            if crate::dbg_flag("OVELO_VIEWDBG") {
+                eprintln!(
+                    "[viewdbg] Window.setContentView h{this} arg={:?}",
+                    args.get(1)
+                );
+            }
             let content = match args.get(1).copied() {
                 Some(V::I32(id)) if id != 0 => inflate_res(vm, id as u32, V::Ref(0)),
                 Some(v @ V::Ref(_)) => v,
@@ -11784,7 +11823,16 @@ fn build_tree(vm: &mut Vm, elems: &[Element], ctx: V) -> V {
         let attrs = attrset_of(vm, el);
         let v = make_view_named(vm, &name, attrs, ctx);
         if crate::dbg_flag("OVELO_VIEWDBG") {
-            eprintln!("[viewdbg] elem d{} {} -> {v:?}", el.depth, el.name);
+            eprintln!(
+                "[viewdbg] elem d{} {} -> {v:?} id={:x?} attrs={:?}",
+                el.depth,
+                el.name,
+                el_id(vm, el),
+                el.attrs
+                    .iter()
+                    .map(|a| format!("{}={:?}", a.name, a.value))
+                    .collect::<Vec<_>>()
+            );
         }
         let V::Ref(h) = v else {
             continue;
@@ -12645,25 +12693,48 @@ pub(crate) fn dispatch_touch(
             let mut hits = Vec::new();
             collect_hits(vm, scan_root, x, y, 0, 0, &mut hits);
             if !hits.is_empty() {
+                if dbg {
+                    let descs: Vec<String> = hits
+                        .iter()
+                        .map(|h| format!("h{h}:{}", vm.dbg_class_of(*h)))
+                        .collect();
+                    eprintln!("[touchdbg]   hits={}", descs.join(" "));
+                }
+                // AOSP dispatches depth-first: the topmost branch gets
+                // the event first, and a container only owns it when the
+                // deeper branches don't consume. Two passes mirror that:
+                // a hit that is *itself* interactive (the clickable row)
+                // always beats a transparent overlay sibling whose only
+                // claim is an interactive ancestor — otherwise a
+                // full-screen fragment container covering the content
+                // swallow-tagged every row tap in Material Files.
                 let mut preferred = None;
                 for hit in hits.iter().copied() {
-                    let mut cur_pref = hit;
-                    for _ in 0..32 {
-                        if class_of(vm, V::Ref(cur_pref)).contains("AndroidComposeView") {
-                            break;
-                        }
-                        let interactive = interactive_view(vm, cur_pref);
-                        if interactive {
-                            preferred = Some(hit);
-                            break;
-                        }
-                        cur_pref = match pseudo_get(vm, cur_pref, P_PARENT) {
-                            Some(V::Ref(p)) if p != 0 && p != cur_pref => p,
-                            _ => break,
-                        };
-                    }
-                    if preferred.is_some() {
+                    if interactive_view(vm, hit) {
+                        preferred = Some(hit);
                         break;
+                    }
+                }
+                if preferred.is_none() {
+                    for hit in hits.iter().copied() {
+                        let mut cur_pref = hit;
+                        for _ in 0..32 {
+                            if class_of(vm, V::Ref(cur_pref)).contains("AndroidComposeView") {
+                                break;
+                            }
+                            let interactive = interactive_view(vm, cur_pref);
+                            if interactive {
+                                preferred = Some(hit);
+                                break;
+                            }
+                            cur_pref = match pseudo_get(vm, cur_pref, P_PARENT) {
+                                Some(V::Ref(p)) if p != 0 && p != cur_pref => p,
+                                _ => break,
+                            };
+                        }
+                        if preferred.is_some() {
+                            break;
+                        }
                     }
                 }
                 let v = preferred.unwrap_or(hits[0]);
@@ -16009,6 +16080,9 @@ pub(crate) fn add_content_view(vm: &mut Vm, activity: u32, content: V) {
 
 pub(crate) fn set_content_view(vm: &mut Vm, activity: u32, content: V) {
     let cv = content_view_value(vm, activity, content);
+    if crate::dbg_flag("OVELO_VIEWDBG") {
+        eprintln!("[viewdbg] set_content_view act=h{activity} content={content:?} cv={cv:?}");
+    }
     if matches!(cv, V::Ref(0)) {
         return;
     }
@@ -17068,6 +17142,21 @@ pub(crate) fn alert_builder_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<
             );
             Some(Some(V::Ref(this)))
         }
+        "setNeutralButton" => {
+            pseudo_set(
+                vm,
+                this,
+                P_DIALOG_NEU_LABEL,
+                args.get(1).copied().unwrap_or(V::Ref(0)),
+            );
+            pseudo_set(
+                vm,
+                this,
+                P_DIALOG_NEU_LISTENER,
+                args.get(2).copied().unwrap_or(V::Ref(0)),
+            );
+            Some(Some(V::Ref(this)))
+        }
         "create" | "show" => {
             let dialog = vm.alloc_host("Landroid/app/AlertDialog;", HostState::Empty);
             dialog_window(vm, dialog);
@@ -17079,6 +17168,8 @@ pub(crate) fn alert_builder_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<
                 P_DIALOG_NEG_LISTENER,
                 P_DIALOG_POS_LABEL,
                 P_DIALOG_NEG_LABEL,
+                P_DIALOG_NEU_LABEL,
+                P_DIALOG_NEU_LISTENER,
                 P_DIALOG_TITLE,
                 P_DIALOG_MESSAGE,
                 P_DIALOG_CANCELABLE,
@@ -17678,6 +17769,20 @@ pub(crate) fn dialog_show(vm: &mut Vm, dialog: u32) {
         let button = dialog_button(vm, dialog, -2, label);
         attach_at(vm, root, V::Ref(button), None, false, None);
         negative_button = button;
+        any_buttons = true;
+    }
+    let neu_listener = match pseudo_get(vm, dialog, P_DIALOG_NEU_LISTENER) {
+        Some(V::Ref(h)) => h,
+        _ => 0,
+    };
+    let neu_label =
+        pseudo_get(vm, dialog, P_DIALOG_NEU_LABEL).and_then(|v| text_value_string(vm, v));
+    let mut neutral_button = 0;
+    if neu_label.is_some() || neu_listener != 0 {
+        let label = neu_label.as_deref().unwrap_or("");
+        let button = dialog_button(vm, dialog, -3, label);
+        attach_at(vm, root, V::Ref(button), None, false, None);
+        neutral_button = button;
         any_buttons = true;
     }
     link_alert_controller_buttons(

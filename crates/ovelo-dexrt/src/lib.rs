@@ -5756,6 +5756,122 @@ impl Vm {
         out
     }
 
+    /// `java.lang.reflect.Proxy` dispatch: every virtual/interface call
+    /// on a proxy receiver routes to its `InvocationHandler.invoke` with
+    /// a minted `Method` mirror and boxed primitive args; a primitive
+    /// return type unboxes the handler's result. Retrofit/Room/Koin
+    /// style libraries stand or fall with this.
+    fn invoke_proxy(&mut self, midx: GIdx, recv: u32, args: &[V]) -> Rt<Option<V>> {
+        let handler = match jdk::pseudo_get(self, recv, jdk::P_PROXY_HANDLER) {
+            Some(V::Ref(h)) if h != 0 => h,
+            _ => return Ok(Some(V::Ref(0))),
+        };
+        let (mclass, mname, msig) = match self.method_sig(midx) {
+            Ok(rc) => (*rc).clone(),
+            Err(_) => (String::new(), String::new(), String::new()),
+        };
+        // Object's own methods (equals/hashCode/toString) route to the
+        // handler as well, exactly like the JDK's proxy classes.
+        let cv = jdk::jstr(self, &mclass);
+        let mm = jdk::host(self, "Ljava/lang/reflect/Method;", HostState::StrBuf(mname));
+        if let V::Ref(mh) = mm {
+            jdk::pseudo_set(self, mh, jdk::P_COMPONENT, cv);
+            jdk::pseudo_set(self, mh, jdk::P_METH, V::I64(midx as i64));
+        }
+        // Compact wide args first (compact_args handles register pairs
+        // and float bit extraction), then box primitives per the proto.
+        let compact = self.compact_args(midx, args, true);
+        let mut param_types: Vec<String> = Vec::new();
+        let mut ret_desc = String::new();
+        if let Some(d) = self.dex_of(midx) {
+            if let Ok(mid) = d.method(gl(midx)) {
+                if let Ok(p) = d.proto(mid.proto_idx as u32) {
+                    if let Ok(ps) = d.proto_params(p) {
+                        for t in ps.iter() {
+                            param_types.push(d.type_descriptor(*t as u32).unwrap_or_default());
+                        }
+                    }
+                    ret_desc = d.type_descriptor(p.return_type_idx).unwrap_or_default();
+                }
+            }
+        }
+        let mut out_args: Vec<V> = Vec::new();
+        for (i, a) in compact.iter().skip(1).enumerate() {
+            let ty = param_types.get(i).map(|s| s.as_str()).unwrap_or("");
+            out_args.push(match (ty, a) {
+                ("Z", V::I32(b)) => jdk::boxed_boolean(self, *b != 0),
+                ("I", V::I32(x)) => jdk::boxed_integer(self, *x),
+                ("B", V::I32(x)) => {
+                    jdk::host(self, "Ljava/lang/Byte;", HostState::Slot(V::I32(*x)))
+                }
+                ("S", V::I32(x)) => {
+                    jdk::host(self, "Ljava/lang/Short;", HostState::Slot(V::I32(*x)))
+                }
+                ("C", V::I32(x)) => {
+                    jdk::host(self, "Ljava/lang/Character;", HostState::Slot(V::I32(*x)))
+                }
+                ("J", V::I64(x)) => {
+                    jdk::host(self, "Ljava/lang/Long;", HostState::Slot(V::I64(*x)))
+                }
+                ("F", V::F32(x)) => {
+                    jdk::host(self, "Ljava/lang/Float;", HostState::Slot(V::F32(*x)))
+                }
+                ("D", V::F64(x)) => {
+                    jdk::host(self, "Ljava/lang/Double;", HostState::Slot(V::F64(*x)))
+                }
+                _ => *a,
+            });
+        }
+        let arr = jdk::arr(self, jdk::OBJ, out_args);
+        let r = self.call_virtual_rt(handler, "invoke", &[V::Ref(recv), mm, arr])?;
+        let Some(rv) = r else {
+            return Ok(None);
+        };
+        // Unbox when the interface method's return type is primitive;
+        // the dex move-result consumer expects a raw register value.
+        let unboxed = match ret_desc.as_str() {
+            "V" => return Ok(None),
+            "Z" | "B" | "C" | "S" | "I" => match rv {
+                V::Ref(h) if h != 0 => match self.host_slot(h) {
+                    Some(V::I32(x)) => V::I32(x),
+                    Some(V::I64(x)) => V::I32(x as i32),
+                    Some(V::F64(x)) => V::I32(x as i32),
+                    _ => V::I32(0),
+                },
+                x => x,
+            },
+            "J" => match rv {
+                V::Ref(h) if h != 0 => match self.host_slot(h) {
+                    Some(V::I64(x)) => V::I64(x),
+                    Some(V::I32(x)) => V::I64(x as i64),
+                    _ => V::I64(0),
+                },
+                x => x,
+            },
+            "F" => match rv {
+                V::Ref(h) if h != 0 => match self.host_slot(h) {
+                    Some(V::F32(x)) => V::F32(x),
+                    Some(V::F64(x)) => V::F32(x as f32),
+                    Some(V::I32(x)) => V::F32(x as f32),
+                    _ => V::F32(0.0),
+                },
+                x => x,
+            },
+            "D" => match rv {
+                V::Ref(h) if h != 0 => match self.host_slot(h) {
+                    Some(V::F64(x)) => V::F64(x),
+                    Some(V::F32(x)) => V::F64(x as f64),
+                    Some(V::I64(x)) => V::F64(x as f64),
+                    _ => V::F64(0.0),
+                },
+                x => x,
+            },
+            _ => rv,
+        };
+        let _ = msig;
+        Ok(Some(unboxed))
+    }
+
     fn call_builtin(&mut self, midx: GIdx, args: &[V], has_receiver: bool) -> Rt<Option<V>> {
         if crate::dbg_flag("OVELO_VIEWDBG") && self.describe_method(midx).contains("setText") {
             eprintln!(
@@ -6034,10 +6150,18 @@ impl Vm {
         if crate::dbg_flag("OVELO_STUBDBG") {
             eprintln!("[stub] {trace} -> {ret} args={}", args.len());
         }
-        if self.stub_trace.len() >= 32 {
-            self.stub_trace.remove(0);
+        // Constructors on framework host classes are not real stubs:
+        // the host model is structural (state lives in pseudo fields,
+        // not dex-visible ctor side effects), so a no-op `<init>` is the
+        // correct implementation — recording it only drowned the signal
+        // (Drawable.<init>/ConstantState.<init> were the top hits in
+        // every app while meaning nothing).
+        if name != "<init>" {
+            if self.stub_trace.len() >= 32 {
+                self.stub_trace.remove(0);
+            }
+            self.stub_trace.push(trace.to_string());
         }
-        self.stub_trace.push(trace.to_string());
         // Throwable.<init>(message): keep the message on the
         // host object so describe_throw can report *why*.
         if name == "<init>"
@@ -6391,6 +6515,12 @@ impl Vm {
                         ))
                     }
                 };
+                if matches!(
+                    jdk::pseudo_get(self, recv, jdk::P_PROXY_HANDLER),
+                    Some(V::Ref(_))
+                ) {
+                    return self.invoke_proxy(midx, recv, &args);
+                }
                 let ci = self.heap.class_of(recv).unwrap_or(GX_NONE);
                 match self.resolve_virtual(midx, ci, true) {
                     Ok(l) => l,

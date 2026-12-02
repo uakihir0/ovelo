@@ -76,7 +76,7 @@ fn collection_snapshot(vm: &Vm, h: u32) -> Option<Vec<V>> {
     list_snapshot(vm, h)
 }
 
-fn collections_eq(vm: &mut Vm, a: u32, b: u32, depth: u8) -> Rt<Option<bool>> {
+pub(crate) fn collections_eq(vm: &mut Vm, a: u32, b: u32, depth: u8) -> Rt<Option<bool>> {
     if a == b {
         return Ok(Some(true));
     }
@@ -180,13 +180,35 @@ fn elem_eq_depth(vm: &mut Vm, e: V, other: V, depth: u8) -> Rt<bool> {
         }
     }
     match e {
-        V::Ref(h)
-            if h != 0
-                && matches!(
-                    vm.heap.get(h),
-                    Some(Obj::Host { desc, .. }) if desc == "Ljava/math/BigDecimal;"
-                ) =>
-        {
+        // Host objects deserve their virtual `equals` too: java.io.File
+        // equality is path-based, and kotlin.io's startsWith/endsWith
+        // decompose paths into per-segment File objects compared through
+        // list equality. Falling back to identity here made every such
+        // comparison false — Material Files mis-evaluated every path as
+        // root-required and routed file operations to the unavailable
+        // root service.
+        V::Ref(h) if h != 0 && matches!(vm.heap.get(h), Some(Obj::Host { .. })) => {
+            // Host-class virtual resolution does not reach the host
+            // `equals` implementations (platform classes have no dex
+            // vtable), so compare path-backed host objects — java.io.File
+            // and nio Paths — by content. kotlin.io's startsWith/endsWith
+            // decompose paths into per-segment File objects compared via
+            // list equality; identity comparison made every such check
+            // false and Material Files mis-evaluated all paths as
+            // root-required.
+            let path_of = |x: V| match x {
+                V::Ref(hx) if hx != 0 => match vm.heap.get(hx) {
+                    Some(Obj::Host {
+                        state: HostState::Path(p),
+                        ..
+                    }) => Some(p.clone()),
+                    _ => None,
+                },
+                _ => None,
+            };
+            if let (Some(pa), Some(pb)) = (path_of(e), path_of(other)) {
+                return Ok(pa == pb);
+            }
             match vm.call_virtual_rt(h, "equals", &[other]) {
                 Ok(Some(v)) => Ok(i32v(v) != 0),
                 Ok(None) => Ok(value_eq(vm, e, other)),
@@ -470,6 +492,16 @@ pub(crate) fn call(
         random_call(vm, name, args, true)
     } else if class == "Ljava/util/Random;" {
         random_call(vm, name, args, false)
+    } else if class == "Ljava/util/concurrent/ThreadLocalRandom;" {
+        // ThreadLocalRandom is a Random specialization; coroutine-heavy
+        // code (kotlinx) calls current() constantly — a shared plain
+        // Random host object carries the same contract here.
+        if name == "current" {
+            let h = vm.alloc_host("Ljava/util/Random;", HostState::Empty);
+            Some(Some(V::Ref(h)))
+        } else {
+            random_call(vm, name, args, false)
+        }
     } else if class == "Ljava/util/UUID;" {
         uuid_call(vm, name, args)
     } else if class == "Ljava/util/StringTokenizer;" {
@@ -1761,6 +1793,11 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
                 _ => return Ok(Some(Some(V::I32(0)))),
             };
             let eq = collections_eq(vm, h, other, 0)?.unwrap_or(false);
+            if crate::dbg_flag("OVELO_FILEDBG") {
+                let la = list_snapshot(vm, h).map(|l| l.len());
+                let lb = list_snapshot(vm, other).map(|l| l.len());
+                eprintln!("[filedbg] listeq sizes={la:?}/{lb:?} -> {eq}");
+            }
             Some(Some(V::I32(eq as i32)))
         }
         "indexOf" | "lastIndexOf" => {

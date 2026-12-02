@@ -342,6 +342,30 @@ pub(crate) fn call(
         system_call(vm, name, sig, args)?
     } else if class == "Ljava/lang/Runtime;" {
         runtime_call(vm, name, args)
+    } else if class == "Ljava/lang/ProcessHandle;" || class == "Ljava/lang/ProcessHandle$Info;" {
+        // Java 9+ API absent on Android — but tinylog probes it
+        // reflectively and treats a resolution failure (rather than a
+        // clean ClassNotFound) as fatal, cascading clinit failures
+        // through the whole app. A minimal live surface is simpler and
+        // more correct than tuning reflection exception types.
+        match name {
+            "current" => Some(Some(host(
+                vm,
+                "Ljava/lang/ProcessHandle;",
+                HostState::Slot(V::I64(42)),
+            ))),
+            "pid" => Some(Some(V::I64(42))),
+            "info" => Some(Some(host(
+                vm,
+                "Ljava/lang/ProcessHandle$Info;",
+                HostState::Empty,
+            ))),
+            "command" | "commandLine" | "start" | "user" => {
+                Some(Some(host(vm, "Ljava/util/Optional;", HostState::Empty)))
+            }
+            "isAlive" => Some(Some(V::I32(1))),
+            _ => Some(Some(V::Ref(0))),
+        }
     } else if desc_is_a(class, "Ljava/lang/Class;") {
         class_call(vm, name, sig, args)?
     } else if desc_is_a(class, "Ljava/lang/ClassLoader;") || class.ends_with("ClassLoader;") {
@@ -369,6 +393,61 @@ pub(crate) fn call(
         unsafe_call(vm, name, args)?
     } else if class == "Ljava/lang/StackTraceElement;" {
         stacktrace_call(vm, name, args)
+    } else if class == "Ljava/lang/reflect/Proxy;" {
+        // Dynamic proxies: the object is typed as the first interface so
+        // check-cast/instanceof against it succeed; every invoke on the
+        // receiver is routed to the InvocationHandler in the interpreter
+        // dispatch (`P_PROXY_HANDLER`). Retrofit/Room/Koin-style libraries
+        // stand or fall with this.
+        match name {
+            "newProxyInstance" => {
+                let ifaces: Vec<V> = match args.get(1) {
+                    Some(V::Ref(ah)) => match vm.heap.get(*ah) {
+                        Some(Obj::Array { data, .. }) => data.clone(),
+                        _ => vec![],
+                    },
+                    _ => vec![],
+                };
+                let first = ifaces
+                    .first()
+                    .and_then(|v| match v {
+                        V::Ref(ch) => class_desc_of(vm, *ch),
+                        _ => None,
+                    })
+                    .unwrap_or_else(|| "Ljava/lang/Object;".to_string());
+                let handler = args.get(2).copied().unwrap_or(V::Ref(0));
+                let pv = host(vm, &first, HostState::Empty);
+                if let V::Ref(ph) = pv {
+                    pseudo_set(vm, ph, P_PROXY_HANDLER, handler);
+                    let fj = jstr(vm, &first);
+                    pseudo_set(vm, ph, P_DATA, fj);
+                }
+                Some(Some(pv))
+            }
+            "isProxyClass" => {
+                let r = match args.first() {
+                    Some(V::Ref(h)) if *h != 0 => {
+                        if pseudo_get(vm, *h, P_PROXY_HANDLER).is_some() {
+                            1
+                        } else {
+                            0
+                        }
+                    }
+                    _ => 0,
+                };
+                Some(Some(V::I32(r)))
+            }
+            "getInvocationHandler" => {
+                let r = match args.first() {
+                    Some(V::Ref(h)) if *h != 0 => {
+                        pseudo_get(vm, *h, P_PROXY_HANDLER).unwrap_or(V::Ref(0))
+                    }
+                    _ => V::Ref(0),
+                };
+                Some(Some(r))
+            }
+            _ => None,
+        }
     } else if class.starts_with("Ljava/lang/reflect/") {
         reflect_call(vm, class, name, sig, args)?
     } else if class == "Ljava/lang/ref/ReferenceQueue;" {
@@ -592,12 +671,21 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Option<Option<
     let r: Option<V> = match name {
         "length" => Some(V::I32(t.encode_utf16().count() as i32)),
         "isEmpty" => Some(V::I32(t.is_empty() as i32)),
-        "charAt" => Some(V::I32(
-            t.chars()
+        "charAt" => {
+            let r = t
+                .chars()
                 .nth(i32v(args[1]) as usize)
                 .map(|c| c as i32)
-                .unwrap_or(0),
-        )),
+                .unwrap_or(0);
+            if std::env::var("OVELO_STRDBG").is_ok() && t.len() < 40 {
+                eprintln!(
+                    "[strdbg] charAt({t:?}, {}) -> {r} '{}'",
+                    i32v(args[1]),
+                    char::from_u32(r as u32).unwrap_or('?')
+                );
+            }
+            Some(V::I32(r))
+        }
         "codePointAt" => Some(V::I32(
             t.chars()
                 .nth(i32v(args[1]) as usize)
@@ -719,6 +807,9 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Option<Option<
                 Some(args[0])
             } else {
                 let sub: String = t.chars().skip(b).take(e.saturating_sub(b)).collect();
+                if std::env::var("OVELO_STRDBG").is_ok() && t.len() < 40 {
+                    eprintln!("[strdbg] substring({t:?}, {b}, {e}) -> {sub:?}");
+                }
                 Some(jdynstr(vm, &sub))
             }
         }
@@ -3309,6 +3400,18 @@ fn throwable_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<
         "printStackTrace" => {
             let d = class_of(vm, args[0]);
             let mut msg = slot_of(vm, h).and_then(|v| sv(vm, v)).unwrap_or_default();
+            // Dex exception subclasses frequently override getMessage()
+            // to format lazy detail (java.nio.file.FileSystemException
+            // stores the path/reason in fields and passes a null
+            // detailMessage) — the raw slot then reads empty and the
+            // log line carries no information. Ask the object itself.
+            if msg.is_empty() {
+                if let Ok(Some(v)) = vm.call_virtual_rt(h, "getMessage", &[]) {
+                    if let Some(m) = sv(vm, v) {
+                        msg = m;
+                    }
+                }
+            }
             // Runtime-generated throwables keep their message and throw
             // site on the Obj::Throwable itself rather than in a detail
             // field — surface both so printStackTrace shows something
@@ -3503,6 +3606,16 @@ pub(crate) fn platform_enum_consts(class: &str) -> Option<&'static [&'static str
             "BOOLEAN",
             "NULL",
             "END_DOCUMENT",
+        ],
+        "Landroid/widget/ImageView$ScaleType;" => &[
+            "MATRIX",
+            "FIT_XY",
+            "FIT_START",
+            "FIT_CENTER",
+            "FIT_END",
+            "CENTER",
+            "CENTER_CROP",
+            "CENTER_INSIDE",
         ],
         "Landroid/graphics/Bitmap$Config;" => &[
             "ALPHA_8",

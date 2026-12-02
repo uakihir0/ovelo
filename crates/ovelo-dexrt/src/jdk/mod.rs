@@ -75,6 +75,8 @@ pub(crate) const P_INTERP_A: u32 = u32::MAX - 450;
 pub(crate) const P_INTERP_B: u32 = u32::MAX - 451;
 pub(crate) const P_INTERP_C: u32 = u32::MAX - 452;
 pub(crate) const P_INTERP_D: u32 = u32::MAX - 453;
+/// InvocationHandler ref of a `Proxy.newProxyInstance` object.
+pub(crate) const P_PROXY_HANDLER: u32 = u32::MAX - 462;
 
 pub(crate) fn point_write(vm: &mut Vm, h: u32, x: i32, y: i32) {
     pseudo_set(vm, h, P_POINT_X, V::I32(x));
@@ -1288,6 +1290,36 @@ pub(crate) fn value_eq(vm: &Vm, a: V, b: V) -> bool {
                         _ => false,
                     }
                 }
+                // java.io.File / java.nio.file.Path are HostState::Path
+                // carriers — the universal Object.equals must compare
+                // path content, not box identity. kotlin's `areEqual`
+                // and the stdlib path algebra (`startsWith`, list
+                // `equals` on segment Files) compile to invoke-virtual
+                // Object.equals, which for dex-absent platform classes
+                // resolves to the declared Object method and lands here
+                // — identity comparison made every equal pair of File
+                // segments unequal and broke all kotlin path logic.
+                (
+                    Some(Obj::Host {
+                        desc: da,
+                        state: HostState::Path(pa),
+                        ..
+                    }),
+                    Some(Obj::Host {
+                        desc: db,
+                        state: HostState::Path(pb),
+                        ..
+                    }),
+                ) => {
+                    if crate::dbg_flag("OVELO_FILEDBG") {
+                        eprintln!(
+                            "[filedbg] objeq {pa:?} vs {pb:?} -> {}",
+                            da == db && pa == pb
+                        );
+                    }
+                    da == db && pa == pb
+                }
+
                 (
                     Some(Obj::Host {
                         desc: da,
@@ -2327,9 +2359,50 @@ fn universal(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &[V]) -> Rt<
         // Object.equals; let the collections module implement it. Treating
         // it as identity makes two freshly copied empty input arrays differ,
         // which breaks Compose `rememberSaveable` across recompositions.
-        "equals" if class != "Ljava/util/Arrays;" && !lang::primitive_type(class) => Some(Some(
-            V::I32((args.len() > 1 && value_eq(vm, args[0], args[1])) as i32),
-        )),
+        "equals" if class != "Ljava/util/Arrays;" && !lang::primitive_type(class) => {
+            // Host collections reaching this universal fallback are
+            // instances whose virtual dispatch never found the platform
+            // override (the class isn't in any dex) — but java.util
+            // collections DO override equals with content comparison,
+            // so route them there rather than identity. kotlin's path
+            // algebra compares segment lists this way, and identity
+            // made every equal list unequal.
+            let host_kind = match args.first() {
+                Some(V::Ref(h)) if *h != 0 => match vm.heap.get(*h) {
+                    Some(Obj::Host {
+                        state: HostState::List(_),
+                        ..
+                    }) => Some(1),
+                    Some(Obj::Host {
+                        state: HostState::Map(_),
+                        ..
+                    }) => Some(2),
+                    _ => None,
+                },
+                _ => None,
+            };
+            if host_kind.is_some() {
+                let rh = match args.first() {
+                    Some(V::Ref(h)) => *h,
+                    _ => 0,
+                };
+                if let Some(V::Ref(oh)) = args
+                    .get(1)
+                    .copied()
+                    .filter(|v| matches!(v, V::Ref(x) if *x != 0))
+                {
+                    let eq = collect::collections_eq(vm, rh, oh, 0)?.unwrap_or(false);
+                    if crate::dbg_flag("OVELO_FILEDBG") {
+                        eprintln!("[filedbg] colleq kind={} -> {eq}", host_kind.unwrap_or(0));
+                    }
+                    return Ok(Some(Some(V::I32(eq as i32))));
+                }
+                return Ok(Some(Some(V::I32(0))));
+            }
+            Some(Some(V::I32(
+                (args.len() > 1 && value_eq(vm, args[0], args[1])) as i32,
+            )))
+        }
         "compare" if class == "Ljava/util/Comparator;" => {
             let mode = match args.first().copied().unwrap_or(V::Ref(0)) {
                 V::Ref(h) => slot_of(vm, h).unwrap_or(V::I32(0)),
@@ -2400,10 +2473,15 @@ fn universal(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &[V]) -> Rt<
                     class_idx: *class_idx,
                     fields: fields.clone(),
                 }),
-                Some(Obj::Array { elem, data }) => Some(Obj::Array {
-                    elem: elem.clone(),
-                    data: data.clone(),
-                }),
+                Some(Obj::Array { elem, data }) => {
+                    if crate::dbg_flag("OVELO_CLONEDBG") {
+                        eprintln!("[clonedbg] array {elem} len={}", data.len());
+                    }
+                    Some(Obj::Array {
+                        elem: elem.clone(),
+                        data: data.clone(),
+                    })
+                }
                 // Strings/class mirrors/other host states: immutable or
                 // singleton — aliasing is correct.
                 _ => None,
@@ -2599,6 +2677,110 @@ pub(crate) fn sfield(vm: &mut Vm, owner: &str, name: &str, ftype: &str) -> Optio
     // here by name — the dex field index never sees them.
     if (owner, name) == ("Lsun/misc/Unsafe;", "theUnsafe") {
         return Some(host(vm, "Lsun/misc/Unsafe;", HostState::Empty));
+    }
+    // android.system.OsConstants: bionic uses the Linux asm-generic
+    // numbers. javac/kotlinc cannot inline them when the compiling
+    // android.jar stub lacks the `final` values, so they arrive as real
+    // static reads — answering 0 turns F_GETFL into F_DUPFD and breaks
+    // every socket/fd pipeline (Material Files' watch service crashed
+    // its directory enumeration on this).
+    if owner == "Landroid/system/OsConstants;" {
+        let v: Option<i32> = Some(match name {
+            "F_DUPFD" => 0,
+            "F_GETFD" => 1,
+            "F_SETFD" => 2,
+            "F_GETFL" => 3,
+            "F_SETFL" => 4,
+            "F_GETLK" => 5,
+            "F_SETLK" => 6,
+            "F_SETLKW" => 7,
+            "F_DUPFD_CLOEXEC" => 1030,
+            "O_RDONLY" => 0,
+            "O_WRONLY" => 1,
+            "O_RDWR" => 2,
+            "O_ACCMODE" => 3,
+            "O_CREAT" => 0o100,
+            "O_EXCL" => 0o200,
+            "O_NOCTTY" => 0o400,
+            "O_TRUNC" => 0o1000,
+            "O_APPEND" => 0o2000,
+            "O_NONBLOCK" => 0o4000,
+            "O_DSYNC" => 0o10000,
+            "O_DIRECT" => 0o40000,
+            "O_LARGEFILE" => 0o100000,
+            "O_DIRECTORY" => 0o200000,
+            "O_NOFOLLOW" => 0o400000,
+            "O_NOATIME" => 0o1000000,
+            "O_CLOEXEC" => 0o2000000,
+            "O_SYNC" => 0o4010000,
+            "O_PATH" => 0o10000000,
+            "O_TMPFILE" => 0o20200000,
+            "AF_UNIX" | "AF_LOCAL" => 1,
+            "AF_INET" => 2,
+            "AF_INET6" => 10,
+            "AF_NETLINK" => 16,
+            "AF_PACKET" => 17,
+            "SOCK_STREAM" => 1,
+            "SOCK_DGRAM" => 2,
+            "SOCK_RAW" => 3,
+            "SOCK_SEQPACKET" => 5,
+            "SOL_SOCKET" => 1,
+            "SO_REUSEADDR" => 2,
+            "SO_ERROR" => 4,
+            "SO_BROADCAST" => 6,
+            "SO_KEEPALIVE" => 9,
+            "SO_RCVTIMEO" => 20,
+            "SO_SNDTIMEO" => 21,
+            "IPPROTO_TCP" => 6,
+            "IPPROTO_UDP" => 17,
+            "TCP_NODELAY" => 1,
+            "S_IFMT" => 0o170000,
+            "S_IFIFO" => 0o10000,
+            "S_IFCHR" => 0o20000,
+            "S_IFDIR" => 0o40000,
+            "S_IFBLK" => 0o60000,
+            "S_IFREG" => 0o100000,
+            "S_IFLNK" => 0o120000,
+            "S_IFSOCK" => 0o140000,
+            "S_IRUSR" => 0o400,
+            "S_IWUSR" => 0o200,
+            "S_IXUSR" => 0o100,
+            "S_IRGRP" => 0o040,
+            "S_IWGRP" => 0o020,
+            "S_IXGRP" => 0o010,
+            "S_IROTH" => 0o004,
+            "S_IWOTH" => 0o002,
+            "S_IXOTH" => 0o001,
+            "F_OK" => 0,
+            "R_OK" => 4,
+            "W_OK" => 2,
+            "X_OK" => 1,
+            "STDIN_FILENO" => 0,
+            "STDOUT_FILENO" => 1,
+            "STDERR_FILENO" => 2,
+            "SEEK_SET" => 0,
+            "SEEK_CUR" => 1,
+            "SEEK_END" => 2,
+            "IN_ACCESS" => 0x1,
+            "IN_MODIFY" => 0x2,
+            "IN_ATTRIB" => 0x4,
+            "IN_CLOSE_WRITE" => 0x8,
+            "IN_CLOSE_NOWRITE" => 0x10,
+            "IN_OPEN" => 0x20,
+            "IN_MOVED_FROM" => 0x40,
+            "IN_MOVED_TO" => 0x80,
+            "IN_CREATE" => 0x100,
+            "IN_DELETE" => 0x200,
+            "IN_DELETE_SELF" => 0x400,
+            "IN_MOVE_SELF" => 0x800,
+            "IN_ALL_EVENTS" => 0xfff,
+            "IN_CLOEXEC" => 0o2000000,
+            "IN_NONBLOCK" => 0o4000,
+            "CLOCK_MONOTONIC" => 1,
+            "CLOCK_REALTIME" => 0,
+            _ => return None,
+        });
+        return v.map(V::I32);
     }
     let v: V = match (owner, name) {
         // Legacy `android.os.AsyncTask` executors are still read directly

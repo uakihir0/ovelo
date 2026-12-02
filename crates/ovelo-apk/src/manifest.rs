@@ -352,6 +352,12 @@ pub fn parse_axml(b: &[u8]) -> Result<Vec<Element>> {
                 let _id = r.u16()?;
                 let _class = r.u16()?;
                 let _style = r.u16()?;
+                if std::env::var("OVELO_AXMLDBG").is_ok() && depth < 2 {
+                    eprintln!(
+                        "[axmldbg] <{name}> start={attr_start} size={attr_size} count={attr_count} ididx={_id} bodylen={}",
+                        chunk.body.len()
+                    );
+                }
 
                 // attrStart is measured from the start of ResXMLTree_attrExt,
                 // which begins right after the 8-byte node header (lineNumber,
