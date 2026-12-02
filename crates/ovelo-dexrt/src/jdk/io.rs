@@ -119,6 +119,7 @@ pub(crate) fn call(
             Vec::new()
         };
         if name == "close" {
+            if crate::dbg_flag("OVELO_FILEDBG") { eprintln!("[filedbg] stream close entered"); }
             if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(this) {
                 if matches!(state, HostState::File(_)) {
                     *state = HostState::Empty;
@@ -2007,6 +2008,10 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             }) = vm.heap.get_mut(this)
             {
                 use std::io::Write as _;
+                if crate::dbg_flag("OVELO_FILEDBG") {
+                    let hex: String = bytes.iter().take(20).map(|b| format!("{b:02x}")).collect();
+                    eprintln!("[filedbg] write n={} hex={hex}", bytes.len());
+                }
                 let _ = f.write_all(&bytes);
             }
         } else if let Some(Obj::Host {
@@ -2355,6 +2360,9 @@ fn nio_file_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<
             // a stubbed move silently dropped every commit, leaving only
             // the orphaned `.tmp` behind (K-9 feature-flag store).
             "move" | "copy" => {
+                if crate::dbg_flag("OVELO_FILEDBG") {
+                    eprintln!("[filedbg] provider {name} entered");
+                }
                 let from = arg_path(vm);
                 let to = args
                     .get(2)
@@ -2512,6 +2520,9 @@ fn nio_file_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<
         let path_at = |idx: usize| args.get(idx).copied().and_then(|v| path_text(vm, v));
         return Ok(Some(match name {
             "move" | "copy" => {
+                if crate::dbg_flag("OVELO_FILEDBG") {
+                    eprintln!("[filedbg] Files.{name} facade entered");
+                }
                 let (Some(from), Some(to)) = (path_at(0), path_at(1)) else {
                     return Err(vm.throw_builtin("Ljava/io/IOException;", "missing path"));
                 };
@@ -2871,9 +2882,12 @@ fn file_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
         )),
         "renameTo" => {
             let to = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
-            Some(V::I32(
-                std::fs::rename(&std_path, fspath(vm, &to)).is_ok() as i32
-            ))
+            let dst = fspath(vm, &to);
+            let r = std::fs::rename(&std_path, &dst);
+            if crate::dbg_flag("OVELO_FILEDBG") {
+                eprintln!("[filedbg] renameTo {} -> {} (to={to:?}) ok={}", std_path.display(), dst.display(), r.is_ok());
+            }
+            Some(V::I32(r.is_ok() as i32))
         }
         "list" | "listFiles" => {
             let names: Vec<String> = std::fs::read_dir(&std_path)
