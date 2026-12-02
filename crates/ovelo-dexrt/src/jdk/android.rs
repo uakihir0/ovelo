@@ -49,6 +49,7 @@ const P_LEGACY_FRAGMENT_VIEW: u32 = u32::MAX - 1025;
 const P_LEGACY_FRAGMENT_ACT: u32 = u32::MAX - 1026;
 const P_LEGACY_FRAGMENT_ROOT: u32 = u32::MAX - 1027;
 const P_LEGACY_PREF_XML: u32 = u32::MAX - 1028;
+const P_LEGACY_PREF_SCREEN: u32 = u32::MAX - 1133;
 const P_TAB_TEXT: u32 = u32::MAX - 1124;
 const P_TAB_ICON: u32 = u32::MAX - 1125;
 const P_TAB_TAG: u32 = u32::MAX - 1126;
@@ -2649,6 +2650,111 @@ pub(crate) fn call(
                 }
                 Some(None)
             }
+            _ => None,
+        }
+    } else if class == "Landroid/preference/PreferenceActivity;"
+        || vm.assignable_desc(class, "Landroid/preference/PreferenceActivity;")
+    {
+        match name {
+            "<init>" => Some(None),
+            "addPreferencesFromResource" => {
+                if let V::Ref(this) = args[0] {
+                    pseudo_set(
+                        vm,
+                        this,
+                        P_LEGACY_PREF_XML,
+                        args.get(1).copied().unwrap_or(V::I32(0)),
+                    );
+                    // Legacy PreferenceActivity inflates the XML into its
+                    // ListActivity content itself. Reuse the legacy
+                    // preference-row materializer and install it as the
+                    // activity content so settings screens remain usable.
+                    let content = preference_fragment_view(vm, this);
+                    if !is_null(content) {
+                        view::set_content_view(vm, this, content);
+                    }
+                }
+                Some(None)
+            }
+            "getPreferenceScreen" => {
+                let this = match args.first() {
+                    Some(V::Ref(h)) => *h,
+                    _ => 0,
+                };
+                let screen = match pseudo_get(vm, this, P_LEGACY_PREF_SCREEN) {
+                    Some(v @ V::Ref(h)) if h != 0 => v,
+                    _ => {
+                        let h = vm
+                            .alloc_host("Landroid/preference/PreferenceScreen;", HostState::Empty);
+                        pseudo_set(vm, this, P_LEGACY_PREF_SCREEN, V::Ref(h));
+                        V::Ref(h)
+                    }
+                };
+                Some(Some(screen))
+            }
+            "findPreference" => {
+                let key = args.get(1).copied().unwrap_or(V::Ref(0));
+                let pref = vm.alloc_host("Landroid/preference/Preference;", HostState::Empty);
+                pseudo_set(vm, pref, view::P_PREFERENCE_KEY, key);
+                Some(Some(V::Ref(pref)))
+            }
+            "getPreferenceManager" => Some(Some(host(
+                vm,
+                "Landroid/preference/PreferenceManager;",
+                HostState::Empty,
+            ))),
+            _ => context_call(vm, class, name, sig, args)?,
+        }
+    } else if class == "Landroid/preference/PreferenceScreen;"
+        || class == "Landroid/preference/Preference;"
+        || class == "Landroid/preference/EditTextPreference;"
+    {
+        match name {
+            "<init>" => Some(None),
+            "getSharedPreferences" => Some(Some(prefs_file(
+                vm,
+                &format!(
+                    "{}_preferences",
+                    vm.guest_package.as_deref().unwrap_or("app")
+                ),
+            ))),
+            "onItemClick" => Some(None),
+            "setSummary" | "setTitle" => {
+                if let V::Ref(this) = args[0] {
+                    pseudo_set(
+                        vm,
+                        this,
+                        view::P_TEXT,
+                        args.get(1).copied().unwrap_or(V::Ref(0)),
+                    );
+                }
+                Some(None)
+            }
+            "setOnPreferenceClickListener" => {
+                if let V::Ref(this) = args[0] {
+                    pseudo_set(
+                        vm,
+                        this,
+                        crate::jdk::P_DATA,
+                        args.get(1).copied().unwrap_or(V::Ref(0)),
+                    );
+                }
+                Some(None)
+            }
+            "getDialog" => {
+                let dialog = vm.alloc_host("Landroid/app/Dialog;", HostState::Empty);
+                view::dialog_window(vm, dialog);
+                Some(Some(V::Ref(dialog)))
+            }
+            "getKey" => Some(Some(
+                args.first()
+                    .copied()
+                    .and_then(|v| match v {
+                        V::Ref(h) => pseudo_get(vm, h, view::P_PREFERENCE_KEY),
+                        _ => None,
+                    })
+                    .unwrap_or(V::Ref(0)),
+            )),
             _ => None,
         }
     } else if class == "Landroid/app/FragmentManager;" {
