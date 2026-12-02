@@ -5694,7 +5694,25 @@ pub(crate) fn call(
             let mut fired = match pseudo_get(vm, this, P_LISTENER) {
                 // OnClickListener.onClick returns void: a normal dex
                 // completion is `Ok(None)`, not a missing invocation.
-                Some(V::Ref(l)) if l != 0 => vm.call_virtual(l, "onClick", &[V::Ref(this)]).is_ok(),
+                Some(V::Ref(l)) if l != 0 => {
+                    let ldesc = class_of(vm, V::Ref(l));
+                    if ldesc == "Lovelo/PopupRowClickListener;" {
+                        // Synthetic popup listeners have no dex class and
+                        // therefore no method reference for virtual dispatch.
+                        // Enter this module's host implementation directly;
+                        // the same path is used for SpinnerItemClickListener.
+                        call(
+                            vm,
+                            &ldesc,
+                            "onClick",
+                            "(Landroid/view/View;)V",
+                            &[V::Ref(l), V::Ref(this)],
+                        )?
+                        .is_some()
+                    } else {
+                        vm.call_virtual(l, "onClick", &[V::Ref(this)]).is_ok()
+                    }
+                }
                 _ => false,
             };
             // `android:onClick="method"` in layout XML: AOSP's
@@ -12884,6 +12902,16 @@ pub(crate) fn dispatch_touch(
             return Ok(true);
         }
         if action == 1 {
+            // Synthetic dropdown rows are host-only lightweight TextViews.
+            // Their down/up pair can otherwise be dropped before performClick
+            // because no dex View class owns the row implementation.
+            if matches!(pseudo_get(vm, v, P_LISTENER), Some(V::Ref(l)) if l != 0
+                && class_of(vm, V::Ref(l)) == "Lovelo/PopupRowClickListener;")
+            {
+                let _ = vm.call_virtual(v, "performClick", &[]);
+                vm.touch_gesture_target = 0;
+                return Ok(true);
+            }
             let listener = match pseudo_get(vm, v, P_LISTENER) {
                 Some(V::Ref(l)) if l != 0 => Some(l),
                 _ => None,
