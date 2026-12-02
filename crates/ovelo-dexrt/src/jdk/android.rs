@@ -4621,6 +4621,14 @@ pub(crate) fn call(
                 Some(None)
             }
             "areNotificationsEnabled" | "canUseFullScreenIntent" => Some(Some(V::I32(1))),
+            // Android never returns null here — an empty list when no
+            // channels exist. Apps iterate the result unconditionally in
+            // Application.onCreate and NPE on a null stub.
+            "getNotificationChannels" | "getNotificationChannelGroups" => Some(Some(host(
+                vm,
+                "Ljava/util/ArrayList;",
+                HostState::List(vec![]),
+            ))),
             _ => Some(Some(V::Ref(0))),
         }
     } else if class == "Landroid/database/Cursor;"

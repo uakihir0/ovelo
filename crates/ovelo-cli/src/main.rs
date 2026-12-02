@@ -2089,6 +2089,20 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                                 state: ovelo_dexrt::HostState::Empty,
                             })
                         });
+                    // Android attaches the base context before providers
+                    // and onCreate: apps that initialise frameworks in
+                    // attachBaseContext (Koin in K-9/Thunderbird, for
+                    // instance) depend on this running even though the
+                    // super call is a host no-op.
+                    if info.manifest.application_class.is_some() {
+                        if let Err(e) = v.call_virtual(
+                            app_h,
+                            "attachBaseContext",
+                            &[ovelo_dexrt::V::Ref(app_h)],
+                        ) {
+                            println!("application attachBaseContext failed: {e}");
+                        }
+                    }
                     // Android installs enabled main-process
                     // ContentProviders before Application.onCreate,
                     // ordered by android:initOrder (higher first). This

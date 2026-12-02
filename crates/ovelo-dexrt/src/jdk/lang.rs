@@ -2211,14 +2211,17 @@ fn class_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
             }
         }
         "getComponentType" => {
-            let d = s(
-                vm,
-                match args[0] {
-                    V::Ref(h) => h,
-                    _ => 0,
-                },
-            )
-            .unwrap_or_default();
+            // `class_desc_of` covers both mirror forms — `s()` only reads
+            // string-backed hosts, so interned `Obj::Class` mirrors (every
+            // array type the dex references) answered null here and
+            // `Array.newInstance` fell back to minting plain Object[].
+            // That broke reflective typed-array creation everywhere
+            // (kotlin `toTypedArray`, desugared `Collection.toArray(T[])`,
+            // Koin's `createEagerInstances`).
+            let d = match args[0] {
+                V::Ref(h) => class_desc_of(vm, h).unwrap_or_default(),
+                _ => String::new(),
+            };
             Some(Some(if let Some(inner) = d.strip_prefix('[') {
                 class_obj(vm, inner.to_string())
             } else {

@@ -346,6 +346,10 @@ const MAP_CLASSES: &[&str] = &[
     "Ljava/util/TreeMap;",
     "Ljava/util/Hashtable;",
     "Ljava/util/Properties;",
+    // Legacy abstract base of Hashtable — methodrefs typed against
+    // `java.util.Dictionary` (Tusky's dependency graph) otherwise fall
+    // to the stub path even when the receiver is a real Hashtable.
+    "Ljava/util/Dictionary;",
     "Ljava/util/WeakHashMap;",
     "Ljava/util/IdentityHashMap;",
     "Ljava/util/EnumMap;",
