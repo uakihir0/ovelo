@@ -27,7 +27,7 @@ Legend:
 | Fossify Clock | `org.fossify.clock` | 🟢 | **Renders real data**: clock page shows live time + date, tab bar (Clock/Alarm/Stopwatch/Timer); alarm list RecyclerViews are legitimately empty |
 | Fossify Messages | `org.fossify.messages` | 🟡 | Lifecycle completes to correct end state: "No stored conversations" empty state + FAB render (DB is empty) |
 | Fossify Paint | `org.fossify.paint` | 🟢 | Window renders real UI verified visually: Save/Clear/Share toolbar with overflow menu, vector tool icons (bucket/eraser/brush), green color swatch, brush-size slider. Input verified pixel-accurate in the upper canvas (synthetic CGEvent strokes land within ~2px); residual layout roughness — the canvas leaves black bands and the swatch overlaps the tool row |
-| Fossify Contacts | `org.fossify.contacts` | 🟡 | Lifecycle completes with zero crashes; contact grid with avatar placeholders + tab bar (Contacts/Favorites/Groups) renders |
+| Fossify Contacts | `org.fossify.contacts` | 🟢 | Real UI verified visually: green-themed toolbar (Search/Sort by/Filter + overflow), "No contacts found" empty state with Change filter button, dial-pad FAB, bottom tab bar (Contacts/Favorites/Groups) with icons — all rendering correctly |
 | Fossify Documents | `org.fossify.documents` | 🟡 | Lifecycle completes; UI is Compose (`ViewTreeLifecycleOwner`) — no render path yet |
 | Fossify Home (launcher) | `org.fossify.home` | 🟢 | Renders correct end state: "No items found." empty grid on a clean install |
 | BMI Calculator | `com.github.characterdog.bmicalculator` | 🟡 | Lifecycle completes and the ConstraintLayout form renders input labels + fields (inherited-static `getChildMeasureSpec` resolution fixed); layout rough |

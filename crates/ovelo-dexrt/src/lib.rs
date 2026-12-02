@@ -6450,7 +6450,7 @@ impl Vm {
                         if n == "setContent" || td.starts_with("Landroidx/compose/ui/platform/") || td.starts_with("Landroidx/compose/runtime/") {
                             eprintln!("[cordbg] COMPOSE {td}.{n}");
                         }
-                        if crate::dbg_flag("OVELO_APPDBG") && (td.starts_with("Lnet/thunderbird/") || td.starts_with("Lcom/fsck/")) && matches!(n.as_str(), "invokeSuspend" | "invoke" | "emit" | "setContent" | "route" | "navigate") {
+                        if crate::dbg_flag("OVELO_APPDBG") && (td.starts_with("Lnet/thunderbird/") || td.starts_with("Lcom/fsck/")) && matches!(n.as_str(), "invokeSuspend" | "emit" | "setContent" | "route" | "navigate" | "initialize" | "launch") {
                             eprintln!("[appdbg] {td}.{n}");
                         }
                     }
