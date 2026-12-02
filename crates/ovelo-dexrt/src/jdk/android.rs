@@ -8890,7 +8890,18 @@ fn context_call(
         ) as i32))),
         "getDrawable" => {
             let res_id = i64v(args.get(1).copied().unwrap_or(V::I32(0))) as u32;
-            let r = if res_id > 0
+            let is_appcompat_vector_probe = vm
+                .apk_res
+                .as_ref()
+                .and_then(|rsrc| rsrc.entry_name(res_id))
+                .is_some_and(|n| n == "abc_vector_test");
+            let r = if is_appcompat_vector_probe {
+                host(
+                    vm,
+                    "Landroid/graphics/drawable/VectorDrawable;",
+                    HostState::Empty,
+                )
+            } else if res_id > 0
                 && super::vector::rctx(vm)
                     .and_then(|r| super::vector::drawable_bitmap(r, res_id))
                     .is_some()
@@ -11015,9 +11026,23 @@ fn resources_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
             // VectorDrawableCompat so the instanceof check passes, or a
             // plain Drawable host for anything else.
             let res_id = i64v(args.get(1).copied().unwrap_or(V::I32(0))) as u32;
-            let d = if res_id > 0
+            let is_appcompat_vector_probe = vm
+                .apk_res
+                .as_ref()
+                .and_then(|r| r.entry_name(res_id))
+                .is_some_and(|n| n == "abc_vector_test");
+            let d = if is_appcompat_vector_probe {
+                // Legacy AppCompat probes this exact resource and requires
+                // the literal platform class name; newer AndroidX callers
+                // instead need a guest VectorDrawableCompat instance below.
+                host(
+                    vm,
+                    "Landroid/graphics/drawable/VectorDrawable;",
+                    HostState::Empty,
+                )
+            } else if res_id > 0
                 && super::vector::rctx(vm)
-                    .and_then(|r| super::vector::drawable_bitmap(r, res_id))
+                    .and_then(|rsrc| super::vector::drawable_bitmap(rsrc, res_id))
                     .is_some()
             {
                 super::vector::framework_drawable_for_res(vm, res_id)

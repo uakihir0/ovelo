@@ -5841,20 +5841,18 @@ impl Vm {
             ("Ljava/lang/Object;", "<init>") => Ok(None),
             ("Ljava/lang/Object;", "getClass") => {
                 let this = args.first().copied().unwrap_or(V::Ref(0));
-                let ci = match this {
+                let r = match this {
                     V::Ref(h) if h != 0 => match self.heap.class_of(h) {
-                        Some(c) if c != GX_NONE => c,
-                        // Str/Class/Array/Throwable have no stored
-                        // class_idx — derive the descriptor instead so
-                        // e.g. "x".getClass() mirrors String, not the
-                        // class that happens to sit at type index 0.
-                        _ => self
-                            .type_index_of(&jdk::class_of(self, V::Ref(h)))
-                            .unwrap_or(GX_NONE),
+                        Some(c) if c != GX_NONE => V::Ref(self.class_mirror(c)),
+                        // Str/Class/Array/Throwable and host-only framework
+                        // objects may have no dex type index at all. Mint a
+                        // descriptor-backed Class mirror rather than the
+                        // meaningless type-at-index-zero mirror.
+                        _ => jdk::class_obj(self, jdk::class_of(self, V::Ref(h))),
                     },
-                    _ => GX_NONE,
+                    _ => V::Ref(self.class_mirror(GX_NONE)),
                 };
-                Ok(Some(V::Ref(self.class_mirror(ci))))
+                Ok(Some(r))
             }
             ("Ljava/lang/String;", "length") => {
                 if let V::Ref(h) = args.first().copied().unwrap_or(V::Ref(0)) {
