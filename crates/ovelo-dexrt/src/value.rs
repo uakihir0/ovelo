@@ -294,6 +294,8 @@ pub enum HostState {
     /// A connected or connectable network socket. Input/output stream
     /// objects share this cell with the owning Socket.
     Socket(std::rc::Rc<std::cell::RefCell<SocketState>>),
+    /// A bound `java.net.ServerSocket` listener.
+    Listener(std::net::TcpListener),
     /// A decoded image (`Bitmap`).
     Bitmap {
         /// Width in pixels.

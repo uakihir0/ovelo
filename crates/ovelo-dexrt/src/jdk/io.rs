@@ -413,6 +413,16 @@ pub(crate) fn call(
             field_set(vm, *this, "Ljava/io/FilterInputStream;", "in", wrapped);
         }
         Some(None)
+    } else if desc_is_a(class, "Ljava/io/FilterOutputStream;") && name == "<init>" {
+        // BufferedOutputStream/DataOutputStream wrap the real sink in
+        // FilterOutputStream.out. Preserve it both as a pseudo link for
+        // host forwarding and as the JDK field for guest subclasses.
+        if let Some(V::Ref(this)) = args.first() {
+            let wrapped = args.get(1).copied().unwrap_or(V::Ref(0));
+            pseudo_set(vm, *this, P_DATA, wrapped);
+            field_set(vm, *this, "Ljava/io/FilterOutputStream;", "out", wrapped);
+        }
+        Some(None)
     } else if class.ends_with("FileInputStream;") && name == "getFD" {
         // The descriptor keeps the byte payload so decodeFileDescriptor
         // can read it without a second open.
@@ -532,6 +542,8 @@ pub(crate) fn call(
         inet_address_call(vm, name, args)
     } else if class == "Ljava/net/InetSocketAddress;" {
         inet_socket_address_call(vm, name, args)
+    } else if class == "Ljava/net/ServerSocket;" {
+        server_socket_call(vm, name, args)?
     } else if class == "Ljava/net/Socket;" || class == "Ljavax/net/ssl/SSLSocket;" {
         socket_call(vm, class, name, args)?
     } else if class == "Ljavax/net/SocketFactory;" || class == "Ljavax/net/ssl/SSLSocketFactory;" {
@@ -1465,7 +1477,7 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 let host_sink = matches!(
                     vm.heap.get(inner),
                     Some(Obj::Host {
-                        state: HostState::Bytes(..) | HostState::File(_),
+                        state: HostState::Bytes(..) | HostState::File(_) | HostState::Socket(_),
                         ..
                     })
                 );
@@ -1957,6 +1969,64 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                         _ => "?".into(),
                     };
                     eprintln!("[sdbg] {name} {td}#{this} -> {id}#{inner}");
+                }
+                if name == "readLine" {
+                    // BufferedReader implements readLine itself; delegating
+                    // readLine to an InputStreamReader is meaningless because
+                    // byte streams have no line API. Read one character at a
+                    // time through the normal wrapper chain instead. This is
+                    // enough for line-oriented socket/file protocols (HTTP
+                    // headers, simple text protocols) and preserves EOF/null.
+                    let mut units: Vec<u16> = Vec::new();
+                    let mut saw_any = false;
+                    loop {
+                        let one = match vm.call_virtual_rt(inner, "read", &[]) {
+                            Ok(Some(v)) => i32v(v),
+                            Ok(None) => {
+                                let inner_args = [V::Ref(inner)];
+                                match stream_call(vm, "read", &inner_args)? {
+                                    Some(Some(v)) => i32v(v),
+                                    _ => -1,
+                                }
+                            }
+                            Err(e) => return Err(e),
+                        };
+                        if one < 0 {
+                            break;
+                        }
+                        saw_any = true;
+                        if one == 10 {
+                            break;
+                        }
+                        if one == 13 {
+                            // HTTP and most line protocols use CRLF. Consume
+                            // the paired LF when present; losing a lone next
+                            // character is preferable to blocking forever in
+                            // the common network case.
+                            let next = match vm.call_virtual_rt(inner, "read", &[]) {
+                                Ok(Some(v)) => i32v(v),
+                                Ok(None) => {
+                                    let inner_args = [V::Ref(inner)];
+                                    match stream_call(vm, "read", &inner_args)? {
+                                        Some(Some(v)) => i32v(v),
+                                        _ => -1,
+                                    }
+                                }
+                                Err(e) => return Err(e),
+                            };
+                            if next >= 0 && next != 10 {
+                                units.push(next as u16);
+                            }
+                            break;
+                        }
+                        units.push(one as u16);
+                    }
+                    if !saw_any && units.is_empty() {
+                        return Ok(Some(Some(V::Ref(0))));
+                    }
+                    let line = String::from_utf16_lossy(&units);
+                    let line_v = jstr(vm, &line);
+                    return Ok(Some(Some(line_v)));
                 }
                 let mut dargs = args[1..].to_vec();
                 if name == "read" && dargs.len() == 1 {
@@ -8065,6 +8135,172 @@ fn new_socket(vm: &mut Vm, tls: bool, desc: &str) -> V {
         pseudo_set(vm, h, P_SOCKET_TLS, V::I32(tls as i32));
     }
     v
+}
+
+fn server_socket_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+    Ok(match name {
+        "<init>" => {
+            let this = match args.first().copied().unwrap_or(V::Ref(0)) {
+                V::Ref(h) => h,
+                _ => 0,
+            };
+            if this != 0 && args.len() > 1 {
+                internet_or_throw(vm)?;
+                let port = args
+                    .get(1)
+                    .map(|v| i32v(*v))
+                    .filter(|p| *p >= 0 && *p <= u16::MAX as i32)
+                    .unwrap_or(0) as u16;
+                let host_name = args
+                    .get(3)
+                    .copied()
+                    .and_then(|v| match v {
+                        V::Ref(h) if h != 0 => sv(vm, v).or_else(|| s(vm, h)),
+                        _ => None,
+                    })
+                    .filter(|h| !h.is_empty())
+                    .unwrap_or_else(|| "0.0.0.0".into());
+                match std::net::TcpListener::bind((host_name.as_str(), port)) {
+                    Ok(listener) => {
+                        let _ = listener.set_nonblocking(true);
+                        if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(this) {
+                            *state = HostState::Listener(listener);
+                        }
+                    }
+                    Err(e) => {
+                        return Err(vm.throw_builtin(
+                            "Ljava/net/BindException;",
+                            &format!("bind {host_name}:{port}: {e}"),
+                        ));
+                    }
+                }
+            }
+            Some(None)
+        }
+        "accept" => {
+            let this = match args.first().copied().unwrap_or(V::Ref(0)) {
+                V::Ref(h) => h,
+                _ => 0,
+            };
+            loop {
+                let accepted = match vm.heap.get(this) {
+                    Some(Obj::Host {
+                        state: HostState::Listener(listener),
+                        ..
+                    }) => listener.accept(),
+                    _ => {
+                        return Err(vm.throw_builtin(
+                            "Ljava/net/SocketException;",
+                            "server socket is closed",
+                        ));
+                    }
+                };
+                match accepted {
+                    Ok((stream, addr)) => {
+                        let _ = stream.set_nonblocking(false);
+                        let state = socket_shared();
+                        if let HostState::Socket(shared) = &state {
+                            let mut st = shared.borrow_mut();
+                            st.closed = false;
+                            st.plain = Some(stream);
+                        }
+                        let sock = host(vm, "Ljava/net/Socket;", state);
+                        if let V::Ref(sh) = sock {
+                            let peer = jstr(vm, &addr.to_string());
+                            pseudo_set(vm, sh, P_SOCKET_PEER, peer);
+                        }
+                        return Ok(Some(Some(sock)));
+                    }
+                    Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                        let due = (now_ms().saturating_add(20)).max(0) as u64;
+                        if crate::jdk::suspend_worker_until(vm, due) {
+                            continue;
+                        }
+                        return Err(vm.throw_builtin(
+                            "Ljava/net/SocketTimeoutException;",
+                            "accept timed out",
+                        ));
+                    }
+                    Err(e) => {
+                        return Err(vm.throw_builtin(
+                            "Ljava/io/IOException;",
+                            &format!("accept failed: {e}"),
+                        ));
+                    }
+                }
+            }
+        }
+        "close" => {
+            if let V::Ref(this) = args.first().copied().unwrap_or(V::Ref(0)) {
+                if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(this) {
+                    *state = HostState::Empty;
+                }
+            }
+            Some(None)
+        }
+        "isClosed" => {
+            let closed = !matches!(
+                args.first().copied().unwrap_or(V::Ref(0)),
+                V::Ref(h)
+                    if matches!(
+                        vm.heap.get(h),
+                        Some(Obj::Host {
+                            state: HostState::Listener(_),
+                            ..
+                        })
+                    )
+            );
+            Some(Some(V::I32(closed as i32)))
+        }
+        "isBound" => {
+            let bound = match args.first().copied().unwrap_or(V::Ref(0)) {
+                V::Ref(h) => matches!(
+                    vm.heap.get(h),
+                    Some(Obj::Host {
+                        state: HostState::Listener(_),
+                        ..
+                    })
+                ),
+                _ => false,
+            };
+            Some(Some(V::I32(bound as i32)))
+        }
+        "getInetAddress" => {
+            let host_name_s = match args.first().copied().unwrap_or(V::Ref(0)) {
+                V::Ref(h) => match vm.heap.get(h) {
+                    Some(Obj::Host {
+                        state: HostState::Listener(listener),
+                        ..
+                    }) => listener
+                        .local_addr()
+                        .map(|a| a.ip().to_string())
+                        .unwrap_or_else(|_| "0.0.0.0".into()),
+                    _ => "0.0.0.0".into(),
+                },
+                _ => "0.0.0.0".into(),
+            };
+            Some(Some(host(
+                vm,
+                "Ljava/net/InetAddress;",
+                HostState::StrBuf(host_name_s),
+            )))
+        }
+        "getLocalPort" => {
+            let port = match args.first().copied().unwrap_or(V::Ref(0)) {
+                V::Ref(h) => match vm.heap.get(h) {
+                    Some(Obj::Host {
+                        state: HostState::Listener(listener),
+                        ..
+                    }) => listener.local_addr().map(|a| a.port() as i32).unwrap_or(-1),
+                    _ => -1,
+                },
+                _ => -1,
+            };
+            Some(Some(V::I32(port)))
+        }
+        "setSoTimeout" | "setReuseAddress" | "setReceiveBufferSize" => Some(None),
+        _ => None,
+    })
 }
 
 fn socket_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {

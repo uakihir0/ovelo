@@ -195,6 +195,9 @@ const P_MENU_INFO: u32 = u32::MAX - 1114;
 /// Synthetic legacy-preference row state.
 pub(crate) const P_PREFERENCE_KEY: u32 = u32::MAX - 1115;
 pub(crate) const P_PREFERENCE_STATE_VIEW: u32 = u32::MAX - 1116;
+pub(crate) const P_PREFERENCE_SUMMARY_VIEW: u32 = u32::MAX - 1134;
+pub(crate) const P_PREFERENCE_KIND: u32 = u32::MAX - 1135;
+pub(crate) const P_PREFERENCE_OBJECT: u32 = u32::MAX - 1136;
 
 /// Backing store key on a dex menu object (`Obj::Instance` — e.g.
 /// androidx `MenuBuilder`): the item list lives on a lazily-minted host
@@ -1669,6 +1672,21 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
         && text.is_none()
     {
         Some(pint(vm, h, P_NPICK_VALUE).to_string())
+    } else if desc.contains("ToggleButton") && text.as_deref().is_none_or(str::is_empty) {
+        let attr = if pint(vm, h, P_CHECKED) != 0 {
+            "textOn"
+        } else {
+            "textOff"
+        };
+        attr_find(vm, h, attr).and_then(|v| match v {
+            V::Ref(th) => s(vm, th),
+            V::I32(id) if id > 0 => vm
+                .apk_res
+                .as_ref()
+                .and_then(|r| r.string_of(id as u32))
+                .map(|x| x.to_string()),
+            _ => None,
+        })
     } else {
         text
     };
@@ -1894,6 +1912,7 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
         || desc.contains("CheckBox")
         || desc.contains("Checkbox")
         || desc.contains("RadioButton")
+        || desc.contains("ToggleButton")
         || desc.contains("Switch")
         || vm.extends_named(&desc, "CompoundButton");
     let icon_only = text.as_deref().is_none_or(str::is_empty);
@@ -12941,21 +12960,44 @@ pub(crate) fn dispatch_touch(
                             );
                         }
                         if let Some(key_v) = pseudo_get(vm, v, P_PREFERENCE_KEY) {
-                            let checked = pint(vm, v, P_CHECKED) == 0;
-                            pseudo_set(vm, v, P_CHECKED, V::I32(checked as i32));
-                            if let Some(key) = sv(vm, key_v) {
-                                super::android::set_default_preference_boolean(vm, &key, checked);
+                            if pseudo_get(vm, v, P_PREFERENCE_STATE_VIEW).is_some() {
+                                let checked = pint(vm, v, P_CHECKED) == 0;
+                                pseudo_set(vm, v, P_CHECKED, V::I32(checked as i32));
+                                if let Some(key) = sv(vm, key_v) {
+                                    super::android::set_default_preference_boolean(
+                                        vm, &key, checked,
+                                    );
+                                }
+                                if let Some(V::Ref(state_h)) =
+                                    pseudo_get(vm, v, P_PREFERENCE_STATE_VIEW)
+                                {
+                                    let label = jstr(vm, if checked { "ON" } else { "OFF" });
+                                    pseudo_set(vm, state_h, P_TEXT, label);
+                                    pseudo_set(vm, state_h, P_TEXT_DISPLAY, label);
+                                    mark_layout_requested(vm, state_h);
+                                }
+                                vm.touch_gesture_target = 0;
+                                return Ok(true);
                             }
-                            if let Some(V::Ref(state_h)) =
-                                pseudo_get(vm, v, P_PREFERENCE_STATE_VIEW)
-                            {
-                                let label = jstr(vm, if checked { "ON" } else { "OFF" });
-                                pseudo_set(vm, state_h, P_TEXT, label);
-                                pseudo_set(vm, state_h, P_TEXT_DISPLAY, label);
-                                mark_layout_requested(vm, state_h);
+                            if let Some(V::Ref(pref)) = pseudo_get(vm, v, P_PREFERENCE_OBJECT) {
+                                if pref != 0 {
+                                    if let Some(V::Ref(listener)) = pseudo_get(vm, pref, P_DATA) {
+                                        if listener != 0
+                                            && matches!(
+                                                vm.call_virtual(
+                                                    listener,
+                                                    "onPreferenceClick",
+                                                    &[V::Ref(pref)]
+                                                ),
+                                                Ok(Some(rv)) if i32v(rv) != 0
+                                            )
+                                        {
+                                            vm.touch_gesture_target = 0;
+                                            return Ok(true);
+                                        }
+                                    }
+                                }
                             }
-                            vm.touch_gesture_target = 0;
-                            return Ok(true);
                         }
                         if let Some(V::Ref(menu)) = pseudo_get(vm, v, P_MENU_OVERFLOW_BUTTON) {
                             if menu != 0 {
@@ -14139,6 +14181,7 @@ fn is_compound_desc(vm: &Vm, desc: &str) -> bool {
         || desc.contains("CheckBox")
         || desc.contains("Checkbox")
         || desc.contains("RadioButton")
+        || desc.contains("ToggleButton")
         || desc.contains("Switch")
         || vm.assignable_desc(desc, "Landroid/widget/CompoundButton;")
 }

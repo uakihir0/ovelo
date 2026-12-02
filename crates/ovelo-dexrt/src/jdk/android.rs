@@ -50,6 +50,7 @@ const P_LEGACY_FRAGMENT_ACT: u32 = u32::MAX - 1026;
 const P_LEGACY_FRAGMENT_ROOT: u32 = u32::MAX - 1027;
 const P_LEGACY_PREF_XML: u32 = u32::MAX - 1028;
 const P_LEGACY_PREF_SCREEN: u32 = u32::MAX - 1133;
+const P_PREFERENCE_ROW: u32 = u32::MAX - 1137;
 const P_TAB_TEXT: u32 = u32::MAX - 1124;
 const P_TAB_ICON: u32 = u32::MAX - 1125;
 const P_TAB_TAG: u32 = u32::MAX - 1126;
@@ -352,22 +353,32 @@ fn preference_fragment_view(vm: &mut Vm, fragment: u32) -> V {
         pseudo_set(vm, row, view::P_LP_HEIGHT, V::I32(-2));
         pseudo_set(vm, row, view::P_PAD_T, V::I32(10));
         pseudo_set(vm, row, view::P_PAD_B, V::I32(10));
+        let key = el
+            .android("key")
+            .and_then(|v| pref_text_value(vm, v))
+            .unwrap_or_default();
+        if !key.is_empty() {
+            let key_v = jstr(vm, &key);
+            let kind_v = jstr(vm, &el.name);
+            pseudo_set(vm, row, view::P_PREFERENCE_KEY, key_v);
+            pseudo_set(vm, row, view::P_PREFERENCE_KIND, kind_v);
+            pseudo_set(vm, row, view::P_CLICKABLE, V::I32(1));
+        }
         let title_h = pref_text_view(vm, &title, 16.0, 0xff21_2121u32 as i32);
         view::attach(vm, row, V::Ref(title_h));
-        if let Some(summary) = el
+        let summary = el
             .android("summary")
             .and_then(|v| pref_text_value(vm, v))
-            .filter(|t| !t.is_empty())
-        {
-            let summary_h = pref_text_view(vm, &summary, 13.0, 0xff75_7575u32 as i32);
+            .unwrap_or_default();
+        let summary_h = pref_text_view(vm, &summary, 13.0, 0xff75_7575u32 as i32);
+        if !summary.is_empty() {
             pseudo_set(vm, summary_h, view::P_PAD_T, V::I32(2));
-            view::attach(vm, row, V::Ref(summary_h));
         }
+        if !key.is_empty() {
+            pseudo_set(vm, row, view::P_PREFERENCE_SUMMARY_VIEW, V::Ref(summary_h));
+        }
+        view::attach(vm, row, V::Ref(summary_h));
         if el.name == "SwitchPreference" || el.name == "CheckBoxPreference" {
-            let key = el
-                .android("key")
-                .and_then(|v| pref_text_value(vm, v))
-                .unwrap_or_default();
             let default = el
                 .android("defaultValue")
                 .and_then(|v| pref_text_value(vm, v))
@@ -386,17 +397,35 @@ fn preference_fragment_view(vm: &mut Vm, fragment: u32) -> V {
             );
             pseudo_set(vm, state_h, view::P_PAD_T, V::I32(4));
             if !key.is_empty() {
-                let key_v = jstr(vm, &key);
-                pseudo_set(vm, row, view::P_PREFERENCE_KEY, key_v);
                 pseudo_set(vm, row, view::P_PREFERENCE_STATE_VIEW, V::Ref(state_h));
                 pseudo_set(vm, row, view::P_CHECKED, V::I32(state as i32));
-                pseudo_set(vm, row, view::P_CLICKABLE, V::I32(1));
             }
             view::attach(vm, row, V::Ref(state_h));
         }
         view::attach(vm, root, V::Ref(row));
     }
     V::Ref(root)
+}
+
+fn preference_row_by_key(vm: &mut Vm, root: u32, key: &str) -> u32 {
+    if root == 0 {
+        return 0;
+    }
+    if pseudo_get(vm, root, view::P_PREFERENCE_KEY)
+        .and_then(|v| sv(vm, v))
+        .is_some_and(|k| k == key)
+    {
+        return root;
+    }
+    for child in view::children(vm, root) {
+        if let V::Ref(ch) = child {
+            let found = preference_row_by_key(vm, ch, key);
+            if found != 0 {
+                return found;
+            }
+        }
+    }
+    0
 }
 
 fn legacy_fragment_start(vm: &mut Vm, activity: u32, fragment: u32, container: u32) {
@@ -2694,9 +2723,41 @@ pub(crate) fn call(
             }
             "findPreference" => {
                 let key = args.get(1).copied().unwrap_or(V::Ref(0));
-                let pref = vm.alloc_host("Landroid/preference/Preference;", HostState::Empty);
-                pseudo_set(vm, pref, view::P_PREFERENCE_KEY, key);
-                Some(Some(V::Ref(pref)))
+                let key_s = sv(vm, key).unwrap_or_default();
+                let this = match args.first() {
+                    Some(V::Ref(h)) => *h,
+                    _ => 0,
+                };
+                let row = view::content_root(vm, this)
+                    .map(|root| preference_row_by_key(vm, root, &key_s))
+                    .unwrap_or(0);
+                if row != 0 {
+                    if let Some(v @ V::Ref(h)) = pseudo_get(vm, row, view::P_PREFERENCE_OBJECT) {
+                        if h != 0 {
+                            return Ok(Some(Some(v)));
+                        }
+                    }
+                    let kind = pseudo_get(vm, row, view::P_PREFERENCE_KIND)
+                        .and_then(|v| sv(vm, v))
+                        .unwrap_or_else(|| "Preference".into());
+                    let desc = match kind.as_str() {
+                        "CheckBoxPreference" => "Landroid/preference/CheckBoxPreference;",
+                        "SwitchPreference" => "Landroid/preference/SwitchPreference;",
+                        "EditTextPreference" => "Landroid/preference/EditTextPreference;",
+                        "ListPreference" => "Landroid/preference/ListPreference;",
+                        "PreferenceScreen" => "Landroid/preference/PreferenceScreen;",
+                        _ => "Landroid/preference/Preference;",
+                    };
+                    let pref = vm.alloc_host(desc, HostState::Empty);
+                    pseudo_set(vm, pref, view::P_PREFERENCE_KEY, key);
+                    pseudo_set(vm, pref, P_PREFERENCE_ROW, V::Ref(row));
+                    pseudo_set(vm, row, view::P_PREFERENCE_OBJECT, V::Ref(pref));
+                    Some(Some(V::Ref(pref)))
+                } else {
+                    let pref = vm.alloc_host("Landroid/preference/Preference;", HostState::Empty);
+                    pseudo_set(vm, pref, view::P_PREFERENCE_KEY, key);
+                    Some(Some(V::Ref(pref)))
+                }
             }
             "getPreferenceManager" => Some(Some(host(
                 vm,
@@ -2707,6 +2768,9 @@ pub(crate) fn call(
         }
     } else if class == "Landroid/preference/PreferenceScreen;"
         || class == "Landroid/preference/Preference;"
+        || class == "Landroid/preference/CheckBoxPreference;"
+        || class == "Landroid/preference/SwitchPreference;"
+        || class == "Landroid/preference/ListPreference;"
         || class == "Landroid/preference/EditTextPreference;"
     {
         match name {
@@ -2721,12 +2785,21 @@ pub(crate) fn call(
             "onItemClick" => Some(None),
             "setSummary" | "setTitle" => {
                 if let V::Ref(this) = args[0] {
-                    pseudo_set(
-                        vm,
-                        this,
-                        view::P_TEXT,
-                        args.get(1).copied().unwrap_or(V::Ref(0)),
-                    );
+                    let text = args.get(1).copied().unwrap_or(V::Ref(0));
+                    pseudo_set(vm, this, view::P_TEXT, text);
+                    if name == "setSummary" {
+                        if let Some(V::Ref(row)) = pseudo_get(vm, this, P_PREFERENCE_ROW) {
+                            if let Some(V::Ref(summary)) =
+                                pseudo_get(vm, row, view::P_PREFERENCE_SUMMARY_VIEW)
+                            {
+                                pseudo_set(vm, summary, view::P_TEXT, text);
+                                if sv(vm, text).is_some_and(|t| !t.is_empty()) {
+                                    pseudo_set(vm, summary, view::P_PAD_T, V::I32(2));
+                                }
+                                view::mark_layout_requested(vm, summary);
+                            }
+                        }
+                    }
                 }
                 Some(None)
             }
