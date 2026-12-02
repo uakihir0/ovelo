@@ -3337,6 +3337,7 @@ impl Vm {
         )
     }
 
+    /// Drain up to `max` queued runnables on the current interpreter thread.
     pub fn drain_runnables(&mut self, max: usize) -> usize {
         self.drain_runnables_impl(max, false)
     }

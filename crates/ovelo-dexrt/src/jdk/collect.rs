@@ -1376,6 +1376,12 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
     };
     Ok(match name {
         "<init>" => {
+            // Dex subclasses of host collections do not carry their
+            // element store in the Java object itself. Mint the backing
+            // store during construction too — before the first mutating
+            // call — so even an empty subclass supports read-only
+            // operations such as iterator()/size() correctly.
+            let _ = list_mut(vm, h);
             if params(sig).first() == Some(&"Ljava/util/Comparator;")
                 && is_tree_set_obj(vm, args[0])
             {
