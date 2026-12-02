@@ -5136,6 +5136,21 @@ impl Vm {
         if Self::builtin_supers(sub).contains(&sup) || jdk::host_supers(sub).contains(&sup) {
             return true;
         }
+        // Minted platform enums (no dex class_def either side) extend
+        // java.lang.Enum with its interfaces — without this their arrays
+        // fail covariant check-casts like `[LTruncateAt; -> [LEnum;`.
+        if jdk::lang::platform_enum_consts(sub).is_some()
+            && matches!(
+                sup,
+                "Ljava/lang/Enum;"
+                    | "Ljava/lang/Comparable;"
+                    | "Ljava/io/Serializable;"
+                    | "Ljava/lang/constant/Constable;"
+                    | "Ljava/lang/constant/ConstantDesc;"
+            )
+        {
+            return true;
+        }
         // Prefer the dex-aware walk when both types are referenced: it
         // traverses interfaces as well as superclasses. The descriptor-only
         // superclass fallback below cannot see `implements` edges (Ktor's
