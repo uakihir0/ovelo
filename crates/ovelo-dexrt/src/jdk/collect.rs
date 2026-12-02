@@ -512,7 +512,9 @@ pub(crate) fn call(
         }
     } else if class == "Landroid/util/Pair;" || class == "Landroidx/core/util/Pair;" {
         pair_call(vm, name, args)?
-    } else if class.starts_with("Landroid/util/Sparse") {
+    } else if class.starts_with("Landroid/util/Sparse")
+        || class.starts_with("Landroidx/collection/Sparse")
+    {
         sparse_call(vm, class, name, args)?
     } else if class == "Ljava/util/concurrent/FutureTask;" {
         let this = args.first().copied().unwrap_or(V::Ref(0));
@@ -1570,7 +1572,7 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
                 }
             }
         }
-        "element" | "getFirst" | "getLast" | "first" | "last" | "lastElement" => {
+        "element" | "getFirst" | "getLast" | "first" | "last" | "firstElement" | "lastElement" => {
             if list_len(vm, h).is_none() {
                 return Ok(None);
             }
@@ -1622,7 +1624,7 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
             let n = list_len(vm, h).unwrap_or(0);
             Some(Some(V::I32(n as i32)))
         }
-        "isEmpty" => {
+        "isEmpty" | "empty" => {
             let e = list_len(vm, h).unwrap_or(0) == 0;
             Some(Some(V::I32(e as i32)))
         }
@@ -1839,11 +1841,12 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
                 0
             };
             let pos = pos.min(items.len());
-            let it = host(
-                vm,
-                "Ljava/util/Iterator;",
-                HostState::Iter(Rc::new(items), pos),
-            );
+            let desc = if name == "listIterator" {
+                "Ljava/util/ListIterator;"
+            } else {
+                "Ljava/util/Iterator;"
+            };
+            let it = host(vm, desc, HostState::Iter(Rc::new(items), pos));
             if let V::Ref(ih) = it {
                 pseudo_set(vm, ih, P_ITER_SOURCE, V::Ref(h));
                 pseudo_set(vm, ih, P_ITER_LAST, V::I32(-1));
@@ -4757,6 +4760,12 @@ fn sparse_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Op
         return Ok(None);
     };
     Ok(match name {
+        "<init>" => {
+            if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(h) {
+                *state = HostState::Map(Vec::new());
+            }
+            Some(None)
+        }
         "put" | "append" | "setValueAt" => {
             map_put(vm, h, V::I32(i32v(args[1])), *args.last().unwrap());
             Some(None)

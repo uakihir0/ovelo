@@ -14,6 +14,7 @@ use crate::{Rt, Vm};
 // Pseudo keys (0xFFFD_FFxx block — the menu/ta keys stop at 0xFFFD_FFE0).
 const PK_COLOR: u32 = 0xFFFD_FF00;
 pub(crate) const PK_TSIZE: u32 = 0xFFFD_FF01;
+const PK_TSCALEX: u32 = 0xFFFD_FF42;
 const PK_ALIGN: u32 = 0xFFFD_FF02;
 const PK_STYLE: u32 = 0xFFFD_FF03;
 const PK_SW: u32 = 0xFFFD_FF04;
@@ -116,6 +117,7 @@ pub(crate) fn paint_state(vm: &Vm, v: V) -> PaintState {
         argb: gi(PK_COLOR, 0xFF00_0000u32 as i32),
         tint_argb,
         text_size: gf(PK_TSIZE, 12.0),
+        text_scale_x: gf(PK_TSCALEX, 1.0),
         align: gi(PK_ALIGN, 0).clamp(0, 2) as u8,
         style: gi(PK_STYLE, 0).clamp(0, 2) as u8,
         stroke_w: gf(PK_SW, 1.0),
@@ -1945,7 +1947,8 @@ fn paint_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
             // defaults. AOSP copies every field — we carry the pseudo set.
             if let Some(V::Ref(src)) = args.get(1).copied() {
                 for key in [
-                    PK_COLOR, PK_TSIZE, PK_ALIGN, PK_STYLE, PK_SW, PK_BOLD, PK_CFILTER, PK_BLEND,
+                    PK_COLOR, PK_TSIZE, PK_TSCALEX, PK_ALIGN, PK_STYLE, PK_SW, PK_BOLD, PK_CFILTER,
+                    PK_BLEND,
                 ] {
                     if let Some(v) = pseudo_get(vm, src, key) {
                         pseudo_set(vm, h, key, v);
@@ -2258,7 +2261,6 @@ fn paint_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
         | "setStrikeThruText"
         | "setTypeface"
         | "setTextSkewX"
-        | "setTextScaleX"
         | "setLetterSpacing"
         | "setStrokeCap"
         | "setStrokeJoin"
@@ -2277,9 +2279,13 @@ fn paint_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
         | "setLocales"
         | "setTextLocales"
         | "setTextLocale" => Some(None),
+        "setTextScaleX" => {
+            pseudo_set(vm, h, PK_TSCALEX, V::F32(flt(arg(args, 1))));
+            Some(None)
+        }
         // Read-side defaults for unmodelled paint state.
         "getFlags" => Some(Some(V::I32(0))),
-        "getTextScaleX" => Some(Some(V::F32(1.0))),
+        "getTextScaleX" => Some(Some(pseudo_get(vm, h, PK_TSCALEX).unwrap_or(V::F32(1.0)))),
         "getTextSkewX" => Some(Some(V::F32(0.0))),
         "getLetterSpacing" => Some(Some(V::F32(0.0))),
         "isAntiAlias" | "isDither" | "isFilterBitmap" | "isLinearText" | "isSubpixelText" => {
@@ -3239,6 +3245,45 @@ fn path_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             with_path(vm, h, |cmds| cmds.clear());
             Some(None)
         }
+        "computeBounds" => {
+            if let Some(&V::Ref(rect_h)) = args.get(1) {
+                let mut l = f32::INFINITY;
+                let mut t = f32::INFINITY;
+                let mut r = f32::NEG_INFINITY;
+                let mut b = f32::NEG_INFINITY;
+                if let Some((cmds, _)) = path_clone(vm, h) {
+                    for cmd in cmds {
+                        let pts: &[(f32, f32)] = match cmd {
+                            PathCmd::MoveTo { x, y } | PathCmd::LineTo { x, y } => &[(x, y)],
+                            PathCmd::QuadTo { cx, cy, x, y } => &[(cx, cy), (x, y)],
+                            PathCmd::CubicTo {
+                                cx1,
+                                cy1,
+                                cx2,
+                                cy2,
+                                x,
+                                y,
+                            } => &[(cx1, cy1), (cx2, cy2), (x, y)],
+                            PathCmd::Close => &[],
+                        };
+                        for (x, y) in pts.iter().copied() {
+                            l = l.min(x);
+                            t = t.min(y);
+                            r = r.max(x);
+                            b = b.max(y);
+                        }
+                    }
+                }
+                if !l.is_finite() {
+                    l = 0.0;
+                    t = 0.0;
+                    r = 0.0;
+                    b = 0.0;
+                }
+                super::rectf_write(vm, rect_h, l, t, r, b);
+            }
+            Some(None)
+        }
         "set" => {
             if let V::Ref(src) = arg(args, 1) {
                 if let Some((cmds, _)) = path_clone(vm, src) {
@@ -3762,6 +3807,139 @@ fn rendernode_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>>
     })
 }
 
+/// `android.graphics.RectF` geometry. These objects are plain data in
+/// Android, but custom drawing code uses their arithmetic to size and
+/// center vector glyphs before issuing Canvas operations.
+fn rectf_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+    let V::Ref(h) = arg(args, 0) else {
+        return Ok(Some(None));
+    };
+    let edges = |vm: &Vm, h: u32| super::rectf_edges(vm, h);
+    Ok(match name {
+        "<init>" => {
+            let (l, t, r, b) = if args.len() >= 5 {
+                (
+                    flt(arg(args, 1)),
+                    flt(arg(args, 2)),
+                    flt(arg(args, 3)),
+                    flt(arg(args, 4)),
+                )
+            } else if let Some(V::Ref(src)) = args
+                .get(1)
+                .copied()
+                .filter(|v| matches!(v, V::Ref(h) if *h != 0))
+            {
+                edges(vm, src)
+            } else {
+                (0.0, 0.0, 0.0, 0.0)
+            };
+            super::rectf_write(vm, h, l, t, r, b);
+            Some(None)
+        }
+        "set" => {
+            if let Some(V::Ref(src)) = args
+                .get(1)
+                .copied()
+                .filter(|v| matches!(v, V::Ref(h) if *h != 0))
+            {
+                let (l, t, r, b) = edges(vm, src);
+                super::rectf_write(vm, h, l, t, r, b);
+            } else if args.len() >= 5 {
+                super::rectf_write(
+                    vm,
+                    h,
+                    flt(arg(args, 1)),
+                    flt(arg(args, 2)),
+                    flt(arg(args, 3)),
+                    flt(arg(args, 4)),
+                );
+            }
+            Some(None)
+        }
+        "union" => {
+            let (mut l, mut t, mut r, mut b) = edges(vm, h);
+            if let Some(V::Ref(src)) = args
+                .get(1)
+                .copied()
+                .filter(|v| matches!(v, V::Ref(h) if *h != 0))
+            {
+                let (sl, st, sr, sb) = edges(vm, src);
+                l = l.min(sl);
+                t = t.min(st);
+                r = r.max(sr);
+                b = b.max(sb);
+            } else if args.len() >= 5 {
+                l = l.min(flt(arg(args, 1)));
+                t = t.min(flt(arg(args, 2)));
+                r = r.max(flt(arg(args, 3)));
+                b = b.max(flt(arg(args, 4)));
+            } else if args.len() >= 3 {
+                let (x, y) = (flt(arg(args, 1)), flt(arg(args, 2)));
+                l = l.min(x);
+                t = t.min(y);
+                r = r.max(x);
+                b = b.max(y);
+            }
+            super::rectf_write(vm, h, l, t, r, b);
+            Some(None)
+        }
+        "offset" => {
+            let (l, t, r, b) = edges(vm, h);
+            let (dx, dy) = (flt(arg(args, 1)), flt(arg(args, 2)));
+            super::rectf_write(vm, h, l + dx, t + dy, r + dx, b + dy);
+            Some(None)
+        }
+        "inset" => {
+            let (l, t, r, b) = edges(vm, h);
+            let (dx, dy) = (flt(arg(args, 1)), flt(arg(args, 2)));
+            super::rectf_write(vm, h, l + dx, t + dy, r - dx, b - dy);
+            Some(None)
+        }
+        "sort" => {
+            let (l, t, r, b) = edges(vm, h);
+            super::rectf_write(vm, h, l.min(r), t.min(b), l.max(r), t.max(b));
+            Some(None)
+        }
+        "width" => {
+            let (l, _, r, _) = edges(vm, h);
+            Some(Some(V::F32(r - l)))
+        }
+        "height" => {
+            let (_, t, _, b) = edges(vm, h);
+            Some(Some(V::F32(b - t)))
+        }
+        "centerX" => {
+            let (l, _, r, _) = edges(vm, h);
+            Some(Some(V::F32((l + r) * 0.5)))
+        }
+        "centerY" => {
+            let (_, t, _, b) = edges(vm, h);
+            Some(Some(V::F32((t + b) * 0.5)))
+        }
+        "isEmpty" => {
+            let (l, t, r, b) = edges(vm, h);
+            Some(Some(V::I32((l >= r || t >= b) as i32)))
+        }
+        "contains" => {
+            let (l, t, r, b) = edges(vm, h);
+            let yes = if args.len() >= 5 {
+                let (x0, y0, x1, y1) = (
+                    flt(arg(args, 1)),
+                    flt(arg(args, 2)),
+                    flt(arg(args, 3)),
+                    flt(arg(args, 4)),
+                );
+                l < r && t < b && l <= x0 && t <= y0 && r >= x1 && b >= y1
+            } else {
+                let (x, y) = (flt(arg(args, 1)), flt(arg(args, 2)));
+                l < r && t < b && x >= l && x < r && y >= t && y < b
+            };
+            Some(Some(V::I32(yes as i32)))
+        }
+        _ => return Ok(None),
+    })
+}
+
 /// `Landroid/graphics/*` methods we model.
 pub(crate) fn call(
     vm: &mut Vm,
@@ -3782,11 +3960,15 @@ pub(crate) fn call(
             rendernode_call(vm, name, args)
         }
         "Landroid/graphics/Paint;" | "Landroid/text/TextPaint;" => paint_call(vm, name, sig, args),
+        "Landroid/graphics/Xfermode;" | "Landroid/graphics/PorterDuffXfermode;" => {
+            Ok(if name == "<init>" { Some(None) } else { None })
+        }
         "Landroid/graphics/BlendModeColorFilter;"
         | "Landroid/graphics/PorterDuffColorFilter;"
         | "Landroid/graphics/LightingColorFilter;"
         | "Landroid/graphics/ColorFilter;" => colorfilter_call(vm, name, args),
         "Landroid/graphics/Matrix;" => matrix_call(vm, name, sig, args),
+        "Landroid/graphics/RectF;" => rectf_call(vm, name, args),
         _ => Ok(None),
     }
 }
@@ -4441,6 +4623,7 @@ impl Default for PaintState {
             argb: 0xFF00_0000u32 as i32,
             tint_argb: None,
             text_size: 12.0,
+            text_scale_x: 1.0,
             align: 0,
             style: 0,
             stroke_w: 1.0,

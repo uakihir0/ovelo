@@ -15,7 +15,7 @@ use crate::res::ApkResources;
 use crate::value::{HostState, V};
 use crate::Vm;
 
-use super::{host, pseudo_set, P_BITMAP_SLOT, P_DRAW_COLOR};
+use super::{host, pseudo_get, pseudo_set, P_BITMAP_SLOT, P_DRAW_COLOR};
 
 /// Resources + theme the decode/color helpers consume — a `Vm` is not
 /// needed, so foreign APK resources (installed-app icons) go through
@@ -70,13 +70,55 @@ pub(crate) fn drawable_bitmap(rv: RCtx<'_>, res_id: u32) -> Option<(u32, u32, Rc
     let out = render_vector(rv, res_id)
         .or_else(|| render_adaptive(rv, res_id))
         .or_else(|| render_layer_list(rv, res_id))
+        .or_else(|| render_selector(rv, res_id))
         .or_else(|| render_bitmap_xml(rv, res_id))
         .or_else(|| {
-            let bytes = rv.res.file_path(res_id).and_then(|p| rv.res.read(p))?;
+            let path = rv.res.file_path(res_id)?;
+            let bytes = rv.res.read(path)?;
             let img = image::load_from_memory(&bytes).ok()?;
             let rgba = img.to_rgba8();
-            let (w, h) = rgba.dimensions();
-            Some((w, h, Rc::new(rgba.into_raw())))
+            let (mut w, mut h) = rgba.dimensions();
+            let mut pixels = rgba.into_raw();
+            // The runtime reports mdpi (density=1). APK resource buckets
+            // are authored for higher screen densities, so their pixel
+            // dimensions must be normalized before being used as logical
+            // view sizes; otherwise an xxhdpi launcher icon occupies 3x
+            // its Android width in dp-oriented layouts.
+            let bucket_dpi = path.split('/').find_map(|part| {
+                let rest = part
+                    .strip_prefix("drawable-")
+                    .or_else(|| part.strip_prefix("mipmap-"))?;
+                rest.split('-').find_map(|piece| {
+                    piece.strip_suffix("dpi").and_then(|n| match n {
+                        "xxxh" => Some(640u32),
+                        "xxh" => Some(480),
+                        "xh" => Some(320),
+                        "h" => Some(240),
+                        "t" => Some(213),
+                        "m" => Some(160),
+                        "l" => Some(120),
+                        _ => None,
+                    })
+                })
+            });
+            if let Some(dpi) = bucket_dpi.filter(|dpi| *dpi > 160) {
+                let scale = 160.0 / dpi as f32;
+                let nw = ((w as f32 * scale).round().max(1.0)) as u32;
+                let nh = ((h as f32 * scale).round().max(1.0)) as u32;
+                if nw != w || nh != h {
+                    let rgba = image::RgbaImage::from_raw(w, h, pixels)?;
+                    let resized = image::imageops::resize(
+                        &rgba,
+                        nw,
+                        nh,
+                        image::imageops::FilterType::Triangle,
+                    );
+                    w = nw;
+                    h = nh;
+                    pixels = resized.into_raw();
+                }
+            }
+            Some((w, h, Rc::new(pixels)))
         });
     DRAW_CACHE.with(|c| c.borrow_mut().insert(key, out.clone()));
     out
@@ -121,6 +163,43 @@ fn render_adaptive(rv: RCtx<'_>, res_id: u32) -> Option<(u32, u32, Rc<Vec<u8>>)>
         blit_scaled(&mut canvas, SZ, &px, w as usize, h as usize, ox, oy, tw, th);
     }
     Some((SZ as u32, SZ as u32, Rc::new(canvas)))
+}
+
+/// Resolve the resting-state item of a `<selector>` drawable. XML order
+/// matters: Android picks the first item whose state constraints match,
+/// so `state_pressed=true` is skipped while explicit negative states such
+/// as `state_pressed=false` and the unqualified default item match.
+fn render_selector(rv: RCtx<'_>, res_id: u32) -> Option<(u32, u32, Rc<Vec<u8>>)> {
+    let els = rv.res.document(res_id)?;
+    els.iter().find(|e| e.depth == 0 && e.name == "selector")?;
+    let item = els
+        .iter()
+        .filter(|e| e.depth == 1 && e.name == "item")
+        .find(|el| {
+            el.attrs.iter().all(|a| {
+                if !a.name.starts_with("state_") {
+                    return true;
+                }
+                match a.value {
+                    // Enabled is true in the normal resting state; every
+                    // other positive state constraint is not.
+                    Value::Bool(true) | Value::Int(1) => a.name == "state_enabled",
+                    // Negative state constraints match the resting state.
+                    Value::Bool(false) | Value::Int(0) => true,
+                    _ => false,
+                }
+            })
+        })?;
+    let Some(Value::Reference(child)) = item.android("drawable") else {
+        return None;
+    };
+    drawable_bitmap(
+        RCtx {
+            depth: rv.depth + 1,
+            ..rv
+        },
+        *child,
+    )
 }
 
 /// Resolve a `<bitmap android:src="..."/>` wrapper to its image pixels.
@@ -307,6 +386,32 @@ pub(crate) fn drawable_for_res(vm: &mut Vm, res_id: u32) -> V {
             host(vm, "Landroid/graphics/drawable/Drawable;", HostState::Empty)
         }
     }
+}
+
+/// Platform `Resources/Context.getDrawable` representation for a vector.
+/// Appcompat paths intentionally receive VectorDrawableCompat, but core
+/// framework accessors on API 24+ expose android.graphics.drawable
+/// .VectorDrawable. Keep the rasterized bitmap payload identical so the
+/// existing host bitmap drawing path applies to either wrapper.
+pub(crate) fn framework_drawable_for_res(vm: &mut Vm, res_id: u32) -> V {
+    let compat = drawable_for_res(vm, res_id);
+    let is_vector = rctx(vm).is_some_and(|rv| root_is(rv, res_id, "vector"));
+    if !is_vector {
+        return compat;
+    }
+    let bitmap = match compat {
+        V::Ref(h) => pseudo_get(vm, h, P_BITMAP_SLOT),
+        _ => None,
+    };
+    let d = host(
+        vm,
+        "Landroid/graphics/drawable/VectorDrawable;",
+        HostState::Empty,
+    );
+    if let (V::Ref(dh), Some(bmp)) = (d, bitmap) {
+        pseudo_set(vm, dh, P_BITMAP_SLOT, bmp);
+    }
+    d
 }
 
 /// Output pixels per viewport unit — a 24-unit icon renders at 96px.
@@ -865,7 +970,7 @@ pub(crate) fn drawable_flat_color(rv: RCtx<'_>, res_id: u32) -> Option<u32> {
             "shape" => {
                 // handled by its <solid> child below
             }
-            "solid" | "color" | "stroke" => {
+            "solid" | "color" => {
                 if let Some(c) = color_attr(rv, el, "color") {
                     return Some(c);
                 }

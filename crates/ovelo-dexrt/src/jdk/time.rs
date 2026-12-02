@@ -509,11 +509,185 @@ fn timezone_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
 // ---------------------------------------------------------------------
 // java.time
 
+fn formatter_pattern(vm: &Vm, v: V) -> String {
+    match v {
+        V::Ref(h) => match vm.heap.get(h) {
+            Some(Obj::Host {
+                state: HostState::StrBuf(p),
+                ..
+            }) => p.clone(),
+            _ => "yyyy-MM-dd".into(),
+        },
+        _ => "yyyy-MM-dd".into(),
+    }
+}
+
+/// Small but useful java.time formatter subset. Literal letters pass
+/// through; the common ISO/localized fields used by apps are expanded.
+fn format_time_pattern(pattern: &str, ms: i64) -> String {
+    let (y, mo, d, h, mi, sec, _) = ms_fields(ms);
+    let months = [
+        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+    ];
+    let chars: Vec<char> = pattern.chars().collect();
+    let mut out = String::new();
+    let mut i = 0;
+    while i < chars.len() {
+        if chars[i] == '\'' {
+            i += 1;
+            while i < chars.len() && chars[i] != '\'' {
+                out.push(chars[i]);
+                i += 1;
+            }
+            i += 1;
+            continue;
+        }
+        let c = chars[i];
+        let mut n = 1;
+        while i + n < chars.len() && chars[i + n] == c {
+            n += 1;
+        }
+        i += n;
+        match c {
+            'y' | 'u' => {
+                if n <= 2 {
+                    out.push_str(&format!("{:02}", y % 100));
+                } else {
+                    out.push_str(&format!("{y:0width$}", width = n.max(4)));
+                }
+            }
+            'M' | 'L' => {
+                if n >= 3 {
+                    out.push_str(months[(mo - 1).clamp(0, 11) as usize]);
+                } else if n == 2 {
+                    out.push_str(&format!("{mo:02}"));
+                } else {
+                    out.push_str(&mo.to_string());
+                }
+            }
+            'd' => {
+                if n >= 2 {
+                    out.push_str(&format!("{d:02}"));
+                } else {
+                    out.push_str(&d.to_string());
+                }
+            }
+            'H' => out.push_str(&format!("{h:0width$}", width = n.max(1))),
+            'm' => out.push_str(&format!("{mi:0width$}", width = n.max(1))),
+            's' => out.push_str(&format!("{sec:0width$}", width = n.max(1))),
+            'a' => out.push_str(if h < 12 { "AM" } else { "PM" }),
+            'h' | 'K' => {
+                let hh = {
+                    let x = h % 12;
+                    if x == 0 {
+                        12
+                    } else {
+                        x
+                    }
+                };
+                out.push_str(&format!("{hh:0width$}", width = n.max(1)));
+            }
+            'E' => {
+                let dow = (ms.div_euclid(86_400_000) + 3).rem_euclid(7);
+                out.push_str(["Thu", "Fri", "Sat", "Sun", "Mon", "Tue", "Wed"][dow as usize]);
+            }
+            _ => out.extend(std::iter::repeat_n(c, n)),
+        }
+    }
+    out
+}
+
+fn format_temporal(vm: &Vm, fmt: V, temporal: V) -> String {
+    format_time_pattern(&formatter_pattern(vm, fmt), millis_of(vm, temporal))
+}
+
+fn zoneddatetime_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+    if matches!(name, "now" | "ofInstant" | "parse") {
+        return Ok(match name {
+            "now" => Some(Some(host(
+                vm,
+                "Ljava/time/ZonedDateTime;",
+                HostState::Millis(now_ms()),
+            ))),
+            "ofInstant" => Some(Some(host(
+                vm,
+                "Ljava/time/ZonedDateTime;",
+                HostState::Millis(
+                    millis_of(vm, args.first().copied().unwrap_or(V::I64(0)))
+                        + zone_off_ms(vm, args.get(1).copied().unwrap_or(V::I64(0))),
+                ),
+            ))),
+            _ => {
+                let t = sv(vm, args.first().copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+                Some(Some(host(
+                    vm,
+                    "Ljava/time/ZonedDateTime;",
+                    HostState::Millis(parse_date(&t)),
+                )))
+            }
+        });
+    }
+    let ms = millis_of(vm, args[0]);
+    let (y, mo, d, h, mi, sec, _) = ms_fields(ms);
+    Ok(match name {
+        "toLocalDate" => Some(Some(host(
+            vm,
+            "Ljava/time/LocalDate;",
+            HostState::Millis(ldate_days(ms) * 86_400_000),
+        ))),
+        "toLocalTime" => Some(Some(host(
+            vm,
+            "Ljava/time/LocalTime;",
+            HostState::Millis(ms.rem_euclid(86_400_000)),
+        ))),
+        "toLocalDateTime" => Some(Some(host(
+            vm,
+            "Ljava/time/LocalDateTime;",
+            HostState::Millis(ms),
+        ))),
+        "toInstant" => Some(Some(host(vm, "Ljava/time/Instant;", HostState::Millis(ms)))),
+        "getZone" => Some(Some(host(
+            vm,
+            "Ljava/time/ZoneId;",
+            HostState::StrBuf("UTC".into()),
+        ))),
+        "getYear" => Some(Some(V::I32(y as i32))),
+        "getMonth" => Some(Some(month_obj(vm, mo))),
+        "getMonthValue" => Some(Some(V::I32(mo as i32))),
+        "getDayOfMonth" => Some(Some(V::I32(d as i32))),
+        "getHour" => Some(Some(V::I32(h as i32))),
+        "getMinute" => Some(Some(V::I32(mi as i32))),
+        "getSecond" => Some(Some(V::I32(sec as i32))),
+        "plusDays" | "minusDays" => {
+            let sign = if name.starts_with("plus") { 1 } else { -1 };
+            Some(Some(host(
+                vm,
+                "Ljava/time/ZonedDateTime;",
+                HostState::Millis(
+                    ms + sign * i64v(args.get(1).copied().unwrap_or(V::I64(0))) * 86_400_000,
+                ),
+            )))
+        }
+        "format" => Some(Some(jstr(
+            vm,
+            &format_temporal(vm, args.get(1).copied().unwrap_or(V::Ref(0)), args[0]),
+        ))),
+        "toString" => Some(Some(jstr(
+            vm,
+            &format!("{y:04}-{mo:02}-{d:02}T{h:02}:{mi:02}:{sec:02}Z"),
+        ))),
+        _ => None,
+    })
+}
+
 fn jtime_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     Ok(match (class, name) {
         ("Ljava/time/Instant;", "now") => Some(Some(host(vm, class, HostState::Millis(now_ms())))),
-        ("Ljava/time/Instant;", "ofEpochMilli" | "ofEpochSecond") => {
-            let ms = if name == "ofEpochMilli" {
+        ("Ljava/time/Instant;", "ofEpochMilli" | "ofEpochSecond" | "parse") => {
+            let ms = if name == "parse" {
+                let t = sv(vm, args.first().copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+                parse_date(t.trim_end_matches('Z'))
+            } else if name == "ofEpochMilli" {
                 i64v(args[0])
             } else {
                 i64v(args[0]) * 1000
@@ -521,6 +695,13 @@ fn jtime_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
             Some(Some(host(vm, class, HostState::Millis(ms))))
         }
         ("Ljava/time/Instant;", "toEpochMilli") => Some(Some(V::I64(millis_of(vm, args[0])))),
+        ("Ljava/time/Instant;", "toString") => {
+            let (y, mo, d, h, mi, sec, _) = ms_fields(millis_of(vm, args[0]));
+            Some(Some(jstr(
+                vm,
+                &format!("{y:04}-{mo:02}-{d:02}T{h:02}:{mi:02}:{sec:02}Z"),
+            )))
+        }
         ("Ljava/time/Instant;", "getEpochSecond") => {
             Some(Some(V::I64(millis_of(vm, args[0]) / 1000)))
         }
@@ -644,6 +825,42 @@ fn jtime_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
         }
         ("Ljava/time/Month;" | "Ljava/time/DayOfWeek;", "getDeclaringClass") => {
             Some(Some(class_obj(vm, class.into())))
+        }
+        ("Ljava/time/Clock;", "systemDefaultZone" | "systemUTC" | "system") => {
+            Some(Some(host(vm, class, HostState::Empty)))
+        }
+        ("Ljava/time/ZonedDateTime;", _) => zoneddatetime_call(vm, name, args)?,
+        ("Ljava/time/format/DateTimeFormatter;", "ofPattern") => Some(Some(host(
+            vm,
+            class,
+            HostState::StrBuf(
+                sv(vm, args.first().copied().unwrap_or(V::Ref(0))).unwrap_or_default(),
+            ),
+        ))),
+        ("Ljava/time/format/DateTimeFormatter;", "ofLocalizedDate") => Some(Some(host(
+            vm,
+            class,
+            HostState::StrBuf("MMM d, yyyy".into()),
+        ))),
+        ("Ljava/time/format/DateTimeFormatter;", "ofLocalizedTime") => {
+            Some(Some(host(vm, class, HostState::StrBuf("HH:mm".into()))))
+        }
+        ("Ljava/time/format/DateTimeFormatter;", "ofLocalizedDateTime") => Some(Some(host(
+            vm,
+            class,
+            HostState::StrBuf("MMM d, yyyy HH:mm".into()),
+        ))),
+        (
+            "Ljava/time/format/DateTimeFormatter;",
+            "withLocale" | "withZone" | "withChronology" | "withDecimalStyle",
+        ) => Some(Some(args[0])),
+        ("Ljava/time/format/DateTimeFormatter;", "format") => Some(Some(jstr(
+            vm,
+            &format_temporal(vm, args[0], args.get(1).copied().unwrap_or(V::Ref(0))),
+        ))),
+        ("Ljava/time/format/DateTimeFormatter;", "toString") => {
+            let p = formatter_pattern(vm, args[0]);
+            Some(Some(jstr(vm, &p)))
         }
         ("Ljava/time/LocalDate;", _) => localdate_call(vm, name, args)?,
         ("Ljava/time/LocalTime;", _) => localtime_call(vm, name, args)?,
@@ -975,10 +1192,26 @@ fn localdate_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
                 ((y & -2048) ^ ((y << 11) + (mo << 6) + d)) as i32,
             )))
         }
-        "atTime" | "atStartOfDay" => Some(Some(host(
+        "atTime" => Some(Some(host(
             vm,
             "Ljava/time/LocalDateTime;",
             HostState::Millis(ms),
+        ))),
+        "atStartOfDay" => {
+            let zoned = args.len() > 1;
+            Some(Some(host(
+                vm,
+                if zoned {
+                    "Ljava/time/ZonedDateTime;"
+                } else {
+                    "Ljava/time/LocalDateTime;"
+                },
+                HostState::Millis(ms),
+            )))
+        }
+        "format" => Some(Some(jstr(
+            vm,
+            &format_temporal(vm, args.get(1).copied().unwrap_or(V::Ref(0)), args[0]),
         ))),
         "toString" => Some(Some(jstr(vm, &format!("{y:04}-{mo:02}-{d:02}")))),
         _ => None,

@@ -2172,6 +2172,17 @@ fn universal(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &[V]) -> Rt<
     // UUID implements these object operations from its 128-bit value in
     // the collections module; the generic identity/object-id versions
     // would make equal UUIDs and serialized UUID strings unusable.
+    // java.time value objects own their ISO/debug representations and
+    // value equality. The universal object fallback otherwise wins before
+    // the time module and serializes them as generic host dates.
+    if class.starts_with("Ljava/time/") && matches!(name, "toString" | "hashCode" | "equals") {
+        return Ok(None);
+    }
+    // CharBuffer.toString exposes its remaining character content; the
+    // identity fallback would make Charset decoding produce unusable text.
+    if class.contains("CharBuffer") && name == "toString" {
+        return Ok(None);
+    }
     if class == "Ljava/math/BigInteger;" && name == "toString" {
         return Ok(None);
     }
@@ -3231,6 +3242,9 @@ pub(crate) fn ifield(vm: &Vm, h: u32, owner: &str, name: &str) -> Option<V> {
             Some(V::I32(0))
         }
         ("Landroid/content/res/Configuration;", "orientation") => Some(V::I32(1)),
+        ("Landroid/content/res/Configuration;", "locale") => {
+            Some(pseudo_get(vm, h, P_DATA).unwrap_or(V::Ref(0)))
+        }
         // `getConfiguration` stores uiMode in P_META (the class has no
         // dex field index to mint); `isSystemInDarkMode` reads it here.
         ("Landroid/content/res/Configuration;", "uiMode") => {
@@ -3745,11 +3759,13 @@ pub(crate) fn host_supers(d: &str) -> &'static [&'static str] {
         "Ljava/util/TimeZone;" => &["Ljava/io/Serializable;", "Ljava/lang/Cloneable;", OBJ],
         "Ljava/util/SimpleTimeZone;" => &["Ljava/util/TimeZone;", OBJ],
         // ----- java.time
+        "Ljava/time/Clock;" => &[OBJ],
         "Ljava/time/Instant;" => &["Ljava/lang/Comparable;", "Ljava/io/Serializable;", OBJ],
+        "Ljava/time/chrono/ChronoZonedDateTime;" => &[OBJ],
+        "Ljava/time/chrono/ChronoLocalDate;" => &[OBJ],
         "Ljava/time/LocalDate;"
         | "Ljava/time/LocalTime;"
         | "Ljava/time/LocalDateTime;"
-        | "Ljava/time/ZonedDateTime;"
         | "Ljava/time/OffsetDateTime;"
         | "Ljava/time/OffsetTime;"
         | "Ljava/time/Duration;"
@@ -3763,6 +3779,11 @@ pub(crate) fn host_supers(d: &str) -> &'static [&'static str] {
         "Ljava/net/Proxy$Type;" => &[
             "Ljava/lang/Enum;",
             "Ljava/lang/Comparable;",
+            "Ljava/io/Serializable;",
+            OBJ,
+        ],
+        "Ljava/time/ZonedDateTime;" => &[
+            "Ljava/time/chrono/ChronoZonedDateTime;",
             "Ljava/io/Serializable;",
             OBJ,
         ],
@@ -3792,6 +3813,15 @@ pub(crate) fn host_supers(d: &str) -> &'static [&'static str] {
         "Ljava/io/InputStream;" => &["Ljava/io/Closeable;", OBJ],
         "Ljava/io/OutputStream;" => &["Ljava/io/Closeable;", "Ljava/io/Flushable;", OBJ],
         "Ljava/io/FilterInputStream;" => &["Ljava/io/InputStream;", OBJ],
+        "Ljava/util/zip/InflaterInputStream;" => {
+            &["Ljava/io/FilterInputStream;", "Ljava/io/InputStream;", OBJ]
+        }
+        "Ljava/util/zip/ZipInputStream;" => &[
+            "Ljava/util/zip/InflaterInputStream;",
+            "Ljava/io/FilterInputStream;",
+            "Ljava/io/InputStream;",
+            OBJ,
+        ],
         "Ljava/io/FilterOutputStream;" => &["Ljava/io/OutputStream;", OBJ],
         "Ljava/io/BufferedInputStream;" => {
             &["Ljava/io/FilterInputStream;", "Ljava/io/InputStream;", OBJ]
@@ -3877,6 +3907,10 @@ pub(crate) fn host_supers(d: &str) -> &'static [&'static str] {
             OBJ,
         ],
         "Ljava/nio/charset/Charset;" => &["Ljava/lang/Comparable;", OBJ],
+        "Lorg/w3c/dom/Node;" | "Lorg/w3c/dom/NodeList;" => &[OBJ],
+        "Lorg/w3c/dom/Document;" | "Lorg/w3c/dom/Element;" => &["Lorg/w3c/dom/Node;", OBJ],
+        "Lorg/w3c/dom/Text;" => &["Lorg/w3c/dom/CharacterData;", "Lorg/w3c/dom/Node;", OBJ],
+        "Lorg/w3c/dom/CharacterData;" => &["Lorg/w3c/dom/Node;", OBJ],
         "Ljava/nio/charset/StandardCharsets;"
         | "Ljava/nio/charset/CharsetEncoder;"
         | "Ljava/nio/charset/CharsetDecoder;"
@@ -4012,6 +4046,9 @@ pub(crate) fn host_supers(d: &str) -> &'static [&'static str] {
         "Landroid/app/ProgressDialog;" => {
             &["Landroid/app/AlertDialog;", "Landroid/app/Dialog;", OBJ]
         }
+        "Landroid/app/DatePickerDialog;" | "Landroid/app/TimePickerDialog;" => {
+            &["Landroid/app/AlertDialog;", "Landroid/app/Dialog;", OBJ]
+        }
         "Landroid/app/AlertDialog$Builder;" => &[OBJ],
         "Landroid/app/Fragment;"
         | "Landroid/app/FragmentManager;"
@@ -4025,6 +4062,8 @@ pub(crate) fn host_supers(d: &str) -> &'static [&'static str] {
         | "Landroid/app/NotificationChannelGroup;"
         | "Landroid/app/AlarmManager;"
         | "Landroid/app/KeyguardManager;"
+        | "Landroid/app/LocaleManager;"
+        | "Landroid/icu/util/ULocale;"
         | "Landroid/app/SearchManager;"
         | "Landroid/app/DownloadManager;"
         | "Landroid/app/UiModeManager;"
@@ -4122,6 +4161,12 @@ pub(crate) fn host_supers(d: &str) -> &'static [&'static str] {
             "Landroid/view/ViewGroup;",
             OBJ,
         ],
+        "Landroid/widget/Gallery;" => &[
+            "Landroid/widget/AbsSpinner;",
+            "Landroid/widget/AdapterView;",
+            "Landroid/view/ViewGroup;",
+            OBJ,
+        ],
         "Landroid/widget/Adapter;"
         | "Landroid/widget/ListAdapter;"
         | "Landroid/widget/SpinnerAdapter;" => &[OBJ],
@@ -4132,6 +4177,9 @@ pub(crate) fn host_supers(d: &str) -> &'static [&'static str] {
             OBJ,
         ],
         "Landroid/widget/ArrayAdapter;" => &["Landroid/widget/BaseAdapter;", OBJ],
+        "Landroid/widget/CursorAdapter;" => &["Landroid/widget/BaseAdapter;", OBJ],
+        "Landroid/widget/ResourceCursorAdapter;" => &["Landroid/widget/CursorAdapter;", OBJ],
+        "Landroid/widget/SimpleCursorAdapter;" => &["Landroid/widget/ResourceCursorAdapter;", OBJ],
         // TextClock/Chronometer/DigitalClock are TextViews — guest
         // widgets (MyTextClock) extend them and must check-cast to View.
         "Landroid/widget/TextClock;"
@@ -4209,13 +4257,22 @@ pub(crate) fn host_supers(d: &str) -> &'static [&'static str] {
             "Landroid/view/View;",
             OBJ,
         ],
+        "Landroid/widget/NumberPicker;" => &[
+            "Landroid/widget/LinearLayout;",
+            "Landroid/view/ViewGroup;",
+            "Landroid/view/View;",
+            OBJ,
+        ],
+        "Landroid/widget/DatePicker;" | "Landroid/widget/TimePicker;" => &[
+            "Landroid/widget/LinearLayout;",
+            "Landroid/view/ViewGroup;",
+            "Landroid/view/View;",
+            OBJ,
+        ],
         "Landroid/widget/PopupWindow;"
         | "Landroid/widget/PopupMenu;"
         | "Landroid/widget/CheckedTextView;"
         | "Landroid/widget/CalendarView;"
-        | "Landroid/widget/DatePicker;"
-        | "Landroid/widget/TimePicker;"
-        | "Landroid/widget/NumberPicker;"
         | "Landroid/widget/SearchView;"
         | "Landroid/widget/TabHost;"
         | "Landroid/widget/TabWidget;"
@@ -4223,14 +4280,10 @@ pub(crate) fn host_supers(d: &str) -> &'static [&'static str] {
         | "Landroid/widget/ExpandableListView;"
         | "Landroid/widget/QuickContactBadge;"
         | "Landroid/widget/SimpleAdapter;"
-        | "Landroid/widget/CursorAdapter;"
-        | "Landroid/widget/ResourceCursorAdapter;"
-        | "Landroid/widget/SimpleCursorAdapter;"
         | "Landroid/widget/Scroller;"
         | "Landroid/widget/OverScroller;"
         | "Landroid/widget/EdgeEffect;"
         | "Landroid/widget/ZoomControls;"
-        | "Landroid/widget/Gallery;"
         | "Landroid/widget/Filter;"
         | "Landroid/widget/Filterable;"
         | "Landroid/widget/AdapterViewFlipper;" => &[OBJ],

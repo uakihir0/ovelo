@@ -29,6 +29,8 @@ pub(crate) fn call(
         crc32_call(vm, name, args)
     } else if class == "Ljava/util/zip/Inflater;" {
         inflater_call(vm, name, args)?
+    } else if class == "Ljava/util/zip/ZipInputStream;" {
+        zip_stream_call(vm, name, args)
     } else if class == "Ljava/util/jar/JarFile;" || class == "Ljava/util/zip/ZipFile;" {
         zip_file_call(vm, class, name, args)
     } else if class == "Ljava/util/jar/JarEntry;" || class == "Ljava/util/zip/ZipEntry;" {
@@ -407,6 +409,7 @@ pub(crate) fn call(
         // `in` field — the java ctor would have stored it.
         if let Some(V::Ref(this)) = args.first() {
             let wrapped = args.get(1).copied().unwrap_or(V::Ref(0));
+            pseudo_set(vm, *this, P_DATA, wrapped);
             field_set(vm, *this, "Ljava/io/FilterInputStream;", "in", wrapped);
         }
         Some(None)
@@ -449,7 +452,7 @@ pub(crate) fn call(
     {
         format_call(vm, name, args)
     } else if class == "Lorg/json/JSONObject;" {
-        json_obj(vm, name, args)?
+        json_obj(vm, name, sig, args)?
     } else if class == "Lorg/json/JSONArray;" {
         json_arr(vm, name, args)
     } else if class == "Ljavax/net/ssl/TrustManagerFactory;" {
@@ -1050,6 +1053,18 @@ fn atomic_file_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>
             }
             None
         }
+        "openRead" => {
+            let guest = path_of(vm);
+            match std::fs::File::open(fspath(vm, &guest)) {
+                Ok(file) => Some(host(vm, "Ljava/io/FileInputStream;", HostState::File(file))),
+                Err(_) => {
+                    return Err(vm.throw_builtin(
+                        "Ljava/io/FileNotFoundException;",
+                        "AtomicFile base file not found",
+                    ));
+                }
+            }
+        }
         "readFully" => {
             let guest = path_of(vm);
             let bytes = std::fs::read(fspath(vm, &guest)).unwrap_or_default();
@@ -1392,6 +1407,101 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             _ => {}
         }
     }
+    // Real readable files (AtomicFile/FileInputStream): byte reads must
+    // consume the host file. Without this FileInputStream reports EOF
+    // immediately, so persistence readers decode an empty string.
+    if matches!(name, "read" | "available" | "skip" | "close")
+        && matches!(
+            vm.heap.get(this),
+            Some(Obj::Host {
+                state: HostState::File(_),
+                ..
+            })
+        )
+    {
+        match name {
+            "read" => {
+                use std::io::Read as _;
+                if args.len() == 1 {
+                    let mut b = [0u8; 1];
+                    let n = match vm.heap.get_mut(this) {
+                        Some(Obj::Host {
+                            state: HostState::File(f),
+                            ..
+                        }) => f.read(&mut b).unwrap_or(0),
+                        _ => 0,
+                    };
+                    return Ok(Some(Some(if n == 0 {
+                        V::I32(-1)
+                    } else {
+                        V::I32(b[0] as i8 as i32)
+                    })));
+                }
+                let len = first_array_len.unwrap_or(0);
+                let off = args.get(2).map(|v| i64v(*v).max(0) as usize).unwrap_or(0);
+                let want = args
+                    .get(3)
+                    .map(|v| i64v(*v).max(0) as usize)
+                    .unwrap_or(len.saturating_sub(off))
+                    .min(len.saturating_sub(off));
+                let mut buf = vec![0u8; want];
+                let n = match vm.heap.get_mut(this) {
+                    Some(Obj::Host {
+                        state: HostState::File(f),
+                        ..
+                    }) => f.read(&mut buf).unwrap_or(0),
+                    _ => 0,
+                };
+                if n == 0 && want != 0 {
+                    return Ok(Some(Some(V::I32(-1))));
+                }
+                if let Some(&V::Ref(dst)) = args.get(1) {
+                    if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(dst) {
+                        for (i, b) in buf.iter().take(n).enumerate() {
+                            if off + i < data.len() {
+                                data[off + i] = V::I32(*b as i8 as i32);
+                            }
+                        }
+                    }
+                }
+                return Ok(Some(Some(V::I32(n as i32))));
+            }
+            "available" => {
+                use std::io::Seek as _;
+                let n = match vm.heap.get_mut(this) {
+                    Some(Obj::Host {
+                        state: HostState::File(f),
+                        ..
+                    }) => {
+                        let end = f.metadata().map(|m| m.len()).unwrap_or(0);
+                        let pos = f.stream_position().unwrap_or(end);
+                        end.saturating_sub(pos).min(i32::MAX as u64) as i32
+                    }
+                    _ => 0,
+                };
+                return Ok(Some(Some(V::I32(n))));
+            }
+            "skip" => {
+                use std::io::Seek as _;
+                let n = i64v(args.get(1).copied().unwrap_or(V::I64(0))).max(0);
+                let took = match vm.heap.get_mut(this) {
+                    Some(Obj::Host {
+                        state: HostState::File(f),
+                        ..
+                    }) => {
+                        let end = f.metadata().map(|m| m.len()).unwrap_or(0);
+                        let pos = f.stream_position().unwrap_or(end);
+                        let took = (n as u64).min(end.saturating_sub(pos));
+                        let _ = f.seek(std::io::SeekFrom::Start(pos + took));
+                        took
+                    }
+                    _ => 0,
+                };
+                return Ok(Some(Some(V::I64(took as i64))));
+            }
+            _ => return Ok(Some(None)),
+        }
+    }
     // Char-backed readers (StringReader & friends): real char reads.
     if let Some(Obj::Host {
         state: HostState::Chars(data, pos, mark),
@@ -1551,7 +1661,15 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     // UTF-8 and write it to that file. FileWriter itself is converted to
     // this shape by its constructor below; OutputStreamWriter reaches it
     // through the wrapped FileOutputStream in P_DATA.
-    if matches!(name, "write" | "append" | "flush" | "close") {
+    let byte_array_write = name == "write"
+        && matches!(
+            args.get(1).and_then(|v| match v {
+                V::Ref(h) => vm.heap.get(*h),
+                _ => None,
+            }),
+            Some(Obj::Array { elem, .. }) if elem == "B"
+        );
+    if matches!(name, "write" | "append" | "flush" | "close") && !byte_array_write {
         let target = wrapped_writer(vm, this).unwrap_or(this);
         let file_sink = matches!(
             vm.heap.get(target),
@@ -3468,10 +3586,18 @@ fn json_value(vm: &mut Vm, b: &[char], i: &mut usize, depth: u32) -> Option<V> {
                 "null" | "null." | "" => Some(V::Ref(0)),
                 _ => {
                     if c == '-' || c.is_ascii_digit() {
-                        tok.parse::<i64>()
-                            .map(V::I64)
-                            .or_else(|_| tok.parse::<f64>().map(V::F64))
-                            .ok()
+                        if let Ok(i) = tok.parse::<i64>() {
+                            let (desc, v) = if i32::try_from(i).is_ok() {
+                                ("Ljava/lang/Integer;", V::I32(i as i32))
+                            } else {
+                                ("Ljava/lang/Long;", V::I64(i))
+                            };
+                            Some(host(vm, desc, HostState::Slot(v)))
+                        } else if let Ok(f) = tok.parse::<f64>() {
+                            Some(host(vm, "Ljava/lang/Double;", HostState::Slot(V::F64(f))))
+                        } else {
+                            None
+                        }
                     } else {
                         None
                     }
@@ -3551,6 +3677,22 @@ fn json_dump_d(vm: &Vm, v: V, depth: u32) -> String {
                     }
                 }
                 Some(Obj::Host {
+                    desc,
+                    state: HostState::Slot(v),
+                    ..
+                }) if matches!(
+                    desc.as_str(),
+                    "Ljava/lang/Byte;"
+                        | "Ljava/lang/Short;"
+                        | "Ljava/lang/Integer;"
+                        | "Ljava/lang/Long;"
+                        | "Ljava/lang/Float;"
+                        | "Ljava/lang/Double;"
+                ) =>
+                {
+                    fmt_v(*v)
+                }
+                Some(Obj::Host {
                     state: HostState::Map(m),
                     ..
                 }) => format!(
@@ -3618,7 +3760,7 @@ fn json_coerce_number(vm: &Vm, v: V, name: &str) -> V {
     }
 }
 
-fn json_obj(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+fn json_obj(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     let h = match args.first() {
         Some(V::Ref(h)) => *h,
         _ => return Ok(None),
@@ -3644,7 +3786,30 @@ fn json_obj(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             None
         }
         "put" | "accumulate" | "append" => {
-            map_put(vm, h, args[1], args.get(2).copied().unwrap_or(V::Ref(0)));
+            let mut v = args.get(2).copied().unwrap_or(V::Ref(0));
+            // org.json stores the primitive overloads as boxed Number /
+            // Boolean objects. Apps legitimately inspect them with
+            // `instanceof Integer`, so raw dex primitives must not leak
+            // into the container representation.
+            let boxed = match (sig, v) {
+                ("(Ljava/lang/String;I)Lorg/json/JSONObject;", V::I32(i)) => {
+                    Some(("Ljava/lang/Integer;", V::I32(i)))
+                }
+                ("(Ljava/lang/String;J)Lorg/json/JSONObject;", V::I64(i)) => {
+                    Some(("Ljava/lang/Long;", V::I64(i)))
+                }
+                ("(Ljava/lang/String;D)Lorg/json/JSONObject;", V::F64(f)) => {
+                    Some(("Ljava/lang/Double;", V::F64(f)))
+                }
+                ("(Ljava/lang/String;Z)Lorg/json/JSONObject;", V::I32(i)) => {
+                    Some(("Ljava/lang/Boolean;", V::I32(i)))
+                }
+                _ => None,
+            };
+            if let Some((desc, inner)) = boxed {
+                v = host(vm, desc, HostState::Slot(inner));
+            }
+            map_put(vm, h, args[1], v);
             Some(V::Ref(h))
         }
         "get" | "opt" => match map_get(vm, h, args[1]) {
@@ -6089,6 +6254,241 @@ fn byte_arr(vm: &mut Vm, bytes: &[u8]) -> V {
         "B",
         bytes.iter().map(|b| V::I32(*b as i8 as i32)).collect(),
     )
+}
+
+/// Recursively snapshot the bytes behind a small input-stream chain.
+/// ZipInputStream is normally constructed around resource/asset byte
+/// streams; eagerly buffering those streams is sufficient for the APK
+/// resource zips this runtime targets.
+fn byte_stream_snapshot(vm: &Vm, v: V, depth: usize) -> Option<(std::rc::Rc<Vec<u8>>, usize)> {
+    if depth > 8 {
+        return None;
+    }
+    let V::Ref(h) = v else { return None };
+    if let Some(Obj::Host {
+        state: HostState::Bytes(bytes, pos),
+        ..
+    }) = vm.heap.get(h)
+    {
+        return Some((bytes.clone(), *pos));
+    }
+    let inner = pseudo_get(vm, h, P_DATA)
+        .or_else(|| {
+            [
+                "Ljava/io/FilterInputStream;",
+                "Ljava/io/BufferedInputStream;",
+                "Ljava/io/InputStream;",
+            ]
+            .iter()
+            .find_map(|owner| field_get(vm, h, owner, "in"))
+        })
+        .and_then(|v| match v {
+            V::Ref(inner) if inner != 0 && inner != h => Some(V::Ref(inner)),
+            _ => None,
+        })?;
+    byte_stream_snapshot(vm, inner, depth + 1)
+}
+
+fn zip_stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
+    let this = args.first().copied().unwrap_or(V::Ref(0));
+    match name {
+        "<init>" => {
+            let source = args.get(1).copied().unwrap_or(V::Ref(0));
+            let (bytes, _) = byte_stream_snapshot(vm, source, 0)
+                .unwrap_or_else(|| (std::rc::Rc::new(Vec::new()), 0));
+            let data = bytes.as_ref().clone();
+            let mut entries = ovelo_apk::zip::parse_central_directory(
+                &data,
+                &ovelo_apk::zip::ZipLimits::default(),
+            )
+            .map(|(_, entries)| entries)
+            .unwrap_or_default();
+            // ZipInputStream exposes local-file order; central-directory
+            // order normally agrees, but the format does not require it.
+            entries.sort_by_key(|entry| entry.local_header_offset);
+            replace_host_state(
+                vm,
+                this,
+                "Ljava/util/zip/ZipInputStream;",
+                HostState::ZipStream {
+                    bytes: std::rc::Rc::new(data),
+                    entries: std::rc::Rc::new(entries),
+                    next: 0,
+                    current: None,
+                    pos: 0,
+                },
+            );
+            Some(None)
+        }
+        "getNextEntry" => {
+            enum Next {
+                End,
+                Entry {
+                    bytes: std::rc::Rc<Vec<u8>>,
+                    entry: ovelo_apk::zip::CentralEntry,
+                },
+            }
+            let action = match this {
+                V::Ref(h) => match vm.heap.get_mut(h) {
+                    Some(Obj::Host {
+                        state:
+                            HostState::ZipStream {
+                                bytes,
+                                entries,
+                                next,
+                                current,
+                                pos,
+                            },
+                        ..
+                    }) => {
+                        if *next >= entries.len() {
+                            Next::End
+                        } else {
+                            let entry = entries[*next].clone();
+                            *next += 1;
+                            let data = ovelo_apk::zip::read_entry(bytes, &entry)
+                                .ok()
+                                .unwrap_or_default();
+                            let current_bytes = std::rc::Rc::new(data);
+                            *current = Some(current_bytes.clone());
+                            *pos = 0;
+                            Next::Entry {
+                                bytes: bytes.clone(),
+                                entry,
+                            }
+                        }
+                    }
+                    _ => Next::End,
+                },
+                _ => Next::End,
+            };
+            match action {
+                Next::End => Some(Some(V::Ref(0))),
+                Next::Entry { bytes, entry, .. } => Some(Some(host(
+                    vm,
+                    "Ljava/util/zip/ZipEntry;",
+                    HostState::ZipEntry {
+                        bytes,
+                        entry,
+                        cert_der: None,
+                    },
+                ))),
+            }
+        }
+        "closeEntry" => {
+            if let V::Ref(h) = this {
+                if let Some(Obj::Host {
+                    state: HostState::ZipStream { current, pos, .. },
+                    ..
+                }) = vm.heap.get_mut(h)
+                {
+                    *current = None;
+                    *pos = 0;
+                }
+            }
+            Some(None)
+        }
+        "available" => {
+            let n = match this {
+                V::Ref(h) => match vm.heap.get(h) {
+                    Some(Obj::Host {
+                        state: HostState::ZipStream { current, pos, .. },
+                        ..
+                    }) => current.as_ref().is_some_and(|bytes| *pos < bytes.len()) as i32,
+                    _ => 0,
+                },
+                _ => 0,
+            };
+            Some(Some(V::I32(n)))
+        }
+        "close" => {
+            if let V::Ref(h) = this {
+                if let Some(Obj::Host {
+                    state:
+                        HostState::ZipStream {
+                            current,
+                            pos,
+                            next,
+                            entries,
+                            ..
+                        },
+                    ..
+                }) = vm.heap.get_mut(h)
+                {
+                    *current = None;
+                    *pos = 0;
+                    *next = entries.len();
+                }
+            }
+            Some(None)
+        }
+        "read" => {
+            enum ReadOut {
+                One(i32),
+                Chunk(Vec<u8>),
+                End,
+            }
+            let want = if args.len() > 3 {
+                i64v(args[3]).max(0) as usize
+            } else {
+                match args.get(1) {
+                    Some(V::Ref(ah)) => match vm.heap.get(*ah) {
+                        Some(Obj::Array { data, .. }) => data.len(),
+                        _ => 0,
+                    },
+                    _ => 0,
+                }
+            };
+            let out = match this {
+                V::Ref(h) => match vm.heap.get_mut(h) {
+                    Some(Obj::Host {
+                        state: HostState::ZipStream { current, pos, .. },
+                        ..
+                    }) => {
+                        let Some(bytes) = current.clone() else {
+                            return Some(Some(V::I32(-1)));
+                        };
+                        if *pos >= bytes.len() {
+                            ReadOut::End
+                        } else if args.len() == 1 {
+                            let b = bytes[*pos] as i32;
+                            *pos += 1;
+                            ReadOut::One(b)
+                        } else {
+                            let n = want.min(bytes.len() - *pos);
+                            let chunk = bytes[*pos..*pos + n].to_vec();
+                            *pos += n;
+                            ReadOut::Chunk(chunk)
+                        }
+                    }
+                    _ => ReadOut::End,
+                },
+                _ => ReadOut::End,
+            };
+            match out {
+                ReadOut::One(b) => Some(Some(V::I32(b))),
+                ReadOut::End => Some(Some(V::I32(-1))),
+                ReadOut::Chunk(chunk) => {
+                    let off = if args.len() > 3 {
+                        i64v(args[2]).max(0) as usize
+                    } else {
+                        0
+                    };
+                    if let Some(V::Ref(dst)) = args.get(1) {
+                        if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(*dst) {
+                            for (i, b) in chunk.iter().enumerate() {
+                                if let Some(slot) = data.get_mut(off + i) {
+                                    *slot = V::I32(*b as i8 as i32);
+                                }
+                            }
+                        }
+                    }
+                    Some(Some(V::I32(chunk.len() as i32)))
+                }
+            }
+        }
+        _ => None,
+    }
 }
 
 fn zip_file_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V>> {

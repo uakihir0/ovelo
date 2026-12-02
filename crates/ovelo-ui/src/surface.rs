@@ -641,6 +641,18 @@ mod tests {
     }
 
     #[test]
+    fn float_fill_simple_triangle() {
+        let mut s = Surface::new(10, 10).unwrap();
+        s.fill_polys_f32(
+            &[vec![2.0, 1.0, 8.0, 8.0, 1.0, 8.0]],
+            false,
+            false,
+            Color::srgb(255, 255, 255),
+        );
+        assert_eq!(s.pixel(4, 5).a, 255);
+    }
+
+    #[test]
     fn float_fill_ignores_non_finite_edges() {
         let mut s = Surface::new(8, 8).unwrap();
         s.fill_polys_f32(

@@ -99,6 +99,8 @@ struct Attrib {
     /// Direct `Buffer` handle (non-VBO form) when positive; negative
     /// = the negated id of the VBO bound at pointer time; 0 = none.
     buf: i32,
+    /// `glVertexAttribDivisor`: 0 advances per vertex, 1 per instance.
+    divisor: i32,
     enabled: bool,
 }
 
@@ -120,6 +122,13 @@ struct GlState {
     prims: Vec<Prim>,
     // ----- GLES20 program-pipeline state -----
     attribs: HashMap<i32, Attrib>,
+    /// Vertex-array-object state. GLES30 keeps attribute bindings and
+    /// the element-array binding inside the VAO; apps that configure
+    /// several meshes once and then only bind a VAO otherwise look as
+    /// if every draw reused the last mesh.
+    vao_attribs: HashMap<i32, HashMap<i32, Attrib>>,
+    vao_idxbuf: HashMap<i32, i32>,
+    current_vao: i32,
     attrib_names: HashMap<i32, String>,
     vbos: HashMap<i32, Vec<u8>>,
     /// Detected byte order per vbo — guest buffer writes can land
@@ -132,6 +141,20 @@ struct GlState {
     /// Uniform locations -> uploaded values (matrix uniforms are
     /// 16-float; `uni_names` holds the shader names).
     uniforms: HashMap<i32, Vec<f32>>,
+    /// Uniform location -> program that owned the upload. Uniforms in
+    /// GLES are program state; reusing a location across programs must
+    /// not leak one shader's matrices into another.
+    uniform_prog: HashMap<i32, i32>,
+    uniform_lookup: HashMap<(i32, String), i32>,
+    attrib_lookup: HashMap<(i32, String), i32>,
+    shader_srcs: HashMap<i32, String>,
+    program_shaders: HashMap<i32, Vec<i32>>,
+    /// Program -> in-shader layout location -> attribute name. GLES3
+    /// programs reuse small location numbers for unrelated attributes,
+    /// so a global location->name map cannot represent them.
+    prog_attrib_names: HashMap<i32, HashMap<i32, String>>,
+    /// Program selected by `glUseProgram` for subsequent uniform uploads.
+    current_program: i32,
     uni_names: HashMap<i32, String>,
     /// `GL_BLEND` enable — when off, source alpha is ignored
     /// (framebuffer write is opaque), so recorded colors force a=1.
@@ -166,6 +189,9 @@ impl GlState {
             size: (0, 0),
             prims: Vec::new(),
             attribs: HashMap::new(),
+            vao_attribs: HashMap::new(),
+            vao_idxbuf: HashMap::new(),
+            current_vao: 0,
             attrib_names: HashMap::new(),
             vbos: HashMap::new(),
             vbo_le: HashMap::new(),
@@ -173,6 +199,13 @@ impl GlState {
             vbo_idx: 0,
             next_id: 1,
             uniforms: HashMap::new(),
+            uniform_prog: HashMap::new(),
+            uniform_lookup: HashMap::new(),
+            attrib_lookup: HashMap::new(),
+            shader_srcs: HashMap::new(),
+            program_shaders: HashMap::new(),
+            prog_attrib_names: HashMap::new(),
+            current_program: 0,
             uni_names: HashMap::new(),
             blend: false,
             tex_unit: 0,
@@ -254,7 +287,7 @@ fn f32v(v: &V) -> f32 {
     match v {
         V::F32(f) => *f,
         V::F64(d) => *d as f32,
-        V::I32(i) => *i as f32,
+        V::I32(i) => f32::from_bits(*i as u32),
         V::I64(l) => *l as f32,
         _ => 0.0,
     }
@@ -601,6 +634,7 @@ fn to_ops(st: &GlState) -> Vec<CanvasOp> {
             argb: col(i),
             tint_argb: None,
             text_size: 0.0,
+            text_scale_x: 1.0,
             align: 0,
             style: 0,
             stroke_w: st.line_w,
@@ -1528,13 +1562,14 @@ fn tex_id_at(
     tidx_a: &Option<Attrib>,
     samplers: &[(i32, String)],
     i: usize,
+    inst: usize,
 ) -> Option<Arc<TexImg>> {
     if !uv_ok || samplers.is_empty() {
         return None;
     }
     let ti = tidx_a
         .as_ref()
-        .map(|a| attr_at(vm, st, a, i)[0] as i32)
+        .map(|a| attr_inst(vm, st, a, i, inst)[0] as i32)
         .unwrap_or(0);
     let loc = samplers
         .iter()
@@ -1618,6 +1653,106 @@ fn attr_at(vm: &Vm, st: &GlState, a: &Attrib, i: usize) -> [f32; 4] {
     o
 }
 
+fn attr_inst(vm: &Vm, st: &GlState, a: &Attrib, vertex: usize, inst: usize) -> [f32; 4] {
+    attr_at(vm, st, a, if a.divisor == 0 { vertex } else { inst })
+}
+
+fn parse_shader_attribs(src: &str) -> HashMap<i32, String> {
+    let mut out = HashMap::new();
+    // Shader sources are often concatenated into one Java string line.
+    // Split at semicolons rather than newlines so in-source layout
+    // declarations are found in either form.
+    for stmt in src.split(';') {
+        let line = stmt.trim();
+        if !(line.contains("layout") && line.contains("location") && line.contains(" in ")) {
+            continue;
+        }
+        let Some(eq) = line.find('=') else { continue };
+        let num: String = line[eq + 1..]
+            .chars()
+            .take_while(|c| c.is_ascii_whitespace() || c.is_ascii_digit())
+            .filter(|c| c.is_ascii_digit())
+            .collect();
+        let Ok(loc) = num.parse::<i32>() else {
+            continue;
+        };
+        let Some(ins) = line.rfind(" in ") else {
+            continue;
+        };
+        let rest = line[ins + 4..].trim_start();
+        let name = rest
+            .split_whitespace()
+            .nth(1)
+            .unwrap_or("")
+            .trim_end_matches(';');
+        if !name.is_empty() {
+            out.insert(loc, name.to_string());
+        }
+    }
+    out
+}
+
+fn attrib_name(st: &GlState, loc: i32, fallback: &str) -> String {
+    st.prog_attrib_names
+        .get(&st.current_program)
+        .and_then(|m| m.get(&loc))
+        .cloned()
+        .unwrap_or_else(|| fallback.to_string())
+}
+
+fn put_uniform(st: &mut GlState, loc: i32, vals: Vec<f32>) {
+    st.uniform_prog.insert(loc, st.current_program);
+    st.uniforms.insert(loc, vals);
+}
+
+fn uniform_scalar(st: &GlState, wanted: &str) -> f32 {
+    st.uni_names
+        .iter()
+        .find(|(loc, name)| {
+            name.eq_ignore_ascii_case(wanted)
+                && st.uniform_prog.get(*loc).copied().unwrap_or(0) == st.current_program
+        })
+        .and_then(|(loc, _)| st.uniforms.get(loc))
+        .and_then(|v| v.first())
+        .copied()
+        .unwrap_or(0.0)
+}
+
+fn uniform_vec(st: &GlState, wanted: &str) -> Option<Vec<f32>> {
+    st.uni_names
+        .iter()
+        .find(|(loc, name)| {
+            name.eq_ignore_ascii_case(wanted)
+                && st.uniform_prog.get(*loc).copied().unwrap_or(0) == st.current_program
+        })
+        .and_then(|(loc, _)| st.uniforms.get(loc))
+        .cloned()
+}
+
+/// Approximate the constant output of simple fragment shaders. GLES
+/// programs often have no vertex-color attribute: their color is a
+/// uniform (`uColor`) or, for full-screen gradient shaders, endpoints
+/// such as `uTop`/`uBottom`. Falling back to GL's fixed-function white
+/// makes those programs cover the entire scene with opaque white.
+fn fragment_color(st: &GlState) -> u32 {
+    if let Some(v) = uniform_vec(st, "uColor") {
+        if v.len() >= 3 {
+            return argb(&[v[0], v[1], v[2], v.get(3).copied().unwrap_or(1.0)]);
+        }
+    }
+    if let (Some(top), Some(bottom)) = (uniform_vec(st, "uTop"), uniform_vec(st, "uBottom")) {
+        if top.len() >= 3 && bottom.len() >= 3 {
+            return argb(&[
+                (top[0] + bottom[0]) * 0.5,
+                (top[1] + bottom[1]) * 0.5,
+                (top[2] + bottom[2]) * 0.5,
+                1.0,
+            ]);
+        }
+    }
+    st.color
+}
+
 /// The composite transform guests upload via `glUniformMatrix4fv`.
 /// Some apps ship one "mvp" uniform; engines like Korge upload
 /// `u_ProjMat`/`u_ViewMat`/`u_ModelMat` separately — compose those in
@@ -1627,7 +1762,9 @@ fn mvp_uniform(st: &GlState) -> Option<[f32; 16]> {
     let mat_at = |pred: &dyn Fn(&str) -> bool| -> Option<[f32; 16]> {
         let mut out = None;
         for (&loc, name) in &st.uni_names {
-            if pred(&name.to_lowercase()) {
+            if pred(&name.to_lowercase())
+                && st.uniform_prog.get(&loc).copied().unwrap_or(0) == st.current_program
+            {
                 if let Some(v) = st.uniforms.get(&loc) {
                     if v.len() >= 16 {
                         let mut m = [0.0f32; 16];
@@ -1712,6 +1849,10 @@ fn detect_idx_le(data: &[u8], off: usize, w: usize, n: usize) -> bool {
 /// vertex indices to emit (glDrawArrays: a range; glDrawElements: the
 /// decoded index list).
 fn record20(vm: &Vm, st: &mut GlState, mode: i32, idxs: &[i32]) {
+    record20_one(vm, st, mode, idxs, 0)
+}
+
+fn record20_one(vm: &Vm, st: &mut GlState, mode: i32, idxs: &[i32], inst: usize) {
     let find = |n: &str| -> Option<Attrib> {
         st.attribs
             .values()
@@ -1798,8 +1939,9 @@ fn record20(vm: &Vm, st: &mut GlState, mode: i32, idxs: &[i32]) {
     }
     let col_a = st
         .attribs
-        .values()
-        .find(|a| a.enabled && a.name.contains("olor"))
+        .iter()
+        .find(|(loc, a)| a.enabled && attrib_name(st, **loc, &a.name).contains("olor"))
+        .map(|(_, a)| a)
         .cloned()
         .or_else(|| {
             // Normalized ubyte vectors at size 3-4 are virtually always
@@ -1814,6 +1956,32 @@ fn record20(vm: &Vm, st: &mut GlState, mode: i32, idxs: &[i32]) {
         });
     let ctr_a = find("inCenter");
     let rad_a = find("inRadiusSquared");
+    let attr_named = |wanted: &str| {
+        st.attribs
+            .iter()
+            .find(|(loc, a)| {
+                a.enabled && attrib_name(st, **loc, &a.name).eq_ignore_ascii_case(wanted)
+            })
+            .map(|(_, a)| a)
+            .cloned()
+    };
+    let center_a = attr_named("aCenter");
+    let normal_a = attr_named("aNormal");
+    let tangent_a = attr_named("aTangent");
+    let mut quad_a = attr_named("aQuad");
+    if quad_a.is_none() && center_a.is_some() && tangent_a.is_some() {
+        // In-source attribute locations are global in this approximation;
+        // a later shader can overwrite location 0's name. For the
+        // center+normal+tangent sticker vertex format, the vec2 at the
+        // lowest offset is the quad coordinate.
+        quad_a = st
+            .attribs
+            .values()
+            .filter(|a| a.enabled && a.ty == 0x1406 && a.size == 2)
+            .min_by_key(|a| a.off)
+            .cloned();
+    }
+    let lift = uniform_scalar(st, "uLift");
     // Texturing: an enabled float vec2 attrib named *tex*/*uv* is the
     // UV source; an optional index attrib (*TexIndex*) selects which
     // sampler uniform the vertex feeds (Korge's a_Tex/a_TexIndex).
@@ -1869,16 +2037,53 @@ fn record20(vm: &Vm, st: &mut GlState, mode: i32, idxs: &[i32]) {
     let mut last_c: Option<(f32, f32, f32)> = None;
     for &i in idxs {
         let i = i.max(0) as usize;
-        let p = attr_at(vm, st, &pos_a, i);
+        let p0 = attr_inst(vm, st, &pos_a, i, inst);
+        let p = if let (Some(qa), Some(ca), Some(na), Some(ta)) =
+            (&quad_a, &center_a, &normal_a, &tangent_a)
+        {
+            // Twist Cubee's sticker vertex shader:
+            // center + normal*lift + tangent*q.x + cross(normal,tangent)*q.y.
+            let q = attr_inst(vm, st, qa, i, inst);
+            let c = attr_inst(vm, st, ca, i, inst);
+            let n = attr_inst(vm, st, na, i, inst);
+            let t = attr_inst(vm, st, ta, i, inst);
+            let cross = [
+                n[1] * t[2] - n[2] * t[1],
+                n[2] * t[0] - n[0] * t[2],
+                n[0] * t[1] - n[1] * t[0],
+            ];
+            [
+                c[0] + n[0] * lift + t[0] * q[0] + cross[0] * q[1],
+                c[1] + n[1] * lift + t[1] * q[0] + cross[1] * q[1],
+                c[2] + n[2] * lift + t[2] * q[0] + cross[2] * q[1],
+                1.0,
+            ]
+        } else if st
+            .attribs
+            .iter()
+            .find(|(_, a)| std::ptr::eq(*a, &pos_a))
+            .map(|(loc, a)| attrib_name(st, *loc, &a.name))
+            .unwrap_or_else(|| pos_a.name.clone())
+            .eq_ignore_ascii_case("aPos")
+        {
+            if let Some(ca) = &center_a {
+                let c = attr_inst(vm, st, ca, i, inst);
+                [p0[0] + c[0], p0[1] + c[1], p0[2] + c[2], 1.0]
+            } else {
+                p0
+            }
+        } else {
+            p0
+        };
         let mut col = match &col_a {
-            Some(a) => argb(&attr_at(vm, st, a, i)),
-            None => st.color,
+            Some(a) => argb(&attr_inst(vm, st, a, i, inst)),
+            None => fragment_color(st),
         };
         if !st.blend {
             col |= 0xFF00_0000;
         }
         if let (Some(ca), Some(ra)) = (&ctr_a, &rad_a) {
-            let c = attr_at(vm, st, ca, i);
+            let c = attr_inst(vm, st, ca, i, inst);
             let r = attr_at(vm, st, ra, i);
             // inCenter/inRadiusSquared are already pixel-space (the
             // renderer world->px-transforms them on the guest side).
@@ -1901,9 +2106,9 @@ fn record20(vm: &Vm, st: &mut GlState, mode: i32, idxs: &[i32]) {
         verts.push(to_px([p[0], p[1], p[2], 1.0]));
         colors.push(col);
         if let Some(a) = &uv_a {
-            let u = attr_at(vm, st, a, i);
+            let u = attr_inst(vm, st, a, i, inst);
             uvs.push((u[0], u[1]));
-            tex_ids.push(tex_id_at(vm, st, true, &tidx_a, &samplers, i));
+            tex_ids.push(tex_id_at(vm, st, true, &tidx_a, &samplers, i, inst));
         }
     }
     if mode >= 0 {
@@ -1932,7 +2137,10 @@ pub(crate) fn call_static(
     if class == "Landroid/opengl/Matrix;" {
         return Ok(matrix_call(vm, name, args));
     }
-    if class != "Landroid/opengl/GLES20;" && class != "Landroid/opengl/GLES11Ext;" {
+    if !matches!(
+        class,
+        "Landroid/opengl/GLES20;" | "Landroid/opengl/GLES30;" | "Landroid/opengl/GLES11Ext;"
+    ) {
         return Ok(None);
     }
     if crate::dbg_flag("OVELO_DRAWDBG") {
@@ -1956,21 +2164,50 @@ pub(crate) fn call_static(
             };
             Some(V::Ref(vm.intern_str(s)))
         }
+        "glAttachShader" => {
+            state(GL20, |s| {
+                s.program_shaders.entry(i(0)).or_default().push(i(1));
+            });
+            None
+        }
+        "glLinkProgram" => {
+            state(GL20, |s| {
+                let mut names = HashMap::new();
+                if let Some(shaders) = s.program_shaders.get(&i(0)) {
+                    for sh in shaders {
+                        if let Some(src) = s.shader_srcs.get(sh) {
+                            for (loc, name) in parse_shader_attribs(src) {
+                                names.insert(loc, name);
+                            }
+                        }
+                    }
+                }
+                s.prog_attrib_names.insert(i(0), names);
+            });
+            None
+        }
         "glCreateShader" | "glCreateProgram" | "glGetAttribLocation" | "glGetUniformLocation" => {
             Some(V::I32(state(GL20, |s| {
                 if name.starts_with("glGet") {
+                    let program = i(0);
                     let key = gstr(vm, args.get(1).unwrap_or(&V::I32(0)));
-                    let map = if name.contains("Attrib") {
-                        &mut s.attrib_names
+                    let uniform = name.contains("Uniform");
+                    let lookup = if uniform {
+                        &mut s.uniform_lookup
                     } else {
-                        &mut s.uni_names
+                        &mut s.attrib_lookup
                     };
-                    if let Some((&loc, _)) = map.iter().find(|(_, n)| **n == key) {
+                    if let Some(&loc) = lookup.get(&(program, key.clone())) {
                         return loc;
                     }
                     let loc = s.next_id;
                     s.next_id += 1;
-                    map.insert(loc, key);
+                    lookup.insert((program, key.clone()), loc);
+                    if uniform {
+                        s.uni_names.insert(loc, key);
+                    } else {
+                        s.attrib_names.insert(loc, key);
+                    }
                     loc
                 } else {
                     let id = s.next_id;
@@ -1978,6 +2215,42 @@ pub(crate) fn call_static(
                     id
                 }
             })))
+        }
+        "glGenVertexArrays" => {
+            let n = i(0).max(0);
+            if let V::Ref(h) = args.get(1).copied().unwrap_or(V::I32(0)) {
+                let ids: Vec<i32> = state(GL20, |s| {
+                    (0..n)
+                        .map(|_| {
+                            let id = s.next_id;
+                            s.next_id += 1;
+                            id
+                        })
+                        .collect()
+                });
+                if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(h) {
+                    let off = i(2).max(0) as usize;
+                    for (k, id) in ids.iter().enumerate() {
+                        if let Some(slot) = data.get_mut(off + k) {
+                            *slot = V::I32(*id);
+                        }
+                    }
+                }
+            }
+            None
+        }
+        "glBindVertexArray" => {
+            let next = i(0);
+            state(GL20, |s| {
+                if s.current_vao != next {
+                    s.vao_attribs.insert(s.current_vao, s.attribs.clone());
+                    s.vao_idxbuf.insert(s.current_vao, s.vbo_idx);
+                    s.attribs = s.vao_attribs.get(&next).cloned().unwrap_or_default();
+                    s.vbo_idx = s.vao_idxbuf.get(&next).copied().unwrap_or(0);
+                    s.current_vao = next;
+                }
+            });
+            None
         }
         "glGenBuffers" | "glGenTextures" | "glGenFramebuffers" | "glGenRenderbuffers" => {
             let n = i(0).max(0);
@@ -2124,9 +2397,18 @@ pub(crate) fn call_static(
                         stride: i(4),
                         off,
                         buf,
+                        divisor: 0,
                         enabled: true,
                     },
                 );
+            });
+            None
+        }
+        "glVertexAttribDivisor" => {
+            state(GL20, |s| {
+                if let Some(a) = s.attribs.get_mut(&i(0)) {
+                    a.divisor = i(1);
+                }
             });
             None
         }
@@ -2184,15 +2466,23 @@ pub(crate) fn call_static(
                     );
                 }
             }
-            state(GL20, |s| {
-                s.uniforms.insert(loc, vals);
-            });
+            state(GL20, |s| put_uniform(s, loc, vals));
             None
         }
         "glDrawArrays" => {
             let (mode, first, count) = (i(0), i(1), i(2).max(0));
             let idxs: Vec<i32> = (first..first + count).collect();
             state(GL20, |s| record20(vm, s, mode, &idxs));
+            None
+        }
+        "glDrawArraysInstanced" => {
+            let (mode, first, count, instances) = (i(0), i(1), i(2).max(0), i(3).max(0));
+            let idxs: Vec<i32> = (first..first + count).collect();
+            state(GL20, |s| {
+                for inst in 0..instances as usize {
+                    record20_one(vm, s, mode, &idxs, inst);
+                }
+            });
             None
         }
         "glDrawElements" => {
@@ -2234,6 +2524,43 @@ pub(crate) fn call_static(
                 }
             }
             let _ = mode;
+            None
+        }
+        "glDrawElementsInstanced" => {
+            let (mode, count, ty, instances) = (i(0), i(1).max(0), i(2), i(4).max(0));
+            let idxs: Vec<i32> = match args.get(3) {
+                Some(V::Ref(b)) if *b != 0 => (0..count as usize)
+                    .map(|k| read_idx(vm, *b, ty, k))
+                    .collect(),
+                _ => {
+                    let off = i(3).max(0) as usize;
+                    state(GL20, |s| {
+                        let w = elem_w(ty);
+                        match s.vbos.get(&s.vbo_idx) {
+                            Some(d) => {
+                                let le = s.vbo_le.get(&s.vbo_idx).copied().unwrap_or(true);
+                                (0..count as usize)
+                                    .map(|k| {
+                                        let at = off + k * w;
+                                        let mut v = 0u64;
+                                        for j in 0..w {
+                                            let b = if le { at + j } else { at + w - 1 - j };
+                                            v |= (d.get(b).copied().unwrap_or(0) as u64) << (8 * j);
+                                        }
+                                        v as i32
+                                    })
+                                    .collect()
+                            }
+                            None => Vec::new(),
+                        }
+                    })
+                }
+            };
+            state(GL20, |s| {
+                for inst in 0..instances as usize {
+                    record20_one(vm, s, mode, &idxs, inst);
+                }
+            });
             None
         }
         "glClear" => {
@@ -2520,20 +2847,27 @@ pub(crate) fn call_static(
             });
             None
         }
+        "glShaderSource" => {
+            let src = gstr(vm, args.get(1).unwrap_or(&V::I32(0)));
+            state(GL20, |s| {
+                s.shader_srcs.insert(i(0), src);
+            });
+            None
+        }
+        "glUseProgram" => {
+            state(GL20, |s| s.current_program = i(0));
+            None
+        }
         "glUniform1i" => {
             let (loc, v) = (i(0), f(1));
-            state(GL20, |s| {
-                s.uniforms.insert(loc, vec![v]);
-            });
+            state(GL20, |s| put_uniform(s, loc, vec![v]));
             None
         }
         "glUniform1f" | "glUniform2f" | "glUniform3f" | "glUniform4f" | "glUniform2i"
         | "glUniform3i" | "glUniform4i" => {
             let loc = i(0);
             let vals: Vec<f32> = args[1..].iter().map(f32v).collect();
-            state(GL20, |s| {
-                s.uniforms.insert(loc, vals);
-            });
+            state(GL20, |s| put_uniform(s, loc, vals));
             None
         }
         "glUniform1fv" | "glUniform2fv" | "glUniform3fv" | "glUniform4fv" => {
@@ -2545,9 +2879,7 @@ pub(crate) fn call_static(
                 args.get(3).unwrap_or(&V::I32(0)),
                 n,
             );
-            state(GL20, |s| {
-                s.uniforms.insert(loc, vals);
-            });
+            state(GL20, |s| put_uniform(s, loc, vals));
             None
         }
         "glGetShaderInfoLog" | "glGetProgramInfoLog" => Some(V::Ref(vm.intern_str(""))),

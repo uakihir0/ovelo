@@ -2,7 +2,7 @@
 //! Their algorithms and externally visible state remain the dex object
 //! model; only the byte/char scanning loops execute natively.
 
-use super::{i32v, jdynstr, pseudo_get, pseudo_set, sv};
+use super::{i32v, i64v, jdynstr, pseudo_get, pseudo_set, sv};
 use crate::value::{Obj, V};
 use crate::Vm;
 use ovelo_error::Result;
@@ -812,7 +812,102 @@ fn register_string_lexer(vm: &mut Vm) {
     }
 }
 
+fn kotlin_rand(vm: &mut Vm, h: u32) -> u64 {
+    let key = 0xFFFD_FD70u64;
+    let old = pseudo_get(vm, h, key).map(i64v).unwrap_or_else(|| {
+        crate::jdk::now_mono_ms() ^ (h as i64).wrapping_mul(0x9e3779b97f4a7c15u64.cast_signed())
+    }) as u64;
+    let mut x = old ^ (crate::jdk::now_mono_ms() as u64).rotate_left(17);
+    x ^= x << 13;
+    x ^= x >> 7;
+    x ^= x << 17;
+    pseudo_set(vm, h, key, V::I64(x as i64));
+    x
+}
+
+fn register_kotlin_random(vm: &mut Vm) {
+    fn next(vm: &mut Vm, h: u32, a: &[V]) -> V {
+        let bits = (kotlin_rand(vm, h) >> 16) as u32;
+        V::I32(match a.len() {
+            1 => bits as i32,
+            2 => (bits % i32v(a.get(1).copied().unwrap_or(V::I32(1))).max(1) as u32) as i32,
+            3 => {
+                let lo = i32v(a.get(1).copied().unwrap_or(V::I32(0)));
+                let hi = i32v(a.get(2).copied().unwrap_or(V::I32(0)));
+                let span = hi.wrapping_sub(lo).max(1) as u32;
+                lo.wrapping_add((bits % span) as i32)
+            }
+            _ => bits as i32,
+        })
+    }
+    for owner in [
+        "Lkotlin/random/Random;",
+        "Lkotlin/random/Random$Default;",
+        "Lkotlin/random/AbstractPlatformRandom;",
+        "Lkotlin/random/jdk8/PlatformThreadLocalRandom;",
+    ] {
+        for (name, sig) in [
+            ("nextInt", "()I"),
+            ("nextInt", "(I)I"),
+            ("nextInt", "(II)I"),
+            ("nextBits", "(I)I"),
+        ] {
+            let _ = vm.register_host(
+                owner,
+                name,
+                sig,
+                Rc::new(RefCell::new(|vm: &mut Vm, a: &[V]| {
+                    let h = this(a);
+                    Ok(Some(next(vm, h, a)))
+                })) as crate::HostCall,
+            );
+        }
+    }
+}
+
+fn register_ranges(vm: &mut Vm) {
+    // Kotlin's integer progression getters live on the superclass while
+    // call sites target IntRange. Resolve those hot accessor calls against
+    // the same dex instance fields rather than falling through to zero.
+    for owner in ["Lkotlin/ranges/IntRange;", "Lkotlin/ranges/IntProgression;"] {
+        for (name, field_name) in [
+            ("getFirst", "first"),
+            ("getLast", "last"),
+            ("getStep", "step"),
+        ] {
+            let _ = vm.register_host(
+                owner,
+                name,
+                "()I",
+                Rc::new(RefCell::new(move |vm: &mut Vm, a: &[V]| {
+                    Ok(Some(
+                        field(vm, this(a), "Lkotlin/ranges/IntProgression;", field_name)
+                            .unwrap_or(V::I32(0)),
+                    ))
+                })) as crate::HostCall,
+            );
+        }
+        let _ = vm.register_host(
+            owner,
+            "isEmpty",
+            "()Z",
+            Rc::new(RefCell::new(|vm: &mut Vm, a: &[V]| {
+                let h = this(a);
+                let first = field(vm, h, "Lkotlin/ranges/IntProgression;", "first")
+                    .map(i32v)
+                    .unwrap_or(0);
+                let last = field(vm, h, "Lkotlin/ranges/IntProgression;", "last")
+                    .map(i32v)
+                    .unwrap_or(0);
+                Ok(Some(V::I32((first > last) as i32)))
+            })) as crate::HostCall,
+        );
+    }
+}
+
 pub(crate) fn register(vm: &mut Vm) {
+    register_kotlin_random(vm);
+    register_ranges(vm);
     register_seq(vm);
     register_writer(vm);
     register_lexer(vm);

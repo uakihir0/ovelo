@@ -905,17 +905,23 @@ fn sensor_manager_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<
         "getDefaultSensor" => {
             let ty = args.get(1).copied().map(i32v).unwrap_or(0);
             Some(match ty {
-                // TYPE_ACCELEROMETER and TYPE_GRAVITY cover the common game
-                // input path; sensors that need fusion hardware stay absent.
-                1 | 9 => Some(make_sensor(vm, ty)),
+                // Expose the motion sensors apps commonly probe. Values are
+                // synthesized; magnetic/rotation-vector sensors are fixed
+                // rather than absent so compass-style apps stay interactive.
+                1 | 2 | 9 | 11 => Some(make_sensor(vm, ty)),
                 _ => Some(V::Ref(0)),
             })
         }
         "getSensorList" => {
             let ty = args.get(1).copied().map(i32v).unwrap_or(0);
             let sensors = match ty {
-                1 | 9 => vec![make_sensor(vm, ty)],
-                -1 => vec![make_sensor(vm, 1), make_sensor(vm, 9)],
+                1 | 2 | 9 | 11 => vec![make_sensor(vm, ty)],
+                -1 => vec![
+                    make_sensor(vm, 1),
+                    make_sensor(vm, 2),
+                    make_sensor(vm, 9),
+                    make_sensor(vm, 11),
+                ],
                 _ => vec![],
             };
             Some(Some(host(
@@ -932,7 +938,7 @@ fn sensor_manager_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<
             if manager == 0
                 || listener == 0
                 || sensor == 0
-                || !matches!(sensor_type(vm, sensor), 1 | 9)
+                || !matches!(sensor_type(vm, sensor), 1 | 2 | 9 | 11)
             {
                 Some(Some(V::I32(0)))
             } else {
@@ -998,6 +1004,63 @@ fn sensor_manager_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<
             set_sensor_registrations(vm, manager, regs);
             Some(None)
         }
+        "getRotationMatrixFromVector" => {
+            let (r, q) = match (args.first(), args.get(1)) {
+                (Some(V::Ref(r)), Some(V::Ref(q))) => (*r, *q),
+                _ => (0, 0),
+            };
+            let qv: Vec<f32> = match vm.heap.get(q) {
+                Some(Obj::Array { data, .. }) => data.iter().map(|v| f64v(*v) as f32).collect(),
+                _ => Vec::new(),
+            };
+            let (x, y, z) = (
+                qv.first().copied().unwrap_or(0.0),
+                qv.get(1).copied().unwrap_or(0.0),
+                qv.get(2).copied().unwrap_or(0.0),
+            );
+            let w = qv
+                .get(3)
+                .copied()
+                .unwrap_or((1.0 - x * x - y * y - z * z).max(0.0).sqrt());
+            let m = [
+                1.0 - 2.0 * (y * y + z * z),
+                2.0 * (x * y - z * w),
+                2.0 * (x * z + y * w),
+                2.0 * (x * y + z * w),
+                1.0 - 2.0 * (x * x + z * z),
+                2.0 * (y * z - x * w),
+                2.0 * (x * z - y * w),
+                2.0 * (y * z + x * w),
+                1.0 - 2.0 * (x * x + y * y),
+            ];
+            if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(r) {
+                for (i, v) in m.into_iter().enumerate() {
+                    if let Some(slot) = data.get_mut(i) {
+                        *slot = V::F32(v);
+                    }
+                }
+            }
+            Some(None)
+        }
+        "getRotationMatrix" => {
+            let r = match args.first() {
+                Some(V::Ref(r)) => *r,
+                _ => 0,
+            };
+            // Gravity is predominantly +z in the synthetic sensor model.
+            // Emit the identity rotation, which is the correct upright
+            // device orientation and keeps compass math total rather than
+            // returning failure for partially sampled sensors.
+            let m = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0];
+            if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(r) {
+                for (i, v) in m.into_iter().enumerate() {
+                    if let Some(slot) = data.get_mut(i) {
+                        *slot = V::F32(v);
+                    }
+                }
+            }
+            Some(Some(V::I32(1)))
+        }
         "flush" => Some(Some(V::I32(1))),
         _ => None,
     })
@@ -1035,10 +1098,18 @@ fn sensor_runner_run(vm: &mut Vm, args: &[V]) -> Option<Option<V>> {
     if listener == 0 || sensor == 0 {
         return Some(None);
     }
-    let values = vm.alloc_array(
-        "F",
-        sensor_tilt_values(vm).into_iter().map(V::F32).collect(),
-    );
+    let ty = sensor_type(vm, sensor);
+    let vals: Vec<f32> = match ty {
+        // A simple fixed geomagnetic vector: enough for rotation-matrix
+        // fusion and a steady north-pointing compass on a host without
+        // magnetometer hardware.
+        2 => vec![0.0, 35.0, 25.0],
+        // Identity rotation vector (x,y,z,w). Apps that prefer the fused
+        // sensor therefore see a stable upright orientation.
+        11 => vec![0.0, 0.0, 0.0, 1.0],
+        _ => sensor_tilt_values(vm).to_vec(),
+    };
+    let values = vm.alloc_array("F", vals.into_iter().map(V::F32).collect());
     let event = host(vm, "Landroid/hardware/SensorEvent;", HostState::Empty);
     if let V::Ref(eh) = event {
         write_named_guest_field(vm, eh, "values", "[F", values);
@@ -1093,6 +1164,22 @@ pub(crate) fn call(
             if class_of(vm, V::Ref(h)) == "Landroid/app/NativeActivity;" {
                 native_activity_on_create(vm, h);
                 return Ok(Some(None));
+            }
+        }
+    }
+    if name == "onStartCommand" {
+        if let Some(V::Ref(h)) = args.first().copied() {
+            let desc = class_of(vm, V::Ref(h));
+            if vm.assignable_desc(&desc, "Landroid/app/IntentService;") {
+                // IntentService queues work onto a worker and stops when a
+                // start request is fully handled. The runtime scheduler is
+                // cooperative, so run the unit synchronously here and mirror
+                // the completion/result semantics for small command services.
+                let intent = args.get(1).copied().unwrap_or(V::Ref(0));
+                let start_id = args.get(3).copied().unwrap_or(V::I32(0));
+                let _ = vm.call_virtual(h, "onHandleIntent", &[intent]);
+                let _ = vm.call_virtual(h, "stopSelf", &[start_id]);
+                return Ok(Some(Some(V::I32(1))));
             }
         }
     }
@@ -1356,6 +1443,35 @@ pub(crate) fn call(
         }
     } else if class == "Landroid/text/format/DateUtils;" {
         match name {
+            "formatDateTime" => {
+                // Context receiver is args[0]; flags are Android's bitmask.
+                // Implement the common SHOW_TIME/SHOW_DATE combination used
+                // by legacy list rows rather than leaving the detail line empty.
+                let ms = args.get(1).copied().map(i64v).unwrap_or(0);
+                let flags = args.get(2).copied().map(i64v).unwrap_or(0);
+                let (y, mo, d, hh, mi, _, _) = time::ms_fields(ms);
+                let months = [
+                    "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov",
+                    "Dec",
+                ];
+                let date = format!("{} {}, {}", months[(mo.clamp(1, 12) - 1) as usize], d, y);
+                let hour12 = {
+                    let h = hh % 12;
+                    if h == 0 {
+                        12
+                    } else {
+                        h
+                    }
+                };
+                let time = format!("{}:{:02} {}", hour12, mi, if hh < 12 { "AM" } else { "PM" });
+                let out = match (flags & 0x10 != 0, flags & 0x1 != 0) {
+                    (true, true) => format!("{date}, {time}"),
+                    (true, false) => date,
+                    (false, true) => time,
+                    _ => format!("{date}, {time}"),
+                };
+                Some(Some(jstr(vm, &out)))
+            }
             "getRelativeTimeSpanString" => {
                 let start = if matches!(args.first(), Some(V::Ref(h)) if *h != 0) {
                     1
@@ -1446,6 +1562,136 @@ pub(crate) fn call(
         || class == "Landroid/app/Notification$MediaStyle;"
     {
         notification_call(vm, class, name, args)
+    } else if class == "Landroid/app/LocaleManager;" {
+        match name {
+            "getApplicationLocales" => {
+                let v = args
+                    .first()
+                    .and_then(|v| match v {
+                        V::Ref(h) => pseudo_get(vm, *h, u32::MAX - 961),
+                        _ => None,
+                    })
+                    .unwrap_or_else(|| {
+                        host(
+                            vm,
+                            "Landroid/os/LocaleList;",
+                            HostState::StrBuf(String::new()),
+                        )
+                    });
+                Some(Some(v))
+            }
+            "setApplicationLocales" => {
+                if let Some(V::Ref(h)) = args.first() {
+                    pseudo_set(
+                        vm,
+                        *h,
+                        u32::MAX - 961,
+                        args.get(1).copied().unwrap_or(V::Ref(0)),
+                    );
+                }
+                Some(None)
+            }
+            "getSystemLocales" => Some(Some(host(
+                vm,
+                "Landroid/os/LocaleList;",
+                HostState::StrBuf("en-US".into()),
+            ))),
+            _ => None,
+        }
+    } else if class == "Landroid/icu/util/ULocale;" {
+        match name {
+            "forLocale" => {
+                let tag = args
+                    .first()
+                    .and_then(|v| match v {
+                        V::Ref(h) => Some(super::io::locale_tag(vm, *h)),
+                        _ => None,
+                    })
+                    .unwrap_or_else(|| "en-US".into());
+                Some(Some(host(vm, class, HostState::StrBuf(tag))))
+            }
+            "addLikelySubtags" => {
+                let mut tag = args
+                    .first()
+                    .and_then(|v| {
+                        s(
+                            vm,
+                            match v {
+                                V::Ref(h) => *h,
+                                _ => 0,
+                            },
+                        )
+                    })
+                    .unwrap_or_else(|| "en-US".into());
+                let has_script = tag
+                    .split(['-', '_'])
+                    .skip(1)
+                    .any(|p| p.len() == 4 && p.chars().all(|c| c.is_ascii_alphabetic()));
+                if !has_script {
+                    let lang = tag
+                        .split(['-', '_'])
+                        .next()
+                        .unwrap_or("en")
+                        .to_ascii_lowercase();
+                    let script = match lang.as_str() {
+                        "ja" => "Jpan",
+                        "ko" => "Kore",
+                        "zh" => "Hans",
+                        "ru" | "uk" | "bg" | "sr" | "be" | "kk" | "ky" | "mk" | "mn" => "Cyrl",
+                        "ar" | "fa" | "ur" => "Arab",
+                        "he" | "iw" | "yi" => "Hebr",
+                        "hi" | "mr" | "ne" | "sa" => "Deva",
+                        "bn" | "as" => "Beng",
+                        "pa" => "Guru",
+                        "ta" => "Taml",
+                        "te" => "Telu",
+                        "kn" => "Knda",
+                        "ml" => "Mlym",
+                        "th" => "Thai",
+                        "el" => "Grek",
+                        _ => "Latn",
+                    };
+                    tag = format!("{lang}-{script}");
+                }
+                Some(Some(host(vm, class, HostState::StrBuf(tag))))
+            }
+            "getScript" => {
+                let tag = args
+                    .first()
+                    .and_then(|v| {
+                        s(
+                            vm,
+                            match v {
+                                V::Ref(h) => *h,
+                                _ => 0,
+                            },
+                        )
+                    })
+                    .unwrap_or_default();
+                let script = tag
+                    .split(['-', '_'])
+                    .skip(1)
+                    .find(|p| p.len() == 4 && p.chars().all(|c| c.is_ascii_alphabetic()))
+                    .unwrap_or("");
+                Some(Some(jstr(vm, script)))
+            }
+            "toLanguageTag" | "toString" | "getName" => {
+                let tag = args
+                    .first()
+                    .and_then(|v| {
+                        s(
+                            vm,
+                            match v {
+                                V::Ref(h) => *h,
+                                _ => 0,
+                            },
+                        )
+                    })
+                    .unwrap_or_default();
+                Some(Some(jstr(vm, &tag)))
+            }
+            _ => None,
+        }
     } else if class == "Landroid/app/ActivityManager;" {
         // Report a normal modern-device memory budget. Coil derives
         // its memory-cache byte capacity from these values; the
@@ -1788,6 +2034,12 @@ pub(crate) fn call(
         prefs_call(vm, name, args)?
     } else if class == "Landroid/app/AlertDialog$Builder;" {
         view::alert_builder_call(vm, name, args)
+    } else if matches!(
+        class,
+        "Landroid/app/DatePickerDialog;" | "Landroid/app/TimePickerDialog;"
+    ) {
+        view::picker_dialog_call(vm, class, name, args)
+            .or_else(|| dialog_call(vm, name, args).ok().flatten())
     } else if desc_is_a(class, "Landroid/app/Dialog;") {
         dialog_call(vm, name, args)?
     } else if desc_is_a(class, "Landroid/content/Context;")
@@ -2224,7 +2476,10 @@ pub(crate) fn call(
         }
     } else if class == "Lorg/xmlpull/v1/XmlPullParserFactory;" {
         xml::factory_call(vm, name, args)
-    } else if class.starts_with("Ljavax/xml/parsers/") || class.starts_with("Lorg/xml/sax/") {
+    } else if class.starts_with("Ljavax/xml/parsers/")
+        || class.starts_with("Lorg/xml/sax/")
+        || class.starts_with("Lorg/w3c/dom/")
+    {
         xml::sax_call(vm, class, name, args)?
     } else if class == "Landroid/content/res/XmlResourceParser;"
         || class == "Lorg/xmlpull/v1/XmlPullParser;"
@@ -3319,6 +3574,74 @@ pub(crate) fn call(
                     },
                 }
             }
+            _ => Some(Some(V::Ref(0))),
+        }
+    } else if class == "Landroid/hardware/camera2/CameraManager;"
+        || class == "Landroid/hardware/camera2/CameraCharacteristics;"
+    {
+        match (class, name) {
+            ("Landroid/hardware/camera2/CameraManager;", "getCameraIdList") => {
+                let id = jstr(vm, "0");
+                Some(Some(arr(vm, "Ljava/lang/String;", vec![id])))
+            }
+            ("Landroid/hardware/camera2/CameraManager;", "getCameraCharacteristics") => {
+                Some(Some(host(
+                    vm,
+                    "Landroid/hardware/camera2/CameraCharacteristics;",
+                    HostState::Empty,
+                )))
+            }
+            ("Landroid/hardware/camera2/CameraCharacteristics;", "get") => {
+                // The flashlight apps query FLASH_INFO_AVAILABLE and
+                // FLASH_INFO_STRENGTH_MAXIMUM_LEVEL through Key objects;
+                // expose one capable virtual torch instead of failing camera
+                // acquisition on a desktop host without camera hardware.
+                Some(Some(super::boxed_integer(vm, 10)))
+            }
+            ("Landroid/hardware/camera2/CameraManager;", "setTorchMode")
+            | ("Landroid/hardware/camera2/CameraManager;", "turnOnTorchWithStrengthLevel")
+            | ("Landroid/hardware/camera2/CameraManager;", "registerTorchCallback")
+            | ("Landroid/hardware/camera2/CameraManager;", "unregisterTorchCallback") => Some(None),
+            _ => Some(Some(V::Ref(0))),
+        }
+    } else if class == "Landroid/app/AlarmManager;"
+        || class == "Landroid/app/AlarmManager$AlarmClockInfo;"
+    {
+        match name {
+            // Desktop timers are foreground-process timers; they do not
+            // need Android's exact-alarm permission. Returning false makes
+            // apps divert into a system-settings activity that cannot exist
+            // here and abandons the otherwise valid timer setup.
+            "canScheduleExactAlarms" => Some(Some(V::I32(1))),
+            "<init>"
+            | "set"
+            | "setExact"
+            | "setAndAllowWhileIdle"
+            | "setExactAndAllowWhileIdle"
+            | "setAlarmClock"
+            | "setWindow"
+            | "cancel" => Some(None),
+            "getTriggerTime" => Some(Some(V::I64(0))),
+            _ => Some(Some(V::Ref(0))),
+        }
+    } else if class == "Landroid/app/NotificationChannel;"
+        || class == "Landroid/app/NotificationChannelGroup;"
+    {
+        match name {
+            "<init>"
+            | "setDescription"
+            | "setVibrationPattern"
+            | "enableVibration"
+            | "setSound"
+            | "setLightColor"
+            | "enableLights"
+            | "setLockscreenVisibility"
+            | "setImportance"
+            | "setName"
+            | "setBypassDnd"
+            | "setShowBadge" => Some(None),
+            "getId" | "getName" | "getDescription" => Some(Some(jstr(vm, ""))),
+            "getImportance" => Some(Some(V::I32(3))),
             _ => Some(Some(V::Ref(0))),
         }
     } else if class == "Landroid/app/NotificationManager;"
@@ -5594,6 +5917,98 @@ fn textutils_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
 // ---------------------------------------------------------------------
 // Uri — stored as StrBuf text
 
+fn uri_builder_read(vm: &Vm, h: u32) -> String {
+    if let Some(Obj::Host {
+        state: HostState::StrBuf(t),
+        ..
+    }) = vm.heap.get(h)
+    {
+        return t.clone();
+    }
+    pseudo_get(vm, h, P_DATA)
+        .and_then(|v| sv(vm, v))
+        .unwrap_or_default()
+}
+
+fn uri_builder_write(vm: &mut Vm, h: u32, text: String) {
+    let is_host = matches!(vm.heap.get(h), Some(Obj::Host { .. }));
+    if is_host {
+        if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(h) {
+            *state = HostState::StrBuf(text);
+        }
+    } else {
+        let v = jstr(vm, &text);
+        pseudo_set(vm, h, P_DATA, v);
+    }
+}
+
+fn uri_query_encode(s: &str) -> String {
+    let mut out = String::new();
+    for b in s.bytes() {
+        if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~') {
+            out.push(b as char);
+        } else {
+            out.push_str(&format!("%{b:02X}"));
+        }
+    }
+    out
+}
+
+#[derive(Default, Clone)]
+struct UriBuilderParts {
+    scheme: String,
+    authority: String,
+    path: String,
+    query: String,
+    fragment: String,
+}
+
+fn uri_builder_parts(t: &str) -> UriBuilderParts {
+    let (no_frag, fragment) = t.split_once('#').unwrap_or((t, ""));
+    let (no_query, query) = no_frag.split_once('?').unwrap_or((no_frag, ""));
+    let colon = no_query.find(':');
+    let first_sep = no_query.find(['/', '?', '#']).unwrap_or(no_query.len());
+    let (scheme, rest) = match colon {
+        Some(pos) if pos <= first_sep => (&no_query[..pos], &no_query[pos + 1..]),
+        _ => ("", no_query),
+    };
+    let (authority, path) = if let Some(rest) = rest.strip_prefix("//") {
+        let end = rest.find('/').unwrap_or(rest.len());
+        (&rest[..end], &rest[end..])
+    } else {
+        ("", rest)
+    };
+    UriBuilderParts {
+        scheme: scheme.to_string(),
+        authority: authority.to_string(),
+        path: path.to_string(),
+        query: query.to_string(),
+        fragment: fragment.to_string(),
+    }
+}
+
+fn uri_builder_compose(parts: &UriBuilderParts) -> String {
+    let mut out = String::new();
+    if !parts.scheme.is_empty() {
+        out.push_str(&parts.scheme);
+        out.push(':');
+    }
+    if !parts.authority.is_empty() {
+        out.push_str("//");
+        out.push_str(&parts.authority);
+    }
+    out.push_str(&parts.path);
+    if !parts.query.is_empty() {
+        out.push('?');
+        out.push_str(&parts.query);
+    }
+    if !parts.fragment.is_empty() {
+        out.push('#');
+        out.push_str(&parts.fragment);
+    }
+    out
+}
+
 fn uri_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     let text = s(
         vm,
@@ -5784,35 +6199,64 @@ fn uri_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
         | "encodedAuthority"
         | "opaquePart"
         | "encodedOpaquePart" => {
-            // Uri.Builder mutators — keep appended text.
             if let V::Ref(bh) = args[0] {
-                if name.starts_with("append") && args.len() > 1 {
-                    let add = sv(vm, args[1]).unwrap_or_default();
-                    if let Some(Obj::Host {
-                        state: HostState::StrBuf(b),
-                        ..
-                    }) = vm.heap.get_mut(bh)
-                    {
-                        if name.contains("Query") {
-                            b.push('?');
+                let mut t = uri_builder_read(vm, bh);
+                let val = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+                let mut parts = uri_builder_parts(&t);
+                match name {
+                    "scheme" => parts.scheme = val,
+                    "authority" | "encodedAuthority" => parts.authority = val,
+                    "path" | "encodedPath" => {
+                        parts.path = if !parts.authority.is_empty()
+                            && !val.is_empty()
+                            && !val.starts_with('/')
+                        {
+                            format!("/{val}")
                         } else {
-                            b.push('/');
-                        }
-                        b.push_str(&add);
+                            val
+                        };
                     }
+                    "appendPath" | "appendEncodedPath" => {
+                        if !parts.path.is_empty() && !parts.path.ends_with('/') {
+                            parts.path.push('/');
+                        }
+                        if parts.path.is_empty() && !parts.authority.is_empty() {
+                            parts.path.push('/');
+                        }
+                        parts.path.push_str(val.trim_start_matches('/'));
+                    }
+                    "query" | "encodedQuery" => parts.query = val,
+                    "appendQueryParameter" | "appendBooleanQueryParameter" => {
+                        let value = if name == "appendBooleanQueryParameter" {
+                            (i32v(args.get(2).copied().unwrap_or(V::I32(0))) != 0).to_string()
+                        } else {
+                            sv(vm, args.get(2).copied().unwrap_or(V::Ref(0))).unwrap_or_default()
+                        };
+                        if !parts.query.is_empty() {
+                            parts.query.push('&');
+                        }
+                        parts.query.push_str(&uri_query_encode(&val));
+                        parts.query.push('=');
+                        parts.query.push_str(&uri_query_encode(&value));
+                    }
+                    "clearQuery" => parts.query.clear(),
+                    "fragment" | "encodedFragment" => parts.fragment = val,
+                    "opaquePart" | "encodedOpaquePart" => {
+                        parts.authority.clear();
+                        parts.path = val;
+                    }
+                    _ => {}
                 }
+                t = uri_builder_compose(&parts);
+                uri_builder_write(vm, bh, t);
             }
             Some(Some(args[0]))
         }
         "build" => {
-            let t = s(
-                vm,
-                match args[0] {
-                    V::Ref(h) => h,
-                    _ => 0,
-                },
-            )
-            .unwrap_or_default();
+            let t = match args[0] {
+                V::Ref(h) => uri_builder_read(vm, h),
+                _ => String::new(),
+            };
             Some(Some(host(vm, "Landroid/net/Uri;", HostState::StrBuf(t))))
         }
         "fromFile" => {
@@ -6081,6 +6525,39 @@ fn resolve_implicit_activity(vm: &mut Vm, ih: u32) -> Option<String> {
         }
         let activity = filter.activity.replace('.', "/");
         Some(format!("L{activity};"))
+    })
+}
+
+fn resolve_implicit_service(vm: &mut Vm, ih: u32) -> Option<String> {
+    let action = pseudo_get(vm, ih, P_ACTION).and_then(|v| sv(vm, v))?;
+    if action.is_empty() {
+        return None;
+    }
+    if let Some(package) = pseudo_get(vm, ih, P_PACKAGE).and_then(|v| sv(vm, v)) {
+        if !package.is_empty() && vm.guest_package.as_deref() != Some(package.as_str()) {
+            return None;
+        }
+    }
+    let data = pseudo_get(vm, ih, P_DATA)
+        .and_then(|v| sv(vm, v))
+        .unwrap_or_default();
+    let scheme = uri_scheme(&data).to_string();
+    let mime = pseudo_get(vm, ih, P_TYPE)
+        .and_then(|v| sv(vm, v))
+        .unwrap_or_default();
+    vm.service_intent_filters.iter().find_map(|filter| {
+        if !filter.actions.iter().any(|a| a == &action) {
+            return None;
+        }
+        if !filter.schemes.is_empty()
+            && (scheme.is_empty() || !filter.schemes.iter().any(|s| s == &scheme))
+        {
+            return None;
+        }
+        if !mime.is_empty() && !filter.mime_types.iter().any(|m| mime_matches(m, &mime)) {
+            return None;
+        }
+        Some(format!("L{};", filter.activity.replace('.', "/")))
     })
 }
 
@@ -6539,7 +7016,6 @@ fn dialog_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
         | "setOnShowListener"
         | "setOnKeyListener"
         | "setOwnerActivity"
-        | "setVolumeControlStream"
         | "setFeatureDrawableResource"
         | "setFeatureDrawable"
         | "requestWindowFeature"
@@ -7467,6 +7943,29 @@ fn prefs_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
 // ---------------------------------------------------------------------
 // Context family
 
+fn list_activity_list_view(vm: &mut Vm, activity: u32) -> V {
+    const ANDROID_ID_LIST: i32 = 0x0102_000a;
+    let hit = view::window_of(vm, activity)
+        .and_then(|w| view::decor_of(vm, w))
+        .and_then(|root| view::find_in_tree(vm, root, ANDROID_ID_LIST))
+        .or_else(|| {
+            view::content_root(vm, activity)
+                .and_then(|root| view::find_in_tree(vm, root, ANDROID_ID_LIST))
+        })
+        .unwrap_or(0);
+    if hit != 0 {
+        return V::Ref(hit);
+    }
+    let list = host(vm, "Landroid/widget/ListView;", HostState::Empty);
+    if let V::Ref(h) = list {
+        pseudo_set(vm, h, view::P_IS_VIEW, V::I32(1));
+        pseudo_set(vm, h, view::P_IS_GROUP, V::I32(1));
+        pseudo_set(vm, h, view::P_VIEW_ID, V::I32(ANDROID_ID_LIST));
+        view::set_content_view(vm, activity, list);
+    }
+    list
+}
+
 fn context_call(
     vm: &mut Vm,
     class: &str,
@@ -7588,7 +8087,7 @@ fn context_call(
                     .and_then(|r| super::vector::drawable_bitmap(r, res_id))
                     .is_some()
             {
-                super::vector::drawable_for_res(vm, res_id)
+                super::vector::framework_drawable_for_res(vm, res_id)
             } else {
                 [
                     "Landroidx/vectordrawable/graphics/drawable/VectorDrawableCompat;".to_string(),
@@ -7645,6 +8144,7 @@ fn context_call(
                 Some("alarm") => "Landroid/app/AlarmManager;",
                 Some("appops") => "Landroid/app/AppOpsManager;",
                 Some("audio") => "Landroid/media/AudioManager;",
+                Some("camera") => "Landroid/hardware/camera2/CameraManager;",
                 Some("clipboard") => "Landroid/content/ClipboardManager;",
                 Some("connectivity") | Some("Landroid/net/ConnectivityManager;") => {
                     "Landroid/net/ConnectivityManager;"
@@ -7656,6 +8156,9 @@ fn context_call(
                 Some("jobscheduler") => "Landroid/app/job/JobScheduler;",
                 Some("keyguard") => "Landroid/app/KeyguardManager;",
                 Some("layout_inflater") => "Landroid/view/LayoutInflater;",
+                Some("locale") | Some("Landroid/app/LocaleManager;") => {
+                    "Landroid/app/LocaleManager;"
+                }
                 Some("location") => "Landroid/location/LocationManager;",
                 Some("media_session") => "Landroid/media/session/MediaSessionManager;",
                 Some("notification") => "Landroid/app/NotificationManager;",
@@ -7942,18 +8445,20 @@ fn context_call(
                 let V::Ref(ih) = args.get(1).copied()? else {
                     return None;
                 };
-                let V::Ref(ch) = pseudo_get(vm, ih, P_COMPONENT)? else {
-                    return None;
-                };
-                component = V::Ref(ch);
-                let desc = vm
-                    .class_descriptor_of(ch)
-                    .or_else(|| sv(vm, V::Ref(ch)))
-                    .or_else(|| pseudo_get(vm, ch, P_DATA).and_then(|v| sv(vm, v)))?;
-                let desc = if desc.starts_with('L') {
-                    desc
-                } else {
-                    format!("L{};", desc.replace('.', "/"))
+                let desc = match pseudo_get(vm, ih, P_COMPONENT) {
+                    Some(V::Ref(ch)) if ch != 0 => {
+                        component = V::Ref(ch);
+                        let d = vm
+                            .class_descriptor_of(ch)
+                            .or_else(|| sv(vm, V::Ref(ch)))
+                            .or_else(|| pseudo_get(vm, ch, P_DATA).and_then(|v| sv(vm, v)))?;
+                        if d.starts_with('L') {
+                            d
+                        } else {
+                            format!("L{};", d.replace('.', "/"))
+                        }
+                    }
+                    _ => resolve_implicit_service(vm, ih)?,
                 };
                 let sh = match vm.services.get(&desc) {
                     Some(&h) => h,
@@ -8439,11 +8944,8 @@ fn context_call(
         }
         "setIntent"
         | "requestWindowFeature"
-        | "setTitleColor"
         | "setVisible"
-        | "setRequestedOrientation"
         | "setTaskDescription"
-        | "setVolumeControlStream"
         | "supportRequestWindowFeature"
         | "onWindowFocusChanged"
         | "openOptionsMenu"
@@ -8456,6 +8958,8 @@ fn context_call(
         | "dismissDialog"
         | "removeDialog"
         | "managedQuery"
+        | "startManagingCursor"
+        | "stopManagingCursor"
         | "requestDragAndDropPermissions"
         | "startLocalVoiceInteraction"
         | "stopLocalVoiceInteraction"
@@ -8526,6 +9030,33 @@ fn context_call(
             Some(None)
         }
         "setContentView_Int" => Some(None),
+        "getListView" => {
+            let act = match args.first() {
+                Some(V::Ref(h)) => *h,
+                _ => 0,
+            };
+            Some(Some(list_activity_list_view(vm, act)))
+        }
+        "setListAdapter" => {
+            let act = match args.first() {
+                Some(V::Ref(h)) => *h,
+                _ => 0,
+            };
+            let list = list_activity_list_view(vm, act);
+            let adapter = args.get(1).copied().unwrap_or(V::Ref(0));
+            if let V::Ref(h) = list {
+                pseudo_set(vm, act, P_DATA, adapter);
+                let _ = vm.call_virtual(h, "setAdapter", &[adapter]);
+            }
+            Some(None)
+        }
+        "getListAdapter" => {
+            let act = match args.first() {
+                Some(V::Ref(h)) => *h,
+                _ => 0,
+            };
+            Some(Some(pseudo_get(vm, act, P_DATA).unwrap_or(V::Ref(0))))
+        }
         "getWindow" => {
             let act = match args.first() {
                 Some(V::Ref(h)) => *h,
@@ -8609,7 +9140,16 @@ fn context_call(
         | "onPostCreate"
         | "navigateUpTo"
         | "navigateUpToFromChild"
-        | "shouldUpRecreateTask" => {
+        | "shouldUpRecreateTask"
+        | "setProgressBarIndeterminateVisibility"
+        | "setProgressBarVisibility"
+        | "setProgress"
+        | "setSecondaryProgress"
+        | "setVolumeControlStream"
+        | "setRequestedOrientation"
+        | "setFeatureInt"
+        | "setTitleColor"
+        | "setDefaultKeyMode" => {
             match name {
                 "getTaskId" => Some(Some(V::I32(1))),
                 "isFinishing" => Some(Some(V::I32(match args[0] {
@@ -8654,7 +9194,16 @@ fn context_call(
                     }
                     Some(None)
                 }
-                "onUserInteraction"
+                "setProgressBarIndeterminateVisibility"
+                | "setProgressBarVisibility"
+                | "setProgress"
+                | "setSecondaryProgress"
+                | "setVolumeControlStream"
+                | "setRequestedOrientation"
+                | "setFeatureInt"
+                | "setTitleColor"
+                | "setDefaultKeyMode"
+                | "onUserInteraction"
                 | "onPostResume"
                 | "onPostCreate"
                 | "onRetainNonConfigurationInstance"
@@ -9595,7 +10144,7 @@ fn resources_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
                     .and_then(|r| super::vector::drawable_bitmap(r, res_id))
                     .is_some()
             {
-                super::vector::drawable_for_res(vm, res_id)
+                super::vector::framework_drawable_for_res(vm, res_id)
             } else {
                 [
                     "Landroidx/vectordrawable/graphics/drawable/VectorDrawableCompat;".to_string(),
@@ -9703,6 +10252,17 @@ fn resources_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
                         pseudo_set(vm, hh, fidx, V::I32(ui_mode));
                     }
                     pseudo_set(vm, hh, crate::P_META, V::I32(ui_mode));
+                    // Pre-API24 callers read the public `locale` field
+                    // directly. Mint the same en-US Locale object that
+                    // `getLocales().get(0)` would produce.
+                    let locale = host(vm, "Ljava/util/Locale;", HostState::StrBuf("en-US".into()));
+                    if let Some(fidx) = vm
+                        .field_index_of("Landroid/content/res/Configuration;", "locale")
+                        .map(|g| vm.canon_field(g))
+                    {
+                        pseudo_set(vm, hh, fidx, locale);
+                    }
+                    pseudo_set(vm, hh, P_DATA, locale);
                 }
                 Some(Some(h))
             }
@@ -9910,6 +10470,12 @@ fn fill_typed_value_ev(vm: &mut Vm, tv: V, ev: &ovelo_apk::arsc::EntryValue, res
 
 fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     Ok(match (class, name) {
+        (
+            "Landroid/content/res/Configuration;"
+            | "Landroid/util/TypedValue;"
+            | "Landroid/util/DisplayMetrics;",
+            "<init>",
+        ) => Some(None),
         ("Landroid/util/DisplayMetrics;", "scaledDensity") => Some(Some(V::F32(1.0))),
         ("Landroid/util/DisplayMetrics;", _) => None,
         ("Landroid/content/res/TypedArray;", "getString" | "getText") => {
@@ -10394,18 +10960,95 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
             _ => Some(None),
         },
         ("Landroid/os/LocaleList;", _) => match name {
-            "get" | "getFirstMatch" => Some(Some(host(
-                vm,
-                "Ljava/util/Locale;",
-                HostState::StrBuf("en-US".into()),
-            ))),
-            "size" => Some(Some(V::I32(1))),
-            "isEmpty" => Some(Some(V::I32(0))),
-            "indexOf" => Some(Some(V::I32(0))),
-            "getDefault" | "getAdjustedDefault" | "setDefault" => {
-                Some(Some(host(vm, "Landroid/os/LocaleList;", HostState::Empty)))
+            "forLanguageTags" | "getEmptyLocaleList" | "getDefault" | "getAdjustedDefault" => {
+                let tags = if name == "forLanguageTags" {
+                    args.first().and_then(|v| sv(vm, *v)).unwrap_or_default()
+                } else if name == "getEmptyLocaleList" {
+                    String::new()
+                } else {
+                    "en-US".into()
+                };
+                Some(Some(host(
+                    vm,
+                    "Landroid/os/LocaleList;",
+                    HostState::StrBuf(tags),
+                )))
             }
-            "toString" | "toLanguageTags" => Some(Some(jstr(vm, "en-US"))),
+            "setDefault" => Some(None),
+            "get" | "getFirstMatch" => {
+                let tags = args
+                    .first()
+                    .and_then(|v| {
+                        s(
+                            vm,
+                            match v {
+                                V::Ref(h) => *h,
+                                _ => 0,
+                            },
+                        )
+                    })
+                    .unwrap_or_else(|| "en-US".into());
+                let list: Vec<&str> = tags.split(',').filter(|t| !t.is_empty()).collect();
+                let idx = if name == "get" {
+                    i32v(args.get(1).copied().unwrap_or(V::I32(0))).max(0) as usize
+                } else {
+                    0
+                };
+                let tag = list.get(idx).copied().unwrap_or("en-US");
+                Some(Some(host(
+                    vm,
+                    "Ljava/util/Locale;",
+                    HostState::StrBuf(tag.into()),
+                )))
+            }
+            "size" => {
+                let n = args
+                    .first()
+                    .and_then(|v| {
+                        s(
+                            vm,
+                            match v {
+                                V::Ref(h) => *h,
+                                _ => 0,
+                            },
+                        )
+                    })
+                    .map(|t| t.split(',').filter(|x| !x.is_empty()).count())
+                    .unwrap_or(0);
+                Some(Some(V::I32(n as i32)))
+            }
+            "isEmpty" => {
+                let empty = args
+                    .first()
+                    .and_then(|v| {
+                        s(
+                            vm,
+                            match v {
+                                V::Ref(h) => *h,
+                                _ => 0,
+                            },
+                        )
+                    })
+                    .map(|t| t.is_empty())
+                    .unwrap_or(true);
+                Some(Some(V::I32(empty as i32)))
+            }
+            "indexOf" => Some(Some(V::I32(0))),
+            "toString" | "toLanguageTags" => {
+                let tags = args
+                    .first()
+                    .and_then(|v| {
+                        s(
+                            vm,
+                            match v {
+                                V::Ref(h) => *h,
+                                _ => 0,
+                            },
+                        )
+                    })
+                    .unwrap_or_default();
+                Some(Some(jstr(vm, &tags)))
+            }
             "matchesLanguageAndScript" => {
                 let lang = |v: V| {
                     let V::Ref(h) = v else {
@@ -10768,10 +11411,32 @@ fn graphics_call(
             })))
         }
         ("Landroid/graphics/Color;", "parseColor") => {
-            let t = sv(vm, args[0]).unwrap_or_default();
-            let t = t.trim_start_matches('#');
-            let v = u32::from_str_radix(t, 16).unwrap_or(0xFF000000);
-            let v = if t.len() == 6 { v | 0xFF000000 } else { v };
+            let raw = sv(vm, args[0]).unwrap_or_default();
+            let lower = raw.to_ascii_lowercase();
+            let named = match lower.as_str() {
+                "black" => Some(0xff000000),
+                "dkgray" | "darkgray" | "darkgrey" => Some(0xff444444),
+                "gray" | "grey" => Some(0xff888888),
+                "ltgray" | "lightgray" | "lightgrey" => Some(0xffcccccc),
+                "white" => Some(0xffffffff),
+                "red" => Some(0xffff0000),
+                "green" => Some(0xff00ff00),
+                "blue" => Some(0xff0000ff),
+                "yellow" => Some(0xffffff00),
+                "cyan" => Some(0xff00ffff),
+                "magenta" => Some(0xffff00ff),
+                "transparent" => Some(0x00000000),
+                _ => None,
+            };
+            let t = raw.trim_start_matches('#');
+            let v = named.unwrap_or_else(|| {
+                let parsed = u32::from_str_radix(t, 16).unwrap_or(0xFF000000);
+                if t.len() == 6 {
+                    parsed | 0xFF000000
+                } else {
+                    parsed
+                }
+            });
             Some(Some(V::I32(v as i32)))
         }
         ("Landroid/graphics/Color;", "HSVToColor") => Some(Some(V::I32(0))),

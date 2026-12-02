@@ -51,7 +51,10 @@ pub(crate) fn call(
                         return Ok(Some(None));
                     };
                     let delay = i64num(args.get(2).copied().unwrap_or(V::I64(0))).max(0);
-                    let period = if name == "scheduleAtFixedRate" {
+                    // Both `schedule(task, delay, period)` and
+                    // `scheduleAtFixedRate(task, delay, period)` repeat;
+                    // the method name alone does not indicate repetition.
+                    let period = if args.len() >= 4 {
                         i64num(args.get(3).copied().unwrap_or(V::I64(0))).max(0)
                     } else {
                         0

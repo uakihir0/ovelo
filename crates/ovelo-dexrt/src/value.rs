@@ -237,6 +237,23 @@ pub enum HostState {
     /// `StringReader`/`CharArrayReader`/`InputStreamReader`):
     /// buffer + read cursor + mark.
     Chars(std::rc::Rc<Vec<u16>>, usize, usize),
+    /// A small W3C DOM node used by javax.xml.parsers DocumentBuilder.
+    Dom {
+        /// DOM node type (`ELEMENT_NODE=1`, `TEXT_NODE=3`, `DOCUMENT_NODE=9`).
+        node_type: i32,
+        /// Element tag/local name, or the DOM pseudo-name for text/document.
+        name: String,
+        /// Text content for text nodes.
+        text: String,
+        /// Element attributes.
+        attrs: Vec<TextXmlAttr>,
+        /// Child node handles.
+        children: Vec<V>,
+        /// Parent node handle, or null for the document.
+        parent: V,
+        /// Index within the parent's child list.
+        index: usize,
+    },
     /// A parsed ZIP/JAR archive.
     ZipArchive {
         /// Complete archive bytes.
@@ -254,6 +271,21 @@ pub enum HostState {
         entry: ovelo_apk::zip::CentralEntry,
         /// Verified signer certificate DER inherited from the archive.
         cert_der: Option<std::rc::Rc<Vec<u8>>>,
+    },
+    /// A streaming `java.util.zip.ZipInputStream`. Small resource ZIPs are
+    /// buffered once and exposed one entry at a time; this preserves the
+    /// sequential API without implementing deflate streaming state.
+    ZipStream {
+        /// Complete archive bytes.
+        bytes: std::rc::Rc<Vec<u8>>,
+        /// Central-directory entries in archive order.
+        entries: std::rc::Rc<Vec<ovelo_apk::zip::CentralEntry>>,
+        /// Index of the next entry `getNextEntry` will expose.
+        next: usize,
+        /// Uncompressed bytes of the current entry.
+        current: Option<std::rc::Rc<Vec<u8>>>,
+        /// Read cursor into `current`.
+        pos: usize,
     },
     /// A real writable file (`FileOutputStream` — SAF
     /// `openOutputStream` resolves documents to host files).
@@ -599,6 +631,8 @@ pub struct PaintState {
     pub tint_argb: Option<i32>,
     /// `setTextSize` px (0 = unset).
     pub text_size: f32,
+    /// `setTextScaleX` horizontal text scale.
+    pub text_scale_x: f32,
     /// `setTextAlign`: 0 LEFT, 1 CENTER, 2 RIGHT.
     pub align: u8,
     /// `setStyle`: 0 FILL, 1 STROKE, 2 FILL_AND_STROKE.

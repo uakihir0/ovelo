@@ -20,7 +20,7 @@ const DISPLAY_MODE_WIDTH: u32 = u32::MAX - 500;
 const DISPLAY_MODE_HEIGHT: u32 = u32::MAX - 501;
 
 // Pseudo keys for view-tree state (see mod.rs for the other P_* slots).
-const P_VIEW_ID: u32 = u32::MAX - 7;
+pub(crate) const P_VIEW_ID: u32 = u32::MAX - 7;
 const P_CHILDREN: u32 = u32::MAX - 8;
 pub(crate) const P_PARENT: u32 = u32::MAX - 9;
 const P_TAG: u32 = u32::MAX - 10;
@@ -113,6 +113,16 @@ const P_DIALOG_MESSAGE: u32 = u32::MAX - 819;
 const P_DIALOG_TITLE_VIEW: u32 = u32::MAX - 820;
 /// ViewAnimator/ViewSwitcher index of the one visible child.
 const P_DISPLAYED_CHILD: u32 = u32::MAX - 821;
+/// Date/TimePickerDialog constructor state and its synthetic pickers.
+const P_PICKER_LISTENER: u32 = u32::MAX - 831;
+const P_PICKER_KIND: u32 = u32::MAX - 832;
+const P_PICKER_FIRST: u32 = u32::MAX - 833;
+const P_PICKER_SECOND: u32 = u32::MAX - 834;
+const P_PICKER_THIRD: u32 = u32::MAX - 835;
+const P_PICKER_FIRST_VIEW: u32 = u32::MAX - 836;
+const P_PICKER_SECOND_VIEW: u32 = u32::MAX - 837;
+const P_PICKER_THIRD_VIEW: u32 = u32::MAX - 838;
+const P_PICKER_VIEW: u32 = u32::MAX - 839;
 /// Dialog cancelable flag (`setCancelable(false)` stores 0).
 const P_DIALOG_CANCELABLE: u32 = u32::MAX - 34;
 /// Toast duration flag (`LENGTH_SHORT`/`LENGTH_LONG`).
@@ -530,6 +540,9 @@ pub struct DexViewInfo {
     /// shape/selector shape. Strokes are spatial and cannot be folded
     /// into `bg_color`.
     pub bg_stroke: Option<(i32, i32)>,
+    /// Bitmap-backed background pixels (`w`, `h`, RGBA8). Android's
+    /// BitmapDrawable fills the view bounds by default.
+    pub bg_image: Option<(u32, u32, std::rc::Rc<Vec<u8>>)>,
     /// Requested width: -1 match_parent, -2 wrap_content, else px.
     pub lp_w: i32,
     /// Requested height.
@@ -773,6 +786,16 @@ fn attr_int(vm: &Vm, h: u32, name: &str) -> Option<i32> {
 
 fn attr_positive_int(vm: &Vm, h: u32, name: &str) -> Option<i32> {
     attr_int(vm, h, name).filter(|n| *n > 0)
+}
+
+fn attr_f32(vm: &Vm, h: u32, name: &str) -> Option<f32> {
+    match attr_find(vm, h, name) {
+        Some(V::F32(f)) => Some(f),
+        Some(V::F64(f)) => Some(f as f32),
+        Some(V::I32(n)) => Some(n as f32),
+        Some(V::Ref(r)) => s(vm, r).and_then(|t| t.parse::<f32>().ok()),
+        _ => None,
+    }
 }
 
 /// `@bool/x` (possibly chained) → the boolean it holds.
@@ -1607,6 +1630,13 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
             _ => None,
         })
     });
+    let text = if (desc.contains("NumberPicker") || vm.extends_named(&desc, "NumberPicker"))
+        && text.is_none()
+    {
+        Some(pint(vm, h, P_NPICK_VALUE).to_string())
+    } else {
+        text
+    };
     let mut hint = raw_view_hint(vm, h);
     // Material TextInputLayout owns the floating hint while its EditText
     // is nested inside an internal input frame. Render the collapsed hint
@@ -1698,6 +1728,21 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
             })
         }
     };
+    // Some legacy apps recolor the framework content frame itself
+    // (`findViewById(android.R.id.content).setBackgroundColor`). The
+    // host materializer mounts that frame's child rather than the frame,
+    // so carry the frame's explicit color onto its direct content root.
+    let bg_color = bg_color.or_else(|| {
+        let parent = match pseudo_get(vm, h, P_PARENT) {
+            Some(V::Ref(p)) => p,
+            _ => 0,
+        };
+        if parent != 0 && view_id(vm, parent) == ANDROID_ID_CONTENT {
+            pseudo_get(vm, parent, P_BGCOLOR).and_then(|v| color_v(vm, v))
+        } else {
+            None
+        }
+    });
     let lp_obj = match pseudo_get(vm, h, P_LP) {
         Some(V::Ref(lp)) if lp != 0 => Some(lp),
         _ => None,
@@ -1859,6 +1904,13 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
         text_color,
         bg_color,
         bg_stroke: view_bg_stroke(vm, h),
+        bg_image: pseudo_get(vm, h, P_BGRES)
+            .and_then(|v| image_pixels(vm, v))
+            .or_else(|| match pseudo_get(vm, h, P_BACKGROUND_DRAWABLE) {
+                Some(v) => image_pixels(vm, v),
+                None => None,
+            })
+            .or_else(|| attr_find(vm, h, "background").and_then(|v| image_pixels(vm, v))),
         lp_w,
         lp_h,
         lp_weight,
@@ -2142,6 +2194,158 @@ fn decode_image(bytes: &[u8]) -> Option<(u32, u32, std::rc::Rc<Vec<u8>>)> {
     Some((w, h, std::rc::Rc::new(rgba.into_raw())))
 }
 
+fn is_cursor_adapter_desc(vm: &Vm, class: &str) -> bool {
+    class.contains("CursorAdapter") || vm.assignable_desc(class, "Landroid/widget/CursorAdapter;")
+}
+
+fn cursor_adapter_count(vm: &mut Vm, adapter: u32) -> i32 {
+    match pseudo_get(vm, adapter, P_CURSORADAPTER_CURSOR) {
+        Some(V::Ref(cursor)) if cursor != 0 => vm
+            .call_virtual(cursor, "getCount", &[])
+            .ok()
+            .flatten()
+            .map(i32v)
+            .unwrap_or(0),
+        _ => 0,
+    }
+}
+
+fn cursor_adapter_move(vm: &mut Vm, adapter: u32, pos: i32) -> Option<u32> {
+    match pseudo_get(vm, adapter, P_CURSORADAPTER_CURSOR) {
+        Some(V::Ref(cursor)) if cursor != 0 => {
+            let _ = vm.call_virtual(cursor, "moveToPosition", &[V::I32(pos)]);
+            Some(cursor)
+        }
+        _ => None,
+    }
+}
+
+fn cursor_adapter_text_view(vm: &mut Vm, id: i32, size: f32) -> u32 {
+    let h = vm.alloc_host("Landroid/widget/TextView;", HostState::Empty);
+    pseudo_set(vm, h, P_IS_VIEW, V::I32(1));
+    pseudo_set(vm, h, P_VIEW_ID, V::I32(id));
+    pseudo_set(vm, h, P_TSIZE, V::F32(size));
+    pseudo_set(vm, h, P_LP_WIDTH, V::I32(-1));
+    pseudo_set(vm, h, P_LP_HEIGHT, V::I32(-2));
+    h
+}
+
+fn cursor_adapter_new_row(vm: &mut Vm, adapter: u32, parent: u32) -> u32 {
+    let layout_id = match pseudo_get(vm, adapter, P_ARRAYADAPTER_LAYOUT) {
+        Some(V::I32(id)) if id > 0 => id as u32,
+        _ => 0,
+    };
+    let ctx = pseudo_get(vm, adapter, P_ARRAYADAPTER_CONTEXT)
+        .filter(|v| !is_null(*v))
+        .or_else(|| pseudo_get(vm, parent, P_CONTEXT))
+        .unwrap_or(V::Ref(0));
+    let layout_exists = layout_id != 0
+        && vm
+            .apk_res
+            .as_ref()
+            .and_then(|r| r.layout_elements(layout_id))
+            .is_some_and(|els| !els.is_empty());
+    if layout_exists {
+        if let V::Ref(row) = inflate_res(vm, layout_id, ctx) {
+            if row != 0 {
+                return row;
+            }
+        }
+    }
+    // android.R.layout.simple_list_item_2 and small custom rows are
+    // represented by a vertical two-line host row. The view ids are the
+    // framework ids so the adapter's `to` mapping still applies.
+    let row = vm.alloc_host("Landroid/widget/LinearLayout;", HostState::Empty);
+    pseudo_set(vm, row, P_IS_VIEW, V::I32(1));
+    pseudo_set(vm, row, P_IS_GROUP, V::I32(1));
+    pseudo_set(vm, row, P_ORIENTATION, V::I32(1));
+    pseudo_set(vm, row, P_LP_WIDTH, V::I32(-1));
+    pseudo_set(vm, row, P_LP_HEIGHT, V::I32(-2));
+    if let V::Ref(c) = ctx {
+        pseudo_set(vm, row, P_CONTEXT, V::Ref(c));
+    }
+    let one = cursor_adapter_text_view(vm, 16_908_308, 18.0);
+    let two = cursor_adapter_text_view(vm, 16_908_309, 14.0);
+    attach_at(vm, row, V::Ref(one), None, false, None);
+    attach_at(vm, row, V::Ref(two), None, false, None);
+    row
+}
+
+fn cursor_adapter_get_view(vm: &mut Vm, adapter: u32, pos: i32, parent: u32) -> V {
+    let Some(cursor) = cursor_adapter_move(vm, adapter, pos) else {
+        return V::Ref(0);
+    };
+    let row = cursor_adapter_new_row(vm, adapter, parent);
+    // CursorAdapter.getView delegates row content to bindView after
+    // inflation. Custom adapters often override it instead of using the
+    // framework from/to mapping (CryptoPass formats "user @ url" there).
+    let bind_ctx = pseudo_get(vm, adapter, P_ARRAYADAPTER_CONTEXT).unwrap_or(V::Ref(parent));
+    let _ = vm.call_virtual(
+        adapter,
+        "bindView",
+        &[V::Ref(row), bind_ctx, V::Ref(cursor)],
+    );
+    let from_vals: Vec<V> = match pseudo_get(vm, adapter, P_CURSORADAPTER_FROM) {
+        Some(V::Ref(ah)) => match vm.heap.get(ah) {
+            Some(Obj::Array { data, .. }) => data.clone(),
+            _ => Vec::new(),
+        },
+        _ => Vec::new(),
+    };
+    let to_vals: Vec<i32> = match pseudo_get(vm, adapter, P_CURSORADAPTER_TO) {
+        Some(V::Ref(ah)) => match vm.heap.get(ah) {
+            Some(Obj::Array { data, .. }) => data.iter().map(|v| i32v(*v)).collect(),
+            _ => Vec::new(),
+        },
+        _ => Vec::new(),
+    };
+    let binder = pseudo_get(vm, adapter, P_CURSORADAPTER_BINDER);
+    for (i, from) in from_vals.iter().enumerate() {
+        let col = vm
+            .call_virtual(cursor, "getColumnIndex", &[*from])
+            .ok()
+            .flatten()
+            .map(i32v)
+            .unwrap_or(-1);
+        if col < 0 {
+            continue;
+        }
+        let target = to_vals
+            .get(i)
+            .copied()
+            .and_then(|id| find_in_tree(vm, row, id))
+            .or(if i == 0 {
+                find_in_tree(vm, row, 16_908_308)
+            } else {
+                find_in_tree(vm, row, 16_908_309)
+            });
+        let Some(target) = target else { continue };
+        let bound = match binder {
+            Some(V::Ref(b)) if b != 0 => vm
+                .call_virtual(
+                    b,
+                    "setViewValue",
+                    &[V::Ref(target), V::Ref(cursor), V::I32(col)],
+                )
+                .ok()
+                .flatten()
+                .map(|v| i32v(v) != 0)
+                .unwrap_or(false),
+            _ => false,
+        };
+        if !bound {
+            if let Some(text) = vm
+                .call_virtual(cursor, "getString", &[V::I32(col)])
+                .ok()
+                .flatten()
+            {
+                set_text_value(vm, target, text);
+            }
+        }
+    }
+    V::Ref(row)
+}
+
 fn is_array_adapter_desc(vm: &Vm, class: &str) -> bool {
     class == "Landroid/widget/ArrayAdapter;"
         || vm.assignable_desc(class, "Landroid/widget/ArrayAdapter;")
@@ -2187,6 +2391,7 @@ pub(crate) fn is_viewish(vm: &Vm, class: &str, args: &[V]) -> bool {
             | "Landroid/view/ViewTreeObserver;"
             | "Landroid/view/MotionEvent;"
             | "Landroid/view/KeyEvent;"
+            | "Landroid/view/GestureDetector;"
             | "Landroid/view/WindowManager;"
             | "Landroid/view/Display;"
             | "Landroid/view/Display$Mode;"
@@ -2210,6 +2415,7 @@ pub(crate) fn is_viewish(vm: &Vm, class: &str, args: &[V]) -> bool {
             .map(|(ci, v)| vm.assignable(ci, v))
             .unwrap_or(false)
         || is_array_adapter_desc(vm, class)
+        || is_cursor_adapter_desc(vm, class)
         || is_recycler_adapter_desc(vm, class)
     {
         return true;
@@ -2303,7 +2509,24 @@ const P_ADAPTERVIEW_SELECTED_POS: u32 = u32::MAX - 807;
 const P_ARRAYADAPTER_LAYOUT: u32 = u32::MAX - 808;
 const P_ARRAYADAPTER_TEXT_ID: u32 = u32::MAX - 809;
 const P_ARRAYADAPTER_CONTEXT: u32 = u32::MAX - 810;
+const P_CURSORADAPTER_CURSOR: u32 = u32::MAX - 790;
+const P_CURSORADAPTER_FROM: u32 = u32::MAX - 791;
+const P_CURSORADAPTER_TO: u32 = u32::MAX - 792;
+const P_CURSORADAPTER_BINDER: u32 = u32::MAX - 793;
 const P_ADAPTERVIEW_COUNT: u32 = u32::MAX - 822;
+const P_ADAPTERVIEW_EMPTY: u32 = u32::MAX - 826;
+const P_ADAPTERVIEW_HEADERS: u32 = u32::MAX - 828;
+const P_DIALOG_ONCREATE_DONE: u32 = u32::MAX - 827;
+/// NumberPicker value bounds/current value. The host renders a compact
+/// text picker approximation rather than Android's full wheel selector.
+const P_NPICK_MIN: u32 = u32::MAX - 823;
+const P_NPICK_MAX: u32 = u32::MAX - 824;
+const P_NPICK_VALUE: u32 = u32::MAX - 825;
+/// GestureDetector listener and ACTION_DOWN snapshot used for fling detection.
+const P_GESTURE_LISTENER: u32 = u32::MAX - 957;
+const P_GESTURE_DOWN_X: u32 = u32::MAX - 958;
+const P_GESTURE_DOWN_Y: u32 = u32::MAX - 959;
+const P_GESTURE_DOWN_TIME: u32 = u32::MAX - 960;
 const P_ADAPTERVIEW_SCROLL_POS: u32 = u32::MAX - 905;
 const P_LP_WIDTH: u32 = u32::MAX - 813;
 const P_LP_HEIGHT: u32 = u32::MAX - 814;
@@ -2396,6 +2619,21 @@ fn adapter_track_view(vm: &mut Vm, adapter: u32, view: u32) {
     }
 }
 
+fn update_adapter_empty_state(vm: &mut Vm, view: u32) {
+    let empty = match pseudo_get(vm, view, P_ADAPTERVIEW_EMPTY) {
+        Some(V::Ref(h)) if h != 0 => h,
+        _ => return,
+    };
+    let count = pseudo_get(vm, view, P_ADAPTERVIEW_COUNT)
+        .map(i32v)
+        .unwrap_or(0);
+    let has_items = count > 0;
+    pseudo_set(vm, empty, P_VIS, V::I32(if has_items { 8 } else { 0 }));
+    pseudo_set(vm, view, P_VIS, V::I32(if has_items { 0 } else { 8 }));
+    mark_layout_requested(vm, empty);
+    mark_layout_requested(vm, view);
+}
+
 fn refresh_adapter_view(vm: &mut Vm, view: u32) {
     if let Some(V::Ref(rows)) = pseudo_get(vm, view, P_ADAPTERVIEW_ROWS) {
         if let Some(items) = list_values(vm, rows) {
@@ -2421,7 +2659,14 @@ fn refresh_adapter_view(vm: &mut Vm, view: u32) {
         .ok()
         .flatten()
         .map(i32v)
-        .unwrap_or_else(|| array_adapter_count(vm, adapter));
+        .unwrap_or_else(|| {
+            let n = array_adapter_count(vm, adapter);
+            if n != 0 {
+                n
+            } else {
+                cursor_adapter_count(vm, adapter)
+            }
+        });
     let count = raw_count.clamp(0, 80);
     pseudo_set(vm, view, P_ADAPTERVIEW_COUNT, V::I32(raw_count));
     if crate::dbg_flag("ADAPTERDBG") {
@@ -2448,6 +2693,23 @@ fn refresh_adapter_view(vm: &mut Vm, view: u32) {
         } else {
             vec![pos]
         }
+    } else if view_desc.contains("Gallery")
+        || vm.assignable_desc(&view_desc, "Landroid/widget/Gallery;")
+    {
+        // The deprecated Gallery is a horizontally scrolling selection
+        // widget. Materialize a small window around the selection rather
+        // than stacking all adapter rows inside the viewport.
+        let selected = pseudo_get(vm, view, P_ADAPTERVIEW_SELECTED_POS)
+            .map(i32v)
+            .unwrap_or(0)
+            .clamp(0, (count - 1).max(0));
+        if count == 0 {
+            Vec::new()
+        } else {
+            let start = (selected - 2).max(0);
+            let end = (start + 5).min(count);
+            (start..end).collect()
+        }
     } else {
         (0..count).collect()
     };
@@ -2458,6 +2720,12 @@ fn refresh_adapter_view(vm: &mut Vm, view: u32) {
         }
         let row_h = match row {
             Ok(Some(V::Ref(row_h))) if row_h != 0 => row_h,
+            _ if is_cursor_adapter_desc(vm, &class_of(vm, V::Ref(adapter))) => {
+                match cursor_adapter_get_view(vm, adapter, pos, view) {
+                    V::Ref(row_h) if row_h != 0 => row_h,
+                    _ => continue,
+                }
+            }
             _ if is_array_adapter_desc(vm, &class_of(vm, V::Ref(adapter))) => {
                 // Framework ArrayAdapter is a host skeleton without dex
                 // getView bytecode. Inflate the row layout it was constructed
@@ -2531,7 +2799,8 @@ fn refresh_adapter_view(vm: &mut Vm, view: u32) {
             _ => continue,
         };
         pseudo_set(vm, row_h, P_ADAPTER_ROW_PARENT, V::Ref(view));
-        pseudo_set(vm, row_h, P_ADAPTER_ROW_POS, V::I32(pos));
+        let visible_pos = pos + pint(vm, view, P_ADAPTERVIEW_HEADERS);
+        pseudo_set(vm, row_h, P_ADAPTER_ROW_POS, V::I32(visible_pos));
         pseudo_set(vm, row_h, P_CLICKABLE, V::I32(1));
         vm.view_roots.retain(|r| *r != row_h);
         attach_at(vm, view, V::Ref(row_h), None, false, None);
@@ -2545,6 +2814,7 @@ fn refresh_adapter_view(vm: &mut Vm, view: u32) {
     }
     mark_layout_requested(vm, view);
     vm.view_gen = vm.view_gen.wrapping_add(1);
+    update_adapter_empty_state(vm, view);
 }
 
 fn adapter_notify_views(vm: &mut Vm, adapter: u32) {
@@ -2593,6 +2863,10 @@ pub(crate) fn call(
         Some(V::Ref(h)) => *h,
         _ => 0,
     };
+    let this_cursor_adapter = this != 0 && {
+        let desc = class_of(vm, V::Ref(this));
+        is_cursor_adapter_desc(vm, &desc)
+    };
     Ok(match name {
         // ArrayAdapter.createFromResource(context, textArrayResId, resource).
         // The framework implementation resolves the resource array and then
@@ -2630,6 +2904,99 @@ pub(crate) fn call(
                 pseudo_set(vm, adapter, P_ARRAYADAPTER_DATA, V::Ref(data));
             }
             Some(Some(V::Ref(adapter)))
+        }
+        "<init>" if this_cursor_adapter => {
+            if let Some(V::Ref(ctx)) = args.get(1).copied() {
+                if ctx != 0 {
+                    pseudo_set(vm, this, P_ARRAYADAPTER_CONTEXT, V::Ref(ctx));
+                }
+            }
+            if let Some(V::I32(layout)) = args.get(2).copied() {
+                pseudo_set(vm, this, P_ARRAYADAPTER_LAYOUT, V::I32(layout));
+            }
+            if let Some(cursor @ V::Ref(_)) = args.get(3).copied() {
+                pseudo_set(vm, this, P_CURSORADAPTER_CURSOR, cursor);
+            }
+            if let Some(from @ V::Ref(_)) = args.get(4).copied() {
+                pseudo_set(vm, this, P_CURSORADAPTER_FROM, from);
+            }
+            if let Some(to @ V::Ref(_)) = args.get(5).copied() {
+                pseudo_set(vm, this, P_CURSORADAPTER_TO, to);
+            }
+            Some(None)
+        }
+        "setViewBinder" if this_cursor_adapter => {
+            pseudo_set(
+                vm,
+                this,
+                P_CURSORADAPTER_BINDER,
+                args.get(1).copied().unwrap_or(V::Ref(0)),
+            );
+            adapter_notify_views(vm, this);
+            Some(None)
+        }
+        "getCount" if this_cursor_adapter => Some(Some(V::I32(cursor_adapter_count(vm, this)))),
+        "getItem" if this_cursor_adapter => {
+            let pos = args.get(1).copied().map(i32v).unwrap_or(0);
+            Some(Some(
+                cursor_adapter_move(vm, this, pos)
+                    .map(V::Ref)
+                    .unwrap_or(V::Ref(0)),
+            ))
+        }
+        "getItemId" if this_cursor_adapter => {
+            let pos = args.get(1).copied().map(i32v).unwrap_or(0);
+            let id = match cursor_adapter_move(vm, this, pos) {
+                Some(cursor) => {
+                    let id_name = jstr(vm, "_id");
+                    let col = vm
+                        .call_virtual(cursor, "getColumnIndex", &[id_name])
+                        .ok()
+                        .flatten()
+                        .map(i32v)
+                        .unwrap_or(-1);
+                    if col >= 0 {
+                        vm.call_virtual(cursor, "getLong", &[V::I32(col)])
+                            .ok()
+                            .flatten()
+                            .map(i64v)
+                            .unwrap_or(pos as i64)
+                    } else {
+                        pos as i64
+                    }
+                }
+                None => pos as i64,
+            };
+            Some(Some(V::I64(id)))
+        }
+        "getView" if this_cursor_adapter => {
+            let pos = args.get(1).copied().map(i32v).unwrap_or(0);
+            let parent = args
+                .get(3)
+                .copied()
+                .and_then(|v| match v {
+                    V::Ref(h) if h != 0 => Some(h),
+                    _ => None,
+                })
+                .unwrap_or(0);
+            Some(Some(cursor_adapter_get_view(vm, this, pos, parent)))
+        }
+        "getCursor"
+        | "swapCursor"
+        | "changeCursor"
+        | "convertToString"
+        | "runQueryOnBackgroundThread"
+            if is_cursor_adapter_desc(vm, class) =>
+        {
+            if name == "getCursor" {
+                Some(Some(
+                    pseudo_get(vm, this, P_CURSORADAPTER_CURSOR).unwrap_or(V::Ref(0)),
+                ))
+            } else if name == "convertToString" {
+                Some(Some(jstr(vm, "")))
+            } else {
+                Some(Some(V::Ref(0)))
+            }
         }
         "<init>" if is_array_adapter_desc(vm, class) => {
             if let Some(V::Ref(ctx)) = args.get(1).copied() {
@@ -2919,7 +3286,12 @@ pub(crate) fn call(
         {
             if let Some(pos) = args.get(1).copied().map(i32v) {
                 pseudo_set(vm, this, P_ADAPTERVIEW_SELECTED_POS, V::I32(pos));
-                pseudo_set(vm, this, P_ADAPTERVIEW_SCROLL_POS, V::I32(pos));
+                let desc = class_of(vm, V::Ref(this));
+                if !(desc.contains("Gallery")
+                    || vm.assignable_desc(&desc, "Landroid/widget/Gallery;"))
+                {
+                    pseudo_set(vm, this, P_ADAPTERVIEW_SCROLL_POS, V::I32(pos));
+                }
                 refresh_adapter_view(vm, this);
             }
             // Let the dex implementation update its own selection state too.
@@ -2954,6 +3326,33 @@ pub(crate) fn call(
                 _ => V::Ref(0),
             };
             Some(Some(item))
+        }
+        "addHeaderView" | "addFooterView" => {
+            // ListView headers/footers are not adapter rows in AOSP, but
+            // hosting them as stable direct children preserves their
+            // visibility and XML onClick behavior. Adapter refresh detaches
+            // only generated rows, so these stay in place while data rows
+            // are appended after headers.
+            if let Some(v @ V::Ref(h)) = args.get(1).copied() {
+                if h != 0 {
+                    if name == "addHeaderView" {
+                        let n = pint(vm, this, P_ADAPTERVIEW_HEADERS) + 1;
+                        pseudo_set(vm, this, P_ADAPTERVIEW_HEADERS, V::I32(n));
+                    }
+                    vm.view_roots.retain(|r| *r != h);
+                    attach_at(vm, this, v, None, false, None);
+                    mark_layout_requested(vm, this);
+                    vm.view_gen = vm.view_gen.wrapping_add(1);
+                }
+            }
+            Some(None)
+        }
+        "setEmptyView" => {
+            if let Some(V::Ref(empty)) = args.get(1).copied() {
+                pseudo_set(vm, this, P_ADAPTERVIEW_EMPTY, V::Ref(empty));
+                update_adapter_empty_state(vm, this);
+            }
+            Some(None)
         }
         "setAdapter"
             if class.contains("RecyclerView")
@@ -3170,6 +3569,95 @@ pub(crate) fn call(
             }
             Some(None)
         }
+        "<init>" if class == "Landroid/view/GestureDetector;" => {
+            // Constructor overloads differ in whether Context/Handler are
+            // present, so select the argument that actually implements the
+            // guest gesture-listener surface.
+            let listener = args
+                .iter()
+                .filter_map(|v| match v {
+                    V::Ref(h) if *h != 0 && *h != this => Some(*h),
+                    _ => None,
+                })
+                .find(|h| {
+                    vm.has_dex_virtual(
+                        *h,
+                        "onFling",
+                        &[
+                            "Landroid/view/MotionEvent;",
+                            "Landroid/view/MotionEvent;",
+                            "F",
+                            "F",
+                        ],
+                    ) || vm.assignable_desc(
+                        &class_of(vm, V::Ref(*h)),
+                        "Landroid/view/GestureDetector$OnGestureListener;",
+                    )
+                })
+                .unwrap_or(0);
+            pseudo_set(vm, this, P_GESTURE_LISTENER, V::Ref(listener));
+            Some(None)
+        }
+        "onTouchEvent" if class == "Landroid/view/GestureDetector;" => {
+            let Some(V::Ref(evt)) = args.get(1).copied() else {
+                return Ok(Some(Some(V::I32(0))));
+            };
+            let action = pint(vm, evt, P_ME_ACTION);
+            if action == 0 {
+                for (src, dst) in [
+                    (P_ME_X, P_GESTURE_DOWN_X),
+                    (P_ME_Y, P_GESTURE_DOWN_Y),
+                    (P_ME_EVENT_TIME, P_GESTURE_DOWN_TIME),
+                ] {
+                    let v = pseudo_get(vm, evt, src).unwrap_or(V::I32(0));
+                    pseudo_set(vm, this, dst, v);
+                }
+                return Ok(Some(Some(V::I32(1))));
+            }
+            if action != 1 {
+                return Ok(Some(Some(V::I32(1))));
+            }
+            let Some(V::Ref(listener)) = pseudo_get(vm, this, P_GESTURE_LISTENER) else {
+                return Ok(Some(Some(V::I32(0))));
+            };
+            if listener == 0 {
+                return Ok(Some(Some(V::I32(0))));
+            }
+            let x0 = f64v(pseudo_get(vm, this, P_GESTURE_DOWN_X).unwrap_or(V::F32(0.0))) as f32;
+            let y0 = f64v(pseudo_get(vm, this, P_GESTURE_DOWN_Y).unwrap_or(V::F32(0.0))) as f32;
+            let x1 = f64v(pseudo_get(vm, evt, P_ME_X).unwrap_or(V::F32(0.0))) as f32;
+            let y1 = f64v(pseudo_get(vm, evt, P_ME_Y).unwrap_or(V::F32(0.0))) as f32;
+            let t0 = match pseudo_get(vm, this, P_GESTURE_DOWN_TIME) {
+                Some(V::I64(t)) => t,
+                _ => now_ms(),
+            };
+            let t1 = match pseudo_get(vm, evt, P_ME_EVENT_TIME) {
+                Some(V::I64(t)) => t,
+                _ => now_ms(),
+            };
+            let secs = ((t1 - t0).max(1) as f32) / 1000.0;
+            let vx = (x1 - x0) / secs;
+            let vy = (y1 - y0) / secs;
+            let V::Ref(down_evt) = host(vm, "Landroid/view/MotionEvent;", HostState::Empty) else {
+                return Ok(Some(Some(V::I32(0))));
+            };
+            pseudo_set(vm, down_evt, P_ME_ACTION, V::I32(0));
+            pseudo_set(vm, down_evt, P_ME_X, V::F32(x0));
+            pseudo_set(vm, down_evt, P_ME_Y, V::F32(y0));
+            pseudo_set(vm, down_evt, P_ME_RAWX, V::F32(x0));
+            pseudo_set(vm, down_evt, P_ME_RAWY, V::F32(y0));
+            pseudo_set(vm, down_evt, P_ME_DOWN_TIME, V::I64(t0));
+            pseudo_set(vm, down_evt, P_ME_EVENT_TIME, V::I64(t0));
+            let handled = matches!(
+                vm.call_virtual(
+                    listener,
+                    "onFling",
+                    &[V::Ref(down_evt), V::Ref(evt), V::F32(vx), V::F32(vy)],
+                ),
+                Ok(Some(rv)) if i32v(rv) != 0
+            );
+            Some(Some(V::I32(handled as i32)))
+        }
         // ---------- MotionEvent ----------
         "<init>" if class == "Landroid/view/MotionEvent;" || class == "Landroid/view/KeyEvent;" => {
             Some(None)
@@ -3342,6 +3830,7 @@ pub(crate) fn call(
                     }
                 }
                 apply_ctor_style(vm, this, args);
+                ensure_embedded_picker(vm, this);
             }
             Some(None)
         }
@@ -4602,7 +5091,13 @@ pub(crate) fn call(
                     // getText never exposes a null CharSequence.
                     Some(V::Ref(0)) | Some(V::I32(0)) => String::new(),
                     Some(v) => text_value_string(vm, v).unwrap_or_default(),
-                    None => String::new(),
+                    // Constructors consume the inflated android:text attr
+                    // internally in AOSP. The runtime keeps that attr in
+                    // P_ATTRS when no dex setText call ran, so expose the
+                    // same initial value instead of an empty Editable.
+                    None => attr_find(vm, this, "text")
+                        .and_then(|v| text_value_string(vm, v))
+                        .unwrap_or_default(),
                 };
                 let cached = pseudo_get(vm, this, P_EDIT_TEXT_OBJ);
                 let editable = match cached {
@@ -4631,7 +5126,11 @@ pub(crate) fn call(
                 editable
             } else {
                 match raw {
-                    Some(V::Ref(0)) | Some(V::I32(0)) | None => jstr(vm, ""),
+                    Some(V::Ref(0)) | Some(V::I32(0)) => jstr(vm, ""),
+                    None => attr_find(vm, this, "text")
+                        .and_then(|v| text_value_string(vm, v))
+                        .map(|t| jdynstr(vm, &t))
+                        .unwrap_or_else(|| jstr(vm, "")),
                     // TextView.getText returns the CharSequence instance it
                     // was given; replacing a SpannableString with String breaks
                     // callers that cast back to Spanned.
@@ -4848,6 +5347,17 @@ pub(crate) fn call(
         "performClick" | "callOnClick" => {
             if let Some(V::Ref(parent)) = pseudo_get(vm, this, P_ADAPTER_ROW_PARENT) {
                 if parent != 0 {
+                    let parent_desc = class_of(vm, V::Ref(parent));
+                    if parent_desc.contains("Gallery")
+                        || vm.assignable_desc(&parent_desc, "Landroid/widget/Gallery;")
+                    {
+                        let pos = match pseudo_get(vm, this, P_ADAPTER_ROW_POS) {
+                            Some(v) => i32v(v),
+                            None => 0,
+                        };
+                        pseudo_set(vm, parent, P_ADAPTERVIEW_SELECTED_POS, V::I32(pos));
+                        refresh_adapter_view(vm, parent);
+                    }
                     if let Some(V::Ref(listener)) =
                         pseudo_get(vm, parent, P_ADAPTERVIEW_ITEM_LISTENER)
                     {
@@ -4856,15 +5366,21 @@ pub(crate) fn call(
                                 Some(v) => i32v(v),
                                 None => 0,
                             };
+                            let header_count = pint(vm, parent, P_ADAPTERVIEW_HEADERS);
+                            let adapter_pos = (pos - header_count).max(0);
+                            let item_id = match pseudo_get(vm, parent, P_ADAPTERVIEW_ADAPTER) {
+                                Some(V::Ref(adapter)) if adapter != 0 => vm
+                                    .call_virtual(adapter, "getItemId", &[V::I32(adapter_pos)])
+                                    .ok()
+                                    .flatten()
+                                    .map(i64v)
+                                    .unwrap_or(adapter_pos as i64),
+                                _ => adapter_pos as i64,
+                            };
                             let _ = vm.call_virtual(
                                 listener,
                                 "onItemClick",
-                                &[
-                                    V::Ref(parent),
-                                    V::Ref(this),
-                                    V::I32(pos),
-                                    V::I64(pos as i64),
-                                ],
+                                &[V::Ref(parent), V::Ref(this), V::I32(pos), V::I64(item_id)],
                             );
                             return Ok(Some(Some(V::I32(1))));
                         }
@@ -4873,6 +5389,56 @@ pub(crate) fn call(
             }
             let has_custom_click_listener =
                 matches!(pseudo_get(vm, this, P_LISTENER), Some(V::Ref(l)) if l != 0);
+            if !has_custom_click_listener {
+                let desc = class_of(vm, V::Ref(this));
+                if desc.contains("NumberPicker") || vm.extends_named(&desc, "NumberPicker") {
+                    let min = pint(vm, this, P_NPICK_MIN);
+                    let max = pint(vm, this, P_NPICK_MAX).max(min);
+                    let cur = pint(vm, this, P_NPICK_VALUE);
+                    let next = if cur >= max { min } else { cur + 1 };
+                    pseudo_set(vm, this, P_NPICK_VALUE, V::I32(next));
+                    bump_invalid_seq(vm, this);
+                    if let Some(V::Ref(parent)) = pseudo_get(vm, this, P_PARENT) {
+                        if parent != 0 {
+                            let kind = embedded_picker_kind(vm, parent);
+                            if kind != 0 {
+                                if let Some(V::Ref(listener)) =
+                                    pseudo_get(vm, parent, P_PICKER_LISTENER)
+                                {
+                                    if listener != 0 {
+                                        let pick = |key| match pseudo_get(vm, parent, key) {
+                                            Some(V::Ref(h)) if h != 0 => pint(vm, h, P_NPICK_VALUE),
+                                            _ => 0,
+                                        };
+                                        let first = pick(P_PICKER_FIRST_VIEW);
+                                        let second = pick(P_PICKER_SECOND_VIEW);
+                                        let third = pick(P_PICKER_THIRD_VIEW);
+                                        if kind == 1 {
+                                            let _ = vm.call_virtual(
+                                                listener,
+                                                "onDateChanged",
+                                                &[
+                                                    V::Ref(parent),
+                                                    V::I32(first),
+                                                    V::I32((second - 1).max(0)),
+                                                    V::I32(third),
+                                                ],
+                                            );
+                                        } else {
+                                            let _ = vm.call_virtual(
+                                                listener,
+                                                "onTimeChanged",
+                                                &[V::Ref(parent), V::I32(first), V::I32(second)],
+                                            );
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    return Ok(Some(Some(V::I32(1))));
+                }
+            }
             if !has_custom_click_listener {
                 if let (Some(V::Ref(dialog)), Some(which_v)) = (
                     pseudo_get(vm, this, P_DIALOG_BUTTON_DIALOG),
@@ -4884,7 +5450,42 @@ pub(crate) fn call(
                     } else {
                         pseudo_get(vm, dialog, P_DIALOG_NEG_LISTENER)
                     };
-                    if let Some(V::Ref(l)) = listener {
+                    if which == -1 && pint(vm, dialog, P_PICKER_KIND) != 0 {
+                        if let Some(V::Ref(l)) = pseudo_get(vm, dialog, P_PICKER_LISTENER) {
+                            if l != 0 {
+                                let pick = |key| match pseudo_get(vm, dialog, key) {
+                                    Some(V::Ref(h)) if h != 0 => pint(vm, h, P_NPICK_VALUE),
+                                    _ => 0,
+                                };
+                                let first = pick(P_PICKER_FIRST_VIEW);
+                                let second = pick(P_PICKER_SECOND_VIEW);
+                                let third = pick(P_PICKER_THIRD_VIEW);
+                                let date = pint(vm, dialog, P_PICKER_KIND) == 1;
+                                let picker =
+                                    pseudo_get(vm, dialog, P_PICKER_VIEW).unwrap_or(V::Ref(0));
+                                if date {
+                                    // DatePicker months are zero-based;
+                                    // the compact control displays 1..12.
+                                    let _ = vm.call_virtual(
+                                        l,
+                                        "onDateSet",
+                                        &[
+                                            picker,
+                                            V::I32(first),
+                                            V::I32((second - 1).max(0)),
+                                            V::I32(third),
+                                        ],
+                                    );
+                                } else {
+                                    let _ = vm.call_virtual(
+                                        l,
+                                        "onTimeSet",
+                                        &[picker, V::I32(first), V::I32(second)],
+                                    );
+                                }
+                            }
+                        }
+                    } else if let Some(V::Ref(l)) = listener {
                         if l != 0 {
                             let _ = vm.call_virtual(l, "onClick", &[V::Ref(dialog), V::I32(which)]);
                         }
@@ -5175,6 +5776,19 @@ pub(crate) fn call(
                     i32v(args.get(1).copied().unwrap_or(V::I32(0))),
                     i32v(args.get(2).copied().unwrap_or(V::I32(0))),
                 );
+                let desc = class_of(vm, V::Ref(this));
+                if (desc.contains("NumberPicker") || vm.extends_named(&desc, "NumberPicker"))
+                    && children(vm, this).is_empty()
+                {
+                    // The host approximation has no internal selector-wheel
+                    // children to measure, so give it the compact intrinsic
+                    // dimensions of Android's control instead of collapsing
+                    // to zero inside a weighted row.
+                    let wspec = i32v(args.get(1).copied().unwrap_or(V::I32(0)));
+                    let hspec = i32v(args.get(2).copied().unwrap_or(V::I32(0)));
+                    pseudo_set(vm, this, P_MEAS_W, V::I32(resolve_size(80, wspec, true)));
+                    pseudo_set(vm, this, P_MEAS_H, V::I32(resolve_size(112, hspec, true)));
+                }
             }
             Some(None)
         }
@@ -5474,15 +6088,18 @@ pub(crate) fn call(
         "getScrollY" => Some(Some(V::I32(pint(vm, this, P_SCROLL_Y)))),
         "setScrollX" => {
             pseudo_set(vm, this, P_SCROLL_X, V::I32(vint(args.get(1))));
+            bump_invalid_seq(vm, this);
             Some(None)
         }
         "setScrollY" => {
             pseudo_set(vm, this, P_SCROLL_Y, V::I32(vint(args.get(1))));
+            bump_invalid_seq(vm, this);
             Some(None)
         }
         "scrollTo" => {
             pseudo_set(vm, this, P_SCROLL_X, V::I32(vint(args.get(1))));
             pseudo_set(vm, this, P_SCROLL_Y, V::I32(vint(args.get(2))));
+            bump_invalid_seq(vm, this);
             Some(None)
         }
         "scrollBy" => {
@@ -5500,6 +6117,7 @@ pub(crate) fn call(
                 P_SCROLL_Y,
                 V::I32(pint(vm, this, P_SCROLL_Y) + dy),
             );
+            bump_invalid_seq(vm, this);
             Some(None)
         }
         "getMinimumWidth" => Some(Some(V::I32(min_dim(vm, this, P_MINW, "minWidth")))),
@@ -5600,7 +6218,7 @@ pub(crate) fn call(
             bump_invalid_seq(vm, this);
             Some(None)
         }
-        "invalidate" | "postInvalidate" => {
+        "invalidate" | "postInvalidate" | "postInvalidateOnAnimation" => {
             // A draw-only change touches no layout/text field. Keep it
             // out of `view_gen` (which triggers measurement), but wake
             // the materializer through `draw_gen` so animation frames
@@ -5755,6 +6373,92 @@ pub(crate) fn call(
         "getMax" => Some(Some(
             pseudo_get(vm, this, P_PROGRESS_MAX).unwrap_or(V::I32(100)),
         )),
+        "setIs24HourView" if embedded_picker_kind(vm, this) == 2 => Some(None),
+        "setCurrentHour" | "setHour" if embedded_picker_kind(vm, this) == 2 => {
+            let hour = args
+                .get(1)
+                .copied()
+                .map(|v| numeric_view_arg(vm, v))
+                .unwrap_or(0);
+            let minute = pint(vm, this, P_PICKER_SECOND);
+            set_embedded_picker_values(vm, this, hour, minute, 0);
+            Some(None)
+        }
+        "setCurrentMinute" | "setMinute" if embedded_picker_kind(vm, this) == 2 => {
+            let hour = pint(vm, this, P_PICKER_FIRST);
+            let minute = args
+                .get(1)
+                .copied()
+                .map(|v| numeric_view_arg(vm, v))
+                .unwrap_or(0);
+            set_embedded_picker_values(vm, this, hour, minute, 0);
+            Some(None)
+        }
+        "getCurrentHour" | "getHour" if embedded_picker_kind(vm, this) == 2 => {
+            Some(Some(V::I32(pint(vm, this, P_PICKER_FIRST))))
+        }
+        "getCurrentMinute" | "getMinute" if embedded_picker_kind(vm, this) == 2 => {
+            Some(Some(V::I32(pint(vm, this, P_PICKER_SECOND))))
+        }
+        "setOnTimeChangedListener" if embedded_picker_kind(vm, this) == 2 => {
+            pseudo_set(
+                vm,
+                this,
+                P_PICKER_LISTENER,
+                args.get(1).copied().unwrap_or(V::Ref(0)),
+            );
+            Some(None)
+        }
+        "init" if embedded_picker_kind(vm, this) == 1 => {
+            let year = args.get(1).copied().map(i32v).unwrap_or(0);
+            let month = args.get(2).copied().map(i32v).unwrap_or(0);
+            let day = args.get(3).copied().map(i32v).unwrap_or(1);
+            pseudo_set(
+                vm,
+                this,
+                P_PICKER_LISTENER,
+                args.get(4).copied().unwrap_or(V::Ref(0)),
+            );
+            set_embedded_picker_values(vm, this, year, month, day);
+            Some(None)
+        }
+        "updateDate" if embedded_picker_kind(vm, this) == 1 => {
+            let year = args.get(1).copied().map(i32v).unwrap_or(0);
+            let month = args.get(2).copied().map(i32v).unwrap_or(0);
+            let day = args.get(3).copied().map(i32v).unwrap_or(1);
+            set_embedded_picker_values(vm, this, year, month, day);
+            Some(None)
+        }
+        "getYear" if embedded_picker_kind(vm, this) == 1 => {
+            Some(Some(V::I32(pint(vm, this, P_PICKER_FIRST))))
+        }
+        "getMonth" if embedded_picker_kind(vm, this) == 1 => {
+            Some(Some(V::I32(pint(vm, this, P_PICKER_SECOND))))
+        }
+        "getDayOfMonth" if embedded_picker_kind(vm, this) == 1 => {
+            Some(Some(V::I32(pint(vm, this, P_PICKER_THIRD))))
+        }
+        "setMinValue" | "setMaxValue" | "setValue" | "setWrapSelectorWheel" => {
+            if name == "setWrapSelectorWheel" {
+                return Ok(Some(None));
+            }
+            let key = match name {
+                "setMinValue" => P_NPICK_MIN,
+                "setMaxValue" => P_NPICK_MAX,
+                _ => P_NPICK_VALUE,
+            };
+            let v = args.get(1).copied().map(i32v).unwrap_or(0);
+            pseudo_set(vm, this, key, V::I32(v));
+            let min = pint(vm, this, P_NPICK_MIN);
+            let max = pint(vm, this, P_NPICK_MAX).max(min);
+            let cur = pint(vm, this, P_NPICK_VALUE).clamp(min, max);
+            pseudo_set(vm, this, P_NPICK_VALUE, V::I32(cur));
+            bump_invalid_seq(vm, this);
+            Some(None)
+        }
+        "getValue" => Some(Some(V::I32(pint(vm, this, P_NPICK_VALUE)))),
+        "getMinValue" => Some(Some(V::I32(pint(vm, this, P_NPICK_MIN)))),
+        "getMaxValue" => Some(Some(V::I32(pint(vm, this, P_NPICK_MAX)))),
         "setClickable" => {
             pseudo_set(
                 vm,
@@ -6377,6 +7081,9 @@ fn make_view_named(vm: &mut Vm, tag: &str, attrs: V, ctx: V) -> V {
         eprintln!("[viewdbg] toolbar -> {h:?}");
     }
     pseudo_set(vm, h, P_IS_VIEW, V::I32(1));
+    if desc.contains("NumberPicker") || vm.extends_named(&desc, "NumberPicker") {
+        pseudo_set(vm, h, P_CLICKABLE, V::I32(1));
+    }
     if group {
         pseudo_set(vm, h, P_IS_GROUP, V::I32(1));
     }
@@ -7574,6 +8281,9 @@ fn linear_vertical(vm: &Vm, this: u32) -> bool {
         return i32v(v) != 0;
     }
     let desc = class_of(vm, V::Ref(this));
+    if desc.contains("Gallery") || vm.extends_named(&desc, "Gallery") {
+        return false;
+    }
     if desc.contains("RadioGroup")
         || desc.contains("AdapterView")
         || desc.contains("AbsListView")
@@ -8692,7 +9402,10 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
         // the framework button style. Programmatic framework Buttons have
         // no dex constructor/style pass here, so wrap_content rows would
         // otherwise collapse to the bare glyph height.
-        if leaf_desc.contains("Button") || vm.extends_named(&leaf_desc, "Button") {
+        let image_button =
+            leaf_desc.contains("ImageButton") || vm.extends_named(&leaf_desc, "ImageButton");
+        if !image_button && (leaf_desc.contains("Button") || vm.extends_named(&leaf_desc, "Button"))
+        {
             desired_w = desired_w.max(88);
             desired_h = desired_h.max(48);
         }
@@ -9327,6 +10040,8 @@ struct GridPlacement {
     mt: i32,
     mr: i32,
     mb: i32,
+    row_weight: f32,
+    col_weight: f32,
 }
 
 fn grid_column_count(vm: &Vm, this: u32) -> usize {
@@ -9466,6 +10181,8 @@ fn grid_placements(vm: &mut Vm, this: u32, kids: &[V]) -> Vec<GridPlacement> {
             mt,
             mr,
             mb,
+            row_weight: attr_f32(vm, ch, "layout_rowWeight").unwrap_or(0.0),
+            col_weight: attr_f32(vm, ch, "layout_columnWeight").unwrap_or(0.0),
         });
     }
     out
@@ -9517,8 +10234,7 @@ fn grid_axis_sizes(placements: &[GridPlacement], cols: usize, rows: usize) -> (V
 }
 
 fn grid_layout_fallback(vm: &mut Vm, this: u32, r: i32, b: i32, l: i32, t: i32) {
-    let _ = (r, b, l, t);
-    let (pad_l, pad_t, _, _) = view_padding(vm, this);
+    let (pad_l, pad_t, pad_r, pad_b) = view_padding(vm, this);
     let kids = children(vm, this);
     let mut placements = grid_placements(vm, this, &kids);
     let cols = grid_effective_cols(&placements, grid_column_count(vm, this));
@@ -9539,7 +10255,55 @@ fn grid_layout_fallback(vm: &mut Vm, this: u32, r: i32, b: i32, l: i32, t: i32) 
         .max()
         .unwrap_or(1)
         .max(1);
-    let (col_widths, row_heights) = grid_axis_sizes(&placements, cols, rows);
+    let (mut col_widths, mut row_heights) = grid_axis_sizes(&placements, cols, rows);
+    // GridLayout row/column weights distribute the parent surplus to the
+    // tracks carrying them. XML authors rely on this for keypad grids:
+    // wrap_content buttons both spread the tracks apart and stretch to
+    // the enlarged cells.
+    let distribute = |sizes: &mut [i32], weights: &[f32], avail: i32| {
+        let weight_sum: f32 = weights.iter().copied().filter(|w| *w > 0.0).sum();
+        if weight_sum <= 0.0 {
+            return;
+        }
+        let extra = (avail - sizes.iter().sum::<i32>()).max(0);
+        if extra == 0 {
+            return;
+        }
+        let mut used = 0i32;
+        let mut last = None;
+        for (i, w) in weights.iter().copied().enumerate() {
+            if w <= 0.0 || i >= sizes.len() {
+                continue;
+            }
+            let add = (extra as f32 * w / weight_sum) as i32;
+            sizes[i] += add;
+            used += add;
+            last = Some(i);
+        }
+        if let Some(i) = last {
+            sizes[i] += extra - used;
+        }
+    };
+    let mut col_weights = vec![0.0f32; cols];
+    let mut row_weights = vec![0.0f32; rows];
+    for c in &placements {
+        for w in &mut row_weights[c.row..(c.row + c.row_span).min(rows)] {
+            *w = w.max(c.row_weight);
+        }
+        for w in &mut col_weights[c.col..(c.col + c.col_span).min(cols)] {
+            *w = w.max(c.col_weight);
+        }
+    }
+    distribute(
+        &mut col_widths,
+        &col_weights,
+        (r - l - pad_l - pad_r).max(0),
+    );
+    distribute(
+        &mut row_heights,
+        &row_weights,
+        (b - t - pad_t - pad_b).max(0),
+    );
     let mut x_offsets = Vec::with_capacity(cols);
     let mut x = 0;
     for w in &col_widths {
@@ -9556,8 +10320,36 @@ fn grid_layout_fallback(vm: &mut Vm, this: u32, r: i32, b: i32, l: i32, t: i32) 
         if view_is_gone(vm, child.ch) {
             continue;
         }
-        let cw = child.width;
-        let chh = child.height;
+        let cell_w: i32 = col_widths
+            .get(child.col..(child.col + child.col_span).min(cols))
+            .unwrap_or(&[])
+            .iter()
+            .sum();
+        let cell_h: i32 = row_heights
+            .get(child.row..(child.row + child.row_span).min(rows))
+            .unwrap_or(&[])
+            .iter()
+            .sum();
+        let weighted_w = col_weights
+            .get(child.col..(child.col + child.col_span).min(cols))
+            .unwrap_or(&[])
+            .iter()
+            .any(|w| *w > 0.0);
+        let weighted_h = row_weights
+            .get(child.row..(child.row + child.row_span).min(rows))
+            .unwrap_or(&[])
+            .iter()
+            .any(|w| *w > 0.0);
+        let cw = if weighted_w {
+            (cell_w - child.ml - child.mr).max(child.width)
+        } else {
+            child.width
+        };
+        let chh = if weighted_h {
+            (cell_h - child.mt - child.mb).max(child.height)
+        } else {
+            child.height
+        };
         let cl = pad_l + x_offsets.get(child.col).copied().unwrap_or(0) + child.ml;
         let ct = pad_t + y_offsets.get(child.row).copied().unwrap_or(0) + child.mt;
         let _ = vm.call_virtual(
@@ -10437,12 +11229,21 @@ fn default_lp(vm: &mut Vm, parent: u32) -> V {
     let lp = lp_class_for(vm, parent);
     let h = vm.alloc_host(&lp, HostState::Empty);
     let parent_desc = class_of(vm, V::Ref(parent));
-    let width = if parent_desc.contains("LinearLayout") && linear_vertical(vm, parent) {
-        -1
+    let (width, height) = if parent_desc.contains("FrameLayout") {
+        // FrameLayout overrides ViewGroup's wrap-content default: children
+        // added programmatically without params fill the frame.
+        (-1, -1)
+    } else if parent_desc.contains("LinearLayout") && linear_vertical(vm, parent) {
+        (-1, -2)
     } else {
-        -2
+        (-2, -2)
     };
-    lp_ctor(vm, &lp, "(II)V", &[V::Ref(h), V::I32(width), V::I32(-2)]);
+    lp_ctor(
+        vm,
+        &lp,
+        "(II)V",
+        &[V::Ref(h), V::I32(width), V::I32(height)],
+    );
     V::Ref(h)
 }
 
@@ -11344,6 +12145,10 @@ pub(crate) fn dispatch_touch(
     fn interactive_view(vm: &Vm, h: u32) -> bool {
         matches!(pseudo_get(vm, h, P_LISTENER), Some(V::Ref(l)) if l != 0)
             || matches!(pseudo_get(vm, h, P_TOUCH_L), Some(V::Ref(l)) if l != 0)
+            // Layout XML android:onClick creates a DeclaredOnClickListener
+            // in AOSP, making the view an interactive hit target even before
+            // any explicit clickable flag is set.
+            || attr_find(vm, h, "onClick").is_some()
             || pseudo_get(vm, h, P_DIALOG_BUTTON_WHICH).is_some()
             || pseudo_get(vm, h, P_MENU_ITEM_OBJ).is_some()
             || pint(vm, h, P_CLICKABLE) != 0
@@ -15414,6 +16219,266 @@ fn layout_dialog_root(vm: &mut Vm, dialog: u32, root: u32) {
     mark_layout_requested(vm, root);
 }
 
+fn embedded_picker_kind(vm: &Vm, h: u32) -> i32 {
+    let desc = class_of(vm, V::Ref(h));
+    if desc.contains("DatePicker") || vm.extends_named(&desc, "Landroid/widget/DatePicker;") {
+        1
+    } else if desc.contains("TimePicker") || vm.extends_named(&desc, "Landroid/widget/TimePicker;")
+    {
+        2
+    } else {
+        0
+    }
+}
+
+fn numeric_view_arg(vm: &Vm, v: V) -> i32 {
+    match v {
+        V::Ref(h) if h != 0 => slot_of(vm, h).map(i32v).unwrap_or(0),
+        x => i32v(x),
+    }
+}
+
+/// Embedded DatePicker/TimePicker widgets use the same compact
+/// NumberPicker approximation as picker dialogs. They are real child
+/// views, so XML inflation and touch hit-testing need no special-case in
+/// the host materializer.
+fn ensure_embedded_picker(vm: &mut Vm, h: u32) {
+    let kind = embedded_picker_kind(vm, h);
+    if kind == 0 || pseudo_get(vm, h, P_PICKER_FIRST_VIEW).is_some() {
+        return;
+    }
+    pseudo_set(vm, h, P_PICKER_KIND, V::I32(kind));
+    pseudo_set(vm, h, P_IS_GROUP, V::I32(1));
+    pseudo_set(vm, h, P_ORIENTATION, V::I32(0));
+    let first = pint(vm, h, P_PICKER_FIRST);
+    let second = pint(vm, h, P_PICKER_SECOND);
+    let third = pint(vm, h, P_PICKER_THIRD);
+    let (a, b, c) = if kind == 1 {
+        (
+            picker_number(vm, 1900, 2200, if first == 0 { 2026 } else { first }),
+            picker_number(vm, 1, 12, if second == 0 { 1 } else { second + 1 }),
+            picker_number(vm, 1, 31, if third == 0 { 1 } else { third }),
+        )
+    } else {
+        (
+            picker_number(vm, 0, 23, first),
+            picker_number(vm, 0, 59, second),
+            0,
+        )
+    };
+    pseudo_set(vm, h, P_PICKER_FIRST_VIEW, V::Ref(a));
+    pseudo_set(vm, h, P_PICKER_SECOND_VIEW, V::Ref(b));
+    pseudo_set(vm, h, P_PICKER_THIRD_VIEW, V::Ref(c));
+    attach_at(vm, h, V::Ref(a), None, false, None);
+    attach_at(vm, h, V::Ref(b), None, false, None);
+    if c != 0 {
+        attach_at(vm, h, V::Ref(c), None, false, None);
+    }
+}
+
+fn set_embedded_picker_values(vm: &mut Vm, h: u32, first: i32, second: i32, third: i32) {
+    pseudo_set(vm, h, P_PICKER_FIRST, V::I32(first));
+    pseudo_set(vm, h, P_PICKER_SECOND, V::I32(second));
+    pseudo_set(vm, h, P_PICKER_THIRD, V::I32(third));
+    ensure_embedded_picker(vm, h);
+    let date = embedded_picker_kind(vm, h) == 1;
+    for (key, value) in [
+        (P_PICKER_FIRST_VIEW, first),
+        (P_PICKER_SECOND_VIEW, if date { second + 1 } else { second }),
+        (P_PICKER_THIRD_VIEW, third),
+    ] {
+        if let Some(V::Ref(child)) = pseudo_get(vm, h, key) {
+            if child != 0 {
+                pseudo_set(vm, child, P_NPICK_VALUE, V::I32(value));
+                bump_invalid_seq(vm, child);
+            }
+        }
+    }
+    mark_layout_requested(vm, h);
+    bump_invalid_seq(vm, h);
+}
+
+fn picker_number(vm: &mut Vm, min: i32, max: i32, value: i32) -> u32 {
+    let h = vm.alloc_host("Landroid/widget/NumberPicker;", HostState::Empty);
+    pseudo_set(vm, h, P_IS_VIEW, V::I32(1));
+    pseudo_set(vm, h, P_CLICKABLE, V::I32(1));
+    pseudo_set(vm, h, P_NPICK_MIN, V::I32(min));
+    pseudo_set(vm, h, P_NPICK_MAX, V::I32(max));
+    pseudo_set(vm, h, P_NPICK_VALUE, V::I32(value.clamp(min, max)));
+    h
+}
+
+/// Materialize the compact host approximation of a framework date/time
+/// picker dialog: one tappable NumberPicker per component. Android's
+/// wheel chrome is not reproduced, but the values and callbacks are real.
+fn picker_dialog_content(vm: &mut Vm, dialog: u32) -> Option<u32> {
+    let kind = pint(vm, dialog, P_PICKER_KIND);
+    if kind == 0 {
+        return None;
+    }
+    if let Some(V::Ref(existing)) = pseudo_get(vm, dialog, P_PICKER_VIEW) {
+        if existing != 0 {
+            return Some(existing);
+        }
+    }
+    let date = kind == 1;
+    // Use a real horizontal LinearLayout as the materialized container.
+    // DatePicker/TimePicker themselves are frame-style composites in this
+    // runtime, which would stack the three compact wheels on top of one
+    // another; the object is only needed as a callback/token carrier.
+    let root = vm.alloc_host("Landroid/widget/LinearLayout;", HostState::Empty);
+    pseudo_set(vm, root, P_IS_VIEW, V::I32(1));
+    pseudo_set(vm, root, P_IS_GROUP, V::I32(1));
+    pseudo_set(vm, root, P_ORIENTATION, V::I32(0));
+    let first = pint(vm, dialog, P_PICKER_FIRST);
+    let second = pint(vm, dialog, P_PICKER_SECOND);
+    let third = pint(vm, dialog, P_PICKER_THIRD);
+    let (a, b, c) = if date {
+        (
+            picker_number(vm, 1900, 2200, first),
+            picker_number(vm, 1, 12, second + 1),
+            picker_number(vm, 1, 31, third),
+        )
+    } else {
+        (
+            picker_number(vm, 0, 23, first),
+            picker_number(vm, 0, 59, second),
+            0,
+        )
+    };
+    pseudo_set(vm, dialog, P_PICKER_FIRST_VIEW, V::Ref(a));
+    pseudo_set(vm, dialog, P_PICKER_SECOND_VIEW, V::Ref(b));
+    pseudo_set(vm, dialog, P_PICKER_THIRD_VIEW, V::Ref(c));
+    attach_at(vm, root, V::Ref(a), None, false, None);
+    attach_at(vm, root, V::Ref(b), None, false, None);
+    if c != 0 {
+        attach_at(vm, root, V::Ref(c), None, false, None);
+    }
+    pseudo_set(vm, dialog, P_PICKER_VIEW, V::Ref(root));
+    Some(root)
+}
+
+/// Framework DatePickerDialog/TimePickerDialog construction and value
+/// accessors. The generic Dialog implementation supplies windowing,
+/// while this captures the listener and initial values lost by the
+/// missing framework widget implementation.
+pub(crate) fn picker_dialog_call(
+    vm: &mut Vm,
+    class: &str,
+    name: &str,
+    args: &[V],
+) -> Option<Option<V>> {
+    let date = class == "Landroid/app/DatePickerDialog;";
+    let time = class == "Landroid/app/TimePickerDialog;";
+    if !date && !time {
+        return None;
+    }
+    let this = match args.first() {
+        Some(V::Ref(h)) if *h != 0 => *h,
+        _ => return Some(None),
+    };
+    match name {
+        "<init>" => {
+            dialog_window(vm, this);
+            pseudo_set(
+                vm,
+                this,
+                P_CONTEXT,
+                args.get(1).copied().unwrap_or(V::Ref(0)),
+            );
+            pseudo_set(vm, this, P_PICKER_KIND, V::I32(if date { 1 } else { 2 }));
+            // Non-theme constructors put the listener at index 2; the
+            // theme-res overload inserts one int before it.
+            let theme = args.len() >= 7;
+            let base = if theme { 3 } else { 2 };
+            pseudo_set(
+                vm,
+                this,
+                P_PICKER_LISTENER,
+                args.get(base).copied().unwrap_or(V::Ref(0)),
+            );
+            pseudo_set(
+                vm,
+                this,
+                P_PICKER_FIRST,
+                args.get(base + 1).copied().unwrap_or(V::I32(0)),
+            );
+            pseudo_set(
+                vm,
+                this,
+                P_PICKER_SECOND,
+                args.get(base + 2).copied().unwrap_or(V::I32(0)),
+            );
+            pseudo_set(
+                vm,
+                this,
+                P_PICKER_THIRD,
+                if date {
+                    args.get(base + 3).copied().unwrap_or(V::I32(1))
+                } else {
+                    V::I32(0)
+                },
+            );
+            // Framework picker dialogs have OK/Cancel actions even when
+            // their callback is picker-specific rather than a dialog click
+            // listener.
+            let ok = jstr(vm, "OK");
+            let cancel = jstr(vm, "Cancel");
+            pseudo_set(vm, this, P_DIALOG_POS_LABEL, ok);
+            pseudo_set(vm, this, P_DIALOG_NEG_LABEL, cancel);
+            Some(None)
+        }
+        "getDatePicker" | "getTimePicker" => {
+            picker_dialog_content(vm, this);
+            Some(Some(
+                pseudo_get(vm, this, P_PICKER_VIEW).unwrap_or(V::Ref(0)),
+            ))
+        }
+        "updateDate" => {
+            let y = args.get(1).copied().unwrap_or(V::I32(0));
+            let mo = args.get(2).copied().unwrap_or(V::I32(0));
+            let d = args.get(3).copied().unwrap_or(V::I32(1));
+            pseudo_set(vm, this, P_PICKER_FIRST, y);
+            pseudo_set(vm, this, P_PICKER_SECOND, mo);
+            pseudo_set(vm, this, P_PICKER_THIRD, d);
+            let vals = [
+                (P_PICKER_FIRST_VIEW, i32v(y)),
+                (P_PICKER_SECOND_VIEW, i32v(mo) + 1),
+                (P_PICKER_THIRD_VIEW, i32v(d)),
+            ];
+            for (key, val) in vals {
+                if let Some(V::Ref(h)) = pseudo_get(vm, this, key) {
+                    if h != 0 {
+                        pseudo_set(vm, h, P_NPICK_VALUE, V::I32(val));
+                        bump_invalid_seq(vm, h);
+                    }
+                }
+            }
+            Some(None)
+        }
+        "updateTime" => {
+            let hour = args.get(1).copied().unwrap_or(V::I32(0));
+            let minute = args.get(2).copied().unwrap_or(V::I32(0));
+            pseudo_set(vm, this, P_PICKER_FIRST, hour);
+            pseudo_set(vm, this, P_PICKER_SECOND, minute);
+            let vals = [
+                (P_PICKER_FIRST_VIEW, i32v(hour)),
+                (P_PICKER_SECOND_VIEW, i32v(minute)),
+            ];
+            for (key, val) in vals {
+                if let Some(V::Ref(h)) = pseudo_get(vm, this, key) {
+                    if h != 0 {
+                        pseudo_set(vm, h, P_NPICK_VALUE, V::I32(val));
+                        bump_invalid_seq(vm, h);
+                    }
+                }
+            }
+            Some(None)
+        }
+        _ => None,
+    }
+}
+
 pub(crate) fn dialog_set_title(vm: &mut Vm, dialog: u32, value: V) {
     pseudo_set(vm, dialog, P_DIALOG_TITLE, value);
     if matches!(pseudo_get(vm, dialog, P_POPUP_ROOT), Some(V::Ref(h)) if h != 0) {
@@ -15422,6 +16487,15 @@ pub(crate) fn dialog_set_title(vm: &mut Vm, dialog: u32, value: V) {
 }
 
 pub(crate) fn dialog_show(vm: &mut Vm, dialog: u32) {
+    // AOSP Dialog.show() performs the lazy onCreate(Bundle) lifecycle the
+    // first time a dialog becomes visible. Custom Dialog subclasses inflate
+    // their content there, so without this they scan as empty overlays.
+    if pseudo_get(vm, dialog, P_DIALOG_ONCREATE_DONE).is_none()
+        && vm.has_dex_virtual(dialog, "onCreate", &["Landroid/os/Bundle;"])
+    {
+        pseudo_set(vm, dialog, P_DIALOG_ONCREATE_DONE, V::I32(1));
+        let _ = vm.call_virtual(dialog, "onCreate", &[V::Ref(0)]);
+    }
     dialog_dismiss(vm, dialog);
     let explicit = match pseudo_get(vm, dialog, P_CONTENT) {
         Some(V::Ref(h)) if h != 0 => Some(h),
@@ -15432,33 +16506,37 @@ pub(crate) fn dialog_show(vm: &mut Vm, dialog: u32) {
     };
     let mut seen = std::collections::HashSet::new();
     let scanned = dialog_view_scan(vm, dialog, 0, &mut seen).map(|x| x.0);
-    let content = explicit.or(scanned).or_else(|| {
-        let title = pseudo_get(vm, dialog, P_DIALOG_TITLE).and_then(|v| text_value_string(vm, v));
-        let message =
-            pseudo_get(vm, dialog, P_DIALOG_MESSAGE).and_then(|v| text_value_string(vm, v));
-        if title.is_none() && message.is_none() {
-            return None;
-        }
-        let panel = vm.alloc_host("Landroid/widget/LinearLayout;", HostState::Empty);
-        pseudo_set(vm, panel, P_IS_VIEW, V::I32(1));
-        pseudo_set(vm, panel, P_IS_GROUP, V::I32(1));
-        pseudo_set(vm, panel, P_ORIENTATION, V::I32(1));
-        if let Some(text) = message {
-            let sv = vm.alloc_host("Landroid/widget/ScrollView;", HostState::Empty);
-            pseudo_set(vm, sv, P_IS_VIEW, V::I32(1));
-            pseudo_set(vm, sv, P_IS_GROUP, V::I32(1));
-            pseudo_set(vm, sv, P_LP_WIDTH, V::I32(-1));
-            pseudo_set(vm, sv, P_LP_HEIGHT, V::I32(-2));
-            let tv = vm.alloc_host("Landroid/widget/TextView;", HostState::Empty);
-            pseudo_set(vm, tv, P_IS_VIEW, V::I32(1));
-            let text_v = jstr(vm, &text);
-            pseudo_set(vm, tv, P_TEXT, text_v);
-            pseudo_set(vm, tv, P_TSIZE, V::F32(14.0));
-            attach_at(vm, sv, V::Ref(tv), None, false, None);
-            attach_at(vm, panel, V::Ref(sv), None, false, None);
-        }
-        Some(panel)
-    });
+    let content = explicit
+        .or(scanned)
+        .or_else(|| picker_dialog_content(vm, dialog))
+        .or_else(|| {
+            let title =
+                pseudo_get(vm, dialog, P_DIALOG_TITLE).and_then(|v| text_value_string(vm, v));
+            let message =
+                pseudo_get(vm, dialog, P_DIALOG_MESSAGE).and_then(|v| text_value_string(vm, v));
+            if title.is_none() && message.is_none() {
+                return None;
+            }
+            let panel = vm.alloc_host("Landroid/widget/LinearLayout;", HostState::Empty);
+            pseudo_set(vm, panel, P_IS_VIEW, V::I32(1));
+            pseudo_set(vm, panel, P_IS_GROUP, V::I32(1));
+            pseudo_set(vm, panel, P_ORIENTATION, V::I32(1));
+            if let Some(text) = message {
+                let sv = vm.alloc_host("Landroid/widget/ScrollView;", HostState::Empty);
+                pseudo_set(vm, sv, P_IS_VIEW, V::I32(1));
+                pseudo_set(vm, sv, P_IS_GROUP, V::I32(1));
+                pseudo_set(vm, sv, P_LP_WIDTH, V::I32(-1));
+                pseudo_set(vm, sv, P_LP_HEIGHT, V::I32(-2));
+                let tv = vm.alloc_host("Landroid/widget/TextView;", HostState::Empty);
+                pseudo_set(vm, tv, P_IS_VIEW, V::I32(1));
+                let text_v = jstr(vm, &text);
+                pseudo_set(vm, tv, P_TEXT, text_v);
+                pseudo_set(vm, tv, P_TSIZE, V::F32(14.0));
+                attach_at(vm, sv, V::Ref(tv), None, false, None);
+                attach_at(vm, panel, V::Ref(sv), None, false, None);
+            }
+            Some(panel)
+        });
     let Some(content) = content else {
         return;
     };

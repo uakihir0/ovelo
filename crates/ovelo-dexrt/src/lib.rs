@@ -261,6 +261,9 @@ pub struct Vm {
     /// Current app's activity intent filters, used to resolve implicit
     /// intra-app ACTION_VIEW-style launches.
     pub activity_intent_filters: Vec<ActivityIntentFilter>,
+    /// Current app's service intent filters, used to resolve implicit
+    /// startService intents.
+    pub service_intent_filters: Vec<ActivityIntentFilter>,
     /// On-disk path per installed package — `loadIcon` /
     /// `getApplicationIcon` read and decode the APK lazily, so a
     /// non-launcher app doesn't pin every installed APK in memory.
@@ -1176,6 +1179,7 @@ impl Vm {
                 .join("0"),
             installed_launchers: Vec::new(),
             activity_intent_filters: Vec::new(),
+            service_intent_filters: Vec::new(),
             installed_apk_paths: std::collections::BTreeMap::new(),
             broadcast_receivers: Vec::new(),
             install_sessions: HashMap::new(),
@@ -4552,6 +4556,7 @@ impl Vm {
     }
 
     /// Declared parameter descriptors of the method `midx` names.
+    #[allow(dead_code)]
     pub(crate) fn method_params(&self, midx: GIdx) -> Vec<String> {
         let Some(d) = self.dex_of(midx) else {
             return Vec::new();
