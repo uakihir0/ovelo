@@ -482,6 +482,13 @@ fn mint_package_info(vm: &mut Vm, pkg: &str) -> V {
         }
         pseudo_set(vm, h, fidx, ai);
     }
+    if let Some(fidx) = vm
+        .field_index_of("Landroid/content/pm/PackageInfo;", "signingInfo")
+        .map(|g| vm.canon_field(g))
+    {
+        let si = host(vm, "Landroid/content/pm/SigningInfo;", HostState::Empty);
+        pseudo_set(vm, h, fidx, si);
+    }
     V::Ref(h)
 }
 
@@ -2103,6 +2110,31 @@ pub(crate) fn call(
             // iterate the result unconditionally (KISS onResume cascade).
             "getActivityList" | "getProfiles" => {
                 Some(Some(host(vm, "Ljava/util/ArrayList;", HostState::List(vec![]))))
+            }
+            _ => None,
+        }
+    } else if class == "Landroid/content/pm/SigningInfo;" {
+        // Single-guest runtime: exactly one (synthetic) signer, never
+        // multiple. ACRA enumerates signing state unconditionally and
+        // treats null as fatal (NewPipe onCreate).
+        match name {
+            "hasMultipleSigners" => Some(Some(V::I32(0))),
+            "getApkContentsSigners" | "getSigningCertificateHistory" => {
+                let sig = host(vm, "Landroid/content/pm/Signature;", HostState::Empty);
+                Some(Some(arr(vm, "Landroid/content/pm/Signature;", vec![sig])))
+            }
+            _ => Some(Some(V::Ref(0))),
+        }
+    } else if class == "Landroid/content/pm/Signature;" {
+        match name {
+            "toCharsString" | "toByteArray" | "getPublicKey" => {
+                if name == "toByteArray" {
+                    Some(Some(arr(vm, "B", vec![])))
+                } else if name == "toCharsString" {
+                    Some(Some(jstr(vm, "")))
+                } else {
+                    Some(Some(V::Ref(0)))
+                }
             }
             _ => None,
         }
