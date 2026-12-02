@@ -375,6 +375,54 @@ pub(crate) fn drawable_for_res(vm: &mut Vm, res_id: u32) -> V {
                 }
                 return d;
             }
+            // Type the placeholder by the XML root element so typed
+            // consumers (`(RippleDrawable) getDrawable(...)`, stateful
+            // selector logic, shape mutation) check-cast successfully —
+            // a bare `Drawable` host fails every one of those casts even
+            // though the pixels are not rasterized yet.
+            // Unrasterizable vectors keep the VectorDrawableCompat
+            // identity — AppCompat's ResourceManagerInternal instanceof
+            // gate depends on it even when the pixels are absent.
+            if rctx(vm).is_some_and(|rv| root_is(rv, res_id, "vector")) {
+                return [
+                    "Landroidx/vectordrawable/graphics/drawable/VectorDrawableCompat;".to_string(),
+                    "Landroid/support/graphics/drawable/VectorDrawableCompat;".to_string(),
+                ]
+                .into_iter()
+                .chain(vm.vector_compat_class())
+                .find_map(|c| vm.instantiate(&c).ok().map(V::Ref))
+                .unwrap_or_else(|| {
+                    host(
+                        vm,
+                        "Landroid/graphics/drawable/VectorDrawable;",
+                        HostState::Empty,
+                    )
+                });
+            }
+            let root_desc = rctx(vm).and_then(|rv| {
+                let els = rv.res.document(res_id)?;
+                let root = els.iter().find(|e| e.depth == 0)?;
+                Some(match root.name.as_str() {
+                    "ripple" => "Landroid/graphics/drawable/RippleDrawable;",
+                    "selector" => "Landroid/graphics/drawable/StateListDrawable;",
+                    "shape" => "Landroid/graphics/drawable/GradientDrawable;",
+                    "inset" => "Landroid/graphics/drawable/InsetDrawable;",
+                    "animation-list" => "Landroid/graphics/drawable/AnimationDrawable;",
+                    "transition" => "Landroid/graphics/drawable/TransitionDrawable;",
+                    "level-list" => "Landroid/graphics/drawable/LevelListDrawable;",
+                    "bitmap" | "nine-patch" => "Landroid/graphics/drawable/BitmapDrawable;",
+                    "color" => "Landroid/graphics/drawable/ColorDrawable;",
+                    "clip" => "Landroid/graphics/drawable/ClipDrawable;",
+                    "scale" => "Landroid/graphics/drawable/ScaleDrawable;",
+                    "rotate" => "Landroid/graphics/drawable/RotateDrawable;",
+                    _ => "Landroid/graphics/drawable/Drawable;",
+                })
+            });
+            if let Some(desc) = root_desc {
+                if desc != "Landroid/graphics/drawable/Drawable;" {
+                    return host(vm, desc, HostState::Empty);
+                }
+            }
             if crate::dbg_flag("OVELO_DRAWDBG") {
                 let tn = vm
                     .apk_res
