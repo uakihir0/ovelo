@@ -8169,6 +8169,32 @@ fn intent_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
             // is the action. Intent(context, Target.class): args[1] is
             // the *Context* — the component is the Class arg.
             if let Some(a) = args.get(1) {
+                // The copy constructor has exactly one payload argument.
+                // Preserve component/data/extras rather than mistaking the
+                // source Intent object for a target Class.
+                if args.len() == 2 {
+                    if let V::Ref(src) = *a {
+                        if src != 0
+                            && matches!(
+                                vm.heap.get(src),
+                                Some(Obj::Host {
+                                    state: HostState::Map(_),
+                                    ..
+                                }) | Some(Obj::Instance { .. })
+                            )
+                        {
+                            for (k, v) in intent_map_pairs(vm, src) {
+                                intent_map_put(vm, h, k, v);
+                            }
+                            for k in [P_ACTION, P_DATA, P_TYPE, P_PACKAGE, P_FLAGS, P_COMPONENT] {
+                                if let Some(v) = pseudo_get(vm, src, k) {
+                                    pseudo_set(vm, h, k, v);
+                                }
+                            }
+                            return Ok(Some(None));
+                        }
+                    }
+                }
                 match sv(vm, *a) {
                     Some(_) => {
                         pseudo_set(vm, h, P_ACTION, *a);
@@ -9770,6 +9796,22 @@ fn context_call(
             // Intent travels with the launch so the target's getIntent
             // sees the caller's extras/URI.
             if let Some(V::Ref(ih)) = args.get(1).copied() {
+                // `startActivities(Intent[], ...)` supplies an object array.
+                // Ovelo's single-task runner cannot materialize a whole back
+                // stack atomically, but the topmost Intent is the Activity the
+                // user must land on; TaskStackBuilder has already ordered the
+                // array parent-first.
+                let ih = match vm.heap.get(ih) {
+                    Some(Obj::Array { data, .. }) => data
+                        .iter()
+                        .rev()
+                        .find_map(|v| match v {
+                            V::Ref(h) if *h != 0 => Some(*h),
+                            _ => None,
+                        })
+                        .unwrap_or(0),
+                    _ => ih,
+                };
                 let action = pseudo_get(vm, ih, P_ACTION).and_then(|v| sv(vm, v));
                 if name == "startActivityForResult"
                     && matches!(

@@ -13930,6 +13930,23 @@ pub(crate) fn attach_at(
     if let V::Ref(ch) = child {
         let parent_cls = class_of(vm, V::Ref(parent));
         let child_cls = class_of(vm, V::Ref(ch));
+        // Pure-dex View subclasses can reach the tree without ever
+        // passing through a platform constructor or host call that marks
+        // them (AppCompatButton widgets built with `new`). Attaching to a
+        // ViewGroup is itself proof of the View contract; without the
+        // structural mark `dex_view` drops the entire programmatic subtree.
+        if ch != 0
+            && pseudo_get(vm, ch, P_IS_VIEW).is_none()
+            && vm.assignable_desc(&child_cls, "Landroid/view/View;")
+        {
+            pseudo_set(vm, ch, P_IS_VIEW, V::I32(1));
+        }
+        if ch != 0
+            && pseudo_get(vm, ch, P_IS_GROUP).is_none()
+            && vm.assignable_desc(&child_cls, "Landroid/view/ViewGroup;")
+        {
+            pseudo_set(vm, ch, P_IS_GROUP, V::I32(1));
+        }
         if ch != 0
             && view_id(vm, ch) == -1
             && is_radio_desc(vm, &child_cls)
