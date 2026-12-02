@@ -818,7 +818,10 @@ mod thunk {
             }
             // ldr at insn 13 (byte 52) -> literal at insn 19 (byte 76): off 24
             let lit = (at + 76) as *mut usize;
-            lit.write_volatile(target);
+            // the literal sits at byte 76 of the slot, which is only 4-aligned;
+            // AArch64 LDR tolerates the unaligned read, so write it unaligned
+            // instead of tripping the debug-alignment check in write_volatile
+            core::ptr::write_unaligned(lit, target);
             pthread_jit_write_protect_np(1);
             sys_icache_invalidate(at as *mut c_void, SLOT);
         }
