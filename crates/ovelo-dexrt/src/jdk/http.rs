@@ -66,11 +66,20 @@ pub(crate) fn blocking_get(url: &str) -> std::result::Result<(u16, Vec<u8>), Str
 }
 
 pub(crate) fn blocking_get_full(url: &str) -> std::result::Result<HttpResp, String> {
+    blocking_request_full("GET", url, vec![("Accept".into(), "*/*".into())], vec![])
+}
+
+pub(crate) fn blocking_request_full(
+    method: &str,
+    url: &str,
+    headers: Vec<(String, String)>,
+    body: Vec<u8>,
+) -> std::result::Result<HttpResp, String> {
     do_fetch(HttpSpec {
-        method: "GET".into(),
+        method: if method.is_empty() { "GET" } else { method }.into(),
         url: url.into(),
-        headers: vec![("Accept".into(), "*/*".into())],
-        body: vec![],
+        headers,
+        body,
     })
 }
 

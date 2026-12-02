@@ -612,17 +612,75 @@ pub(crate) fn call(
         }
     } else if class == "Ljava/net/URLConnection;" || desc_is_a(class, "Ljava/net/URLConnection;") {
         match name {
-            "connect"
-            | "disconnect"
-            | "setRequestProperty"
+            "connect" => {
+                let this = match args.first() {
+                    Some(V::Ref(h)) => *h,
+                    _ => 0,
+                };
+                ensure_urlconn_response(vm, this);
+                Some(None)
+            }
+            "disconnect"
             | "setDoInput"
-            | "setDoOutput"
             | "setConnectTimeout"
             | "setReadTimeout"
-            | "setRequestMethod"
             | "setChunkedStreamingMode"
             | "setFixedLengthStreamingMode"
             | "setInstanceFollowRedirects" => Some(None),
+            "setRequestProperty" | "addRequestProperty" => {
+                let this = match args.first() {
+                    Some(V::Ref(h)) => *h,
+                    _ => 0,
+                };
+                let key = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+                let value = sv(vm, args.get(2).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+                if !key.is_empty() {
+                    urlconn_set_request_property(
+                        vm,
+                        this,
+                        &key,
+                        &value,
+                        name == "addRequestProperty",
+                    );
+                }
+                Some(None)
+            }
+            "setDoOutput" => {
+                if let Some(V::Ref(this)) = args.first() {
+                    pseudo_set(
+                        vm,
+                        *this,
+                        P_URLCONN_DOOUTPUT,
+                        V::I32(i32v(args.get(1).copied().unwrap_or(V::I32(0)))),
+                    );
+                }
+                Some(None)
+            }
+            "getDoOutput" => {
+                let out = match args.first() {
+                    Some(V::Ref(h)) => pseudo_get(vm, *h, P_URLCONN_DOOUTPUT).unwrap_or(V::I32(1)),
+                    _ => V::I32(1),
+                };
+                Some(Some(out))
+            }
+            "setRequestMethod" => {
+                if let Some(V::Ref(this)) = args.first() {
+                    let method = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0)))
+                        .unwrap_or_else(|| "GET".into())
+                        .to_ascii_uppercase();
+                    let mv = jstr(vm, &method);
+                    pseudo_set(vm, *this, P_URLCONN_METHOD, mv);
+                }
+                Some(None)
+            }
+            "getRequestMethod" => {
+                let this = match args.first() {
+                    Some(V::Ref(h)) => *h,
+                    _ => 0,
+                };
+                let method = urlconn_method(vm, this);
+                Some(Some(jstr(vm, &method)))
+            }
             "getResponseCode" => {
                 let this = match args.first() {
                     Some(V::Ref(h)) => *h,
@@ -661,7 +719,21 @@ pub(crate) fn call(
                     None => V::Ref(0),
                 }))
             }
-            "getRequestProperty" => Some(Some(V::Ref(0))),
+            "getRequestProperty" => {
+                let this = match args.first() {
+                    Some(V::Ref(h)) => *h,
+                    _ => 0,
+                };
+                let key = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+                let value = urlconn_request_headers(vm, this)
+                    .into_iter()
+                    .find(|(k, _)| k.eq_ignore_ascii_case(&key))
+                    .map(|(_, v)| v);
+                Some(Some(match value {
+                    Some(v) => jstr(vm, &v),
+                    None => V::Ref(0),
+                }))
+            }
             "getURL" => {
                 let this = match args.first() {
                     Some(V::Ref(h)) => *h,
@@ -700,7 +772,25 @@ pub(crate) fn call(
                 });
                 Some(Some(stream))
             }
-            "getOutputStream" => Some(Some(host(vm, "Ljava/io/OutputStream;", HostState::Empty))),
+            "getOutputStream" => {
+                let this = match args.first() {
+                    Some(V::Ref(h)) => *h,
+                    _ => 0,
+                };
+                let stream = match pseudo_get(vm, this, P_URLCONN_OUTPUT) {
+                    Some(v @ V::Ref(h)) if h != 0 => v,
+                    _ => {
+                        let stream = host(
+                            vm,
+                            "Ljava/io/ByteArrayOutputStream;",
+                            HostState::Bytes(std::rc::Rc::new(Vec::new()), 0),
+                        );
+                        pseudo_set(vm, this, P_URLCONN_OUTPUT, stream);
+                        stream
+                    }
+                };
+                Some(Some(stream))
+            }
             "getHeaderFields" => {
                 let this = match args.first() {
                     Some(V::Ref(h)) => *h,
@@ -746,6 +836,10 @@ const P_URLCONN_CODE: u32 = u32::MAX - 1011;
 const P_URLCONN_MESSAGE: u32 = u32::MAX - 1012;
 const P_URLCONN_STREAM: u32 = u32::MAX - 1013;
 const P_URLCONN_HEADERS: u32 = u32::MAX - 1014;
+const P_URLCONN_METHOD: u32 = u32::MAX - 1015;
+const P_URLCONN_PROPS: u32 = u32::MAX - 1016;
+const P_URLCONN_OUTPUT: u32 = u32::MAX - 1017;
+const P_URLCONN_DOOUTPUT: u32 = u32::MAX - 1018;
 
 fn urlconn_url(vm: &Vm, h: u32) -> String {
     match vm.heap().get(h) {
@@ -754,6 +848,78 @@ fn urlconn_url(vm: &Vm, h: u32) -> String {
             ..
         }) => url.clone(),
         _ => String::new(),
+    }
+}
+
+fn urlconn_method(vm: &Vm, h: u32) -> String {
+    pseudo_get(vm, h, P_URLCONN_METHOD)
+        .and_then(|v| sv(vm, v))
+        .filter(|m| !m.is_empty())
+        .unwrap_or_else(|| "GET".into())
+}
+
+fn urlconn_request_headers(vm: &mut Vm, h: u32) -> Vec<(String, String)> {
+    let Some(V::Ref(map)) = pseudo_get(vm, h, P_URLCONN_PROPS) else {
+        return Vec::new();
+    };
+    let entries = match vm.heap().get(map) {
+        Some(Obj::Host {
+            state: HostState::Map(entries),
+            ..
+        }) => entries.clone(),
+        _ => Vec::new(),
+    };
+    entries
+        .into_iter()
+        .filter_map(|(k, v)| Some((sv(vm, k)?, sv(vm, v)?)))
+        .collect()
+}
+
+fn urlconn_set_request_property(vm: &mut Vm, h: u32, key: &str, value: &str, add: bool) {
+    let map_h = match pseudo_get(vm, h, P_URLCONN_PROPS) {
+        Some(V::Ref(map)) if map != 0 => map,
+        _ => {
+            let map = host(vm, "Ljava/util/LinkedHashMap;", HostState::Map(vec![]));
+            if let V::Ref(map_h) = map {
+                pseudo_set(vm, h, P_URLCONN_PROPS, map);
+                map_h
+            } else {
+                return;
+            }
+        }
+    };
+    let mut entries = match vm.heap().get(map_h) {
+        Some(Obj::Host {
+            state: HostState::Map(entries),
+            ..
+        }) => entries.clone(),
+        _ => Vec::new(),
+    };
+    if !add {
+        entries.retain(|(k, _)| {
+            sv(vm, *k)
+                .map(|existing| !existing.eq_ignore_ascii_case(key))
+                .unwrap_or(true)
+        });
+    }
+    let key_v = jstr(vm, key);
+    let value_v = jstr(vm, value);
+    entries.push((key_v, value_v));
+    if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(map_h) {
+        *state = HostState::Map(entries);
+    }
+}
+
+fn urlconn_request_body(vm: &Vm, h: u32) -> Vec<u8> {
+    let Some(V::Ref(out)) = pseudo_get(vm, h, P_URLCONN_OUTPUT) else {
+        return Vec::new();
+    };
+    match vm.heap().get(out) {
+        Some(Obj::Host {
+            state: HostState::Bytes(bytes, _),
+            ..
+        }) => bytes.as_ref().clone(),
+        _ => Vec::new(),
     }
 }
 
@@ -767,7 +933,16 @@ fn ensure_urlconn_response(vm: &mut Vm, h: u32) {
         pseudo_set(vm, h, P_URLCONN_CODE, V::I32(0));
         return;
     }
-    let result = super::http::blocking_get_full(&url);
+    let method = urlconn_method(vm, h);
+    let mut headers = urlconn_request_headers(vm, h);
+    if !headers
+        .iter()
+        .any(|(k, _)| k.eq_ignore_ascii_case("accept"))
+    {
+        headers.push(("Accept".into(), "*/*".into()));
+    }
+    let body = urlconn_request_body(vm, h);
+    let result = super::http::blocking_request_full(&method, &url, headers, body);
     let (code, message, headers, body) = match result {
         Ok(resp) => (resp.code as i32, resp.message, resp.headers, resp.body),
         Err(_) => (0, String::new(), Vec::new(), Vec::new()),

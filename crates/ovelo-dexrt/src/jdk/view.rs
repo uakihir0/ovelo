@@ -2527,6 +2527,15 @@ const P_ADAPTERVIEW_ITEM_LISTENER: u32 = u32::MAX - 804;
 const P_ADAPTER_ROW_PARENT: u32 = u32::MAX - 805;
 const P_ADAPTER_ROW_POS: u32 = u32::MAX - 806;
 const P_ADAPTERVIEW_SELECTED_POS: u32 = u32::MAX - 807;
+const P_ADAPTERVIEW_SELECTED_LISTENER: u32 = u32::MAX - 1107;
+const P_SPINNER_POPUP: u32 = u32::MAX - 1108;
+const P_LPW_ADAPTER: u32 = u32::MAX - 1100;
+const P_LPW_WIDTH: u32 = u32::MAX - 1101;
+const P_LPW_CONTEXT: u32 = u32::MAX - 1102;
+const P_LPW_ANCHOR: u32 = u32::MAX - 1103;
+const P_LPW_XOFF: u32 = u32::MAX - 1104;
+const P_LPW_YOFF: u32 = u32::MAX - 1105;
+const P_LPW_LISTENER: u32 = u32::MAX - 1106;
 const P_ARRAYADAPTER_LAYOUT: u32 = u32::MAX - 808;
 const P_ARRAYADAPTER_TEXT_ID: u32 = u32::MAX - 809;
 const P_ARRAYADAPTER_CONTEXT: u32 = u32::MAX - 810;
@@ -3426,6 +3435,7 @@ pub(crate) fn call(
             let desc = class_of(vm, V::Ref(this));
             if desc.contains("Spinner") || vm.assignable_desc(&desc, "Landroid/widget/Spinner;") {
                 pseudo_set(vm, this, P_ADAPTERVIEW_SELECTED_POS, V::I32(0));
+                pseudo_set(vm, this, P_CLICKABLE, V::I32(1));
             }
             refresh_adapter_view(vm, this);
             Some(None)
@@ -5321,6 +5331,11 @@ pub(crate) fn call(
             sync_legacy_action_bar_for_view(vm, this);
             Some(None)
         }
+        "setOnItemSelectedListener" => {
+            let listener = args.get(1).copied().unwrap_or(V::Ref(0));
+            pseudo_set(vm, this, P_ADAPTERVIEW_SELECTED_LISTENER, listener);
+            Some(None)
+        }
         "setOnItemClickListener" => {
             let listener = args.get(1).copied().unwrap_or(V::Ref(0));
             pseudo_set(vm, this, P_ADAPTERVIEW_ITEM_LISTENER, listener);
@@ -5366,9 +5381,22 @@ pub(crate) fn call(
             Some(None)
         }
         "performClick" | "callOnClick" => {
+            let this_desc = class_of(vm, V::Ref(this));
+            if this_desc.contains("Spinner")
+                || vm.assignable_desc(&this_desc, "Landroid/widget/Spinner;")
+            {
+                spinner_show_dropdown(vm, this);
+                return Ok(Some(Some(V::I32(1))));
+            }
             if let Some(V::Ref(parent)) = pseudo_get(vm, this, P_ADAPTER_ROW_PARENT) {
                 if parent != 0 {
                     let parent_desc = class_of(vm, V::Ref(parent));
+                    if parent_desc.contains("Spinner")
+                        || vm.assignable_desc(&parent_desc, "Landroid/widget/Spinner;")
+                    {
+                        spinner_show_dropdown(vm, parent);
+                        return Ok(Some(Some(V::I32(1))));
+                    }
                     if parent_desc.contains("Gallery")
                         || vm.assignable_desc(&parent_desc, "Landroid/widget/Gallery;")
                     {
@@ -6570,7 +6598,6 @@ pub(crate) fn call(
         | "setProgressBackgroundTintList"
         | "setProgressBackgroundTintMode"
         | "setSecondaryProgressTintList"
-        | "setOnItemSelectedListener"
         | "setOnScrollListener"
         | "setOnRefreshListener"
         | "setRefreshing"
@@ -15482,6 +15509,67 @@ fn layout_popup_rows_compact(vm: &mut Vm, root: u32, width: i32, height: i32) {
     }
 }
 
+fn spinner_show_dropdown(vm: &mut Vm, spinner: u32) {
+    if let Some(V::Ref(old)) = pseudo_get(vm, spinner, P_SPINNER_POPUP) {
+        if old != 0 {
+            list_popup_dismiss(vm, old);
+        }
+    }
+    let adapter = match pseudo_get(vm, spinner, P_ADAPTERVIEW_ADAPTER) {
+        Some(V::Ref(h)) if h != 0 => h,
+        _ => return,
+    };
+    let popup = vm.alloc_host(
+        "Landroidx/appcompat/widget/ListPopupWindow;",
+        HostState::Empty,
+    );
+    pseudo_set(vm, popup, P_LPW_ADAPTER, V::Ref(adapter));
+    let width = (pint(vm, spinner, P_RIGHT) - pint(vm, spinner, P_LEFT)).max(96);
+    pseudo_set(vm, popup, P_LPW_WIDTH, V::I32(width));
+    if let Some(ctx) = pseudo_get(vm, spinner, P_CONTEXT) {
+        pseudo_set(vm, popup, P_LPW_CONTEXT, ctx);
+    }
+    pseudo_set(vm, popup, P_LPW_ANCHOR, V::Ref(spinner));
+    pseudo_set(vm, popup, P_LPW_XOFF, V::I32(0));
+    pseudo_set(vm, popup, P_LPW_YOFF, V::I32(0));
+    let listener = vm.alloc_host("Lovelo/SpinnerItemClickListener;", HostState::Empty);
+    pseudo_set(vm, listener, P_TARGET, V::Ref(spinner));
+    pseudo_set(vm, popup, P_LPW_LISTENER, V::Ref(listener));
+    pseudo_set(vm, spinner, P_SPINNER_POPUP, V::Ref(popup));
+    list_popup_show(vm, popup);
+}
+
+fn ov_spinner_item_click(vm: &mut Vm, a: &[V]) -> ovelo_error::Result<Option<V>> {
+    let listener = match a.first().copied() {
+        Some(V::Ref(h)) => h,
+        _ => 0,
+    };
+    let spinner = match pseudo_get(vm, listener, P_TARGET) {
+        Some(V::Ref(h)) => h,
+        _ => 0,
+    };
+    if spinner == 0 {
+        return Ok(None);
+    }
+    let row = a.get(2).copied().unwrap_or(V::Ref(0));
+    let pos = a.get(3).copied().map(i32v).unwrap_or(0);
+    let id = a.get(4).copied().map(i64v).unwrap_or(pos as i64);
+    pseudo_set(vm, spinner, P_ADAPTERVIEW_SELECTED_POS, V::I32(pos));
+    refresh_adapter_view(vm, spinner);
+    if let Some(V::Ref(selected_listener)) =
+        pseudo_get(vm, spinner, P_ADAPTERVIEW_SELECTED_LISTENER)
+    {
+        if selected_listener != 0 {
+            let _ = vm.call_virtual(
+                selected_listener,
+                "onItemSelected",
+                &[V::Ref(spinner), row, V::I32(pos), V::I64(id)],
+            );
+        }
+    }
+    Ok(None)
+}
+
 fn lpw_field(vm: &Vm, popup: u32, logical: &str) -> V {
     // Release builds minify the bundled appcompat widget (`i`, `v`,
     // `w`, …) while debug/unminified apps keep the source names. Accept
@@ -15506,7 +15594,17 @@ fn lpw_field(vm: &Vm, popup: u32, logical: &str) -> V {
             return v;
         }
     }
-    V::Ref(0)
+    let key = match logical {
+        "adapter" => P_LPW_ADAPTER,
+        "width" => P_LPW_WIDTH,
+        "context" => P_LPW_CONTEXT,
+        "anchor" => P_LPW_ANCHOR,
+        "xoff" => P_LPW_XOFF,
+        "yoff" => P_LPW_YOFF,
+        "listener" => P_LPW_LISTENER,
+        _ => return V::Ref(0),
+    };
+    pseudo_get(vm, popup, key).unwrap_or(V::Ref(0))
 }
 
 /// Materialize an appcompat ListPopupWindow as a simple vertical popup
@@ -15582,10 +15680,45 @@ fn list_popup_show(vm: &mut Vm, popup: u32) {
         if crate::dbg_flag("OVELO_TOUCHDBG") {
             eprintln!("[touchdbg] listpopup row{pos} view={row:?}");
         }
-        let Some(V::Ref(row_h)) = row else { continue };
-        if row_h == 0 {
-            continue;
-        }
+        let row_h = match row {
+            Some(V::Ref(row_h)) if row_h != 0 => row_h,
+            _ if is_array_adapter_desc(vm, &class_of(vm, V::Ref(adapter))) => {
+                let item = vm
+                    .call_virtual(adapter, "getItem", &[V::I32(pos)])
+                    .ok()
+                    .flatten()
+                    .unwrap_or_else(|| {
+                        array_adapter_data(vm, adapter)
+                            .and_then(|h| list_values(vm, h))
+                            .and_then(|items| items.get(pos as usize).copied())
+                            .unwrap_or(V::Ref(0))
+                    });
+                let text = sv(vm, item).unwrap_or_else(|| match item {
+                    V::Ref(h) if h != 0 => vm
+                        .call_virtual(h, "toString", &[])
+                        .ok()
+                        .flatten()
+                        .and_then(|v| sv(vm, v))
+                        .unwrap_or_else(|| format!("object@{h}")),
+                    V::I32(v) => v.to_string(),
+                    V::I64(v) => v.to_string(),
+                    V::F32(v) => v.to_string(),
+                    V::F64(v) => v.to_string(),
+                    _ => String::new(),
+                });
+                let row_h = vm.alloc_host("Landroid/widget/TextView;", HostState::Empty);
+                pseudo_set(vm, row_h, P_IS_VIEW, V::I32(1));
+                if let V::Ref(ctx) = lpw_field(vm, popup, "context") {
+                    if ctx != 0 {
+                        pseudo_set(vm, row_h, P_CONTEXT, V::Ref(ctx));
+                    }
+                }
+                let text_v = jstr(vm, &text);
+                set_text_value(vm, row_h, text_v);
+                row_h
+            }
+            _ => continue,
+        };
         // inflate_res remembers detached adapter rows as search roots;
         // once adopted by the popup they must not render/touch as
         // independent roots as well.
@@ -15596,6 +15729,7 @@ fn list_popup_show(vm: &mut Vm, popup: u32) {
         pseudo_set(vm, click, P_POPUP_OWNER, V::Ref(popup));
         pseudo_set(vm, click, P_POPUP_POS, V::I32(pos));
         pseudo_set(vm, row_h, P_LISTENER, V::Ref(click));
+        pseudo_set(vm, row_h, P_CLICKABLE, V::I32(1));
         rows += 1;
     }
     if rows == 0 {
@@ -17154,6 +17288,12 @@ pub(crate) fn register_menu_overrides(vm: &mut Vm) {
         "dismiss",
         "()V",
         popup_dismiss,
+    );
+    let _ = vm.register_host(
+        "Lovelo/SpinnerItemClickListener;",
+        "onItemClick",
+        "(Landroid/widget/AdapterView;Landroid/view/View;IJ)V",
+        Rc::new(RefCell::new(ov_spinner_item_click)),
     );
     let mk = |f: fn(&mut Vm, &[V]) -> ovelo_error::Result<Option<V>>| -> HostCall {
         Rc::new(RefCell::new(f))
