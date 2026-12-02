@@ -124,6 +124,12 @@ const P_PICKER_FIRST_VIEW: u32 = u32::MAX - 836;
 const P_PICKER_SECOND_VIEW: u32 = u32::MAX - 837;
 const P_PICKER_THIRD_VIEW: u32 = u32::MAX - 838;
 const P_PICKER_VIEW: u32 = u32::MAX - 839;
+/// Notification content captured from Notification$Builder and the
+/// synthetic status-bar-style overlay generated for it.
+pub(crate) const P_NOTIF_TITLE: u32 = u32::MAX - 1118;
+pub(crate) const P_NOTIF_TEXT: u32 = u32::MAX - 1119;
+pub(crate) const P_NOTIF_ACTIONS: u32 = u32::MAX - 1120;
+pub(crate) const P_NOTIF_ID: u32 = u32::MAX - 1121;
 /// Dialog cancelable flag (`setCancelable(false)` stores 0).
 const P_DIALOG_CANCELABLE: u32 = u32::MAX - 34;
 /// Toast duration flag (`LENGTH_SHORT`/`LENGTH_LONG`).
@@ -16651,6 +16657,136 @@ pub(crate) fn drain_toasts(vm: &mut Vm) {
     for root in expired {
         toast_detach(vm, root);
         mark_layout_requested(vm, root);
+    }
+}
+
+/// Render a posted notification as a persistent top overlay. Android media
+/// apps often expose their entire foreground-service UI only through a
+/// notification, so silently accepting `notify` makes a working service
+/// look completely dead on desktop.
+pub(crate) fn notification_show(vm: &mut Vm, notification: u32, id: i32) {
+    if let Some(V::Ref(old)) = pseudo_get(vm, notification, P_POPUP_ROOT) {
+        if old != 0 {
+            notification_detach(vm, old);
+        }
+    }
+    let title = pseudo_get(vm, notification, P_NOTIF_TITLE)
+        .and_then(|v| text_value_string(vm, v))
+        .unwrap_or_default();
+    let body = pseudo_get(vm, notification, P_NOTIF_TEXT)
+        .and_then(|v| text_value_string(vm, v))
+        .unwrap_or_default();
+    let actions: Vec<String> = match pseudo_get(vm, notification, P_NOTIF_ACTIONS) {
+        Some(V::Ref(list)) if list != 0 => match vm.heap.get(list) {
+            Some(Obj::Host {
+                state: HostState::List(items),
+                ..
+            }) => items
+                .iter()
+                .filter_map(|v| text_value_string(vm, *v))
+                .collect(),
+            _ => Vec::new(),
+        },
+        _ => Vec::new(),
+    };
+    if title.is_empty() && body.is_empty() && actions.is_empty() {
+        return;
+    }
+    // Service-only processes (a music player whose launcher finishes after
+    // starting the foreground service) have no activity content at all.
+    // The notification root still has to become an independent popup root:
+    // otherwise the only UI Android exposes for that process is invisible.
+    let parent = activity_content(vm, vm.cur_activity).unwrap_or(0);
+
+    let root = vm.alloc_host("Landroid/widget/LinearLayout;", HostState::Empty);
+    pseudo_set(vm, root, P_IS_VIEW, V::I32(1));
+    pseudo_set(vm, root, P_IS_GROUP, V::I32(1));
+    pseudo_set(vm, root, P_ORIENTATION, V::I32(1));
+    // Keep the independent root transparent. In a service-only process it
+    // may become the primary materialized root and be stretched to the
+    // window; the visible notification chrome belongs to the child panel.
+    pseudo_set(vm, root, P_BGCOLOR, V::I32(0));
+
+    let (ww, _) = vm.window_size;
+    let width = (ww - 12).max(120);
+    let panel = vm.alloc_host("Landroid/widget/LinearLayout;", HostState::Empty);
+    pseudo_set(vm, panel, P_IS_VIEW, V::I32(1));
+    pseudo_set(vm, panel, P_IS_GROUP, V::I32(1));
+    pseudo_set(vm, panel, P_ORIENTATION, V::I32(1));
+    pseudo_set(vm, panel, P_BGCOLOR, V::I32(0xee20_2020u32 as i32));
+    for (key, pad) in [(P_PAD_L, 12), (P_PAD_T, 8), (P_PAD_R, 12), (P_PAD_B, 8)] {
+        pseudo_set(vm, panel, key, V::I32(pad));
+    }
+    attach_at(vm, root, V::Ref(panel), None, false, None);
+    let mut y = 8;
+    let mut add_label = |vm: &mut Vm, text: &str, size: f32, color: i32, height: i32| {
+        if text.is_empty() {
+            return;
+        }
+        let label = vm.alloc_host("Landroid/widget/TextView;", HostState::Empty);
+        pseudo_set(vm, label, P_IS_VIEW, V::I32(1));
+        let text_obj = jstr(vm, text);
+        pseudo_set(vm, label, P_TEXT, text_obj);
+        pseudo_set(vm, label, P_TSIZE, V::F32(size));
+        pseudo_set(vm, label, P_TCOLOR, V::I32(color));
+        frame_set(vm, label, 12, y, width - 12, y + height);
+        attach_at(vm, panel, V::Ref(label), None, false, None);
+        y += height + 2;
+    };
+    add_label(vm, &title, 15.0, 0xffff_ffffu32 as i32, 22);
+    add_label(vm, &body, 13.0, 0xffcc_ccccu32 as i32, 20);
+    if !actions.is_empty() {
+        add_label(vm, &actions.join("    "), 13.0, 0xff8a_d0ffu32 as i32, 22);
+    }
+    let height = (y + 8).clamp(48, 120);
+    frame_set(vm, panel, 6, 20, 6 + width, 20 + height);
+    let (pl, pt) = if parent != 0 {
+        (pint(vm, parent, P_LEFT), pint(vm, parent, P_TOP))
+    } else {
+        (0, 0)
+    };
+    frame_set(vm, root, 6 - pl, 20 - pt, 6 - pl + width, 20 - pt + height);
+    if parent != 0 {
+        attach_at(vm, parent, V::Ref(root), None, false, None);
+    }
+    vm.view_roots.retain(|r| *r != root);
+    vm.view_roots.push(root);
+    pseudo_set(vm, root, P_POPUP_ROOT, V::Ref(notification));
+    pseudo_set(vm, notification, P_POPUP_ROOT, V::Ref(root));
+    pseudo_set(vm, notification, P_NOTIF_ID, V::I32(id));
+    mark_layout_requested(vm, root);
+}
+
+fn notification_detach(vm: &mut Vm, root: u32) {
+    if let Some(V::Ref(parent)) = pseudo_get(vm, root, P_PARENT) {
+        if parent != 0 {
+            detach(vm, parent, V::Ref(root), false);
+        }
+    }
+    vm.view_roots.retain(|r| *r != root);
+    if let Some(V::Ref(n)) = pseudo_get(vm, root, P_POPUP_ROOT) {
+        if n != 0 {
+            pseudo_set(vm, n, P_POPUP_ROOT, V::Ref(0));
+        }
+    }
+}
+
+/// Cancel all overlays whose notification id matches. Scanning the small
+/// live heap here avoids a second manager-side registry for a rarely used
+/// API.
+pub(crate) fn notification_cancel(vm: &mut Vm, id: i32) {
+    let hits: Vec<u32> = vm
+        .heap
+        .live_handles()
+        .into_iter()
+        .filter(|h| id == -1 || matches!(pseudo_get(vm, *h, P_NOTIF_ID), Some(v) if i32v(v) == id))
+        .collect();
+    for n in hits {
+        if let Some(V::Ref(root)) = pseudo_get(vm, n, P_POPUP_ROOT) {
+            if root != 0 {
+                notification_detach(vm, root);
+            }
+        }
     }
 }
 

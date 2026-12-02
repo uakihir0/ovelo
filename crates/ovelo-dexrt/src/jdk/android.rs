@@ -4187,8 +4187,40 @@ pub(crate) fn call(
         || class == "Landroid/app/NotificationManagerCompat;"
     {
         match name {
-            // notify/cancel are presentation-only — succeed silently.
-            "cancel" | "cancelAll" | "notify" => Some(None),
+            "notify" => {
+                let id = args
+                    .iter()
+                    .skip(1)
+                    .filter_map(|v| match v {
+                        V::I32(i) => Some(*i),
+                        _ => None,
+                    })
+                    .next()
+                    .unwrap_or(0);
+                if let Some(V::Ref(nh)) = args.last().copied() {
+                    if nh != 0 {
+                        view::notification_show(vm, nh, id);
+                    }
+                }
+                Some(None)
+            }
+            "cancel" => {
+                let id = args
+                    .iter()
+                    .skip(1)
+                    .filter_map(|v| match v {
+                        V::I32(i) => Some(*i),
+                        _ => None,
+                    })
+                    .next()
+                    .unwrap_or(0);
+                view::notification_cancel(vm, id);
+                Some(None)
+            }
+            "cancelAll" => {
+                view::notification_cancel(vm, -1);
+                Some(None)
+            }
             "areNotificationsEnabled" | "canUseFullScreenIntent" => Some(Some(V::I32(1))),
             _ => Some(Some(V::Ref(0))),
         }
@@ -6324,12 +6356,46 @@ fn notification_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option
             }
             Some(Some(args[0]))
         }
+        "setContentTitle" | "setContentText" | "setSubText" => {
+            let notification = notification_target(vm, args[0]);
+            if let V::Ref(nh) = notification {
+                let key = match name {
+                    "setContentTitle" => view::P_NOTIF_TITLE,
+                    "setContentText" => view::P_NOTIF_TEXT,
+                    _ => view::P_NOTIF_TITLE,
+                };
+                if let Some(v) = args.get(1).copied() {
+                    pseudo_set(vm, nh, key, v);
+                }
+            }
+            Some(Some(args[0]))
+        }
+        "addAction" => {
+            let notification = notification_target(vm, args[0]);
+            if let V::Ref(nh) = notification {
+                let list = match pseudo_get(vm, nh, view::P_NOTIF_ACTIONS) {
+                    Some(V::Ref(h)) if h != 0 => V::Ref(h),
+                    _ => {
+                        let h = host(vm, "Ljava/util/ArrayList;", HostState::List(vec![]));
+                        pseudo_set(vm, nh, view::P_NOTIF_ACTIONS, h);
+                        h
+                    }
+                };
+                if let (V::Ref(lh), Some(title)) = (list, args.get(2).copied()) {
+                    if let Some(Obj::Host {
+                        state: HostState::List(items),
+                        ..
+                    }) = vm.heap.get_mut(lh)
+                    {
+                        items.push(title);
+                    }
+                }
+            }
+            Some(Some(args[0]))
+        }
         "setMediaSession"
         | "setShowActionsInCompactView"
         | "setStyle"
-        | "setContentTitle"
-        | "setContentText"
-        | "setSubText"
         | "setContentInfo"
         | "setTicker"
         | "setSmallIcon"
@@ -6365,7 +6431,6 @@ fn notification_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option
         | "setNumber"
         | "setBadgeIconType"
         | "setProgress"
-        | "addAction"
         | "extend" => Some(Some(args[0])),
         _ => None,
     }
@@ -6730,15 +6795,20 @@ fn uri_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
         }
         "toString" | "getPath" | "getEncodedPath" | "getLastPathSegment" => {
             let t = match name {
-                "getLastPathSegment" => text.rsplit('/').next().unwrap_or("").to_string(),
+                "getLastPathSegment" => db::pct_dec(text.rsplit('/').next().unwrap_or("")),
                 "getPath" | "getEncodedPath" => {
                     let after_scheme = text.split("://").nth(1).unwrap_or(&text);
-                    after_scheme
+                    let path = after_scheme
                         .split(['?', '#'])
                         .next()
                         .and_then(|x| x.split_once('/'))
                         .map(|(_, p)| format!("/{p}"))
-                        .unwrap_or_default()
+                        .unwrap_or_default();
+                    if name == "getPath" {
+                        db::pct_dec(&path)
+                    } else {
+                        path
+                    }
                 }
                 _ => text.clone(),
             };
@@ -9108,6 +9178,15 @@ fn context_call(
                 }
             }
             Some(Some(V::I32(0)))
+        }
+        "startForeground" => {
+            let id = args.get(1).map(|v| i32v(*v)).unwrap_or(0);
+            if let Some(V::Ref(nh)) = args.get(2).copied() {
+                if nh != 0 {
+                    view::notification_show(vm, nh, id);
+                }
+            }
+            Some(None)
         }
         "startService" | "startForegroundService" => {
             // Launch the named Service for real — apps like NewPipe do

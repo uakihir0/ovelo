@@ -1891,6 +1891,7 @@ impl GuestUi {
         let Some(root) = vm
             .legacy_actionbar_decor(activity)
             .or_else(|| vm.activity_content(activity))
+            .or_else(|| vm.popup_view_roots().into_iter().next())
         else {
             if viewdbg() {
                 eprintln!("[viewdbg] refresh: no content for activity={activity}");
