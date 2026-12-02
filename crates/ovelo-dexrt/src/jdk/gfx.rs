@@ -3239,6 +3239,45 @@ fn path_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             with_path(vm, h, |cmds| cmds.clear());
             Some(None)
         }
+        "computeBounds" => {
+            if let Some(&V::Ref(rect_h)) = args.get(1) {
+                let mut l = f32::INFINITY;
+                let mut t = f32::INFINITY;
+                let mut r = f32::NEG_INFINITY;
+                let mut b = f32::NEG_INFINITY;
+                if let Some((cmds, _)) = path_clone(vm, h) {
+                    for cmd in cmds {
+                        let pts: &[(f32, f32)] = match cmd {
+                            PathCmd::MoveTo { x, y } | PathCmd::LineTo { x, y } => &[(x, y)],
+                            PathCmd::QuadTo { cx, cy, x, y } => &[(cx, cy), (x, y)],
+                            PathCmd::CubicTo {
+                                cx1,
+                                cy1,
+                                cx2,
+                                cy2,
+                                x,
+                                y,
+                            } => &[(cx1, cy1), (cx2, cy2), (x, y)],
+                            PathCmd::Close => &[],
+                        };
+                        for (x, y) in pts.iter().copied() {
+                            l = l.min(x);
+                            t = t.min(y);
+                            r = r.max(x);
+                            b = b.max(y);
+                        }
+                    }
+                }
+                if !l.is_finite() {
+                    l = 0.0;
+                    t = 0.0;
+                    r = 0.0;
+                    b = 0.0;
+                }
+                super::rectf_write(vm, rect_h, l, t, r, b);
+            }
+            Some(None)
+        }
         "set" => {
             if let V::Ref(src) = arg(args, 1) {
                 if let Some((cmds, _)) = path_clone(vm, src) {
