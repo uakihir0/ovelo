@@ -4330,6 +4330,59 @@ fn unsafe_read(vm: &mut Vm, obj: u32, off: i64) -> V {
         .unwrap_or(V::I32(0))
 }
 
+/// Byte arrays are contiguous memory for Unsafe accessors: protobuf's
+/// vendored Android32/64MemoryAccessor implements single-byte puts as
+/// read-modify-write of a whole 32-bit word (`putInt` of the byte packed
+/// at its shift position). Storing that int in ONE array slot loses every
+/// byte packed above bit 8 once the buffer is copied out byte-wise — the
+/// datastore preferences proto came out with zeros at every varint/tag
+/// position inside each word (K-9 feature flags never resolved).
+/// Width-aware accessors spread multi-byte values little-endian across
+/// consecutive slots, matching real memory semantics.
+fn arr_is_bytes(vm: &Vm, obj: u32) -> bool {
+    matches!(vm.heap.get(obj), Some(Obj::Array { elem, .. }) if elem == "B")
+}
+
+fn unsafe_write_width(vm: &mut Vm, obj: u32, off: i64, v: V, width: usize) {
+    if width > 1 && arr_is_bytes(vm, obj) {
+        let val = match v {
+            V::I64(x) => x as u64,
+            x => i64v(x) as u64,
+        };
+        if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(obj) {
+            for i in 0..width {
+                let idx = off as usize + i;
+                if idx < data.len() {
+                    data[idx] = V::I32(((val >> (8 * i)) & 0xff) as u8 as i8 as i32);
+                }
+            }
+        }
+        return;
+    }
+    unsafe_write(vm, obj, off, v)
+}
+
+fn unsafe_read_width(vm: &mut Vm, obj: u32, off: i64, width: usize) -> V {
+    if width > 1 && arr_is_bytes(vm, obj) {
+        if let Some(Obj::Array { data, .. }) = vm.heap.get(obj) {
+            let mut val: u64 = 0;
+            for i in 0..width {
+                let b = data
+                    .get(off as usize + i)
+                    .map(|v| i64v(*v) as u8 as u64)
+                    .unwrap_or(0);
+                val |= b << (8 * i);
+            }
+            return if width == 8 {
+                V::I64(val as i64)
+            } else {
+                V::I32(val as u32 as i32)
+            };
+        }
+    }
+    unsafe_read(vm, obj, off)
+}
+
 fn unsafe_write(vm: &mut Vm, obj: u32, off: i64, v: V) {
     // Array-element ops (arrayBaseOffset=0, scale=1 ⇒ off == index).
     if let Some(Obj::Array { .. }) = vm.heap.get(obj) {
@@ -4478,8 +4531,15 @@ fn unsafe_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
         "getInt" | "getIntVolatile" | "getAndSetInt" | "getAndAddInt" | "getLong"
         | "getLongVolatile" | "getAndSetLong" | "getAndAddLong" | "getByte" | "getByteVolatile" => {
             let wide = name.contains("Long");
+            let width = if wide {
+                8
+            } else if name.contains("Byte") {
+                1
+            } else {
+                4
+            };
             let (o, k) = unsafe_key(args).unwrap_or((0, 0));
-            let old = unsafe_read(vm, o, k);
+            let old = unsafe_read_width(vm, o, k, width);
             let old = match (old, wide) {
                 (V::I32(0), true) | (V::I64(0), false) => {
                     if wide {
@@ -4512,7 +4572,14 @@ fn unsafe_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
         "putInt" | "putIntVolatile" | "putLong" | "putLongVolatile" | "putByte"
         | "putByteVolatile" => {
             if let Some((o, k)) = unsafe_key(args) {
-                unsafe_write(vm, o, k, args.get(3).copied().unwrap_or(V::I32(0)));
+                let width = if name.contains("Long") {
+                    8
+                } else if name.contains("Byte") {
+                    1
+                } else {
+                    4
+                };
+                unsafe_write_width(vm, o, k, args.get(3).copied().unwrap_or(V::I32(0)), width);
             }
             None
         }
