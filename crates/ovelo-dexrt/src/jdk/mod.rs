@@ -2172,6 +2172,12 @@ fn universal(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &[V]) -> Rt<
     // UUID implements these object operations from its 128-bit value in
     // the collections module; the generic identity/object-id versions
     // would make equal UUIDs and serialized UUID strings unusable.
+    // java.time value objects own their ISO/debug representations and
+    // value equality. The universal object fallback otherwise wins before
+    // the time module and serializes them as generic host dates.
+    if class.starts_with("Ljava/time/") && matches!(name, "toString" | "hashCode" | "equals") {
+        return Ok(None);
+    }
     if class == "Ljava/math/BigInteger;" && name == "toString" {
         return Ok(None);
     }
