@@ -21,6 +21,7 @@ Legend:
 | Fossify File Manager | `org.fossify.filemanager` | 🟡 | **Renders real data**: lifecycle completes, RecyclerView rows bind actual filenames from the seeded external root (Pictures/Download/Documents/readme.md). Row layout positions are still rough |
 | Fossify Calculator | `org.fossify.math` | 🟢 | Zero crashes, real UI visually verified — full calculator keypad with operators, display, History/Unit converter tabs |
 | Fossify Messages | `org.fossify.messages` | 🟢 | Zero crashes, real UI visually verified — green toolbar, correct empty state with Start-a-conversation CTA, FAB |
+| Fossify Music Player | `org.fossify.musicplayer` | 🟢 | androidx media3/ExoPlayer initializes, real UI visually verified — toolbar, track count, now-playing bar with seeded track + play control, full tab bar. Startup slow (~60s+, media session init) |
 | Fossify Notes | `org.fossify.notes` | 🟡 | Full lifecycle + window render; toolbar and search menu draw; note list rows bind real SQLite data (Burmese text renders with fallback fonts) |
 | Fossify Gallery | `org.fossify.gallery` | 🟡 | **Renders real data**: grid cell shows the actual "Pictures" folder with item count and a real decoded PNG thumbnail (Glide fetch→decode→transform→draw chain works) |
 | Fossify Music Player | `org.fossify.musicplayer` | 🟡 | **Renders real data**: MediaStore scan → Room DB (tracks/albums/artists tables populated) → tab bar + track list bound with real `Lfu4` rows ("All 3" tab) |
