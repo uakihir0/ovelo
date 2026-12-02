@@ -49,6 +49,14 @@ const P_LEGACY_FRAGMENT_VIEW: u32 = u32::MAX - 1025;
 const P_LEGACY_FRAGMENT_ACT: u32 = u32::MAX - 1026;
 const P_LEGACY_FRAGMENT_ROOT: u32 = u32::MAX - 1027;
 const P_LEGACY_PREF_XML: u32 = u32::MAX - 1028;
+const P_TAB_TEXT: u32 = u32::MAX - 1124;
+const P_TAB_ICON: u32 = u32::MAX - 1125;
+const P_TAB_TAG: u32 = u32::MAX - 1126;
+const P_TAB_DESC: u32 = u32::MAX - 1128;
+const P_TAB_LISTENER: u32 = u32::MAX - 1127;
+const P_AB_TABS: u32 = u32::MAX - 1129;
+const P_AB_SELECTED: u32 = u32::MAX - 1130;
+const P_TAB_POSITION: u32 = u32::MAX - 1131;
 
 fn flt32(v: V) -> f32 {
     f64v(v) as f32
@@ -126,6 +134,78 @@ fn observable_m_observers_set(vm: &mut Vm, h: u32, class: &str, v: V) {
     let runtime = class_of(vm, V::Ref(h));
     if runtime != class {
         field_set(vm, h, &runtime, "mObservers", v);
+    }
+}
+
+fn actionbar_tabs_list(vm: &mut Vm, bar: u32) -> u32 {
+    if let Some(V::Ref(list)) = pseudo_get(vm, bar, P_AB_TABS) {
+        if list != 0 {
+            return list;
+        }
+    }
+    let list = host(vm, "Ljava/util/ArrayList;", HostState::List(vec![]));
+    if let V::Ref(h) = list {
+        pseudo_set(vm, bar, P_AB_TABS, V::Ref(h));
+        return h;
+    }
+    0
+}
+
+fn actionbar_tabs(vm: &Vm, bar: u32) -> Vec<V> {
+    match pseudo_get(vm, bar, P_AB_TABS) {
+        Some(V::Ref(list)) => match vm.heap.get(list) {
+            Some(Obj::Host {
+                state: HostState::List(items),
+                ..
+            }) => items.clone(),
+            _ => vec![],
+        },
+        _ => vec![],
+    }
+}
+
+fn actionbar_select_tab(vm: &mut Vm, bar: u32, index: i32) {
+    let tabs = actionbar_tabs(vm, bar);
+    let Some(tab) = tabs.get(index.max(0) as usize).copied() else {
+        return;
+    };
+    let cur = pseudo_get(vm, bar, P_AB_SELECTED).map(i32v).unwrap_or(-1);
+    if cur == index {
+        return;
+    }
+    let activity = match pseudo_get(vm, bar, view::P_ACTIONBAR_ACTIVITY) {
+        Some(V::Ref(a)) => a,
+        _ => 0,
+    };
+    let manager = legacy_fragment_manager(vm, activity);
+    let txv = if let V::Ref(mgr) = manager {
+        legacy_fragment_transaction(vm, mgr)
+    } else {
+        V::Ref(0)
+    };
+    if let Some(old) = (cur >= 0)
+        .then(|| tabs.get(cur as usize).copied())
+        .flatten()
+    {
+        if let V::Ref(oldh) = old {
+            if let Some(V::Ref(listener)) = pseudo_get(vm, oldh, P_TAB_LISTENER) {
+                let _ = vm.call_virtual(listener, "onTabUnselected", &[old, txv]);
+            }
+        }
+    }
+    pseudo_set(vm, bar, P_AB_SELECTED, V::I32(index));
+    if let V::Ref(tabh) = tab {
+        pseudo_set(vm, tabh, P_TAB_POSITION, V::I32(index));
+        if let Some(V::Ref(listener)) = pseudo_get(vm, tabh, P_TAB_LISTENER) {
+            let _ = vm.call_virtual(listener, "onTabSelected", &[tab, txv]);
+        }
+    }
+    if let V::Ref(tx) = txv {
+        if tx != 0 && !legacy_fragment_commit(vm, tx) {
+            let task = vm.alloc_host("Ljava/lang/Runnable;", HostState::Empty);
+            pseudo_set(vm, task, crate::jdk::P_LEGACY_FRAGMENT_TX, V::Ref(tx));
+            vm.enqueue_runnable(task, true);
+        }
     }
 }
 
@@ -427,9 +507,17 @@ pub(crate) fn legacy_fragment_commit(vm: &mut Vm, tx: u32) -> bool {
                 }
             }
             legacy_fragment_start(vm, activity, fragment, container);
-        } else if op_name == "remove" {
+        } else if op_name == "remove" || op_name == "detach" {
             if let Some(view @ V::Ref(_)) = pseudo_get(vm, fragment, P_LEGACY_FRAGMENT_VIEW) {
                 view::detach(vm, container, view, false);
+            }
+        } else if op_name == "attach" {
+            if let Some(view @ V::Ref(vh)) = pseudo_get(vm, fragment, P_LEGACY_FRAGMENT_VIEW) {
+                if vh != 0 && view::children(vm, container).iter().all(|c| *c != view) {
+                    view::attach(vm, container, view);
+                }
+            } else {
+                legacy_fragment_start(vm, activity, fragment, container);
             }
         }
     }
@@ -2515,9 +2603,15 @@ pub(crate) fn call(
                 }
                 Some(Some(args[0]))
             }
-            "remove" => {
+            "remove" | "attach" | "detach" => {
                 if let V::Ref(tx) = args[0] {
-                    legacy_tx_record(vm, tx, name, 0, args.get(1).copied().unwrap_or(V::Ref(0)));
+                    legacy_tx_record(
+                        vm,
+                        tx,
+                        name,
+                        16_908_290,
+                        args.get(1).copied().unwrap_or(V::Ref(0)),
+                    );
                 }
                 Some(Some(args[0]))
             }
@@ -2546,6 +2640,15 @@ pub(crate) fn call(
         || vm.assignable_desc(class, "Landroid/app/Fragment;")
     {
         match name {
+            "instantiate" => {
+                let fname = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+                let desc = if fname.starts_with('L') {
+                    fname.clone()
+                } else {
+                    format!("L{};", fname.replace('.', "/"))
+                };
+                Some(Some(vm.instantiate(&desc).map(V::Ref).unwrap_or(V::Ref(0))))
+            }
             "<init>"
             | "onAttach"
             | "onCreate"
@@ -2645,6 +2748,7 @@ pub(crate) fn call(
         || class.ends_with("Application;")
         || class.ends_with("Service;")
         || class == "Landroid/app/ActionBar;"
+        || class == "Landroid/app/ActionBar$Tab;"
         // Dex-defined Context subclasses (custom Application/Service
         // classes like `PFSudoku extends MultiDexApplication`) — walk
         // the dex hierarchy to the framework Context.
@@ -10188,6 +10292,125 @@ fn context_call(
             };
             Some(Some(V::I32(handled as i32)))
         }
+        // Minimal legacy tab object. Old activities chain
+        // `getActionBar().newTab().setText(...)` during onCreate, so a
+        // null tab aborts the whole content setup. Keep the label/state
+        // even though the host action bar does not render tab strips yet.
+        "newTab" if class == "Landroid/app/ActionBar;" => Some(Some(host(
+            vm,
+            "Landroid/app/ActionBar$Tab;",
+            HostState::Empty,
+        ))),
+        "setText" | "setIcon" | "setTag" | "setContentDescription" | "setTabListener"
+            if class == "Landroid/app/ActionBar$Tab;" =>
+        {
+            if let (Some(V::Ref(this)), Some(v)) = (args.first().copied(), args.get(1).copied()) {
+                let key = match name {
+                    "setText" => P_TAB_TEXT,
+                    "setIcon" => P_TAB_ICON,
+                    "setTag" => P_TAB_TAG,
+                    "setTabListener" => P_TAB_LISTENER,
+                    _ => P_TAB_DESC,
+                };
+                pseudo_set(vm, this, key, v);
+            }
+            Some(Some(args[0]))
+        }
+        "getIcon" | "getTag" | "getContentDescription"
+            if class == "Landroid/app/ActionBar$Tab;" =>
+        {
+            let key = match name {
+                "getIcon" => P_TAB_ICON,
+                "getTag" => P_TAB_TAG,
+                _ => P_TAB_DESC,
+            };
+            let this = match args.first() {
+                Some(V::Ref(h)) => *h,
+                _ => 0,
+            };
+            Some(Some(pseudo_get(vm, this, key).unwrap_or(V::Ref(0))))
+        }
+        "getPosition" if class == "Landroid/app/ActionBar$Tab;" => {
+            let this = match args.first() {
+                Some(V::Ref(h)) => *h,
+                _ => 0,
+            };
+            Some(Some(V::I32(
+                pseudo_get(vm, this, P_TAB_POSITION).map(i32v).unwrap_or(0),
+            )))
+        }
+        "addTab" if class == "Landroid/app/ActionBar;" => {
+            if let (Some(V::Ref(bar)), Some(tab @ V::Ref(tabh))) =
+                (args.first().copied(), args.get(1).copied())
+            {
+                let list = actionbar_tabs_list(vm, bar);
+                let pos = actionbar_tabs(vm, bar).len() as i32;
+                pseudo_set(vm, tabh, P_TAB_POSITION, V::I32(pos));
+                if let Some(Obj::Host {
+                    state: HostState::List(items),
+                    ..
+                }) = vm.heap.get_mut(list)
+                {
+                    items.push(tab);
+                }
+                let explicit = args
+                    .iter()
+                    .skip(2)
+                    .any(|v| matches!(v, V::I32(1) | V::I64(1)));
+                if pos == 0 || explicit {
+                    actionbar_select_tab(vm, bar, pos);
+                }
+                if let Some(V::Ref(activity)) = pseudo_get(vm, bar, view::P_ACTIONBAR_ACTIVITY) {
+                    view::sync_legacy_action_bar(vm, activity);
+                }
+            }
+            Some(None)
+        }
+        "selectTab" if class == "Landroid/app/ActionBar;" => {
+            if let (Some(V::Ref(bar)), Some(V::Ref(tabh))) =
+                (args.first().copied(), args.get(1).copied())
+            {
+                let index = pseudo_get(vm, tabh, P_TAB_POSITION).map(i32v).unwrap_or(0);
+                actionbar_select_tab(vm, bar, index);
+            }
+            Some(None)
+        }
+        "setSelectedNavigationItem" if class == "Landroid/app/ActionBar;" => {
+            if let Some(V::Ref(bar)) = args.first().copied() {
+                let index = i32v(args.get(1).copied().unwrap_or(V::I32(0)));
+                actionbar_select_tab(vm, bar, index);
+            }
+            Some(None)
+        }
+        "getSelectedNavigationIndex" if class == "Landroid/app/ActionBar;" => {
+            let bar = match args.first() {
+                Some(V::Ref(h)) => *h,
+                _ => 0,
+            };
+            Some(Some(V::I32(
+                pseudo_get(vm, bar, P_AB_SELECTED).map(i32v).unwrap_or(0),
+            )))
+        }
+        "getTabCount" if class == "Landroid/app/ActionBar;" => {
+            let bar = match args.first() {
+                Some(V::Ref(h)) => *h,
+                _ => 0,
+            };
+            Some(Some(V::I32(actionbar_tabs(vm, bar).len() as i32)))
+        }
+        "getTabAt" if class == "Landroid/app/ActionBar;" => {
+            let bar = match args.first() {
+                Some(V::Ref(h)) => *h,
+                _ => 0,
+            };
+            let index = i32v(args.get(1).copied().unwrap_or(V::I32(0)));
+            Some(Some(
+                actionbar_tabs(vm, bar)
+                    .get(index.max(0) as usize)
+                    .copied()
+                    .unwrap_or(V::Ref(0)),
+            ))
+        }
         // Legacy ActionBar chrome is host-rendered; most configuration
         // calls are compatibility no-ops, but they must not look like
         // unimplemented framework methods to legacy activities.
@@ -10206,10 +10429,7 @@ fn context_call(
         | "setStackedBackgroundDrawable"
         | "setSplitBackgroundDrawable"
         | "setNavigationMode"
-        | "setSelectedNavigationItem"
         | "setListNavigationCallbacks"
-        | "selectTab"
-        | "addTab"
         | "removeTab"
         | "removeTabAt"
         | "removeAllTabs"
@@ -10217,13 +10437,10 @@ fn context_call(
         | "show"
         | "hide" => Some(None),
         "isShowing" | "isTitleTruncated" | "isShowingOverflowMenu" => Some(Some(V::I32(0))),
-        "getHeight"
-        | "getNavigationMode"
-        | "getSelectedNavigationIndex"
-        | "getNavigationItemCount"
-        | "getTabCount"
-        | "getDisplayOptions" => Some(Some(V::I32(0))),
-        "newTab" | "getThemedContext" | "getTabAt" => Some(Some(V::Ref(0))),
+        "getHeight" | "getNavigationMode" | "getNavigationItemCount" | "getDisplayOptions" => {
+            Some(Some(V::I32(0)))
+        }
+        "getThemedContext" => Some(Some(V::Ref(0))),
         "onCreate"
         | "onStart"
         | "onResume"
