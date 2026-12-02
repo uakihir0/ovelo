@@ -3557,6 +3557,7 @@ pub(crate) fn call(
                     }
                 }
                 apply_ctor_style(vm, this, args);
+                ensure_embedded_picker(vm, this);
             }
             Some(None)
         }
@@ -6055,6 +6056,63 @@ pub(crate) fn call(
         "getMax" => Some(Some(
             pseudo_get(vm, this, P_PROGRESS_MAX).unwrap_or(V::I32(100)),
         )),
+        "setIs24HourView" if embedded_picker_kind(vm, this) == 2 => Some(None),
+        "setCurrentHour" | "setHour" if embedded_picker_kind(vm, this) == 2 => {
+            let hour = args.get(1).copied().map(i32v).unwrap_or(0);
+            let minute = pint(vm, this, P_PICKER_SECOND);
+            set_embedded_picker_values(vm, this, hour, minute, 0);
+            Some(None)
+        }
+        "setCurrentMinute" | "setMinute" if embedded_picker_kind(vm, this) == 2 => {
+            let hour = pint(vm, this, P_PICKER_FIRST);
+            let minute = args.get(1).copied().map(i32v).unwrap_or(0);
+            set_embedded_picker_values(vm, this, hour, minute, 0);
+            Some(None)
+        }
+        "getCurrentHour" | "getHour" if embedded_picker_kind(vm, this) == 2 => {
+            Some(Some(V::I32(pint(vm, this, P_PICKER_FIRST))))
+        }
+        "getCurrentMinute" | "getMinute" if embedded_picker_kind(vm, this) == 2 => {
+            Some(Some(V::I32(pint(vm, this, P_PICKER_SECOND))))
+        }
+        "setOnTimeChangedListener" if embedded_picker_kind(vm, this) == 2 => {
+            pseudo_set(
+                vm,
+                this,
+                P_PICKER_LISTENER,
+                args.get(1).copied().unwrap_or(V::Ref(0)),
+            );
+            Some(None)
+        }
+        "init" if embedded_picker_kind(vm, this) == 1 => {
+            let year = args.get(1).copied().map(i32v).unwrap_or(0);
+            let month = args.get(2).copied().map(i32v).unwrap_or(0);
+            let day = args.get(3).copied().map(i32v).unwrap_or(1);
+            pseudo_set(
+                vm,
+                this,
+                P_PICKER_LISTENER,
+                args.get(4).copied().unwrap_or(V::Ref(0)),
+            );
+            set_embedded_picker_values(vm, this, year, month, day);
+            Some(None)
+        }
+        "updateDate" if embedded_picker_kind(vm, this) == 1 => {
+            let year = args.get(1).copied().map(i32v).unwrap_or(0);
+            let month = args.get(2).copied().map(i32v).unwrap_or(0);
+            let day = args.get(3).copied().map(i32v).unwrap_or(1);
+            set_embedded_picker_values(vm, this, year, month, day);
+            Some(None)
+        }
+        "getYear" if embedded_picker_kind(vm, this) == 1 => {
+            Some(Some(V::I32(pint(vm, this, P_PICKER_FIRST))))
+        }
+        "getMonth" if embedded_picker_kind(vm, this) == 1 => {
+            Some(Some(V::I32(pint(vm, this, P_PICKER_SECOND))))
+        }
+        "getDayOfMonth" if embedded_picker_kind(vm, this) == 1 => {
+            Some(Some(V::I32(pint(vm, this, P_PICKER_THIRD))))
+        }
         "setMinValue" | "setMaxValue" | "setValue" | "setWrapSelectorWheel" => {
             if name == "setWrapSelectorWheel" {
                 return Ok(Some(None));
@@ -15834,6 +15892,78 @@ fn layout_dialog_root(vm: &mut Vm, dialog: u32, root: u32) {
     pseudo_set(vm, root, P_POPUP_ROOT, V::Ref(dialog));
     pseudo_set(vm, dialog, P_POPUP_ROOT, V::Ref(root));
     mark_layout_requested(vm, root);
+}
+
+fn embedded_picker_kind(vm: &Vm, h: u32) -> i32 {
+    let desc = class_of(vm, V::Ref(h));
+    if desc.contains("DatePicker") || vm.extends_named(&desc, "Landroid/widget/DatePicker;") {
+        1
+    } else if desc.contains("TimePicker") || vm.extends_named(&desc, "Landroid/widget/TimePicker;")
+    {
+        2
+    } else {
+        0
+    }
+}
+
+/// Embedded DatePicker/TimePicker widgets use the same compact
+/// NumberPicker approximation as picker dialogs. They are real child
+/// views, so XML inflation and touch hit-testing need no special-case in
+/// the host materializer.
+fn ensure_embedded_picker(vm: &mut Vm, h: u32) {
+    let kind = embedded_picker_kind(vm, h);
+    if kind == 0 || pseudo_get(vm, h, P_PICKER_FIRST_VIEW).is_some() {
+        return;
+    }
+    pseudo_set(vm, h, P_PICKER_KIND, V::I32(kind));
+    pseudo_set(vm, h, P_IS_GROUP, V::I32(1));
+    pseudo_set(vm, h, P_ORIENTATION, V::I32(0));
+    let first = pint(vm, h, P_PICKER_FIRST);
+    let second = pint(vm, h, P_PICKER_SECOND);
+    let third = pint(vm, h, P_PICKER_THIRD);
+    let (a, b, c) = if kind == 1 {
+        (
+            picker_number(vm, 1900, 2200, if first == 0 { 2026 } else { first }),
+            picker_number(vm, 1, 12, if second == 0 { 1 } else { second + 1 }),
+            picker_number(vm, 1, 31, if third == 0 { 1 } else { third }),
+        )
+    } else {
+        (
+            picker_number(vm, 0, 23, first),
+            picker_number(vm, 0, 59, second),
+            0,
+        )
+    };
+    pseudo_set(vm, h, P_PICKER_FIRST_VIEW, V::Ref(a));
+    pseudo_set(vm, h, P_PICKER_SECOND_VIEW, V::Ref(b));
+    pseudo_set(vm, h, P_PICKER_THIRD_VIEW, V::Ref(c));
+    attach_at(vm, h, V::Ref(a), None, false, None);
+    attach_at(vm, h, V::Ref(b), None, false, None);
+    if c != 0 {
+        attach_at(vm, h, V::Ref(c), None, false, None);
+    }
+}
+
+fn set_embedded_picker_values(vm: &mut Vm, h: u32, first: i32, second: i32, third: i32) {
+    pseudo_set(vm, h, P_PICKER_FIRST, V::I32(first));
+    pseudo_set(vm, h, P_PICKER_SECOND, V::I32(second));
+    pseudo_set(vm, h, P_PICKER_THIRD, V::I32(third));
+    ensure_embedded_picker(vm, h);
+    let date = embedded_picker_kind(vm, h) == 1;
+    for (key, value) in [
+        (P_PICKER_FIRST_VIEW, first),
+        (P_PICKER_SECOND_VIEW, if date { second + 1 } else { second }),
+        (P_PICKER_THIRD_VIEW, third),
+    ] {
+        if let Some(V::Ref(child)) = pseudo_get(vm, h, key) {
+            if child != 0 {
+                pseudo_set(vm, child, P_NPICK_VALUE, V::I32(value));
+                bump_invalid_seq(vm, child);
+            }
+        }
+    }
+    mark_layout_requested(vm, h);
+    bump_invalid_seq(vm, h);
 }
 
 fn picker_number(vm: &mut Vm, min: i32, max: i32, value: i32) -> u32 {

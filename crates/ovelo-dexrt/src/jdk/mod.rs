@@ -4260,12 +4260,16 @@ pub(crate) fn host_supers(d: &str) -> &'static [&'static str] {
             "Landroid/view/View;",
             OBJ,
         ],
+        "Landroid/widget/DatePicker;" | "Landroid/widget/TimePicker;" => &[
+            "Landroid/widget/LinearLayout;",
+            "Landroid/view/ViewGroup;",
+            "Landroid/view/View;",
+            OBJ,
+        ],
         "Landroid/widget/PopupWindow;"
         | "Landroid/widget/PopupMenu;"
         | "Landroid/widget/CheckedTextView;"
         | "Landroid/widget/CalendarView;"
-        | "Landroid/widget/DatePicker;"
-        | "Landroid/widget/TimePicker;"
         | "Landroid/widget/SearchView;"
         | "Landroid/widget/TabHost;"
         | "Landroid/widget/TabWidget;"
