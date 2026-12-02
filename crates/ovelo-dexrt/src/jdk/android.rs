@@ -7285,6 +7285,15 @@ fn job_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
         ("Landroid/app/job/JobParameters;", "getTriggeredContentUris")
         | ("Landroid/app/job/JobParameters;", "getTriggeredContentAuthorities")
         | ("Landroid/app/job/JobParameters;", "getNetwork") => Some(Some(V::Ref(0))),
+        ("Landroid/appwidget/AppWidgetManager;", "getInstance") => {
+            // Widget host is out of scope, but callers only null-check the
+            // manager and chain no-op updates — hand back a live object.
+            Some(Some(host(
+                vm,
+                "Landroid/appwidget/AppWidgetManager;",
+                HostState::Empty,
+            )))
+        }
         ("Landroid/app/job/JobScheduler;", "schedule") => {
             if let (V::Ref(jh), Some(V::Ref(ch))) = (
                 args.get(1).copied().unwrap_or(V::Ref(0)),
