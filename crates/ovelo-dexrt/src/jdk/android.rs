@@ -9118,6 +9118,38 @@ fn context_call(
             }
             Some(None)
         }
+        "registerForContextMenu" => {
+            let activity = match args.first() {
+                Some(V::Ref(h)) => *h,
+                _ => 0,
+            };
+            let view = match args.get(1) {
+                Some(V::Ref(h)) => *h,
+                _ => 0,
+            };
+            view::register_context_menu(vm, activity, view);
+            Some(None)
+        }
+        "unregisterForContextMenu" => {
+            if let Some(V::Ref(view)) = args.get(1).copied() {
+                view::unregister_context_menu(vm, view);
+            }
+            Some(None)
+        }
+        "openContextMenu" => {
+            let activity = match args.first() {
+                Some(V::Ref(h)) => *h,
+                _ => 0,
+            };
+            let view = match args.get(1) {
+                Some(V::Ref(h)) => *h,
+                _ => 0,
+            };
+            if activity != 0 && view != 0 {
+                view::open_context_menu(vm, activity, view);
+            }
+            Some(None)
+        }
         "setIntent"
         | "requestWindowFeature"
         | "setVisible"
@@ -9126,10 +9158,7 @@ fn context_call(
         | "onWindowFocusChanged"
         | "openOptionsMenu"
         | "closeOptionsMenu"
-        | "openContextMenu"
         | "closeContextMenu"
-        | "registerForContextMenu"
-        | "unregisterForContextMenu"
         | "showDialog"
         | "dismissDialog"
         | "removeDialog"

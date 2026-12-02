@@ -178,6 +178,12 @@ const P_NAV_LISTENER: u32 = u32::MAX - 953;
 const P_NAV_ICON: u32 = u32::MAX - 954;
 const P_POPUP_MENU_OWNER: u32 = u32::MAX - 955;
 const P_POPUP_ANCHOR: u32 = u32::MAX - 956;
+/// View registered for an activity-owned context menu.
+const P_CONTEXT_MENU_ACT: u32 = u32::MAX - 1112;
+/// Activity receiving selections from a context-menu model.
+const P_MENU_CONTEXT_ACT: u32 = u32::MAX - 1113;
+/// ContextMenuInfo attached to context-menu items.
+const P_MENU_INFO: u32 = u32::MAX - 1114;
 
 /// Backing store key on a dex menu object (`Obj::Instance` — e.g.
 /// androidx `MenuBuilder`): the item list lives on a lazily-minted host
@@ -2395,6 +2401,7 @@ pub(crate) fn is_viewish(vm: &Vm, class: &str, args: &[V]) -> bool {
             | "Landroid/view/LayoutInflater;"
             | "Landroid/view/MenuInflater;"
             | "Landroid/view/Menu;"
+            | "Landroid/view/ContextMenu;"
             | "Landroid/view/SubMenu;"
             | "Landroid/view/MenuItem;"
             | "Landroidx/appcompat/view/SupportMenuInflater;"
@@ -4052,6 +4059,19 @@ pub(crate) fn call(
             };
             measure_child(vm, this, child, pw, w_used, ph, h_used, margins);
             Some(None)
+        }
+        "setHeaderTitle" | "setHeaderTitleCondensed" if is_menuish(vm, this) => {
+            let title = menu_title(vm, args.get(1).copied().unwrap_or(V::Ref(0)));
+            pseudo_set(vm, this, P_TEXT, title);
+            Some(Some(V::Ref(this)))
+        }
+        "setHeaderIcon" | "setHeaderView" | "setGroupDividerEnabled" | "clearHeader"
+            if is_menuish(vm, this) =>
+        {
+            Some(Some(V::Ref(this)))
+        }
+        "getMenuInfo" if is_menuitem(vm, this) => {
+            Some(Some(pseudo_get(vm, this, P_MENU_INFO).unwrap_or(V::Ref(0))))
         }
         "getMenu" => Some(Some(menu_of(vm, this))),
         // Toolbar.inflateMenu(int) / NavigationView.inflateMenu(int).
@@ -11874,7 +11894,9 @@ fn long_press_owner(vm: &Vm, target: u32) -> u32 {
         if v == 0 {
             break;
         }
-        if matches!(pseudo_get(vm, v, P_LONG_LISTENER), Some(V::Ref(l)) if l != 0) {
+        if matches!(pseudo_get(vm, v, P_LONG_LISTENER), Some(V::Ref(l)) if l != 0)
+            || matches!(pseudo_get(vm, v, P_CONTEXT_MENU_ACT), Some(V::Ref(a)) if a != 0)
+        {
             return v;
         }
         v = match pseudo_get(vm, v, P_PARENT) {
@@ -12649,6 +12671,17 @@ pub(crate) fn dispatch_touch(
                         }
                     }
                 }
+                if !vm.touch_gesture_long_attempted {
+                    if let Some(V::Ref(act)) = pseudo_get(vm, v, P_CONTEXT_MENU_ACT) {
+                        if act != 0 {
+                            let pressed = vm.touch_gesture_target;
+                            open_context_menu_at(vm, act, v, pressed, x, y);
+                            vm.touch_gesture_long_attempted = true;
+                            vm.touch_gesture_long_fired = true;
+                            return Ok(true);
+                        }
+                    }
+                }
             }
         }
         if action == 1 && vm.touch_gesture_long_fired {
@@ -12734,7 +12767,22 @@ pub(crate) fn dispatch_touch(
                                             let _ = vm.call_virtual(l, "onMenuItemClick", &[item]);
                                         }
                                     } else if !item_handled {
-                                        if let Some(sh) = submenu {
+                                        let context_activity =
+                                            match pseudo_get(vm, v, P_POPUP_OWNER) {
+                                                Some(V::Ref(menu)) if menu != 0 => {
+                                                    pseudo_get(vm, menu, P_MENU_CONTEXT_ACT)
+                                                }
+                                                _ => None,
+                                            };
+                                        if let Some(V::Ref(act)) = context_activity {
+                                            if act != 0 {
+                                                let _ = vm.call_virtual(
+                                                    act,
+                                                    "onContextItemSelected",
+                                                    &[item],
+                                                );
+                                            }
+                                        } else if let Some(sh) = submenu {
                                             if let Some(V::Ref(popup)) =
                                                 pseudo_get(vm, v, P_POPUP_OWNER)
                                             {
@@ -14241,6 +14289,227 @@ pub(crate) fn legacy_actionbar_decor(vm: &Vm, activity: u32) -> Option<u32> {
     } else {
         None
     }
+}
+
+pub(crate) fn register_context_menu(vm: &mut Vm, activity: u32, view: u32) {
+    if activity != 0 && view != 0 {
+        pseudo_set(vm, view, P_CONTEXT_MENU_ACT, V::Ref(activity));
+    }
+}
+
+pub(crate) fn unregister_context_menu(vm: &mut Vm, view: u32) {
+    if view != 0 {
+        pseudo_set(vm, view, P_CONTEXT_MENU_ACT, V::Ref(0));
+    }
+}
+
+fn context_adapter_row(vm: &Vm, target: u32, owner: u32) -> Option<u32> {
+    let mut cur = target;
+    for _ in 0..32 {
+        if cur == 0 {
+            break;
+        }
+        if matches!(pseudo_get(vm, cur, P_ADAPTER_ROW_PARENT), Some(V::Ref(p)) if p == owner) {
+            return Some(cur);
+        }
+        if cur == owner {
+            break;
+        }
+        cur = match pseudo_get(vm, cur, P_PARENT) {
+            Some(V::Ref(p)) => p,
+            _ => break,
+        };
+    }
+    None
+}
+
+fn adapter_context_info(vm: &mut Vm, owner: u32, target: u32) -> V {
+    let Some(row) = context_adapter_row(vm, target, owner) else {
+        return V::Ref(0);
+    };
+    let pos = match pseudo_get(vm, row, P_ADAPTER_ROW_POS) {
+        Some(v) => i32v(v),
+        None => 0,
+    };
+    let header_count = pint(vm, owner, P_ADAPTERVIEW_HEADERS);
+    let adapter_pos = (pos - header_count).max(0);
+    let id = match pseudo_get(vm, owner, P_ADAPTERVIEW_ADAPTER) {
+        Some(V::Ref(adapter)) if adapter != 0 => vm
+            .call_virtual(adapter, "getItemId", &[V::I32(adapter_pos)])
+            .ok()
+            .flatten()
+            .map(i64v)
+            .unwrap_or(adapter_pos as i64),
+        _ => adapter_pos as i64,
+    };
+    let info = vm.alloc_host(
+        "Landroid/widget/AdapterView$AdapterContextMenuInfo;",
+        HostState::Empty,
+    );
+    vm.set_object_field(
+        info,
+        "Landroid/widget/AdapterView$AdapterContextMenuInfo;",
+        "targetView",
+        V::Ref(row),
+    );
+    vm.set_object_field(
+        info,
+        "Landroid/widget/AdapterView$AdapterContextMenuInfo;",
+        "position",
+        V::I32(pos),
+    );
+    vm.set_object_field(
+        info,
+        "Landroid/widget/AdapterView$AdapterContextMenuInfo;",
+        "id",
+        V::I64(id),
+    );
+    V::Ref(info)
+}
+
+fn context_popup_items(vm: &Vm, menu: u32, depth: u32) -> Vec<u32> {
+    if depth > 8 {
+        return vec![];
+    }
+    let mut out = Vec::new();
+    for item in menu_items(vm, menu) {
+        let V::Ref(ih) = item else {
+            continue;
+        };
+        if pseudo_get(vm, ih, P_MENU_VIS) == Some(V::I32(0)) {
+            continue;
+        }
+        let submenu = match pseudo_get(vm, ih, P_ITEM_SUBMENU) {
+            Some(V::Ref(sh)) if sh != 0 => Some(sh),
+            _ => None,
+        };
+        if let Some(sh) = submenu {
+            // Some qualified legacy resources move the real action into a
+            // submenu. The synthetic context popup has no cascading panel
+            // yet, so expose the leaf rows inline rather than invoking the
+            // parent's meaningless id=0 action.
+            if pint(vm, ih, P_MENU_ID) != 0 {
+                out.push(ih);
+            }
+            out.extend(context_popup_items(vm, sh, depth + 1));
+        } else {
+            out.push(ih);
+        }
+    }
+    out
+}
+
+fn show_context_menu_popup(vm: &mut Vm, menu: u32, x: i32, y: i32) {
+    if matches!(pseudo_get(vm, menu, P_POPUP_ROOT), Some(V::Ref(r)) if r != 0) {
+        list_popup_dismiss(vm, menu);
+    }
+    let items: Vec<u32> = context_popup_items(vm, menu, 0);
+    if items.is_empty() {
+        return;
+    }
+    let act = match pseudo_get(vm, menu, P_MENU_CONTEXT_ACT) {
+        Some(V::Ref(a)) if a != 0 => a,
+        _ => vm.cur_activity,
+    };
+    let parent = vm
+        .decor_roots
+        .get(&act)
+        .copied()
+        .or_else(|| activity_content(vm, act))
+        .unwrap_or(0);
+    if parent == 0 {
+        return;
+    }
+    let root = vm.alloc_host("Landroid/widget/LinearLayout;", HostState::Empty);
+    pseudo_set(vm, root, P_IS_VIEW, V::I32(1));
+    pseudo_set(vm, root, P_IS_GROUP, V::I32(1));
+    pseudo_set(vm, root, P_BGCOLOR, V::I32(0xff30_3030u32 as i32));
+    pseudo_set(vm, root, P_POPUP_ROOT, V::Ref(menu));
+    let width = 220;
+    let row_h = 42;
+    let header_h = 34;
+    let header = pseudo_get(vm, menu, P_TEXT).and_then(|v| sv(vm, v));
+    let has_header = header.as_ref().is_some_and(|t| !t.is_empty());
+    if let Some(title) = header.as_ref().filter(|t| !t.is_empty()) {
+        let head = vm.alloc_host("Landroid/widget/TextView;", HostState::Empty);
+        pseudo_set(vm, head, P_IS_VIEW, V::I32(1));
+        pseudo_set(vm, head, P_BGCOLOR, V::I32(0xff22_2222u32 as i32));
+        pseudo_set(vm, head, P_TCOLOR, V::I32(0xffc0_c0c0u32 as i32));
+        pseudo_set(vm, head, P_TSIZE, V::F32(13.0));
+        pseudo_set(vm, head, P_PAD_L, V::I32(16));
+        pseudo_set(vm, head, P_PAD_R, V::I32(16));
+        pseudo_set(vm, head, P_GRAVITY, V::I32(0x10));
+        let text = jstr(vm, title);
+        pseudo_set(vm, head, P_TEXT, text);
+        pseudo_set(vm, head, P_TEXT_DISPLAY, text);
+        frame_set(vm, head, 0, 0, width, header_h);
+        attach(vm, root, V::Ref(head));
+    }
+    let header_rows = usize::from(has_header);
+    for (pos, ih) in items.iter().copied().enumerate() {
+        let title = pseudo_get(vm, ih, P_TEXT)
+            .and_then(|v| sv(vm, v))
+            .unwrap_or_default();
+        if title.is_empty() {
+            continue;
+        }
+        let row = vm.alloc_host("Landroid/widget/Button;", HostState::Empty);
+        pseudo_set(vm, row, P_IS_VIEW, V::I32(1));
+        pseudo_set(vm, row, P_MENU_ITEM_OBJ, V::Ref(ih));
+        pseudo_set(vm, row, P_POPUP_OWNER, V::Ref(menu));
+        pseudo_set(vm, row, P_CLICKABLE, V::I32(1));
+        pseudo_set(vm, row, P_TCOLOR, V::I32(0xffff_ffffu32 as i32));
+        pseudo_set(vm, row, P_TSIZE, V::F32(14.0));
+        pseudo_set(vm, row, P_BGCOLOR, V::I32(0xff30_3030u32 as i32));
+        let text = jstr(vm, &title);
+        pseudo_set(vm, row, P_TEXT, text);
+        pseudo_set(vm, row, P_TEXT_DISPLAY, text);
+        let top = header_rows as i32 * header_h + pos as i32 * row_h;
+        frame_set(vm, row, 0, top, width, top + row_h);
+        attach(vm, root, V::Ref(row));
+    }
+    let height = header_rows as i32 * header_h + row_h * items.len() as i32;
+    let (ww, wh) = vm.window_size;
+    let pl = pint(vm, parent, P_LEFT);
+    let pt = pint(vm, parent, P_TOP);
+    let left = (x - width / 2).clamp(0, (ww - width).max(0));
+    let top = y.clamp(0, (wh - height).max(0));
+    frame_set(
+        vm,
+        root,
+        left - pl,
+        top - pt,
+        left - pl + width,
+        top - pt + height,
+    );
+    pseudo_set(vm, menu, P_POPUP_ROOT, V::Ref(root));
+    attach(vm, parent, V::Ref(root));
+    vm.view_roots.retain(|r| *r != root);
+    vm.view_roots.push(root);
+    mark_layout_requested(vm, root);
+}
+
+fn open_context_menu_at(vm: &mut Vm, activity: u32, owner: u32, target: u32, x: i32, y: i32) {
+    let info = adapter_context_info(vm, owner, target);
+    let menu_v = host(vm, "Landroid/view/ContextMenu;", HostState::Map(vec![]));
+    let V::Ref(menu) = menu_v else { return };
+    pseudo_set(vm, menu, P_MENU, V::I32(1));
+    pseudo_set(vm, menu, P_MENU_CONTEXT_ACT, V::Ref(activity));
+    let _ = vm.call_virtual(
+        activity,
+        "onCreateContextMenu",
+        &[V::Ref(menu), V::Ref(owner), info],
+    );
+    for ih in context_popup_items(vm, menu, 0) {
+        pseudo_set(vm, ih, P_MENU_INFO, info);
+    }
+    show_context_menu_popup(vm, menu, x, y);
+}
+
+pub(crate) fn open_context_menu(vm: &mut Vm, activity: u32, owner: u32) {
+    let x = (pint(vm, owner, P_LEFT) + pint(vm, owner, P_RIGHT)) / 2;
+    let y = (pint(vm, owner, P_TOP) + pint(vm, owner, P_BOTTOM)) / 2;
+    open_context_menu_at(vm, activity, owner, owner, x, y);
 }
 
 /// Materialize visible legacy options-menu entries as text actions in the

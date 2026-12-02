@@ -1984,6 +1984,50 @@ impl GuestUi {
             }
             return false;
         };
+        // Independent popup/dialog roots are overlays even when the
+        // activity itself is dex-materialized. They are normally attached
+        // beneath the content root too; skip those to avoid drawing them
+        // twice, but keep roots seated on synthetic host containers that
+        // are outside the rendered dex content tree (legacy ListActivity
+        // does this for its ListView root).
+        let mut overlays: Vec<Box<dyn Drawable>> = Vec::new();
+        for overlay_root in vm.popup_view_roots() {
+            if overlay_root == root {
+                continue;
+            }
+            let mut cur = vm.dex_parent(overlay_root);
+            let mut inside_content = false;
+            for _ in 0..64 {
+                let h = cur;
+                if h == 0 {
+                    break;
+                }
+                if h == root {
+                    inside_content = true;
+                    break;
+                }
+                cur = vm.dex_parent(h);
+            }
+            if inside_content {
+                continue;
+            }
+            let Some(rc) = self.materialize_dex(vm, overlay_root) else {
+                continue;
+            };
+            let frame = vm.dex_view(overlay_root).and_then(|i| i.frame);
+            let view: Box<dyn Drawable> = match frame {
+                Some((l, t, r, b)) => {
+                    let (pl, pt) = abs_origin(vm, &self.views, vm.dex_parent(overlay_root));
+                    Box::new(WindowAbsView {
+                        inner: SharedView(rc),
+                        rect: (l + pl, t + pt, r + pl, b + pt),
+                    })
+                }
+                None => Box::new(SharedView(rc)),
+            };
+            overlays.push(view);
+        }
+        self.root.set_overlays(overlays);
         // Nodes that left the dex tree (not merely invisible ones, which
         // are still visited above) must not keep their materialized host
         // views alive. Synthetic popup rows are recreated on each open;
