@@ -3667,6 +3667,28 @@ pub(crate) fn call(
             lp_ctor(vm, class, sig, args);
             Some(None)
         }
+        "setMarginStart"
+            if class.ends_with("MarginLayoutParams;") || class.ends_with("LayoutParams;") =>
+        {
+            pseudo_set(vm, this, P_LP_ML, args.get(1).copied().unwrap_or(V::I32(0)));
+            Some(None)
+        }
+        "setMarginEnd"
+            if class.ends_with("MarginLayoutParams;") || class.ends_with("LayoutParams;") =>
+        {
+            pseudo_set(vm, this, P_LP_MR, args.get(1).copied().unwrap_or(V::I32(0)));
+            Some(None)
+        }
+        "getMarginStart"
+            if class.ends_with("MarginLayoutParams;") || class.ends_with("LayoutParams;") =>
+        {
+            Some(Some(pseudo_get(vm, this, P_LP_ML).unwrap_or(V::I32(0))))
+        }
+        "getMarginEnd"
+            if class.ends_with("MarginLayoutParams;") || class.ends_with("LayoutParams;") =>
+        {
+            Some(Some(pseudo_get(vm, this, P_LP_MR).unwrap_or(V::I32(0))))
+        }
         "setMargins"
             if class.ends_with("MarginLayoutParams;") || class.ends_with("LayoutParams;") =>
         {
