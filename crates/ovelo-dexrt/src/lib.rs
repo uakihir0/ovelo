@@ -7831,7 +7831,9 @@ impl Vm {
                     || n.starts_with("setMeasuredSize") || n.starts_with("setMeasurementConstraints")
                     || n == "setMeasureResult$ui"
                     || ((n == "getWidth" || n == "getHeight") && args.len() == 1)
-                    || n == "measure-3p2s80s" 
+                    || n == "measure-3p2s80s"
+                    || n == "placeChildren" || n.starts_with("placeAt") || n == "layoutChildren"
+                    || n == "onPlaced" || n == "placeOuterCoordinator-MLgxB_4" || n.starts_with("placeSelf")
                     || (n == "coerceIn" && sig.0.contains("MathKt")) {
                     Some(format!("{}.{}{} args={:?}", sig.0, sig.1, sig.2, args))
                 } else { None }
