@@ -3611,9 +3611,8 @@ extern "C" fn sh_inotify_init1(_flags: i32) -> i32 {
         set_linux_errno(unsafe { *__error() });
         return -1;
     }
-    // Keep the write end open but never written: the read end blocks
-    // forever instead of surfacing EOF-as-zero-length-reads.
-    std::mem::forget(fds[1]);
+    // Keep the write end open but never written (intentionally leaked):
+    // the read end blocks forever instead of surfacing EOF-as-zero-length-reads.
     fds[0]
 }
 extern "C" fn sh_inotify_add_watch(_fd: i32, _path: *const i8, _mask: u32) -> i32 {
