@@ -4189,7 +4189,7 @@ pub(crate) fn call(
         match name {
             // notify/cancel are presentation-only — succeed silently.
             "cancel" | "cancelAll" | "notify" => Some(None),
-            "areNotificationsEnabled" => Some(Some(V::I32(1))),
+            "areNotificationsEnabled" | "canUseFullScreenIntent" => Some(Some(V::I32(1))),
             _ => Some(Some(V::Ref(0))),
         }
     } else if class == "Landroid/database/Cursor;"
