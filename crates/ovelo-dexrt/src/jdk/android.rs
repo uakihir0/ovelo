@@ -9916,6 +9916,17 @@ fn resources_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
                         pseudo_set(vm, hh, fidx, V::I32(ui_mode));
                     }
                     pseudo_set(vm, hh, crate::P_META, V::I32(ui_mode));
+                    // Pre-API24 callers read the public `locale` field
+                    // directly. Mint the same en-US Locale object that
+                    // `getLocales().get(0)` would produce.
+                    let locale = host(vm, "Ljava/util/Locale;", HostState::StrBuf("en-US".into()));
+                    if let Some(fidx) = vm
+                        .field_index_of("Landroid/content/res/Configuration;", "locale")
+                        .map(|g| vm.canon_field(g))
+                    {
+                        pseudo_set(vm, hh, fidx, locale);
+                    }
+                    pseudo_set(vm, hh, P_DATA, locale);
                 }
                 Some(Some(h))
             }

@@ -3242,6 +3242,9 @@ pub(crate) fn ifield(vm: &Vm, h: u32, owner: &str, name: &str) -> Option<V> {
             Some(V::I32(0))
         }
         ("Landroid/content/res/Configuration;", "orientation") => Some(V::I32(1)),
+        ("Landroid/content/res/Configuration;", "locale") => {
+            Some(pseudo_get(vm, h, P_DATA).unwrap_or(V::Ref(0)))
+        }
         // `getConfiguration` stores uiMode in P_META (the class has no
         // dex field index to mint); `isSystemInDarkMode` reads it here.
         ("Landroid/content/res/Configuration;", "uiMode") => {
