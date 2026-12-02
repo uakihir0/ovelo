@@ -1079,9 +1079,9 @@ pub(crate) fn db_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V
         let sql: String = sql.chars().take(80).collect();
         eprintln!("[db] {name}(h={h}) {sql}");
     }
-    if name == "close" && db_name_of(vm, h).is_none() {
-        // SQLiteClosable/Cursor close on non-connection objects: resource
-        // release is a host no-op (nothing is actually held).
+    if name == "close" {
+        // SQLiteClosable/Cursor/connection close: resource release is a host
+        // no-op — nothing is actually held and process exit reclaims state.
         return Ok(Some(None));
     }
     let matrix_cursor = class_of(vm, V::Ref(h)) == "Landroid/database/MatrixCursor;";

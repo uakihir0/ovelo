@@ -1765,6 +1765,13 @@ pub(crate) fn call(
             "getMemoryClass" => Some(Some(V::I32(256))),
             "getLargeMemoryClass" => Some(Some(V::I32(384))),
             "isLowRamDevice" => Some(Some(V::I32(0))),
+            // Contract: a list of exit-reason records, possibly empty —
+            // ovelo has no process death history.
+            "getHistoricalProcessExitReasons" => Some(Some(host(
+                vm,
+                "Ljava/util/ArrayList;",
+                HostState::List(Vec::new()),
+            ))),
             _ => None,
         }
     } else if class == "Landroid/os/UserManager;" {
