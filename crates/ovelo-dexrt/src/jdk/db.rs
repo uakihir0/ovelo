@@ -22,6 +22,9 @@ pub(crate) const P_CUR_COLS: u32 = u32::MAX - 30;
 pub(crate) const P_CUR_ROWS: u32 = u32::MAX - 31;
 pub(crate) const P_CUR_POS: u32 = u32::MAX - 32;
 pub(crate) const P_SQL: u32 = u32::MAX - 33;
+const P_CUR_DB: u32 = u32::MAX - 1019;
+const P_CUR_BINDS: u32 = u32::MAX - 1020;
+const P_CUR_DATA_OBSERVERS: u32 = u32::MAX - 1021;
 pub(crate) const P_DBNAME: u32 = u32::MAX - 34;
 pub(crate) const P_DBVER: u32 = u32::MAX - 35;
 /// Marker: this helper's `onOpen` already ran for the current open.
@@ -283,28 +286,49 @@ fn sqlv_to_v(vm: &mut Vm, c: SV) -> V {
     }
 }
 
+fn query_rows(
+    vm: &mut Vm,
+    db: Rc<RefCell<Db>>,
+    sql: &str,
+    params: Vec<SV>,
+) -> Result<(Vec<String>, Vec<Vec<SV>>), E> {
+    let d = db.borrow();
+    let mut stmt = d.conn.prepare(sql).map_err(|e| sql_err(vm, e))?;
+    let cols: Vec<String> = stmt.column_names().iter().map(|c| c.to_string()).collect();
+    let mut rows = stmt
+        .query(params_from_iter(params))
+        .map_err(|e| sql_err(vm, e))?;
+    let mut cells = Vec::new();
+    while let Some(r) = rows.next().map_err(|e| sql_err(vm, e))? {
+        let mut row = Vec::with_capacity(cols.len());
+        for i in 0..cols.len() {
+            let v = r.get_ref(i).map_err(|e| sql_err(vm, e))?;
+            row.push(sv_ref(v));
+        }
+        cells.push(row);
+    }
+    Ok((cols, cells))
+}
+
+fn cursor_replace_rows(vm: &mut Vm, c: u32, cols: &[String], cells: Vec<Vec<SV>>) {
+    let col_v: Vec<V> = cols.iter().map(|c| jstr(vm, c)).collect();
+    let col_arr = arr(vm, STRING, col_v);
+    let mut row_refs = Vec::with_capacity(cells.len());
+    for row in cells {
+        let vals: Vec<V> = row.into_iter().map(|c| sqlv_to_v(vm, c)).collect();
+        row_refs.push(arr(vm, OBJ, vals));
+    }
+    let rows_l = host(vm, "Ljava/util/ArrayList;", HostState::List(row_refs));
+    pseudo_set(vm, c, P_CUR_COLS, col_arr);
+    pseudo_set(vm, c, P_CUR_ROWS, rows_l);
+    pseudo_set(vm, c, P_CUR_POS, V::I32(-1));
+}
+
 /// Run `sql` with `binds`, materializing every row into a Cursor.
 fn run_query(vm: &mut Vm, h: u32, sql: &str, binds: V) -> Result<V, E> {
     let params = binds_of(vm, binds);
     let db = conn_of(vm, h)?;
-    let (cols, cells): (Vec<String>, Vec<Vec<SV>>) = {
-        let d = db.borrow();
-        let mut stmt = d.conn.prepare(sql).map_err(|e| sql_err(vm, e))?;
-        let cols: Vec<String> = stmt.column_names().iter().map(|c| c.to_string()).collect();
-        let mut rows = stmt
-            .query(params_from_iter(params))
-            .map_err(|e| sql_err(vm, e))?;
-        let mut cells = Vec::new();
-        while let Some(r) = rows.next().map_err(|e| sql_err(vm, e))? {
-            let mut row = Vec::with_capacity(cols.len());
-            for i in 0..cols.len() {
-                let v = r.get_ref(i).map_err(|e| sql_err(vm, e))?;
-                row.push(sv_ref(v));
-            }
-            cells.push(row);
-        }
-        (cols, cells)
-    };
+    let (cols, cells) = query_rows(vm, db, sql, params)?;
     if crate::dbg_flag("OVELO_DBDBG") {
         let short: String = sql.chars().take(180).collect();
         eprintln!(
@@ -314,21 +338,70 @@ fn run_query(vm: &mut Vm, h: u32, sql: &str, binds: V) -> Result<V, E> {
             cells.first()
         );
     }
-    let col_v: Vec<V> = cols.iter().map(|c| jstr(vm, c)).collect();
-    let col_arr = arr(vm, STRING, col_v);
-    let mut row_refs = Vec::with_capacity(cells.len());
-    for row in cells {
-        let vals: Vec<V> = row.into_iter().map(|c| sqlv_to_v(vm, c)).collect();
-        row_refs.push(arr(vm, OBJ, vals));
-    }
-    let rows_l = host(vm, "Ljava/util/ArrayList;", HostState::List(row_refs));
     let V::Ref(c) = host(vm, "Landroid/database/Cursor;", HostState::Empty) else {
         unreachable!()
     };
-    pseudo_set(vm, c, P_CUR_COLS, col_arr);
-    pseudo_set(vm, c, P_CUR_ROWS, rows_l);
-    pseudo_set(vm, c, P_CUR_POS, V::I32(-1));
+    cursor_replace_rows(vm, c, &cols, cells);
+    // SQLiteCursor.requery reruns the original statement against the same
+    // database. Keep the exact selection-args object too: AOSP retains
+    // that array rather than copying its elements.
+    pseudo_set(vm, c, P_CUR_DB, V::Ref(h));
+    let sql_j = jstr(vm, sql);
+    pseudo_set(vm, c, P_SQL, sql_j);
+    pseudo_set(vm, c, P_CUR_BINDS, binds);
     Ok(V::Ref(c))
+}
+
+fn cursor_data_observers(vm: &mut Vm, h: u32) -> Option<u32> {
+    if let Some(V::Ref(lh)) = pseudo_get(vm, h, P_CUR_DATA_OBSERVERS) {
+        return Some(lh);
+    }
+    let list = host(vm, "Ljava/util/ArrayList;", HostState::List(vec![]));
+    if let V::Ref(lh) = list {
+        pseudo_set(vm, h, P_CUR_DATA_OBSERVERS, V::Ref(lh));
+        Some(lh)
+    } else {
+        None
+    }
+}
+
+fn cursor_requery(vm: &mut Vm, h: u32) -> Result<bool, E> {
+    let (Some(V::Ref(dbh)), Some(sql_v)) = (pseudo_get(vm, h, P_CUR_DB), pseudo_get(vm, h, P_SQL))
+    else {
+        return Ok(false);
+    };
+    let Some(sql) = sv(vm, sql_v) else {
+        return Ok(false);
+    };
+    let binds = pseudo_get(vm, h, P_CUR_BINDS).unwrap_or(V::Ref(0));
+    let params = binds_of(vm, binds);
+    let db = conn_of(vm, dbh)?;
+    let (cols, cells) = query_rows(vm, db, &sql, params)?;
+    cursor_replace_rows(vm, h, &cols, cells);
+    let observers = match pseudo_get(vm, h, P_CUR_DATA_OBSERVERS) {
+        Some(V::Ref(lh)) => match vm.heap.get(lh) {
+            Some(Obj::Host {
+                state: HostState::List(items),
+                ..
+            }) => items.clone(),
+            _ => vec![],
+        },
+        _ => vec![],
+    };
+    for observer in observers {
+        let V::Ref(oh) = observer else { continue };
+        if oh == 0 {
+            continue;
+        }
+        if vm.has_dex_virtual(oh, "onChanged", &[]) {
+            let _ = vm.call_virtual(oh, "onChanged", &[]);
+        } else if let Some(V::Ref(adapter)) = pseudo_get(vm, oh, P_DATA) {
+            if adapter != 0 {
+                let _ = vm.call_virtual(adapter, "notifyDataSetChanged", &[]);
+            }
+        }
+    }
+    Ok(true)
 }
 
 fn first_string(vm: &Vm, args: &[V]) -> Option<String> {
@@ -1927,15 +2000,41 @@ fn cursor_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             _ => 4,
         }))),
         "getExtras" | "getNotificationUri" | "respond" => Some(Some(V::Ref(0))),
-        "requery" => Some(Some(V::I32(0))),
+        "requery" => Some(Some(V::I32(cursor_requery(vm, h)? as i32))),
         "getWantsAllOnMoveCalls" => Some(Some(V::I32(0))),
+        "registerDataSetObserver" => {
+            let observer = args.get(1).copied().unwrap_or(V::Ref(0));
+            if let Some(lh) = cursor_data_observers(vm, h) {
+                if let Some(Obj::Host {
+                    state: HostState::List(items),
+                    ..
+                }) = vm.heap.get_mut(lh)
+                {
+                    if !items.contains(&observer) {
+                        items.push(observer);
+                    }
+                }
+            }
+            Some(None)
+        }
+        "unregisterDataSetObserver" => {
+            let observer = args.get(1).copied().unwrap_or(V::Ref(0));
+            if let Some(lh) = cursor_data_observers(vm, h) {
+                if let Some(Obj::Host {
+                    state: HostState::List(items),
+                    ..
+                }) = vm.heap.get_mut(lh)
+                {
+                    items.retain(|v| *v != observer);
+                }
+            }
+            Some(None)
+        }
         "copyStringToBuffer"
         | "close"
         | "deactivate"
         | "registerContentObserver"
         | "unregisterContentObserver"
-        | "registerDataSetObserver"
-        | "unregisterDataSetObserver"
         | "setNotificationUri"
         | "setExtras" => Some(None),
         _ => None,

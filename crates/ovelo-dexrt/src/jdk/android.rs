@@ -1996,10 +1996,13 @@ pub(crate) fn call(
             "describeContents" | "writeToParcel" => Some(None),
             _ => None,
         }
-    } else if class == "Landroid/database/Observable;" {
-        // androidx `AdapterDataObservable` et al. extend this framework
+    } else if class == "Landroid/database/Observable;"
+        || vm.assignable_desc(class, "Landroid/database/Observable;")
+    {
+        // `AdapterDataObservable` and legacy app classes extend this framework
         // class that ships no dex — without the ctor `mObservers` stays
-        // null and every notify NPEs inside `add`.
+        // null and every notify NPEs inside `add`. Calls compiled against the
+        // concrete subclass still arrive here with that subclass as `class`.
         match name {
             "<init>" => {
                 let list = host(vm, "Ljava/util/ArrayList;", HostState::List(vec![]));
@@ -2017,7 +2020,9 @@ pub(crate) fn call(
                             ..
                         }) = vm.heap.get_mut(lh)
                         {
-                            l.push(obs);
+                            if !l.contains(&obs) {
+                                l.push(obs);
+                            }
                         }
                     }
                 }
@@ -2048,6 +2053,27 @@ pub(crate) fn call(
                         {
                             l.clear();
                         }
+                    }
+                }
+                Some(None)
+            }
+            _ => None,
+        }
+    } else if class == "Landroid/database/ContentObserver;"
+        || vm.assignable_desc(class, "Landroid/database/ContentObserver;")
+    {
+        match name {
+            "<init>" => Some(None),
+            "deliverSelfNotifications" => Some(Some(V::I32(0))),
+            "onChange" => Some(None),
+            "dispatchChange" => {
+                // Framework ContentObserver observers are commonly subclassed
+                // only for onChange(boolean). Deliver the notification directly
+                // to that dex override; the URI-aware overload defaults to it.
+                if let V::Ref(this) = args[0] {
+                    let self_change = args.get(1).copied().unwrap_or(V::I32(0));
+                    if vm.has_dex_virtual(this, "onChange", &["Z"]) {
+                        let _ = vm.call_virtual(this, "onChange", &[self_change]);
                     }
                 }
                 Some(None)

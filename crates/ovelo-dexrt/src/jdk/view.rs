@@ -2953,8 +2953,19 @@ pub(crate) fn call(
             if let Some(V::I32(layout)) = args.get(2).copied() {
                 pseudo_set(vm, this, P_ARRAYADAPTER_LAYOUT, V::I32(layout));
             }
-            if let Some(cursor @ V::Ref(_)) = args.get(3).copied() {
+            if let Some(cursor @ V::Ref(cursor_h)) = args.get(3).copied() {
                 pseudo_set(vm, this, P_CURSORADAPTER_CURSOR, cursor);
+                if cursor_h != 0 {
+                    // CursorAdapter registers a DataSetObserver whose only job
+                    // is to forward cursor requery/change notifications into
+                    // notifyDataSetChanged. A host observer can represent that
+                    // bridge even though the framework observer class has no dex.
+                    let observer =
+                        vm.alloc_host("Landroid/database/DataSetObserver;", HostState::Empty);
+                    pseudo_set(vm, observer, P_DATA, V::Ref(this));
+                    let _ =
+                        vm.call_virtual(cursor_h, "registerDataSetObserver", &[V::Ref(observer)]);
+                }
             }
             if let Some(from @ V::Ref(_)) = args.get(4).copied() {
                 pseudo_set(vm, this, P_CURSORADAPTER_FROM, from);
