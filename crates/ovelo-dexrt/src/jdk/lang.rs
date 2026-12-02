@@ -2025,6 +2025,7 @@ fn class_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
                     "Lorg/json/",
                     "Lorg/xmlpull/",
                     "Lorg/apache/",
+                    "Llibcore/",
                 ]
                 .iter()
                 .any(|p| d.starts_with(p));
