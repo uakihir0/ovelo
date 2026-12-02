@@ -2514,6 +2514,7 @@ const P_CURSORADAPTER_TO: u32 = u32::MAX - 792;
 const P_CURSORADAPTER_BINDER: u32 = u32::MAX - 793;
 const P_ADAPTERVIEW_COUNT: u32 = u32::MAX - 822;
 const P_ADAPTERVIEW_EMPTY: u32 = u32::MAX - 826;
+const P_ADAPTERVIEW_HEADERS: u32 = u32::MAX - 828;
 const P_DIALOG_ONCREATE_DONE: u32 = u32::MAX - 827;
 /// NumberPicker value bounds/current value. The host renders a compact
 /// text picker approximation rather than Android's full wheel selector.
@@ -2797,7 +2798,8 @@ fn refresh_adapter_view(vm: &mut Vm, view: u32) {
             _ => continue,
         };
         pseudo_set(vm, row_h, P_ADAPTER_ROW_PARENT, V::Ref(view));
-        pseudo_set(vm, row_h, P_ADAPTER_ROW_POS, V::I32(pos));
+        let visible_pos = pos + pint(vm, view, P_ADAPTERVIEW_HEADERS);
+        pseudo_set(vm, row_h, P_ADAPTER_ROW_POS, V::I32(visible_pos));
         pseudo_set(vm, row_h, P_CLICKABLE, V::I32(1));
         vm.view_roots.retain(|r| *r != row_h);
         attach_at(vm, view, V::Ref(row_h), None, false, None);
@@ -3332,6 +3334,10 @@ pub(crate) fn call(
             // are appended after headers.
             if let Some(v @ V::Ref(h)) = args.get(1).copied() {
                 if h != 0 {
+                    if name == "addHeaderView" {
+                        let n = pint(vm, this, P_ADAPTERVIEW_HEADERS) + 1;
+                        pseudo_set(vm, this, P_ADAPTERVIEW_HEADERS, V::I32(n));
+                    }
                     vm.view_roots.retain(|r| *r != h);
                     attach_at(vm, this, v, None, false, None);
                     mark_layout_requested(vm, this);
