@@ -155,6 +155,14 @@ pub(crate) fn call(
         Some(out)
     } else if class == "Ljava/nio/channels/FileChannel;" {
         match name {
+            "lock" | "tryLock" => {
+                return Ok(Some(Some(host(
+                    vm,
+                    "Ljava/nio/channels/FileLock;",
+                    HostState::Empty,
+                ))));
+            }
+
             "map" => {
                 let this = match args.first() {
                     Some(V::Ref(h)) => *h,
@@ -196,6 +204,12 @@ pub(crate) fn call(
                 Some(None)
             }
             "force" => Some(None),
+            _ => None,
+        }
+    } else if class == "Ljava/nio/channels/FileLock;" {
+        match name {
+            "release" | "close" => Some(None),
+            "isValid" => Some(Some(V::I32(1))),
             _ => None,
         }
     } else if class.ends_with("FileOutputStream;") && name == "getFD" {
