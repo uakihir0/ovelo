@@ -43,6 +43,7 @@ Legend:
 | Markor | `net.gsantner.markor` | 🟢 | **Renders real UI**: Documents file list with real entries + dates, preview pane, FAB, bottom nav (Files/To-Do/QuickNote/LinkBox/More) |
 | Tasks.org | `org.tasks` | 🟡 | Lifecycle completes with zero crashes after #173; composition/render depth under review |
 | AnkiDroid | `com.ichi2.anki` | 🟡 | protobuf-lite unblocked (#167), SavedState issue resolved (#173); remaining: drawerToggle lateinit in DeckPicker onCreate chain |
+| KeePassDX | `com.kunzisoft.keepass.libre` | 🟡 | **Renders real UI on first try**: welcome screen with correct branding/colors — "KeePass DX" title, lock-icon background, Create/Open vault buttons; minor layout artifacts (mispositioned toolbar element) |
 | KISS Launcher | `fr.neamar.kiss` | 🟡 | Lifecycle completes after hash-first map keys (#173) — previously hung in map scans; remaining: onResume NPE cascade |
 | Material Files | `me.zhanghai.android.files` | 🟡 | Lifecycle completes with **zero crashes** after hash-first map keys (#173); rendering/input depth unverified |
 | Neumorphic Calculator | `com.neumorphic.calculator` | ⛔ | Flutter app — the entire UI runs in `libflutter.so`'s Dart VM, outside the dex runtime's scope |
