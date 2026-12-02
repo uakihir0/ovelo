@@ -2178,6 +2178,11 @@ fn universal(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &[V]) -> Rt<
     if class.starts_with("Ljava/time/") && matches!(name, "toString" | "hashCode" | "equals") {
         return Ok(None);
     }
+    // CharBuffer.toString exposes its remaining character content; the
+    // identity fallback would make Charset decoding produce unusable text.
+    if class.contains("CharBuffer") && name == "toString" {
+        return Ok(None);
+    }
     if class == "Ljava/math/BigInteger;" && name == "toString" {
         return Ok(None);
     }
