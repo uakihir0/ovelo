@@ -3559,6 +3559,26 @@ pub(crate) fn call(
             | ("Landroid/hardware/camera2/CameraManager;", "unregisterTorchCallback") => Some(None),
             _ => Some(Some(V::Ref(0))),
         }
+    } else if class == "Landroid/app/AlarmManager;"
+        || class == "Landroid/app/AlarmManager$AlarmClockInfo;"
+    {
+        match name {
+            // Desktop timers are foreground-process timers; they do not
+            // need Android's exact-alarm permission. Returning false makes
+            // apps divert into a system-settings activity that cannot exist
+            // here and abandons the otherwise valid timer setup.
+            "canScheduleExactAlarms" => Some(Some(V::I32(1))),
+            "<init>"
+            | "set"
+            | "setExact"
+            | "setAndAllowWhileIdle"
+            | "setExactAndAllowWhileIdle"
+            | "setAlarmClock"
+            | "setWindow"
+            | "cancel" => Some(None),
+            "getTriggerTime" => Some(Some(V::I64(0))),
+            _ => Some(Some(V::Ref(0))),
+        }
     } else if class == "Landroid/app/NotificationChannel;"
         || class == "Landroid/app/NotificationChannelGroup;"
     {

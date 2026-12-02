@@ -445,6 +445,22 @@ impl ApkResources {
     /// chasing `TYPE_REFERENCE` aliases (a string may point at another
     /// string entry — `Resources.getString` on the alias returns it).
     pub fn string_of(&self, res_id: u32) -> Option<&str> {
+        // Framework strings are not packaged into app arsc tables. Keep
+        // the common action labels used by `@android:string/...` XML refs.
+        match res_id {
+            0x0104_0000 => return Some("Cancel"),
+            0x0104_0001 => return Some("Copy"),
+            0x0104_0002 => return Some("Cut"),
+            0x0104_0003 => return Some("Paste"),
+            0x0104_0004 => return Some("Select all"),
+            0x0104_0005 => return Some("Share"),
+            0x0104_0006 => return Some("Yes"),
+            0x0104_0007 => return Some("No"),
+            0x0104_0008 => return Some("Undo"),
+            0x0104_0009 => return Some("Redo"),
+            0x0104_000a => return Some("OK"),
+            _ => {}
+        }
         let mut cur = res_id;
         for _ in 0..8 {
             let v = self.entry_value(cur)?;

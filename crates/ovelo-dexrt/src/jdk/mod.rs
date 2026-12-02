@@ -4161,6 +4161,12 @@ pub(crate) fn host_supers(d: &str) -> &'static [&'static str] {
             "Landroid/view/ViewGroup;",
             OBJ,
         ],
+        "Landroid/widget/Gallery;" => &[
+            "Landroid/widget/AbsSpinner;",
+            "Landroid/widget/AdapterView;",
+            "Landroid/view/ViewGroup;",
+            OBJ,
+        ],
         "Landroid/widget/Adapter;"
         | "Landroid/widget/ListAdapter;"
         | "Landroid/widget/SpinnerAdapter;" => &[OBJ],
@@ -4274,7 +4280,6 @@ pub(crate) fn host_supers(d: &str) -> &'static [&'static str] {
         | "Landroid/widget/OverScroller;"
         | "Landroid/widget/EdgeEffect;"
         | "Landroid/widget/ZoomControls;"
-        | "Landroid/widget/Gallery;"
         | "Landroid/widget/Filter;"
         | "Landroid/widget/Filterable;"
         | "Landroid/widget/AdapterViewFlipper;" => &[OBJ],

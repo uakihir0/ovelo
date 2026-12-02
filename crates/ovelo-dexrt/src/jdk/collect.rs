@@ -1572,7 +1572,7 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
                 }
             }
         }
-        "element" | "getFirst" | "getLast" | "first" | "last" | "lastElement" => {
+        "element" | "getFirst" | "getLast" | "first" | "last" | "firstElement" | "lastElement" => {
             if list_len(vm, h).is_none() {
                 return Ok(None);
             }
@@ -1624,7 +1624,7 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
             let n = list_len(vm, h).unwrap_or(0);
             Some(Some(V::I32(n as i32)))
         }
-        "isEmpty" => {
+        "isEmpty" | "empty" => {
             let e = list_len(vm, h).unwrap_or(0) == 0;
             Some(Some(V::I32(e as i32)))
         }

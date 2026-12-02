@@ -2528,6 +2528,23 @@ fn refresh_adapter_view(vm: &mut Vm, view: u32) {
         } else {
             vec![pos]
         }
+    } else if view_desc.contains("Gallery")
+        || vm.assignable_desc(&view_desc, "Landroid/widget/Gallery;")
+    {
+        // The deprecated Gallery is a horizontally scrolling selection
+        // widget. Materialize a small window around the selection rather
+        // than stacking all adapter rows inside the viewport.
+        let selected = pseudo_get(vm, view, P_ADAPTERVIEW_SELECTED_POS)
+            .map(i32v)
+            .unwrap_or(0)
+            .clamp(0, (count - 1).max(0));
+        if count == 0 {
+            Vec::new()
+        } else {
+            let start = (selected - 2).max(0);
+            let end = (start + 5).min(count);
+            (start..end).collect()
+        }
     } else {
         (0..count).collect()
     };
@@ -3000,7 +3017,12 @@ pub(crate) fn call(
         {
             if let Some(pos) = args.get(1).copied().map(i32v) {
                 pseudo_set(vm, this, P_ADAPTERVIEW_SELECTED_POS, V::I32(pos));
-                pseudo_set(vm, this, P_ADAPTERVIEW_SCROLL_POS, V::I32(pos));
+                let desc = class_of(vm, V::Ref(this));
+                if !(desc.contains("Gallery")
+                    || vm.assignable_desc(&desc, "Landroid/widget/Gallery;"))
+                {
+                    pseudo_set(vm, this, P_ADAPTERVIEW_SCROLL_POS, V::I32(pos));
+                }
                 refresh_adapter_view(vm, this);
             }
             // Let the dex implementation update its own selection state too.
@@ -5051,6 +5073,17 @@ pub(crate) fn call(
         "performClick" | "callOnClick" => {
             if let Some(V::Ref(parent)) = pseudo_get(vm, this, P_ADAPTER_ROW_PARENT) {
                 if parent != 0 {
+                    let parent_desc = class_of(vm, V::Ref(parent));
+                    if parent_desc.contains("Gallery")
+                        || vm.assignable_desc(&parent_desc, "Landroid/widget/Gallery;")
+                    {
+                        let pos = match pseudo_get(vm, this, P_ADAPTER_ROW_POS) {
+                            Some(v) => i32v(v),
+                            None => 0,
+                        };
+                        pseudo_set(vm, parent, P_ADAPTERVIEW_SELECTED_POS, V::I32(pos));
+                        refresh_adapter_view(vm, parent);
+                    }
                     if let Some(V::Ref(listener)) =
                         pseudo_get(vm, parent, P_ADAPTERVIEW_ITEM_LISTENER)
                     {
@@ -7865,6 +7898,9 @@ fn linear_vertical(vm: &Vm, this: u32) -> bool {
         return i32v(v) != 0;
     }
     let desc = class_of(vm, V::Ref(this));
+    if desc.contains("Gallery") || vm.extends_named(&desc, "Gallery") {
+        return false;
+    }
     if desc.contains("RadioGroup")
         || desc.contains("AdapterView")
         || desc.contains("AbsListView")
