@@ -2415,6 +2415,7 @@ pub(crate) fn is_viewish(vm: &Vm, class: &str, args: &[V]) -> bool {
             .map(|(ci, v)| vm.assignable(ci, v))
             .unwrap_or(false)
         || is_array_adapter_desc(vm, class)
+        || is_cursor_adapter_desc(vm, class)
         || is_recycler_adapter_desc(vm, class)
     {
         return true;
@@ -5365,15 +5366,21 @@ pub(crate) fn call(
                                 Some(v) => i32v(v),
                                 None => 0,
                             };
+                            let header_count = pint(vm, parent, P_ADAPTERVIEW_HEADERS);
+                            let adapter_pos = (pos - header_count).max(0);
+                            let item_id = match pseudo_get(vm, parent, P_ADAPTERVIEW_ADAPTER) {
+                                Some(V::Ref(adapter)) if adapter != 0 => vm
+                                    .call_virtual(adapter, "getItemId", &[V::I32(adapter_pos)])
+                                    .ok()
+                                    .flatten()
+                                    .map(i64v)
+                                    .unwrap_or(adapter_pos as i64),
+                                _ => adapter_pos as i64,
+                            };
                             let _ = vm.call_virtual(
                                 listener,
                                 "onItemClick",
-                                &[
-                                    V::Ref(parent),
-                                    V::Ref(this),
-                                    V::I32(pos),
-                                    V::I64(pos as i64),
-                                ],
+                                &[V::Ref(parent), V::Ref(this), V::I32(pos), V::I64(item_id)],
                             );
                             return Ok(Some(Some(V::I32(1))));
                         }
