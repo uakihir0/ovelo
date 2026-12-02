@@ -2263,11 +2263,11 @@ fn nio_file_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<
         // Glue surface: a path's filesystem object. Real usage in the
         // java8.nio backport only ever routes back to the provider.
         return Ok(Some(match name {
-            "provider" => Some(host(
-                vm,
-                "Ljava/nio/file/spi/FileSystemProvider;",
-                HostState::Empty,
-            )),
+            // Singleton: the desugared j$.nio adapters wrap this host
+            // provider and compare providers by identity when moving
+            // files — a fresh object per call breaks that equality and
+            // the move falls into a broken cross-provider copy path.
+            "provider" => Some(fw_singleton(vm, "Ljava/nio/file/spi/FileSystemProvider;")),
             "getPath" => {
                 let mut out =
                     sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
@@ -2305,7 +2305,7 @@ fn nio_file_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<
         };
         return Ok(Some(match name {
             "getFileSystem" | "getFileStore" => {
-                Some(host(vm, "Ljava/nio/file/FileSystem;", HostState::Empty))
+                Some(fw_singleton(vm, "Ljava/nio/file/FileSystem;"))
             }
             "getScheme" => Some(jstr(vm, "file")),
             "createDirectory" => {
@@ -2450,11 +2450,7 @@ fn nio_file_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<
         }));
     }
     if class == "Ljava/nio/file/FileSystems;" && name == "getDefault" {
-        return Ok(Some(Some(host(
-            vm,
-            "Ljava/nio/file/FileSystem;",
-            HostState::Empty,
-        ))));
+        return Ok(Some(Some(fw_singleton(vm, "Ljava/nio/file/FileSystem;"))));
     }
     if class == "Ljava/nio/file/Paths;" && name == "get" {
         let mut out = sv(vm, args.first().copied().unwrap_or(V::Ref(0))).unwrap_or_default();
@@ -2512,7 +2508,7 @@ fn nio_file_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<
             }
             "toAbsolutePath" | "normalize" => Some(host(vm, class, HostState::Path(path))),
             "toFile" => Some(host(vm, "Ljava/io/File;", HostState::Path(path))),
-            "getFileSystem" => Some(host(vm, "Ljava/nio/file/FileSystem;", HostState::Empty)),
+            "getFileSystem" => Some(fw_singleton(vm, "Ljava/nio/file/FileSystem;")),
             _ => return Ok(None),
         }));
     }
