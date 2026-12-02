@@ -5961,6 +5961,31 @@ pub(crate) fn call(
                     return Err(e);
                 }
                 grid_child_width_fixup(vm, this);
+                // ConstraintLayout's dex solver can collapse 0dp text
+                // children when a wrap-content compound control has no
+                // usable intrinsic widget width. Keep the parent's inner
+                // width as a conservative fallback: long text is already
+                // ellipsized by the view, while zero width makes the row
+                // completely unreadable (Fossify Clock alarm rows).
+                if class_of(vm, V::Ref(this)).contains("ConstraintLayout") {
+                    let inner_w = (r - l).max(0);
+                    for child in children(vm, this) {
+                        let V::Ref(ch) = child else { continue };
+                        let cd = class_of(vm, V::Ref(ch));
+                        if !cd.contains("TextView") && !vm.extends_named(&cd, "TextView") {
+                            continue;
+                        }
+                        let (cl, ct, cr, cb) = (
+                            pint(vm, ch, P_LEFT),
+                            pint(vm, ch, P_TOP),
+                            pint(vm, ch, P_RIGHT),
+                            pint(vm, ch, P_BOTTOM),
+                        );
+                        if cr == cl && cb > ct && inner_w > 0 {
+                            frame_set(vm, ch, cl, ct, cl + inner_w, cb);
+                        }
+                    }
+                }
                 // AOSP clears PFLAG_LAYOUT_REQUESTED once the view is laid out.
                 pseudo_set(vm, this, P_LAYOUT_REQ, V::I32(0));
             } else {
