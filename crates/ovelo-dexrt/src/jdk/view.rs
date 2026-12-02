@@ -9404,6 +9404,23 @@ fn measure_child(
             lp_h = Some(len_v(vm, f));
         }
     }
+    // View#setWidth/setHeight is a LayoutParams mutation on Android, not
+    // merely a desired-size hint. Honor the runtime exact override when
+    // the parent builds the child's measure spec; otherwise a widget
+    // minimum (notably Button's 88px minimum) can defeat programmatic
+    // grid sizing.
+    if let Some(w) = pseudo_get(vm, child, P_WIDTH_EXACT)
+        .map(i32v)
+        .filter(|w| *w > 0)
+    {
+        lp_w = Some(w);
+    }
+    if let Some(h) = pseudo_get(vm, child, P_HEIGHT_EXACT)
+        .map(i32v)
+        .filter(|h| *h > 0)
+    {
+        lp_h = Some(h);
+    }
     let (lp_w, mut lp_h) = (lp_w.unwrap_or(-2), lp_h.unwrap_or(-2));
     // A match-parent child inside a wrap-content parent contributes its
     // natural size on the first measure pass. Measuring it exactly as
