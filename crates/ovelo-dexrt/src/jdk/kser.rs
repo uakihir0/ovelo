@@ -2,7 +2,7 @@
 //! Their algorithms and externally visible state remain the dex object
 //! model; only the byte/char scanning loops execute natively.
 
-use super::{i32v, jdynstr, pseudo_get, pseudo_set, sv};
+use super::{i32v, i64v, jdynstr, pseudo_get, pseudo_set, sv};
 use crate::value::{Obj, V};
 use crate::Vm;
 use ovelo_error::Result;
@@ -812,6 +812,50 @@ fn register_string_lexer(vm: &mut Vm) {
     }
 }
 
+fn kotlin_rand(vm: &mut Vm, h: u32) -> u64 {
+    let key = 0xFFFD_FD70u64;
+    let old = pseudo_get(vm, h, key).map(i64v).unwrap_or_else(|| {
+        crate::jdk::now_mono_ms() ^ (h as i64).wrapping_mul(0x9e3779b97f4a7c15u64.cast_signed())
+    }) as u64;
+    let mut x = old ^ (crate::jdk::now_mono_ms() as u64).rotate_left(17);
+    x ^= x << 13;
+    x ^= x >> 7;
+    x ^= x << 17;
+    pseudo_set(vm, h, key, V::I64(x as i64));
+    x
+}
+
+fn register_kotlin_random(vm: &mut Vm) {
+    for (name, sig) in [
+        ("nextInt", "()I"),
+        ("nextInt", "(I)I"),
+        ("nextInt", "(II)I"),
+        ("nextBits", "(I)I"),
+    ] {
+        let _ = vm.register_host(
+            "Lkotlin/random/Random;",
+            name,
+            sig,
+            Rc::new(RefCell::new(|vm: &mut Vm, a: &[V]| {
+                let h = this(a);
+                let bits = (kotlin_rand(vm, h) >> 16) as u32;
+                let out = match a.len() {
+                    1 => bits as i32,
+                    2 => (bits % i32v(a.get(1).copied().unwrap_or(V::I32(1))).max(1) as u32) as i32,
+                    3 => {
+                        let lo = i32v(a.get(1).copied().unwrap_or(V::I32(0)));
+                        let hi = i32v(a.get(2).copied().unwrap_or(V::I32(0)));
+                        let span = hi.wrapping_sub(lo).max(1) as u32;
+                        lo.wrapping_add((bits % span) as i32)
+                    }
+                    _ => bits as i32,
+                };
+                Ok(Some(V::I32(out)))
+            })) as crate::HostCall,
+        );
+    }
+}
+
 fn register_ranges(vm: &mut Vm) {
     // Kotlin's integer progression getters live on the superclass while
     // call sites target IntRange. Resolve those hot accessor calls against
@@ -853,6 +897,7 @@ fn register_ranges(vm: &mut Vm) {
 }
 
 pub(crate) fn register(vm: &mut Vm) {
+    register_kotlin_random(vm);
     register_ranges(vm);
     register_seq(vm);
     register_writer(vm);
