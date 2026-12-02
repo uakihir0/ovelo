@@ -38,6 +38,14 @@ pub struct DexFile {
     /// decodes the same name/signature strings on every dispatch, and
     /// decode dominated the CPU profile of a real-app layout pass.
     strings: RefCell<Vec<Option<Rc<str>>>>,
+    /// Reverse type index (descriptor → `type_ids` position), built lazily
+    /// — a linear scan per lookup is O(types) string decodes each, and
+    /// first-time resolution of M distinct types then costs M×N total
+    /// (the dominant warm-up cost on large dexes: profiled as the top
+    /// frames in `DexFile::string`/`type_index_of`).
+    type_rev: RefCell<Option<HashMap<Rc<str>, u32>>>,
+    /// Reverse field index (`owner`\0`name` → `field_ids` position), lazy.
+    field_rev: RefCell<Option<HashMap<String, u32>>>,
     /// `class_data_off` → decoded `class_data_item` — vtable walks
     /// re-parse a class's whole member list on every dispatch.
     class_datas: RefCell<HashMap<u32, Rc<ClassData>>>,
@@ -307,6 +315,8 @@ impl DexFile {
             class_defs,
             map,
             strings: RefCell::new(string_cache),
+            type_rev: RefCell::new(None),
+            field_rev: RefCell::new(None),
             class_datas: RefCell::new(HashMap::new()),
         })
     }
@@ -360,14 +370,22 @@ impl DexFile {
 
     /// `type_ids` index for a descriptor (`Lfoo/Bar;`), if the DEX names it.
     pub fn type_index_of(&self, desc: &str) -> Result<Option<u32>> {
-        for (i, &sidx) in self.type_ids.iter().enumerate() {
-            if let Ok(s) = self.string(sidx) {
-                if s == desc {
-                    return Ok(Some(i as u32));
+        if self.type_rev.borrow().is_none() {
+            let mut m = HashMap::with_capacity(self.type_ids.len());
+            for (i, &sidx) in self.type_ids.iter().enumerate() {
+                if let Ok(s) = self.string_rc(sidx) {
+                    // First occurrence wins — duplicate descriptors in
+                    // type_ids resolve to the lowest index either way.
+                    m.entry(s).or_insert(i as u32);
                 }
             }
+            *self.type_rev.borrow_mut() = Some(m);
         }
-        Ok(None)
+        Ok(self
+            .type_rev
+            .borrow()
+            .as_ref()
+            .and_then(|m| m.get(desc).copied()))
     }
 
     /// Field id item.
@@ -386,13 +404,19 @@ impl DexFile {
     /// Field index for `owner` (descriptor).`name`, or `None` when the
     /// reference isn't in this DEX's field table.
     pub fn field_index_of(&self, owner: &str, name: &str) -> Option<u32> {
-        self.fields
-            .iter()
-            .position(|f| {
-                self.type_descriptor(f.class_idx as u32).ok().as_deref() == Some(owner)
-                    && self.string(f.name_idx).ok().as_deref() == Some(name)
-            })
-            .map(|i| i as u32)
+        if self.field_rev.borrow().is_none() {
+            let mut m = HashMap::with_capacity(self.fields.len());
+            for (i, f) in self.fields.iter().enumerate() {
+                let o = self.type_descriptor(f.class_idx as u32).unwrap_or_default();
+                let n = self.string(f.name_idx).unwrap_or_default();
+                m.entry(format!("{o}\0{n}")).or_insert(i as u32);
+            }
+            *self.field_rev.borrow_mut() = Some(m);
+        }
+        self.field_rev
+            .borrow()
+            .as_ref()
+            .and_then(|m| m.get(&format!("{owner}\0{name}")).copied())
     }
 
     /// Method id item.

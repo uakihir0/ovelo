@@ -1425,6 +1425,9 @@ fn pop_finished_activity(vm: &mut ovelo_dexrt::Vm, this: &mut u32) -> bool {
 fn run_activity_cbs(vm: &mut ovelo_dexrt::Vm, this: u32, callbacks: &[String]) {
     // Content/decor roots attach under the running activity — keep
     // each activity's trees scoped to itself for lookups and render.
+    if std::env::var("OVELO_CBDBG").is_ok() {
+        eprintln!("[cbdbg] run_activity_cbs h{this} cbs={callbacks:?}");
+    }
     vm.set_activity(this);
     for cb in callbacks {
         if vm.is_finishing(this) {
@@ -1442,11 +1445,19 @@ fn run_activity_cbs(vm: &mut ovelo_dexrt::Vm, this: u32, callbacks: &[String]) {
             }
             vm.sync_legacy_action_bar(this);
         }
+        if std::env::var("OVELO_CBDBG").is_ok() && cb == "onCreate" {
+            eprintln!("[cbdbg] onCreate first-pass h{this}");
+        }
         let r = vm
             .call_virtual(this, cb, &[])
             .and_then(|v| match v {
                 s @ Some(_) => Ok(s),
-                None => vm.call_virtual(this, cb, &[ovelo_dexrt::V::Ref(0)]),
+                None => {
+                    if std::env::var("OVELO_CBDBG").is_ok() {
+                        eprintln!("[cbdbg] RETRY-with-null h{this} {cb} — first pass returned None");
+                    }
+                    vm.call_virtual(this, cb, &[ovelo_dexrt::V::Ref(0)])
+                }
             })
             .inspect_err(|e| println!("callback {cb} crashed: {e}"));
         let ran = matches!(r, Ok(Some(_)));
@@ -2481,6 +2492,13 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
             // guest-pthread JNI calls must not alias them.
             let _vmg = ovelo_dexrt::lock_vm();
             dex_frame = dex_frame.wrapping_add(1);
+            // OVELO_STEPDBG — deterministic perf metric: dex steps/sec
+            // every ~5s. Warm-up progress comparisons across perf
+            // experiments need this; wall-clock appdbg counts proved
+            // too noisy (high run-to-run variance).
+            if std::env::var_os("OVELO_STEPDBG").is_some() && dex_frame % 300 == 0 {
+                eprintln!("[stepdbg] frame={dex_frame} total_steps={} {}", vm.total_steps, vm.sched_state_dump());
+            }
             // Drain queued background work (`Thread.start`/
             // `Executor.execute`/`Handler.post*`) on the same cadence
             // as the layout pass — media scans, DB loads and adapter
