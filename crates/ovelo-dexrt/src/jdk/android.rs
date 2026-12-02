@@ -1593,6 +1593,8 @@ pub(crate) fn call(
         intent_call(vm, name, sig, args)?
     } else if class == "Landroid/content/ComponentName;" {
         component_call(vm, name, args)?
+    } else if class.starts_with("Landroid/app/ActivityManager$TaskDescription") {
+        task_description_call(vm, class, name, args)?
     } else if class == "Landroid/media/MediaRecorder;"
         || class == "Landroid/media/MediaPlayer;"
         || class.starts_with("Landroid/media/Audio")
@@ -7508,6 +7510,91 @@ pub(crate) fn drain_jobs(vm: &mut Vm) {
         copy_job_fields(vm, jh, ph);
         vm.last_job_runs.insert(desc.clone(), now_ms());
         let _ = vm.call_virtual(sh, "onStartJob", &[V::Ref(ph)]);
+    }
+}
+
+/// `ActivityManager.TaskDescription` (+ Builder) — the recents-screen
+/// metadata carrier. Builder mutates a small prop map on itself; build()
+/// copies it onto the TaskDescription host. Values live as V in the map.
+fn task_description_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+    let is_builder = class.ends_with("$Builder;");
+    let get_prop = |vm: &Vm, h: u32, key: &str| -> Option<V> {
+        match vm.heap.get(h) {
+            Some(Obj::Host {
+                state: HostState::Map(entries),
+                ..
+            }) => entries.iter().find(|(k, _)| {
+                matches!(k, V::Ref(kh) if vm.heap.str_val(*kh) == Some(key))
+            }).map(|(_, v)| *v),
+            _ => None,
+        }
+    };
+    match name {
+        "<init>" => {
+            if let Some(V::Ref(h)) = args.first().copied() {
+                if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(h) {
+                    *state = HostState::Map(Vec::new());
+                }
+            }
+            Ok(Some(None))
+        }
+        "setLabel" | "setIcon" | "setPrimaryColor" | "setIconResource" | "setBackgroundColor" => {
+            if let (Some(V::Ref(h)), Some(val)) = (args.first().copied(), args.get(1).copied()) {
+                let key = jstr(vm, name);
+                if let Some(Obj::Host {
+                    state: HostState::Map(entries),
+                    ..
+                }) = vm.heap.get_mut(h)
+                {
+                    // Keys are interned strings — the same name mints the
+                    // same handle, so a value compare dedupes.
+                    entries.retain(|(k, _)| *k != key);
+                    entries.push((key, val));
+                }
+            }
+            // Builder setters return `this` for chaining.
+            Ok(Some(Some(args[0])))
+        }
+        "build" => {
+            let entries = match args.first().copied() {
+                Some(V::Ref(h)) => match vm.heap.get(h) {
+                    Some(Obj::Host {
+                        state: HostState::Map(entries),
+                        ..
+                    }) => entries.clone(),
+                    _ => Vec::new(),
+                },
+                _ => Vec::new(),
+            };
+            let td = host(
+                vm,
+                "Landroid/app/ActivityManager$TaskDescription;",
+                HostState::Map(entries),
+            );
+            Ok(Some(Some(td)))
+        }
+        "getLabel" | "getIcon" | "getPrimaryColor" | "getBackgroundColor" | "getIconResource" => {
+            let _ = is_builder;
+            let out = match args.first().copied() {
+                Some(V::Ref(h)) => {
+                    let key = match name {
+                        "getLabel" => "setLabel",
+                        "getPrimaryColor" => "setPrimaryColor",
+                        "getBackgroundColor" => "setBackgroundColor",
+                        "getIconResource" => "setIconResource",
+                        _ => "setIcon",
+                    };
+                    get_prop(vm, h, key).unwrap_or(if name == "getLabel" {
+                        V::Ref(0)
+                    } else {
+                        V::I32(0)
+                    })
+                }
+                _ => V::I32(0),
+            };
+            Ok(Some(Some(out)))
+        }
+        _ => Ok(None),
     }
 }
 
