@@ -592,12 +592,17 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Option<Option<
     let r: Option<V> = match name {
         "length" => Some(V::I32(t.encode_utf16().count() as i32)),
         "isEmpty" => Some(V::I32(t.is_empty() as i32)),
-        "charAt" => Some(V::I32(
-            t.chars()
+        "charAt" => {
+            let r = t
+                .chars()
                 .nth(i32v(args[1]) as usize)
                 .map(|c| c as i32)
-                .unwrap_or(0),
-        )),
+                .unwrap_or(0);
+            if std::env::var("OVELO_STRDBG").is_ok() && t.len() < 40 {
+                eprintln!("[strdbg] charAt({t:?}, {}) -> {r} '{}'", i32v(args[1]), char::from_u32(r as u32).unwrap_or('?'));
+            }
+            Some(V::I32(r))
+        }
         "codePointAt" => Some(V::I32(
             t.chars()
                 .nth(i32v(args[1]) as usize)
@@ -719,6 +724,9 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Option<Option<
                 Some(args[0])
             } else {
                 let sub: String = t.chars().skip(b).take(e.saturating_sub(b)).collect();
+                if std::env::var("OVELO_STRDBG").is_ok() && t.len() < 40 {
+                    eprintln!("[strdbg] substring({t:?}, {b}, {e}) -> {sub:?}");
+                }
                 Some(jdynstr(vm, &sub))
             }
         }
