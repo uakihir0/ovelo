@@ -7252,6 +7252,12 @@ fn job_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
             vm.pending_jobs.clear();
             Some(None)
         }
+        ("Landroid/app/job/JobScheduler;", "getAllPendingJobs") => {
+            // Never null per the platform contract — WorkManager
+            // reconciles against this list on startup.
+            let items: Vec<V> = vm.pending_jobs.iter().map(|(jh, _, _)| V::Ref(*jh)).collect();
+            Some(Some(host(vm, "Ljava/util/ArrayList;", HostState::List(items))))
+        }
         ("Landroid/app/job/JobService;", "jobFinished") => Some(None),
         _ => None,
     })
