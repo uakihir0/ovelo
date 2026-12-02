@@ -2343,6 +2343,7 @@ const P_ARRAYADAPTER_TEXT_ID: u32 = u32::MAX - 809;
 const P_ARRAYADAPTER_CONTEXT: u32 = u32::MAX - 810;
 const P_ADAPTERVIEW_COUNT: u32 = u32::MAX - 822;
 const P_ADAPTERVIEW_EMPTY: u32 = u32::MAX - 826;
+const P_DIALOG_ONCREATE_DONE: u32 = u32::MAX - 827;
 /// NumberPicker value bounds/current value. The host renders a compact
 /// text picker approximation rather than Android's full wheel selector.
 const P_NPICK_MIN: u32 = u32::MAX - 823;
@@ -15954,6 +15955,15 @@ pub(crate) fn dialog_set_title(vm: &mut Vm, dialog: u32, value: V) {
 }
 
 pub(crate) fn dialog_show(vm: &mut Vm, dialog: u32) {
+    // AOSP Dialog.show() performs the lazy onCreate(Bundle) lifecycle the
+    // first time a dialog becomes visible. Custom Dialog subclasses inflate
+    // their content there, so without this they scan as empty overlays.
+    if pseudo_get(vm, dialog, P_DIALOG_ONCREATE_DONE).is_none()
+        && vm.has_dex_virtual(dialog, "onCreate", &["Landroid/os/Bundle;"])
+    {
+        pseudo_set(vm, dialog, P_DIALOG_ONCREATE_DONE, V::I32(1));
+        let _ = vm.call_virtual(dialog, "onCreate", &[V::Ref(0)]);
+    }
     dialog_dismiss(vm, dialog);
     let explicit = match pseudo_get(vm, dialog, P_CONTENT) {
         Some(V::Ref(h)) if h != 0 => Some(h),
