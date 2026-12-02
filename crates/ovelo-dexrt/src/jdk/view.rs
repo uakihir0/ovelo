@@ -18080,7 +18080,7 @@ fn layout_dialog_root(vm: &mut Vm, dialog: u32, root: u32) {
         return;
     }
     let (ww, wh) = vm.window_size;
-    let max_width = (ww * 4 / 5).clamp(240, 680).min(ww);
+    let max_width = (ww - 32).clamp(240, 680).min(ww);
     let max_height = (wh * 3 / 5).clamp(160, 460).min(wh);
     let spec_w = (0x8000_0000u32 as i32) | max_width;
     let spec_h = (0x8000_0000u32 as i32) | max_height;
@@ -18474,6 +18474,7 @@ pub(crate) fn dialog_show(vm: &mut Vm, dialog: u32) {
             }
             Some(panel)
         });
+    let has_app_content = content.is_some();
     let Some(content) = content else {
         return;
     };
@@ -18489,9 +18490,9 @@ pub(crate) fn dialog_show(vm: &mut Vm, dialog: u32) {
             pseudo_set(vm, p, P_IS_VIEW, V::I32(1));
             pseudo_set(vm, p, P_IS_GROUP, V::I32(1));
             pseudo_set(vm, p, P_ORIENTATION, V::I32(1));
-            pseudo_set(vm, p, P_PAD_L, V::I32(20));
+            pseudo_set(vm, p, P_PAD_L, V::I32(if has_app_content { 4 } else { 20 }));
             pseudo_set(vm, p, P_PAD_T, V::I32(12));
-            pseudo_set(vm, p, P_PAD_R, V::I32(20));
+            pseudo_set(vm, p, P_PAD_R, V::I32(if has_app_content { 4 } else { 20 }));
             pseudo_set(vm, p, P_PAD_B, V::I32(8));
             let bg = crate::theme_color_apk(vm, 0x0101_0054)
                 .or_else(|| crate::theme_color_named(vm, "colorSurface"))
