@@ -41,6 +41,19 @@ extern "C" {
     fn vsnprintf(s: *mut i8, n: usize, fmt: *const i8, ap: *mut c_void) -> i32;
     fn open(path: *const i8, flags: i32, ...) -> i32;
     fn unlink(path: *const i8) -> i32;
+    fn access(path: *const i8, mode: i32) -> i32;
+    fn chmod(path: *const i8, mode: u32) -> i32;
+    fn mkdir(path: *const i8, mode: u32) -> i32;
+    fn rename(old: *const i8, new: *const i8) -> i32;
+    fn link(old: *const i8, new: *const i8) -> i32;
+    fn symlink(target: *const i8, linkpath: *const i8) -> i32;
+    fn remove(path: *const i8) -> i32;
+    fn realpath(path: *const i8, out: *mut i8) -> *mut i8;
+    fn utimensat(dirfd: i32, path: *const i8, times: *const c_void, flags: i32) -> i32;
+    fn opendir(path: *const i8) -> *mut c_void;
+    fn closedir(d: *mut c_void) -> i32;
+    fn readdir(d: *mut c_void) -> *mut u8;
+    fn sysconf(name: i32) -> i64;
     #[cfg(target_os = "macos")]
     fn stat(path: *const i8, out: *mut u8) -> i32;
     #[cfg(target_os = "macos")]
@@ -3306,6 +3319,375 @@ extern "C" fn sh_fstat(fd: i32, out: *mut u8) -> i32 {
     let mut host = [0u8; 144];
     unsafe { guest_stat_result(fstat(fd, host.as_mut_ptr()), &host, out) }
 }
+
+// ---------------------------------------------------------------------
+// bionic file-io surface for JNI syscall libraries (Material Files'
+// libsyscall.so and friends): path-translated wrappers plus the
+// conversion shims whose Linux ABI has no macOS equivalent.
+
+fn xlate(path: *const i8) -> (*const i8, Option<CString>) {
+    let translated = native_host_path(path);
+    let p = translated.as_ref().map_or(path, |p| p.as_ptr());
+    (p, translated)
+}
+
+fn ret_errno(rc: i32) -> i32 {
+    if rc < 0 {
+        set_linux_errno(unsafe { *__error() });
+    }
+    rc
+}
+
+extern "C" fn sh_access(path: *const i8, mode: i32) -> i32 {
+    let (p, _t) = xlate(path);
+    ret_errno(unsafe { access(p, mode) })
+}
+extern "C" fn sh_chmod(path: *const i8, mode: u32) -> i32 {
+    let (p, _t) = xlate(path);
+    ret_errno(unsafe { chmod(p, mode) })
+}
+extern "C" fn sh_mkdir(path: *const i8, mode: u32) -> i32 {
+    let (p, _t) = xlate(path);
+    ret_errno(unsafe { mkdir(p, mode) })
+}
+extern "C" fn sh_remove(path: *const i8) -> i32 {
+    let (p, _t) = xlate(path);
+    ret_errno(unsafe { remove(p) })
+}
+extern "C" fn sh_rename(old: *const i8, new: *const i8) -> i32 {
+    let (o, _t) = xlate(old);
+    let (n, _t2) = xlate(new);
+    ret_errno(unsafe { rename(o, n) })
+}
+extern "C" fn sh_link(old: *const i8, new: *const i8) -> i32 {
+    let (o, _t) = xlate(old);
+    let (n, _t2) = xlate(new);
+    ret_errno(unsafe { link(o, n) })
+}
+extern "C" fn sh_symlink(target: *const i8, linkpath: *const i8) -> i32 {
+    // The target is symlink payload; translate only when absolute so the
+    // link resolves inside the same sandbox view the guest sees.
+    let target_is_abs = unsafe { *target } == b'/' as i8;
+    let (t, _tt) = if target_is_abs {
+        xlate(target)
+    } else {
+        (target, None)
+    };
+    let (l, _tl) = xlate(linkpath);
+    ret_errno(unsafe { symlink(t, l) })
+}
+extern "C" fn sh_utimensat(dirfd: i32, path: *const i8, times: *const c_void, flags: i32) -> i32 {
+    let (p, _t) = xlate(path);
+    // AT_SYMLINK_NOFOLLOW is 0x100 in both ABIs; dirfd values pass through.
+    ret_errno(unsafe { utimensat(dirfd, p, times, flags) })
+}
+// Ownership is fake inside the sandbox — chown always "succeeds" so
+// apps don't fail copies that try to preserve owners.
+extern "C" fn sh_chown_noop(_path: *const i8, _uid: u32, _gid: u32) -> i32 {
+    0
+}
+
+extern "C" fn sh_realpath(path: *const i8, out: *mut i8) -> *mut i8 {
+    let (p, _t) = xlate(path);
+    let mut buf = [0i8; 4096];
+    let r = unsafe { realpath(p, buf.as_mut_ptr()) };
+    if r.is_null() {
+        set_linux_errno(unsafe { *__error() });
+        return std::ptr::null_mut();
+    }
+    // Reverse-map the host path back into the guest's view; if the
+    // resolved path escapes the sandbox roots, hand back the input.
+    let host = unsafe { CStr::from_ptr(buf.as_ptr()) }
+        .to_string_lossy()
+        .into_owned();
+    let guest = guest_path_reverse(&host)
+        .unwrap_or_else(|| unsafe { CStr::from_ptr(path).to_string_lossy().into_owned() });
+    if out.is_null() {
+        // bionic allocates when out is null; allocate in the guest zone
+        // so a later guest free() lands on the right allocator.
+        let c = CString::new(guest).unwrap_or_default();
+        let mem = sh_malloc(c.as_bytes().len() + 1) as *mut i8;
+        if mem.is_null() {
+            return std::ptr::null_mut();
+        }
+        unsafe {
+            strcpy(mem, c.as_ptr());
+        }
+        return mem;
+    }
+    let c = CString::new(guest).unwrap_or_default();
+    unsafe {
+        strncpy(out, c.as_ptr(), 4095);
+        *out.add(4095) = 0;
+    }
+    out
+}
+
+/// Inverse of `native_host_path` for `realpath`: map a resolved host
+/// path back to the guest-visible path.
+fn guest_path_reverse(host: &str) -> Option<String> {
+    let (guest_root, external_root, _pkg) = NATIVE_FILE_ROOTS.lock().ok()?.clone()?;
+    let ext = external_root.to_string_lossy().to_string();
+    let dat = guest_root.to_string_lossy().to_string();
+    if host == ext {
+        return Some("/storage/emulated/0".to_string());
+    }
+    if let Some(rest) = host.strip_prefix(&format!("{ext}/")) {
+        return Some(format!("/storage/emulated/0/{rest}"));
+    }
+    if host == dat {
+        return Some("/data".to_string());
+    }
+    if let Some(rest) = host.strip_prefix(&format!("{dat}/")) {
+        return Some(format!("/data/{rest}"));
+    }
+    None
+}
+
+// Directory enumeration: macOS `readdir` entries converted into the
+// asm-generic `dirent64` layout (d_ino u64 @0, d_off u64 @8, d_reclen
+// u16 @16, d_type u8 @18, d_name @19).
+thread_local! {
+    static DIRENT_BUFS: std::cell::RefCell<std::collections::HashMap<usize, Box<[u8; 3072]>>> =
+        std::cell::RefCell::new(std::collections::HashMap::new());
+}
+
+extern "C" fn sh_opendir(path: *const i8) -> *mut c_void {
+    let (p, _t) = xlate(path);
+    let d = unsafe { opendir(p) };
+    if d.is_null() {
+        set_linux_errno(unsafe { *__error() });
+    }
+    d
+}
+extern "C" fn sh_closedir(d: *mut c_void) -> i32 {
+    DIRENT_BUFS.with(|m| m.borrow_mut().remove(&(d as usize)));
+    ret_errno(unsafe { closedir(d) })
+}
+extern "C" fn sh_readdir64(d: *mut c_void) -> *mut u8 {
+    // Darwin dirent: d_ino u64 @0, d_seekoff u64 @8, d_reclen u16 @16,
+    // d_namlen u16 @18, d_type u8 @20, d_name @21.
+    let h = unsafe { readdir(d) };
+    if h.is_null() {
+        let e = unsafe { *__error() };
+        if e != 0 {
+            set_linux_errno(e);
+        }
+        return std::ptr::null_mut();
+    }
+    unsafe {
+        let ino = (h as *const u64).read_unaligned();
+        let namlen = (h.add(18) as *const u16).read_unaligned() as usize;
+        let dtype = h.add(20).read();
+        let name = h.add(21);
+        DIRENT_BUFS.with(|m| {
+            let mut map = m.borrow_mut();
+            let buf = map
+                .entry(d as usize)
+                .or_insert_with(|| Box::new([0u8; 3072]));
+            let g = buf.as_mut_ptr();
+            (g as *mut u64).write_unaligned(ino);
+            (g.add(8) as *mut u64).write_unaligned(0);
+            let reclen = (19 + namlen + 1) as u16;
+            (g.add(16) as *mut u16).write_unaligned(reclen);
+            g.add(18).write(dtype);
+            std::ptr::copy_nonoverlapping(name, g.add(19), namlen);
+            g.add(19 + namlen).write(0);
+            g
+        })
+    }
+}
+
+// statvfs64: synthesize a large, writable volume — the sandbox is one
+// filesystem, so accurate per-path numbers add nothing.
+extern "C" fn sh_statvfs64(_path: *const i8, out: *mut u8) -> i32 {
+    if out.is_null() {
+        unsafe { *__error() = 22 }; // EINVAL
+        return -1;
+    }
+    unsafe {
+        std::ptr::write_bytes(out, 0, 112);
+        let w = |off: usize, v: u64| (out.add(off) as *mut u64).write_unaligned(v);
+        w(0, 4096); // f_bsize
+        w(8, 4096); // f_frsize
+        w(16, 64 << 20); // f_blocks (256 GiB)
+        w(24, 32 << 20); // f_bfree
+        w(32, 32 << 20); // f_bavail
+        w(40, 1 << 20); // f_files
+        w(48, 1 << 19); // f_ffree
+        w(56, 1 << 19); // f_favail
+        w(72, 0); // f_flag
+        w(80, 255); // f_namemax
+    }
+    0
+}
+extern "C" fn sh_fstatvfs64(_fd: i32, out: *mut u8) -> i32 {
+    sh_statvfs64(std::ptr::null(), out)
+}
+
+// glibc-aarch64 sysconf names.
+extern "C" fn sh_sysconf(name: i32) -> i64 {
+    match name {
+        30 => 16384,   // _SC_PAGESIZE/_SC_PAGE_SIZE
+        83 | 84 => 4,  // _SC_NPROCESSORS_CONF/ONLN
+        85 => 1 << 21, // _SC_PHYS_PAGES
+        86 => 1 << 20, // _SC_AVPHYS_PAGES
+        2 => 8192,     // _SC_ARG_MAX (small is fine)
+        _ => unsafe { sysconf(name) }.max(-1),
+    }
+}
+
+extern "C" fn sh_geteuid() -> u32 {
+    1000
+}
+extern "C" fn sh_getuid() -> u32 {
+    1000
+}
+extern "C" fn sh_getegid() -> u32 {
+    1000
+}
+extern "C" fn sh_getgid() -> u32 {
+    1000
+}
+
+extern "C" fn sh_readlink(path: *const i8, buf: *mut i8, size: usize) -> isize {
+    unsafe extern "C" {
+        fn readlink(path: *const i8, buf: *mut i8, size: usize) -> isize;
+    }
+    let (p, _t) = xlate(path);
+    let mut tmp = vec![0i8; size.max(1) + 1];
+    let n = unsafe { readlink(p, tmp.as_mut_ptr(), size) };
+    if n < 0 {
+        set_linux_errno(unsafe { *__error() });
+        return -1;
+    }
+    // An absolute target was written through the translation layer, so
+    // reverse-map it before the guest sees it.
+    let target = unsafe { CStr::from_ptr(tmp.as_ptr()) }
+        .to_string_lossy()
+        .into_owned();
+    let out = if target.starts_with('/') {
+        guest_path_reverse(&target).unwrap_or(target)
+    } else {
+        target
+    };
+    let bytes = out.as_bytes();
+    let n = bytes.len().min(size);
+    unsafe {
+        std::ptr::copy_nonoverlapping(bytes.as_ptr(), buf as *mut u8, n);
+    }
+    n as isize
+}
+extern "C" fn sh_readlink_chk(
+    path: *const i8,
+    buf: *mut i8,
+    size: usize,
+    _buf_len: usize,
+) -> isize {
+    sh_readlink(path, buf, size)
+}
+
+fn enosys32() -> i32 {
+    unsafe { *__error() = 38 }; // ENOSYS
+    -1
+}
+fn enosys64() -> i64 {
+    unsafe { *__error() = 38 };
+    -1
+}
+// Not implementable inside the sandbox — fail cleanly so callers take
+// their fallback paths (inotify watch, xattr metadata, mount probing).
+extern "C" fn sh_enosys0() -> i32 {
+    enosys32()
+}
+// inotify has no macOS equivalent. Rather than failing init (which
+// kills the caller's whole watch-service constructor), hand back a real
+// pipe fd that never becomes readable: watches "succeed", no events
+// ever arrive, and poll/read just idle — directory change notification
+// degrades off while everything else works.
+extern "C" fn sh_inotify_init1(_flags: i32) -> i32 {
+    unsafe extern "C" {
+        fn pipe(fds: *mut i32) -> i32;
+    }
+    let mut fds = [0i32; 2];
+    if unsafe { pipe(fds.as_mut_ptr()) } != 0 {
+        set_linux_errno(unsafe { *__error() });
+        return -1;
+    }
+    // Keep the write end open but never written (intentionally leaked):
+    // the read end blocks forever instead of surfacing EOF-as-zero-length-reads.
+    fds[0]
+}
+extern "C" fn sh_inotify_add_watch(_fd: i32, _path: *const i8, _mask: u32) -> i32 {
+    static WD: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(1);
+    WD.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+}
+extern "C" fn sh_inotify_rm_watch(_fd: i32, _wd: i32) -> i32 {
+    0
+}
+extern "C" fn sh_xattr_ret(_a: usize, name: usize, value: usize, size: usize) -> isize {
+    // Android files always carry a security.selinux context; answering
+    // with the unlabeled context keeps JNI selinux bindings on their
+    // success path. Every other attribute is absent.
+    if name != 0 {
+        let n = unsafe { CStr::from_ptr(name as *const i8) }.to_bytes();
+        if n == b"security.selinux" {
+            let ctx = b"u:object_r:unlabeled:s0";
+            if value != 0 && size >= ctx.len() {
+                unsafe {
+                    std::ptr::copy_nonoverlapping(ctx.as_ptr(), value as *mut u8, ctx.len());
+                }
+                return ctx.len() as isize;
+            }
+            if value == 0 {
+                return ctx.len() as isize;
+            }
+            unsafe { *__error() = 34 }; // ERANGE
+            return -1;
+        }
+    }
+    unsafe { *__error() = 61 }; // ENODATA
+    -1
+}
+extern "C" fn sh_sendfile64(_out: i32, _infd: i32, _off: *mut i64, _count: usize) -> isize {
+    enosys64() as isize
+}
+extern "C" fn sh_mount_stub(_a: usize, _b: usize, _c: usize, _d: usize, _e: usize) -> i32 {
+    enosys32()
+}
+extern "C" fn sh_ioctl_stub(_fd: i32, _req: usize, _arg: usize) -> i32 {
+    enosys32()
+}
+
+// mntent: empty mount table — enough for parser loops to terminate.
+extern "C" fn sh_setmntent(_path: *const i8, _mode: *const i8) -> usize {
+    1 // sentinel non-null handle
+}
+extern "C" fn sh_getmntent(_f: usize) -> usize {
+    0
+}
+extern "C" fn sh_endmntent(_f: usize) -> i32 {
+    1
+}
+
+// passwd/group databases don't exist in the sandbox.
+extern "C" fn sh_null0() -> usize {
+    0
+}
+extern "C" fn sh_getpw_r_stub(
+    _a: usize,
+    _b: usize,
+    _c: usize,
+    _d: usize,
+    _result: *mut usize,
+) -> i32 {
+    unsafe {
+        if !_result.is_null() {
+            *_result = 0;
+        }
+    }
+    0
+}
 /// `memcpy`/`memset` resolved through `host_dlsym` run blind: a guest
 /// with a bad dst or length writes straight into host heap. Wrapping
 /// them lets `guest_dst_ok` reject (and log) destinations that aren't
@@ -3757,13 +4139,13 @@ extern "C" fn sh_log_print(
                         let b3 = *p.add(3);
                         if b1 == 0 && b2 == 0 && b3 == 0 && b0.is_ascii_graphic() {
                             (0..256usize)
-                                .map(|i| *(p as *const u32).add(i))
+                                .map(|i| ((p as *const u32).add(i)).read_unaligned())
                                 .take_while(|&c| c != 0)
                                 .filter_map(char::from_u32)
                                 .collect()
                         } else if b1 == 0 && b0.is_ascii_graphic() {
                             (0..512usize)
-                                .map(|i| *(p as *const u16).add(i))
+                                .map(|i| ((p as *const u16).add(i)).read_unaligned())
                                 .take_while(|&c| c != 0)
                                 .map(|c| char::from_u32(c as u32).unwrap_or('?'))
                                 .collect()
@@ -8636,6 +9018,46 @@ fn builtin_shim(name: &str) -> Option<usize> {
         "__open_2" => sh_open2 as *const () as usize,
         "open" => sh_open as *const () as usize,
         "unlink" => sh_unlink as *const () as usize,
+        "access" => sh_access as *const () as usize,
+        "chmod" => sh_chmod as *const () as usize,
+        "mkdir" => sh_mkdir as *const () as usize,
+        "remove" => sh_remove as *const () as usize,
+        "rename" => sh_rename as *const () as usize,
+        "link" => sh_link as *const () as usize,
+        "symlink" => sh_symlink as *const () as usize,
+        "utimensat" => sh_utimensat as *const () as usize,
+        "chown" | "lchown" | "fchown" => sh_chown_noop as *const () as usize,
+        "realpath" => sh_realpath as *const () as usize,
+        "readlink" => sh_readlink as *const () as usize,
+        "__readlink_chk" => sh_readlink_chk as *const () as usize,
+        "opendir" => sh_opendir as *const () as usize,
+        "closedir" => sh_closedir as *const () as usize,
+        "readdir" | "readdir64" => sh_readdir64 as *const () as usize,
+        "statvfs" | "statvfs64" => sh_statvfs64 as *const () as usize,
+        "fstatvfs" | "fstatvfs64" => sh_fstatvfs64 as *const () as usize,
+        "sysconf" => sh_sysconf as *const () as usize,
+        "geteuid" => sh_geteuid as *const () as usize,
+        "getuid" => sh_getuid as *const () as usize,
+        "getegid" => sh_getegid as *const () as usize,
+        "getgid" => sh_getgid as *const () as usize,
+        "inotify_init" | "inotify_init1" => sh_inotify_init1 as *const () as usize,
+        "inotify_add_watch" => sh_inotify_add_watch as *const () as usize,
+        "inotify_rm_watch" => sh_inotify_rm_watch as *const () as usize,
+        "lgetxattr" | "getxattr" | "llistxattr" | "listxattr" | "lsetxattr" | "setxattr"
+        | "lremovexattr" | "removexattr" | "fgetxattr" | "flistxattr" | "fsetxattr" => {
+            sh_xattr_ret as *const () as usize
+        }
+        "sendfile" | "sendfile64" => sh_sendfile64 as *const () as usize,
+        "mount" => sh_mount_stub as *const () as usize,
+        "umount" | "umount2" => sh_enosys0 as *const () as usize,
+        "ioctl" => sh_ioctl_stub as *const () as usize,
+        "setmntent" => sh_setmntent as *const () as usize,
+        "getmntent" | "getmntent_r" => sh_getmntent as *const () as usize,
+        "endmntent" => sh_endmntent as *const () as usize,
+        "getpwuid" | "getpwnam" | "getgrgid" | "getgrnam" => sh_null0 as *const () as usize,
+        "getpwuid_r" | "getpwnam_r" | "getgrgid_r" | "getgrnam_r" => {
+            sh_getpw_r_stub as *const () as usize
+        }
         #[cfg(target_os = "macos")]
         "stat" | "stat64" => sh_stat as *const () as usize,
         #[cfg(target_os = "macos")]

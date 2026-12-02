@@ -787,6 +787,10 @@ pub struct Vm {
     /// .getInstance` and friends must be identity-stable because guest
     /// code compares and reuses them.
     pub fw_singletons: HashMap<String, u32>,
+    /// Memoized guest `hashCode` per object handle — recomputing it
+    /// on every map scan turned composite-key lookups quadratic in
+    /// deep structural equality.
+    pub key_hashes: HashMap<u32, i32>,
     /// Installed content-provider authority → live provider handle.
     pub provider_authorities: HashMap<String, u32>,
     /// Activities whose options menu was already created.
@@ -1280,6 +1284,7 @@ impl Vm {
             activity_callers: HashMap::new(),
             activity_themes: HashMap::new(),
             fw_singletons: HashMap::new(),
+            key_hashes: HashMap::new(),
             provider_authorities: HashMap::new(),
             activity_menu_created: hashbrown::HashSet::new(),
             pending_runnables: std::collections::VecDeque::new(),
@@ -5160,6 +5165,21 @@ impl Vm {
         if Self::builtin_supers(sub).contains(&sup) || jdk::host_supers(sub).contains(&sup) {
             return true;
         }
+        // Minted platform enums (no dex class_def either side) extend
+        // java.lang.Enum with its interfaces — without this their arrays
+        // fail covariant check-casts like `[LTruncateAt; -> [LEnum;`.
+        if jdk::lang::platform_enum_consts(sub).is_some()
+            && matches!(
+                sup,
+                "Ljava/lang/Enum;"
+                    | "Ljava/lang/Comparable;"
+                    | "Ljava/io/Serializable;"
+                    | "Ljava/lang/constant/Constable;"
+                    | "Ljava/lang/constant/ConstantDesc;"
+            )
+        {
+            return true;
+        }
         // Prefer the dex-aware walk when both types are referenced: it
         // traverses interfaces as well as superclasses. The descriptor-only
         // superclass fallback below cannot see `implements` edges (Ktor's
@@ -6629,15 +6649,29 @@ impl Vm {
                 // A dex `native` method resolves to a loaded `.so`: the
                 // `Java_<cls>_<name>` symbol or a RegisterNatives binding.
                 if let Some(addr) = jni::native_addr(self, &class, &name, &sig) {
-                    return jni::dispatch_native(
+                    let r = jni::dispatch_native(
                         self,
                         addr,
                         &class,
                         &ret_desc,
                         matches!(kind, InvokeKind::Static),
                         &args,
-                    )
-                    .map(void_resolved);
+                    );
+                    // A native that throws through the JNI env (Throw /
+                    // ThrowNew) expects the exception to be pending in the
+                    // caller — propagate it instead of resuming with the
+                    // native's (typically null) return bits.
+                    if self.jni_pending_exc != 0 {
+                        let h = self.jni_pending_exc;
+                        self.jni_pending_exc = 0;
+                        if h == u32::MAX {
+                            return Err(
+                                self.throw_builtin("Ljava/lang/RuntimeException;", "JNI ThrowNew")
+                            );
+                        }
+                        return Err(E::Throw(h));
+                    }
+                    return r.map(void_resolved);
                 }
                 return self
                     .stub_placeholder(loc.midx, &ret_desc, &name, &class, &args)
@@ -8038,7 +8072,13 @@ impl Vm {
             }
             0x21 => {
                 let h = Self::refv(r(1)?)?;
-                self.null_check(h, "array-length")?;
+                if h == 0 {
+                    let m = self.describe_method(fr.loc.midx);
+                    return Err(self.throw_builtin(
+                        "Ljava/lang/NullPointerException;",
+                        &format!("array-length at pc {pc:04x} in {m}"),
+                    ));
+                }
                 let n = match self.heap.get(h) {
                     Some(Obj::Array { data, .. }) => data.len() as i32,
                     other => {

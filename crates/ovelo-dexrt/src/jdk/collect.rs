@@ -80,7 +80,12 @@ fn collections_eq(vm: &mut Vm, a: u32, b: u32, depth: u8) -> Rt<Option<bool>> {
     if a == b {
         return Ok(Some(true));
     }
-    if depth >= 16 {
+    // Deep structural comparison is exponential in the depth cap
+    // (branching^depth) — at 16 a moderate composite key hangs the
+    // runtime outright (KISS launcher froze its first activity
+    // callback in map_key_pos). Past a shallow prefix the guest's own
+    // `equals` is cheaper *and* exact, so hand off early.
+    if depth >= 4 {
         return Ok(None);
     }
     let (av, bv) = match (collection_snapshot(vm, a), collection_snapshot(vm, b)) {
@@ -3584,6 +3589,10 @@ fn objects_static(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
         "compare" => Some(Some(V::I32(natural_cmp(vm, args[0], args[1])))),
         _ => None,
     })
+}
+
+pub(crate) fn hash_of_pub(vm: &Vm, v: V) -> V {
+    hash_of(vm, v)
 }
 
 fn hash_of(vm: &Vm, v: V) -> V {

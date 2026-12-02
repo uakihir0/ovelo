@@ -2025,6 +2025,7 @@ fn class_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
                     "Lorg/json/",
                     "Lorg/xmlpull/",
                     "Lorg/apache/",
+                    "Llibcore/",
                 ]
                 .iter()
                 .any(|p| d.starts_with(p));
@@ -3350,22 +3351,66 @@ pub(crate) fn enum_value_list(vm: &mut Vm, class: &str) -> Vec<V> {
             let Ok(data) = d.class_data_rc(cd) else {
                 continue;
             };
+            let array_type = format!("[{class}");
+            let mut consts = Vec::new();
+            let mut from_array = Vec::new();
             for ef in &data.static_fields {
-                let is_const = d
+                let ftype = d
                     .field(ef.field_idx)
                     .ok()
-                    .and_then(|f| d.type_descriptor(f.type_idx as u32).ok())
-                    .as_deref()
-                    == Some(class);
+                    .and_then(|f| d.type_descriptor(f.type_idx as u32).ok());
+                let is_values_array = ftype.as_deref() == Some(array_type.as_str());
+                let is_const = ftype.as_deref() == Some(class);
+                if is_values_array {
+                    // R8 strips the per-constant static fields of enums
+                    // whose constants are never field-referenced, keeping
+                    // only the synthetic `$VALUES`-style array — read the
+                    // constants back out of it (declaration order, unlike
+                    // the dex field index order). Only synthetic or
+                    // private+final array fields qualify, so a user-declared
+                    // `static final MyEnum[]` never impersonates `$VALUES`.
+                    let synthetic = ef.access_flags & 0x1000 != 0;
+                    let private_final = ef.access_flags & 0x2 != 0 && ef.access_flags & 0x10 != 0;
+                    if (synthetic || private_final) && from_array.is_empty() {
+                        if let Some(V::Ref(ah)) =
+                            vm.static_of(crate::gx(di, cd.class_idx), crate::gx(di, ef.field_idx))
+                        {
+                            if let Some(Obj::Array { data, .. }) = vm.heap.get(ah) {
+                                from_array = data.clone();
+                            }
+                        }
+                    }
+                }
                 if is_const {
                     if let Some(v) =
                         vm.static_of(crate::gx(di, cd.class_idx), crate::gx(di, ef.field_idx))
                     {
-                        vals.push(v);
+                        consts.push(v);
                     }
                 }
             }
+            if !from_array.is_empty() {
+                vals = from_array;
+            } else {
+                vals.extend(consts);
+            }
         }
+    }
+    if crate::dbg_flag("OVELO_ENUMDBG") {
+        let names: Vec<String> = vals
+            .iter()
+            .map(|v| match v {
+                V::Ref(h) => pseudo_get(vm, *h, P_DATA)
+                    .and_then(|s| sv(vm, s))
+                    .unwrap_or_else(|| "?".into()),
+                _ => "?".into(),
+            })
+            .collect();
+        eprintln!(
+            "[enumdbg] {class} -> {} values [{}]",
+            vals.len(),
+            names.join(",")
+        );
     }
     if vals.is_empty() {
         // Platform enums (android.graphics.* etc.) have no dex class

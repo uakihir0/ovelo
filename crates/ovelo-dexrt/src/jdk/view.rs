@@ -8269,6 +8269,14 @@ pub(crate) fn ta_lookup(vm: &mut Vm, h: u32, index: usize) -> Option<V> {
             }
         });
     }
+    // Framework attrs are defined by the platform theme, which the
+    // app's resources.arsc does not package — fall back to the built-in
+    // framework theme colors so direct queries like
+    // `obtainStyledAttributes(new int[]{ android.R.attr.textColorSecondary })`
+    // resolve instead of surfacing as absent.
+    if let Some(c) = crate::theme_color(vm, attr_id) {
+        return Some(V::I32(c as i32));
+    }
     None
 }
 

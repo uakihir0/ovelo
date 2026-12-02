@@ -3585,6 +3585,70 @@ pub(crate) fn call(
             "isExternalStorageManager" => Some(Some(V::I32(1))),
             _ => Some(None),
         }
+    } else if class == "Landroid/system/OsConstants;" {
+        // Mode-bit predicates — asm-generic values, no per-version drift.
+        let bits = |m: i32| -> (i32, i32) { (m & 0o170000, m) };
+        match name {
+            "S_ISREG" | "S_ISDIR" | "S_ISLNK" | "S_ISCHR" | "S_ISBLK" | "S_ISFIFO" | "S_ISSOCK" => {
+                let m = match args.first() {
+                    Some(V::I32(m)) => *m,
+                    _ => 0,
+                };
+                let (fmt, _) = bits(m);
+                let want = match name {
+                    "S_ISREG" => 0o100000,
+                    "S_ISDIR" => 0o040000,
+                    "S_ISLNK" => 0o120000,
+                    "S_ISCHR" => 0o020000,
+                    "S_ISBLK" => 0o060000,
+                    "S_ISFIFO" => 0o010000,
+                    _ => 0o140000,
+                };
+                Some(Some(V::I32((fmt == want) as i32)))
+            }
+            _ => Some(None),
+        }
+    } else if class == "Landroid/os/storage/StorageManager;" {
+        match name {
+            // The guest sandbox exposes exactly one volume: the primary
+            // emulated shared storage tree. Apps enumerate it through
+            // the (hidden on newer APIs) volume list — Material Files
+            // crashes when no primary volume shows up.
+            "getStorageVolumes" | "getVolumeList" => {
+                let vol = host(vm, "Landroid/os/storage/StorageVolume;", HostState::Empty);
+                Some(Some(host(
+                    vm,
+                    "Ljava/util/ArrayList;",
+                    HostState::List(vec![vol]),
+                )))
+            }
+            "getPrimaryStorageVolume" => Some(Some(host(
+                vm,
+                "Landroid/os/storage/StorageVolume;",
+                HostState::Empty,
+            ))),
+            _ => Some(None),
+        }
+    } else if class == "Landroid/os/storage/StorageVolume;" {
+        match name {
+            // Hidden pre-R accessors that Material Files reaches
+            // reflectively — keep them exact so `Method.invoke` resolves.
+            "getPath" => Some(Some(jstr(vm, "/storage/emulated/0"))),
+            "getPathFile" | "getDirectory" => Some(Some(host(
+                vm,
+                "Ljava/io/File;",
+                HostState::Path("/storage/emulated/0".into()),
+            ))),
+            "isPrimary" => Some(Some(V::I32(1))),
+            "isRemovable" => Some(Some(V::I32(0))),
+            "isEmulated" => Some(Some(V::I32(1))),
+            "getState" => Some(Some(jstr(vm, "mounted"))),
+            "getDescription" => Some(Some(jstr(vm, "Internal storage"))),
+            // The primary volume has no UUID on Android (null).
+            "getUuid" => Some(Some(V::Ref(0))),
+            "getMediaStoreVolumeName" => Some(Some(jstr(vm, "external_primary"))),
+            _ => Some(None),
+        }
     } else if desc_is_a(class, "Landroid/os/AsyncTask;") {
         match name {
             "execute" | "executeOnExecutor" => {
@@ -11730,9 +11794,47 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
             // vectors/bitmaps into a BitmapDrawable callers can draw.
             // `TintTypedArray` delegates to the wrapped TypedArray and
             // lands here too.
-            let d = match ta_index(vm, args).and_then(|(h, i)| view::ta_lookup(vm, h, i)) {
+            let found = ta_index(vm, args).and_then(|(h, i)| view::ta_lookup(vm, h, i));
+            let d = match found {
                 Some(V::I32(res)) if res > 0 => super::vector::drawable_for_res(vm, res as u32),
-                _ => V::Ref(0),
+                _ => {
+                    // Framework drawable attrs (`selectableItemBackground`
+                    // et al.) resolve through the platform theme, which
+                    // the app's resources.arsc does not package. Surface
+                    // a transparent stand-in rather than null — callers
+                    // like `getDrawableByAttr` dereference the result.
+                    let theme_scoped = ta_index(vm, args).is_some_and(|(h, _)| {
+                        !matches!(pseudo_get(vm, h, view::P_TA_SET), Some(V::Ref(s)) if s != 0)
+                    });
+                    let attr = ta_index(vm, args)
+                        .and_then(|(h, i)| view::ta_attrs(vm, h).get(i).copied())
+                        .map(|a| a as u32);
+                    let fastscroll = attr.and_then(|a| {
+                        vm.apk_res
+                            .as_ref()
+                            .and_then(|r| r.attr_name(a).map(|n| n.starts_with("fastScroll")))
+                    });
+                    match attr {
+                        Some(a) if theme_scoped && (0x0101_0000..0x0102_0000).contains(&a) => host(
+                            vm,
+                            "Landroid/graphics/drawable/ColorDrawable;",
+                            HostState::Slot(V::I32(0)),
+                        ),
+                        // androidx `FastScroller` hard-throws when the
+                        // thumb/track drawables are null, killing the
+                        // whole RecyclerView inflation (AnkiDroid's deck
+                        // list). Themed resolution of these attrs is not
+                        // wired yet; a transparent stand-in keeps the
+                        // inflation correct-by-construction — the scroller
+                        // simply renders nothing.
+                        _ if fastscroll == Some(true) => host(
+                            vm,
+                            "Landroid/graphics/drawable/ColorDrawable;",
+                            HostState::Slot(V::I32(0)),
+                        ),
+                        _ => V::Ref(0),
+                    }
+                }
             };
             Some(Some(d))
         }
