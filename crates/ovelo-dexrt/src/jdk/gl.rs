@@ -21,6 +21,8 @@ const P_GLES_GL: u64 = 0xFFFD_FE11;
 /// would not keep the buffers alive across collections.
 const P_GL_VBUF: u64 = 0xFFFD_FE12;
 const P_GL_CBUF: u64 = 0xFFFD_FE13;
+/// pseudo key on an EGLContext: requested `EGL_CONTEXT_CLIENT_VERSION`.
+const P_EGL_CLIENT_VERSION: u64 = 0xFFFD_FE14;
 
 const GL_LINES: i32 = 1;
 const GL_LINE_LOOP: i32 = 2;
@@ -917,7 +919,35 @@ pub(crate) fn call(
                 put_ints(vm, num_at, &[1]);
                 Some(V::I32(1))
             }
-            "eglCreateContext" => obj(vm, "Ljavax/microedition/khronos/egl/EGLContext;"),
+            "eglCreateContext" => {
+                let ctx = host(
+                    vm,
+                    "Ljavax/microedition/khronos/egl/EGLContext;",
+                    HostState::Empty,
+                );
+                if let V::Ref(ctxh) = ctx {
+                    let mut version = 1;
+                    for av in args {
+                        let V::Ref(ah) = av else { continue };
+                        if *ah == 0 {
+                            continue;
+                        }
+                        if let Some(Obj::Array { data, .. }) = vm.heap.get(*ah) {
+                            for pair in data.as_chunks::<2>().0 {
+                                if pair[0].eq(&V::I32(0x3038)) {
+                                    break;
+                                }
+                                if pair[0].eq(&V::I32(0x3098)) {
+                                    version = i32v(pair[1]);
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                    pseudo_set(vm, ctxh, P_EGL_CLIENT_VERSION, V::I32(version));
+                }
+                Some(ctx)
+            }
             "eglCreateWindowSurface" | "eglCreatePbufferSurface" | "eglCreatePixmapSurface" => {
                 // Window surfaces bind a SurfaceHolder — back-trace it
                 // to the owning view for the surface size, and tag the
@@ -1017,12 +1047,39 @@ pub(crate) fn call(
                         (s.0 > 0 && s.1 > 0).then_some(s)
                     })
                     .unwrap_or(vm.window_size);
-                let val = match args.get(3).map(|v| i32v(*v)).unwrap_or(0) {
+                // Depending on whether the EGL10 interface receiver is
+                // present in the host call, the attribute/output positions
+                // shift by one. Locate the queried attribute and write to
+                // the array immediately after it.
+                let wanted: &[i32] = if name == "eglQueryContext" {
+                    &[0x3098]
+                } else {
+                    &[0x3057, 0x3056]
+                };
+                let attr_pos = args
+                    .iter()
+                    .position(|v| matches!(v, V::I32(a) if wanted.contains(a)));
+                let attr = attr_pos
+                    .and_then(|i| args.get(i))
+                    .map(|v| i32v(*v))
+                    .unwrap_or(0);
+                let val = match attr {
                     0x3057 => w.max(1),   // EGL_WIDTH
                     0x3056 => hgt.max(1), // EGL_HEIGHT
+                    0x3098 if name == "eglQueryContext" => attr_pos
+                        .and_then(|i| args.get(i.saturating_sub(1)))
+                        .copied()
+                        .and_then(|v| match v {
+                            V::Ref(ctxh) => pseudo_get(vm, ctxh, P_EGL_CLIENT_VERSION),
+                            _ => None,
+                        })
+                        .map(i32v)
+                        .unwrap_or(1),
                     _ => 0,
                 };
-                put_ints(vm, 4, &[val]);
+                if let Some(out) = attr_pos.map(|i| i + 1) {
+                    put_ints(vm, out, &[val]);
+                }
                 Some(V::I32(1))
             }
             _ => Some(V::I32(1)),
