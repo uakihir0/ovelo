@@ -2009,7 +2009,7 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             {
                 use std::io::Write as _;
                 if crate::dbg_flag("OVELO_FILEDBG") {
-                    let hex: String = bytes.iter().take(20).map(|b| format!("{b:02x}")).collect();
+                    let hex: String = bytes.iter().take(45).map(|b| format!("{b:02x}")).collect();
                     eprintln!("[filedbg] write n={} hex={hex}", bytes.len());
                 }
                 let _ = f.write_all(&bytes);
