@@ -1597,6 +1597,16 @@ fn seekbar_progress(vm: &Vm, h: u32, max: i32) -> i32 {
         .clamp(0, max)
 }
 
+fn effective_theme_for_view(vm: &Vm, h: u32) -> u32 {
+    match pseudo_get(vm, h, P_CONTEXT) {
+        Some(V::Ref(cx)) if cx != 0 => match pseudo_get(vm, cx, P_THEME_ID) {
+            Some(V::I32(t)) if t != 0 => t as u32,
+            _ => vm.theme_id,
+        },
+        _ => vm.theme_id,
+    }
+}
+
 /// Snapshot a dex view-tree node for host-side rendering.
 pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
     if h == 0 || pseudo_get(vm, h, P_IS_VIEW).is_none() {
@@ -1679,6 +1689,7 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
             _ => None,
         }),
     };
+    let effective_theme = effective_theme_for_view(vm, h);
     let text_color = match pseudo_get(vm, h, P_TCOLOR) {
         // P_TCOLOR only carries setTextColor args — packed ARGB.
         Some(V::I32(c)) => Some(c),
@@ -1697,8 +1708,10 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
             // theme when XML/runtime didn't set one. Legacy themes can
             // override `android:textColor` directly; textColorPrimary is
             // the Material-era fallback.
-            .or_else(|| crate::theme_color_apk(vm, 0x0101_0098).map(|c| c as i32))
-            .or_else(|| crate::theme_color(vm, 0x0101_0036).map(|c| c as i32)),
+            .or_else(|| {
+                crate::theme_color_apk_for(vm, effective_theme, 0x0101_0098).map(|c| c as i32)
+            })
+            .or_else(|| crate::theme_color_for(vm, effective_theme, 0x0101_0036).map(|c| c as i32)),
     };
     let bg_color = match pseudo_get(vm, h, P_BGCOLOR) {
         // P_BGCOLOR only carries setBackgroundColor args — packed
@@ -7882,10 +7895,7 @@ pub(crate) fn ta_lookup(vm: &mut Vm, h: u32, index: usize) -> Option<V> {
         Some(a) => *a as u32,
         None => {
             if std::env::var("OVELO_THEMEDBG").is_ok() {
-                eprintln!(
-                    "[themedbg] oor index={index} attrs={:?}",
-                    ta_attrs(vm, h)
-                );
+                eprintln!("[themedbg] oor index={index} attrs={:?}", ta_attrs(vm, h));
             }
             return None;
         }

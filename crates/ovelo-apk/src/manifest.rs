@@ -674,7 +674,10 @@ pub fn parse_manifest(b: &[u8]) -> Result<ManifestInfo> {
                 info.application_class = el.android_str("name").map(|n| qualify(&info.package, n));
                 if std::env::var("OVELO_MANIFESTDBG").is_ok() {
                     for a in &el.attrs {
-                        eprintln!("[manifestdbg] app-attr ns={} name={} val={:?}", a.ns, a.name, a.value);
+                        eprintln!(
+                            "[manifestdbg] app-attr ns={} name={} val={:?}",
+                            a.ns, a.name, a.value
+                        );
                     }
                 }
                 info.theme = match el.android("theme") {

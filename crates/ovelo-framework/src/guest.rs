@@ -1015,6 +1015,10 @@ impl GuestUi {
                 Ok(None)
             },
         );
+        // A closed Spinner hosts the adapter's selected row as its child.
+        Self::ctor(ui, vm, "Landroid/widget/Spinner;", |_ui| {
+            GuestView::Group(ViewGroup::new(Length::MatchParent, Length::WrapContent))
+        });
         // Stacking groups — children overlap rather than flow.
         for cls in [
             "Landroid/widget/FrameLayout;",
@@ -1760,6 +1764,107 @@ impl GuestUi {
         }
     }
 
+    /// Reconcile host-backed groups with children the dex/runtime attached
+    /// without going through a public `addView` bridge call. Adapter rows
+    /// are the important case: `refresh_adapter_view` attaches generated
+    /// rows directly in dex space, while the Spinner/ListView itself may
+    /// already be host-backed and therefore never passes through wholesale
+    /// dex materialization.
+    fn sync_bridged_group_children(&mut self, vm: &mut Vm) {
+        let groups: Vec<(u32, Rc<RefCell<GuestView>>)> = self
+            .views
+            .iter()
+            .filter(|(_, rc)| matches!(&*rc.borrow(), GuestView::Group(_)))
+            .map(|(h, rc)| (*h, rc.clone()))
+            .collect();
+        for (parent, prc) in groups {
+            let dex_kids = vm.dex_view(parent).map(|i| i.children).unwrap_or_default();
+            let mut additions: Vec<(usize, u32, Rc<RefCell<GuestView>>)> = Vec::new();
+            for (i, child) in dex_kids.iter().copied().enumerate() {
+                let cv = self
+                    .views
+                    .get(&child)
+                    .cloned()
+                    .or_else(|| self.dex_views.get(&child).cloned())
+                    .or_else(|| self.materialize_dex(vm, child));
+                let Some(cv) = cv else { continue };
+                let present = {
+                    let mut pg = prc.borrow_mut();
+                    match &mut *pg {
+                        GuestView::Group(gr) => {
+                            gr.children.iter_mut().any(|b| child_matches(b, &cv))
+                        }
+                        _ => true,
+                    }
+                };
+                if !present {
+                    additions.push((i, child, cv));
+                }
+            }
+
+            // Drop host children whose dex child was detached by an adapter
+            // refresh. Children with no recoverable handle are foreign host
+            // decoration and stay untouched.
+            let known: Vec<(u32, Rc<RefCell<GuestView>>)> = self
+                .views
+                .iter()
+                .chain(self.dex_views.iter())
+                .map(|(h, rc)| (*h, rc.clone()))
+                .collect();
+            {
+                let mut pg = prc.borrow_mut();
+                if let GuestView::Group(gr) = &mut *pg {
+                    gr.children.retain_mut(|b| {
+                        let handle = known.iter().find_map(|(h, rc)| {
+                            if child_matches(b, rc) {
+                                Some(*h)
+                            } else {
+                                None
+                            }
+                        });
+                        match handle {
+                            Some(h) if h != parent => dex_kids.contains(&h),
+                            _ => true,
+                        }
+                    });
+                }
+            }
+
+            for (i, child, cv) in additions {
+                if let Some(V::Ref(lp)) = vm.view_layout_params(child).map(V::Ref) {
+                    let (w, h) = vm.layout_params_dims(lp);
+                    let mut c = cv.borrow_mut();
+                    let v = c.view_mut();
+                    if let Some(w) = w {
+                        v.lp_w = Length::from_aosp(w);
+                    }
+                    if let Some(h) = h {
+                        v.lp_h = Length::from_aosp(h);
+                    }
+                    v.lp_weight = vm.layout_params_weight(lp);
+                    v.lp_margins = vm.layout_params_margins(lp);
+                    v.lp_gravity = vm.layout_params_gravity(lp);
+                }
+                let boxed: Box<dyn Drawable> = match vm.dex_view(child).and_then(|i| i.frame) {
+                    Some((l, t, r, b)) => Box::new(AbsView {
+                        inner: SharedView(cv),
+                        rect: (l, t, r, b),
+                    }),
+                    None => Box::new(SharedView(cv)),
+                };
+                let mut pg = prc.borrow_mut();
+                if let GuestView::Group(gr) = &mut *pg {
+                    if i <= gr.children.len() {
+                        gr.children.insert(i, boxed);
+                    } else {
+                        gr.children.push(boxed);
+                    }
+                    gr.view.invalidate();
+                }
+            }
+        }
+    }
+
     /// Force the next dex-tree refresh to rematerialize even when the root
     /// handle is unchanged — activity switches replace which tree is current.
     pub fn invalidate_dex_tree(&mut self) {
@@ -1780,6 +1885,7 @@ impl GuestUi {
         // AND for bridged `new` views (guest_content_set apps like
         // 2048 whose whole UI is a bridged GLSurfaceView).
         self.drain_pending_ctors(vm);
+        self.sync_bridged_group_children(vm);
         vm.sync_decor_frames(self.root.w, self.root.h);
         self.pump_gl_frames(vm);
         let Some(root) = vm

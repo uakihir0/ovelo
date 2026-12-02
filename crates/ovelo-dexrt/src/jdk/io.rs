@@ -4291,9 +4291,7 @@ fn url_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             // ...) are strings too: rebuild the composite instead of
             // dropping every part but one.
             let componentwise = args.len() >= 3
-                && args[1..]
-                    .iter()
-                    .all(|v| matches!(v, V::Ref(_) | V::I32(_)))
+                && args[1..].iter().all(|v| matches!(v, V::Ref(_) | V::I32(_)))
                 && {
                     // (URL, String) is a base+spec pair — the first arg is a
                     // URL host object, not a scheme string.
