@@ -13647,12 +13647,22 @@ pub(crate) fn dispatch_touch(
                 }
             }
         }
-        if vm.has_dex_virtual(v, "onTouchEvent", &["Landroid/view/MotionEvent;"]) {
+        let touch_params = ["Landroid/view/MotionEvent;"];
+        let has_touch = vm
+            .heap
+            .class_of(v)
+            .and_then(|ci| {
+                vm.find_method_on_chain_anysig(ci, &touch_params, "Z")
+                    .ok()
+                    .flatten()
+            })
+            .is_some();
+        if has_touch {
             if dbg {
                 eprintln!("[touchdbg] h{v} dex onTouchEvent {}", vm.dbg_class_of(v));
             }
             if matches!(
-                vm.call_virtual(v, "onTouchEvent", &[V::Ref(evt)]),
+                vm.call_virtual_anysig(v, &touch_params, "Z", &[V::Ref(evt)]),
                 Ok(Some(rv)) if i32v(rv) != 0
             ) {
                 return Ok(true);
