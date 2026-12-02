@@ -46,6 +46,11 @@ pub struct ApkResources {
     entry_values: HashMap<u32, EntryValue>,
     /// style res_id → parent + items, for theme attribute resolution.
     styles: HashMap<u32, StyleDef>,
+    /// style name (`Theme.Foo.Bar`) → res_id, for dot-notation parent
+    /// inference — aapt2 does not materialize `<style name="A.B">`'s
+    /// implicit parent `A` into the arsc parent field; Android's
+    /// runtime applies the convention itself, so the walk must too.
+    style_by_name: HashMap<String, u32>,
     /// `<plurals>` res_id → (quantity name, value) items —
     /// `getQuantityString` picks the AOSP bucket for the count.
     plurals: HashMap<u32, Vec<(String, EntryValue)>>,
@@ -71,6 +76,7 @@ impl ApkResources {
             package_name: String::new(),
             entry_values: HashMap::new(),
             styles: HashMap::new(),
+            style_by_name: HashMap::new(),
             plurals: HashMap::new(),
             documents: RefCell::new(HashMap::new()),
         };
@@ -180,6 +186,11 @@ impl ApkResources {
                                 }
                             }
                         }
+                    }
+                    if t.name == "style" {
+                        res.style_by_name
+                            .entry(e.key.clone())
+                            .or_insert(e.res_id);
                     }
                     // A complex (style) entry: either a parent or items
                     // marks it — a `<style name="X" parent="Y"/>` with no
@@ -483,7 +494,22 @@ impl ApkResources {
             if let Some((_, v)) = s.items.iter().find(|(k, _)| *k == attr_id) {
                 return Some(v);
             }
-            match s.parent {
+            let mut p = s.parent;
+            if p == 0 {
+                // Dot-notation inference: `Theme.Foo.Bar` with no explicit
+                // parent inherits `Theme.Foo` — the convention Android's
+                // runtime applies because aapt2 leaves the field zero.
+                if let Some(name) = self.entry_names.get(&cur) {
+                    if let Some((base, _)) = name.rsplit_once('.') {
+                        if let Some(&id) = self.style_by_name.get(base) {
+                            if id != cur {
+                                p = id;
+                            }
+                        }
+                    }
+                }
+            }
+            match p {
                 0 => return None,
                 p => cur = p,
             }
