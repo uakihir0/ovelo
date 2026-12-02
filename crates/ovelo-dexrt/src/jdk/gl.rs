@@ -736,6 +736,12 @@ fn to_ops(st: &GlState) -> Vec<CanvasOp> {
 /// one frame: `onSurfaceCreated`/`onSurfaceChanged` once each, then
 /// `onDrawFrame`; returns the recorded drawing as CanvasOps.
 pub(crate) fn gl_frame(vm: &mut Vm, view: u32, w: i32, h: i32) -> Vec<CanvasOp> {
+    // The host surface is being composited at `w`×`h`; when a dex-side
+    // layout pass never ran for the programmatic GLSurfaceView, publish
+    // that real frame before renderer code reads getWidth/getHeight.
+    if super::view::frame_size(vm, view) == (0, 0) && w > 0 && h > 0 {
+        super::view::frame_set(vm, view, 0, 0, w, h);
+    }
     let Some(V::Ref(renderer)) = pseudo_get(vm, view, P_GLES_RENDERER) else {
         return Vec::new();
     };
@@ -2941,11 +2947,53 @@ pub(crate) fn call_static(
         }
         "glGetShaderInfoLog" | "glGetProgramInfoLog" => Some(V::Ref(vm.intern_str(""))),
         "glGetIntegerv" => {
+            let pname = i(0);
+            let value = match pname {
+                0x821D => 1,    // GL_NUM_EXTENSIONS
+                0x0D33 => 4096, // GL_MAX_TEXTURE_SIZE
+                0x8872 => 8,    // GL_MAX_TEXTURE_IMAGE_UNITS
+                0x8B4C => 8,    // GL_MAX_VERTEX_TEXTURE_IMAGE_UNITS
+                0x8B4D => 16,   // GL_MAX_COMBINED_TEXTURE_IMAGE_UNITS
+                0x8869 => 16,   // GL_MAX_VERTEX_ATTRIBS
+                0x84E8 => 4096, // GL_MAX_RENDERBUFFER_SIZE
+                _ => 0,
+            };
             if let V::Ref(h) = args.get(1).copied().unwrap_or(V::I32(0)) {
-                if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(h) {
-                    for e in data.iter_mut() {
-                        *e = V::I32(0);
+                match vm.heap.get(h) {
+                    Some(Obj::Array { .. }) => {
+                        if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(h) {
+                            if let Some(first) = data.first_mut() {
+                                *first = V::I32(value);
+                            }
+                            for e in data.iter_mut().skip(1) {
+                                *e = V::I32(0);
+                            }
+                        }
                     }
+                    // Direct IntBuffer overload: write through the byte[]
+                    // backing just like glGen* — KorGE probes capabilities
+                    // through these buffers rather than plain int arrays.
+                    Some(Obj::Host {
+                        state: HostState::Slot(V::Ref(b)),
+                        ..
+                    }) if matches!(vm.heap.get(*b), Some(Obj::Array { .. })) => {
+                        let arr = *b;
+                        let pos = bbuf_pos(vm, h);
+                        let le = bbuf_le(vm, h);
+                        if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(arr) {
+                            let bs = if le {
+                                value.to_le_bytes()
+                            } else {
+                                value.to_be_bytes()
+                            };
+                            for (j, byte) in bs.iter().enumerate() {
+                                if let Some(slot) = data.get_mut(pos + j) {
+                                    *slot = V::I32(*byte as i8 as i32);
+                                }
+                            }
+                        }
+                    }
+                    _ => {}
                 }
             }
             None
