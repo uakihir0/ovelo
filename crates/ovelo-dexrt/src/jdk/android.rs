@@ -9621,6 +9621,14 @@ fn context_call(
                         })
                     });
                     vm.pending_activity = Some((d, clone_intent(vm, ih), target_package));
+                } else if action
+                    .as_deref()
+                    .is_some_and(|a| a.starts_with("android.settings."))
+                {
+                    // A real device always resolves system settings intents.
+                    // Ovelo has no separate Settings activity, so treat the
+                    // handoff as accepted instead of crashing the caller for
+                    // a host-integration surface it cannot meaningfully show.
                 } else if action.as_deref() == Some("android.intent.action.VIEW")
                     && host_open_file_intent(vm, ih)
                 {

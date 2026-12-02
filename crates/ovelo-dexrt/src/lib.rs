@@ -5992,6 +5992,12 @@ impl Vm {
                 // with a default would let the app compute on a lie.
                 if self.def_of(gx(gd(midx), mid.class_idx as u32)).is_none() {
                     self.stub_placeholder(midx, &ret_desc, &name, &class, args)
+                } else if name == "<init>" && ret_desc == "V" {
+                    // R8 may strip a trivial implicit constructor while
+                    // leaving new-instance/invoke-direct references to it.
+                    // There is no constructor body to skip in that case;
+                    // resolution falls through to Object's empty init.
+                    Ok(None)
                 } else if let Some(v) = self.annotation_method_value(midx, args) {
                     // Bodiless annotation-interface call
                     // (`subscribe.threadMode()`) answered from the
