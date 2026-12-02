@@ -5671,15 +5671,18 @@ pub(crate) fn call(
         "getScrollY" => Some(Some(V::I32(pint(vm, this, P_SCROLL_Y)))),
         "setScrollX" => {
             pseudo_set(vm, this, P_SCROLL_X, V::I32(vint(args.get(1))));
+            bump_invalid_seq(vm, this);
             Some(None)
         }
         "setScrollY" => {
             pseudo_set(vm, this, P_SCROLL_Y, V::I32(vint(args.get(1))));
+            bump_invalid_seq(vm, this);
             Some(None)
         }
         "scrollTo" => {
             pseudo_set(vm, this, P_SCROLL_X, V::I32(vint(args.get(1))));
             pseudo_set(vm, this, P_SCROLL_Y, V::I32(vint(args.get(2))));
+            bump_invalid_seq(vm, this);
             Some(None)
         }
         "scrollBy" => {
@@ -5697,6 +5700,7 @@ pub(crate) fn call(
                 P_SCROLL_Y,
                 V::I32(pint(vm, this, P_SCROLL_Y) + dy),
             );
+            bump_invalid_seq(vm, this);
             Some(None)
         }
         "getMinimumWidth" => Some(Some(V::I32(min_dim(vm, this, P_MINW, "minWidth")))),
