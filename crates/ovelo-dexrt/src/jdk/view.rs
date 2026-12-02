@@ -5369,7 +5369,7 @@ pub(crate) fn call(
                     // to zero inside a weighted row.
                     let wspec = i32v(args.get(1).copied().unwrap_or(V::I32(0)));
                     let hspec = i32v(args.get(2).copied().unwrap_or(V::I32(0)));
-                    pseudo_set(vm, this, P_MEAS_W, V::I32(resolve_size(64, wspec, true)));
+                    pseudo_set(vm, this, P_MEAS_W, V::I32(resolve_size(80, wspec, true)));
                     pseudo_set(vm, this, P_MEAS_H, V::I32(resolve_size(112, hspec, true)));
                 }
             }
