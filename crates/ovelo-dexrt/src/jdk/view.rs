@@ -201,6 +201,7 @@ pub(crate) const P_PREFERENCE_SUMMARY_VIEW: u32 = u32::MAX - 1134;
 pub(crate) const P_PREFERENCE_KIND: u32 = u32::MAX - 1135;
 pub(crate) const P_PREFERENCE_OBJECT: u32 = u32::MAX - 1136;
 pub(crate) const P_LIST_ACTIVITY_OWNER: u32 = u32::MAX - 1138;
+const P_WEBVIEW_CLIENT: u32 = u32::MAX - 1153;
 
 /// Backing store key on a dex menu object (`Obj::Instance` — e.g.
 /// androidx `MenuBuilder`): the item list lives on a lazily-minted host
@@ -5194,6 +5195,15 @@ pub(crate) fn call(
             "Landroid/webkit/WebSettings;",
             HostState::Empty,
         ))),
+        "setWebViewClient" if is_webview_desc(vm, class) => {
+            pseudo_set(
+                vm,
+                this,
+                P_WEBVIEW_CLIENT,
+                args.get(1).copied().unwrap_or(V::Ref(0)),
+            );
+            Some(None)
+        }
         "loadUrl" | "evaluateJavascript" if is_webview_desc(vm, class) => {
             let url = args
                 .get(1)
@@ -5220,7 +5230,19 @@ pub(crate) fn call(
                         vm.webview_activity.insert(this, vm.cur_activity);
                         vm.webview_primary = Some(this);
                     }
-                    vm.webview_requests.push((this, url, None));
+                    vm.webview_requests.push((this, url.clone(), None));
+                    // The native overlay has no navigation-completion
+                    // callback yet. Notify the guest client after queuing
+                    // the load rather than never completing Android's
+                    // WebViewClient contract; follow-on evaluateJavascript
+                    // calls still queue behind the document load request.
+                    if let Some(V::Ref(client)) = pseudo_get(vm, this, P_WEBVIEW_CLIENT) {
+                        if client != 0 {
+                            let url_obj = V::Ref(vm.intern_str(&url));
+                            let _ =
+                                vm.call_virtual(client, "onPageFinished", &[V::Ref(this), url_obj]);
+                        }
+                    }
                 }
             }
             Some(None)

@@ -1778,11 +1778,13 @@ fn webview_file_request(
         return None;
     }
     let root = extract_webview_assets(vm, data_dir)?;
-    Some(ovelo_host::WebViewRequest::LoadFile {
-        key: url.to_string(),
-        index: root.join(asset),
-        root,
-    })
+    // Android apps commonly enable universal access from file URLs. Desktop
+    // WebKit still applies opaque-origin file rules to module scripts and
+    // storage, so mirror the extracted asset tree over loopback instead.
+    let port = webview_asset_server(&root)?;
+    Some(ovelo_host::WebViewRequest::LoadUrl(format!(
+        "http://127.0.0.1:{port}/{asset}"
+    )))
 }
 
 fn webview_html_request(
@@ -2498,7 +2500,7 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
             // every ~5s. Warm-up progress comparisons across perf
             // experiments need this; wall-clock appdbg counts proved
             // too noisy (high run-to-run variance).
-            if std::env::var_os("OVELO_STEPDBG").is_some() && dex_frame % 300 == 0 {
+            if std::env::var_os("OVELO_STEPDBG").is_some() && dex_frame.is_multiple_of(300) {
                 eprintln!(
                     "[stepdbg] frame={dex_frame} total_steps={} {}",
                     vm.total_steps,
