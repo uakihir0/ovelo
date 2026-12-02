@@ -571,6 +571,12 @@ impl Drawable for TextView {
         c.multiply_alpha(self.view.alpha);
         let s = self.view.measured;
         draw_view_background(c, &self.view);
+        if let Some(ops) = self.view.custom_ops.clone() {
+            c.save_barrier();
+            c.translate(self.view.left, self.view.top);
+            replay_guest_ops(c, &ops);
+            c.restore_barrier();
+        }
         if let Some(checked) = self.checked {
             let box_sz = 20;
             let bx = self.view.left + self.view.padding.0 + 4;
@@ -1278,4 +1284,52 @@ fn dbg_flag(name: &'static str) -> bool {
     let v = std::env::var_os(name).is_some();
     cache.write().unwrap().insert(name, v);
     v
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ovelo_dexrt::{CanvasOp, PaintState, PathCmd};
+    use ovelo_ui::surface::Surface;
+
+    #[test]
+    fn guest_path_replay_applies_translate_then_scale() {
+        let mut surf = Surface::new(100, 100).unwrap();
+        let fonts = ovelo_ui::font::FontSet::new();
+        let paint = PaintState {
+            argb: -1,
+            tint_argb: None,
+            text_size: 10.0,
+            text_scale_x: 1.0,
+            align: 0,
+            style: 0,
+            stroke_w: 1.0,
+            fake_bold: false,
+            blend_mode: 0,
+        };
+        let ops = vec![
+            CanvasOp::Save,
+            CanvasOp::Translate { dx: 10.0, dy: 50.0 },
+            CanvasOp::Matrix {
+                m: [0.5, 0.0, 0.0, 0.0, 0.5, 0.0],
+            },
+            CanvasOp::Path {
+                cmds: vec![
+                    PathCmd::MoveTo { x: 0.0, y: -40.0 },
+                    PathCmd::LineTo { x: 20.0, y: -40.0 },
+                    PathCmd::LineTo { x: 20.0, y: 0.0 },
+                    PathCmd::LineTo { x: 0.0, y: 0.0 },
+                    PathCmd::Close,
+                ],
+                fill_type: 0,
+                paint,
+            },
+            CanvasOp::Restore,
+        ];
+        {
+            let mut c = Canvas::new(&mut surf, &fonts);
+            replay_guest_ops(&mut c, &ops);
+        }
+        assert_eq!(surf.pixel(15, 40).a, 255);
+    }
 }

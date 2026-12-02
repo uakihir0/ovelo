@@ -634,6 +634,7 @@ fn to_ops(st: &GlState) -> Vec<CanvasOp> {
             argb: col(i),
             tint_argb: None,
             text_size: 0.0,
+            text_scale_x: 1.0,
             align: 0,
             style: 0,
             stroke_w: st.line_w,

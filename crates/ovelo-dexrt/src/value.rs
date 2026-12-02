@@ -631,6 +631,8 @@ pub struct PaintState {
     pub tint_argb: Option<i32>,
     /// `setTextSize` px (0 = unset).
     pub text_size: f32,
+    /// `setTextScaleX` horizontal text scale.
+    pub text_scale_x: f32,
     /// `setTextAlign`: 0 LEFT, 1 CENTER, 2 RIGHT.
     pub align: u8,
     /// `setStyle`: 0 FILL, 1 STROKE, 2 FILL_AND_STROKE.
