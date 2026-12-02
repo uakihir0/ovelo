@@ -2536,6 +2536,8 @@ const P_LPW_ANCHOR: u32 = u32::MAX - 1103;
 const P_LPW_XOFF: u32 = u32::MAX - 1104;
 const P_LPW_YOFF: u32 = u32::MAX - 1105;
 const P_LPW_LISTENER: u32 = u32::MAX - 1106;
+const P_LPW_X: u32 = u32::MAX - 1110;
+const P_LPW_Y: u32 = u32::MAX - 1111;
 const P_ARRAYADAPTER_LAYOUT: u32 = u32::MAX - 808;
 const P_ARRAYADAPTER_TEXT_ID: u32 = u32::MAX - 809;
 const P_ARRAYADAPTER_CONTEXT: u32 = u32::MAX - 810;
@@ -3491,12 +3493,23 @@ pub(crate) fn call(
             let row = args.get(1).copied().unwrap_or(V::Ref(0));
             if let V::Ref(listener) = lpw_field(vm, popup, "listener") {
                 if listener != 0 {
-                    let _ = vm.call_virtual(
-                        listener,
-                        "onItemClick",
-                        &[root, row, V::I32(pos), V::I64(pos as i64)],
-                    );
+                    let id = V::I64(pos as i64);
+                    if class_of(vm, V::Ref(listener)) == "Lovelo/SpinnerItemClickListener;" {
+                        // The synthetic listener class is not a dex type, so
+                        // virtual dispatch has no method reference through
+                        // which named host registration can be reached.
+                        let _ = ov_spinner_item_click(
+                            vm,
+                            &[V::Ref(listener), root, row, V::I32(pos), id],
+                        );
+                    } else {
+                        let _ =
+                            vm.call_virtual(listener, "onItemClick", &[root, row, V::I32(pos), id]);
+                    }
                 }
+            }
+            if popup != 0 {
+                list_popup_dismiss(vm, popup);
             }
             Some(None)
         }
@@ -15532,6 +15545,10 @@ fn spinner_show_dropdown(vm: &mut Vm, spinner: u32) {
     pseudo_set(vm, popup, P_LPW_ANCHOR, V::Ref(spinner));
     pseudo_set(vm, popup, P_LPW_XOFF, V::I32(0));
     pseudo_set(vm, popup, P_LPW_YOFF, V::I32(0));
+    let (ax, ay) = abs_origin_for_dispatch(vm, spinner);
+    let ah = (pint(vm, spinner, P_BOTTOM) - pint(vm, spinner, P_TOP)).max(0);
+    pseudo_set(vm, popup, P_LPW_X, V::I32(ax));
+    pseudo_set(vm, popup, P_LPW_Y, V::I32(ay + ah));
     let listener = vm.alloc_host("Lovelo/SpinnerItemClickListener;", HostState::Empty);
     pseudo_set(vm, listener, P_TARGET, V::Ref(spinner));
     pseudo_set(vm, popup, P_LPW_LISTENER, V::Ref(listener));
@@ -15768,8 +15785,19 @@ fn list_popup_show(vm: &mut Vm, popup: u32) {
     };
     let max_h = if at > 0 { at + yoff.max(0) } else { wh }.max(96);
     let height = measured_height.min(max_h).min(wh);
-    let x = (ar - width + xoff).clamp(0, (ww - width).max(0));
-    let y = (at - height + yoff).clamp(0, (wh - height).max(0));
+    let explicit_xy = matches!(pseudo_get(vm, popup, P_LPW_X), Some(V::I32(_)));
+    let x = if explicit_xy {
+        pint(vm, popup, P_LPW_X) + xoff
+    } else {
+        ar - width + xoff
+    }
+    .clamp(0, (ww - width).max(0));
+    let y = if explicit_xy {
+        pint(vm, popup, P_LPW_Y) + yoff
+    } else {
+        at - height + yoff
+    }
+    .clamp(0, (wh - height).max(0));
     let compressed = measured_height > height;
     let _ = vm.call_virtual(
         root,
@@ -15779,6 +15807,17 @@ fn list_popup_show(vm: &mut Vm, popup: u32) {
     pseudo_set(vm, root, P_POPUP_COMPACT, V::I32(compressed as i32));
     if compressed {
         layout_popup_rows_compact(vm, root, width, height);
+    }
+    // Dropdown rows are synthetic lightweight TextViews. Explicitly give
+    // them full-width vertical frames so hit-testing matches what is drawn
+    // even when the host-backed activity tree bypasses dex ViewGroup layout.
+    if let Some(info) = vm.dex_view(root) {
+        let kids = info.children;
+        let row_height = (height / kids.len().max(1) as i32).max(1);
+        for (i, kid) in kids.into_iter().enumerate() {
+            let top = i as i32 * row_height;
+            frame_set(vm, kid, 0, top, width, top + row_height);
+        }
     }
 
     let parent = activity_content(vm, vm.cur_activity).unwrap_or(0);
