@@ -2084,6 +2084,79 @@ pub(crate) fn call(
         || class == "Landroid/net/Network;"
     {
         network_call(vm, class, name, sig, args)
+    } else if class == "Landroid/content/UriMatcher;" {
+        match name {
+            "<init>" => {
+                if let Some(V::Ref(this)) = args.first().copied() {
+                    let root = args.get(1).copied().unwrap_or(V::I32(-1));
+                    if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(this) {
+                        *state = HostState::List(vec![root]);
+                    }
+                }
+                Some(None)
+            }
+            "addURI" => {
+                if let Some(V::Ref(this)) = args.first().copied() {
+                    let entry = host(
+                        vm,
+                        "Ljava/util/ArrayList;",
+                        HostState::List(vec![
+                            args.get(1).copied().unwrap_or(V::Ref(0)),
+                            args.get(2).copied().unwrap_or(V::Ref(0)),
+                            args.get(3).copied().unwrap_or(V::I32(-1)),
+                        ]),
+                    );
+                    if let Some(Obj::Host {
+                        state: HostState::List(items),
+                        ..
+                    }) = vm.heap.get_mut(this)
+                    {
+                        items.push(entry);
+                    }
+                }
+                Some(None)
+            }
+            "match" => {
+                let this = match args.first() {
+                    Some(V::Ref(h)) => *h,
+                    _ => 0,
+                };
+                let items = match vm.heap.get(this) {
+                    Some(Obj::Host {
+                        state: HostState::List(items),
+                        ..
+                    }) => items.clone(),
+                    _ => Vec::new(),
+                };
+                let root = items.first().copied().map(i32v).unwrap_or(-1);
+                let uri = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+                let (authority, segments) = uri_matcher_segments(&uri);
+                let mut out = root;
+                for entry in items.iter().skip(1) {
+                    let fields = match entry {
+                        V::Ref(h) => match vm.heap.get(*h) {
+                            Some(Obj::Host {
+                                state: HostState::List(fields),
+                                ..
+                            }) => fields.clone(),
+                            _ => Vec::new(),
+                        },
+                        _ => Vec::new(),
+                    };
+                    if fields.len() < 3 {
+                        continue;
+                    }
+                    let auth = sv(vm, fields[0]).unwrap_or_default();
+                    let pattern = sv(vm, fields[1]).unwrap_or_default();
+                    if auth == authority && uri_matcher_pattern_matches(&pattern, &segments) {
+                        out = i32v(fields[2]);
+                        break;
+                    }
+                }
+                Some(Some(V::I32(out)))
+            }
+            _ => None,
+        }
     } else if desc_is_a(class, "Landroid/net/Uri;") || class == "Landroid/net/Uri$Builder;" {
         uri_call(vm, name, args)?
     } else if desc_is_a(class, "Landroid/content/Intent;") {
@@ -3099,12 +3172,31 @@ pub(crate) fn call(
                     Some(Some(V::Ref(0)))
                 }
             }
-            "insert" | "call" | "openFile" | "getStreamTypes" | "loadThumbnail" => {
-                Some(Some(V::Ref(0)))
+            "insert" | "update" | "delete" => {
+                let uri_v = args.get(1).copied().unwrap_or(V::Ref(0));
+                let uri = sv(vm, uri_v).unwrap_or_default();
+                let authority = content_authority(&uri);
+                if let Some(ph) = vm.provider_authorities.get(authority).copied() {
+                    let end = match name {
+                        "insert" => 3,
+                        "delete" => 4,
+                        "call" => 5,
+                        _ => 5,
+                    };
+                    let provider_args: Vec<V> = (1..end)
+                        .map(|i| args.get(i).copied().unwrap_or(V::Ref(0)))
+                        .collect();
+                    let out = vm.call_virtual_rt(ph, name, &provider_args)?;
+                    Some(Some(out.unwrap_or(V::Ref(0))))
+                } else {
+                    match name {
+                        "delete" | "update" => Some(Some(V::I32(0))),
+                        _ => Some(Some(V::Ref(0))),
+                    }
+                }
             }
-            "delete"
-            | "update"
-            | "bulkInsert"
+            "openFile" | "getStreamTypes" | "loadThumbnail" => Some(Some(V::Ref(0))),
+            "bulkInsert"
             | "getOutgoingPersistedUriPermissions"
             | "getSyncStatus"
             | "startSync"
@@ -7597,6 +7689,42 @@ fn resolve_implicit_service(vm: &mut Vm, ih: u32) -> Option<String> {
             return None;
         }
         Some(format!("L{};", filter.activity.replace('.', "/")))
+    })
+}
+
+fn uri_matcher_segments(text: &str) -> (String, Vec<String>) {
+    let after_scheme = text.split("://").nth(1).unwrap_or(text);
+    let authority = after_scheme.split('/').next().unwrap_or("").to_string();
+    let path = after_scheme
+        .split(['?', '#'])
+        .next()
+        .and_then(|x| x.split_once('/'))
+        .map(|(_, p)| p.to_string())
+        .unwrap_or_default();
+    let segments = if path.is_empty() {
+        Vec::new()
+    } else {
+        path.split('/')
+            .filter(|x| !x.is_empty())
+            .map(db::pct_dec)
+            .collect()
+    };
+    (authority, segments)
+}
+
+fn uri_matcher_pattern_matches(pattern: &str, segments: &[String]) -> bool {
+    let want: Vec<&str> = pattern.split('/').filter(|x| !x.is_empty()).collect();
+    if want.len() != segments.len() {
+        return false;
+    }
+    want.iter().zip(segments).all(|(p, actual)| {
+        if *p == "#" {
+            !actual.is_empty() && actual.chars().all(|c| c.is_ascii_digit())
+        } else if *p == "*" {
+            true
+        } else {
+            *p == actual
+        }
     })
 }
 
