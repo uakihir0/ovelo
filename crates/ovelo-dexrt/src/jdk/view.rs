@@ -2276,6 +2276,15 @@ fn cursor_adapter_get_view(vm: &mut Vm, adapter: u32, pos: i32, parent: u32) -> 
         return V::Ref(0);
     };
     let row = cursor_adapter_new_row(vm, adapter, parent);
+    // CursorAdapter.getView delegates row content to bindView after
+    // inflation. Custom adapters often override it instead of using the
+    // framework from/to mapping (CryptoPass formats "user @ url" there).
+    let bind_ctx = pseudo_get(vm, adapter, P_ARRAYADAPTER_CONTEXT).unwrap_or(V::Ref(parent));
+    let _ = vm.call_virtual(
+        adapter,
+        "bindView",
+        &[V::Ref(row), bind_ctx, V::Ref(cursor)],
+    );
     let from_vals: Vec<V> = match pseudo_get(vm, adapter, P_CURSORADAPTER_FROM) {
         Some(V::Ref(ah)) => match vm.heap.get(ah) {
             Some(Obj::Array { data, .. }) => data.clone(),
