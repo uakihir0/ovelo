@@ -4499,6 +4499,25 @@ pub(crate) fn call(
             deflt
         };
         match name {
+            "getUriFor" => {
+                // content://settings/<table>/<key> — compose's
+                // animator-duration observer registers its content
+                // observer against this URI at startup and dies on the
+                // void fallthrough when it is missing.
+                let table = if class.ends_with("$Global;") {
+                    "global"
+                } else if class.ends_with("$Secure;") {
+                    "secure"
+                } else {
+                    "system"
+                };
+                let key = args.get(1).and_then(|v| sv(vm, *v)).unwrap_or_default();
+                Some(Some(host(
+                    vm,
+                    "Landroid/net/Uri;",
+                    HostState::StrBuf(format!("content://settings/{table}/{key}")),
+                )))
+            }
             "getString" => match read(None) {
                 Some(v) => Some(Some(jstr(vm, &v))),
                 None => Some(Some(V::Ref(0))),
