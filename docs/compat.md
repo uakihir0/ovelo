@@ -313,3 +313,25 @@ wrong for circular clips.
 - Material Files post-fix state: spinner gone, toolbar + Internal
   storage header + FAB render, file listing still absent — the frozen
   fragment-state-machine leaf invariant is unchanged.
+
+### 2026-12-04 heap census instrumentation fixed + memory composition data
+
+- `OVELO_HEAPCENSUS` printed `app objects: []` for non-Material-Files
+  apps because the default filter was MF-specific (zhanghai/FileItem/
+  Dirent); it now falls back to the overall top-N with a total count.
+- First real census (tasks.org, idle): ~131k live guest objects, top
+  allocations `Integer` 41.7k, `kotlin.Pair` 13k, `IntRange` 12.9k,
+  `Iterator` 5.3k, `CombinedContext` 2.8k. The integer cache covers
+  -128..127 through the main boxing path; most observed Integers are
+  large-value keys/ids from compose internals, not cache misses.
+- Objects grow ~30/minute at idle with no collection — there is no GC;
+  accumulation is bounded in practice by workload steadiness (measured
+  RSS growth 2.7MB/2min over long idle runs). A garbage collector is
+  the structural fix and is out of scope for incremental work; recorded
+  here as the standing memory-footprint item.
+- K-9 navigation flake final word: re-run endpoint bisect with the
+  corrected build command shows BOTH the pre-merge-batch commit and
+  HEAD navigate successfully — the earlier all-fail streak was the
+  bimodal run-level flake, not a regression. (First bisect attempt was
+  void: `-p ovelo` matches no package — the CLI package is `ovelo-cli`
+  — so the script exited 125 before testing anything.)
