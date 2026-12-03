@@ -90,3 +90,34 @@ reset are recoverable from the reflog by message.
 - The host fragment path (static inflation) drives lifecycle correctly;
   the dynamic androidx transaction path is where Material Files dies —
   see docs/compat.md for the exact bounded leaf.
+
+
+## 2026-12-04 — startup crash causality fully mapped; measure re-drive spin fixed
+
+A full investigation chain closed this session (all evidence in
+compat.md; probes tagged UPDATE 267-303 in the investigation log):
+
+**Fixed**: the zero-frame measure re-drive heuristic never stopped for
+legitimately empty subtrees (adapter-less RecyclerView) — the scan
+never turns negative and re-measure spun a full CPU core (94.3%).
+Capped scan-driven re-drives at 24 per view and skipped the scan when
+dex code requests layout — CPU now 4.2% idle with a pixel-identical
+render. Regression tests cover the counter.
+
+**Startup crash causality, settled layer by layer**: the escaping
+`ovelo.park` is created at depth 0 with no thread/runnable attribution —
+the outermost drain inside application onCreate erroring because its
+queues are genuinely empty. It is not a propagation artifact: absorbing
+it converts the crash into a total hang, proving the deadlock is real.
+The completion never exists because the composition chain stalls
+upstream — independent of the view-level spin. The crash is therefore
+the deadlock's alarm, and it is layout/timing-sensitive in the purest
+form: even fully dormant (semantically inert) binary perturbations flip
+it deterministically. No unpark/wakeup-delivery variant can merge while
+this latent race exists — implementation specs are preserved in compat.md
+for revival after the root race is fixed.
+
+**Exonerated with direct evidence**: coroutine resumption VM-wide, the
+drain's worker-error absorption, thread attribution, atomic field
+updater resolution (3584/3584 correct), ThreadLocal isolation, the
+measure/invalidation chain for healthy rendering.
