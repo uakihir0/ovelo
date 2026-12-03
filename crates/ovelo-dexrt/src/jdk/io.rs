@@ -3593,8 +3593,41 @@ fn matcher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                     .map(|v| i32v(v).max(0) as usize)
                     .unwrap_or(lo)
             };
-            let m = rx().and_then(|rx| rx.find(&t, lo, from, hi));
-            let found = m.is_some() || (!pat.is_empty() && text.contains(&pat));
+            let compiled = rx();
+            let m = compiled.and_then(|rx| rx.find(&t, lo, from, hi));
+            // Literal fallback ONLY when the pattern failed to compile —
+            // and it must search from the resume point and produce real
+            // spans. The earlier `text.contains(&pat)` test answered true
+            // forever without advancing P_RX_FROM, so any guest
+            // `while (m.find())` loop on an uncompilable pattern spun
+            // forever (OpenSudoku's puzzle parser at 130k finds/10s, main
+            // thread pinned at 100%).
+            let (m, found) = match m {
+                Some(s) => (Some(s), true),
+                None if rx().is_none() && !pat.is_empty() => {
+                    let needle: Vec<char> = pat.chars().collect();
+                    let mut hit = None;
+                    if needle.len() <= hi.saturating_sub(from.min(hi)) || needle.is_empty() {
+                        'outer: for pos in from.min(hi)..=hi.saturating_sub(needle.len()) {
+                            for (k, nc) in needle.iter().enumerate() {
+                                if pos + k >= t.len() || t[pos + k] != *nc {
+                                    continue 'outer;
+                                }
+                            }
+                            hit = Some(pos);
+                            break;
+                        }
+                    }
+                    match hit {
+                        Some(pos) => (
+                            Some(vec![Some(pos), Some(pos + needle.len())]),
+                            true,
+                        ),
+                        None => (None, false),
+                    }
+                }
+                None => (None, false),
+            };
             if let Some(s) = &m {
                 let st = s[0].unwrap_or(0) as i32;
                 let en = s[1].unwrap_or(0) as i32;
@@ -9000,5 +9033,47 @@ mod datainput_tests {
             Ok(Some(Some(V::I32(x)))) => assert_eq!(x, 0x01020304, "big-endian assembly"),
             other => panic!("readInt failed: {:?}", other.is_ok()),
         }
+    }
+
+    // Regression for the find() literal fallback spin: when the pattern
+    // failed to compile, `found` answered true whenever the literal
+    // appeared ANYWHERE in the text, but no spans were stored and the
+    // resume point never advanced — `while (m.find())` looped forever
+    // (OpenSudoku's puzzle parser pinned the main thread at 100%).
+    // The fallback must search from the resume point and terminate.
+    #[test]
+    fn find_literal_fallback_advances_and_terminates() {
+        let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(DexFile::open(bytes).unwrap()).unwrap();
+        let mh = vm.alloc_host("Ljava/util/regex/Matcher;", HostState::Empty);
+        // "(" cannot compile (unbalanced group); the text contains the
+        // literal twice, so a correct fallback answers exactly two hits.
+        let pat = vm.heap.intern_str("(");
+        pseudo_set(&mut vm, mh, P_ACTION, V::Ref(pat));
+        let input = vm.heap.intern_str("x(yz(w");
+        if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(mh) {
+            *state = HostState::Slot(V::Ref(input));
+        }
+        let mut hits = 0;
+        loop {
+            let r = matcher_call(&mut vm, "find", &[V::Ref(mh)]);
+            hits += 1;
+            assert!(hits < 100, "find() must terminate");
+            match r {
+                Ok(Some(Some(V::I32(1)))) => {}
+                Ok(Some(Some(V::I32(0)))) => break,
+                _ => panic!("unexpected find result"),
+            }
+        }
+        // two literal hits + one terminating false = 3 calls
+        assert_eq!(hits, 3, "exactly two literal matches then EOF");
     }
 }
