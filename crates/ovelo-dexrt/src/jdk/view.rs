@@ -7131,7 +7131,12 @@ fn make_view_named(vm: &mut Vm, tag: &str, attrs: V, ctx: V) -> V {
     if !matches!(ctx, V::Ref(0) | V::I32(0)) {
         pseudo_set(vm, h, P_CONTEXT, ctx);
     }
-    if name == "fragment" {
+    // Static-fragment inflation: both the legacy `<fragment>` tag and the
+    // modern `<androidx.fragment.app.FragmentContainerView>` tag carry the
+    // fragment class in `android:name`. Limiting this to the literal
+    // `<fragment>` tag left every modern statically-declared fragment
+    // (AnkiDroid's intro SetupCollectionFragment etc.) an empty container.
+    if name == "fragment" || name == "androidx.fragment.app.FragmentContainerView" {
         if let V::Ref(_) = attrs {
             if let Some(class_name) = attrset_value(vm, attrs, "name").and_then(|v| match v {
                 V::Ref(_) => sv(vm, v),
