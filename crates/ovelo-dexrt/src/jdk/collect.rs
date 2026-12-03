@@ -1434,18 +1434,26 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
             return list_call(vm, "get", sig, args);
         }
         "firstElement" => {
+            // NoSuchElementException on empty, matching java.util.Vector —
+            // get(0) would throw IndexOutOfBounds instead. Guest-backed
+            // vectors don't carry HostState::List on the instance, so the
+            // length must come through list_len.
+            // A never-added vector has no backing yet — None means empty too.
+            if list_len(vm, h).unwrap_or(0) == 0 {
+                return Err(vm.throw_builtin("Ljava/util/NoSuchElementException;", name));
+            }
             return list_call(vm, "get", sig, &[args[0], V::I32(0)]);
         }
         "lastElement" => {
-            let n = match vm.heap.get(h) {
-                Some(Obj::Host {
-                    state: HostState::List(l),
-                    ..
-                }) => l.len(),
-                _ => 0,
-            };
+            // java.util.Vector.lastElement throws on empty — answering
+            // null instead let callers treat a corrupt read as a
+            // legitimate value. Guest-backed vectors don't carry
+            // HostState::List on the instance, so the length must come
+            // through list_len (the heap read answered 0 for every guest
+            // vector — lastElement never worked on them at all).
+            let n = list_len(vm, h).unwrap_or(0);
             if n == 0 {
-                return Ok(Some(Some(V::Ref(0))));
+                return Err(vm.throw_builtin("Ljava/util/NoSuchElementException;", name));
             }
             return list_call(vm, "get", sig, &[args[0], V::I32((n - 1) as i32)]);
         }
@@ -5565,6 +5573,38 @@ mod vector_tests {
         match fe {
             Ok(Some(Some(V::Ref(x)))) => assert_eq!(x, item),
             _ => panic!("firstElement failed"),
+        }
+        // lastElement reads the tail of a guest-backed vector — the
+        // instance carries no HostState::List, so a direct heap read
+        // answered empty and the element never surfaced.
+        let le = list_call(&mut vm, "lastElement", "()Ljava/lang/Object;", &[V::Ref(h)]);
+        match le {
+            Ok(Some(Some(V::Ref(x)))) => assert_eq!(x, item),
+            _ => panic!("lastElement failed"),
+        }
+    }
+
+    #[test]
+    fn vector_first_last_throw_on_empty() {
+        let c = ovelo_dex::testdex::C {
+            ext: false,
+            class: "LMyVector;",
+            sup: Some("Ljava/util/Vector;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        };
+        let (bytes, _) = ovelo_dex::testdex::build(&[c]);
+        let mut vm = Vm::new(DexFile::open(bytes).unwrap()).unwrap();
+        let h = vm.alloc_instance_raw("LMyVector;").unwrap();
+        // java.util.Vector throws NoSuchElementException on empty — never
+        // a bare null.
+        for m in ["firstElement", "lastElement"] {
+            assert!(
+                list_call(&mut vm, m, "()Ljava/lang/Object;", &[V::Ref(h)]).is_err(),
+                "{m} must throw on empty"
+            );
         }
     }
 }
