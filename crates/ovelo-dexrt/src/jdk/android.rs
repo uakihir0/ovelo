@@ -3569,22 +3569,79 @@ pub(crate) fn call(
     {
         match name {
             "getCallingUid" | "getCallingPid" | "getCallingUserHandle" => Some(Some(V::I32(1000))),
+            "obtain" if class == "Landroid/os/Parcel;" => Some(Some(host(
+                vm,
+                "Landroid/os/Parcel;",
+                HostState::List(vec![]),
+            ))),
             "clearCallingIdentity" | "restoreCallingIdentity" | "obtain" => Some(Some(V::I64(0))),
             "flushPendingCommands" | "isBinderAlive" | "pingBinder" => Some(Some(V::I32(1))),
+            // Parcel is an in-process value tape: the runtime never
+            // marshals across a real binder boundary, and fragment/args
+            // round-trips are symmetric write/read sequences within one
+            // process — a simple ordered tape reproduces them exactly.
+            // Before this every write was dropped and every read answered
+            // zero, so parcelled fragment arguments came back empty.
+            "obtain" if class == "Landroid/os/Parcel;" => Some(Some(host(
+                vm,
+                "Landroid/os/Parcel;",
+                HostState::List(vec![]),
+            ))),
             "writeInt" | "writeLong" | "writeString" | "writeByte" | "writeFloat"
             | "writeDouble" | "writeByteArray" | "writeValue" | "writeStrongBinder"
             | "writeParcelable" | "writeBundle" | "writeStringArray" | "writeIntArray"
-            | "readInt" | "readLong" | "readString" | "readByte" | "readFloat" | "readDouble"
+            | "writeBoolean" | "writeList" | "writeArray" | "writeSerializable"
+            | "writeTypedObject" | "writeTypedList" | "writeStringList"
+            | "writeParcelableList" | "writeMap" | "writeSparseArray" | "writeCharSequence"
+            | "writeCharSequenceArray" | "writeString8" | "writeDoubleArray"
+            | "writeLongArray" | "writeFloatArray" | "writeCharArray" | "writeBooleanArray"
+                if class == "Landroid/os/Parcel;" =>
+            {
+                let h = match args.first().copied() {
+                    Some(V::Ref(h)) => h,
+                    _ => 0,
+                };
+                let v = args.get(1).copied().unwrap_or(V::Ref(0));
+                if let Some(Obj::Host {
+                    state: HostState::List(tape),
+                    ..
+                }) = vm.heap.get_mut(h)
+                {
+                    tape.push(v);
+                }
+                Some(None)
+            }
+            "readInt" | "readLong" | "readString" | "readByte" | "readFloat" | "readDouble"
             | "readByteArray" | "readValue" | "readStrongBinder" | "readParcelable"
-            | "readBundle" | "recycle" | "dataSize" | "dataPosition" | "setDataPosition"
-            | "marshall" | "unmarshall" | "transact" | "linkToDeath" | "unlinkToDeath" => {
-                if name.starts_with("read") && !name.contains("Array") {
-                    Some(Some(V::I64(0)))
-                } else if name.starts_with("data") {
+            | "readBundle" | "readBoolean" | "readList" | "readArray" | "readSerializable"
+            | "readTypedObject" | "readString8" | "readCharSequence"
+                if class == "Landroid/os/Parcel;" =>
+            {
+                let h = match args.first().copied() {
+                    Some(V::Ref(h)) => h,
+                    _ => 0,
+                };
+                let pos = pseudo_get(vm, h, P_META).map(i32v).unwrap_or(0) as usize;
+                let v = match vm.heap.get(h) {
+                    Some(Obj::Host {
+                        state: HostState::List(tape),
+                        ..
+                    }) => tape.get(pos).copied().unwrap_or(V::Ref(0)),
+                    _ => V::Ref(0),
+                };
+                pseudo_set(vm, h, P_META, V::I32((pos + 1) as i32));
+                Some(Some(v))
+            }
+            "recycle" | "setDataPosition" | "dataSize" | "dataPosition" | "dataAvail"
+            | "marshall" | "unmarshall" | "transact" | "linkToDeath" | "unlinkToDeath"
+            | "createStringArray" | "createIntArray" | "createByteArray"
+            | "readStringArray" | "readIntArray" | "createTypedArray" | "readTypedList"
+            | "writeNoException" | "writeException" | "readException" => {
+                if name.starts_with("data") || name == "readException" {
                     Some(Some(V::I32(0)))
                 } else if name == "transact" || name == "unlinkToDeath" {
                     Some(Some(V::I32(1)))
-                } else if name == "marshall" {
+                } else if name == "marshall" || name.contains("Array") || name == "readTypedList" {
                     Some(Some(V::Ref(0)))
                 } else {
                     Some(None)
