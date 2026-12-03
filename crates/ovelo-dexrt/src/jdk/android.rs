@@ -16571,4 +16571,35 @@ mod host_field_tests {
             _ => panic!("getAccounts must answer a non-null array ref"),
         }
     }
+
+    // Fragment lifecycle base implementations are handled voids —
+    // Some(None), never bare None: the void-arm collapse class turned
+    // handled void methods into "unhandled" retries, double-executing
+    // guest side effects through ancestor resolution.
+    #[test]
+    fn fragment_lifecycle_callbacks_are_handled_voids() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let frag = host(&mut vm, "Landroid/app/Fragment;", HostState::Empty);
+        for cb in [
+            "onStart", "onResume", "onPause", "onStop", "onDestroy",
+            "onDestroyView", "onAttach", "onDetach", "onViewCreated",
+            "onActivityCreated", "onCreate", "onViewStateRestored",
+            "onSaveInstanceState",
+        ] {
+            let r = fragment_call(&mut vm, cb, &[frag]);
+            assert!(
+                matches!(r, Some(None)),
+                "{cb} must be a handled void (Some(None)), got {r:?}"
+            );
+        }
+    }
 }
