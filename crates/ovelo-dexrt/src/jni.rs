@@ -1670,6 +1670,9 @@ fn jni_string(s: u64) -> Option<String> {
 extern "C" fn new_string_utf(_e: u64, p: u64) -> u64 {
     env_enter("new_string_utf");
     let s = cstr_ro(p);
+    if crate::dbg_flag("OVELO_JNISTR") {
+        eprintln!("[jnistr] new_string_utf {s:?}");
+    }
     vm().heap.alloc_str(&s) as u64
 }
 extern "C" fn new_string(_e: u64, p: u64, len: u64) -> u64 {
