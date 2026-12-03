@@ -2223,7 +2223,16 @@ fn paint_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
                 None => 12.0,
             };
             let text = sv(vm, arg(args, 1)).unwrap_or_default();
-            Some(Some(V::F32(measure_text(&text, size))))
+            let w = measure_text(&text, size);
+            if crate::dbg_flag("OVELO_TEXTMEAS") {
+                eprintln!(
+                    "[textmeas] measureText len={} size={size} w={w} cls={:?} empty_extract={}",
+                    text.chars().count(),
+                    args.get(1).copied().map(|v| matches!(v, V::Ref(_))),
+                    text.is_empty()
+                );
+            }
+            Some(Some(V::F32(w)))
         }
         // `breakText` returns the NUMBER OF CHARS that fit maxWidth —
         // int, not float; a float return trips the int-register check
