@@ -234,3 +234,35 @@ A census of methods falling through to the typed stub placeholder
 - The STUBDBG census now excludes structural `<init>` no-ops
   (`ThreadLocal.<init>` alone was 237 of 411 lines), keeping the signal
   visible: MF non-init stub count is down to single digits.
+
+### 2026-12-04 input chain verification and census completion
+
+Interactive verification with corrected macOS click coordinates (CGWindowBounds
+Y includes the ~32pt title bar; logical = capture-fraction x window size):
+
+- **OpenSudoku is fully playable**: board renders with givens, cell selection
+  highlights, keypad digit entry into empty cells is validated by the game
+  logic — a wrong digit shows red and the Mistakes counter increments.
+- **K-9 Mail deep navigation works**: welcome -> Get started -> Add Account
+  -> email form; the Email address text field takes focus (floating label
+  raises, cursor visible) and CGEvent keyboard injection types into it end
+  to end. The Next button (account autodiscovery) dies in the same
+  executor-dispatch leaf class as the frozen FAB leaf — no stub involvement.
+- Census methodology correction: `[stubdbg] unresolved direct/static` lines
+  are NOT stub hits — they fire on the resolution fallback path even when
+  `call_builtin` then handles the method correctly (Math.min, Thread.currentThread
+  etc. log there tens of thousands of times while working fine). The real
+  census signal is the `[stub] ...` lines from the placeholder itself.
+- tasks.org real stub count is down to 6 one-offs (androidx window-extension
+  probing, one uncaughtException hook); K-9 down to 7. Added correct
+  implementations: `TextUtils.getLayoutDirectionFromLocale` (bidi RTL language
+  set), `Path.op` UNION via contour concatenation (INTERSECT/DIFFERENCE/XOR
+  documented as shape-approximating no-ops — a real implementation needs a
+  scanline clipper), framework Fragment lifecycle base no-ops, AccountManager
+  shell, IME/autofill advisory no-ops, Outline mutation no-ops.
+
+Open rendering gap: `Canvas.clipPath` is unimplemented (1 hit in K-9) —
+shaped clipping (rounded corners, circular avatars) currently does not
+apply. A correct implementation needs renderer path-clip support in
+ovelo-framework; a bounding-box approximation is possible but visibly
+wrong for circular clips.
