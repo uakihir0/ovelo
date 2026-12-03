@@ -203,6 +203,14 @@ pub(crate) fn call(
                 }
                 _ => None,
             }
+        } else if class == "Ljava/util/concurrent/locks/LockSupport;"
+            && matches!(name, "park" | "parkNanos" | "parkUntil" | "unpark")
+        {
+            // LockSupport park/unpark delegate to sun.misc.Unsafe on
+            // Android — the generic locks catch-all below used to
+            // swallow them as no-ops, so kotlinx scheduler worker
+            // wakeups never fired at all.
+            return lang::unsafe_call(vm, name, args);
         } else if class == "Ljava/util/ServiceLoader;"
             || class.starts_with("Ljava/util/stream/")
             || class.starts_with("Ljava/util/concurrent/locks/")

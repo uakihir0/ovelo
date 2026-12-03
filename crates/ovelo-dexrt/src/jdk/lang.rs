@@ -4483,7 +4483,7 @@ fn cas_eq(_vm: &mut Vm, a: V, b: V) -> bool {
     (nullish(a) && nullish(b)) || a == b
 }
 
-fn unsafe_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+pub(crate) fn unsafe_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     let v = match name {
         "getUnsafe" => Some(host(vm, "Lsun/misc/Unsafe;", HostState::Empty)),
         "objectFieldOffset" | "staticFieldOffset" => {
@@ -4656,7 +4656,25 @@ fn unsafe_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 (V::I64(i), V::I32(_)) => V::I32(i as i32),
                 _ => cur,
             };
-            Some(V::I32(if cas_eq(vm, cur, expect) {
+            let cas_ok = cas_eq(vm, cur, expect);
+            if crate::dbg_flag("OVELO_CASDBG") {
+                use std::sync::atomic::{AtomicU64, Ordering};
+                static CAS_OK: AtomicU64 = AtomicU64::new(0);
+                static CAS_FAIL: AtomicU64 = AtomicU64::new(0);
+                let n = if cas_ok {
+                    CAS_OK.fetch_add(1, Ordering::Relaxed) + 1
+                } else {
+                    CAS_FAIL.fetch_add(1, Ordering::Relaxed) + 1
+                };
+                if n % 200 == 1 {
+                    eprintln!(
+                        "[casdbg] {name} ok={} fail={} obj={o} off={k:#x} cur={cur:?} expect={expect:?}",
+                        CAS_OK.load(Ordering::Relaxed),
+                        CAS_FAIL.load(Ordering::Relaxed)
+                    );
+                }
+            }
+            Some(V::I32(if cas_ok {
                 unsafe_write(vm, o, k, new);
                 1
             } else {
