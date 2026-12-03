@@ -5592,6 +5592,65 @@ fn charset_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Opti
     }
 }
 
+#[allow(unsafe_code)]
+fn raw_mem_write(addr: usize, off: usize, cap: usize, bytes: &[u8]) {
+    if addr == 0 || off >= cap {
+        return;
+    }
+    let n = bytes.len().min(cap - off);
+    unsafe {
+        std::ptr::copy_nonoverlapping(bytes.as_ptr(), (addr + off) as *mut u8, n);
+    }
+}
+
+#[allow(unsafe_code)]
+fn raw_mem_read(addr: usize, off: usize, cap: usize, n: usize) -> Option<Vec<u8>> {
+    if addr == 0 || off >= cap {
+        return None;
+    }
+    let n = n.min(cap - off);
+    let mut out = vec![0u8; n];
+    unsafe {
+        std::ptr::copy_nonoverlapping((addr + off) as *const u8, out.as_mut_ptr(), n);
+    }
+    Some(out)
+}
+
+fn nio_raw_addr(vm: &Vm, this: u32) -> Option<(usize, usize)> {
+    let addr = pseudo_get(vm, this, P_DATA).map(|v| i64v(v).max(0) as usize)?;
+    let cap = pseudo_get(vm, this, P_FLAGS)
+        .map(|v| i64v(v).max(0) as usize)
+        .unwrap_or(0);
+    (addr != 0 && cap != 0).then_some((addr, cap))
+}
+
+/// Write bytes at a byte offset in a ByteBuffer-like object, whether
+/// it is array-backed or JNI direct memory.
+fn nio_write_bytes(vm: &mut Vm, this: u32, pos: usize, bytes: &[u8]) {
+    let base = i32v(pseudo_get(vm, this, P_BBUF_BASE).unwrap_or(V::I32(0))).max(0) as usize;
+    let at = base + pos;
+    let backing = match vm.heap.get(this) {
+        Some(Obj::Host {
+            state: HostState::Slot(V::Ref(b)),
+            ..
+        }) if matches!(vm.heap.get(*b), Some(Obj::Array { .. })) => Some(*b),
+        _ => None,
+    };
+    if let Some(bh) = backing {
+        if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(bh) {
+            for (i, x) in bytes.iter().enumerate() {
+                if let Some(slot) = data.get_mut(at + i) {
+                    *slot = V::I32(*x as i8 as i32);
+                }
+            }
+        }
+        return;
+    }
+    if let Some((addr, cap)) = nio_raw_addr(vm, this) {
+        raw_mem_write(addr, at, cap, bytes);
+    }
+}
+
 fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V>> {
     let this = match args.first() {
         Some(&V::Ref(h)) => h,
@@ -5647,17 +5706,23 @@ fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
     let read_at = |vm: &Vm, pos: usize, n: usize| -> Option<Vec<u8>> {
         let pos = base(vm) + pos;
         let lim_bytes = base(vm) + blim(vm) * esz(vm);
-        let b = backing(vm)?;
-        match vm.heap.get(b) {
-            Some(Obj::Array { data, .. }) => {
-                if pos + n > data.len() || pos + n > lim_bytes {
-                    None
-                } else {
-                    Some(data[pos..pos + n].iter().map(|v| i32v(*v) as u8).collect())
-                }
-            }
-            _ => None,
+        if pos + n > lim_bytes {
+            return None;
         }
+        if let Some(b) = backing(vm) {
+            return match vm.heap.get(b) {
+                Some(Obj::Array { data, .. }) => {
+                    if pos + n > data.len() {
+                        None
+                    } else {
+                        Some(data[pos..pos + n].iter().map(|v| i32v(*v) as u8).collect())
+                    }
+                }
+                _ => None,
+            };
+        }
+        let (addr, cap) = nio_raw_addr(vm, this)?;
+        raw_mem_read(addr, pos, cap, n)
     };
     match name {
         "load" if class.contains("MappedByteBuffer") => Some(Some(args[0])),
@@ -6014,16 +6079,7 @@ fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
                 if little(vm) {
                     b.reverse();
                 }
-                let pos = base(vm) + pos;
-                if let Some(bh) = backing(vm) {
-                    if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(bh) {
-                        for (i, x) in b.iter().enumerate() {
-                            if let Some(slot) = data.get_mut(pos + i) {
-                                *slot = V::I32(*x as i8 as i32);
-                            }
-                        }
-                    }
-                }
+                nio_write_bytes(vm, this, pos, &b);
             };
             match name {
                 "put" => {
@@ -6031,19 +6087,11 @@ fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
                         // put(index, byte) — absolute index inside
                         // this view's window, so re-base like read_at
                         // does (a slice's index 0 is backing[base]).
-                        let pos = base(vm) + i32v(args[1]).max(0) as usize * es;
+                        let pos = i32v(args[1]).max(0) as usize * es;
                         // elem_bytes is already endian-adjusted — the
                         // `put` closure would reverse it again.
                         let x = elem_bytes(vm, args[2]);
-                        if let Some(bh) = backing(vm) {
-                            if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(bh) {
-                                for (i, b) in x.iter().enumerate() {
-                                    if let Some(slot) = data.get_mut(pos + i) {
-                                        *slot = V::I32(*b as i8 as i32);
-                                    }
-                                }
-                            }
-                        }
+                        nio_write_bytes(vm, this, pos, &x);
                     } else if args.len() > 2 {
                         // put(byte[], off, len)
                         let (src, off, len) = (
@@ -6071,16 +6119,7 @@ fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
                                 bytes.len()
                             );
                         }
-                        if let Some(bh) = backing(vm) {
-                            let bb = base(vm);
-                            if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(bh) {
-                                for (i, x) in bytes.iter().enumerate() {
-                                    if let Some(slot) = data.get_mut(bb + pos0 * es + i) {
-                                        *slot = V::I32(*x as i8 as i32);
-                                    }
-                                }
-                            }
-                        }
+                        nio_write_bytes(vm, this, pos0 * es, &bytes);
                         pseudo_set(vm, this, P_BBUF_POS, V::I32((pos0 + len) as i32));
                     } else {
                         // put(byte[]) / put(srcBuffer) / put(byte).
@@ -6144,16 +6183,7 @@ fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
                             v => elem_bytes(vm, v.unwrap_or(V::I32(0))),
                         };
                         let len = bytes.len();
-                        if let Some(bh) = backing(vm) {
-                            let bb = base(vm);
-                            if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(bh) {
-                                for (i, x) in bytes.iter().enumerate() {
-                                    if let Some(slot) = data.get_mut(bb + pos0 * es + i) {
-                                        *slot = V::I32(*x as i8 as i32);
-                                    }
-                                }
-                            }
-                        }
+                        nio_write_bytes(vm, this, pos0 * es, &bytes);
                         pseudo_set(vm, this, P_BBUF_POS, V::I32((pos0 + len / es) as i32));
                     }
                 }

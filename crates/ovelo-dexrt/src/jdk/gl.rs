@@ -893,7 +893,11 @@ pub(crate) fn gl_frame(vm: &mut Vm, view: u32, w: i32, h: i32) -> Vec<CanvasOp> 
                         &pts[..pts.len().min(8)]
                     )
                 }
-                CanvasOp::Bitmap { x, y, w, h, .. } => format!("Bitmap({x},{y},{w}x{h})"),
+                CanvasOp::Bitmap {
+                    x, y, w, h, paint, ..
+                } => {
+                    format!("Bitmap({x},{y},{w}x{h},{:?})", paint.tint_argb)
+                }
                 other => format!("{:?}", other)
                     .split('{')
                     .next()
