@@ -7834,6 +7834,8 @@ impl Vm {
                     || ((n == "getWidth" || n == "getHeight") && args.len() == 1)
                     || n == "measure-3p2s80s"
                     || n == "performRecompose" || n == "applyChanges" || n == "observeReads"
+                    || n == "requestRemeasure$ui" || n == "requestRelayout$ui" || n == "invalidate$ui"
+                    || n == "requestMeasure" || n == "markNodeAndSubtreesAsMeasurePending" || n == "rescheduleRemeasureOrRelayout$ui"
                     || n == "scheduleUpdate" || n == "invalidate" || n == "recordWrite"
                     || n == "composeRuntimeError" || n.starts_with("recompose")
                     || n == "placeChildren" || n.starts_with("placeAt") || n == "layoutChildren"

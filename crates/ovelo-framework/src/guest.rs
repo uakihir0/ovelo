@@ -2666,7 +2666,15 @@ pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, frame: u32, win_w: i32,
         // capture (blank screen). Once a stable tree reports no layout
         // request, leave its dex-computed frames alone instead of
         // re-running the whole solver twice a second.
-        if drive.layout && !parent_is_dex && needs_layout {
+        // Compose owners are never driven by the subtree-root logic: their
+        // parent is always a dex view (the ComposeView), so `parent_is_dex`
+        // stays true and measure is never re-driven. But the dex-side
+        // invalidation chain into the owner is broken in early-boot passes
+        // (zero-content measure consumes the dirty flags), so force-drive
+        // the measure while the owner still has a zero frame.
+        let compose_owner_zero = info.desc.contains("AndroidComposeView")
+            && info.frame.map(|f| f.2 - f.0 == 0 || f.3 - f.1 == 0).unwrap_or(true);
+        if drive.layout && (!parent_is_dex && needs_layout || compose_owner_zero) {
             *drove = true;
             // The root tracks the window: after a resize its stored
             // frame is stale, so re-measure at the new extent — the
