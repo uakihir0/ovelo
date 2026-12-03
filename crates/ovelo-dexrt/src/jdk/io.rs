@@ -8838,6 +8838,75 @@ fn socket_factory_call(
 #[cfg(test)]
 mod regex_matcher_tests {
     use super::*;
+    // Regression for the void-arm collapse bug class: in dispatchers whose
+    // match result feeds `.map(Some)`, a bare `None` arm collapsed to
+    // unhandled — void methods must answer Some(None). File.<init> was the
+    // loudest instance (1383 stub hits per Material Files startup).
+    #[test]
+    fn file_init_is_handled_void() {
+        let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(DexFile::open(bytes).unwrap()).unwrap();
+        let fh = vm.alloc_host("Ljava/io/File;", HostState::Empty);
+        let path = vm.heap.intern_str("/sdcard/x");
+        let r = file_call(&mut vm, "<init>", &[V::Ref(fh), V::Ref(path)]);
+        assert!(matches!(r, Some(None)), "ctor must answer handled-void");
+        // And the path must actually be stored.
+        let g = file_call(&mut vm, "getPath", &[V::Ref(fh)]);
+        match g {
+            Some(Some(V::Ref(_))) => {}
+            _ => panic!("getPath must answer the stored path"),
+        }
+    }
+
+    #[test]
+    fn json_obj_init_is_handled_void() {
+        let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(DexFile::open(bytes).unwrap()).unwrap();
+        let jh = vm.alloc_host("Lorg/json/JSONObject;", HostState::Map(vec![]));
+        let src = vm.heap.intern_str("{\"a\":1}");
+        let r = json_obj(&mut vm, "<init>", "", &[V::Ref(jh), V::Ref(src)]);
+        assert!(
+            matches!(r, Ok(Some(None))),
+            "ctor must answer handled-void, not collapse to unhandled"
+        );
+    }
+
+    #[test]
+    fn json_arr_init_is_handled_void() {
+        let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(DexFile::open(bytes).unwrap()).unwrap();
+        let jh = vm.alloc_host("Lorg/json/JSONArray;", HostState::List(vec![]));
+        let src = vm.heap.intern_str("[1,2]");
+        let r = json_arr(&mut vm, "<init>", &[V::Ref(jh), V::Ref(src)]);
+        assert!(
+            matches!(r, Some(None)),
+            "ctor must answer handled-void, not collapse to unhandled"
+        );
+    }
     use crate::Vm;
     use ovelo_dex::DexFile;
 
