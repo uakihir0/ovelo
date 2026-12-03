@@ -11481,6 +11481,29 @@ fn resources_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
                     if let Some(ev) = vm.apk_res.as_ref().and_then(|r| r.entry_value(id)) {
                         let ev = ev.clone();
                         fill_typed_value_ev(vm, tv, &ev, id);
+                    } else if (0x0101_0000..0x0102_0000).contains(&id) {
+                        // A framework ATTR id leaking into resource
+                        // resolution: androidx theme-attr resolution in
+                        // dex space can hand the raw attr id downstream
+                        // (textColorPrimary et al.), where real Android
+                        // would have produced the themed value. Resolving
+                        // it here keeps ColorStateListInflaterCompat on
+                        // the color branch instead of crashing into
+                        // getXml's NotFoundException.
+                        if let Some(color) = crate::theme_color_apk(vm, id)
+                            .or_else(|| crate::theme_color(vm, id))
+                        {
+                            fill_typed_value_ev(
+                                vm,
+                                tv,
+                                &ovelo_apk::arsc::EntryValue {
+                                    data_type: 0x1c,
+                                    data: color,
+                                    string: None,
+                                },
+                                id,
+                            );
+                        }
                     } else if let Some(color) = crate::res::framework_color(id) {
                         // android.R.color entries live in the framework
                         // table, not the APK arsc. ResourcesCompat still
