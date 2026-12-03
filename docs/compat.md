@@ -116,6 +116,9 @@ Legend:
 | Privacy Friendly Dicer (secuso) | `org.secuso.privacyfriendlydicer` | 🟢 | Real UI visually verified — welcome onboarding renders completely: title, isometric 3D die graphic with correct faces and pips, full-bleed color background, Okay button |
 | Applications Info | `com.oF2pks.applicationsinfo` | 🟡 | Toolbar with correct title renders; content area empty — installed-package enumeration unimplemented upstream |
 | GPS Locker | `com.github.mrrar.gps_locker` | 🟡 | Real UI with live state: Enable GPS row, Lock GPS checkbox, working Toast ("Service Started") — layout degraded (missing app bar, oversized text) |
+| Accordion (billthefarmer) | `org.billthefarmer.accordion` | 🟢 | Real UI visually verified — full instrument UI: bellows texture, button grid left+right, toolbar with settings and layout label — custom-drawn views correct |
+| Diary (billthefarmer) | `org.billthefarmer.diary` | 🟡 | Toolbar fully renders (navigation, calendar, search, overflow) plus pencil FAB; entry editing area blank — unverified whether empty-entry state is correct |
+| Tuner (billthefarmer) | `org.billthefarmer.tuner` | 🔴 | Lifecycle fully dispatches, then host process SIGSEGVs in the render loop — timing/race-dependent crash (does not reproduce under lldb), same family as Crossword |
 | OpenCamera | `net.sourceforge.opencamera` | 🟡 | Runs and renders real UI — first-run help dialog with correct text and buttons — but layout measurement is visibly wrong (button labels overlap/overflow); camera preview black (no guest camera hardware) |
 | Jellyfin | `org.jellyfin.mobile` | 🟡 | Launches without crashes; renders only a sparse dialog (Cancel button) — the app's core UI is WebView-based, which the runtime does not provide |
 
