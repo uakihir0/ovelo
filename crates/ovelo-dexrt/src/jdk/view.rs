@@ -210,6 +210,8 @@ const P_TAB_CONTENT: u32 = u32::MAX - 1157;
 const P_TAB_ACTIVITY: u32 = u32::MAX - 1158;
 const P_TAB_SPECS: u32 = u32::MAX - 1159;
 const P_TAB_CURRENT: u32 = u32::MAX - 1160;
+const P_TAB_INDEX: u32 = u32::MAX - 1161;
+const P_TAB_HOST: u32 = u32::MAX - 1162;
 
 /// Backing store key on a dex menu object (`Obj::Instance` — e.g.
 /// androidx `MenuBuilder`): the item list lives on a lazily-minted host
@@ -3120,11 +3122,23 @@ fn embedded_activity_content(vm: &mut Vm, intent: V) -> Option<u32> {
 
 fn tabhost_select(vm: &mut Vm, tabhost: u32, index: i32) {
     pseudo_set(vm, tabhost, P_TAB_CURRENT, V::I32(index));
+    let content_frame = find_in_tree(vm, tabhost, 0x0102_0011).unwrap_or(0);
     for (pos, spec) in tab_entries(vm, tabhost).iter().copied().enumerate() {
         if let V::Ref(spec_h) = spec {
             if let Some(V::Ref(content)) = pseudo_get(vm, spec_h, P_TAB_CONTENT) {
-                let vis = if pos as i32 == index { 0 } else { 8 };
-                pseudo_set(vm, content, P_VIS, V::I32(vis));
+                let selected = pos as i32 == index;
+                let parent = view_parent(vm, content);
+                if selected {
+                    if parent == 0 && content_frame != 0 {
+                        attach(vm, content_frame, V::Ref(content));
+                    }
+                    pseudo_set(vm, content, P_VIS, V::I32(0));
+                } else {
+                    if parent != 0 {
+                        detach(vm, parent, V::Ref(content), false);
+                    }
+                    pseudo_set(vm, content, P_VIS, V::I32(8));
+                }
                 mark_layout_requested(vm, content);
             }
         }
@@ -3157,6 +3171,8 @@ fn tabhost_add(vm: &mut Vm, tabhost: u32, spec: u32) {
         let btn = vm.alloc_host("Landroid/widget/Button;", HostState::Empty);
         pseudo_set(vm, btn, P_IS_VIEW, V::I32(1));
         pseudo_set(vm, btn, P_CLICKABLE, V::I32(1));
+        pseudo_set(vm, btn, P_TAB_INDEX, V::I32(index));
+        pseudo_set(vm, btn, P_TAB_HOST, V::Ref(tabhost));
         let label_v = jstr(vm, &label);
         pseudo_set(vm, btn, P_DATA, label_v);
         pseudo_set(vm, btn, P_TEXT, label_v);
@@ -5902,6 +5918,15 @@ pub(crate) fn call(
             Some(None)
         }
         "performClick" | "callOnClick" => {
+            if let (Some(V::Ref(tabhost)), Some(tab_index)) = (
+                pseudo_get(vm, this, P_TAB_HOST),
+                pseudo_get(vm, this, P_TAB_INDEX),
+            ) {
+                if tabhost != 0 {
+                    tabhost_select(vm, tabhost, i32v(tab_index));
+                    return Ok(Some(Some(V::I32(1))));
+                }
+            }
             let this_desc = class_of(vm, V::Ref(this));
             if this_desc.contains("Spinner")
                 || vm.assignable_desc(&this_desc, "Landroid/widget/Spinner;")
