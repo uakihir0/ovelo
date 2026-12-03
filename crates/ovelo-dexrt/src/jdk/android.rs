@@ -3530,11 +3530,88 @@ pub(crate) fn call(
                 Some(Some(V::I32(n as i32)))
             }
             "poll" => {
-                // poll(struct pollfd[], nfds, timeout): the array arrives
-                // as a guest int/byte buffer — answer "everything ready"
-                // rather than parsing the layout; callers proceed to a
-                // read that itself polls before consuming.
-                Some(Some(V::I32(1)))
+                // poll(StructPollfd[] fds, nfds, timeoutMs): callers check
+                // each fd's revents after the call — answering "ready"
+                // without writing revents back makes every consumer retry
+                // forever (Material Files burned the entire cooperative
+                // scheduler in exactly that loop, starving even the vsync
+                // cadence). Poll the real host fds and write revents into
+                // the guest structs.
+                // Static method: no receiver in args. The android.system
+                // surface has two overloads — poll(fds, nfds, timeout) and
+                // the StructPollfd convenience poll(fds, timeout) — so the
+                // fd count falls back to the array length when only two
+                // arguments arrive.
+                let arrv = args.first().copied();
+                let arr_len = match arrv {
+                    Some(V::Ref(ah)) => match vm.heap.get(ah) {
+                        Some(Obj::Array { data, .. }) => data.len(),
+                        _ => 0,
+                    },
+                    _ => 0,
+                };
+                let (nfds, timeout) = if args.len() >= 3 {
+                    (
+                        args.get(1).copied().map(i32v).unwrap_or(0).max(0) as usize,
+                        args.get(2).copied().map(i32v).unwrap_or(0),
+                    )
+                } else {
+                    (arr_len, args.get(1).copied().map(i32v).unwrap_or(0))
+                };
+                let timeout = if timeout < 0 { 0 } else { timeout.min(250) };
+                let mut pfds: Vec<OsPollFd> = Vec::new();
+                let mut objs: Vec<u32> = Vec::new();
+                if let Some(V::Ref(ah)) = arrv {
+                    let items: Vec<V> = match vm.heap.get(ah) {
+                        Some(Obj::Array { data, .. }) => data.clone(),
+                        _ => Vec::new(),
+                    };
+                    for item in items.iter().take(nfds.min(64)) {
+                        let oh = match item {
+                            V::Ref(h) => *h,
+                            _ => 0,
+                        };
+                        objs.push(oh);
+                        // StructPollfd.fd is a FileDescriptor object —
+                        // the raw int lives inside that, not on the struct.
+                        let fdobj = guest_field_ref(vm, oh, "fd");
+                        let fd = os_fd_of(vm, fdobj);
+                        // events field: poll what the guest asked for when
+                        // readable, defaulting to POLLIN.
+                        let events = guest_ifield(vm, oh, "events")
+                            .unwrap_or(OS_POLLIN as i32) as i16;
+                        pfds.push(OsPollFd {
+                            fd: fd.max(0),
+                            events,
+                            revents: 0,
+                        });
+                    }
+                }
+                let n = if pfds.is_empty() {
+                    0
+                } else {
+                    unsafe { poll(pfds.as_mut_ptr(), pfds.len() as u32, timeout) }
+                };
+                let mut ready = 0i32;
+                for (i, pfd) in pfds.iter().enumerate() {
+                    if pfd.revents != 0 {
+                        ready += 1;
+                    }
+                    if let Some(oh) = objs.get(i).copied() {
+                        set_guest_ifield(vm, oh, "revents", V::I32(pfd.revents as i32));
+                    }
+                }
+                let _ = n;
+                if crate::dbg_flag("OVELO_OSDBG") {
+                    let desc: Vec<String> = pfds
+                        .iter()
+                        .map(|p| format!("fd{}:r{:x}", p.fd, p.revents))
+                        .collect();
+                    eprintln!(
+                        "[osdbg] poll nfds={nfds} timeout={timeout} ready={ready} {desc:?}"
+                    );
+                }
+                Some(Some(V::I32(ready)))
             }
             "write" => {
                 let fd = os_fd_of(vm, args.first().copied());
@@ -11846,6 +11923,45 @@ struct OsPollFd {
 }
 
 const OS_POLLIN: i16 = 0x0001;
+
+/// Read a reference-valued instance field of a guest object by name.
+fn guest_field_ref(vm: &mut Vm, h: u32, name: &str) -> Option<V> {
+    let cls = class_of(vm, V::Ref(h));
+    let f = vm
+        .field_index_of(&cls, name)
+        .map(|g| vm.canon_field(g))?;
+    if let Some(Obj::Instance { fields, .. }) = vm.heap.get(h) {
+        fields.get(&f).copied()
+    } else {
+        None
+    }
+}
+
+/// Read an int-valued instance field of a guest object by name.
+fn guest_ifield(vm: &mut Vm, h: u32, name: &str) -> Option<i32> {
+    let cls = class_of(vm, V::Ref(h));
+    let f = vm
+        .field_index_of(&cls, name)
+        .map(|g| vm.canon_field(g))?;
+    if let Some(Obj::Instance { fields, .. }) = vm.heap.get(h) {
+        fields.get(&f).map(|v| i32v(*v))
+    } else {
+        None
+    }
+}
+
+/// Write an int-valued instance field of a guest object by name.
+fn set_guest_ifield(vm: &mut Vm, h: u32, name: &str, v: V) {
+    let cls = class_of(vm, V::Ref(h));
+    if let Some(f) = vm
+        .field_index_of(&cls, name)
+        .map(|g| vm.canon_field(g))
+    {
+        if let Some(Obj::Instance { fields, .. }) = vm.heap.get_mut(h) {
+            fields.insert(f, v);
+        }
+    }
+}
 
 /// Extract the integer host fd from a FileDescriptor-ish argument:
 /// guest objects carry a dex `fd` int field; host carriers keep it in
