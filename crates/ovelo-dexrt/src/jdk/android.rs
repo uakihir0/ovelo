@@ -1454,18 +1454,6 @@ pub(crate) fn call(
             "of" => Some(Some(host(vm, class, HostState::Empty))),
             _ => None,
         }
-    } else if class == "Landroid/database/sqlite/SQLiteDatabase;"
-        || class == "Landroid/database/sqlite/SQLiteOpenHelper;"
-    {
-        // Cache-size and configuration knobs — advisory under the host
-        // sqlite layer; writes succeed silently.
-        match name {
-            "setMaxSqlCacheSize" | "setPageSize" | "setJournalMode" | "setLocale"
-            | "setForeignKeyConstraintsEnabled" | "enableWriteAheadLogging" => Some(None),
-            "getMaxSqlCacheSize" | "getPageSize" => Some(Some(V::I32(4096))),
-            "isOpen" => Some(Some(V::I32(1))),
-            _ => None,
-        }
     } else if class == "Lorg/conscrypt/Conscrypt;" {
         // Conscrypt is not bundled — isAvailable false is the truthful
         // answer and callers uniformly gate on it.
