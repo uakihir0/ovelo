@@ -1275,8 +1275,22 @@ pub(crate) fn invalid_seq(vm: &Vm, h: u32) -> i32 {
 }
 
 pub(crate) fn bump_invalid_seq(vm: &mut Vm, h: u32) {
-    let n = pint(vm, h, P_INVALID_SEQ);
-    pseudo_set(vm, h, P_INVALID_SEQ, V::I32(n.wrapping_add(1)));
+    // Android invalidation dirties the ancestor chain: a parent that
+    // manually composites a child must repaint even when only the
+    // child's contents changed. Compose software layers depend on this
+    // because their container splices child captures into its own.
+    let mut cur = h;
+    for _ in 0..64 {
+        if cur == 0 {
+            break;
+        }
+        let n = pint(vm, cur, P_INVALID_SEQ);
+        pseudo_set(vm, cur, P_INVALID_SEQ, V::I32(n.wrapping_add(1)));
+        cur = match pseudo_get(vm, cur, P_PARENT) {
+            Some(V::Ref(parent)) => parent,
+            _ => 0,
+        };
+    }
     vm.draw_gen = vm.draw_gen.wrapping_add(1);
 }
 
