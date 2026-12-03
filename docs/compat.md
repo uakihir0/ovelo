@@ -73,6 +73,7 @@ Legend:
 | Simple Chess Clock | `com.chessclock.android` | 🟢 | Real UI visually verified — both player clocks render large white "10:00" digits on the two clock areas (since #300 crash fix + #303 weight-measure fix); minor centering cosmetics remain |
 | Bad Pixels | `tk.al54.dev.badpixels` | 🟢 | Correct initial state — black fullscreen, centered white title/instructions/version text |
 | Signboard | `com.veszelovszki.signboard` | 🟢 | Big-text display renders exactly right — black fullscreen with centered white placeholder text |
+| Libra | `de.markusfisch.android.libra` | 🟢 | Real UI visually verified — first-run screen renders Preferences action, centered "No issues yet." empty-state text, + FAB bottom-right; zero exceptions; strings confirmed genuine app resources |
 | Solver | `org.billthefarmer.solver` | 🟢 | Real UI visually verified — wordle-solver letter grid with green/yellow rows, cell borders, input text, action bar all render |
 | Specie | `org.billthefarmer.specie` | 🟢 | Real UI visually verified — live exchange rates fetched over network (timestamped), pixel-crisp flag images, properly spaced currency rows |
 | Scope | `org.billthefarmer.scope` | 🟢 | Real UI visually verified — oscilloscope graticule grid (green lines on black) fills the display, action bar controls render |
