@@ -11198,7 +11198,12 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
                         // simply renders nothing.
                         _ if fastscroll == Some(true) => host(
                             vm,
-                            "Landroid/graphics/drawable/ColorDrawable;",
+                            // RecyclerView's constructor check-casts the
+                            // fastScroll thumb/track drawables to
+                            // StateListDrawable — a ColorDrawable stand-in
+                            // threw and killed the whole inflation
+                            // (AnkiDroid deck list never built).
+                            "Landroid/graphics/drawable/StateListDrawable;",
                             HostState::Slot(V::I32(0)),
                         ),
                         _ => V::Ref(0),
