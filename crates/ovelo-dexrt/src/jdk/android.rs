@@ -10575,6 +10575,46 @@ fn context_call(
                     }
                 }
                 if name == "startActivityForResult"
+                    && action.as_deref()
+                        == Some("androidx.activity.result.contract.action.REQUEST_PERMISSIONS")
+                {
+                    // Modern androidx permission contract: there is no system
+                    // permission dialog here, so grant everything asked and
+                    // deliver the result synchronously — same shape as the
+                    // document-picker completions below.
+                    let key = jstr(vm, "androidx.activity.result.contract.extra.PERMISSIONS");
+                    let mut names: Vec<String> = Vec::new();
+                    if let Some(V::Ref(ah)) = intent_map_get(vm, ih, key) {
+                        if let Some(Obj::Array { data, .. }) = vm.heap.get(ah) {
+                            names = data.iter().filter_map(|v| sv(vm, *v)).collect();
+                        }
+                    }
+                    for p in &names {
+                        vm.granted_permissions.insert(p.clone());
+                    }
+                    let results = vm.heap.alloc(Obj::Array {
+                        elem: "I".to_string(),
+                        data: vec![V::I32(0); names.len()],
+                    });
+                    let data = host(vm, "Landroid/content/Intent;", HostState::Map(vec![]));
+                    if let V::Ref(dh) = data {
+                        let gk = jstr(
+                            vm,
+                            "androidx.activity.result.contract.extra.PERMISSION_GRANT_RESULTS",
+                        );
+                        intent_map_put(vm, dh, gk, V::Ref(results));
+                    }
+                    let request = args.get(2).map(|v| i32v(*v)).unwrap_or(-1);
+                    if let (V::Ref(caller), true) = (args[0], request >= 0) {
+                        let _ = vm.call_virtual(
+                            caller,
+                            "onActivityResult",
+                            &[V::I32(request), V::I32(-1), data],
+                        );
+                    }
+                    return Ok(Some(Some(V::I32(0))));
+                }
+                if name == "startActivityForResult"
                     && action.as_deref() == Some("android.intent.action.CREATE_DOCUMENT")
                 {
                     // macOS has no system SAF picker. Complete the contract
