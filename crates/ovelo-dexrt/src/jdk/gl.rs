@@ -8,7 +8,7 @@ use hashbrown::HashMap;
 use std::sync::Arc;
 use std::sync::Mutex;
 
-use super::{host, i32v, pseudo_get, pseudo_set};
+use super::{host, i32v, i64v, pseudo_get, pseudo_set};
 use crate::value::{CanvasOp, HostState, Obj, PaintState, V};
 use crate::{Rt, Vm};
 
@@ -298,6 +298,7 @@ fn f32v(v: &V) -> f32 {
 /// Byte at `off` for byte-addressable buffer contents — either a
 /// `Bytes` host blob or a `byte[]` behind `HostState::Slot`
 /// (`ByteBuffer.allocate`/`allocateDirect`).
+#[allow(unsafe_code)]
 fn byte_at(vm: &Vm, buf: u32, off: usize) -> u8 {
     match vm.heap.get(buf) {
         Some(Obj::Host {
@@ -311,6 +312,21 @@ fn byte_at(vm: &Vm, buf: u32, off: usize) -> u8 {
             Some(Obj::Array { data, .. }) => data.get(off).map(|v| i32v(*v) as u8).unwrap_or(0),
             _ => 0,
         },
+        Some(Obj::Host { .. }) => {
+            // JNI NewDirectByteBuffer memory (libgdx BufferUtils
+            // unsafe buffers) is process memory, not a Java byte[].
+            let addr = pseudo_get(vm, buf, super::P_DATA)
+                .map(|v| i64v(v).max(0) as usize)
+                .unwrap_or(0);
+            let cap = pseudo_get(vm, buf, super::P_FLAGS)
+                .map(|v| i64v(v).max(0) as usize)
+                .unwrap_or(0);
+            if addr != 0 && off < cap {
+                unsafe { ((addr + off) as *const u8).read_unaligned() }
+            } else {
+                0
+            }
+        }
         _ => 0,
     }
 }
@@ -388,18 +404,24 @@ fn elem_w(ty: i32) -> usize {
 /// is the entry index (vertex number); returns the component values
 /// packed into a `[f32; 4]` (unused lanes 0).
 fn read_arr(vm: &Vm, a: &Arr, idx: i32) -> [f32; 4] {
+    read_arr_off(vm, a, idx, bbuf_pos(vm, a.buf))
+}
+
+fn read_arr_off(vm: &Vm, a: &Arr, idx: i32, pos: usize) -> [f32; 4] {
     // GL default for missing components is (0, 0, 0, 1).
     let mut o = [0.0f32, 0.0, 0.0, 1.0];
-    let pos = bbuf_pos(vm, a.buf);
     if let Some(arr) = elem_arr(vm, a.buf) {
         // Typed view (FloatBuffer/IntBuffer): one element per
-        // component; `stride` arrives in bytes.
+        // component; positions are byte-normalized by bbuf_pos, so
+        // convert back to elements here. `stride` arrives in bytes.
+        let esz = i32v(pseudo_get(vm, a.buf, super::P_BBUF_ESZ).unwrap_or(V::I32(4))).clamp(1, 8)
+            as usize;
         let stride = if a.stride > 0 {
-            (a.stride as usize) / 4
+            (a.stride as usize) / esz
         } else {
             a.size.max(1) as usize
         };
-        let base = pos + idx.max(0) as usize * stride;
+        let base = pos / esz + idx.max(0) as usize * stride;
         for (k, o) in o.iter_mut().enumerate().take(a.size.clamp(0, 4) as usize) {
             let v = elem_at(vm, arr, base + k);
             *o = match a.ty {
@@ -417,16 +439,7 @@ fn read_arr(vm: &Vm, a: &Arr, idx: i32) -> [f32; 4] {
     } else {
         a.size.max(1) as usize * w
     };
-    // `Bytes` blobs keep an element-space position (typed buffers);
-    // `byte[]` views are already byte-addressed.
-    let pos_bytes = match vm.heap.get(a.buf) {
-        Some(Obj::Host {
-            state: HostState::Bytes(..),
-            ..
-        }) => pos * w,
-        _ => pos,
-    };
-    let base = pos_bytes + idx.max(0) as usize * stride;
+    let base = pos + idx.max(0) as usize * stride;
     let rd = |at: usize, n: usize| -> u64 {
         let mut v = 0u64;
         for k in 0..n {
@@ -856,11 +869,43 @@ pub(crate) fn gl_frame(vm: &mut Vm, view: u32, w: i32, h: i32) -> Vec<CanvasOp> 
         ops.extend(state(GL20, |s| to_ops(s)));
     }
     if crate::dbg_flag("OVELO_DRAWDBG") {
+        let brief: Vec<String> = ops
+            .iter()
+            .take(12)
+            .map(|op| match op {
+                CanvasOp::Color { argb, .. } => format!("Color({argb:#x})"),
+                CanvasOp::Rect { l, t, r, b, paint } => {
+                    format!("Rect({l},{t},{r},{b},{:#x})", paint.argb)
+                }
+                CanvasOp::Line {
+                    x0,
+                    y0,
+                    x1,
+                    y1,
+                    paint,
+                } => {
+                    format!("Line({x0},{y0},{x1},{y1},{:#x})", paint.argb)
+                }
+                CanvasOp::FillPoly { pts, argb } => {
+                    format!(
+                        "Poly(n{}, {:?}, {argb:#x})",
+                        pts.len() / 2,
+                        &pts[..pts.len().min(8)]
+                    )
+                }
+                CanvasOp::Bitmap { x, y, w, h, .. } => format!("Bitmap({x},{y},{w}x{h})"),
+                other => format!("{:?}", other)
+                    .split('{')
+                    .next()
+                    .unwrap_or("op")
+                    .to_string(),
+            })
+            .collect();
         eprintln!(
             "[gldbg] onDrawFrame {w}x{h} -> {} ops err={:?} first={:?}",
             ops.len(),
             r.as_ref().err().map(|e| format!("{e}")),
-            ops.iter().take(3).collect::<Vec<_>>()
+            brief
         );
     }
     ops
@@ -1709,7 +1754,7 @@ fn attr_at(vm: &Vm, st: &GlState, a: &Attrib, i: usize) -> [f32; 4] {
             ty: a.ty,
             stride: a.stride,
         };
-        let mut c = read_arr(vm, &arr, i as i32);
+        let mut c = read_arr_off(vm, &arr, i as i32, a.off);
         if a.ty == 0x1401 && !a.normalized {
             for v in &mut c {
                 *v /= 255.0;
@@ -1894,6 +1939,13 @@ fn mvp_uniform(st: &GlState) -> Option<[f32; 16]> {
         out
     };
     if let Some(m) = mat_at(&|n| n.contains("mvp")) {
+        return Some(m);
+    }
+    // Names such as libgdx's `u_projModelView` already are the full
+    // composite. If they also matched the independent proj/model
+    // probes below, the matrix would be multiplied by itself.
+    if let Some(m) = mat_at(&|n| n.contains("proj") && (n.contains("model") || n.contains("view")))
+    {
         return Some(m);
     }
     // KorGE's 2D orthographic projection buffer is a packed engine
@@ -2599,7 +2651,12 @@ pub(crate) fn call_static(
             let idx = i(0);
             state(GL20, |s| {
                 let (buf, off) = match args.get(5).copied().unwrap_or(V::I32(0)) {
-                    V::Ref(h) => (h as i32, 0),
+                    // GLES captures the memory pointer denoted by the
+                    // Buffer's position at this call. libgdx mutates one
+                    // shared FloatBuffer while binding every attribute,
+                    // so using the object's later position collapses all
+                    // attributes onto the same bytes.
+                    V::Ref(h) => (h as i32, bbuf_pos(vm, h)),
                     o => (-s.vbo_arr, i32v(o).max(0) as usize),
                 };
                 s.attribs.insert(

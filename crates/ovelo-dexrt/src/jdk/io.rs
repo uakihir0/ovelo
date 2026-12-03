@@ -5630,6 +5630,7 @@ fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
                 Some(Obj::Array { data, .. }) => Some(data.len()),
                 _ => None,
             })
+            .or_else(|| pseudo_get(vm, this, P_FLAGS).map(|v| i64v(v).max(0) as usize))
             .unwrap_or(0)
             .saturating_sub(base(vm))
             / esz(vm)
@@ -5707,12 +5708,27 @@ fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
                 "asShortBuffer" => ("Ljava/nio/ShortBuffer;", 2),
                 _ => ("Ljava/nio/CharBuffer;", 2),
             };
-            let b = backing(vm).map(V::Ref).unwrap_or(V::I32(0));
             let base0 = base(vm) + bpos(vm) * esz(vm);
-            let v = host(vm, desc, HostState::Slot(b));
+            let raw = pseudo_get(vm, this, P_DATA).map(|v| i64v(v).max(0) as usize);
+            let v = if let Some(addr) = raw.filter(|a| *a != 0) {
+                // JNI NewDirectByteBuffer memory has no Java backing
+                // array. Views share the same raw allocation, shifted
+                // by the parent's current byte position.
+                let v = host(vm, desc, HostState::Empty);
+                if let V::Ref(h) = v {
+                    pseudo_set(vm, h, P_DATA, V::I64((addr + base0) as i64));
+                    if let Some(c) = pseudo_get(vm, this, P_FLAGS) {
+                        pseudo_set(vm, h, P_FLAGS, c);
+                    }
+                }
+                v
+            } else {
+                let b = backing(vm).map(V::Ref).unwrap_or(V::I32(0));
+                host(vm, desc, HostState::Slot(b))
+            };
             if let V::Ref(h) = v {
                 pseudo_set(vm, h, P_BBUF_ESZ, V::I32(w));
-                if base0 != 0 {
+                if raw.is_none() && base0 != 0 {
                     pseudo_set(vm, h, P_BBUF_BASE, V::I32(base0 as i32));
                 }
                 if let Some(o) = pseudo_get(vm, this, P_BBUF_ORD) {
