@@ -3478,7 +3478,18 @@ impl Vm {
             for act in std::mem::take(&mut self.pending_recreate) {
                 let _ = self.call_virtual(act, "onPause", &[]);
                 let _ = self.call_virtual(act, "onStop", &[]);
-                let _ = self.call_virtual(act, "onCreate", &[V::Ref(0)]);
+                // Do NOT re-run onCreate on the recycled instance. AOSP
+                // constructs a fresh activity object for a recreate;
+                // ovelo reuses the same one, and re-running onCreate is
+                // strictly harmful there: androidx's
+                // SavedStateRegistry.performRestore is not idempotent, so
+                // the re-entry throws "already restored" at the first
+                // statement of the chain — nothing of the second onCreate
+                // executes anyway, and the crash plus the re-injected
+                // ReportFragment/lifecycle observers corrupt the observer
+                // chains (every observer fires twice; the second
+                // consumeRestoredStateForKey throws). onStart/onResume
+                // still re-run so the resumed-state machine advances.
                 let _ = self.call_virtual(act, "onStart", &[]);
                 let _ = self.call_virtual(act, "onResume", &[]);
             }
