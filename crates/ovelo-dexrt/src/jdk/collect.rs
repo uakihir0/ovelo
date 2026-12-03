@@ -463,6 +463,14 @@ fn is_set_obj(vm: &Vm, v: V) -> bool {
 }
 
 fn enqueue_executor_task(vm: &mut Vm, ex: u32, r: u32) {
+    if crate::dbg_flag("OVELO_DRAINDBG") {
+        let cls = vm
+            .heap
+            .class_of(r)
+            .and_then(|ci| vm.type_desc_of(ci).ok())
+            .unwrap_or_default();
+        eprintln!("[drain] exq ex={ex} r={r} {cls} single={}", vm.single_executors.contains(&ex));
+    }
     if vm.single_executors.contains(&ex) && vm.executor_active.contains_key(&ex) {
         vm.executor_queues.entry(ex).or_default().push_back(r);
     } else {
