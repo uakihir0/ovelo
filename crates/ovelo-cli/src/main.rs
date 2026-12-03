@@ -1259,6 +1259,30 @@ fn register_compat_shims(
         );
     }
 }
+
+fn theme_or_platform_default(
+    manifest: &ovelo_apk::manifest::ManifestInfo,
+    activity: Option<&str>,
+) -> u32 {
+    activity
+        .and_then(|name| manifest.activity_themes.get(name).copied())
+        .or(manifest.theme)
+        .unwrap_or_else(|| {
+            // Android chooses the platform default theme from the target
+            // SDK. With no targetSdkVersion, that value defaults to
+            // minSdkVersion. Pre-Holo apps keep the original light theme;
+            // API 11+ defaults are the dark Holo/Material families.
+            let target = manifest.target_sdk.or(manifest.min_sdk).unwrap_or(1);
+            if target >= 21 {
+                0x0103_0224 // Theme.Material
+            } else if target >= 11 {
+                0x0103_006b // Theme.Holo
+            } else {
+                0
+            }
+        })
+}
+
 /// Intent) — the target replaces the finished one on the same VM and
 /// window (single-task model). Its own `android:theme` and the caller's
 /// Intent come along. Bounded: a chain of redirects still terminates.
@@ -1281,12 +1305,7 @@ fn drain_pending_activity(
             .trim_end_matches(';')
             .replace('/', ".");
         let prev_theme = vm.theme_id;
-        vm.theme_id = manifest
-            .activity_themes
-            .get(&qualified)
-            .copied()
-            .or(manifest.theme)
-            .unwrap_or(0);
+        vm.theme_id = theme_or_platform_default(manifest, Some(&qualified));
         match vm.instantiate(&next) {
             Ok(h2) => {
                 println!("activity {} (started)", disp(&next));
@@ -2090,13 +2109,7 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                     }
                 }
                 v.apk_res = ovelo_dexrt::res::ApkResources::open(bytes.clone()).map(Box::new);
-                v.theme_id = info
-                    .manifest
-                    .activity_themes
-                    .get(&launcher)
-                    .copied()
-                    .or(info.manifest.theme)
-                    .unwrap_or(0);
+                v.theme_id = theme_or_platform_default(&info.manifest, Some(&launcher));
                 // Install-time grants: manifest <uses-permission> ∩
                 // normal-level; the rest stay denied until the app
                 // calls requestPermissions.
