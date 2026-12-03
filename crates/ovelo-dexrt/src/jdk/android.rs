@@ -15188,6 +15188,13 @@ fn prefs_file(vm: &mut Vm, file: &str) -> V {
     }
     let mut entries = Vec::new();
     let path = io::fspath(vm, &format!("/data/local/ovelo/shared_prefs/{file}.xml"));
+    if std::env::var("OVELO_PREFDBG").is_ok() {
+        eprintln!(
+            "prefdbg load-path file={file} path={} exists={}",
+            path.display(),
+            path.exists()
+        );
+    }
     if let Ok(xml) = std::fs::read_to_string(&path) {
         for line in xml.lines().map(str::trim_start) {
             let Some(name) = pref_name(line) else {
@@ -15246,8 +15253,21 @@ fn prefs_file(vm: &mut Vm, file: &str) -> V {
     ) else {
         unreachable!()
     };
+    if std::env::var("OVELO_PREFDBG").is_ok() {
+        eprintln!("prefdbg load file={file} entries={}", entries_len(&vm, h));
+    }
     vm.prefs_files.insert(file.to_string(), h);
     V::Ref(h)
+}
+
+fn entries_len(vm: &Vm, h: u32) -> usize {
+    match vm.heap.get(h) {
+        Some(Obj::Host {
+            state: HostState::Map(m),
+            ..
+        }) => m.len(),
+        _ => 0,
+    }
 }
 
 fn save_prefs(vm: &mut Vm, file: &str, h: u32) {
