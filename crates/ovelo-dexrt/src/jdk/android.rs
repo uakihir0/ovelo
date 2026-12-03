@@ -1230,7 +1230,10 @@ pub(crate) fn call(
             while out.len() < n {
                 out.push(V::I32(0));
             }
-            let h = vm.heap.alloc(Obj::Array { elem: "I".into(), data: out });
+            let h = vm.heap.alloc(Obj::Array {
+                elem: "I".into(),
+                data: out,
+            });
             return Ok(Some(Some(V::Ref(h))));
         }
         // StateSet.isWildcard/stateSetMatches: default-permissive true.
@@ -1257,20 +1260,32 @@ pub(crate) fn call(
             "getSystemContext" | "getSystemUiContext" => {
                 Some(Some(fw_singleton(vm, "Landroid/app/ContextImpl;")))
             }
-            "getPackageManager" => Some(Some(fw_singleton(vm, "Landroid/content/pm/IPackageManager$Stub$Proxy;"))),
+            "getPackageManager" => Some(Some(fw_singleton(
+                vm,
+                "Landroid/content/pm/IPackageManager$Stub$Proxy;",
+            ))),
             "isSystemMainThread" | "inCafeSanUser" => Some(Some(V::I32(1))),
-            "getProcessName" => { let p = vm.guest_package.clone().unwrap_or_default(); Some(Some(jstr(vm, &p))) }
+            "getProcessName" => {
+                let p = vm.guest_package.clone().unwrap_or_default();
+                Some(Some(jstr(vm, &p)))
+            }
             _ => None,
         }
     } else if class == "Landroid/view/WindowManagerGlobal;" {
         match name {
             "getInstance" => Some(Some(fw_singleton(vm, "Landroid/view/WindowManagerGlobal;"))),
-            "getWindowManagerService" => {
-                Some(Some(fw_singleton(vm, "Landroid/view/IWindowManager$Stub$Proxy;")))
-            }
-            "getWindowSession" => Some(Some(fw_singleton(vm, "Landroid/view/IWindowSession$Stub$Proxy;"))),
+            "getWindowManagerService" => Some(Some(fw_singleton(
+                vm,
+                "Landroid/view/IWindowManager$Stub$Proxy;",
+            ))),
+            "getWindowSession" => Some(Some(fw_singleton(
+                vm,
+                "Landroid/view/IWindowSession$Stub$Proxy;",
+            ))),
             "getViewRootImplCount" | "getRootViewsSize" => Some(Some(V::I32(0))),
-            "getRootViews" | "getRootView" => Some(Some(host(vm, "Ljava/util/ArrayList;", HostState::Empty))),
+            "getRootViews" | "getRootView" => {
+                Some(Some(host(vm, "Ljava/util/ArrayList;", HostState::Empty)))
+            }
             _ => None,
         }
     } else if class == "Landroid/webkit/MimeTypeMap;" {
@@ -1580,7 +1595,9 @@ pub(crate) fn call(
         // No accessibility services exist in the guest: every query is
         // false/empty, and interaction listeners never fire.
         match name {
-            "isEnabled" | "isTouchExplorationEnabled" | "isHighTextContrastEnabled"
+            "isEnabled"
+            | "isTouchExplorationEnabled"
+            | "isHighTextContrastEnabled"
             | "isAudioDescriptionEnabled" => Some(Some(V::I32(0))),
             "sendAccessibilityEvent" | "interrupt" => Some(None),
             _ => None,
@@ -1798,7 +1815,11 @@ pub(crate) fn call(
                 // launchers enumerate apps per profile, so an empty list
                 // would mean an empty app drawer.
                 let me = host(vm, "Landroid/os/UserHandle;", HostState::Slot(V::I32(0)));
-                Some(Some(host(vm, "Ljava/util/ArrayList;", HostState::List(vec![me]))))
+                Some(Some(host(
+                    vm,
+                    "Ljava/util/ArrayList;",
+                    HostState::List(vec![me]),
+                )))
             }
             _ => None,
         }
@@ -2153,9 +2174,11 @@ pub(crate) fn call(
             // Never null per the platform contract. A single-guest runtime
             // has no other installed apps to enumerate, but launchers
             // iterate the result unconditionally (KISS onResume cascade).
-            "getActivityList" | "getProfiles" => {
-                Some(Some(host(vm, "Ljava/util/ArrayList;", HostState::List(vec![]))))
-            }
+            "getActivityList" | "getProfiles" => Some(Some(host(
+                vm,
+                "Ljava/util/ArrayList;",
+                HostState::List(vec![]),
+            ))),
             _ => None,
         }
     } else if class == "Landroid/content/pm/SigningInfo;" {
@@ -3013,8 +3036,7 @@ pub(crate) fn call(
         // Mode-bit predicates — asm-generic values, no per-version drift.
         let bits = |m: i32| -> (i32, i32) { (m & 0o170000, m) };
         match name {
-            "S_ISREG" | "S_ISDIR" | "S_ISLNK" | "S_ISCHR" | "S_ISBLK" | "S_ISFIFO"
-            | "S_ISSOCK" => {
+            "S_ISREG" | "S_ISDIR" | "S_ISLNK" | "S_ISCHR" | "S_ISBLK" | "S_ISFIFO" | "S_ISSOCK" => {
                 let m = match args.first() {
                     Some(V::I32(m)) => *m,
                     _ => 0,
@@ -3041,17 +3063,25 @@ pub(crate) fn call(
             // crashes when no primary volume shows up.
             "getStorageVolumes" | "getVolumeList" => {
                 let vol = host(vm, "Landroid/os/storage/StorageVolume;", HostState::Empty);
-                Some(Some(host(vm, "Ljava/util/ArrayList;", HostState::List(vec![vol]))))
+                Some(Some(host(
+                    vm,
+                    "Ljava/util/ArrayList;",
+                    HostState::List(vec![vol]),
+                )))
             }
-            "getPrimaryStorageVolume" => {
-                Some(Some(host(vm, "Landroid/os/storage/StorageVolume;", HostState::Empty)))
-            }
+            "getPrimaryStorageVolume" => Some(Some(host(
+                vm,
+                "Landroid/os/storage/StorageVolume;",
+                HostState::Empty,
+            ))),
             // Per-file lookup — the sandbox has exactly one volume and every
             // guest path lives inside it, so this is the primary volume for
             // any argument (null on real android only for unmounted paths).
-            "getStorageVolume" => {
-                Some(Some(host(vm, "Landroid/os/storage/StorageVolume;", HostState::Empty)))
-            }
+            "getStorageVolume" => Some(Some(host(
+                vm,
+                "Landroid/os/storage/StorageVolume;",
+                HostState::Empty,
+            ))),
             _ => Some(None),
         }
     } else if class == "Landroid/os/storage/StorageVolume;" {
@@ -3844,9 +3874,11 @@ pub(crate) fn call(
             // Android never returns null here — an empty list when no
             // channels exist. Tusky iterates the result unconditionally
             // in Application.onCreate and NPEs on a null stub.
-            "getNotificationChannels" | "getNotificationChannelGroups" => {
-                Some(Some(host(vm, "Ljava/util/ArrayList;", HostState::List(vec![]))))
-            }
+            "getNotificationChannels" | "getNotificationChannelGroups" => Some(Some(host(
+                vm,
+                "Ljava/util/ArrayList;",
+                HostState::List(vec![]),
+            ))),
             _ => Some(Some(V::Ref(0))),
         }
     } else if class == "Landroid/database/Cursor;"
@@ -3962,7 +3994,11 @@ pub(crate) fn call(
             "ofFloat" | "ofInt" | "ofArgb" | "ofObject" | "ofPropertyValuesHolder" => {
                 let desc = if class == "Landroid/animation/AnimatorSet;" {
                     "Landroid/animation/AnimatorSet;"
-                } else if name == "ofFloat" || name == "ofInt" || name == "ofArgb" || name == "ofObject" {
+                } else if name == "ofFloat"
+                    || name == "ofInt"
+                    || name == "ofArgb"
+                    || name == "ofObject"
+                {
                     if class == "Landroid/animation/ObjectAnimator;" {
                         "Landroid/animation/ObjectAnimator;"
                     } else {
@@ -3986,8 +4022,12 @@ pub(crate) fn call(
                 }
             }
             "setInterpolator" => Some(None),
-            "addUpdateListener" | "addListener" | "addPauseListener"
-            | "removeUpdateListener" | "removeListener" | "removeAllListeners" => Some(None),
+            "addUpdateListener"
+            | "addListener"
+            | "addPauseListener"
+            | "removeUpdateListener"
+            | "removeListener"
+            | "removeAllListeners" => Some(None),
             "start" | "cancel" | "end" | "reverse" | "pause" | "resume" | "setupStartValues"
             | "setupEndValues" => Some(None),
             "isRunning" | "isStarted" | "isPaused" => Some(Some(V::I32(0))),
@@ -6267,9 +6307,12 @@ fn urimatcher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>>
             Ok(Some(None))
         }
         "addURI" => {
-            let (Some(V::Ref(h)), Some(auth), Some(path), Some(code)) =
-                (args.first().copied(), args.get(1).copied(), args.get(2).copied(), args.get(3).copied())
-            else {
+            let (Some(V::Ref(h)), Some(auth), Some(path), Some(code)) = (
+                args.first().copied(),
+                args.get(1).copied(),
+                args.get(2).copied(),
+                args.get(3).copied(),
+            ) else {
                 return Ok(Some(None));
             };
             let sval = |vm: &Vm, v: V| -> String {
@@ -6290,7 +6333,9 @@ fn urimatcher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>>
             Ok(Some(None))
         }
         "match" => {
-            let (Some(V::Ref(h)), Some(V::Ref(uri))) = (args.first().copied(), args.get(1).copied()) else {
+            let (Some(V::Ref(h)), Some(V::Ref(uri))) =
+                (args.first().copied(), args.get(1).copied())
+            else {
                 return Ok(Some(Some(V::I32(-1))));
             };
             let uri_str = match vm.heap.get(uri) {
@@ -6305,9 +6350,15 @@ fn urimatcher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>>
             };
             // Split scheme://authority/path into parts without a real
             // URL parser — provider URIs are always absolute hierarchical.
-            let after_scheme = uri_str.split_once("://").map(|(_, r)| r).unwrap_or(uri_str.as_str());
+            let after_scheme = uri_str
+                .split_once("://")
+                .map(|(_, r)| r)
+                .unwrap_or(uri_str.as_str());
             let (authority, path) = match after_scheme.split_once('/') {
-                Some((a, p)) => (a.to_string(), p.split(['?', '#']).next().unwrap_or("").to_string()),
+                Some((a, p)) => (
+                    a.to_string(),
+                    p.split(['?', '#']).next().unwrap_or("").to_string(),
+                ),
                 None => (after_scheme.to_string(), String::new()),
             };
             let segs: Vec<&str> = path.split('/').filter(|s| !s.is_empty()).collect();
@@ -6320,8 +6371,12 @@ fn urimatcher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>>
             };
             for (k, code) in entries {
                 let V::Ref(kh) = k else { continue };
-                let Some(key) = vm.heap.str_val(kh) else { continue };
-                let Some((auth_pat, path_pat)) = key.split_once('\0') else { continue };
+                let Some(key) = vm.heap.str_val(kh) else {
+                    continue;
+                };
+                let Some((auth_pat, path_pat)) = key.split_once('\0') else {
+                    continue;
+                };
                 if auth_pat != authority {
                     continue;
                 }
@@ -7516,8 +7571,16 @@ fn job_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
         ("Landroid/app/job/JobScheduler;", "getAllPendingJobs") => {
             // Never null per the platform contract — WorkManager
             // reconciles against this list on startup.
-            let items: Vec<V> = vm.pending_jobs.iter().map(|(jh, _, _)| V::Ref(*jh)).collect();
-            Some(Some(host(vm, "Ljava/util/ArrayList;", HostState::List(items))))
+            let items: Vec<V> = vm
+                .pending_jobs
+                .iter()
+                .map(|(jh, _, _)| V::Ref(*jh))
+                .collect();
+            Some(Some(host(
+                vm,
+                "Ljava/util/ArrayList;",
+                HostState::List(items),
+            )))
         }
         ("Landroid/app/job/JobService;", "jobFinished") => Some(None),
         _ => None,
@@ -7651,8 +7714,8 @@ fn settings_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<
                 .unwrap_or(0.0);
             Some(V::F32(def))
         }
-        "putString" | "putInt" | "putLong" | "putFloat" | "putStringForUser"
-        | "putIntForUser" | "putLongForUser" | "putFloatForUser" => Some(V::I32(1)),
+        "putString" | "putInt" | "putLong" | "putFloat" | "putStringForUser" | "putIntForUser"
+        | "putLongForUser" | "putFloatForUser" => Some(V::I32(1)),
         "getUriFor" => {
             let base = if class.contains("Secure") {
                 "content://settings/secure"
@@ -7680,16 +7743,22 @@ fn settings_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<
 /// `ActivityManager.TaskDescription` (+ Builder) — the recents-screen
 /// metadata carrier. Builder mutates a small prop map on itself; build()
 /// copies it onto the TaskDescription host. Values live as V in the map.
-fn task_description_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+fn task_description_call(
+    vm: &mut Vm,
+    class: &str,
+    name: &str,
+    args: &[V],
+) -> Rt<Option<Option<V>>> {
     let is_builder = class.ends_with("$Builder;");
     let get_prop = |vm: &Vm, h: u32, key: &str| -> Option<V> {
         match vm.heap.get(h) {
             Some(Obj::Host {
                 state: HostState::Map(entries),
                 ..
-            }) => entries.iter().find(|(k, _)| {
-                matches!(k, V::Ref(kh) if vm.heap.str_val(*kh) == Some(key))
-            }).map(|(_, v)| *v),
+            }) => entries
+                .iter()
+                .find(|(k, _)| matches!(k, V::Ref(kh) if vm.heap.str_val(*kh) == Some(key)))
+                .map(|(_, v)| *v),
             _ => None,
         }
     };
@@ -8596,7 +8665,11 @@ fn context_call(
                     return Ok(Some(Some(V::Ref(cached))));
                 }
             }
-            let t = host(vm, "Landroid/content/res/Resources$Theme;", HostState::Empty);
+            let t = host(
+                vm,
+                "Landroid/content/res/Resources$Theme;",
+                HostState::Empty,
+            );
             if let V::Ref(th) = t {
                 crate::jdk::pseudo_set(vm, cx, P_THEME_OBJ, V::Ref(th));
             }
@@ -12082,9 +12155,11 @@ fn graphics_call(
         | ("Landroid/graphics/Typeface;", "createFromFile")
         | ("Landroid/graphics/Typeface;", "createFromResources")
         | ("Landroid/graphics/Typeface;", "create")
-        | ("Landroid/graphics/Typeface;", "defaultFromStyle") => {
-            Some(Some(host(vm, "Landroid/graphics/Typeface;", HostState::Empty)))
-        }
+        | ("Landroid/graphics/Typeface;", "defaultFromStyle") => Some(Some(host(
+            vm,
+            "Landroid/graphics/Typeface;",
+            HostState::Empty,
+        ))),
         ("Landroid/graphics/Typeface;", "getStyle") => Some(Some(V::I32(0))),
         // Stateful drawables: an empty state set is the default; null
         // here NPEs every stateful drawable user (selectors, ripples).
@@ -12736,10 +12811,112 @@ fn graphics_call(
                     let inside = if args.len() >= 4 {
                         let (x, y) = (flt32(args[1]), flt32(args[2]));
                         x >= l && x < r && y >= t && y < b
+                    } else if args.len() >= 5 {
+                        // contains(l, t, r, b) — true when this rect fully
+                        // contains the argument rect.
+                        let (al, at, ar, ab) = (
+                            flt32(args[1]),
+                            flt32(args[2]),
+                            flt32(args[3]),
+                            flt32(args[4]),
+                        );
+                        l < r && t < b && l <= al && t <= at && r >= ar && b >= ab
+                    } else if let Some(V::Ref(o)) = args.get(1).copied() {
+                        let (al, at, ar, ab) = rectf_edges(vm, o);
+                        l < r && t < b && l <= al && t <= at && r >= ar && b >= ab
                     } else {
                         false
                     };
                     Some(Some(V::I32(inside as i32)))
+                }
+                "intersect" => {
+                    // intersect(l, t, r, b) or intersect(RectF) — clamps this
+                    // rect to the overlap; empty when they do not overlap.
+                    let (l, t, r, b) = rectf_edges(vm, this);
+                    let (al, at, ar, ab) = if args.len() >= 5 {
+                        (flt32(args[1]), flt32(args[2]), flt32(args[3]), flt32(args[4]))
+                    } else if let Some(V::Ref(o)) = args.get(1).copied() {
+                        rectf_edges(vm, o)
+                    } else {
+                        (0.0, 0.0, 0.0, 0.0)
+                    };
+                    let hit = l < ar && al < r && t < ab && at < b;
+                    if hit {
+                        rectf_write(
+                            vm,
+                            this,
+                            l.max(al),
+                            t.max(at),
+                            r.min(ar),
+                            b.min(ab),
+                        );
+                    } else {
+                        rectf_write(vm, this, 0.0, 0.0, 0.0, 0.0);
+                    }
+                    Some(Some(V::I32(hit as i32)))
+                }
+                "intersects" => {
+                    // static intersects(RectF, RectF) or instance
+                    // intersects(l, t, r, b).
+                    let (hit, write_back) = if args.len() >= 2
+                        && matches!(args.first(), Some(V::Ref(_)))
+                        && matches!(args.get(1), Some(V::Ref(_)))
+                        && this == match args.first().copied() { Some(V::Ref(h)) => h, _ => 0 }
+                        && args.len() == 2
+                    {
+                        // static form: both operands are arguments
+                        let (l, t, r, b) = rectf_edges(vm, this);
+                        let o = match args.get(1).copied() {
+                            Some(V::Ref(h)) => h,
+                            _ => 0,
+                        };
+                        let (al, at, ar, ab) = rectf_edges(vm, o);
+                        (l < ar && al < r && t < ab && at < b, false)
+                    } else if args.len() >= 5 {
+                        let (l, t, r, b) = rectf_edges(vm, this);
+                        let (al, at, ar, ab) = (
+                            flt32(args[1]),
+                            flt32(args[2]),
+                            flt32(args[3]),
+                            flt32(args[4]),
+                        );
+                        (l < ar && al < r && t < ab && at < b, false)
+                    } else {
+                        (false, false)
+                    };
+                    let _ = write_back;
+                    Some(Some(V::I32(hit as i32)))
+                }
+                "setEmpty" => {
+                    rectf_write(vm, this, 0.0, 0.0, 0.0, 0.0);
+                    Some(None)
+                }
+                "round" | "roundOut" => {
+                    // round(Rect) — write integer-rounded edges into the
+                    // argument Rect's pseudo fields.
+                    if let Some(V::Ref(o)) = args.get(1).copied() {
+                        let (l, t, r, b) = rectf_edges(vm, this);
+                        let ir = (
+                            l.round() as i32,
+                            t.round() as i32,
+                            r.round() as i32,
+                            b.round() as i32,
+                        );
+                        for (fname, val) in [
+                            ("left", ir.0),
+                            ("top", ir.1),
+                            ("right", ir.2),
+                            ("bottom", ir.3),
+                        ] {
+                            if let Some(idx) = vm
+                                .field_index_of("Landroid/graphics/Rect;", fname)
+                                .map(|g| vm.canon_field(g))
+                            {
+                                pseudo_set(vm, o, idx, V::I32(val));
+                            }
+                        }
+                    }
+                    Some(None)
                 }
                 _ => return Ok(None),
             }
@@ -13316,12 +13493,15 @@ fn graphics_call(
         }
         ("Landroid/util/SizeF;", "getWidth" | "getHeight") => Some(Some(V::F32(0.0))),
         // Fluent builder: setters return `this`, build() mints the config.
-        ("Landroid/graphics/text/LineBreakConfig$Builder;", "setLineBreakStyle" | "setLineBreakWordStyle" | "setHyphenationStyle") => {
-            Some(Some(args[0]))
-        }
-        ("Landroid/graphics/text/LineBreakConfig$Builder;", "build") => {
-            Some(Some(host(vm, "Landroid/graphics/text/LineBreakConfig;", HostState::Empty)))
-        }
+        (
+            "Landroid/graphics/text/LineBreakConfig$Builder;",
+            "setLineBreakStyle" | "setLineBreakWordStyle" | "setHyphenationStyle",
+        ) => Some(Some(args[0])),
+        ("Landroid/graphics/text/LineBreakConfig$Builder;", "build") => Some(Some(host(
+            vm,
+            "Landroid/graphics/text/LineBreakConfig;",
+            HostState::Empty,
+        ))),
         (
             _,
             "createBitmap"
