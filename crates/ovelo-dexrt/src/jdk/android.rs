@@ -8562,11 +8562,26 @@ fn context_call(
         "getMainExecutor" | "getMainHandler" => {
             Some(Some(host(vm, "Landroid/os/Handler;", HostState::Empty)))
         }
-        "getResources" => Some(Some(host(
-            vm,
-            "Landroid/content/res/Resources;",
-            HostState::Empty,
-        ))),
+        "getResources" => {
+            // Resources is a per-context cached singleton in Android —
+            // re-minting on every call both churns the heap and breaks
+            // the identity comparisons resource caches key on.
+            let cx = match args.first() {
+                Some(V::Ref(h)) if *h != 0 => *h,
+                _ => 0,
+            };
+            const P_RESOURCES: u32 = u32::MAX - 940;
+            if let Some(V::Ref(cached)) = crate::jdk::pseudo_get(vm, cx, P_RESOURCES) {
+                if cached != 0 {
+                    return Ok(Some(Some(V::Ref(cached))));
+                }
+            }
+            let r = host(vm, "Landroid/content/res/Resources;", HostState::Empty);
+            if let V::Ref(rh) = r {
+                crate::jdk::pseudo_set(vm, cx, P_RESOURCES, V::Ref(rh));
+            }
+            Some(Some(r))
+        }
         "obtainStyledAttributes" | "obtainAttributes" => Some(Some(view::typed_array(vm, args))),
         "getTheme" => Some(Some(host(
             vm,
