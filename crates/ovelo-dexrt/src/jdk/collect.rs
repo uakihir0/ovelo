@@ -2480,6 +2480,50 @@ fn map_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
         }
         "containsKey" | "contains" | "containsString" => {
             let c = map_get(vm, h, args[1]).is_some();
+            if crate::dbg_flag("OVELO_MAPDBG") {
+                let ks = s(
+                    vm,
+                    match args[1] {
+                        V::Ref(h2) => h2,
+                        _ => 0,
+                    },
+                )
+                .unwrap_or_else(|| format!("{:?}", args[1]));
+                let caller = vm
+                    .stack
+                    .last()
+                    .map(|&m| vm.describe_method(m).to_string())
+                    .unwrap_or_default();
+                let n = map_len(vm, h);
+                eprintln!("[map] containsKey h={h} key={ks} -> {c} (len {n}) @{caller}");
+                if !c
+                    && (caller.contains("KeyManager")
+                        || caller.contains("parseKey")
+                        || caller.contains("SerializationRegistry"))
+                {
+                    for (ek, _) in map_pairs_for_lookup(vm, h).iter().take(14) {
+                        let es = s(
+                            vm,
+                            match ek {
+                                V::Ref(h2) => *h2,
+                                _ => 0,
+                            },
+                        )
+                        .unwrap_or_else(|| format!("{ek:?}"));
+                        eprintln!(
+                            "[map]   stored len={} bytes={:?} vs probe len={} bytes={:?} | ekclass={} kclass={} ekhash={:?} khash={:?}",
+                            es.chars().count(),
+                            es.as_bytes(),
+                            ks.chars().count(),
+                            ks.as_bytes(),
+                            class_of(vm, *ek),
+                            class_of(vm, args[1]),
+                            crate::jdk::key_hash(vm, *ek),
+                            crate::jdk::key_hash(vm, args[1]),
+                        );
+                    }
+                }
+            }
             Some(Some(V::I32(c as i32)))
         }
         "containsValue" => {

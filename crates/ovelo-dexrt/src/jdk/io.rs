@@ -7237,6 +7237,44 @@ fn keystore_call(
                     vm.throw_builtin("Ljava/lang/IllegalArgumentException;", "invalid key size")
                 );
             }
+            // AndroidKeyStore aliased keys are generated once — a repeat
+            // (or concurrent) generateKey for an existing alias must not
+            // silently rotate the key, or ciphertexts made under the
+            // first key become permanently unreadable (non-deterministic
+            // AEADBadTag in androidx security crypto). Reuse any existing
+            // in-memory or persisted key for the alias.
+            if let V::Ref(h) = this {
+                if let Some(alias) = pseudo_get(vm, h, P_KS_ALIAS) {
+                    if let Some(astr) = sv(vm, alias) {
+                        let mut existing = None;
+                        if let Some(&ks) = vm.fw_singletons.get("keystore:AndroidKeyStore") {
+                            if let Some(Obj::Host {
+                                state: HostState::Map(entries),
+                                ..
+                            }) = vm.heap.get(ks)
+                            {
+                                existing =
+                                    entries.iter().find(|(k, _)| *k == alias).map(|(_, v)| *v);
+                            }
+                        }
+                        if existing.is_none() {
+                            if let Some(bytes) = keystore_read_bytes(vm, &astr) {
+                                existing = Some(host(
+                                    vm,
+                                    "Ljavax/crypto/spec/SecretKeySpec;",
+                                    HostState::Key {
+                                        algorithm: "AES".to_string(),
+                                        bytes,
+                                    },
+                                ));
+                            }
+                        }
+                        if let Some(key) = existing {
+                            return Ok(Some(Some(key)));
+                        }
+                    }
+                }
+            }
             let len = (bits as usize) / 8;
             let mut bytes = vec![0u8; len];
             use std::io::Read;

@@ -2173,6 +2173,21 @@ pub(crate) fn key_hash(vm: &mut Vm, k: V) -> Option<i32> {
             if let Some(cached) = vm.key_hashes.get(&h) {
                 return Some(*cached);
             }
+            // java.lang.String must hash by content no matter how the
+            // object is backed — protobuf-lite and reflection paths mint
+            // Instance-backed strings whose dex hashCode reads no char
+            // data, so equal type URLs hashed inconsistently and map
+            // lookups (Tink KeyManagerRegistry) missed live entries.
+            if !matches!(vm.heap.get(h), Some(Obj::Str(_)))
+                && class_of(vm, k) == "Ljava/lang/String;"
+            {
+                if let Some(text) = s(vm, h) {
+                    return Some(
+                        text.chars()
+                            .fold(0i32, |a, c| a.wrapping_mul(31).wrapping_add(c as i32)),
+                    );
+                }
+            }
             let exact = matches!(
                 vm.heap.get(h),
                 Some(Obj::Str(_))
@@ -2215,12 +2230,18 @@ fn map_key_pos(vm: &mut Vm, h: u32, k: V) -> Option<usize> {
         if identical {
             return Some(i);
         }
-        if let (Some(want), Some(got)) = (kh, key_hash(vm, ek)) {
-            if want != got {
-                continue;
-            }
+        // No hash prefilter: the scan is already linear, and guest
+        // hashCode computations are not yet consistent enough to trust
+        // the contract — instance-backed objects (protobuf-minted Tink
+        // registry keys) hashed by identity in some paths and content in
+        // others, so the prefilter skipped live entries and every lookup
+        // missed. Equality is the ground truth; hashes only optimize.
+        let _ = kh;
+        let eq = map_key_eq(vm, ek, k);
+        if crate::dbg_flag("OVELO_MAPSCAN") {
+            eprintln!("[mapscan] i={i} eq={eq} ek={ek:?} k={k:?}");
         }
-        if map_key_eq(vm, ek, k) {
+        if eq {
             return Some(i);
         }
     }
