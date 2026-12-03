@@ -4760,6 +4760,9 @@ fn unsafe_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
         // `unpark` may target a worker that parked out of the live
         // queue — re-arm dropped parkers so they rescan their queues.
         "unpark" => {
+            if std::env::var_os("OVELO_DRAINDBG").is_some() {
+                eprintln!("[drain] unpark-enter thread={:?} cur={}", args.get(1), vm.cur_thread);
+            }
             if let Some(V::Ref(thread)) = args.get(1).copied() {
                 vm.unpark_thread(thread);
             } else {
