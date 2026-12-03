@@ -8201,7 +8201,6 @@ fn inet_address_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
             };
             Some(Some(jstr(vm, &host)))
         }
-        "isLoopbackAddress" | "isAnyLocalAddress" | "isMulticastAddress" => Some(Some(V::I32(0))),
         _ => None,
     }
 }

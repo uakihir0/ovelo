@@ -1791,7 +1791,7 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
                 }
             }
         }
-        "element" | "getFirst" | "getLast" | "first" | "last" | "firstElement" | "lastElement" => {
+        "element" | "getFirst" | "getLast" | "first" | "last" => {
             if list_len(vm, h).is_none() {
                 return Ok(None);
             }

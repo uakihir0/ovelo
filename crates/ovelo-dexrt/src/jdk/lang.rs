@@ -2031,7 +2031,6 @@ fn system_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opt
             };
             Some(Some(jstr(vm, v)))
         }
-        "setProperty" | "clearProperty" => Some(Some(V::Ref(0))),
         "getenv" => {
             if args.is_empty() {
                 let pairs = [
