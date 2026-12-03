@@ -2703,7 +2703,7 @@ pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, frame: u32, win_w: i32,
             // up. Force the root subtree dirty before driving measure while
             // the view still has no frame — once measurement succeeds the
             // zero-frame scan stops re-entering this path.
-            if info.desc.contains("AndroidComposeView") && info.frame.map(|f| f.2 - f.0 == 0 || f.3 - f.1 == 0).unwrap_or(true) {
+            if std::env::var_os("OVELO_COMPOSE_FORCEDRIVE").is_some() && info.desc.contains("AndroidComposeView") && info.frame.map(|f| f.2 - f.0 == 0 || f.3 - f.1 == 0).unwrap_or(true) {
                 if let Some(V::Ref(root)) = vm.get_object_field(
                     h,
                     "Landroidx/compose/ui/platform/AndroidComposeView;",

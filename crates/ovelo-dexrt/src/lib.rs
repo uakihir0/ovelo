@@ -7862,7 +7862,14 @@ impl Vm {
                             _ => String::new(),
                         }
                     } else { String::new() };
-                    Some(format!("{}.{}{} args={:?}{}", sig.0, sig.1, sig.2, args, lsz))
+                    let argcls = if n == "setValue" {
+                        match args.get(1) {
+                            Some(V::Ref(h)) if *h != 0 => format!(" valcls={}", self.dbg_class_of(*h)),
+                            Some(v) => format!(" val={v:?}"),
+                            _ => String::new(),
+                        }
+                    } else { String::new() };
+                    Some(format!("{}.{}{} args={:?}{}{}", sig.0, sig.1, sig.2, args, lsz, argcls))
                 } else { None }
             }
             _ => None,
