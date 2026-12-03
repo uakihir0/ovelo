@@ -8209,6 +8209,42 @@ impl Vm {
 
     /// Locate a catch handler for `pc` throwing object `h`.
     fn find_handler(&self, fr: &Frame, pc: usize, h: u32) -> Option<u32> {
+        let fhdbg = crate::dbg_flag("OVELO_FHDBG");
+        if fhdbg {
+            if let Some(Obj::Throwable { descriptor, .. }) = self.heap.get(h) {
+                if descriptor.contains("FileNotFound") {
+                    let m = self.describe_method(fr.loc.midx);
+                    eprintln!(
+                        "[fhdbg] find_handler in {m} pc={pc:04x} tries={}",
+                        fr.code.tries.len()
+                    );
+                    for t in &fr.code.tries {
+                        let end = t.start_addr + t.insn_count as u32;
+                        let inside = (pc as u32) >= t.start_addr && (pc as u32) < end;
+                        eprintln!(
+                            "[fhdbg]   try {:04x}..{:04x} inside={inside} hidx={}",
+                            t.start_addr, end, t.handler_idx
+                        );
+                        if inside {
+                            if let Some(hnd) = fr.code.handlers.get(t.handler_idx) {
+                                let di = gd(fr.loc.midx);
+                                for (ty, addr) in &hnd.handlers {
+                                    let gxidx = gx(di, *ty);
+                                    let desc = self.type_desc_of(gxidx).unwrap_or_default();
+                                    let hit = self.is_instance(h, gxidx);
+                                    eprintln!("[fhdbg]     catch {desc} hit={hit} -> {addr:04x}");
+                                }
+                                if let Some(a) = hnd.catch_all_addr {
+                                    eprintln!("[fhdbg]     catchall -> {a:04x}");
+                                }
+                            } else {
+                                eprintln!("[fhdbg]     handler idx OOB");
+                            }
+                        }
+                    }
+                }
+            }
+        }
         for t in &fr.code.tries {
             let TryItem {
                 start_addr,

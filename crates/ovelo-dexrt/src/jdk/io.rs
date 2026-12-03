@@ -402,6 +402,9 @@ pub(crate) fn call(
                     match virtual_system_file(&p).or_else(|| std::fs::read(fspath(vm, &p)).ok()) {
                         Some(bytes) => bytes,
                         None => {
+                            if crate::dbg_flag("OVELO_FILEDBG") {
+                                eprintln!("[filedbg] FileInputStream ENOENT path={p:?}");
+                            }
                             return Err(vm.throw_builtin(
                                 "Ljava/io/FileNotFoundException;",
                                 &format!("{p}: open failed: ENOENT"),
@@ -2702,6 +2705,19 @@ fn nio_file_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<
                 // (Path, Class, options) → BasicFileAttributes carrier —
                 // accessors read live metadata off the stored path.
                 let guest = arg_path(vm);
+                // Real Files.readAttributes throws NoSuchFileException for
+                // absent paths; okio's metadataOrNull depends on that to
+                // answer null (file missing) instead of a zeroed metadata.
+                let hp = fspath(vm, &guest);
+                let missing = std::fs::symlink_metadata(&hp).is_err();
+                if crate::dbg_flag("OVELO_FILEDBG") {
+                    eprintln!(
+                        "[filedbg] readAttributes guest={guest:?} host={hp:?} missing={missing}"
+                    );
+                }
+                if missing {
+                    return Err(vm.throw_builtin("Ljava/nio/file/NoSuchFileException;", &guest));
+                }
                 Some(host(
                     vm,
                     "Ljava/nio/file/attribute/BasicFileAttributes;",
@@ -2963,6 +2979,13 @@ fn nio_file_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<
             }
             "readAttributes" => {
                 let p = path_at(0).unwrap_or_default();
+                // Real Files.readAttributes throws NoSuchFileException for
+                // absent paths; okio's metadataOrNull relies on that to
+                // report a missing file instead of zeroed metadata (which
+                // read as "exists" and broke datastore first-run).
+                if std::fs::symlink_metadata(fspath(vm, &p)).is_err() {
+                    return Err(vm.throw_builtin("Ljava/nio/file/NoSuchFileException;", &p));
+                }
                 Some(host(
                     vm,
                     "Ljava/nio/file/attribute/BasicFileAttributes;",
@@ -3178,23 +3201,46 @@ fn file_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
                 Some(host(vm, "Ljava/io/File;", HostState::Path(p)))
             }
         }
-        "exists" => Some(V::I32(std_path.exists() as i32)),
-        "isDirectory" => Some(V::I32(std_path.is_dir() as i32)),
-        "isFile" => Some(V::I32(std_path.is_file() as i32)),
+        "exists" => {
+            if crate::dbg_flag("OVELO_FILEDBG") && filedbg_tick() {
+                eprintln!("[filedbg] File.exists({path:?}) = {}", std_path.exists());
+            }
+            Some(V::I32(std_path.exists() as i32))
+        }
+        "isDirectory" => {
+            if crate::dbg_flag("OVELO_FILEDBG") && filedbg_tick() {
+                eprintln!("[filedbg] File.isDirectory({path:?})={}", std_path.is_dir());
+            }
+            Some(V::I32(std_path.is_dir() as i32))
+        }
+        "isFile" => {
+            if crate::dbg_flag("OVELO_FILEDBG") && filedbg_tick() {
+                eprintln!("[filedbg] File.isFile({path:?})={}", std_path.is_file());
+            }
+            Some(V::I32(std_path.is_file() as i32))
+        }
         "isAbsolute" => Some(V::I32(path.starts_with('/') as i32)),
         "canRead" | "canWrite" | "canExecute" => Some(V::I32(1)),
-        "length" => Some(V::I64(
-            std_path.metadata().map(|m| m.len() as i64).unwrap_or(0),
-        )),
-        "lastModified" => Some(V::I64(
-            std_path
+        "length" => {
+            let len = std_path.metadata().map(|m| m.len() as i64).unwrap_or(0);
+            if crate::dbg_flag("OVELO_FILEDBG") && filedbg_tick() {
+                eprintln!("[filedbg] File.length({path:?})={len}");
+            }
+            Some(V::I64(len))
+        }
+        "lastModified" => {
+            let lm = std_path
                 .metadata()
                 .ok()
                 .and_then(|m| m.modified().ok())
                 .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
                 .map(|d| d.as_millis() as i64)
-                .unwrap_or(0),
-        )),
+                .unwrap_or(0);
+            if crate::dbg_flag("OVELO_FILEDBG") && filedbg_tick() {
+                eprintln!("[filedbg] File.lastModified({path:?})={lm}");
+            }
+            Some(V::I64(lm))
+        }
         "mkdir" | "mkdirs" => Some(V::I32(std::fs::create_dir_all(&std_path).is_ok() as i32)),
         "delete" => {
             // `new File("")` maps onto the storage root — deleting it
@@ -3333,6 +3379,13 @@ fn file_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
         _ => return None,
     }
     .map(Some)
+}
+
+#[cfg_attr(not(debug_assertions), allow(dead_code))]
+pub(crate) fn filedbg_tick() -> bool {
+    use std::sync::atomic::{AtomicU32, Ordering};
+    static N: AtomicU32 = AtomicU32::new(0);
+    N.fetch_add(1, Ordering::Relaxed) < 60
 }
 
 // ---------------------------------------------------------------------
