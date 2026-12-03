@@ -823,10 +823,11 @@ fn call_obj(obj: u64, mid: u64, args: &[V], is_static: bool) -> Option<V> {
             let mut a = Vec::with_capacity(args.len() + 1);
             a.push(V::Ref(obj as u32));
             a.extend_from_slice(args);
-            return jdk::call(&mut v, &owner, &name, &sig, &a)
-                .ok()
-                .flatten()
-                .flatten();
+            let r = jdk::call(&mut v, &owner, &name, &sig, &a);
+            if crate::dbg_flag("OVELO_CALLVDBG") {
+                eprintln!("[callv] ctor {owner}::{name}{sig} -> {:?}", r.as_ref().map(|x| x.is_some()).map_err(|_| "err"));
+            }
+            return r.ok().flatten().flatten();
         }
         let res = if is_static {
             v.call_static_named(&owner, &name, args.to_vec())
@@ -1338,8 +1339,17 @@ extern "C" fn callv_dispatch(regs: u64, stack: u64, kind: u64) -> u64 {
             eprintln!("[jni] callv: bad mid {mid:#x}");
             return 0;
         };
+        let dbgcv = crate::dbg_flag("OVELO_CALLVDBG");
+        let mut mname = String::new();
+        if dbgcv {
+            let mut v = vm();
+            mname = v.describe_method(g).to_string();
+        }
         let (_, params, _) = method_params(g);
         let args = va_jargs(&params, &mut va);
+        if dbgcv {
+            eprintln!("[callv] {mname} args={:?}", &args[..args.len().min(6)]);
+        }
         if kind == 2 {
             // NewObject: allocate, run <init>, return the object.
             let mut v = vm();
