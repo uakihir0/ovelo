@@ -60,6 +60,25 @@ pub struct ApkResources {
 }
 
 impl ApkResources {
+    /// `META-INF/services/<dotted-service>` provider class names, in
+    /// file order — ServiceLoader's backing metadata. Lines are
+    /// dotted binary names; `#` comments and blanks are dropped.
+    pub fn service_providers(&self, dotted_service: &str) -> Vec<String> {
+        let want = format!("META-INF/services/{dotted_service}");
+        let Some(e) = self.entries.iter().find(|e| e.name == want) else {
+            return Vec::new();
+        };
+        let Ok(bytes) = read_entry(&self.bytes, e) else {
+            return Vec::new();
+        };
+        String::from_utf8_lossy(&bytes)
+            .lines()
+            .map(|l| l.split('#').next().unwrap_or("").trim())
+            .filter(|l| !l.is_empty())
+            .map(|l| l.to_string())
+            .collect()
+    }
+
     /// Build the index from raw APK bytes. Malformed/missing `resources.arsc`
     /// yields an index that simply resolves nothing (inflation degrades to
     /// placeholder views instead of failing the run).
@@ -882,4 +901,5 @@ pub fn framework_color(res_id: u32) -> Option<u32> {
         0x010600d1 => Some(0xff000000), // system_error_1000
         _ => None,
     }
+
 }
