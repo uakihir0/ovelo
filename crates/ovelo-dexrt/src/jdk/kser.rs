@@ -927,12 +927,11 @@ fn decode_korge_bitmap_fast(vm: &mut Vm, bytes: &[u8]) -> Option<V> {
     let raw = img.into_raw();
     let mut px = Vec::with_capacity((w * h) as usize);
     for c in raw.as_chunks::<4>().0 {
-        // KorGE Bitmap32 stores RGBA8888 in one int (R in the high
-        // byte, A low); feeding it ARGB makes transparent font pixels
-        // opaque and swaps sprite colors.
-        let rgba =
-            ((c[0] as u32) << 24) | ((c[1] as u32) << 16) | ((c[2] as u32) << 8) | c[3] as u32;
-        px.push(V::I32(rgba as i32));
+        // KorGE's little-endian vertex buffers expect memory bytes
+        // R,G,B,A, so Bitmap32 integers are packed ABGR (A high, R low).
+        let abgr =
+            ((c[3] as u32) << 24) | ((c[2] as u32) << 16) | ((c[1] as u32) << 8) | c[0] as u32;
+        px.push(V::I32(abgr as i32));
     }
     let data = arr(vm, "I", px);
     let bitmap = construct_exact(
