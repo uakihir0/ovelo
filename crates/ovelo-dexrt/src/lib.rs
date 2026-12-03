@@ -561,6 +561,10 @@ pub struct Vm {
     /// recreate builtin, drained once per frame tick so the relaunch
     /// never recurses inside the caller's own onCreate frame.
     pub pending_recreate: Vec<u32>,
+    /// Per-instance recreate count — relaunches are capped because the
+    /// same object is reused, so instance-intrinsic triggers can never
+    /// resolve and would cycle once per frame tick.
+    pub recreate_counts: HashMap<u32, u32>,
     /// `View.post` actions queued before the target's first layout.
     /// Android's posted view actions observe measured dimensions, so the
     /// frame loop promotes these only after a layout pass has run.
@@ -1275,6 +1279,7 @@ impl Vm {
             activity_menu_created: hashbrown::HashSet::new(),
             pending_runnables: std::collections::VecDeque::new(),
             pending_recreate: Vec::new(),
+            recreate_counts: HashMap::new(),
             view_posts_after_layout: Vec::new(),
             single_executors: hashbrown::HashSet::new(),
             executor_queues: HashMap::new(),

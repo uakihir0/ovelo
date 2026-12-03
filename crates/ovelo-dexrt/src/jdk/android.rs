@@ -9834,7 +9834,16 @@ fn context_call(
             // a stale decor background: recreate → onCreate → recreate…),
             // so the relaunch is deferred to the next drain pass and
             // deduped while one is already queued.
-            if !vm.pending_recreate.contains(&this) {
+            // Cap relaunches per instance: ovelo reuses the same activity
+            // object across a recreate (AOSP constructs a fresh one), so a
+            // recreate triggered by instance-intrinsic state — AnkiDroid's
+            // stale-decor theme ordering — can never resolve itself and
+            // would re-queue once per frame tick forever. One relaunch is
+            // the legitimate theme/config refresh; anything beyond that is
+            // a cycle the runtime cannot satisfy.
+            let count = vm.recreate_counts.get(&this).copied().unwrap_or(0);
+            if count < 1 && !vm.pending_recreate.contains(&this) {
+                vm.recreate_counts.insert(this, count + 1);
                 vm.pending_recreate.push(this);
             }
             Some(None)
