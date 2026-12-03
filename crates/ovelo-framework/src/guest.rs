@@ -2812,7 +2812,13 @@ pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, frame: u32, win_w: i32,
         // capture (blank screen). Once a stable tree reports no layout
         // request, leave its dex-computed frames alone instead of
         // re-running the whole solver twice a second.
-        if drive.layout && !parent_is_dex && needs_layout {
+        // AOSP measures only after window attach: Compose resolves its
+        // windowRecomposer during the first measure and throws while
+        // unattached, permanently poisoning composition. Defer the drive
+        // for views whose attach is still pending; the next frame picks
+        // them up once the cascade lands.
+        let premature = !parent_is_dex && ovelo_dexrt::view_measure_premature(vm, h);
+        if drive.layout && !parent_is_dex && needs_layout && !premature {
             *drove = true;
             // The root tracks the window: after a resize its stored
             // frame is stale, so re-measure at the new extent — the

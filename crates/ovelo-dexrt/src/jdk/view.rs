@@ -1344,6 +1344,31 @@ pub fn is_popup_root(vm: &Vm, h: u32) -> bool {
     h != 0 && pseudo_get(vm, h, P_POPUP_ROOT).is_some()
 }
 
+/// True while the view's window attachment is pending or absent:
+/// AOSP only measures a view after ViewRootImpl attach, and Compose's
+/// windowRecomposer resolution throws when measured unattached —
+/// poisoning the first composition attempt permanently.
+pub fn view_measure_premature(vm: &Vm, h: u32) -> bool {
+    if h == 0 {
+        return false;
+    }
+    if pint(vm, h, P_ATTACHED) == 1 {
+        return false;
+    }
+    if pint(vm, h, P_ATTACH_QUEUED) == 1 {
+        return true;
+    }
+    // No attach of its own pending: premature only while the parent
+    // chain above it is unattached — the cascade will reach it. A
+    // parentless root, or one beneath an already-attached parent that
+    // never queued it, is as attached as it will ever be: measure it
+    // rather than never (legacy trees predate strict attach tracking).
+    match pseudo_get(vm, h, P_PARENT) {
+        Some(V::Ref(p)) if p != 0 => pint(vm, p, P_ATTACHED) == 0,
+        _ => false,
+    }
+}
+
 /// GridLayoutManager positions columns by pitch even when the generic
 /// measure pass under-measures a wrap_content item. Preserve that pitch
 /// in the laid-out child frame; vertically stacked lists have no positive
