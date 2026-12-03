@@ -1469,17 +1469,13 @@ fn run_activity_cbs(vm: &mut ovelo_dexrt::Vm, this: u32, callbacks: &[String]) {
         } else {
             &[]
         };
+        // No retry: every lifecycle callback has a fixed AOSP signature
+        // and `first_args` now matches it. A void dex method returns
+        // Ok(None) on success, so a None-retry always re-executed the
+        // body — androidx's performRestore is not idempotent and the
+        // second pass throws "SavedStateRegistry was already restored".
         let r = vm
             .call_virtual(this, cb, first_args)
-            .and_then(|v| match v {
-                s @ Some(_) => Ok(s),
-                None => {
-                    if std::env::var("OVELO_CBDBG").is_ok() {
-                        eprintln!("[cbdbg] RETRY-with-null h{this} {cb} — first pass returned None");
-                    }
-                    vm.call_virtual(this, cb, &[ovelo_dexrt::V::Ref(0)])
-                }
-            })
             .inspect_err(|e| println!("callback {cb} crashed: {e}"));
         let ran = matches!(r, Ok(Some(_)));
         println!(
