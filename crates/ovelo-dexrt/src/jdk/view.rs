@@ -12548,6 +12548,7 @@ pub(crate) fn dispatch_touch(
             usize::from(!matches!(pseudo_get(vm, *r, P_POPUP_ROOT), Some(V::Ref(o)) if o != 0))
         });
         let mut scanned: Vec<u32> = Vec::new();
+        let mut zero_fallback: Option<u32> = None;
         for r in roots.iter() {
             // Inflated views can remain registered as roots after being
             // adopted into a larger tree (ViewBinding inflate with
@@ -12586,7 +12587,8 @@ pub(crate) fn dispatch_touch(
             let t = pint(vm, scan_root, P_TOP);
             let rr = pint(vm, scan_root, P_RIGHT);
             let b = pint(vm, scan_root, P_BOTTOM);
-            let inside = if rr > l || b > t {
+            let zero_frame = !(rr > l || b > t);
+            let inside = if !zero_frame {
                 x >= l && x < rr && y >= t && y < b
             } else {
                 // Never laid out yet — accept so early taps still land.
@@ -12683,12 +12685,29 @@ pub(crate) fn dispatch_touch(
                         _ => break,
                     };
                 }
-                target = if classic_target != 0 {
+                let candidate = if classic_target != 0 {
                     classic_target
                 } else {
                     composed
                 };
+                if zero_frame {
+                    // A never-laid-out detached root (menu scaffolding,
+                    // unadopted adapter rows) spans no pixels yet accepts
+                    // every point — in AOSP it cannot be touched at all.
+                    // Defer it behind laid-out roots and use the phantom
+                    // hit only when nothing real claims the tap.
+                    if zero_fallback.is_none() {
+                        zero_fallback = Some(candidate);
+                    }
+                    continue;
+                }
+                target = candidate;
                 break;
+            }
+        }
+        if target == 0 {
+            if let Some(fallback) = zero_fallback {
+                target = fallback;
             }
         }
     }
