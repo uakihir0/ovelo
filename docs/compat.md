@@ -194,3 +194,13 @@ store; `ovelo run` builds a Vm over all `classes*.dex`, registers
 compat shims, runs `androidx.startup` initializers, `Application.onCreate`,
 then the launcher Activity's lifecycle on a supervised worker. Each
 `diagnose` records an entry in `~/.ovelo/store/ledger/`.
+
+### 2026-12-04 post-scan-fix evidence
+
+The zero-frame scan read the frame tuple `(l, t, r, b)` as width/height,
+so any positioned empty view (positive right/bottom edges) passed as
+laid-out and the scan stopped early. Fixed to `(r - l) > 0 && (b - t) > 0`
+(merge 15e576e3). Material Files now renders the full toolbar, the
+"Internal storage" section header and the speed-dial FAB around the still
+spinning listing indicator — the deepest MF render observed. The listing
+itself still never arrives: the fragment-state-machine leaf is unchanged.
