@@ -4352,6 +4352,7 @@ pub(crate) fn host_supers(d: &str) -> &'static [&'static str] {
         "Ljava/io/Closeable;" => &["Ljava/lang/AutoCloseable;", OBJ],
         "Ljava/lang/AutoCloseable;" => &[OBJ],
         "Ljava/io/Flushable;" | "Ljava/io/Readable;" => &[OBJ],
+        "Ljava/nio/channels/FileLock;" => &["Ljava/lang/AutoCloseable;", OBJ],
         "Ljava/io/InputStream;" => &["Ljava/io/Closeable;", OBJ],
         "Ljava/io/OutputStream;" => &["Ljava/io/Closeable;", "Ljava/io/Flushable;", OBJ],
         "Ljava/io/FilterInputStream;" => &["Ljava/io/InputStream;", OBJ],

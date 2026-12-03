@@ -284,6 +284,53 @@ pub(crate) fn call(
                 Some(None)
             }
             "force" => Some(None),
+            // Single-process runtime: advisory file locks are always
+            // grantable. Returning a live FileLock keeps guarded
+            // sections (store initialisation, cache compaction) on
+            // their real code path instead of an exception cascade.
+            "lock" | "tryLock" => Some(Some(host(
+                vm,
+                "Ljava/nio/channels/FileLock;",
+                HostState::Empty,
+            ))),
+            "size" | "position" => {
+                let this = match args.first() {
+                    Some(V::Ref(h)) => *h,
+                    _ => 0,
+                };
+                let pos = match vm.heap.get_mut(this) {
+                    Some(Obj::Host {
+                        state: HostState::File(f),
+                        ..
+                    }) => {
+                        if name == "size" {
+                            f.metadata().map(|m| m.len()).unwrap_or(0)
+                        } else {
+                            use std::io::Seek as _;
+                            f.stream_position().unwrap_or(0)
+                        }
+                    }
+                    Some(Obj::Host {
+                        state: HostState::Bytes(b, off),
+                        ..
+                    }) => {
+                        if name == "size" {
+                            b.len() as u64
+                        } else {
+                            *off as u64
+                        }
+                    }
+                    _ => 0,
+                };
+                Some(Some(V::I64(pos as i64)))
+            }
+            _ => None,
+        }
+    } else if class == "Ljava/nio/channels/FileLock;" {
+        match name {
+            "release" | "close" => Some(None),
+            "isValid" => Some(Some(V::I32(1))),
+            "isShared" => Some(Some(V::I32(0))),
             _ => None,
         }
     } else if class.ends_with("FileOutputStream;") && name == "getFD" {
@@ -553,7 +600,9 @@ pub(crate) fn call(
             field_set(vm, *this, "Ljava/io/FilterOutputStream;", "out", wrapped);
         }
         Some(None)
-    } else if class.ends_with("FileInputStream;") && name == "getChannel" {
+    } else if (class.ends_with("FileInputStream;") || class.ends_with("FileOutputStream;"))
+        && name == "getChannel"
+    {
         let state = match args.first().copied() {
             Some(V::Ref(h)) => match vm.heap.get(h) {
                 Some(Obj::Host {

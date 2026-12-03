@@ -4287,6 +4287,22 @@ impl Vm {
                             Some(Obj::Throwable { descriptor, detail }) => {
                                 extra.push_str(&format!(" caused by {descriptor}: {detail}"));
                             }
+                            // DI/wrapper exceptions (Koin InstanceCreation-
+                            // Exception, kotlinx CompletionHandlerException)
+                            // store the root failure as a plain guest
+                            // Throwable instance in a field — recurse so the
+                            // report names the real failure, not the wrapper.
+                            Some(Obj::Instance { class_idx: fk, .. })
+                                if self
+                                    .type_desc_of(*fk)
+                                    .map(|d| self.assignable_desc(&d, "Ljava/lang/Throwable;"))
+                                    .unwrap_or(false) =>
+                            {
+                                extra.push_str(&format!(
+                                    " caused by {}",
+                                    self.describe_throw_inner(*fh, seen)
+                                ));
+                            }
                             _ => {}
                         }
                     }
