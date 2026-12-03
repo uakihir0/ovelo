@@ -2926,6 +2926,20 @@ impl Vm {
     /// `View.removeCallbacks`/`Handler.removeCallbacks`/`Choreographer.remove*` —
     /// drop a queued runnable without running it.
     pub(crate) fn remove_runnable(&mut self, r: u32) {
+        self.remove_runnable_ex(r, true);
+    }
+
+    /// `with_framecb` selects whether choreographer frame callbacks go
+    /// too: only the choreographer's own remove APIs may cancel those.
+    /// View/Handler removeCallbacks target handler messages exclusively
+    /// — on real Android a Runnable that is ALSO registered as a frame
+    /// callback (compose's frame clock dispatch object is exactly that)
+    /// keeps its frame registration when the handler copy is removed,
+    /// and losing it silently freezes the whole recomposition pump.
+    pub(crate) fn remove_runnable_ex(&mut self, r: u32, with_framecb: bool) {
+        if crate::dbg_flag("OVELO_DRAINDBG") && self.frame_callbacks.iter().any(|(h, _)| *h == r) {
+            eprintln!("[drain] remove_runnable h{r} with_framecb={with_framecb}");
+        }
         self.pending_runnables.retain(|(h, _)| *h != r);
         self.view_posts_after_layout.retain(|(h, ..)| *h != r);
         self.delayed_runnables.retain(|(h, _, _)| *h != r);
@@ -2934,7 +2948,9 @@ impl Vm {
         self.deadline_woke.remove(&r);
         self.deadline_park_cycles.remove(&r);
         self.parked_thread_runnable.retain(|_, parked| *parked != r);
-        self.frame_callbacks.retain(|(h, _)| *h != r);
+        if with_framecb {
+            self.frame_callbacks.retain(|(h, _)| *h != r);
+        }
     }
 
     /// `enqueue_runnable` with a millisecond delay — the runnable sits
@@ -3439,6 +3455,9 @@ impl Vm {
 
     fn drain_runnables_impl(&mut self, max: usize, workers_only: bool) -> usize {
         if self.draining {
+            if crate::dbg_flag("OVELO_DRAINDBG") {
+                eprintln!("[drain] SKIP nested (draining=true)");
+            }
             return 0;
         }
         native::check_all_zones("drain");
@@ -3544,13 +3563,15 @@ impl Vm {
             // that reposts itself lands in `frame_callbacks` again (the
             // Recomposer's loop works exactly that way).
             let frame_nanos = V::I64(jdk::now_nanos());
+            let pending_before = self.frame_callbacks.len();
+            let oldest = self.frame_callbacks.iter().map(|(_, t)| *t).min();
             let due_cbs: Vec<_> = self
                 .frame_callbacks
                 .extract_if(.., |(_, t)| *t <= now)
                 .collect();
-            if dbg && !due_cbs.is_empty() {
+            if dbg && (!due_cbs.is_empty() || pending_before > 0) {
                 eprintln!(
-                    "[drain] framecb due={} pending={}",
+                    "[drain] framecb due={} pending={} now={now} oldest={oldest:?}",
                     due_cbs.len(),
                     self.frame_callbacks.len()
                 );

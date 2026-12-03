@@ -4335,11 +4335,11 @@ pub(crate) fn call(
             };
             if let Some(V::Ref(cb)) = args.get(1).copied() {
                 if cb != 0 {
+                    let due_at = (now_ms() + delay.max(0)) as u64;
                     if crate::dbg_flag("OVELO_DRAINDBG") {
-                        eprintln!("[drain] push framecb h{cb} delay={delay}");
+                        eprintln!("[drain] push framecb h{cb} delay={delay} due_at={due_at}");
                     }
-                    vm.frame_callbacks
-                        .push((cb, (now_ms() + delay.max(0)) as u64));
+                    vm.frame_callbacks.push((cb, due_at));
                 }
             }
             Some(None)
@@ -4362,7 +4362,12 @@ pub(crate) fn call(
             for v in [args.get(1), args.get(2)].into_iter().flatten() {
                 if let V::Ref(r) = v {
                     if *r != 0 {
-                        vm.remove_runnable(*r);
+                        if crate::dbg_flag("OVELO_DRAINDBG") {
+                            eprintln!("[drain] choreographer {name} h{r}");
+                        }
+                        if !crate::dbg_flag("OVELO_NO_RMKILL") {
+                            vm.remove_runnable(*r);
+                        }
                     }
                 }
             }
@@ -6377,7 +6382,7 @@ pub(crate) fn call(
         }
         "removeCallbacks" => {
             if let Some(V::Ref(r)) = args.get(1).copied() {
-                vm.remove_runnable(r);
+                vm.remove_runnable_ex(r, false);
             }
             Some(Some(V::I32(1)))
         }
