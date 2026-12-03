@@ -2418,6 +2418,7 @@ pub(crate) fn is_viewish(vm: &Vm, class: &str, args: &[V]) -> bool {
             | "Landroid/view/SurfaceHolder;"
             | "Landroid/view/WindowMetrics;"
             | "Landroid/view/WindowInsets;"
+            | "Landroid/view/WindowInsets$Type;"
             | "Landroid/view/Choreographer;"
             | "Landroid/view/ViewPropertyAnimator;"
             | "Landroid/graphics/Insets;"
@@ -3078,7 +3079,9 @@ pub(crate) fn call(
             // animated property. Swallowing them as void breaks the chain
             // before `start()` (Aegis' FAB menu never became visible).
             "scaleX" | "scaleY" | "translationX" | "translationY" | "translationZ" | "rotation"
-            | "rotationX" | "rotationY" | "x" | "y" => Some(Some(args[0])),
+            | "rotationX" | "rotationY" | "x" | "y" | "alphaBy" | "scaleXBy" | "scaleYBy"
+            | "translationXBy" | "translationYBy" | "translationZBy" | "rotationBy"
+            | "rotationXBy" | "rotationYBy" | "xBy" | "yBy" | "zBy" => Some(Some(args[0])),
             "withStartAction" => {
                 pseudo_set(
                     vm,
@@ -6736,6 +6739,25 @@ pub(crate) fn call(
                 }
                 _ => V::I32(0),
             }))
+        }
+        // WindowInsets$Type static masks — AOSP bit constants androidx
+        // WindowInsetsCompat maps 1:1 in inset math.
+        "statusBars" | "navigationBars" | "captionBar" | "ime" | "systemGestures"
+        | "mandatorySystemGestures" | "tappableElement" | "displayCutout" | "systemBars"
+        | "all" if class == "Landroid/view/WindowInsets$Type;" =>
+        {
+            Some(Some(V::I32(match name {
+                "statusBars" => 1,
+                "navigationBars" => 2,
+                "captionBar" => 4,
+                "ime" => 8,
+                "systemGestures" => 16,
+                "mandatorySystemGestures" => 32,
+                "tappableElement" => 64,
+                "displayCutout" => 128,
+                "systemBars" => 1 | 2 | 4,
+                _ => -1,
+            })))
         }
         "getWindowManager"
         | "getContainer"
