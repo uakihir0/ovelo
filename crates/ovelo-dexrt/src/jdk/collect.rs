@@ -1377,6 +1377,77 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
     Ok(match name {
         // Capacity hints — the backing store is already dynamic.
         "ensureCapacity" | "trimToSize" => Some(None),
+        // java.util.Vector legacy method surface — exact aliases of the
+        // modern List ops; Material Files drives its bread-crumb and
+        // file-list state through these (addElement x101 per launch).
+        "addElement" => {
+            return list_call(vm, "add", sig, args);
+        }
+        "elementAt" => {
+            return list_call(vm, "get", sig, args);
+        }
+        "firstElement" => {
+            return list_call(vm, "get", sig, &[args[0], V::I32(0)]);
+        }
+        "lastElement" => {
+            let n = match vm.heap.get(h) {
+                Some(Obj::Host {
+                    state: HostState::List(l),
+                    ..
+                }) => l.len(),
+                _ => 0,
+            };
+            if n == 0 {
+                return Ok(Some(Some(V::Ref(0))));
+            }
+            return list_call(vm, "get", sig, &[args[0], V::I32((n - 1) as i32)]);
+        }
+        "insertElementAt" | "removeElementAt" => {
+            let modern = if name == "insertElementAt" { "insertElementAt" } else { "remove" };
+            if modern == "remove" {
+                return list_call(vm, "remove", sig, args);
+            }
+            // insertElementAt(obj, i) — note the inverted operand order
+            // vs List.add(i, obj).
+            return list_call(
+                vm,
+                "add",
+                sig,
+                &[args[0], args.get(2).copied().unwrap_or(V::I32(0)), args[1]],
+            );
+        }
+        "removeAllElements" => {
+            return list_call(vm, "clear", sig, args);
+        }
+        "setElementAt" => {
+            // setElementAt(obj, i) — inverted order vs List.set(i, obj).
+            return list_call(
+                vm,
+                "set",
+                sig,
+                &[args[0], args.get(2).copied().unwrap_or(V::I32(0)), args[1]],
+            );
+        }
+        "copyInto" => {
+            // copyInto(Object[]) — arraycopy of the backing elements.
+            if let Some(&V::Ref(dst)) = args.get(1) {
+                let items: Vec<V> = match vm.heap.get(h) {
+                    Some(Obj::Host {
+                        state: HostState::List(l),
+                        ..
+                    }) => l.clone(),
+                    _ => vec![],
+                };
+                if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(dst) {
+                    for (i, v) in items.into_iter().enumerate() {
+                        if i < data.len() {
+                            data[i] = v;
+                        }
+                    }
+                }
+            }
+            return Ok(Some(None));
+        }
         "<init>" => {
             if params(sig).first() == Some(&"Ljava/util/Comparator;")
                 && is_tree_set_obj(vm, args[0])
