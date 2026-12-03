@@ -510,11 +510,27 @@ pub(crate) fn call(
             }
         }
         Some(None)
-    } else if class == "Ljava/io/ByteArrayOutputStream;" && name == "<init>" {
-        // The output side of the Bytes payload: writes append.
+    } else if class.contains("ByteArrayOutputStream") && name == "<init>" {
+        // The output side of the Bytes payload: writes append. Dex
+        // subclasses (libgdx's optimized stream) also read the protected
+        // JDK buf/count fields directly, so keep real field state beside
+        // the host byte accumulator.
         if let Some(V::Ref(this)) = args.first() {
-            if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(*this) {
-                *state = HostState::Bytes(std::rc::Rc::new(Vec::new()), 0);
+            let runtime_desc = class_of(vm, args[0]);
+            replace_host_state(
+                vm,
+                args[0],
+                class,
+                HostState::Bytes(std::rc::Rc::new(Vec::new()), 0),
+            );
+            let cap = args.get(1).map(|v| i64v(*v).max(0) as usize).unwrap_or(32);
+            let buf = arr(vm, "B", vec![V::I32(0); cap]);
+            if let V::Ref(buf) = buf {
+                pseudo_set(vm, *this, P_DATA, V::Ref(buf));
+                for owner in ["Ljava/io/ByteArrayOutputStream;", runtime_desc.as_str()] {
+                    field_set(vm, *this, owner, "buf", V::Ref(buf));
+                    field_set(vm, *this, owner, "count", V::I32(0));
+                }
             }
         }
         Some(None)
@@ -1635,7 +1651,7 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             desc,
             state: HostState::Bytes(..),
             ..
-        }) if desc == "Ljava/io/ByteArrayOutputStream;"
+        }) if desc.contains("ByteArrayOutputStream")
     );
     if is_baos {
         match name {
@@ -1667,6 +1683,7 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 {
                     std::rc::Rc::make_mut(data).extend_from_slice(&chunk);
                 }
+                sync_baos_fields(vm, this);
                 return Ok(Some(None));
             }
             "toByteArray" => {
@@ -1699,6 +1716,7 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                     std::rc::Rc::make_mut(d).clear();
                     *p = 0;
                 }
+                sync_baos_fields(vm, this);
                 return Ok(Some(None));
             }
             "toString" => {
@@ -6597,6 +6615,49 @@ fn misc_fmt(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
     }
     let _ = (class, name, args);
     None
+}
+
+fn sync_baos_fields(vm: &mut Vm, this: u32) {
+    let bytes = match vm.heap.get(this) {
+        Some(Obj::Host {
+            state: HostState::Bytes(d, _),
+            ..
+        }) => d.clone(),
+        _ => return,
+    };
+    let need = bytes.len();
+    let cur = match pseudo_get(vm, this, P_DATA) {
+        Some(V::Ref(h)) => match vm.heap.get(h) {
+            Some(Obj::Array { data, .. }) => Some((h, data.len())),
+            _ => None,
+        },
+        _ => None,
+    };
+    let buf = match cur {
+        Some((h, cap)) if cap >= need => h,
+        _ => {
+            let cap = need.max(32);
+            let h = arr(vm, "B", vec![V::I32(0); cap]);
+            if let V::Ref(h) = h {
+                h
+            } else {
+                return;
+            }
+        }
+    };
+    if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(buf) {
+        for (i, b) in bytes.iter().enumerate() {
+            if i < data.len() {
+                data[i] = V::I32(*b as i8 as i32);
+            }
+        }
+    }
+    pseudo_set(vm, this, P_DATA, V::Ref(buf));
+    let runtime_desc = class_of(vm, V::Ref(this));
+    for owner in ["Ljava/io/ByteArrayOutputStream;", runtime_desc.as_str()] {
+        field_set(vm, this, owner, "buf", V::Ref(buf));
+        field_set(vm, this, owner, "count", V::I32(need as i32));
+    }
 }
 
 fn replace_host_state(vm: &mut Vm, this: V, class: &str, state: HostState) {
