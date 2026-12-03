@@ -3540,7 +3540,22 @@ impl Vm {
             // those posts start only after the current activation ends.
             let (r, on_main) = if let Some(r) = self.coroutine_ready.iter().next().copied() {
                 self.coroutine_ready.remove(&r);
-                (r, false)
+                // A woken coroutine continuation must resume with the
+                // thread attribution it was dispatched with — Compose's
+                // snapshot state is thread-local, so a main-dispatched
+                // continuation resumed as a worker writes state into a
+                // table the main-thread Recomposer never observes (the
+                // emission applies but never becomes visible). kotlinx
+                // scheduler workers are the only genuinely worker-
+                // attributed runnables; everything else keeps main
+                // attribution, mirroring the doFrame pinning below.
+                let is_worker = self
+                    .heap
+                    .class_of(r)
+                    .and_then(|ci| self.type_desc_of(ci).ok())
+                    .map(|d| d.contains("CoroutineScheduler"))
+                    .unwrap_or(false);
+                (r, !is_worker)
             } else {
                 // Android normally gives workers their own threads. On this
                 // cooperative VM strict FIFO is not fair: Compose re-posts
