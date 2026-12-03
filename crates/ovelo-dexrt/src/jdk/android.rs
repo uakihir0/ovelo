@@ -3992,6 +3992,7 @@ pub(crate) fn call(
     } else if class == "Landroid/animation/ValueAnimator;"
         || class == "Landroid/animation/ObjectAnimator;"
         || class == "Landroid/animation/AnimatorSet;"
+        || class == "Landroid/animation/StateListAnimator;"
     {
         // Minimal animator lifecycle: factories must return a live object
         // (null crashes every material animation path), fluent setters
@@ -4038,6 +4039,19 @@ pub(crate) fn call(
             "start" | "cancel" | "end" | "reverse" | "pause" | "resume" | "setupStartValues"
             | "setupEndValues" => Some(None),
             "isRunning" | "isStarted" | "isPaused" => Some(Some(V::I32(0))),
+            // Read-back getters for the fluent configuration surface —
+            // selector/state animation code inspects these to decide
+            // whether to rebuild; defaults match a never-started animator.
+            "getPropertyName" => Some(Some(V::Ref(0))),
+            "getValues" => Some(Some(arr(
+                vm,
+                "Landroid/animation/PropertyValuesHolder;",
+                vec![],
+            ))),
+            "getStartDelay" => Some(Some(V::I64(0))),
+            "getRepeatMode" | "getRepeatCount" => Some(Some(V::I32(0))),
+            "getInterpolator" => Some(Some(V::Ref(0))),
+            "jumpToCurrentState" => Some(None),
             "getDuration" => Some(Some(V::I64(300))),
             "getAnimatedValue" => Some(Some(V::Ref(0))),
             "play" | "playTogether" | "playSequentially" => Some(Some(args[0])),
@@ -12559,6 +12573,9 @@ fn graphics_call(
                 // A Drawable is visible by default. Lottie gates starting
                 // its animator on this; the framework stub returning false
                 // leaves the play/pause morph permanently at its initial frame.
+                "getCurrent" => Some(Some(V::Ref(h))),
+                "getState" => Some(Some(arr(vm, "I", vec![]))),
+                "isStateful" => Some(Some(V::I32(0))),
                 "isVisible" => Some(Some(V::I32(
                     if matches!(pseudo_get(vm, h, 0xFFFD_FE40u64), Some(V::I32(0))) {
                         0
