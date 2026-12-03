@@ -204,12 +204,16 @@ pub(crate) fn call(
                 _ => None,
             }
         } else if class == "Ljava/util/concurrent/locks/LockSupport;"
-            && matches!(name, "park" | "parkNanos" | "parkUntil" | "unpark")
+            && name == "unpark"
         {
-            // LockSupport park/unpark delegate to sun.misc.Unsafe on
+            // LockSupport.unpark delegates to sun.misc.Unsafe on
             // Android — the generic locks catch-all below used to
-            // swallow them as no-ops, so kotlinx scheduler worker
-            // wakeups never fired at all.
+            // swallow it as a no-op, so kotlinx scheduler worker
+            // wakeups never fired at all. The park family keeps the
+            // historical immediate-return behavior: it is a legal
+            // spurious wakeup under the LockSupport contract, while
+            // real park unwinding crashes main-thread drain contexts
+            // the cooperative VM cannot suspend.
             return lang::unsafe_call(vm, name, args);
         } else if class == "Ljava/util/ServiceLoader;"
             || class.starts_with("Ljava/util/stream/")
