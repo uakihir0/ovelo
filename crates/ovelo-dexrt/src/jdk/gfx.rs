@@ -4949,4 +4949,55 @@ mod tests {
             _ => panic!("unexpected getColorLong result"),
         }
     }
+
+    #[test]
+    fn stroke_cap_join_round_trip() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Landroid/graphics/Paint;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let h = vm.alloc_instance_raw("Landroid/graphics/Paint;").unwrap();
+        // Defaults: BUTT cap / MITER join — non-null enum objects.
+        let cap = call(&mut vm, "Landroid/graphics/Paint;", "getStrokeCap", "()Landroid/graphics/Paint$Cap;", &[V::Ref(h)]);
+        match cap {
+            Ok(Some(Some(V::Ref(x)))) => assert!(x != 0, "default cap is a real enum object"),
+            _ => panic!("unexpected getStrokeCap result"),
+        }
+        // Round-trip: what setStrokeCap stores is what getStrokeCap reads
+        // back — the configurePaint `!=` guard depends on identity here.
+        let marker = vm.alloc_instance_raw("Landroid/graphics/Paint;").unwrap();
+        call(
+            &mut vm,
+            "Landroid/graphics/Paint;",
+            "setStrokeCap",
+            "(Landroid/graphics/Paint$Cap;)V",
+            &[V::Ref(h), V::Ref(marker)],
+        )
+        .ok();
+        let got = call(&mut vm, "Landroid/graphics/Paint;", "getStrokeCap", "()Landroid/graphics/Paint$Cap;", &[V::Ref(h)]);
+        match got {
+            Ok(Some(Some(V::Ref(x)))) => assert_eq!(x, marker, "cap round-trips identically"),
+            _ => panic!("unexpected round-trip result"),
+        }
+        let jmarker = vm.alloc_instance_raw("Landroid/graphics/Paint;").unwrap();
+        call(
+            &mut vm,
+            "Landroid/graphics/Paint;",
+            "setStrokeJoin",
+            "(Landroid/graphics/Paint$Join;)V",
+            &[V::Ref(h), V::Ref(jmarker)],
+        )
+        .ok();
+        let gotj = call(&mut vm, "Landroid/graphics/Paint;", "getStrokeJoin", "()Landroid/graphics/Paint$Join;", &[V::Ref(h)]);
+        match gotj {
+            Ok(Some(Some(V::Ref(x)))) => assert_eq!(x, jmarker, "join round-trips identically"),
+            _ => panic!("unexpected join round-trip"),
+        }
+    }
 }

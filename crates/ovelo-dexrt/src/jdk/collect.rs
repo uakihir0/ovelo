@@ -5447,3 +5447,55 @@ mod set_tests {
         assert_eq!(list_len(&vm, set), Some(1));
     }
 }
+
+
+#[cfg(test)]
+mod vector_tests {
+    use super::*;
+    use crate::Vm;
+    use ovelo_dex::DexFile;
+
+    // Regression test for the Material Files file-list fix: Vector's legacy
+    // methods are exact aliases of the modern List ops (addElement x101 per
+    // launch was silently dropping every breadcrumb/file-list element).
+    #[test]
+    fn vector_legacy_surface_aliases_list_ops() {
+        let c = ovelo_dex::testdex::C {
+            ext: false,
+            class: "LMyVector;",
+            sup: Some("Ljava/util/Vector;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        };
+        let (bytes, _) = ovelo_dex::testdex::build(&[c]);
+        let mut vm = Vm::new(DexFile::open(bytes).unwrap()).unwrap();
+        let h = vm.alloc_instance_raw("LMyVector;").unwrap();
+        let item = vm.heap.intern_str("hello");
+        list_call(
+            &mut vm,
+            "addElement",
+            "(Ljava/lang/Object;)V",
+            &[V::Ref(h), V::Ref(item)],
+        )
+        .ok();
+        let got = list_call(
+            &mut vm,
+            "elementAt",
+            "(I)Ljava/lang/Object;",
+            &[V::Ref(h), V::I32(0)],
+        );
+        match got {
+            Ok(Some(Some(V::Ref(x)))) => {
+                assert_eq!(x, item, "elementAt reads what addElement wrote")
+            }
+            _ => panic!("elementAt did not round-trip"),
+        }
+        let fe = list_call(&mut vm, "firstElement", "()Ljava/lang/Object;", &[V::Ref(h)]);
+        match fe {
+            Ok(Some(Some(V::Ref(x)))) => assert_eq!(x, item),
+            _ => panic!("firstElement failed"),
+        }
+    }
+}
