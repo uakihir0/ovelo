@@ -9827,16 +9827,16 @@ fn context_call(
                 V::Ref(h) => h,
                 _ => 0,
             };
-            // Android runs the pause/save half of the lifecycle before
-            // constructing the replacement activity. Apps commonly persist
-            // configuration such as the chosen theme in `onPause`; calling
-            // `onCreate` directly would immediately reload the stale
-            // preference and undo the change that requested recreation.
-            let _ = vm.call_virtual(this, "onPause", &[]);
-            let _ = vm.call_virtual(this, "onStop", &[]);
-            let _ = vm.call_virtual(this, "onCreate", &[V::Ref(0)]);
-            let _ = vm.call_virtual(this, "onStart", &[]);
-            let _ = vm.call_virtual(this, "onResume", &[]);
+            // AOSP recreate schedules an async relaunch — the current
+            // onCreate finishes first, then the activity is torn down and
+            // rebuilt. Running the lifecycle inline recurses without bound
+            // when the caller is onCreate itself (AnkiDroid recreates over
+            // a stale decor background: recreate → onCreate → recreate…),
+            // so the relaunch is deferred to the next drain pass and
+            // deduped while one is already queued.
+            if !vm.pending_recreate.contains(&this) {
+                vm.pending_recreate.push(this);
+            }
             Some(None)
         }
         "onMenuItemSelected" => {

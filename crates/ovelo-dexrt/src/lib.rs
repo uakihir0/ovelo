@@ -557,6 +557,10 @@ pub struct Vm {
     /// deadlocks on self-rescheduling executors). Drained at the
     /// outermost `call_virtual` boundary.
     pub pending_runnables: std::collections::VecDeque<(u32, bool)>,
+    /// Activities owed a deferred `recreate` relaunch — queued by the
+    /// recreate builtin, drained once per frame tick so the relaunch
+    /// never recurses inside the caller's own onCreate frame.
+    pub pending_recreate: Vec<u32>,
     /// `View.post` actions queued before the target's first layout.
     /// Android's posted view actions observe measured dimensions, so the
     /// frame loop promotes these only after a layout pass has run.
@@ -1270,6 +1274,7 @@ impl Vm {
             provider_authorities: HashMap::new(),
             activity_menu_created: hashbrown::HashSet::new(),
             pending_runnables: std::collections::VecDeque::new(),
+            pending_recreate: Vec::new(),
             view_posts_after_layout: Vec::new(),
             single_executors: hashbrown::HashSet::new(),
             executor_queues: HashMap::new(),
@@ -3384,6 +3389,17 @@ impl Vm {
             jdk::http::drain_coil(self);
             jdk::android::drain_jobs(self);
             jdk::view::drain_toasts(self);
+            // Deferred recreate relaunches: AOSP tears the activity down
+            // and rebuilds it after the current dispatch completes. The
+            // pause/stop half runs first so config persisted there is
+            // re-read by the relaunched onCreate.
+            for act in std::mem::take(&mut self.pending_recreate) {
+                let _ = self.call_virtual(act, "onPause", &[]);
+                let _ = self.call_virtual(act, "onStop", &[]);
+                let _ = self.call_virtual(act, "onCreate", &[V::Ref(0)]);
+                let _ = self.call_virtual(act, "onStart", &[]);
+                let _ = self.call_virtual(act, "onResume", &[]);
+            }
             // Retry host calls that lost the borrow race during the last
             // pass — the outer callback has released by now, so the bridge
             // runs its host-side effects (GuestUi wiring etc.). attach_at
