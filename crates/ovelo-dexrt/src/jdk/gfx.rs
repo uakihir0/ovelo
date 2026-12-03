@@ -1056,6 +1056,29 @@ pub(crate) fn rec(vm: &mut Vm, canvas: V, op: CanvasOp) {
             );
         }
     }
+    if crate::dbg_flag("OVELO_OPSDBG") {
+        let d = match &op {
+            CanvasOp::Text { text, paint, .. } => format!("T color={:08x} {:?}", paint.argb as u32, &text.chars().take(14).collect::<String>()),
+            CanvasOp::RoundRect { l, t, r, b, paint, .. } => format!("RR ({l:.0},{t:.0},{r:.0},{b:.0}) color={:08x} style={}", paint.argb as u32, paint.style),
+            CanvasOp::Rect { l, t, r, b, paint } => format!("R ({l:.0},{t:.0},{r:.0},{b:.0}) color={:08x}", paint.argb as u32),
+            CanvasOp::Color { argb, .. } => format!("C {argb:08x}"),
+            CanvasOp::Oval { paint, .. } => format!("O color={:08x}", paint.argb as u32),
+            CanvasOp::Circle { paint, .. } => format!("O color={:08x}", paint.argb as u32),
+            CanvasOp::Path { paint, .. } => format!("P color={:08x} style={}", paint.argb as u32, paint.style),
+            CanvasOp::Line { paint, .. } => format!("L color={:08x}", paint.argb as u32),
+            CanvasOp::Nested { .. } => "RN".into(),
+            CanvasOp::Bitmap { .. } => "B".into(),
+            CanvasOp::Save => "S".into(),
+            CanvasOp::Restore => "s".into(),
+            CanvasOp::Translate { .. } => "t".into(),
+            CanvasOp::Matrix { .. } => "m".into(),
+            CanvasOp::ClipRect { .. } => "c".into(),
+            _ => "?".into(),
+        };
+        if !matches!(d.as_str(), "S" | "s" | "t" | "m" | "c") {
+            eprintln!("[op] h{h} {d}");
+        }
+    }
     // A canvas bound to a Bitmap (`new Canvas(bitmap)`) composites
     // pixel ops into the bitmap itself — recording only would leave
     // the target blank (Drawable.toBitmap, Glide transforms).
@@ -1443,6 +1466,9 @@ fn canvas_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
                     flt(arg(args, 6)),
                 )
             };
+            if crate::dbg_flag("OVELO_OPSDBG") {
+                eprintln!("[rrpaint] canvas{:?} paint h{} color={:08x} geo=({l:.0},{t:.0},{r:.0},{b:.0})", this, match arg(args, 7) { V::Ref(x) => x, _ => 0 }, p.argb as u32);
+            }
             rec(
                 vm,
                 this,
@@ -2039,6 +2065,17 @@ fn paint_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
         "getColor" => Some(Some(
             pseudo_get(vm, h, PK_COLOR).unwrap_or(V::I32(0xFF00_0000u32 as i32)),
         )),
+        "getColorLong" => {
+            // API 34 long-color getter: for ordinary sRGB colors the packed
+            // long carries ARGB in the high 32 bits with a zero low word —
+            // the same layout compose uses internally. Without this the
+            // getter fell through unimplemented and yielded zero, so compose
+            // drawscope's `paint.color != target` guard compared equal for
+            // transparent targets and skipped the write, leaving stale
+            // colors on the shared fill paint.
+            let c = i32v(pseudo_get(vm, h, PK_COLOR).unwrap_or(V::I32(0xFF00_0000u32 as i32)));
+            Some(Some(V::I64(((c as u32 as u64) << 32) as i64)))
+        }
         "getAlpha" => Some(Some(V::I32(
             (i32v(pseudo_get(vm, h, PK_COLOR).unwrap_or(V::I32(0xFF00_0000u32 as i32))) >> 24)
                 & 0xFF,
@@ -4695,6 +4732,48 @@ impl Default for PaintState {
             stroke_w: 1.0,
             fake_bold: false,
             blend_mode: 0,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ovelo_dex::testdex::*;
+
+    // Regression test for the K-9 phantom-fill fix: compose's drawscope
+    // guards paint writes with `paint.color != targetColor`, reading the
+    // color back through the API-34 long getter. When getColorLong was
+    // unimplemented it yielded zero, so a transparent target compared equal
+    // and the write was skipped, leaving stale colors on the shared fill
+    // paint (K-9's "Import K-9 settings" label hidden under a lavender fill).
+    #[test]
+    fn get_color_long_round_trips_hi_word() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Landroid/graphics/Paint;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let h = vm.alloc_instance_raw("Landroid/graphics/Paint;").unwrap();
+        pseudo_set(&mut vm, h, PK_COLOR, V::I32(0xFFF1E7FFu32 as i32));
+        let r = call(
+            &mut vm,
+            "Landroid/graphics/Paint;",
+            "getColorLong",
+            "()J",
+            &[V::Ref(h)],
+        );
+        match r {
+            Ok(Some(Some(V::I64(x)))) => {
+                assert_eq!((x as u64) >> 32, 0xFFF1E7FFu64, "hi word carries ARGB");
+                assert_eq!(x as u64 & 0xffff_ffff, 0, "low word zero for sRGB colors");
+            }
+            _ => panic!("unexpected getColorLong result"),
         }
     }
 }
