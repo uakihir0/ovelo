@@ -12294,7 +12294,8 @@ fn graphics_call(
         (
             "Landroid/graphics/Rect;",
             "set" | "offset" | "offsetTo" | "contains" | "width" | "height" | "isEmpty" | "centerX"
-            | "centerY" | "exactCenterX" | "exactCenterY" | "equals" | "setEmpty" | "<init>",
+            | "centerY" | "exactCenterX" | "exactCenterY" | "equals" | "setEmpty" | "<init>"
+            | "intersect" | "intersects" | "inset" | "union",
         ) => {
             let h = match args.first() {
                 Some(V::Ref(h)) => *h,
@@ -12367,6 +12368,84 @@ fn graphics_call(
                         _ => (0, 0, 0, 0),
                     };
                     Some(V::I32((l == l2 && t == t2 && r == r2 && b == b2) as i32))
+                }
+                "intersect" => {
+                    // intersect(l,t,r,b) or intersect(Rect) — clamps this
+                    // rect to the overlap, empties when disjoint.
+                    let (al, at, ar, ab) = if args.len() >= 5 {
+                        (
+                            i32v(args.get(1).copied().unwrap_or(V::I32(0))),
+                            i32v(args.get(2).copied().unwrap_or(V::I32(0))),
+                            i32v(args.get(3).copied().unwrap_or(V::I32(0))),
+                            i32v(args.get(4).copied().unwrap_or(V::I32(0))),
+                        )
+                    } else if let Some(V::Ref(o)) = args.get(1).copied() {
+                        rect_edges(vm, o)
+                    } else {
+                        (0, 0, 0, 0)
+                    };
+                    let hit = l < ar && al < r && t < ab && at < b;
+                    if hit {
+                        rect_write(vm, h, l.max(al), t.max(at), r.min(ar), b.min(ab));
+                    } else {
+                        rect_write(vm, h, 0, 0, 0, 0);
+                    }
+                    Some(V::I32(hit as i32))
+                }
+                "intersects" => {
+                    // instance intersects(l,t,r,b); the static two-Rect form
+                    // also lands here with both operands as arguments.
+                    let (al, at, ar, ab) = if args.len() >= 5 {
+                        (
+                            i32v(args.get(1).copied().unwrap_or(V::I32(0))),
+                            i32v(args.get(2).copied().unwrap_or(V::I32(0))),
+                            i32v(args.get(3).copied().unwrap_or(V::I32(0))),
+                            i32v(args.get(4).copied().unwrap_or(V::I32(0))),
+                        )
+                    } else if let Some(V::Ref(o)) = args.get(1).copied().filter(|v| matches!(v, V::Ref(x) if *x != 0)) {
+                        rect_edges(vm, o)
+                    } else {
+                        (0, 0, 0, 0)
+                    };
+                    Some(V::I32((l < ar && al < r && t < ab && at < b) as i32))
+                }
+                "inset" => {
+                    // inset(dx, dy) or inset(l,t,r,b) or inset(Rect) —
+                    // shrink (negative grows) the rect inward.
+                    if args.len() >= 5 {
+                        let (il, it, ir, ib) = (
+                            i32v(args.get(1).copied().unwrap_or(V::I32(0))),
+                            i32v(args.get(2).copied().unwrap_or(V::I32(0))),
+                            i32v(args.get(3).copied().unwrap_or(V::I32(0))),
+                            i32v(args.get(4).copied().unwrap_or(V::I32(0))),
+                        );
+                        rect_write(vm, h, l + il, t + it, r - ir, b - ib);
+                    } else if let Some(V::Ref(o)) = args.get(1).copied().filter(|v| matches!(v, V::Ref(x) if *x != 0)) {
+                        let (il, it, ir, ib) = rect_edges(vm, o);
+                        rect_write(vm, h, l + il, t + it, r - ir, b - ib);
+                    } else {
+                        let dx = i32v(args.get(1).copied().unwrap_or(V::I32(0)));
+                        let dy = i32v(args.get(2).copied().unwrap_or(V::I32(0)));
+                        rect_write(vm, h, l + dx, t + dy, r - dx, b - dy);
+                    }
+                    Some(V::Ref(0))
+                }
+                "union" => {
+                    // union(l,t,r,b) or union(Rect) — expand to cover both.
+                    let (al, at, ar, ab) = if args.len() >= 5 {
+                        (
+                            i32v(args.get(1).copied().unwrap_or(V::I32(0))),
+                            i32v(args.get(2).copied().unwrap_or(V::I32(0))),
+                            i32v(args.get(3).copied().unwrap_or(V::I32(0))),
+                            i32v(args.get(4).copied().unwrap_or(V::I32(0))),
+                        )
+                    } else if let Some(V::Ref(o)) = args.get(1).copied() {
+                        rect_edges(vm, o)
+                    } else {
+                        (l, t, r, b)
+                    };
+                    rect_write(vm, h, l.min(al), t.min(at), r.max(ar), b.max(ab));
+                    Some(V::Ref(0))
                 }
                 _ => Some(V::Ref(0)),
             })
