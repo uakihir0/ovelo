@@ -14121,14 +14121,20 @@ fn fragment_attach(vm: &mut Vm, fm: u32, frag: u32, container_id: i32, tag: V) {
         0
     };
     let inf = view::inflater(vm, Some(act));
-    let view = vm
-        .call_virtual_rt(
-            frag,
-            "onCreateView",
-            &[inf, V::Ref(container), V::Ref(0)],
-        )
-        .ok()
-        .flatten();
+    let view_r = vm.call_virtual_rt(
+        frag,
+        "onCreateView",
+        &[inf, V::Ref(container), V::Ref(0)],
+    );
+    if crate::dbg_flag("OVELO_FRAGDBG") {
+        if let Err(e) = &view_r {
+            match e {
+                crate::E::Throw(h) => eprintln!("[fragdbg]   onCreateView THROW h{h}"),
+                _ => eprintln!("[fragdbg]   onCreateView VMERR"),
+            }
+        }
+    }
+    let view = view_r.ok().flatten();
     if crate::dbg_flag("OVELO_FRAGDBG") {
         eprintln!("[fragdbg]   onCreateView -> {view:?} container h{container}");
     }
