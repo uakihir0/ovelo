@@ -1447,6 +1447,105 @@ pub(crate) fn call(
             }
             _ => None,
         }
+    } else if class == "Landroid/os/Bundle;" || class == "Landroid/os/BaseBundle;"
+        || class == "Landroid/os/PersistableBundle;"
+    {
+        // Bundle is a plain string-keyed map — every typed put/get pair
+        // is the same storage with a per-type default. Fragment/activity
+        // state restoration depends on this end to end (Material Files'
+        // FileListFragment iterated a null restored list and crashed
+        // out of onStart before the fix).
+        let this = args.first().copied().unwrap_or(V::Ref(0));
+        let h = match this {
+            V::Ref(h) => h,
+            _ => 0,
+        };
+        if name == "<init>" {
+            None
+        } else if name.starts_with("put") {
+            // putX(key, value) — except putAll(bundle) and
+            // putX(key) is never a thing; two-arg minimum.
+            if name == "putAll" {
+                if let Some(&V::Ref(src)) = args.get(1) {
+                    for (k, v) in map_pairs_of(vm, src) {
+                        map_put(vm, h, k, v);
+                    }
+                }
+                Some(None)
+            } else {
+                let (k, v) = (
+                    args.get(1).copied().unwrap_or(V::Ref(0)),
+                    args.get(2).copied().unwrap_or(V::Ref(0)),
+                );
+                map_put(vm, h, k, v);
+                Some(None)
+            }
+        } else if name.starts_with("get") || name == "get" {
+            let key = args.get(1).copied().unwrap_or(V::Ref(0));
+            let found = map_get(vm, h, key);
+            Some(Some(match found {
+                Some(v) => v,
+                None => {
+                    // typed default — explicit default arg wins when the
+                    // overload carries one (getInt(key, def)).
+                    if args.len() >= 3 {
+                        args[2]
+                    } else {
+                        match name {
+                            n if n.contains("Int") || n.contains("Short") || n.contains("Byte") => {
+                                V::I32(0)
+                            }
+                            n if n.contains("Long") => V::I64(0),
+                            n if n.contains("Float") => V::F32(0.0),
+                            n if n.contains("Double") => V::F64(0.0),
+                            n if n.contains("Boolean") => V::I32(0),
+                            n if n.contains("Char") => V::I32(0),
+                            _ => V::Ref(0),
+                        }
+                    }
+                }
+            }))
+        } else {
+            match name {
+                "containsKey" => Some(Some(V::I32(
+                    map_get(vm, h, args.get(1).copied().unwrap_or(V::Ref(0))).is_some() as i32,
+                ))),
+                "remove" => {
+                    map_put(vm, h, args.get(1).copied().unwrap_or(V::Ref(0)), V::Ref(0));
+                    Some(None)
+                }
+                "isEmpty" => Some(Some(V::I32(
+                    map_pairs_of(vm, h).is_empty() as i32,
+                ))),
+                "size" => Some(Some(V::I32(
+                    map_pairs_of(vm, h).len() as i32,
+                ))),
+                "keySet" => {
+                    let keys: Vec<V> = map_pairs_of(vm, h)
+                        .into_iter()
+                        .map(|(k, _)| k)
+                        .collect();
+                    Some(Some(host(vm, "Ljava/util/Set;", HostState::List(keys))))
+                }
+                "clear" => {
+                    for (k, _) in map_pairs_of(vm, h) {
+                        map_put(vm, h, k, V::Ref(0));
+                    }
+                    Some(None)
+                }
+                "setClassLoader" | "getClassLoader" | "setAllowFds" | "setDefusable"
+                | "writeToParcel" | "readFromParcel" => {
+                    // Parcel round-trips inside one process are identity —
+                    // the stream form never materializes.
+                    if name == "getClassLoader" {
+                        Some(Some(V::Ref(0)))
+                    } else {
+                        Some(None)
+                    }
+                }
+                _ => None,
+            }
+        }
     } else if class == "Landroid/content/pm/PackageManager$PackageInfoFlags;" {
         // of(long) wraps the flag bits — the object is only ever fed back
         // into PackageManager calls, so the raw value is the whole model.
