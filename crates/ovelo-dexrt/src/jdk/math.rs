@@ -364,6 +364,22 @@ pub(crate) fn call(
             );
         }
         return Ok(match name {
+            // bitLength of the magnitude (excludes sign) — zero for zero.
+            "bitLength" => {
+                let bl = match bi_parts(vm, match this { V::Ref(h) => h, _ => 0 }) {
+                    Some((sign, mag)) if sign != 0 => {
+                        let mag = trim_mag(mag);
+                        if mag.is_empty() {
+                            0
+                        } else {
+                            (mag.len() - 1) as i32 * 8
+                                + (8 - mag[0].leading_zeros() as i32)
+                        }
+                    }
+                    _ => 0,
+                };
+                return Ok(Some(Some(V::I32(bl))));
+            }
             "<init>" => {
                 if let V::Ref(h) = this {
                     let (sign, mag) = match args.get(1).copied() {
