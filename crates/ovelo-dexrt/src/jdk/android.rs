@@ -4510,6 +4510,18 @@ pub(crate) fn call(
                 "Landroid/os/storage/StorageVolume;",
                 HostState::Empty,
             ))),
+            // API 30 singular lookup: the sandbox has exactly one
+            // volume, so any path inside the emulated tree resolves to
+            // it and everything else reports no volume (null).
+            "getStorageVolume" => {
+                let path = io::stream_arg_path(vm, args.get(1).copied().unwrap_or(V::Ref(0)))
+                    .unwrap_or_default();
+                if path.starts_with("/storage/emulated/0") || path.starts_with("/sdcard") {
+                    Some(Some(host(vm, "Landroid/os/storage/StorageVolume;", HostState::Empty)))
+                } else {
+                    Some(Some(V::Ref(0)))
+                }
+            }
             _ => Some(None),
         }
     } else if class == "Landroid/os/storage/StorageVolume;" {
