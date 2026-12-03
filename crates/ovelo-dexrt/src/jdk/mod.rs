@@ -2166,7 +2166,7 @@ fn map_pairs_for_lookup(vm: &Vm, h: u32) -> Vec<(V, V)> {
 /// structural equality walk. Strings/primitives hash exactly; guest
 /// objects go through their own `hashCode` once per handle, memoized
 /// on the Vm.
-fn key_hash(vm: &mut Vm, k: V) -> Option<i32> {
+pub(crate) fn key_hash(vm: &mut Vm, k: V) -> Option<i32> {
     match k {
         V::Ref(0) => Some(0),
         V::Ref(h) => {

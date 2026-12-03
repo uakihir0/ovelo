@@ -3459,7 +3459,42 @@ fn arrays_static(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<O
             };
             Some(Some(jstr(vm, &t)))
         }
-        "hashCode" | "deepHashCode" => Some(Some(V::I32(1))),
+        "hashCode" | "deepHashCode" => {
+            // java.util.Arrays.hashCode: 31-rolling over elements, 1 for
+            // null, 0-summed per the spec. Content-based so Bytes-style
+            // wrappers hash consistently across instances (Tink registry
+            // keys); object elements use their handle identity only as a
+            // last resort — dex overrides are reached via key_hash.
+            let arr_hash = |vm: &mut Vm, ah: u32, depth: u8| -> i32 {
+                let data = match vm.heap.get(ah) {
+                    Some(Obj::Array { data, .. }) => data.clone(),
+                    _ => return 1,
+                };
+                data.iter().fold(1i32, |acc, v| {
+                    let e = match v {
+                        V::I32(i) => *i,
+                        V::I64(i) => (i ^ (i >> 32)) as i32,
+                        V::F32(f) => f.to_bits() as i32,
+                        V::F64(f) => {
+                            let b = f.to_bits() as i64;
+                            (b ^ (b >> 32)) as i32
+                        }
+                        V::Ref(0) => 0,
+                        V::Ref(rh) if depth < 4 => {
+                            crate::jdk::key_hash(vm, V::Ref(*rh)).unwrap_or(0)
+                        }
+                        _ => 0,
+                    };
+                    acc.wrapping_mul(31).wrapping_add(e)
+                })
+            };
+            let out = match args.first().copied() {
+                Some(V::Ref(0)) | None => 0,
+                Some(V::Ref(ah)) => arr_hash(vm, ah, 0),
+                _ => 1,
+            };
+            Some(Some(V::I32(out)))
+        }
         "equals" | "deepEquals" => {
             let arrays = match (args[0], args[1]) {
                 (V::Ref(a), V::Ref(b)) => match (vm.heap.get(a), vm.heap.get(b)) {
@@ -3750,11 +3785,14 @@ fn objects_static(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
                 },
                 _ => Vec::new(),
             };
+            // Elements must hash through their dex hashCode overrides
+            // (key_hash invokes them); plain hash_of degrades object keys
+            // to handle identity, so Tink ParserIndex keys — Objects.hash
+            // over (Class, Bytes) — never hashed equal across instances
+            // and every registry lookup missed.
             let h = values.iter().fold(1i32, |acc, v| {
-                acc.wrapping_mul(31).wrapping_add(match hash_of(vm, *v) {
-                    V::I32(i) => i,
-                    _ => 0,
-                })
+                acc.wrapping_mul(31)
+                    .wrapping_add(crate::jdk::key_hash(vm, *v).unwrap_or(0))
             });
             Some(Some(V::I32(h)))
         }
@@ -4469,9 +4507,26 @@ fn atomic_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Optio
             Some(V::Ref(0))
         }
         "get" | "getOpaque" | "getAcquire" | "getPlain" => {
-            Some(width_coerce(class, slot_of(vm, h).unwrap_or(V::I32(0))))
+            let v = width_coerce(class, slot_of(vm, h).unwrap_or(V::I32(0)));
+            if std::env::var("OVELO_ATOMICDBG").is_ok() && class.contains("AtomicReference") {
+                let cn = crate::jdk::class_of(vm, v);
+                if cn.contains("SerializationRegistry") {
+                    eprintln!("[atomicdbg] get h={h} -> {v:?} class={cn}");
+                }
+            }
+            Some(v)
         }
         "set" | "setOpaque" | "setRelease" | "setPlain" | "lazySet" => {
+            if std::env::var("OVELO_ATOMICDBG").is_ok() && class.contains("AtomicReference") {
+                let cn = args
+                    .get(1)
+                    .map(|v| crate::jdk::class_of(vm, *v))
+                    .unwrap_or_default();
+                if cn.contains("SerializationRegistry") {
+                    eprintln!("[atomicdbg] set h={h} val={:?} class={cn}", args.get(1));
+                }
+            }
+
             slot_put(vm, h, width_coerce(class, args[1]));
             Some(V::Ref(0))
         }
