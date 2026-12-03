@@ -3770,6 +3770,14 @@ pub(crate) fn rx_replace(rx: &Rx, t: &[char], rep: &str, first_only: bool) -> St
 // printf-style % formatting
 
 pub(crate) fn simple_format(vm: &mut Vm, fmt: &str, args: &[V]) -> String {
+    let out = simple_format_impl(vm, fmt, args);
+    if crate::dbg_flag("OVELO_FMTDBG") {
+        eprintln!("[fmtdbg] fmt={fmt:?} nargs={} -> {out:?}", args.len());
+    }
+    out
+}
+
+fn simple_format_impl(vm: &mut Vm, fmt: &str, args: &[V]) -> String {
     let mut out = String::new();
     let mut chars = fmt.chars().peekable();
     let mut i = 0usize;
