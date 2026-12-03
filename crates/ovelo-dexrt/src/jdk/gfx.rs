@@ -3557,6 +3557,26 @@ fn path_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
         "isEmpty" => Some(Some(V::I32(
             path_clone(vm, h).is_none_or(|(cmds, _)| cmds.is_empty()) as i32,
         ))),
+        "op" => {
+            // Boolean path combination without a rasterizing clipper:
+            // UNION concatenates both paths' contours (visually exact for
+            // disjoint or merely overlapping fills under nonzero winding,
+            // which covers compose's shape-union usage); the destructive
+            // ops (INTERSECT/DIFFERENCE/XOR/REVERSE_DIFFERENCE) keep the
+            // receiver unchanged — a wrong-shape artifact beats dropping
+            // the call entirely, and a real implementation needs a scanline
+            // clipper the runtime does not have.
+            let (a_idx, op_idx) = if args.len() >= 4 { (1, 3) } else { (1, 2) };
+            let opname = enum_name(vm, arg(args, op_idx));
+            if opname.as_deref() == Some("UNION") {
+                if let V::Ref(src) = arg(args, a_idx) {
+                    if let Some((cmds, _)) = path_clone(vm, src) {
+                        with_path(vm, h, |dst| dst.extend(cmds));
+                    }
+                }
+            }
+            Some(None)
+        }
         "addPath" => {
             if let V::Ref(src) = arg(args, 1) {
                 if let Some((cmds, _)) = path_clone(vm, src) {
