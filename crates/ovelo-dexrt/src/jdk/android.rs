@@ -11067,6 +11067,12 @@ fn context_call(
                     Some(Some(i.unwrap_or_else(|| launcher_intent(vm))))
                 }
                 "getMaxNumPictureInPictureActions" => Some(Some(V::I32(0))),
+                // null unless a config-change recreation actually stashed
+                // one — the stub-ret placeholder object otherwise passes the
+                // non-null check in ViewModelStore lazy-init paths (androidx
+                // activity `getViewModelStore` et al) and gets cast/invoked
+                // as the retained holder, breaking all downstream dispatch.
+                "getLastNonConfigurationInstance" => Some(Some(V::Ref(0))),
                 "onProvideKeyboardShortcuts" => Some(None),
                 _ => Some(Some(stub_ret(vm, sig))),
             }
