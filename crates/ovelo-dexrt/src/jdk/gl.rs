@@ -2604,6 +2604,11 @@ pub(crate) fn call_static(
                 }
             })))
         }
+        "glGenTexture" => Some(V::I32(state(GL20, |s| {
+            let id = s.next_id;
+            s.next_id += 1;
+            id
+        }))),
         "glGenVertexArrays" => {
             let n = i(0).max(0);
             if let V::Ref(h) = args.get(1).copied().unwrap_or(V::I32(0)) {

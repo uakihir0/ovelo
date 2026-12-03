@@ -14620,6 +14620,75 @@ fn graphics_call(
                 Some(Some(V::Ref(0)))
             }
         }
+        ("Lcom/badlogic/gdx/graphics/g2d/Gdx2DPixmap;", "load") => {
+            // Old libgdx decodes PNG/JPEG in native code. Decode on the
+            // host instead and return the same shape: a direct RGBA
+            // buffer plus [base,width,height,format] in nativeData.
+            let bytes = match args.get(1).copied() {
+                Some(V::Ref(h)) => match vm.heap.get(h) {
+                    Some(Obj::Array { data, .. }) => {
+                        data.iter().map(|v| i32v(*v) as u8).collect::<Vec<u8>>()
+                    }
+                    _ => vec![],
+                },
+                _ => vec![],
+            };
+            let off = i32v(args.get(2).copied().unwrap_or(V::I32(0))).max(0) as usize;
+            let len =
+                i32v(args.get(3).copied().unwrap_or(V::I32(bytes.len() as i32))).max(0) as usize;
+            let bytes = &bytes[off.min(bytes.len())..(off + len).min(bytes.len())];
+            let Some(out) = image::load_from_memory(bytes).ok().map(|img| {
+                let img = img.to_rgba8();
+                let (w, h) = (img.width() as i64, img.height() as i64);
+                let mut px = img.into_raw();
+                let cap = px.len();
+                let addr = px.as_mut_ptr() as usize;
+                std::mem::forget(px);
+                let buf = host(vm, "Ljava/nio/ByteBuffer;", HostState::Empty);
+                if let V::Ref(bh) = buf {
+                    pseudo_set(vm, bh, P_DATA, V::I64(addr as i64));
+                    pseudo_set(vm, bh, P_FLAGS, V::I64(cap as i64));
+                }
+                (buf, addr as i64, w, h)
+            }) else {
+                return Ok(Some(Some(V::Ref(0))));
+            };
+            if let Some(V::Ref(ah)) = args.first().copied() {
+                if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(ah) {
+                    for (slot, val) in data.iter_mut().zip([out.1, out.2, out.3, 4]) {
+                        *slot = V::I64(val);
+                    }
+                }
+            }
+            Some(Some(out.0))
+        }
+        ("Lcom/badlogic/gdx/graphics/g2d/Gdx2DPixmap;", "newPixmap") => {
+            let (w, h) = (
+                i32v(args.get(1).copied().unwrap_or(V::I32(0))).max(0) as usize,
+                i32v(args.get(2).copied().unwrap_or(V::I32(0))).max(0) as usize,
+            );
+            let cap = w.saturating_mul(h).saturating_mul(4).max(1);
+            let mut px = vec![0u8; cap];
+            let addr = px.as_mut_ptr() as usize;
+            std::mem::forget(px);
+            let buf = host(vm, "Ljava/nio/ByteBuffer;", HostState::Empty);
+            if let V::Ref(bh) = buf {
+                pseudo_set(vm, bh, P_DATA, V::I64(addr as i64));
+                pseudo_set(vm, bh, P_FLAGS, V::I64(cap as i64));
+            }
+            if let Some(V::Ref(ah)) = args.first().copied() {
+                if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(ah) {
+                    for (slot, val) in data.iter_mut().zip([addr as i64, w as i64, h as i64, 4]) {
+                        *slot = V::I64(val);
+                    }
+                }
+            }
+            Some(Some(buf))
+        }
+        ("Lcom/badlogic/gdx/graphics/g2d/Gdx2DPixmap;", "getFailureReason") => {
+            Some(Some(V::Ref(vm.intern_str(""))))
+        }
+        ("Lcom/badlogic/gdx/graphics/g2d/Gdx2DPixmap;", "free") => Some(None),
         ("Landroid/util/Patterns;", _) => Some(Some(V::Ref(0))),
         ("Landroid/util/Size;", "getWidth" | "getHeight") => Some(Some(V::I32(0))),
         ("Landroid/graphics/drawable/BitmapDrawable;", "<init>") => {
