@@ -2710,7 +2710,7 @@ pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, frame: u32, win_w: i32,
                     "root",
                 ) {
                     if root != 0 {
-                        let r = vm.call_virtual(root, "forceMeasureTheSubtree", &[]);
+                        let r = vm.call_virtual(root, "invalidateMeasurementForSubtree", &[]);
                         if viewdbg() {
                             eprintln!("[viewdbg] forceMeasureTheSubtree h{root} -> {:?}", r.is_ok());
                         }
