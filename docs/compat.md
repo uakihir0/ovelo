@@ -59,6 +59,7 @@ Legend:
 | Neumorphic Calculator | `com.neumorphic.calculator` | ⛔ | Flutter app — the entire UI runs in `libflutter.so`'s Dart VM, outside the dex runtime's scope |
 | AntennaPod | `de.danoeh.antennapod` | 🟢 | **Renders real UI**: welcome screen centered with app icon, "Welcome to AntennaPod!" text, hint arrow graphic. Splash→MainActivity works (RxJava subscribeOn→observeOn→Handler chain). Fixed: Callable-only drain dispatch, setTheme, generateViewId, foreign-LP wrap, sw600dp qualifier selection |
 | Privacy Friendly Solitaire | `org.secuso.privacyfriendlysolitaire` | 🟢 | Real UI visually verified — welcome screen with card suit vector images, headline, description, SKIP/NEXT buttons, page dots |
+| Melodeon | `org.billthefarmer.melodeon` | 🟢 | Real UI visually verified — bellows background image, melody + bass button boards, action bar with settings gear and key selector all render |
 | Privacy Friendly Sketching | `org.secuso.privacyfriendlysketching` | 🟢 | Real UI visually verified — welcome screen with color-palette image, headline, description, Skip/Next buttons, page dots |
 | Privacy Friendly To-Do List | `org.secuso.privacyfriendlytodolist` | 🟢 | Real UI visually verified — welcome screen with todo-list image, headline, description, Skip/Next buttons, page dots |
 | Privacy Friendly Sudoku | `org.secuso.privacyfriendlysudoku` | 🟢 | Real UI visually verified — welcome screen with sudoku-grid letter graphic, headline, description, Skip/Next buttons, page dots |
