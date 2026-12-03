@@ -2385,13 +2385,40 @@ pub(crate) fn call_static(
                         })
                         .collect()
                 });
-                if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(h) {
-                    let off = i(2).max(0) as usize;
-                    for (k, id) in ids.iter().enumerate() {
-                        if let Some(slot) = data.get_mut(off + k) {
-                            *slot = V::I32(*id);
+                match vm.heap.get(h) {
+                    Some(Obj::Array { .. }) => {
+                        let off = i(2).max(0) as usize;
+                        if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(h) {
+                            for (k, id) in ids.iter().enumerate() {
+                                if let Some(slot) = data.get_mut(off + k) {
+                                    *slot = V::I32(*id);
+                                }
+                            }
                         }
                     }
+                    Some(Obj::Host {
+                        state: HostState::Slot(V::Ref(b)),
+                        ..
+                    }) if matches!(vm.heap.get(*b), Some(Obj::Array { .. })) => {
+                        let arr = *b;
+                        let pos = bbuf_pos(vm, h);
+                        let le = bbuf_le(vm, h);
+                        if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(arr) {
+                            for (k, id) in ids.iter().enumerate() {
+                                let bs = if le {
+                                    id.to_le_bytes()
+                                } else {
+                                    id.to_be_bytes()
+                                };
+                                for (j, byte) in bs.iter().enumerate() {
+                                    if let Some(slot) = data.get_mut(pos + k * 4 + j) {
+                                        *slot = V::I32(*byte as i8 as i32);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    _ => {}
                 }
             }
             None
