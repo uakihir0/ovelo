@@ -146,10 +146,21 @@ impl ApkResources {
                             true
                         }
                         "night" => {
+                            if crate::day_mode() {
+                                return 0;
+                            }
                             misc += 2;
                             true
                         }
-                        "land" | "notnight" | "square" => false,
+                        "notnight" => {
+                            if crate::day_mode() {
+                                misc += 2;
+                                true
+                            } else {
+                                false
+                            }
+                        }
+                        "land" | "square" => false,
                         // Qualifiers we can't evaluate (lang, dpi,
                         // small/large, car/watch/tv) — keep the bucket
                         // as a fallback candidate only.

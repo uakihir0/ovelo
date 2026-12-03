@@ -65,6 +65,14 @@ pub fn native_key_push(action: i32, keycode: i32, repeat: i32, meta_state: i32) 
 /// Cached `std::env::var_os(name).is_some()` — debug flags are fixed at
 /// process start, but the interpreter consulted getenv once per
 /// instruction (`aget`/`sget`/`iget` sites) and per dispatch.
+/// Experiment toggle: `OVELO_DAYMODE=1` makes resource resolution and
+/// `Configuration.uiMode` report a day (not-night) device, so DayNight
+/// themes take their light branch. Default stays night — the fossil/app
+/// compat baseline depends on it.
+pub(crate) fn day_mode() -> bool {
+    std::env::var("OVELO_DAYMODE").is_ok()
+}
+
 pub(crate) fn dbg_flag(name: &'static str) -> bool {
     // Hot interpreter paths ask this every instruction/callback. Static
     // names have stable addresses and are few, so pointer-indexed linear
