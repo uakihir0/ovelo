@@ -4012,6 +4012,26 @@ pub(crate) fn call(
         {
             Some(Some(V::I32(0)))
         }
+        "getPointerCoords" if class == "Landroid/view/MotionEvent;" => {
+            // KorGE reads touch positions through PointerCoords rather
+            // than getX/getY. Mirror the single pointer into the mutable
+            // guest object; multi-touch indexes beyond zero stay zeroed.
+            if let Some(V::Ref(pc)) = args.get(2) {
+                if *pc != 0 {
+                    let (x, y) = if args.get(1).map(|v| i32v(*v)).unwrap_or(0) == 0 {
+                        (
+                            pseudo_get(vm, this, P_ME_X).unwrap_or(V::F32(0.0)),
+                            pseudo_get(vm, this, P_ME_Y).unwrap_or(V::F32(0.0)),
+                        )
+                    } else {
+                        (V::F32(0.0), V::F32(0.0))
+                    };
+                    vm.set_object_field(*pc, "Landroid/view/MotionEvent$PointerCoords;", "x", x);
+                    vm.set_object_field(*pc, "Landroid/view/MotionEvent$PointerCoords;", "y", y);
+                }
+            }
+            Some(None)
+        }
         "getToolType" if class == "Landroid/view/MotionEvent;" => Some(Some(V::I32(1))),
         "getSource" if class == "Landroid/view/MotionEvent;" => Some(Some(V::I32(0x1002))),
         "getButtonState" | "getHistorySize" | "getMetaState"
@@ -13745,7 +13765,7 @@ pub(crate) fn dispatch_touch(
             .heap
             .class_of(v)
             .and_then(|ci| {
-                vm.find_method_on_chain_anysig(ci, &touch_params, "Z")
+                vm.find_method_on_chain_sig(ci, "onTouchEvent", &touch_params)
                     .ok()
                     .flatten()
             })
@@ -13755,7 +13775,7 @@ pub(crate) fn dispatch_touch(
                 eprintln!("[touchdbg] h{v} dex onTouchEvent {}", vm.dbg_class_of(v));
             }
             if matches!(
-                vm.call_virtual_anysig(v, &touch_params, "Z", &[V::Ref(evt)]),
+                vm.call_virtual_sig(v, "onTouchEvent", &touch_params, &[V::Ref(evt)]),
                 Ok(Some(rv)) if i32v(rv) != 0
             ) {
                 return Ok(true);
