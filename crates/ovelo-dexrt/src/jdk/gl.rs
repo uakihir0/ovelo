@@ -1635,6 +1635,27 @@ fn tex_id_at(
     let ti = tidx_a
         .as_ref()
         .map(|a| attr_inst(vm, st, a, i, inst)[0] as i32)
+        .or_else(|| {
+            // KorGE BatchBuilder2D streams a_TexIndex as a separate
+            // one-byte-per-vertex VBO. Some GLES backends skip the
+            // attribute binding when replaying a cached VAO; recover the
+            // stream by its exact size relationship with the interleaved
+            // 24-byte vertex VBO instead of treating every vertex as
+            // texture zero.
+            let nverts = st
+                .vbos
+                .values()
+                .filter(|d| d.len() >= 24 && d.len() % 24 == 0)
+                .map(|d| d.len() / 24)
+                .max()?;
+            st.vbos.values().find_map(|d| {
+                if d.len() == nverts && i < d.len() {
+                    Some(d[i] as i32)
+                } else {
+                    None
+                }
+            })
+        })
         .unwrap_or(0);
     let loc = samplers
         .iter()
@@ -1643,7 +1664,7 @@ fn tex_id_at(
         .or(if samplers.len() == 1 {
             Some(samplers[0].0)
         } else {
-            None
+            samplers.iter().map(|(l, _)| *l).min()
         });
     let loc = loc?;
     let unit = st
@@ -1844,7 +1865,31 @@ fn mvp_uniform(st: &GlState) -> Option<[f32; 16]> {
     if let Some(m) = mat_at(&|n| n.contains("mvp")) {
         return Some(m);
     }
-    let proj = mat_at(&|n| n.contains("proj") || n.contains("persp"));
+    // KorGE's 2D orthographic projection buffer is a packed engine
+    // matrix rather than a canonical GL orthographic matrix in the last
+    // column. The meaningful part is the x/y scale; reconstruct the
+    // conventional column-major projection instead of propagating its
+    // projective padding into w.
+    let mut korge_proj = None;
+    for (&loc, name) in &st.uni_names {
+        if name.eq_ignore_ascii_case("u_ProjMat")
+            && st.uniform_prog.get(&loc).copied().unwrap_or(0) == st.current_program
+        {
+            if let Some(v) = st.uniforms.get(&loc) {
+                if v.len() >= 6 && v[0].is_finite() && v[5].is_finite() {
+                    let mut m = [0.0f32; 16];
+                    m[0] = v[0];
+                    m[5] = v[5];
+                    m[10] = 1.0;
+                    m[12] = -1.0;
+                    m[13] = 1.0;
+                    m[15] = 1.0;
+                    korge_proj = Some(m);
+                }
+            }
+        }
+    }
+    let proj = korge_proj.or_else(|| mat_at(&|n| n.contains("proj") || n.contains("persp")));
     let view = mat_at(&|n| {
         !n.contains("proj") && (n.contains("view") || n.contains("lookat") || n.contains("cam"))
     });
@@ -2881,53 +2926,6 @@ pub(crate) fn call_static(
             let src = args.get(8).copied().unwrap_or(V::I32(0));
             let align = state(GL20, |s| s.unpack_align);
             let rgba = tex_pixels(vm, &src, w, h, i(6), i(7), align);
-            if crate::dbg_flag("OVELO_GLDBG") {
-                let desc = match &src {
-                    V::Ref(h) => match vm.heap.get(*h) {
-                        Some(Obj::Host { desc, state, .. }) => {
-                            let mut s = format!("{state:?}");
-                            s.truncate(60);
-                            let inner = if let HostState::Slot(V::Ref(b)) = state {
-                                match vm.heap.get(*b) {
-                                    Some(Obj::Host {
-                                        desc: d2,
-                                        state: s2,
-                                        ..
-                                    }) => {
-                                        let mut t = format!("{s2:?}");
-                                        t.truncate(60);
-                                        format!(" -> Host({d2},{t})")
-                                    }
-                                    Some(Obj::Instance {
-                                        class_idx: c2,
-                                        fields,
-                                    }) => {
-                                        format!(" -> Instance({c2}, nfields={})", fields.len())
-                                    }
-                                    other => format!(" -> {other:?}"),
-                                }
-                            } else {
-                                String::new()
-                            };
-                            format!("Host({desc},{s}){inner}")
-                        }
-                        Some(Obj::Array { elem, data }) => {
-                            format!("Array(elem={elem}, len={})", data.len())
-                        }
-                        Some(Obj::Instance { class_idx, .. }) => {
-                            format!("Instance(class_idx={class_idx})")
-                        }
-                        other => format!("{other:?}"),
-                    },
-                    other => format!("{other:?}"),
-                };
-                eprintln!(
-                    "[gldbg] glTexImage2D {w}x{h} fmt={} ty={} src={desc} -> {} nonzero bytes",
-                    i(6),
-                    i(7),
-                    rgba.iter().filter(|b| **b != 0).count()
-                );
-            }
             state(GL20, |s| {
                 let id = s.tex_bound.get(&s.tex_unit).copied().unwrap_or(0);
                 if id > 0 {
