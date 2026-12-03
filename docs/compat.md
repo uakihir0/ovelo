@@ -44,7 +44,6 @@ Legend:
 | F-Droid | `org.fdroid.fdroid` | 🟢 | **Renders real data + input works**: 75MB repository index sync completes (5k apps), Discover rows and Coil icons render, Search accepts keyboard input. Startup/sync and composition are still slow |
 | 2048 (AndStatus) | `org.andstatus.game2048` | 🟡 | Splash logo renders with correct textures (GLES2 pipeline works); help scene's text batcher runs but is very slow under interpretation |
 | Snakes (drugi) | `red.drugi.snakes` | 🟡 | Lifecycle completes (Godot engine); host `Lifecycle` throwable on onCreate, blank GL window |
-| Privacy Friendly Sudoku | `org.secuso.privacyfriendlysudoku` | 🟡 | SplashActivity → TutorialActivity transition runs fully in dex; Welcome screen renders real text (layout rough — overlapping strings). Unblocked by dex-enum `compareTo` fix (LifecycleRegistry sync) |
 | Aegis Authenticator | `com.beemdevelopment.aegis` | 🟢 | Intro wizard renders real content (Welcome slide + logo + import prompt); ViewPager2 page containers materialize. Layout rough (overlapping header) |
 | Binary Eye | `de.markusfisch.android.binaryeye` | 🟢 | Real UI visually verified — flash-toggle button with vector icon, zoom slider, scan frame all draw; camera preview area is black because the guest has no camera hardware (expected); zero crashes |
 | Privacy Friendly Dicer | `org.secuso.privacyfriendlydicer` | 🟢 | Real UI visually verified — welcome screen with 3D dice vector graphic, heading, themed background and Okay button all render correctly; zero crashes |
