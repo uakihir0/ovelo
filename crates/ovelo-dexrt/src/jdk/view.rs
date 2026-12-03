@@ -15126,6 +15126,57 @@ fn popup_menu_show(vm: &mut Vm, popup: u32) {
     mark_layout_requested(vm, root);
 }
 
+/// `android.widget.PopupWindow` methods. The windowing/display side is
+/// out of scope for now, but the content-view contract is real state:
+/// apps inflate a view, hand it to the popup and later traverse it for
+/// wiring (ShaderEditor's menu helper does
+/// `popup.getContentView().findViewById(id)` in `onCreate`). Returning
+/// null there — the old stub behaviour — NPEs the whole setup path.
+pub(crate) fn popup_window_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
+    const P_POPUP_CV: u32 = u32::MAX - 961;
+    let this = match args.first() {
+        Some(V::Ref(h)) => *h,
+        _ => 0,
+    };
+    match name {
+        "<init>" => {
+            // Overloads vary; the (View) / (View, int, int) forms carry
+            // the content view in the first View argument.
+            if this != 0 {
+                if let Some(V::Ref(cv)) = args.get(1).copied() {
+                    // `<init>(Context)` also puts a reference in this
+                    // slot — only keep it when it really is a View.
+                    if cv != 0
+                        && vm.assignable_desc(&class_of(vm, V::Ref(cv)), "Landroid/view/View;")
+                    {
+                        pseudo_set(vm, this, P_POPUP_CV, V::Ref(cv));
+                    }
+                }
+            }
+            Some(None)
+        }
+        "setContentView" => {
+            if this != 0 {
+                pseudo_set(vm, this, P_POPUP_CV, args.get(1).copied().unwrap_or(V::Ref(0)));
+            }
+            Some(None)
+        }
+        "getContentView" => Some(Some(
+            pseudo_get(vm, this, P_POPUP_CV).unwrap_or(V::Ref(0)),
+        )),
+        "isShowing" => Some(Some(V::I32(0))),
+        // Display/dismiss/configuration calls are accepted as no-ops:
+        // without them the generic stub noise hides real problems, and
+        // none of them have guest-visible state worth modelling yet.
+        "showAtLocation" | "showAsDropDown" | "dismiss" | "update"
+        | "setOutsideTouchable" | "setFocusable" | "setElevation" | "setInputMethodMode"
+        | "setWidth" | "setHeight" | "setBackgroundDrawable" | "setTouchable"
+        | "setAnimationStyle" | "setClippingEnabled" | "setSplitTouchEnabled"
+        | "setIgnoreCheekPress" | "setOnDismissListener" => Some(None),
+        _ => None,
+    }
+}
+
 /// `android.widget.PopupMenu` methods. Return shape matches the other
 /// framework compatibility surfaces: outer Some = handled, inner None =
 /// void.
