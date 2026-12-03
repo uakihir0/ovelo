@@ -16066,4 +16066,77 @@ mod host_field_tests {
             _ => panic!("host object missing"),
         }
     }
+
+    // Regression test for the Os.poll park fix: a blocking poll (nonzero
+    // timeout) with nothing ready must park the current runnable instead
+    // of answering instantly — instant answers hot-spun guest executors
+    // at 126k+ failed reads/minute and monopolised the cooperative
+    // scheduler. The park must register both the deadline and the waiter.
+    #[test]
+    fn blocking_poll_with_nothing_ready_parks() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Landroid/system/Os;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let arr = vm.heap.alloc(Obj::Array {
+            elem: "Landroid/system/StructPollfd;".to_string(),
+            data: Vec::new(),
+        });
+        vm.cur_runnable = 77;
+        let r = call(
+            &mut vm,
+            "Landroid/system/Os;",
+            "poll",
+            "([Landroid/system/StructPollfd;II)I",
+            &[V::Ref(arr), V::I32(0), V::I32(1000)],
+        );
+        assert!(r.is_err(), "blocking empty poll must park, got ok");
+        assert!(
+            vm.park_waiters.contains(&77),
+            "poller must register as a park waiter"
+        );
+        assert!(
+            vm.sleep_until.contains_key(&77),
+            "poller must carry a wake deadline"
+        );
+    }
+
+    // A zero-timeout poll is a nonblocking probe and must answer
+    // immediately even with nothing ready.
+    #[test]
+    fn nonblocking_poll_answers_immediately() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Landroid/system/Os;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let arr = vm.heap.alloc(Obj::Array {
+            elem: "Landroid/system/StructPollfd;".to_string(),
+            data: Vec::new(),
+        });
+        vm.cur_runnable = 77;
+        let r = call(
+            &mut vm,
+            "Landroid/system/Os;",
+            "poll",
+            "([Landroid/system/StructPollfd;II)I",
+            &[V::Ref(arr), V::I32(0), V::I32(0)],
+        );
+        match r {
+            Ok(Some(Some(V::I32(0)))) => {}
+            _ => panic!("zero-timeout poll must answer 0 immediately"),
+        }
+        assert!(!vm.park_waiters.contains(&77));
+    }
 }
