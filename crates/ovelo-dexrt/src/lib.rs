@@ -7839,6 +7839,7 @@ impl Vm {
                     || n == "booleanValue" || n == "getValue" || n == "setValue"
                     || n == "scheduleUpdate" || n == "invalidate" || n == "recordWrite"
                     || n.starts_with("withFrameNanos") || n.starts_with("withInfiniteAnimationFrameNanos") || n == "doFrame" || n == "animateInternal" || n == "withFrameMillis"
+                    || n.starts_with("updateTarget") || n == "animateTo" || n == "collectAsState" || n.starts_with("LaunchedEffect")
                     || n == "composeRuntimeError" || n.starts_with("recompose")
                     || n == "placeChildren" || n.starts_with("placeAt") || n == "layoutChildren"
                     || n == "onPlaced" || n == "placeOuterCoordinator-MLgxB_4" || n.starts_with("placeSelf")
