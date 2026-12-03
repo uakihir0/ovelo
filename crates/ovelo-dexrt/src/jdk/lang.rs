@@ -4749,7 +4749,22 @@ fn unsafe_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                     vm.pending_runnables.push_back((r, on_main));
                 }
                 if !vm.pending_runnables.is_empty() {
-                    vm.park_drain()?;
+                    // A bounded wait must never unwind (see above) — yet
+                    // the drain itself can error with ovelo.park when it
+                    // finds nothing runnable or hits the nesting cap.
+                    // That error propagating through live dex frames is
+                    // the startup crash cascade (compose-resources
+                    // `runBlocking` inside application onCreate parks
+                    // exactly here). Absorb it: the wait simply returns
+                    // slightly early and the guest's own deadline logic
+                    // re-evaluates.
+                    match vm.park_drain() {
+                        Ok(()) => {}
+                        Err(crate::E::Vm(e)) if e.cause().starts_with("ovelo.park") => {
+                            let _ = e;
+                        }
+                        Err(e) => return Err(e),
+                    }
                 } else {
                     // Sleep at most until the next delayed task is due
                     // so a future completion isn't slept through.
