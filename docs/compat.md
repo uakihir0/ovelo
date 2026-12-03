@@ -114,6 +114,8 @@ Legend:
 | Tuner (billthefarmer) | `org.billthefarmer.tuner` | 🟢 | Real UI visually verified — title, temperament spinner, custom-view frequency grid (green ladder display) and reference sliders all render correctly |
 | Editor (billthefarmer) | `org.billthefarmer.editor` | 🟢 | Real UI visually verified — toolbar with vector action icons (edit/new/open), overflow menu, themed editing surface all render correctly on first launch |
 | Privacy Friendly Dicer (secuso) | `org.secuso.privacyfriendlydicer` | 🟢 | Real UI visually verified — welcome onboarding renders completely: title, isometric 3D die graphic with correct faces and pips, full-bleed color background, Okay button |
+| Applications Info | `com.oF2pks.applicationsinfo` | 🟡 | Toolbar with correct title renders; content area empty — installed-package enumeration unimplemented upstream |
+| GPS Locker | `com.github.mrrar.gps_locker` | 🟡 | Real UI with live state: Enable GPS row, Lock GPS checkbox, working Toast ("Service Started") — layout degraded (missing app bar, oversized text) |
 | OpenCamera | `net.sourceforge.opencamera` | 🟡 | Runs and renders real UI — first-run help dialog with correct text and buttons — but layout measurement is visibly wrong (button labels overlap/overflow); camera preview black (no guest camera hardware) |
 | Jellyfin | `org.jellyfin.mobile` | 🟡 | Launches without crashes; renders only a sparse dialog (Cancel button) — the app's core UI is WebView-based, which the runtime does not provide |
 
