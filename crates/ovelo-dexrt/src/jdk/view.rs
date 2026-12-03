@@ -17947,6 +17947,7 @@ pub(crate) fn testutil_push_child(vm: &mut Vm, parent: u32, child: u32) {
     }
 }
 
+#[cfg(test)]
 mod tests {
     use super::*;
     use ovelo_dex::testdex::*;
