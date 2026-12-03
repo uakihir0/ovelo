@@ -11745,10 +11745,11 @@ fn guest_field_key(vm: &Vm, cls: &str, name: &str) -> Option<u64> {
 fn guest_field_ref(vm: &mut Vm, h: u32, name: &str) -> Option<V> {
     let cls = class_of(vm, V::Ref(h));
     let f = guest_field_key(vm, &cls, name)?;
-    if let Some(Obj::Instance { fields, .. }) = vm.heap.get(h) {
-        fields.get(&f).copied()
-    } else {
-        None
+    match vm.heap.get(h) {
+        Some(Obj::Instance { fields, .. }) | Some(Obj::Host { fields, .. }) => {
+            fields.get(&f).copied()
+        }
+        _ => None,
     }
 }
 
@@ -11756,10 +11757,11 @@ fn guest_field_ref(vm: &mut Vm, h: u32, name: &str) -> Option<V> {
 fn guest_ifield(vm: &mut Vm, h: u32, name: &str) -> Option<i32> {
     let cls = class_of(vm, V::Ref(h));
     let f = guest_field_key(vm, &cls, name)?;
-    if let Some(Obj::Instance { fields, .. }) = vm.heap.get(h) {
-        fields.get(&f).map(|v| i32v(*v))
-    } else {
-        None
+    match vm.heap.get(h) {
+        Some(Obj::Instance { fields, .. }) | Some(Obj::Host { fields, .. }) => {
+            fields.get(&f).map(|v| i32v(*v))
+        }
+        _ => None,
     }
 }
 
@@ -11767,8 +11769,11 @@ fn guest_ifield(vm: &mut Vm, h: u32, name: &str) -> Option<i32> {
 fn set_guest_ifield(vm: &mut Vm, h: u32, name: &str, v: V) {
     let cls = class_of(vm, V::Ref(h));
     if let Some(f) = guest_field_key(vm, &cls, name) {
-        if let Some(Obj::Instance { fields, .. }) = vm.heap.get_mut(h) {
-            fields.insert(f, v);
+        match vm.heap.get_mut(h) {
+            Some(Obj::Instance { fields, .. }) | Some(Obj::Host { fields, .. }) => {
+                fields.insert(f, v);
+            }
+            _ => {}
         }
     }
 }
@@ -11787,10 +11792,13 @@ fn os_fd_of(vm: &mut Vm, v: Option<V>) -> i32 {
     let cls = class_of(vm, V::Ref(h));
     for name in ["fd", "descriptor"] {
         if let Some(f) = guest_field_key(vm, &cls, name) {
-            if let Some(Obj::Instance { fields, .. }) = vm.heap.get(h) {
-                if let Some(v) = fields.get(&f) {
-                    return i32v(*v);
+            match vm.heap.get(h) {
+                Some(Obj::Instance { fields, .. }) | Some(Obj::Host { fields, .. }) => {
+                    if let Some(v) = fields.get(&f) {
+                        return i32v(*v);
+                    }
                 }
+                _ => {}
             }
         }
     }

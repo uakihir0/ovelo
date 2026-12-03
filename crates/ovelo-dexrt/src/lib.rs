@@ -2915,8 +2915,11 @@ impl Vm {
 
     /// Wake one runnable after its owning thread received `unpark`.
     pub(crate) fn wake_runnable(&mut self, target: u32) {
-        if self.park_waiters.contains(&target) && self.coroutine_sleepers.remove(&target).is_some()
-        {
+        // The unpark target was mapped to this exact runnable, so a
+        // sleeper resumes regardless of how it entered the sleepers
+        // table — quantum-suspended workers never join park_waiters,
+        // and gating on membership dropped targeted wakeups entirely.
+        if self.coroutine_sleepers.remove(&target).is_some() {
             self.coroutine_ready.insert(target);
             return;
         }
@@ -2966,6 +2969,8 @@ impl Vm {
             });
         if let Some(r) = target {
             self.wake_runnable(r);
+        } else if crate::dbg_flag("OVELO_DRAINDBG") {
+            eprintln!("[unpark] thread={thread} UNRESOLVED");
         }
         // Unknown targets (notably the main thread) are not parked in
         // this scheduler model. Waking every worker there turns each
