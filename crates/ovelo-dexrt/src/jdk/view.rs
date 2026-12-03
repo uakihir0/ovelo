@@ -9705,8 +9705,14 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
         // first, then the weight pass distributes only what remains.
         // Measuring a weighted ListView first lets its unbounded content
         // consume the input row in legacy vertical layouts.
+        // Deferral is a LinearLayout-only contract: the second-pass
+        // weight distribution below runs exclusively for linear
+        // stacks. In a RelativeLayout/FrameLayout the weight attr is
+        // meaningless and the child must measure in the normal pass —
+        // deferring it there leaves it unmeasured forever, collapsing
+        // its layout rect to a zero-area point (chess-clock's digits).
         let parent_exact = ((if linear_v { ph } else { pw }) >> 30) == 1;
-        if parent_exact && child_layout_weight(vm, ch) > 0.0 {
+        if (linear_v || linear_h) && parent_exact && child_layout_weight(vm, ch) > 0.0 {
             // Even when measurement is deferred, the weighted child's
             // axis margins consume part of the exact parent extent.
             let lp_obj = match pseudo_get(vm, ch, P_LP) {
