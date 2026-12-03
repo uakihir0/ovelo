@@ -13719,6 +13719,20 @@ pub(crate) fn attach_at(
         }
     }
 
+    if crate::dbg_flag("OVELO_MEASDBG") {
+        if let V::Ref(ch) = child {
+            eprintln!("[measdbg] attach h{ch} -> h{parent}");
+        }
+    }
+    // Attaching a child always invalidates layout — unconditional
+    // view_gen bump. mark_layout_requested only bumps on the
+    // P_LAYOUT_REQ 0->1 transition, and the flag is cleared by the
+    // layout builtin: a container whose layout never runs (zero-size
+    // or unparented at the time) keeps the flag stuck at 1, so every
+    // later child attach went unnoticed and the container was never
+    // re-measured — flashlight's root container measured before its
+    // children inflated and stayed empty forever.
+    vm.view_gen = vm.view_gen.wrapping_add(1);
     if let Some(a) = children_arr(vm, parent) {
         // Re-attaching the same child (dex scrap/attach flows do this)
         // must move it, not duplicate it: a later detach removes one
