@@ -18,7 +18,6 @@ Legend:
 
 | App | Package | Status | Current blocker / notes |
 |-----|---------|--------|-------------------------|
-| Fossify File Manager | `org.fossify.filemanager` | 🟡 | **Renders real data**: lifecycle completes, RecyclerView rows bind actual filenames from the seeded external root (Pictures/Download/Documents/readme.md). Row layout positions are still rough |
 | Fossify Calculator | `org.fossify.math` | 🟢 | Zero crashes, real UI visually verified — full calculator keypad with operators, display, History/Unit converter tabs |
 | Fossify Messages | `org.fossify.messages` | 🟢 | Zero crashes, real UI visually verified — green toolbar, correct empty state with Start-a-conversation CTA, FAB |
 | Fossify Music Player | `org.fossify.musicplayer` | 🟢 | androidx media3/ExoPlayer initializes, real UI visually verified — toolbar, track count, now-playing bar with seeded track + play control, full tab bar. Startup slow (~60s+, media session init) |
