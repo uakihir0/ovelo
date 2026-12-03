@@ -18,6 +18,7 @@ Legend:
 
 | App | Package | Status | Current blocker / notes |
 |-----|---------|--------|-------------------------|
+| HashDroid | `com.hobbyone.HashDroid` | 🟢 | Real UI visually verified — full main screen renders: tab bar (Hash a text/Hash a file/Compare hashes), hash function selector showing MD5, text input field, Result in upper case checkbox, Calculate button — all correctly laid out |
 | Fossify Calculator | `org.fossify.math` | 🟢 | Zero crashes, real UI visually verified — full calculator keypad with operators, display, History/Unit converter tabs |
 | Fossify Messages | `org.fossify.messages` | 🟢 | Zero crashes, real UI visually verified — green toolbar, correct empty state with Start-a-conversation CTA, FAB |
 | Fossify Music Player | `org.fossify.musicplayer` | 🟢 | androidx media3/ExoPlayer initializes, real UI visually verified — toolbar, track count, now-playing bar with seeded track + play control, full tab bar. Startup slow (~60s+, media session init) |
