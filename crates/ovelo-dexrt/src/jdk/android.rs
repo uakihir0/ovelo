@@ -10980,7 +10980,12 @@ fn context_call(
                     vm.broadcast_receivers.retain(|(old, _, _)| *old != r);
                 }
                 Some(None)
-            } else if name.starts_with("create") || name == "getDisplay" {
+            } else if name == "getDisplay" {
+                // Context.getDisplay() legitimately returns the display the
+                // context runs on — handing back null NPEs downstream callers
+                // (jotdown crashed in onCreate chaining into getSupportedModes).
+                Some(Some(host(vm, "Landroid/view/Display;", HostState::Empty)))
+            } else if name.starts_with("create") {
                 Some(Some(V::Ref(0)))
             } else {
                 Some(None)

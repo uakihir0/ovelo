@@ -3996,6 +3996,17 @@ pub(crate) fn call(
             }
             Some(Some(mode))
         }
+        "getSupportedModes" if class == "Landroid/view/Display;" => {
+            // One synthetic mode matching the host window — callers treat
+            // the array contents like `getMode`, so reuse that shape.
+            let mode = host(vm, "Landroid/view/Display$Mode;", HostState::Empty);
+            if let V::Ref(h) = mode {
+                pseudo_set(vm, h, DISPLAY_MODE_WIDTH, V::I32(vm.window_size.0));
+                pseudo_set(vm, h, DISPLAY_MODE_HEIGHT, V::I32(vm.window_size.1));
+            }
+            let out = arr(vm, "Landroid/view/Display$Mode;", vec![mode]);
+            Some(Some(out))
+        }
         "getPhysicalWidth" if class == "Landroid/view/Display$Mode;" => {
             Some(Some(match args.first().copied() {
                 Some(V::Ref(h)) => pseudo_get(vm, h, DISPLAY_MODE_WIDTH).unwrap_or(V::I32(0)),
