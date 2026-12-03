@@ -3460,6 +3460,41 @@ impl Vm {
         }
         self.draining = true;
         let dbg = crate::dbg_flag("OVELO_DRAINDBG");
+        if crate::dbg_flag("OVELO_HEAPCENSUS") {
+            use std::cell::RefCell;
+            thread_local! {
+                static TICK: RefCell<usize> = RefCell::new(0);
+            }
+            let fire = TICK.with(|t| {
+                let mut t = t.borrow_mut();
+                *t += 1;
+                *t % 200 == 0
+            });
+            if fire {
+                let mut counts: std::collections::HashMap<String, usize> =
+                    std::collections::HashMap::new();
+                for o in self.heap.iter_objs() {
+                    let d = match o {
+                        Obj::Host { desc, .. } => desc.clone(),
+                        Obj::Instance { class_idx, .. } => self
+                            .type_desc_of(*class_idx as u64)
+                            .unwrap_or_else(|_| "?".into()),
+                        _ => continue,
+                    };
+                    *counts.entry(d).or_insert(0) += 1;
+                }
+                let mut v: Vec<_> = counts.into_iter().collect();
+                v.sort_by_key(|(_, c)| std::cmp::Reverse(*c));
+                let interesting: Vec<_> = v
+                    .iter()
+                    .filter(|(d, _)| {
+                        d.contains("zhanghai") || d.contains("FileItem") || d.contains("Dirent")
+                    })
+                    .take(12)
+                    .collect();
+                eprintln!("[heapcensus] app objects: {interesting:?}");
+            }
+        }
         if !workers_only {
             // Host-side async deliveries before guest work: finished coil
             // image fetches become drawables, and services that stopped
