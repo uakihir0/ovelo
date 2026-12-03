@@ -3078,7 +3078,15 @@ fn file_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
                 .is_ok() as i32,
         )),
         "renameTo" => {
-            let to = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+            // The argument is a File object, not a string — sv() yields
+            // nothing for HostState::Path carriers, so every rename used
+            // to target the empty path and fail (WorkManager's
+            // no_backup database migration among them).
+            let to = args
+                .get(1)
+                .copied()
+                .and_then(|v| path_text(vm, v).or_else(|| sv(vm, v)))
+                .unwrap_or_default();
             let dst = fspath(vm, &to);
             let r = std::fs::rename(&std_path, &dst);
             if crate::dbg_flag("OVELO_FILEDBG") {
