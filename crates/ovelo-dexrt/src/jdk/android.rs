@@ -1193,7 +1193,13 @@ pub(crate) fn call(
     if class == SENSOR_RUNNER && name == "run" {
         return Ok(sensor_runner_run(vm, args));
     }
-    Ok(if class == "Landroid/hardware/SensorManager;" {
+    Ok(if class == "Landroid/app/FragmentManager;" {
+        fragment_manager_call(vm, name, args)
+    } else if class == "Landroid/app/FragmentTransaction;" {
+        fragment_tx_call(vm, name, args)
+    } else if class == "Landroid/app/Fragment;" || class == "Landroid/app/DialogFragment;" {
+        fragment_call(vm, name, args)
+    } else if class == "Landroid/hardware/SensorManager;" {
         sensor_manager_call(vm, name, args)?
     } else if class == "Landroid/hardware/Sensor;" {
         match name {
@@ -9702,8 +9708,23 @@ fn context_call(
             };
             Some(Some(ab))
         }
+        "getFragmentManager" => {
+            let act = match args.first() {
+                Some(V::Ref(h)) => *h,
+                _ => 0,
+            };
+            let fm = match pseudo_get(vm, act, P_FRAG_MANAGER) {
+                Some(v @ V::Ref(h)) if h != 0 => v,
+                _ => {
+                    let h = vm.alloc_host("Landroid/app/FragmentManager;", HostState::List(vec![]));
+                    pseudo_set(vm, h, P_FRAG_ACTIVITY, V::Ref(act));
+                    pseudo_set(vm, act, P_FRAG_MANAGER, V::Ref(h));
+                    V::Ref(h)
+                }
+            };
+            Some(Some(fm))
+        }
         "getWindowManager"
-        | "getFragmentManager"
         | "getLoaderManager"
         | "getMediaController"
         | "getSearchEvent"
@@ -14003,4 +14024,441 @@ pub(crate) fn media_uri_path(vm: &Vm, uri: &str) -> Option<String> {
         return Some(format!("/storage/emulated/0/{rel}"));
     }
     None
+}
+
+// ---------------------------------------------------------------------
+// Framework fragments (android.app.*). Pre-appcompat apps put their
+// whole content in framework fragments: without a real manager the
+// activity inflates its drawer/actionbar shell but the content area
+// stays empty (me.tsukanov.counter). The fragment objects themselves
+// are dex instances — the manager only tracks attachment and drives
+// the view-creating part of the lifecycle.
+
+pub(crate) const P_FRAG_VIEW: u32 = u32::MAX - 930;
+pub(crate) const P_FRAG_ACTIVITY: u32 = u32::MAX - 931;
+pub(crate) const P_FRAG_TAG: u32 = u32::MAX - 932;
+pub(crate) const P_FRAG_CONTAINER: u32 = u32::MAX - 933;
+pub(crate) const P_FRAG_MANAGER: u32 = u32::MAX - 934;
+pub(crate) const P_FRAG_TX_FM: u32 = u32::MAX - 935;
+pub(crate) const P_FRAG_OP: u32 = u32::MAX - 936;
+pub(crate) const P_FRAG_PARENTV: u32 = u32::MAX - 937;
+pub(crate) const P_FRAG_DIALOG: u32 = u32::MAX - 938;
+
+fn frag_entries(vm: &Vm, fm: u32) -> Vec<u32> {
+    match vm.heap.get(fm) {
+        Some(Obj::Host {
+            state: HostState::List(l),
+            ..
+        }) => l
+            .iter()
+            .filter_map(|v| match v {
+                V::Ref(h) if *h != 0 => Some(*h),
+                _ => None,
+            })
+            .collect(),
+        _ => vec![],
+    }
+}
+
+fn frag_list_push(vm: &mut Vm, fm: u32, frag: u32) {
+    if let Some(Obj::Host {
+        state: HostState::List(l),
+        ..
+    }) = vm.heap.get_mut(fm)
+    {
+        if !l.contains(&V::Ref(frag)) {
+            l.push(V::Ref(frag));
+        }
+    }
+}
+
+fn frag_list_remove(vm: &mut Vm, fm: u32, frag: u32) {
+    if let Some(Obj::Host {
+        state: HostState::List(l),
+        ..
+    }) = vm.heap.get_mut(fm)
+    {
+        l.retain(|v| *v != V::Ref(frag));
+    }
+}
+
+fn find_container(vm: &mut Vm, container_id: i32) -> u32 {
+    for i in (0..vm.view_roots.len()).rev() {
+        let r = vm.view_roots[i];
+        if let Some(h) = view::find_in_tree(vm, r, container_id) {
+            return h;
+        }
+    }
+    0
+}
+
+/// Drive the view-producing part of the framework fragment lifecycle
+/// and attach the resulting view into its container. AOSP orders this
+/// through the manager's state machine; the subset here (onCreate →
+/// onCreateView → onViewCreated → onStart/onResume) is what content
+/// fragments need to materialize.
+fn fragment_attach(vm: &mut Vm, fm: u32, frag: u32, container_id: i32, tag: V) {
+    if crate::dbg_flag("OVELO_FRAGDBG") {
+        eprintln!(
+            "[fragdbg] attach frag h{frag} class={} container={container_id:#x}",
+            class_of(vm, V::Ref(frag))
+        );
+    }
+    if frag_entries(vm, fm).contains(&frag) {
+        return;
+    }
+    let act = crate::jdk::pseudo_get(vm, fm, P_FRAG_ACTIVITY).unwrap_or(V::Ref(0));
+    crate::jdk::pseudo_set(vm, frag, P_FRAG_ACTIVITY, act);
+    crate::jdk::pseudo_set(vm, frag, P_FRAG_MANAGER, V::Ref(fm));
+    crate::jdk::pseudo_set(vm, frag, P_FRAG_CONTAINER, V::I32(container_id));
+    if !matches!(tag, V::Ref(0)) {
+        crate::jdk::pseudo_set(vm, frag, P_FRAG_TAG, tag);
+    }
+    let _ = vm.call_virtual_rt(frag, "onCreate", &[V::Ref(0)]);
+    let container = if container_id != 0 {
+        find_container(vm, container_id)
+    } else {
+        0
+    };
+    let inf = view::inflater(vm, Some(act));
+    let view = vm
+        .call_virtual_rt(
+            frag,
+            "onCreateView",
+            &[inf, V::Ref(container), V::Ref(0)],
+        )
+        .ok()
+        .flatten();
+    if crate::dbg_flag("OVELO_FRAGDBG") {
+        eprintln!("[fragdbg]   onCreateView -> {view:?} container h{container}");
+    }
+    if let Some(V::Ref(v)) = view {
+        if v != 0 {
+            crate::jdk::pseudo_set(vm, frag, P_FRAG_VIEW, V::Ref(v));
+            if container != 0 {
+                crate::jdk::pseudo_set(vm, frag, P_FRAG_PARENTV, V::Ref(container));
+                let _ = vm.call_virtual(container, "addView", &[V::Ref(v)]);
+            }
+            let _ = vm.call_virtual_rt(frag, "onViewCreated", &[V::Ref(v), V::Ref(0)]);
+        }
+    }
+    // DialogFragment: the content is a dialog built in `onCreateDialog`,
+    // not a view — dex subclasses override it, plain fragments don't
+    // resolve it at all and error quietly. A returned dialog is shown
+    // like the framework's own `DialogFragment` lifecycle would.
+    let dlg = vm
+        .call_virtual_rt(frag, "onCreateDialog", &[V::Ref(0)])
+        .ok()
+        .flatten();
+    if let Some(V::Ref(d)) = dlg {
+        if d != 0 {
+            if crate::dbg_flag("OVELO_FRAGDBG") {
+                eprintln!("[fragdbg]   onCreateDialog -> h{d}");
+            }
+            crate::jdk::pseudo_set(vm, frag, P_FRAG_DIALOG, V::Ref(d));
+            let _ = vm.call_virtual(d, "show", &[]);
+        }
+    }
+    frag_list_push(vm, fm, frag);
+    let _ = vm.call_virtual_rt(frag, "onStart", &[]);
+    let _ = vm.call_virtual_rt(frag, "onResume", &[]);
+}
+
+fn fragment_detach(vm: &mut Vm, fm: u32, frag: u32) {
+    if let (Some(V::Ref(v)), Some(V::Ref(parent))) = (
+        crate::jdk::pseudo_get(vm, frag, P_FRAG_VIEW),
+        crate::jdk::pseudo_get(vm, frag, P_FRAG_PARENTV),
+    ) {
+        if v != 0 && parent != 0 {
+            let _ = vm.call_virtual(parent, "removeView", &[V::Ref(v)]);
+        }
+    }
+    let _ = vm.call_virtual_rt(frag, "onPause", &[]);
+    let _ = vm.call_virtual_rt(frag, "onStop", &[]);
+    let _ = vm.call_virtual_rt(frag, "onDestroyView", &[]);
+    frag_list_remove(vm, fm, frag);
+}
+
+fn fragment_tx_commit(vm: &mut Vm, tx: u32) {
+    let fm = match crate::jdk::pseudo_get(vm, tx, P_FRAG_TX_FM) {
+        Some(V::Ref(h)) => h,
+        _ => return,
+    };
+    let ops: Vec<u32> = match vm.heap.get(tx) {
+        Some(Obj::Host {
+            state: HostState::List(l),
+            ..
+        }) => l
+            .iter()
+            .filter_map(|v| match v {
+                V::Ref(h) if *h != 0 => Some(*h),
+                _ => None,
+            })
+            .collect(),
+        _ => vec![],
+    };
+    if let Some(Obj::Host {
+        state: HostState::List(l),
+        ..
+    }) = vm.heap.get_mut(tx)
+    {
+        l.clear();
+    }
+    for op in ops {
+        let kind = match crate::jdk::pseudo_get(vm, op, P_FRAG_OP) {
+            Some(V::I32(k)) => k,
+            _ => continue,
+        };
+        let frag = match vm.heap.get(op) {
+            Some(Obj::Host {
+                state: HostState::Slot(V::Ref(f)),
+                ..
+            }) => *f,
+            _ => continue,
+        };
+        let container = match crate::jdk::pseudo_get(vm, op, P_FRAG_CONTAINER) {
+            Some(V::I32(c)) => c,
+            _ => 0,
+        };
+        let tag = crate::jdk::pseudo_get(vm, op, P_FRAG_TAG).unwrap_or(V::Ref(0));
+        match kind {
+            1 | 2 => {
+                if kind == 2 {
+                    // replace: detach fragments currently in this container.
+                    for f in frag_entries(vm, fm) {
+                        if crate::jdk::pseudo_get(vm, f, P_FRAG_CONTAINER)
+                            == Some(V::I32(container))
+                        {
+                            fragment_detach(vm, fm, f);
+                        }
+                    }
+                }
+                fragment_attach(vm, fm, frag, container, tag);
+            }
+            3 => fragment_detach(vm, fm, frag),
+            _ => {}
+        }
+    }
+}
+
+fn fragment_manager_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
+    let V::Ref(fm) = args.first().copied().unwrap_or(V::Ref(0)) else {
+        return None;
+    };
+    match name {
+        "beginTransaction" => {
+            let tx = vm.alloc_host("Landroid/app/FragmentTransaction;", HostState::List(vec![]));
+            crate::jdk::pseudo_set(vm, tx, P_FRAG_TX_FM, V::Ref(fm));
+            Some(Some(V::Ref(tx)))
+        }
+        "findFragmentByTag" => {
+            let want = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+            let hit = frag_entries(vm, fm).into_iter().find(|f| {
+                crate::jdk::pseudo_get(vm, *f, P_FRAG_TAG)
+                    .and_then(|v| sv(vm, v))
+                    .map(|t| t == want)
+                    .unwrap_or(false)
+            });
+            Some(Some(V::Ref(hit.unwrap_or(0))))
+        }
+        "findFragmentById" => {
+            let want = i32v(args.get(1).copied().unwrap_or(V::I32(0)));
+            let hit = frag_entries(vm, fm).into_iter().find(|f| {
+                crate::jdk::pseudo_get(vm, *f, P_FRAG_CONTAINER) == Some(V::I32(want))
+            });
+            Some(Some(V::Ref(hit.unwrap_or(0))))
+        }
+        "executePendingTransactions" => {
+            let pending: Vec<u32> = std::mem::take(&mut vm.pending_frag_tx);
+            for t in pending {
+                fragment_tx_commit(vm, t);
+            }
+            Some(Some(V::I32(1)))
+        }
+        "popBackStackImmediate" => Some(Some(V::I32(1))),
+        "popBackStack" => Some(None),
+        "getBackStackEntryCount" => Some(Some(V::I32(0))),
+        "isDestroyed" | "isStateSaved" => Some(Some(V::I32(0))),
+        _ => None,
+    }
+}
+
+fn fragment_tx_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
+    let V::Ref(tx) = args.first().copied().unwrap_or(V::Ref(0)) else {
+        return None;
+    };
+    match name {
+        "add" | "replace" | "remove" => {
+            // Overloads: add(int, Fragment[, String]) / add(Fragment, String)
+            // / replace(...) / remove(Fragment). Pick the pieces out of the
+            // argument list by type.
+            let kind = match name {
+                "add" => 1,
+                "replace" => 2,
+                _ => 3,
+            };
+            let mut container = 0i32;
+            let mut frag = 0u32;
+            let mut tag = V::Ref(0);
+            for a in &args[1..] {
+                match a {
+                    V::I32(i) => container = *i,
+                    V::Ref(h) if *h != 0 => {
+                        if crate::jdk::class_of(vm, *a) == "Ljava/lang/String;" {
+                            tag = *a;
+                        } else {
+                            frag = *h;
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            if crate::dbg_flag("OVELO_FRAGDBG") {
+                eprintln!(
+                    "[fragdbg] tx op kind={kind} frag h{frag}({}) container={container:#x}",
+                    class_of(vm, V::Ref(frag))
+                );
+            }
+            if frag == 0 {
+                return Some(Some(args[0]));
+            }
+            let op = vm.alloc_host("Landroid/app/FragmentTransaction;", HostState::Slot(V::Ref(frag)));
+            crate::jdk::pseudo_set(vm, op, P_FRAG_OP, V::I32(kind));
+            crate::jdk::pseudo_set(vm, op, P_FRAG_CONTAINER, V::I32(container));
+            if !matches!(tag, V::Ref(0)) {
+                crate::jdk::pseudo_set(vm, op, P_FRAG_TAG, tag);
+            }
+            if let Some(Obj::Host {
+                state: HostState::List(l),
+                ..
+            }) = vm.heap.get_mut(tx)
+            {
+                l.push(V::Ref(op));
+            }
+            Some(Some(args[0]))
+        }
+        "commit" | "commitAllowingStateLoss" => {
+            // AOSP queues the transaction onto the main loop — execution
+            // must not reenter the interpreter inside the commit call
+            // itself, or the fragment lifecycle corrupts the caller's
+            // frame state (KISS blacked its content this way).
+            if !vm.pending_frag_tx.contains(&tx) {
+                vm.pending_frag_tx.push(tx);
+            }
+            Some(Some(V::I32(1)))
+        }
+        "commitNow" | "commitNowAllowingStateLoss" => {
+            fragment_tx_commit(vm, tx);
+            Some(None)
+        }
+        // Fluent configuration calls all hand the transaction back.
+        "addToBackStack" | "disallowAddToBackStack" | "setTransition" | "setTransitionStyle"
+        | "setCustomAnimations" | "setBreadCrumbTitle" | "setBreadCrumbShortTitle"
+        | "setBreadCrumbText" | "hide" | "show" | "detach" | "attach" | "setPrimaryNavigationFragment"
+        | "setReorderingAllowed" => Some(Some(args[0])),
+        "isEmpty" => Some(Some(V::I32(0))),
+        _ => None,
+    }
+}
+
+fn fragment_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
+    let V::Ref(frag) = args.first().copied().unwrap_or(V::Ref(0)) else {
+        return None;
+    };
+    match name {
+        "getView" => Some(Some(
+            crate::jdk::pseudo_get(vm, frag, P_FRAG_VIEW).unwrap_or(V::Ref(0)),
+        )),
+        "getActivity" => Some(Some(
+            crate::jdk::pseudo_get(vm, frag, P_FRAG_ACTIVITY).unwrap_or(V::Ref(0)),
+        )),
+        "getContext" => Some(Some(
+            crate::jdk::pseudo_get(vm, frag, P_FRAG_ACTIVITY).unwrap_or(V::Ref(0)),
+        )),
+        "getTag" => Some(Some(
+            crate::jdk::pseudo_get(vm, frag, P_FRAG_TAG).unwrap_or(V::Ref(0)),
+        )),
+        "getId" => Some(Some(
+            crate::jdk::pseudo_get(vm, frag, P_FRAG_CONTAINER).unwrap_or(V::I32(0)),
+        )),
+        "getFragmentManager" => Some(Some(
+            crate::jdk::pseudo_get(vm, frag, P_FRAG_MANAGER).unwrap_or(V::Ref(0)),
+        )),
+        // AOSP: `isAdded` tracks manager membership, not the view —
+        // headless fragments (androidx ReportFragment, which gates
+        // lifecycle-event propagation for the whole activity) are added
+        // and resumed without ever having a view.
+        "isAdded" | "isResumed" => {
+            let added = match crate::jdk::pseudo_get(vm, frag, P_FRAG_MANAGER) {
+                Some(V::Ref(fm)) if fm != 0 => frag_entries(vm, fm).contains(&frag),
+                _ => false,
+            };
+            Some(Some(V::I32(added as i32)))
+        }
+        "isVisible" => Some(Some(V::I32(
+            matches!(crate::jdk::pseudo_get(vm, frag, P_FRAG_VIEW), Some(V::Ref(v)) if v != 0)
+                as i32,
+        ))),
+        "isHidden" | "isDetached" | "isRemoving" => Some(Some(V::I32(0))),
+        // DialogFragment.show(fm, tag): AOSP builds a transaction adding
+        // the fragment and commits it — the dialog itself is created in
+        // the fragment's lifecycle (`onCreateDialog`) when the
+        // transaction executes. Queue the same way commit() does.
+        "show" | "showNow" => {
+            let fm = args.get(1).copied().unwrap_or(V::Ref(0));
+            let tag = args.get(2).copied().unwrap_or(V::Ref(0));
+            if let V::Ref(fmh) = fm {
+                if fmh != 0 {
+                    let tx = vm.alloc_host(
+                        "Landroid/app/FragmentTransaction;",
+                        HostState::List(vec![]),
+                    );
+                    crate::jdk::pseudo_set(vm, tx, P_FRAG_TX_FM, V::Ref(fmh));
+                    let op = vm.alloc_host(
+                        "Landroid/app/FragmentTransaction;",
+                        HostState::Slot(V::Ref(frag)),
+                    );
+                    crate::jdk::pseudo_set(vm, op, P_FRAG_OP, V::I32(1));
+                    crate::jdk::pseudo_set(vm, op, P_FRAG_CONTAINER, V::I32(0));
+                    if !matches!(tag, V::Ref(0)) {
+                        crate::jdk::pseudo_set(vm, op, P_FRAG_TAG, tag);
+                    }
+                    if let Some(Obj::Host {
+                        state: HostState::List(l),
+                        ..
+                    }) = vm.heap.get_mut(tx)
+                    {
+                        l.push(V::Ref(op));
+                    }
+                    if name == "showNow" {
+                        fragment_tx_commit(vm, tx);
+                    } else if !vm.pending_frag_tx.contains(&tx) {
+                        vm.pending_frag_tx.push(tx);
+                    }
+                }
+            }
+            Some(None)
+        }
+        "dismiss" | "dismissAllowingStateLoss" => {
+            if let Some(V::Ref(fm)) = crate::jdk::pseudo_get(vm, frag, P_FRAG_MANAGER) {
+                if fm != 0 {
+                    fragment_detach(vm, fm, frag);
+                }
+            }
+            Some(None)
+        }
+        "getDialog" => Some(Some(
+            crate::jdk::pseudo_get(vm, frag, P_FRAG_DIALOG).unwrap_or(V::Ref(0)),
+        )),
+        _ => None,
+    }
+}
+
+/// Run deferred fragment transactions at the drain point — the same
+/// shape as `pending_recreate`: the dispatch that queued them has fully
+/// unwound, so lifecycle reentrancy is safe here.
+pub(crate) fn drain_frag_tx(vm: &mut Vm) {
+    for tx in std::mem::take(&mut vm.pending_frag_tx) {
+        fragment_tx_commit(vm, tx);
+    }
 }

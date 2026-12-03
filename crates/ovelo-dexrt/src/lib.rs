@@ -595,6 +595,10 @@ pub struct Vm {
     /// recreate builtin, drained once per frame tick so the relaunch
     /// never recurses inside the caller's own onCreate frame.
     pub pending_recreate: Vec<u32>,
+    /// Fragment transactions owed execution on the next drain — queued
+    /// by `FragmentTransaction.commit` (AOSP posts them to the main
+    /// loop; running them inside the commit frame corrupts the caller).
+    pub pending_frag_tx: Vec<u32>,
     /// Per-instance recreate count — relaunches are capped because the
     /// same object is reused, so instance-intrinsic triggers can never
     /// resolve and would cycle once per frame tick.
@@ -1313,6 +1317,7 @@ impl Vm {
             activity_menu_created: hashbrown::HashSet::new(),
             pending_runnables: std::collections::VecDeque::new(),
             pending_recreate: Vec::new(),
+            pending_frag_tx: Vec::new(),
             recreate_counts: HashMap::new(),
             view_posts_after_layout: Vec::new(),
             single_executors: hashbrown::HashSet::new(),
@@ -3427,6 +3432,7 @@ impl Vm {
             // instead of running an unbounded inner pass.
             jdk::http::drain_coil(self);
             jdk::android::drain_jobs(self);
+            jdk::android::drain_frag_tx(self);
             jdk::view::drain_toasts(self);
             // Deferred recreate relaunches: AOSP tears the activity down
             // and rebuilds it after the current dispatch completes. The
