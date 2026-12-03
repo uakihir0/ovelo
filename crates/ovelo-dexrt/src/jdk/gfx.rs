@@ -5051,4 +5051,37 @@ mod tests {
             _ => panic!("unexpected join round-trip"),
         }
     }
+
+    // Path.op UNION concatenates the source path's contours into the
+    // receiver (approximation documented in the implementation); the
+    // destructive ops leave the receiver unchanged.
+    #[test]
+    fn path_op_union_concatenates_contours() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let dst = vm.alloc_host("Landroid/graphics/Path;", HostState::Empty);
+        let srcp = vm.alloc_host("Landroid/graphics/Path;", HostState::Empty);
+        backing_path_h(&mut vm, dst);
+        backing_path_h(&mut vm, srcp);
+        let args = [V::Ref(dst), V::F32(1.0), V::F32(2.0)];
+        path_call(&mut vm, "lineTo", &args);
+        let sargs = [V::Ref(srcp), V::F32(3.0), V::F32(4.0)];
+        path_call(&mut vm, "lineTo", &sargs);
+        let op = vm.alloc_host("Landroid/graphics/Path$Op;", HostState::Empty);
+        let nm = vm.heap.intern_str("UNION");
+        pseudo_set(&mut vm, op, P_DATA, V::Ref(nm));
+        let oargs = [V::Ref(dst), V::Ref(srcp), V::Ref(op)];
+        let r = path_call(&mut vm, "op", &oargs);
+        assert!(matches!(r, Ok(Some(None))));
+        let (cmds, _) = path_clone(&vm, dst).expect("backing");
+        assert_eq!(cmds.len(), 2, "union must append the source contour");
+    }
 }

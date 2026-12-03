@@ -1335,7 +1335,9 @@ pub(crate) fn call(
         // advisory hints the runtime's keyboard injection does not need.
         match name {
             "updateSelection" | "updateExtractedText" | "updateCursor"
-            | "updateCursorAnchorInfo" | "notifyImeHidden" | "restartInput" => Some(None),
+            | "updateCursorAnchorInfo" | "notifyImeHidden" | "restartInput"
+            | "hideSoftInputFromWindow" | "hideSoftInputFromInputMethod"
+            | "showSoftInput" | "toggleSoftInput" | "hideStatusIcon" => Some(None),
             "isActive" | "isFullscreenMode" => Some(Some(V::I32(0))),
             _ => None,
         }
@@ -16445,5 +16447,29 @@ mod host_field_tests {
             _ => panic!("zero-timeout poll must answer 0 immediately"),
         }
         assert!(!vm.park_waiters.contains(&77));
+    }
+
+    // getLayoutDirectionFromLocale: bidi RTL languages answer 1, everything
+    // else 0 — layout mirroring depends on the distinction.
+    #[test]
+    fn layout_direction_follows_locale_language() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        for (tag, want) in [("ar-EG", 1), ("he", 1), ("fa", 1), ("en-US", 0), ("ja", 0)] {
+            let lh = vm.alloc_host("Ljava/util/Locale;", HostState::StrBuf(tag.into()));
+            let r = textutils_call(&mut vm, "getLayoutDirectionFromLocale", &[V::Ref(lh)]);
+            match r {
+                Ok(Some(Some(V::I32(d)))) => assert_eq!(d, want, "locale {tag}"),
+                other => panic!("unexpected result for {tag}"),
+            }
+        }
     }
 }
