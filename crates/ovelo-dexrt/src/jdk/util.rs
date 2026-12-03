@@ -220,7 +220,44 @@ pub(crate) fn call(
                     )))
                 }
                 "load" | "loadInstalled" | "stream" => {
-                    Some(Some(host(vm, class, HostState::Empty)))
+                    // ServiceLoader backed by the APK's META-INF/services
+                    // metadata: resolve the service type from the Class
+                    // argument, instantiate each provider eagerly, and
+                    // hand back a List-backed loader that the `iterator`
+                    // arm above drains. kotlinx-coroutines-android's
+                    // MainDispatcherFactory is the critical discovery —
+                    // without it Dispatchers.Main degrades and every
+                    // coroutine UI app dies in clinit.
+                    if class == "Ljava/util/ServiceLoader;" && name != "stream" {
+                        let svc = args
+                            .iter()
+                            .filter_map(|a| match a {
+                                V::Ref(h) if *h != 0 => vm.class_descriptor_of(*h),
+                                _ => None,
+                            })
+                            .next();
+                        let items = svc
+                            .and_then(|d| {
+                                let dotted = d
+                                    .trim_start_matches('L')
+                                    .trim_end_matches(';')
+                                    .replace('/', ".");
+                                vm.apk_res.as_ref().map(|r| {
+                                    r.service_providers(&dotted)
+                                })
+                            })
+                            .unwrap_or_default()
+                            .into_iter()
+                            .filter_map(|pn| {
+                                let desc = format!("L{};", pn.replace('.', "/"));
+                                vm.instantiate(&desc).ok()
+                            })
+                            .map(V::Ref)
+                            .collect::<Vec<_>>();
+                        Some(Some(host(vm, class, HostState::List(items))))
+                    } else {
+                        Some(Some(host(vm, class, HostState::Empty)))
+                    }
                 }
                 "collect" | "toList" | "toArray" | "count" | "forEach" | "forEachOrdered"
                 | "filter" | "map" | "flatMap" | "mapToInt" | "mapToLong" | "mapToDouble"
