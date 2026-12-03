@@ -1612,6 +1612,8 @@ pub(crate) fn call(
         task_description_call(vm, class, name, args)?
     } else if class.starts_with("Landroid/provider/Settings$") {
         settings_call(vm, class, name, args)?
+    } else if class == "Landroid/media/RingtoneManager;" || class == "Landroid/media/Ringtone;" {
+        ringtone_call(vm, class, name, args)?
     } else if class == "Landroid/media/MediaRecorder;"
         || class == "Landroid/media/MediaPlayer;"
         || class.starts_with("Landroid/media/Audio")
@@ -5018,6 +5020,30 @@ fn media_codec_call(
         }
         _ => None,
     }
+}
+
+fn ringtone_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+    Ok(match name {
+        // AOSP: getDefaultUri never returns null for a valid type —
+        // content://settings/system/{ringtone,notification_sound,alarm_alert}.
+        "getDefaultUri" => {
+            let kind = match args.first().copied() {
+                Some(V::I32(2)) => "notification_sound",
+                Some(V::I32(4)) => "alarm_alert",
+                _ => "ringtone",
+            };
+            Some(Some(host(
+                vm,
+                "Landroid/net/Uri;",
+                HostState::StrBuf(format!("content://settings/system/{kind}")),
+            )))
+        }
+        "getRingtone" => Some(Some(host(vm, "Landroid/media/Ringtone;", HostState::Empty))),
+        "play" | "stop" if class == "Landroid/media/Ringtone;" => Some(None),
+        "isPlaying" if class == "Landroid/media/Ringtone;" => Some(Some(V::I32(0))),
+        "getTitle" if class == "Landroid/media/Ringtone;" => Some(Some(jstr(vm, ""))),
+        _ => None,
+    })
 }
 
 fn audio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
