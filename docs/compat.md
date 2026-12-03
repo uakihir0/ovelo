@@ -289,3 +289,27 @@ wrong for circular clips.
   category-based word matching no longer fall to the literal path.
 - tasks.org renders pixel-identical to the original healthy baseline
   (md5 efd489ab) with all fixes in place; idle CPU 1.3-4%.
+
+### 2026-12-04 deep-use census, hotcall profile, K-9 nav-stall non-regression
+
+- **Deep-interaction stub census**: OpenSudoku driven through actual
+  gameplay (Continue Game, cell selection, keypad interaction, undo)
+  produces ZERO `[stub]` lines — startup census coverage extends to
+  interactive use for this app.
+- **Startup hotcall profile** (tasks.org): the hottest invoke targets
+  are `Object.getClass` (110k), `Object.<init>` (54k), `Object.equals`
+  (27k), `Integer.valueOf` (21k), `Intrinsics.areEqual` (20k) — all
+  already fast-path builtins, so remaining startup cost is dispatch
+  frequency × interpretation of the long dex tail, not missing builtins.
+  Reducing it further means either invoke-dispatch overhead work or
+  interpreting less (e.g. lazier class init); no single hot target remains.
+- **K-9 "Add an email account" nav-stall is NOT a regression**: endpoint
+  bisect shows both the pre-merge-batch commit and HEAD fail identically
+  (17+ consecutive click failures across 8 runs, vs same-binary successes
+  earlier the same day). It expresses per-run bimodally — a run either
+  has a working dispatch pipeline or a stalled one — consistent with the
+  frozen executor-dispatch leaf class (same family as the tasks.org FAB
+  leaf). Recorded as frozen; do not re-investigate in isolation.
+- Material Files post-fix state: spinner gone, toolbar + Internal
+  storage header + FAB render, file listing still absent — the frozen
+  fragment-state-machine leaf invariant is unchanged.
