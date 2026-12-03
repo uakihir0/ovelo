@@ -5767,9 +5767,34 @@ pub(crate) fn call(
                         let _ = vm.call_virtual(this, "onAttachedToWindow", &[]);
                     }
                 }
-            } else if pint(vm, this, P_ATTACHED) != 1
-                && !vm.pending_attach_callbacks.is_empty()
-            {
+            } else if pint(vm, this, P_ATTACHED) != 1 {
+                // Nothing queued yet means the initial decor attach
+                // dispatch hasn't run — it's deferred to a drain
+                // boundary, but Android attaches the decor synchronously
+                // when it's added to the window manager, long before any
+                // measure. When this view's chain reaches a window root,
+                // dispatch the cascade from the topmost parent now.
+                if vm.pending_attach_callbacks.is_empty() {
+                    let mut top = this;
+                    let mut reaches_root = false;
+                    for _ in 0..64 {
+                        if vm.view_roots.contains(&top) {
+                            reaches_root = true;
+                            break;
+                        }
+                        match pseudo_get(vm, top, P_PARENT) {
+                            Some(V::Ref(p)) if p != 0 => top = p,
+                            _ => break,
+                        }
+                    }
+                    if reaches_root {
+                        mark_attached(vm, top, 0);
+                    }
+                }
+                if vm.pending_attach_callbacks.is_empty() {
+                    // Fall through to the measure with no attachment —
+                    // this view genuinely isn't in a window yet.
+                } else {
                 // Measuring a still-unattached view while window attaches
                 // are pending: the attach cascade only advances one level
                 // per drain boundary, so the first traversal can measure a
@@ -5783,6 +5808,7 @@ pub(crate) fn call(
                         break;
                     }
                     deliver_attach_callbacks(vm);
+                }
                 }
             }
             // Adapter rows are materialized eagerly because the framework
