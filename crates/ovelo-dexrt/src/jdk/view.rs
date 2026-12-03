@@ -5891,7 +5891,10 @@ pub(crate) fn call(
                                 eprintln!("[viewdbg] onLayout h{this} vmerr {oe}")
                             }
                             crate::E::Throw(th) => {
-                                eprintln!("[viewdbg] onLayout h{this} throw {}", vm.describe_throw(*th))
+                                eprintln!(
+                                    "[viewdbg] onLayout h{this} throw {}",
+                                    vm.describe_throw(*th)
+                                )
                             }
                         }
                     }
@@ -6631,7 +6634,10 @@ pub(crate) fn call(
             // Window.setContentView(int|View): inflate if an id, then parent
             // the result under the decor view.
             if crate::dbg_flag("OVELO_VIEWDBG") {
-                eprintln!("[viewdbg] Window.setContentView h{this} arg={:?}", args.get(1));
+                eprintln!(
+                    "[viewdbg] Window.setContentView h{this} arg={:?}",
+                    args.get(1)
+                );
             }
             let content = match args.get(1).copied() {
                 Some(V::I32(id)) if id != 0 => inflate_res(vm, id as u32, V::Ref(0)),
@@ -6760,9 +6766,17 @@ pub(crate) fn call(
         }
         // WindowInsets$Type static masks — AOSP bit constants androidx
         // WindowInsetsCompat maps 1:1 in inset math.
-        "statusBars" | "navigationBars" | "captionBar" | "ime" | "systemGestures"
-        | "mandatorySystemGestures" | "tappableElement" | "displayCutout" | "systemBars"
-        | "all" if class == "Landroid/view/WindowInsets$Type;" =>
+        "statusBars"
+        | "navigationBars"
+        | "captionBar"
+        | "ime"
+        | "systemGestures"
+        | "mandatorySystemGestures"
+        | "tappableElement"
+        | "displayCutout"
+        | "systemBars"
+        | "all"
+            if class == "Landroid/view/WindowInsets$Type;" =>
         {
             Some(Some(V::I32(match name {
                 "statusBars" => 1,
@@ -7960,10 +7974,7 @@ pub(crate) fn ta_lookup(vm: &mut Vm, h: u32, index: usize) -> Option<V> {
         Some(a) => *a as u32,
         None => {
             if std::env::var("OVELO_THEMEDBG").is_ok() {
-                eprintln!(
-                    "[themedbg] oor index={index} attrs={:?}",
-                    ta_attrs(vm, h)
-                );
+                eprintln!("[themedbg] oor index={index} attrs={:?}", ta_attrs(vm, h));
             }
             return None;
         }
@@ -11624,7 +11635,16 @@ fn build_tree(vm: &mut Vm, elems: &[Element], ctx: V) -> V {
         let attrs = attrset_of(vm, el);
         let v = make_view_named(vm, &name, attrs, ctx);
         if crate::dbg_flag("OVELO_VIEWDBG") {
-            eprintln!("[viewdbg] elem d{} {} -> {v:?} id={:x?} attrs={:?}", el.depth, el.name, el_id(vm, el), el.attrs.iter().map(|a| format!("{}={:?}", a.name, a.value)).collect::<Vec<_>>());
+            eprintln!(
+                "[viewdbg] elem d{} {} -> {v:?} id={:x?} attrs={:?}",
+                el.depth,
+                el.name,
+                el_id(vm, el),
+                el.attrs
+                    .iter()
+                    .map(|a| format!("{}={:?}", a.name, a.value))
+                    .collect::<Vec<_>>()
+            );
         }
         let V::Ref(h) = v else {
             continue;
@@ -17519,5 +17539,97 @@ pub(crate) fn register_menu_overrides(vm: &mut Vm) {
         if crate::dbg_flag("OVELO_TRACE_MENU") {
             eprintln!("[menu_inflate] register_host {class} -> {ok:?}");
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ovelo_dex::testdex::*;
+
+    // Regression test for the attach-before-measure ordering fix (#263):
+    // a view whose window-attach callback is still drain-queued must have
+    // that callback delivered synchronously when a measure arrives first,
+    // matching real Android's addView attach dispatch. Measuring ahead of
+    // the attach cascaded into compose `requireOwner` failures.
+    #[test]
+    fn measure_delivers_queued_attach_first() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Landroid/view/View;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "noop",
+                ret: "I",
+                params: &[],
+                is_virtual: false,
+                regs: 2,
+                ins: 0,
+                outs: 0,
+                insns: vec![0x1200, 0x0f00],
+                tries: vec![],
+                lits: &[],
+            }],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let h = vm.alloc_instance_raw("Landroid/view/View;").unwrap();
+        pseudo_set(&mut vm, h, P_ATTACH_QUEUED, V::I32(1));
+        vm.pending_attach_callbacks.push_back(h);
+
+        let _ = call(
+            &mut vm,
+            "Landroid/view/View;",
+            "measure",
+            "(II)V",
+            &[V::Ref(h), V::I32(0), V::I32(0)],
+        );
+
+        assert!(
+            !vm.pending_attach_callbacks.contains(&h),
+            "attach callback must be drained before measure proceeds"
+        );
+        assert_eq!(pint(&vm, h, P_ATTACH_QUEUED), 0);
+        assert_eq!(pint(&vm, h, P_ATTACHED), 1);
+    }
+
+    // A view that was never queued for attach must not gain attach state
+    // from a measure call — the ordering fix is conditional on the queue.
+    #[test]
+    fn measure_without_queued_attach_is_unaffected() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Landroid/view/View;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "noop",
+                ret: "I",
+                params: &[],
+                is_virtual: false,
+                regs: 2,
+                ins: 0,
+                outs: 0,
+                insns: vec![0x1200, 0x0f00],
+                tries: vec![],
+                lits: &[],
+            }],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let h = vm.alloc_instance_raw("Landroid/view/View;").unwrap();
+
+        let _ = call(
+            &mut vm,
+            "Landroid/view/View;",
+            "measure",
+            "(II)V",
+            &[V::Ref(h), V::I32(0), V::I32(0)],
+        );
+
+        assert_eq!(pint(&vm, h, P_ATTACHED), 0);
     }
 }
