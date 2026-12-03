@@ -4096,10 +4096,28 @@ fn guest_draw_ops_impl(vm: &mut Vm, view: u32, w: i32, h: i32, expand: bool) -> 
     // pass when placement updates the host view frame. Re-entering
     // dispatchDraw then violates MeasureAndLayoutDelegate's reentrancy
     // guard; skip this capture and let the next host frame redraw the
-    // completed measurement instead.
-    if compose_measure_active(vm, view) {
+    // completed measurement instead. The capture recursion check is
+    // obfuscation-proof: it needs no access to the delegate's dex
+    // fields, which R8 renames in compose-multiplatform apps.
+    if vm.capture_active.contains(&view) || compose_measure_active(vm, view) {
+        if crate::dbg_flag("OVELO_DRAWDBG") {
+            eprintln!(
+                "[drawdbg] skipcapture h{view} recur={} cm={}",
+                vm.capture_active.contains(&view),
+                compose_measure_active(vm, view)
+            );
+        }
         return Vec::new();
     }
+    vm.capture_active.push(view);
+    let out = guest_draw_ops_inner(vm, view, w, h, expand);
+    if let Some(pos) = vm.capture_active.iter().rposition(|v| *v == view) {
+        vm.capture_active.remove(pos);
+    }
+    out
+}
+
+fn guest_draw_ops_inner(vm: &mut Vm, view: u32, w: i32, h: i32, expand: bool) -> Vec<CanvasOp> {
     if crate::dbg_flag("OVELO_NODEDUMP") {
         if let Some(V::Ref(root)) = vm.get_object_field(
             view,
@@ -4335,6 +4353,22 @@ fn guest_draw_ops_impl(vm: &mut Vm, view: u32, w: i32, h: i32, expand: bool) -> 
             &[V::Ref(canvas)],
         );
         if let Err(e) = &r2 {
+            // Compose's MeasureAndLayoutDelegate reentrancy guard
+            // ("performMeasureAndLayout called during measure layout")
+            // fires when this host capture is driven from inside the
+            // dex measure pass — an ordering artifact real Android
+            // never sees because it never draws mid-measure. The bit
+            // lives in obfuscated dex state the host cannot reliably
+            // read, so treat the guard itself as the skip signal:
+            // drop the partial frame and let the next host redraw
+            // capture the completed measurement instead.
+            if format!("{e}").contains("during measure layout") {
+                if crate::dbg_flag("OVELO_DRAWDBG") {
+                    eprintln!("[drawdbg] measure-reentrant skip h{view}");
+                }
+                vm.invoke_drain_inhibit = vm.invoke_drain_inhibit.saturating_sub(1);
+                return Vec::new();
+            }
             if crate::dbg_flag("OVELO_DRAWDBG") {
                 eprintln!("[drawdbg] dispatchDraw h{view} ERR {e}");
             }

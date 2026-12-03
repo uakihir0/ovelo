@@ -779,6 +779,12 @@ pub struct Vm {
     /// Suppresses only the automatic post-invoke drain while host draw
     /// capture is inside the UI bridge. Explicit frame/park drains still run.
     pub(crate) invoke_drain_inhibit: u32,
+    /// Views whose draw capture is already running on this thread.
+    /// Compose placement updates host view frames synchronously, which
+    /// drives the materialize bridge back into capture for the same
+    /// view — re-entering dispatchDraw mid-measure trips the dex
+    /// reentrancy guard no matter how obfuscated the delegate is.
+    pub(crate) capture_active: Vec<u32>,
     /// Nesting depth of inline drains issued from `park` — bounds the
     /// recursion when a task inside such a drain parks again.
     pub(crate) park_depth: u32,
@@ -1379,6 +1385,7 @@ impl Vm {
             draining: false,
             park_depth: 0,
             invoke_drain_inhibit: 0,
+            capture_active: Vec::new(),
             compose_measure_active: Vec::new(),
             reparked: hashbrown::HashSet::new(),
             fill_bad: hashbrown::HashSet::new(),
