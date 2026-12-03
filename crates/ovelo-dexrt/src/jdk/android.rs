@@ -1454,6 +1454,18 @@ pub(crate) fn call(
             "of" => Some(Some(host(vm, class, HostState::Empty))),
             _ => None,
         }
+    } else if class == "Landroid/database/sqlite/SQLiteDatabase;"
+        || class == "Landroid/database/sqlite/SQLiteOpenHelper;"
+    {
+        // Cache-size and configuration knobs — advisory under the host
+        // sqlite layer; writes succeed silently.
+        match name {
+            "setMaxSqlCacheSize" | "setPageSize" | "setJournalMode" | "setLocale"
+            | "setForeignKeyConstraintsEnabled" | "enableWriteAheadLogging" => Some(None),
+            "getMaxSqlCacheSize" | "getPageSize" => Some(Some(V::I32(4096))),
+            "isOpen" => Some(Some(V::I32(1))),
+            _ => None,
+        }
     } else if class == "Lorg/conscrypt/Conscrypt;" {
         // Conscrypt is not bundled — isAvailable false is the truthful
         // answer and callers uniformly gate on it.
@@ -2719,6 +2731,18 @@ pub(crate) fn call(
         res_misc(vm, class, name, args)?
     } else if class == "Landroid/os/Handler;" || class.ends_with("Handler;") {
         handler_call(vm, name, args)?
+    } else if class == "Landroid/os/HandlerThread;" {
+        // One-looper runtime: the thread's looper is the main looper —
+        // correct under the single-drain model and keeps Room's
+        // background executor wiring live.
+        match name {
+            "getLooper" => Some(Some(main_looper(vm))),
+            "start" | "run" | "quit" | "quitSafely" | "<init>" | "join" | "interrupt" => {
+                Some(None)
+            }
+            "isAlive" => Some(Some(V::I32(1))),
+            _ => None,
+        }
     } else if class == "Landroid/os/Looper;" {
         looper_call(vm, name, args)?
     } else if class == "Landroid/os/Message;" || class == "Landroid/os/Messenger;" {
@@ -7252,6 +7276,22 @@ fn intent_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
                 .and_then(|v| sv(vm, v))
                 .map(|s| jdynstr(vm, &s))
                 .unwrap_or(V::Ref(0)),
+        )),
+        // Scheme/type probes delegate to the data URI — null data means
+        // null scheme/type, matching AOSP exactly.
+        "getScheme" => Some(Some(
+            pseudo_get(vm, h, P_DATA)
+                .and_then(|v| sv(vm, v))
+                .and_then(|t| match t.split_once(':') {
+                    Some((sc, _)) if !sc.is_empty() && !sc.contains('/') => {
+                        Some(jstr(vm, sc))
+                    }
+                    _ => None,
+                })
+                .unwrap_or(V::Ref(0)),
+        )),
+        "resolveTypeIfNeeded" | "resolveType" => Some(Some(
+            pseudo_get(vm, h, P_TYPE).unwrap_or(V::Ref(0)),
         )),
         "setType" => {
             pseudo_set(vm, h, P_TYPE, args[1]);
