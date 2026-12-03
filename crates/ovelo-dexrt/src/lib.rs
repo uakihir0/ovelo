@@ -6250,6 +6250,15 @@ impl Vm {
                 // with a default would let the app compute on a lie.
                 if self.def_of(gx(gd(midx), mid.class_idx as u32)).is_none() {
                     self.stub_placeholder(midx, &ret_desc, &name, &class, args)
+                } else if name == "<init>" {
+                    // A dex class whose constructor resolution exhausted
+                    // the chain has no constructor body to run anywhere —
+                    // R8 strips trivial ctors even when instantiations
+                    // survive in dead-but-executed paths (androidx.startup
+                    // initializers). The object is already allocated; a
+                    // no-op is the only behavior short of killing the
+                    // caller, and trivial ctors are empty by definition.
+                    self.stub_placeholder(midx, &ret_desc, &name, &class, args)
                 } else if let Some(v) = self.annotation_method_value(midx, args) {
                     // Bodiless annotation-interface call
                     // (`subscribe.threadMode()`) answered from the
@@ -6630,7 +6639,7 @@ impl Vm {
         }
         let loc = match kind {
             InvokeKind::Static | InvokeKind::Direct => match self.resolve_defined(midx) {
-Ok(l) => l,
+                Ok(l) => l,
                 Err(_) => {
                     if crate::dbg_flag("OVELO_STUBDBG") {
                         eprintln!(
