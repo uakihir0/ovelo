@@ -59,6 +59,7 @@ Legend:
 | FairEmail | `eu.faircode.email` | 🟢 | **Renders real UI**: welcome screen with action bar, intro paragraphs, EULA text after ProcessHandle surface (#184); lifecycle zero crashes — minor theme contrast artifacts (light text on light background) |
 | Neumorphic Calculator | `com.neumorphic.calculator` | ⛔ | Flutter app — the entire UI runs in `libflutter.so`'s Dart VM, outside the dex runtime's scope |
 | AntennaPod | `de.danoeh.antennapod` | 🟢 | **Renders real UI**: welcome screen centered with app icon, "Welcome to AntennaPod!" text, hint arrow graphic. Splash→MainActivity works (RxJava subscribeOn→observeOn→Handler chain). Fixed: Callable-only drain dispatch, setTheme, generateViewId, foreign-LP wrap, sw600dp qualifier selection |
+| Accordion (billthefarmer) | `org.billthefarmer.accordion` | 🟢 | Real UI visually verified — photographic bellows background, full 31-button pearlescent button board in correct positions, instrument spinner in action bar, settings icon |
 | Crossword (billthefarmer) | `org.billthefarmer.crossword` | 🟢 | Real UI visually verified — toolbar icons, letter-count label, anagram letter rows (green/yellow) all render correctly |
 | Currency (billthefarmer) | `org.billthefarmer.currency` | 🟡 | Renders real data — flag bitmaps, currency codes/names/rates, first-run updated-dialog — but list rows are vertically compressed and overlap |
 | TripleCamel | `com.ebaschiera.triplecamel` | 🟡 | Title bar renders; body is a small partial grey/white box, most content missing |
