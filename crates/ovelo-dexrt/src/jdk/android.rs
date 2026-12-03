@@ -3501,7 +3501,14 @@ pub(crate) fn call(
                         events: OS_POLLIN,
                         revents: 0,
                     };
-                    poll(&mut pfd, 1, 250) > 0 && pfd.revents & OS_POLLIN != 0
+                    // POLLHUP must count as readable: once the writer
+                    // closes a pipe the drained read end reports HUP
+                    // without IN, and gating on POLLIN alone turned EOF
+                    // into an endless -1 retry — the reader never saw
+                    // the terminating 0 (Material Files' enumeration
+                    // pipe spun forever).
+                    poll(&mut pfd, 1, 250) > 0
+                        && pfd.revents & (OS_POLLIN | OS_POLLHUP) != 0
                 };
                 if !ready {
                     if crate::dbg_flag("OVELO_OSDBG") {
@@ -11996,6 +12003,7 @@ struct OsPollFd {
 }
 
 const OS_POLLIN: i16 = 0x0001;
+const OS_POLLHUP: i16 = 0x0010;
 
 /// Resolve the heap key for a named instance field: dex-resolved when
 /// the class is dex-defined, otherwise the stable JNI-named slot that
