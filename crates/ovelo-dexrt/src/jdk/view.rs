@@ -8373,6 +8373,9 @@ pub(crate) fn theme_attr_entry(vm: &Vm, attr_id: u32) -> Option<ovelo_apk::arsc:
         );
     }
     let mut ev = found?.clone();
+    if std::env::var("OVELO_THEMEDBG").is_ok() {
+        eprintln!("[themedbg] chase start type={:#x} data={:#x}", ev.data_type, ev.data);
+    }
     for _ in 0..8 {
         if ev.data_type != 0x02 {
             break;
@@ -8383,6 +8386,27 @@ pub(crate) fn theme_attr_entry(vm: &Vm, attr_id: u32) -> Option<ovelo_apk::arsc:
         }
     }
     if ev.data_type == 0x02 {
+        if std::env::var("OVELO_THEMEDBG").is_ok() {
+            eprintln!("[themedbg] chase DEAD type=0x2 data={:#x}", ev.data);
+        }
+        // Framework attrs (0x0101xxxx) are never packaged into the app
+        // arsc, so an appcompat theme item written as `?android:attr/x`
+        // dead-ends here. AOSP resolves those against the framework's
+        // own default theme; the handful of dimension-bearing framework
+        // attrs that app layouts depend on get their AOSP default-theme
+        // values so `?attr/actionBarSize` toolbars measure at 56dp
+        // instead of collapsing to wrap-content/zero.
+        let fw_dimen_dp: Option<i32> = match ev.data {
+            0x010102eb => Some(56), // android:attr/actionBarSize
+            _ => None,
+        };
+        if let Some(dp) = fw_dimen_dp {
+            return Some(ovelo_apk::arsc::EntryValue {
+                data_type: 0x05,
+                data: ((dp << 8) | 1) as u32,
+                string: None,
+            });
+        }
         return None;
     }
     Some(ev)
@@ -9132,6 +9156,15 @@ fn lp_px(vm: &Vm, v: V) -> Option<i32> {
         // that push the whole content subtree off-screen.
         let id = i as u32;
         let res = vm.apk_res.as_ref()?;
+        if crate::dbg_flag("OVELO_THEMEDBG") {
+            let ev0 = res.entry_value(id);
+            eprintln!(
+                "[themedbg] lp_px enter id={id:#x} entry0={} dimen0={:?}",
+                ev0.map(|e| format!("type={:#x} data={:#x}", e.data_type, e.data))
+                    .unwrap_or_else(|| "None".into()),
+                res.dimen(id)
+            );
+        }
         if let Some(d) = res.dimen(id) {
             return Some(d as i32);
         }
@@ -9149,10 +9182,20 @@ fn lp_px(vm: &Vm, v: V) -> Option<i32> {
                 0x05..=0x06 => return Some(crate::res::typed_px(&ev) as i32),
                 0x04 | 0x10 | 0x11 | 0x12 => return Some(crate::res::typed_px(&ev) as i32),
                 0x01 => {
-                    if let Some(d) = res.dimen(ev.data) {
+                    let dm = res.dimen(ev.data);
+                    let evv = res.entry_value(ev.data);
+                    if crate::dbg_flag("OVELO_THEMEDBG") {
+                        eprintln!(
+                            "[themedbg] lp_px ref {:#x} dimen={dm:?} entry={}",
+                            ev.data,
+                            evv.map(|e| format!("type={:#x} data={:#x}", e.data_type, e.data))
+                                .unwrap_or_else(|| "None".into())
+                        );
+                    }
+                    if let Some(d) = dm {
                         return Some(d as i32);
                     }
-                    ev = res.entry_value(ev.data)?.clone();
+                    ev = evv?.clone();
                 }
                 0x02 => ev = theme_attr_entry(vm, ev.data)?.clone(),
                 _ => return None,

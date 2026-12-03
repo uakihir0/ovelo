@@ -203,12 +203,28 @@ impl ApkResources {
                 }
             }
         }
+        if std::env::var("OVELO_RESDEBUG").is_ok() {
+            for pkg in &pkgs {
+                for t in &pkg.types {
+                    if t.name == "dimen" {
+                        for e in &t.entries {
+                            if (0x7f070020..=0x7f070040).contains(&e.res_id) && e.config == "default" {
+                                eprintln!("[resdebug] dimen {:#x} name={} val={:?}", e.res_id, e.key, e.value.as_ref().map(|v| (v.data_type, v.data)));
+                            }
+                        }
+                    }
+                }
+            }
+        }
         for pkg in pkgs {
             if pkg.package_id & 0xff == 0x7f {
                 res.package_name = pkg.name.clone();
             }
             for t in &pkg.types {
                 for e in &t.entries {
+                    if std::env::var("OVELO_RESDEBUG").is_ok() && e.res_id == 0x7f070033 {
+                        eprintln!("[resdebug] 0x7f070033 cfg={} value={} parent={:#x}", e.config, e.value.is_some(), e.parent);
+                    }
                     res.type_names
                         .entry(e.res_id)
                         .or_insert_with(|| t.name.clone());
