@@ -3342,6 +3342,12 @@ extern "C" fn sh_lstat(path: *const i8, out: *mut u8) -> i32 {
     let mut host = [0u8; 144];
     let translated = native_host_path(path);
     let path = translated.as_ref().map_or(path, |p| p.as_ptr());
+    if std::env::var("OVELO_DIRDBG").is_ok() {
+        eprintln!(
+            "[dirdbg] lstat {:?}",
+            unsafe { std::ffi::CStr::from_ptr(path) }.to_string_lossy()
+        );
+    }
     unsafe { guest_stat_result(lstat(path, host.as_mut_ptr()), &host, out) }
 }
 #[cfg(target_os = "macos")]
