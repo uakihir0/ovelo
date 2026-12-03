@@ -76,7 +76,7 @@ Legend:
 | Print (billthefarmer) | `org.billthefarmer.print` | 🟢 | Real UI visually verified — full formatted help text renders: headings, bold, hyperlinks, bullet lists, correct vertical layout; printer icon; zero exceptions |
 | HashDroid | `com.hobbyone.HashDroid` | 🟢 | Real UI visually verified — tab bar lays out horizontally (Hash a text/file, Compare hashes), embedded-activity tab content renders: hash-function selector, input labels, upper-case checkbox, Calculate button |
 | RPN Calculator | `com.ath0.rpn` | 🟢 | Real UI visually verified — RPN calculator renders digit pad (7-9/4-6/1-3 correctly placed), 0.00 display, title bar, overflow menu, SWAP/ENTER function keys; side columns clip at window width |
-| Signal Generator | `org.billthefarmer.siggen` | 🟡 | Toolbar renders (menu, bookmark, plus, settings icons) but the waveform canvas content is blank — custom-drawn view path gap |
+| Signal Generator | `org.billthefarmer.siggen` | 🟡 | Frequency knob dial, mute seekbar and waveform selectors draw after the MeasureSpec contract clamp; layout proportions still wrong (knob oversized, labels overlap the seekbar row) |
 | Hayago | `com.biotstoiq.hayago` | 🟢 | Real UI visually verified — both timer areas render large "10:00" digits (light/dark themed), control strip with settings/reset/help icons and +/- labels; minor middle-row overlap remains (since #303) |
 | Packages Info | `com.oF2pks.applicationsinfo` | 🟡 | Action bar + title render; package list empty — ovelo's PackageManager enumerates zero packages (correct for empty inventory, needs enumeration support) |
 | Scribe4 | `eu.veldsoft.scribe4` | 🟢 | Splash/menu screen renders fully — rich image content (slot-game art, PLAY NOW button) pixel-complete |
