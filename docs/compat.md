@@ -82,6 +82,16 @@ Legend:
 | OpenCamera | `net.sourceforge.opencamera` | 🟡 | Runs and renders real UI — first-run help dialog with correct text and buttons — but layout measurement is visibly wrong (button labels overlap/overflow); camera preview black (no guest camera hardware) |
 | Jellyfin | `org.jellyfin.mobile` | 🟡 | Launches without crashes; renders only a sparse dialog (Cancel button) — the app's core UI is WebView-based, which the runtime does not provide |
 
+## Degraded host paths
+
+Non-fatal degradations observed across apps, with exact status:
+
+| Path | Status | Detail |
+| --- | --- | --- |
+| `fcntl(F_DUPFD)` EINVAL | benign — no fix needed | arises only for ovelo's virtual stand-in fds (pipes/sockets that have no host fd); guests treat the error as non-fatal and fall back. Correct behavior would require a full virtual-fd duplication layer with no observed consumer |
+| Shizuku root-service absence | graceful | apps that probe for Shizuku (root workflow helper) receive clean absence; root-required features stay unavailable, everything else works. Truly external: requires a rooted-Android-equivalent privilege model ovelo does not emulate |
+| `FileSystemException` message fidelity | deferred — needs repro harness | empty detail-message slots lose the syscall path/reason strings; printStackTrace already falls back to virtual getMessage (#187). Exact requirement: a repro harness that traces constructor field writes vs getMessage reads for a thrown instance to pin down which constructor variant loses the detail |
+
 ## Famous apps — assessment
 
 These need surfaces the runtime does not provide yet. Ordered roughly
