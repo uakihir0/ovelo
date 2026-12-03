@@ -1539,6 +1539,9 @@ fn sqlite_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                     pairs.iter().map(|(_, v)| v_to_sql(vm, *v)).collect(),
                 )
             };
+            if crate::dbg_flag("OVELO_SQLDBG") {
+                eprintln!("[sqldbg] {} thread={}", &sql[..sql.len().min(90)], vm.cur_thread);
+            }
             let db = conn_of(vm, this)?;
             db.borrow()
                 .conn
