@@ -5754,6 +5754,23 @@ pub(crate) fn call(
                         let _ = vm.call_virtual(this, "onAttachedToWindow", &[]);
                     }
                 }
+            } else if pint(vm, this, P_ATTACHED) != 1
+                && !vm.pending_attach_callbacks.is_empty()
+            {
+                // Measuring a still-unattached view while window attaches
+                // are pending: the attach cascade only advances one level
+                // per drain boundary, so the first traversal can measure a
+                // compose view before its recomposer exists ("Cannot locate
+                // windowRecomposer; not attached to a window"). Android
+                // delivers the whole cascade synchronously at addView time,
+                // long before any measure — flush it here the same way,
+                // cascading child re-queueing until the queue drains.
+                for _ in 0..8 {
+                    if vm.pending_attach_callbacks.is_empty() {
+                        break;
+                    }
+                    deliver_attach_callbacks(vm);
+                }
             }
             // Adapter rows are materialized eagerly because the framework
             // ListView/AdapterView implementation is host-side. A backing
