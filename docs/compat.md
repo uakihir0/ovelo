@@ -204,3 +204,33 @@ laid-out and the scan stopped early. Fixed to `(r - l) > 0 && (b - t) > 0`
 "Internal storage" section header and the speed-dial FAB around the still
 spinning listing indicator — the deepest MF render observed. The listing
 itself still never arrives: the fragment-state-machine leaf is unchanged.
+
+### 2026-12-04 stub-driven correctness campaign
+
+A census of methods falling through to the typed stub placeholder
+(`OVELO_STUBDBG=1`) drove a series of dispatch fixes:
+
+- **Structural bug class**: in jdk `*_call` dispatchers whose match result
+  feeds `.map(Some)`, a bare `None` arm collapses to *unhandled* — every
+  void-returning implementation arm affected ran its side effects and then
+  fell through to the ancestor-retry chain and the stub. BitSet
+  `set`/`clear`/`flip` were entirely unreachable (8 stub hits in one
+  tasks.org startup); `JSONArray`/`JSONObject` constructors re-ran their
+  parse side effects once per ancestor; `File.<init>` accounted for 1383
+  stub hits in one Material Files startup. The fix pattern is
+  `return Some(None)` inside the arm; a sweep found no remaining instances.
+- `Vector.firstElement`/`lastElement` throw `NoSuchElementException` on
+  empty (matching java.util.Vector) and read length through `list_len` —
+  a direct heap read answered 0 for every guest-backed vector, so
+  `lastElement` had never worked on them at all.
+- Parcel cursor: `setDataPosition` rewinds the tape and
+  `dataSize`/`dataPosition`/`dataAvail` answer real values (all were
+  constant 0 — code checking `dataAvail` before reading skipped the read).
+- `Canvas.getMatrix`/`setMatrix` copy the current affine through the
+  caller's Matrix (48 stub hits per tasks.org startup).
+- Animator state getters (`getTarget`, `getAnimatedFraction`,
+  `getAnimatedValue`) read the AnimState machine.
+- `Drawable.setLayoutDirection`/`getLayoutDirection` store and report.
+- The STUBDBG census now excludes structural `<init>` no-ops
+  (`ThreadLocal.<init>` alone was 237 of 411 lines), keeping the signal
+  visible: MF non-init stub count is down to single digits.
