@@ -4708,6 +4708,13 @@ fn unsafe_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             // TimeoutException never fires: drain queued work if any,
             // then sleep a slice of the wait and return inside the same
             // call so the guest's own deadline check eventually trips.
+            // A permit handed out before the park (the unpark-before-
+            // park race) must be consumed here exactly as the javadoc
+            // specifies — otherwise the wakeup is lost and the parker
+            // blocks on a completion that already happened.
+            if vm.unpark_permits.remove(&vm.cur_thread) {
+                return Ok(Some(None));
+            }
             let time = i64v(args.get(2).copied().unwrap_or(V::I64(0)));
             if time > 0 {
                 let absolute = i64v(args.get(1).copied().unwrap_or(V::I32(0))) != 0;
