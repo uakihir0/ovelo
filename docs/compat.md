@@ -266,3 +266,26 @@ shaped clipping (rounded corners, circular avatars) currently does not
 apply. A correct implementation needs renderer path-clip support in
 ovelo-framework; a bounding-box approximation is possible but visibly
 wrong for circular clips.
+
+### 2026-12-04 regex correctness: Matcher.find spin fix + unicode categories
+
+- **New bug class — non-advancing iteration fallback**: `Matcher.find()`'s
+  literal fallback (`text.contains(&pat)`) answered true whenever the
+  literal appeared anywhere in the text but stored no spans and never
+  advanced the resume point — any `while (m.find())` loop on a pattern
+  the lite Rx engine cannot compile spun forever. OpenSudoku's puzzle
+  parser pinned a worker at 100% CPU (130k finds/10s), blocked puzzle
+  folder loading, and starved input processing. The fallback now fires
+  only on compilation failure, searches from the resume point within the
+  region, and stores real spans. Regression test added.
+- With the spin fixed, OpenSudoku's Browse Puzzles screen renders fully
+  for the first time (folder solve counts, progress bars, per-puzzle
+  states, filter chips), and game state persistence is verified end to
+  end across process restarts (Continue Game resumes with the mistakes
+  count, the red wrong digit, and the running timer).
+- Unicode general-category classes (`\p{L}`, `\p{Lu}`, `\P{...}`, in
+  both standalone and `[...]` positions) compile in the lite regex
+  engine, mapped onto Rust char classification — text parsers using
+  category-based word matching no longer fall to the literal path.
+- tasks.org renders pixel-identical to the original healthy baseline
+  (md5 efd489ab) with all fixes in place; idle CPU 1.3-4%.
