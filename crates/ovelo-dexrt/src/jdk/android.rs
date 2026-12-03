@@ -17,6 +17,8 @@ const P_SCR_CURR_Y: u32 = u32::MAX - 305;
 const P_SCR_START_T: u32 = u32::MAX - 306;
 const P_SCR_DURATION: u32 = u32::MAX - 307;
 const P_SCR_STATE: u32 = u32::MAX - 308;
+const P_EE_DISTANCE: u32 = u32::MAX - 1015;
+const P_EE_STATE: u32 = u32::MAX - 1016;
 const P_TASK_CANCELLED: u64 = 0xFFFD_FD00;
 const P_AUDIO_SAMPLE_RATE: u32 = u32::MAX - 320;
 const P_AUDIO_CHANNEL_MASK: u32 = u32::MAX - 321;
@@ -3372,6 +3374,8 @@ pub(crate) fn call(
         }
     } else if class == "Landroid/widget/Scroller;" || class == "Landroid/widget/OverScroller;" {
         scroller_call(vm, name, sig, args)
+    } else if class == "Landroid/widget/EdgeEffect;" {
+        edge_effect_call(vm, name, args)
     } else if class == "Landroid/os/SystemClock;" {
         match name {
             "uptimeMillis" | "elapsedRealtime" | "currentThreadTimeMillis" => {
@@ -5502,6 +5506,65 @@ fn measurespec_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
 
 // ---------------------------------------------------------------------
 // Log
+
+/// EdgeEffect — over-scroll glow state machine. The glow visual itself is
+/// cosmetic and not painted; the behavioral contract that matters to apps
+/// (compose overscroll in particular) is the pull distance accumulation,
+/// release-to-rest decay and the isFinished/draw predicates.
+fn edge_effect_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
+    let h = match args.first() {
+        Some(V::Ref(h)) if *h != 0 => *h,
+        _ => return Some(None),
+    };
+    let getf = |vm: &Vm, key: u32| -> f32 {
+        match pseudo_get(vm, h, key) {
+            Some(v) => f64v(v) as f32,
+            None => 0.0,
+        }
+    };
+    match name {
+        "<init>" => {
+            // state: 0=idle, 1=pulling, 2=receding (post-release)
+            pseudo_set(vm, h, P_EE_STATE, V::I32(0));
+            pseudo_set(vm, h, P_EE_DISTANCE, V::F32(0.0));
+            Some(None)
+        }
+        "setSize" | "setColor" | "finish" => Some(None),
+        "onPull" | "onPullDistance" => {
+            let delta = match args.get(1).copied() {
+                Some(v) => f64v(v) as f32,
+                None => 0.0,
+            };
+            let cur = getf(vm, P_EE_DISTANCE);
+            let next = (cur + delta).clamp(0.0, 1.0);
+            pseudo_set(vm, h, P_EE_DISTANCE, V::F32(next));
+            pseudo_set(vm, h, P_EE_STATE, V::I32(1));
+            // AOSP onPullDistance returns the consumed fraction.
+            Some(Some(V::F32(delta)))
+        }
+        "onRelease" => {
+            // Without the glow animation the recede is instantaneous.
+            pseudo_set(vm, h, P_EE_DISTANCE, V::F32(0.0));
+            pseudo_set(vm, h, P_EE_STATE, V::I32(0));
+            Some(None)
+        }
+        "onAbsorb" => {
+            pseudo_set(vm, h, P_EE_STATE, V::I32(2));
+            Some(None)
+        }
+        "isFinished" => {
+            let finished = i32v(pseudo_get(vm, h, P_EE_STATE).unwrap_or(V::I32(0))) == 0;
+            Some(Some(V::I32(if finished { 1 } else { 0 })))
+        }
+        "getDistance" => Some(Some(V::F32(getf(vm, P_EE_DISTANCE)))),
+        "getMaxHeight" => Some(Some(V::I32(0))),
+        "draw" => {
+            // No glow painted — report nothing drawn, like a finished effect.
+            Some(Some(V::I32(0)))
+        }
+        _ => Some(None),
+    }
+}
 
 fn scroller_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Option<Option<V>> {
     let h = match args.first() {
