@@ -2971,7 +2971,7 @@ pub(crate) fn call_static(
             None
         }
         "glUniform1i" => {
-            let (loc, v) = (i(0), f(1));
+            let (loc, v) = (i(0), i(1) as f32);
             state(GL20, |s| put_uniform(s, loc, vec![v]));
             None
         }
