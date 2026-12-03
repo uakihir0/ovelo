@@ -75,6 +75,7 @@ Legend:
 | Signboard | `com.veszelovszki.signboard` | 🟢 | Big-text display renders exactly right — black fullscreen with centered white placeholder text |
 | Libra | `de.markusfisch.android.libra` | 🟢 | Real UI visually verified — first-run screen renders Preferences action, centered "No issues yet." empty-state text, + FAB bottom-right; zero exceptions; strings confirmed genuine app resources |
 | Simple File Explorer | `com.martinmimigames.simplefileexplorer` | 🟢 | Real UI visually verified — full file-manager screen renders: path bar, filter field, back/menu buttons, folder rows (Android/Documents/Download/Music/Pictures) with icons, readme.md file entry, real disk stats (Available/Capacity) — live directory enumeration works end-to-end; zero exceptions |
+| Tiny Music Player | `com.martinmimigames.tinymusicplayer` | 🟡 | Window opens without exceptions (#319 SAF-cancellation fix) but content area blank — the app depends on SAF folder picking for all content, which ovelo cannot service yet |
 | Solver | `org.billthefarmer.solver` | 🟢 | Real UI visually verified — wordle-solver letter grid with green/yellow rows, cell borders, input text, action bar all render |
 | Specie | `org.billthefarmer.specie` | 🟢 | Real UI visually verified — live exchange rates fetched over network (timestamped), pixel-crisp flag images, properly spaced currency rows |
 | Scope | `org.billthefarmer.scope` | 🟢 | Real UI visually verified — oscilloscope graticule grid (green lines on black) fills the display, action bar controls render |
