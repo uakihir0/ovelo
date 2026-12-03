@@ -4449,6 +4449,38 @@ pub(crate) fn call(
             tabhost_select(vm, this, i32v(args.get(1).copied().unwrap_or(V::I32(0))));
             Some(None)
         }
+        // ViewGroup.drawChild manually composites a child into the
+        // caller's recording canvas. Compose's software layer container
+        // deliberately reports no children to normal dispatch and uses
+        // this path instead, so without splicing the child capture here
+        // every layer is rendered later at its untransformed host frame.
+        "drawChild" if class == VIEWGROUP => {
+            let canvas = match args.get(1) {
+                Some(V::Ref(h)) if *h != 0 => *h,
+                _ => 0,
+            };
+            let child = match args.get(2) {
+                Some(V::Ref(h)) if *h != 0 => *h,
+                _ => 0,
+            };
+            if canvas != 0 && child != 0 {
+                let w = pint(vm, child, P_RIGHT)
+                    .saturating_sub(pint(vm, child, P_LEFT))
+                    .max(1);
+                let h = pint(vm, child, P_BOTTOM)
+                    .saturating_sub(pint(vm, child, P_TOP))
+                    .max(1);
+                let child_ops = super::gfx::guest_draw_ops(vm, child, w, h);
+                if let Some(Obj::Host {
+                    state: HostState::CanvasOps(ops),
+                    ..
+                }) = vm.heap.get_mut(canvas)
+                {
+                    ops.extend(child_ops);
+                }
+            }
+            Some(Some(V::I32(1)))
+        }
         // Static View/ViewGroup.getChildMeasureSpec(parentSpec,
         // padding, childDimension) — AOSP packing rules.
         "getChildMeasureSpec" => Some(Some(V::I32(child_measure_spec(

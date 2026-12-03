@@ -2279,18 +2279,28 @@ impl GuestUi {
                 let details: Vec<String> = ops
                     .iter()
                     .filter_map(|o| match o {
-                        ovelo_dexrt::CanvasOp::Text { text, x, y, .. } => {
-                            Some(format!("T({x:.0},{y:.0},{text})"))
+                        ovelo_dexrt::CanvasOp::Text { text, x, y, paint } => {
+                            Some(format!("T({x:.0},{y:.0},{text},#{:08x})", paint.argb))
                         }
                         ovelo_dexrt::CanvasOp::Rect { l, t, r, b, .. } => {
                             Some(format!("R({l:.0},{t:.0},{r:.0},{b:.0})"))
                         }
+                        ovelo_dexrt::CanvasOp::Translate { dx, dy } => {
+                            Some(format!("X({dx:.0},{dy:.0})"))
+                        }
+                        ovelo_dexrt::CanvasOp::Matrix { m } => Some(format!(
+                            "M({:.2},{:.2},{:.2},{:.2},{:.2},{:.2})",
+                            m[0], m[1], m[2], m[3], m[4], m[5]
+                        )),
+                        ovelo_dexrt::CanvasOp::Save => Some("S".to_string()),
+                        ovelo_dexrt::CanvasOp::Restore => Some("s".to_string()),
                         _ => None,
                     })
                     .take(12)
                     .collect();
                 eprintln!(
-                    "[opsdbg] h{h} {w}x{hh} ops={} hist={hist:?} texts={texts} {details:?}",
+                    "[opsdbg] h{h} {} {w}x{hh} ops={} hist={hist:?} texts={texts} {details:?}",
+                    vm.dbg_class_of(h),
                     ops.len()
                 );
             }
@@ -2468,7 +2478,19 @@ impl GuestUi {
         if let GuestView::Group(gr) = &mut *g {
             let mut kids: Vec<Box<dyn Drawable>> = Vec::new();
             let mut kid_handles: Vec<KidEntry> = Vec::new();
+            // Compose software-layer containers hide their ViewLayer
+            // children from ordinary dispatch and manually draw them
+            // through ViewGroup.drawChild under the current canvas
+            // transform. Rendering them as regular host children too
+            // duplicates/stale-positions every layer.
+            let manual_layer_container = matches!(
+                info.desc.as_str(),
+                "Lz0/o0;" | "Lz0/T0;" | "Landroidx/compose/ui/platform/ViewLayerContainer;"
+            );
             for ch in &info.children {
+                if manual_layer_container {
+                    continue;
+                }
                 if let Some(crc) = self.materialize_dex(vm, *ch) {
                     // Dex frames are relative to the parent — position
                     // the child exactly where its `setFrame` put it.
