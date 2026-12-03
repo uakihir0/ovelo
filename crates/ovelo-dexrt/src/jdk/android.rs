@@ -9635,6 +9635,29 @@ fn context_call(
                     // Desktop integration: when no guest activity can view
                     // shared-storage content, hand the resolved file to the
                     // host OS rather than reporting a spurious missing app.
+                } else if matches!(
+                    action.as_deref(),
+                    Some(
+                        "android.intent.action.OPEN_DOCUMENT"
+                            | "android.intent.action.CREATE_DOCUMENT"
+                            | "android.intent.action.PICK"
+                            | "android.intent.action.GET_CONTENT"
+                            | "android.media.RINGTONE_PICKER"
+                            | "android.intent.action.CHOOSER"
+                    )
+                ) {
+                    // On-device these actions resolve to the platform's
+                    // own document/ringtone pickers, so the throw below
+                    // never fires for them. ovelo has no picker UI to
+                    // offer; the closest faithful degradation is a
+                    // cancelled pick — no result is ever delivered. Apps
+                    // that don't catch ActivityNotFoundException (tiny
+                    // music players opening SAF at startup) otherwise
+                    // crash inside onCreate before drawing anything.
+                    let dbg = std::env::var("OVELO_STUBDBG").is_ok();
+                    if dbg {
+                        eprintln!("stub: implicit picker intent no-op {:?}", action);
+                    }
                 } else {
                     // Android resolves the component before dispatch and
                     // throws ActivityNotFoundException synchronously when
