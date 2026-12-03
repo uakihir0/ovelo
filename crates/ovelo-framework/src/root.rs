@@ -99,17 +99,33 @@ impl ViewRootImpl {
         if !v.is_dirty() {
             return Ok(None);
         }
+        let trav = dbg_flag("OVELO_TRAVDBG");
+        if trav {
+            eprintln!("[trav] lock");
+        }
         let surf = win.lock()?;
         {
             let mut c = Canvas::new(surf, &self.fonts);
             c.draw_color(self.bg);
             c.clip_rect(Rect::new(0, 0, self.w, self.h));
+            if trav {
+                eprintln!("[trav] measure");
+            }
             v.measure(
                 MeasureSpec::for_child(MeasureSpec::Exactly(self.w), Length::MatchParent),
                 MeasureSpec::for_child(MeasureSpec::Exactly(self.h), Length::MatchParent),
             );
+            if trav {
+                eprintln!("[trav] layout");
+            }
             v.layout(0, 0);
+            if trav {
+                eprintln!("[trav] draw");
+            }
             v.draw(&mut c);
+            if trav {
+                eprintln!("[trav] drawn");
+            }
             for overlay in &mut self.overlays {
                 overlay.measure(
                     MeasureSpec::for_child(MeasureSpec::Exactly(self.w), Length::MatchParent),
