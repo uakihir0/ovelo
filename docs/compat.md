@@ -59,6 +59,7 @@ Legend:
 | NetTools | `xyz.pisoj.og.nettools` | 🟡 | Preferences screen renders — sliders, text values, FAB all present; main UI overlaps behind (window layering) and a spinner shows `object@105` (toString resolution gap); earlier no-window symptom was stale-data flake |
 | PF Memory | `org.secuso.privacyfriendlymemory` | 🟢 | Welcome dialog renders over main content — title, game-mode icons, instructions, Okay/View Help buttons (first framework-fragment dialog app) |
 | PF Tape Measure | `org.secuso.privacyfriendlytapemeasure` | 🟢 | Welcome screen renders fully — embedded photo image, title, description, Skip/Next buttons, page dots all correct |
+| Shorty | `org.billthefarmer.shorty` | 🟡 | Real UI renders — instructions, Play/Stop/Pause/Resume checkboxes, station name/url fields, Cancel/Create buttons — but significant row/control overlap (measure family) |
 | GPS Locker | `com.github.mrrar.gps_locker` | 🟢 | Main screen renders fully — Enable GPS button, Lock GPS checkbox with green checkmark, correct dark-on-light text |
 | Little Music Player | `com.martinmimigames.littlemusicplayer` | 🟢 | Full setup screen renders perfectly — headings, instructions, button — since day/night now follows host appearance (#293) |
 | SubRead Dictionary | `space.subread.dictionary` | 🟢 | Setup screen renders perfectly — title, multi-paragraph text, section headers, styled buttons, dividers, empty states all correct |
