@@ -7854,7 +7854,7 @@ impl Vm {
                     || n == "setMeasureResult$ui"
                     || ((n == "getWidth" || n == "getHeight") && args.len() == 1)
                     || n == "measure-3p2s80s"
-                    || n == "performRecompose" || n == "applyChanges" || n == "observeReads"
+                    || n == "performRecompose" || n == "applyChanges" || n == "observeReads" || n == "invalidate$runtime" || n == "scheduleFrameEndCallback" || n == "recordComposerInvalidation" || n == "composeInitial" || n == "recompose" || n == "dispatchRecomposes" || n == "state" || n == "recordWriteOf" || n == "changed"
                     || n == "requestRemeasure$ui" || n == "requestRelayout$ui" || n == "invalidate$ui"
                     || n == "requestMeasure" || n == "markNodeAndSubtreesAsMeasurePending" || n == "rescheduleRemeasureOrRelayout$ui"
                     || n == "booleanValue" || n == "getValue" || n == "setValue"
