@@ -2156,6 +2156,16 @@ fn class_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
                 },
             )
             .unwrap_or_else(|| class_of(vm, args[0]));
+            if crate::dbg_flag("OVELO_CLASSDBG") && dotted(&d) == "java.lang.Object" {
+                let raw = match args[0] {
+                    V::Ref(h) => format!(
+                        "h{h} {:?}",
+                        vm.heap.get(h).map(std::mem::discriminant)
+                    ),
+                    v => format!("{v:?}"),
+                };
+                eprintln!("[classdbg] getName->Object desc={d} recv={raw}");
+            }
             Some(Some(jstr(vm, &dotted(&d))))
         }
         "getSimpleName" => {
