@@ -3571,7 +3571,15 @@ fn matcher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     let hi = pseudo_get(vm, h, P_RX_HI)
         .map(|v| i32v(v).max(0) as usize)
         .unwrap_or(t.len());
-    let rx = || Rx::compile(&pat).ok();
+    let rx = || match Rx::compile(&pat) {
+        Ok(rx) => Some(rx),
+        Err(e) => {
+            if crate::dbg_flag("OVELO_RXDBG") {
+                eprintln!("[rxdbg] compile-fail pat={pat:?} err={e}");
+            }
+            None
+        }
+    };
     Ok(match name {
         "matches" => {
             let m = rx().and_then(|rx| rx.matches(&t, lo, hi));
