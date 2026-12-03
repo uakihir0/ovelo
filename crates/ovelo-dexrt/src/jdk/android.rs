@@ -1576,6 +1576,15 @@ pub(crate) fn call(
             }
             _ => None,
         }
+    } else if class.starts_with("Landroid/view/accessibility/AccessibilityManager") {
+        // No accessibility services exist in the guest: every query is
+        // false/empty, and interaction listeners never fire.
+        match name {
+            "isEnabled" | "isTouchExplorationEnabled" | "isHighTextContrastEnabled"
+            | "isAudioDescriptionEnabled" => Some(Some(V::I32(0))),
+            "sendAccessibilityEvent" | "interrupt" => Some(None),
+            _ => None,
+        }
     } else if class == "Landroid/net/ConnectivityManager;"
         || class == "Landroid/net/NetworkCapabilities;"
         || class == "Landroid/net/NetworkCapabilities$Builder;"
@@ -13227,6 +13236,13 @@ fn graphics_call(
             )))
         }
         ("Landroid/util/SizeF;", "getWidth" | "getHeight") => Some(Some(V::F32(0.0))),
+        // Fluent builder: setters return `this`, build() mints the config.
+        ("Landroid/graphics/text/LineBreakConfig$Builder;", "setLineBreakStyle" | "setLineBreakWordStyle" | "setHyphenationStyle") => {
+            Some(Some(args[0]))
+        }
+        ("Landroid/graphics/text/LineBreakConfig$Builder;", "build") => {
+            Some(Some(host(vm, "Landroid/graphics/text/LineBreakConfig;", HostState::Empty)))
+        }
         (
             _,
             "createBitmap"
