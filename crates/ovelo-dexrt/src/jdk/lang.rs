@@ -4483,7 +4483,7 @@ fn cas_eq(_vm: &mut Vm, a: V, b: V) -> bool {
     (nullish(a) && nullish(b)) || a == b
 }
 
-pub(crate) fn unsafe_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+fn unsafe_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     let v = match name {
         "getUnsafe" => Some(host(vm, "Lsun/misc/Unsafe;", HostState::Empty)),
         "objectFieldOffset" | "staticFieldOffset" => {
@@ -4656,25 +4656,7 @@ pub(crate) fn unsafe_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Opti
                 (V::I64(i), V::I32(_)) => V::I32(i as i32),
                 _ => cur,
             };
-            let cas_ok = cas_eq(vm, cur, expect);
-            if crate::dbg_flag("OVELO_CASDBG") {
-                use std::sync::atomic::{AtomicU64, Ordering};
-                static CAS_OK: AtomicU64 = AtomicU64::new(0);
-                static CAS_FAIL: AtomicU64 = AtomicU64::new(0);
-                let n = if cas_ok {
-                    CAS_OK.fetch_add(1, Ordering::Relaxed) + 1
-                } else {
-                    CAS_FAIL.fetch_add(1, Ordering::Relaxed) + 1
-                };
-                if n % 200 == 1 {
-                    eprintln!(
-                        "[casdbg] {name} ok={} fail={} obj={o} off={k:#x} cur={cur:?} expect={expect:?}",
-                        CAS_OK.load(Ordering::Relaxed),
-                        CAS_FAIL.load(Ordering::Relaxed)
-                    );
-                }
-            }
-            Some(V::I32(if cas_ok {
+            Some(V::I32(if cas_eq(vm, cur, expect) {
                 unsafe_write(vm, o, k, new);
                 1
             } else {
@@ -4770,15 +4752,9 @@ pub(crate) fn unsafe_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Opti
                 return Ok(Some(None));
             }
             // Parked threads can't resume their Java stack, so run
-            // queued work inline (see `park_drain`). When the drain
-            // cannot run (empty queue at the nesting cap) the park must
-            // NOT unwind — LockSupport explicitly permits spurious
-            // wakeups and every correct caller (kotlinx included)
-            // re-checks its condition in a loop. A brief sleep keeps a
-            // conditionless spin from burning the cooperative thread.
-            if vm.park_drain().is_err() {
-                std::thread::sleep(std::time::Duration::from_millis(1));
-            }
+            // queued work inline (see `park_drain`); past the nesting
+            // cap it falls back to the preempt-and-requeue unwind.
+            vm.park_drain()?;
             return Ok(Some(None));
         }
         // `unpark` may target a worker that parked out of the live
@@ -4789,12 +4765,9 @@ pub(crate) fn unsafe_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Opti
             }
             if let Some(V::Ref(thread)) = args.get(1).copied() {
                 vm.unpark_thread(thread);
+            } else {
+                vm.wake_parked();
             }
-            // A null/unresolved target must NOT broadcast: waking every
-            // parked worker preempts them all through the park unwind,
-            // which escapes into whatever drain context is running and
-            // crashes it. The permit-only path above is a complete
-            // wakeup under the LockSupport contract.
             None
         }
         "loadFence" | "storeFence" | "fullFence" | "monitorEnter" | "monitorExit" => None,

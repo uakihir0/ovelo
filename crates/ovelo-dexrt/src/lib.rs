@@ -3143,16 +3143,9 @@ impl Vm {
                     .find(|(_, t)| **t == thread)
                     .map(|(r, _)| *r)
             });
-        // The permit alone is a correct wakeup: kotlinx workers park
-        // in timed parkNanos slices and re-scan their queues in a
-        // loop, so the next park returns instantly and the scan finds
-        // the task. Re-arming the worker's queue slot here preempts it
-        // through the park unwind, which escapes into whatever
-        // main-thread drain context happens to be running (crashing
-        // activity lifecycle callbacks when the submission originates
-        // on main).
-        let _ = target;
-        if target.is_none() && crate::dbg_flag("OVELO_DRAINDBG") {
+        if let Some(r) = target {
+            self.wake_runnable(r);
+        } else if crate::dbg_flag("OVELO_DRAINDBG") {
             eprintln!("[unpark] thread={thread} UNRESOLVED");
         }
         // Unknown targets (notably the main thread) are not parked in
