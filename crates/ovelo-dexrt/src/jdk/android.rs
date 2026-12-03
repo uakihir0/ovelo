@@ -15852,9 +15852,18 @@ fn fragment_tx_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
                 }
             }
             if crate::dbg_flag("OVELO_FRAGDBG") {
+                let argdesc: Vec<String> = args
+                    .iter()
+                    .map(|a| match a {
+                        V::I32(i) => format!("i32:{i:#x}"),
+                        V::Ref(h) => format!("ref:h{}({})", h, class_of(vm, *a)),
+                        other => format!("{other:?}"),
+                    })
+                    .collect();
                 eprintln!(
-                    "[fragdbg] tx op kind={kind} frag h{frag}({}) container={container:#x}",
-                    class_of(vm, V::Ref(frag))
+                    "[fragdbg] tx op kind={kind} frag h{frag}({}) container={container:#x} args=[{}]",
+                    class_of(vm, V::Ref(frag)),
+                    argdesc.join(", ")
                 );
             }
             if frag == 0 {
