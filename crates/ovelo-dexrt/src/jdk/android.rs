@@ -1426,6 +1426,120 @@ pub(crate) fn call(
             "isReallyDialable" => Some(Some(V::I32(1))),
             _ => None,
         }
+    } else if class == "Landroid/app/TabActivity;" {
+        match name {
+            // The TabHost is the activity's inflated content root (or a
+            // child of it) — TabActivity onCreate calls getTabHost right
+            // after setContentView, so the tree already exists.
+            "getTabHost" => {
+                let act = match args.first() {
+                    Some(V::Ref(h)) => *h,
+                    _ => 0,
+                };
+                let root = view::content_root(vm, act).unwrap_or(0);
+                let hit = if root != 0 && view::is_tabhost(vm, root) {
+                    Some(root)
+                } else if root != 0 {
+                    view::find_tabhost_in_tree(vm, root)
+                } else {
+                    None
+                };
+                Some(Some(V::Ref(hit.unwrap_or(0))))
+            }
+            "getTabWidget" => {
+                let act = match args.first() {
+                    Some(V::Ref(h)) => *h,
+                    _ => 0,
+                };
+                let hit = view::content_root(vm, act)
+                    .and_then(|r| view::find_in_tree(vm, r, 0x0102_0013));
+                Some(Some(V::Ref(hit.unwrap_or(0))))
+            }
+            "setDefaultTab" | "setDefaultTabIndex" | "onContentChanged" => Some(None),
+            _ => None,
+        }
+    } else if class == "Landroid/widget/TabHost;" {
+        match name {
+            "setup" | "setOnTabChangedListener" => Some(None),
+            "newTabSpec" => {
+                let spec = vm.alloc_host("Landroid/widget/TabHost$TabSpec;", HostState::Empty);
+                pseudo_set(vm, spec, P_DATA, args.get(1).copied().unwrap_or(V::Ref(0)));
+                Some(Some(V::Ref(spec)))
+            }
+            "addTab" => {
+                if let (Some(V::Ref(this)), Some(V::Ref(spec))) =
+                    (args.first().copied(), args.get(1).copied())
+                {
+                    view::tabhost_add_tab(vm, this, spec);
+                }
+                Some(None)
+            }
+            "setCurrentTab" => {
+                if let Some(V::Ref(this)) = args.first().copied() {
+                    let idx = i32v(args.get(1).copied().unwrap_or(V::I32(0)));
+                    view::tabhost_select(vm, this, idx);
+                }
+                Some(None)
+            }
+            "setCurrentTabByTag" => Some(None),
+            "getCurrentTab" => {
+                let cur = match args.first().copied() {
+                    Some(V::Ref(this)) => pseudo_get(vm, this, P_CURRENT_TAB)
+                        .map(|v| match v {
+                            V::I32(i) => i,
+                            _ => 0,
+                        })
+                        .unwrap_or(0),
+                    _ => 0,
+                };
+                Some(Some(V::I32(cur)))
+            }
+            "getTabWidget" => {
+                let hit = match args.first().copied() {
+                    Some(V::Ref(this)) => view::find_in_tree(vm, this, 0x0102_0013).unwrap_or(0),
+                    _ => 0,
+                };
+                Some(Some(V::Ref(hit)))
+            }
+            "getTabContentView" => {
+                let hit = match args.first().copied() {
+                    Some(V::Ref(this)) => view::find_in_tree(vm, this, 0x0102_0011).unwrap_or(0),
+                    _ => 0,
+                };
+                Some(Some(V::Ref(hit)))
+            }
+            "clearAllTabs" => Some(None),
+            _ => None,
+        }
+    } else if class == "Landroid/widget/TabHost$TabSpec;" {
+        match name {
+            "setIndicator" => {
+                if let (Some(V::Ref(spec)), Some(label)) =
+                    (args.first().copied(), args.get(1).copied())
+                {
+                    pseudo_set(vm, spec, P_TAB_LABEL, label);
+                }
+                Some(Some(args[0]))
+            }
+            "setContent" => {
+                if let (Some(V::Ref(spec)), Some(content)) =
+                    (args.first().copied(), args.get(1).copied())
+                {
+                    pseudo_set(vm, spec, P_TAB_CONTENT_ID, content);
+                }
+                Some(Some(args[0]))
+            }
+            "getTag" => Some(Some(
+                args.first()
+                    .copied()
+                    .and_then(|v| match v {
+                        V::Ref(h) => pseudo_get(vm, h, P_DATA),
+                        _ => None,
+                    })
+                    .unwrap_or(V::Ref(0)),
+            )),
+            _ => None,
+        }
     } else if class == "Landroid/widget/Toast;" {
         match name {
             "makeText" => Some(Some(view::toast_make(vm, args))),

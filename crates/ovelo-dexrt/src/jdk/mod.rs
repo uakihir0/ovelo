@@ -37,6 +37,12 @@ pub(crate) const STRING: &str = "Ljava/lang/String;";
 pub const P_ACTION: u32 = u32::MAX - 1;
 /// AccessibilityAction's constructor id — read back by getId.
 pub const P_A11Y_ACTION_ID: u32 = u32::MAX - 40;
+/// TabSpec's indicator label / content res-id, and TabHost bookkeeping.
+pub const P_TAB_LABEL: u32 = u32::MAX - 41;
+pub const P_TAB_CONTENT_ID: u32 = u32::MAX - 42;
+pub const P_TAB_INDICATORS: u32 = u32::MAX - 43;
+pub const P_TAB_CONTENTS: u32 = u32::MAX - 44;
+pub const P_CURRENT_TAB: u32 = u32::MAX - 45;
 /// The `P_DATA` pseudo key (Intent data, `*Info` name, ...).
 pub const P_DATA: u32 = u32::MAX - 2;
 pub(crate) const P_FLAGS: u32 = u32::MAX - 3;
@@ -4689,13 +4695,27 @@ pub(crate) fn host_supers(d: &str) -> &'static [&'static str] {
             "Landroid/view/View;",
             OBJ,
         ],
+        // AOSP: TabHost extends FrameLayout, TabWidget extends LinearLayout
+        // (horizontal). Typing them as bare Object descendants collapsed
+        // every tab child onto the same position — the host materializer
+        // uses the ancestry chain to pick stacking vs. overlay layout.
+        "Landroid/widget/TabHost;" => &[
+            "Landroid/widget/FrameLayout;",
+            "Landroid/view/ViewGroup;",
+            "Landroid/view/View;",
+            OBJ,
+        ],
+        "Landroid/widget/TabWidget;" => &[
+            "Landroid/widget/LinearLayout;",
+            "Landroid/view/ViewGroup;",
+            "Landroid/view/View;",
+            OBJ,
+        ],
         "Landroid/widget/PopupWindow;"
         | "Landroid/widget/PopupMenu;"
         | "Landroid/widget/CheckedTextView;"
         | "Landroid/widget/CalendarView;"
         | "Landroid/widget/SearchView;"
-        | "Landroid/widget/TabHost;"
-        | "Landroid/widget/TabWidget;"
         | "Landroid/widget/AnalogClock;"
         | "Landroid/widget/ExpandableListView;"
         | "Landroid/widget/QuickContactBadge;"

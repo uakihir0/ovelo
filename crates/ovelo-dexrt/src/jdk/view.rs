@@ -13992,6 +13992,113 @@ fn clear_attached(vm: &mut Vm, h: u32, depth: u32) {
 }
 
 /// Depth-first search for a view whose `android:id` equals `id`.
+/// Whether the object is (or descends from) a widget TabHost — the
+/// layout root of legacy tab apps.
+pub(crate) fn is_tabhost(vm: &Vm, h: u32) -> bool {
+    let cls = class_of(vm, V::Ref(h));
+    cls == "Landroid/widget/TabHost;" || vm.assignable_desc(&cls, "Landroid/widget/TabHost;")
+}
+
+/// DFS for a TabHost inside an inflated tree (TabActivity content is
+/// usually the TabHost itself, but appcompat wraps can interpose).
+pub(crate) fn find_tabhost_in_tree(vm: &Vm, root: u32) -> Option<u32> {
+    if root == 0 {
+        return None;
+    }
+    if is_tabhost(vm, root) {
+        return Some(root);
+    }
+    for c in children(vm, root) {
+        if let V::Ref(ch) = c {
+            if is_tabhost(vm, ch) {
+                return Some(ch);
+            }
+            if let Some(f) = find_tabhost_in_tree(vm, ch) {
+                return Some(f);
+            }
+        }
+    }
+    None
+}
+
+/// TabHost.addTab: build the indicator into the TabWidget and register
+/// the content view in the tabcontent frame. Legacy apps put the content
+/// views inside `@android:id/tabcontent` in xml and reference them by id
+/// from `setContent(int)`; `setContent` with a layout res inflates.
+pub(crate) fn tabhost_add_tab(vm: &mut Vm, tabhost: u32, spec: u32) {
+    let Some(widget) = find_in_tree(vm, tabhost, 0x0102_0013) else {
+        return;
+    };
+    let Some(tabcontent) = find_in_tree(vm, tabhost, 0x0102_0011) else {
+        return;
+    };
+    // Indicator: a simple label TextView — the legacy look is close
+    // enough for the tabs to read and click targets to exist.
+    let label = pseudo_get(vm, spec, P_TAB_LABEL)
+        .and_then(|v| text_value_string(vm, v))
+        .unwrap_or_else(|| {
+            pseudo_get(vm, spec, P_DATA)
+                .and_then(|v| sv(vm, v))
+                .unwrap_or_default()
+        });
+    let tv = vm.alloc_host("Landroid/widget/TextView;", HostState::Empty);
+    pseudo_set(vm, tv, P_IS_VIEW, V::I32(1));
+    let label_v = jstr(vm, &label);
+    pseudo_set(vm, tv, P_TEXT, label_v);
+    pseudo_set(vm, tv, P_TSIZE, V::F32(16.0));
+    pseudo_set(vm, tv, P_PAD_L, V::I32(16));
+    pseudo_set(vm, tv, P_PAD_R, V::I32(16));
+    pseudo_set(vm, tv, P_PAD_T, V::I32(10));
+    pseudo_set(vm, tv, P_PAD_B, V::I32(10));
+    attach_at(vm, widget, V::Ref(tv), None, false, None);
+
+    // Content: setContent(int) is a view id inside tabcontent when the
+    // view exists there, otherwise a layout res to inflate.
+    let content_view: Option<u32> = match pseudo_get(vm, spec, P_TAB_CONTENT_ID) {
+        Some(V::I32(id)) if id != 0 => {
+            match find_in_tree(vm, tabcontent, id) {
+                Some(v) => Some(v),
+                None => match inflate_res(vm, id as u32, V::Ref(tabhost)) {
+                    V::Ref(h) if h != 0 => {
+                        attach_at(vm, tabcontent, V::Ref(h), None, false, None);
+                        Some(h)
+                    }
+                    _ => None,
+                },
+            }
+        }
+        Some(V::Ref(v)) if v != 0 => Some(v),
+        _ => None,
+    };
+    // Track indicator/content pairs in insertion order; only the first
+    // tab starts visible (AOSP default selects tab 0).
+    let nth = children(vm, widget).len().saturating_sub(1);
+    if let Some(cv) = content_view {
+        pseudo_set(
+            vm,
+            cv,
+            P_VIS,
+            V::I32(if nth == 0 { 0 } else { 8 }),
+        );
+    }
+}
+
+/// TabHost.setCurrentTab: toggle content visibility across the widgets'
+/// content views in insertion order.
+pub(crate) fn tabhost_select(vm: &mut Vm, tabhost: u32, idx: i32) {
+    pseudo_set(vm, tabhost, P_CURRENT_TAB, V::I32(idx));
+    let Some(tabcontent) = find_in_tree(vm, tabhost, 0x0102_0011) else {
+        return;
+    };
+    for (i, c) in children(vm, tabcontent).iter().enumerate() {
+        if let V::Ref(h) = c {
+            if *h != 0 {
+                pseudo_set(vm, *h, P_VIS, V::I32(if i as i32 == idx { 0 } else { 8 }));
+            }
+        }
+    }
+}
+
 pub(crate) fn find_in_tree(vm: &Vm, root: u32, id: i32) -> Option<u32> {
     find_in_tree_at(vm, root, id, 0)
 }
