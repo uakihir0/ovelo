@@ -4252,6 +4252,15 @@ pub(crate) fn call(
         | "Landroid/view/DisplayListCanvas;" => canvas_call(vm, name, sig, args),
         "Landroid/graphics/Picture;" => picture_call(vm, name, args),
         "Landroid/graphics/drawable/PictureDrawable;" => picturedrawable_call(vm, name, args),
+        "Landroid/graphics/Outline;" => Ok(match name {
+            // Outline is a clip hint for the view's shadow/bounds; the
+            // renderer clips by frame already, so mutations are no-ops.
+            "offset" | "set" | "setRect" | "setRoundRect" | "setConvexPath" | "setEmpty"
+            | "setAlpha" | "<init>" => Some(None),
+            "canClip" => Some(Some(V::I32(0))),
+            "isEmpty" => Some(Some(V::I32(0))),
+            _ => None,
+        }),
         "Landroid/graphics/Path;" => path_call(vm, name, args),
         "Landroid/graphics/PathMeasure;" => pathmeasure_call(vm, name, args),
         "Landroid/graphics/RenderNode;" | "Landroid/view/RenderNode;" => {

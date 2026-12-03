@@ -1312,6 +1312,53 @@ pub(crate) fn call(
         fragment_manager_call(vm, name, args)
     } else if class == "Landroid/app/FragmentTransaction;" {
         fragment_tx_call(vm, name, args)
+    } else if class == "Landroid/accounts/AccountManager;" {
+        match name {
+            // get(context): the service instance — host-backed so
+            // getAccounts/addOnAccountsUpdatedListener have somewhere
+            // coherent to land. tasks.org only probes it for sync setup.
+            "get" => {
+                let h = vm.alloc_host(
+                    "Landroid/accounts/AccountManager;",
+                    crate::value::HostState::Empty,
+                );
+                Some(Some(V::Ref(h)))
+            }
+            "getAccounts" | "getAccountsByType" | "getAccountsByTypeAndFeatures" => {
+                Some(Some(vm.alloc_array("Landroid/accounts/Account;", vec![])))
+            }
+            "addOnAccountsUpdatedListener" | "removeOnAccountsUpdatedListener" => Some(None),
+            _ => None,
+        }
+    } else if class == "Landroid/view/inputmethod/InputMethodManager;" {
+        // IME state is host-driven; in-band selection/scroll updates are
+        // advisory hints the runtime's keyboard injection does not need.
+        match name {
+            "updateSelection" | "updateExtractedText" | "updateCursor"
+            | "updateCursorAnchorInfo" | "notifyImeHidden" | "restartInput" => Some(None),
+            "isActive" | "isFullscreenMode" => Some(Some(V::I32(0))),
+            _ => None,
+        }
+    } else if class == "Landroid/view/inputmethod/EditorInfo;" {
+        // IME configuration writes — the host keyboard does not read them.
+        if name.starts_with("set") || name == "<init>" || name == "makeCompatible" {
+            Some(None)
+        } else {
+            None
+        }
+    } else if class == "Landroid/view/autofill/AutofillManager;" {
+        match name {
+            // Autofill service is absent; notify* are correctly no-ops.
+            n if n.starts_with("notify") => Some(None),
+            _ => None,
+        }
+    } else if class == "Landroid/view/autofill/AutofillValue;" {
+        match name {
+            // forText/forToggle/forList/forDate: constructors in factory
+            // form — null is fine because no autofill service consumes it.
+            n if n.starts_with("for") => Some(Some(V::Ref(0))),
+            _ => None,
+        }
     } else if class == "Landroid/app/Fragment;" || class == "Landroid/app/DialogFragment;" {
         fragment_call(vm, name, args)
     } else if class == "Landroid/hardware/SensorManager;" {
@@ -16214,6 +16261,12 @@ fn fragment_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
                 as i32,
         ))),
         "isHidden" | "isDetached" | "isRemoving" => Some(Some(V::I32(0))),
+        // Lifecycle callbacks: the framework base implementations are
+        // empty — dex subclasses override them, and explicit super.onX()
+        // calls correctly execute nothing.
+        "onStart" | "onResume" | "onPause" | "onStop" | "onDestroy" | "onDestroyView"
+        | "onAttach" | "onDetach" | "onViewCreated" | "onActivityCreated" | "onCreate"
+        | "onViewStateRestored" | "onSaveInstanceState" => Some(None),
         // DialogFragment.show(fm, tag): AOSP builds a transaction adding
         // the fragment and commits it — the dialog itself is created in
         // the fragment's lifecycle (`onCreateDialog`) when the
