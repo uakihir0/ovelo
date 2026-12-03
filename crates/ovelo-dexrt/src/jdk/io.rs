@@ -5722,7 +5722,8 @@ fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
             };
         }
         let (addr, cap) = nio_raw_addr(vm, this)?;
-        raw_mem_read(addr, pos, cap, n)
+        let out = raw_mem_read(addr, pos, cap, n)?;
+        Some(out)
     };
     match name {
         "load" if class.contains("MappedByteBuffer") => Some(Some(args[0])),
@@ -6241,13 +6242,25 @@ fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
             if name == "get" && args.len() > 1 && matches!(args[1], V::Ref(_)) {
                 // get(dst[], off, len) — bulk read; `len` is in
                 // elements for typed views.
-                let (dst, off, len) = (
+                let (dst, off) = (
                     args[1],
                     args.get(2).map(|v| i32v(*v).max(0) as usize).unwrap_or(0),
-                    args.get(3)
-                        .map(|v| i32v(*v).max(0) as usize)
-                        .unwrap_or(usize::MAX),
                 );
+                // get(dst[]) has no explicit length: it fills the
+                // destination array. Treating the missing third argument
+                // as infinite made every direct-buffer bulk read fail
+                // its bounds check, leaving the destination zeroed.
+                let dst_len = match dst {
+                    V::Ref(dh) => match vm.heap.get(dh) {
+                        Some(Obj::Array { data, .. }) => data.len(),
+                        _ => 0,
+                    },
+                    _ => 0,
+                };
+                let len = args
+                    .get(3)
+                    .map(|v| i32v(*v).max(0) as usize)
+                    .unwrap_or_else(|| dst_len.saturating_sub(off));
                 let is_float = matches!(
                     vm.heap.get(this),
                     Some(Obj::Host { desc, .. }) if desc.contains("Float")
