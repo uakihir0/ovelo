@@ -13851,21 +13851,6 @@ pub(crate) fn attach_at(
     if parent == 0 {
         return;
     }
-    // Only View objects can be children: a mis-dispatched caller adding
-    // a non-view object corrupts the child list — dex measure/layout
-    // iteration hits the foreign object and silently aborts, so every
-    // real child after it stays unmeasured and unlaid-out.
-    if let V::Ref(ch) = child {
-        if ch != 0 && !vm.assignable_desc(&class_of(vm, child), "Landroid/view/View;") {
-            if crate::dbg_flag("OVELO_VIEWDBG") {
-                eprintln!(
-                    "[viewdbg] attach REFUSED h{ch} -> h{parent} not-a-view cls={}",
-                    vm.dbg_class_of(ch)
-                );
-            }
-            return;
-        }
-    }
     // Attaching an ancestor under its own descendant makes a cycle —
     // recursive walks (find_in_tree, materialize) would never end.
     // Appcompat's decor layouts contain an android.R.id.content frame,
