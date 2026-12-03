@@ -4504,7 +4504,10 @@ fn json_obj(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
                     }
                 }
             }
-            None
+            // Handled with a void return — a bare `None` arm collapses
+            // through the outer `.map(Some)` to unhandled, re-running
+            // the constructor side effects on every ancestor retry.
+            return Ok(Some(None));
         }
         "put" | "accumulate" | "append" => {
             let mut v = args.get(2).copied().unwrap_or(V::Ref(0));
@@ -4676,7 +4679,12 @@ fn json_arr(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
                 }
                 _ => {}
             }
-            None
+            // Handled with a void return: the match value feeds
+            // `.map(Some)`, where a bare `None` arm collapses to
+            // None — unhandled — and the constructor fell through to
+            // the ancestor-retry chain, re-running the parse side
+            // effects once per ancestor before stubbing.
+            return Some(None);
         }
         "put" => {
             if let Some(l) = list_mut(vm, h) {

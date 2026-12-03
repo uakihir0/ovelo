@@ -4443,7 +4443,12 @@ fn bitset_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Option<Option<
                 }
             }
             slot_put(vm, h, V::I64(w));
-            None
+            // Handled with a void return: the match value feeds
+            // `.map(Some)`, where a bare `None` arm collapses to
+            // None — unhandled — and every BitSet mutator fell through
+            // to the stub placeholder (set(IZ) x8 in tasks.org startup
+            // alone).
+            return Some(None);
         }
         "get" => {
             let b = i32v(args[1]);
@@ -5531,6 +5536,40 @@ mod vector_tests {
     use super::*;
     use crate::Vm;
     use ovelo_dex::DexFile;
+    #[test]
+    fn bitset_set_iz_reaches_impl() {
+        let c = ovelo_dex::testdex::C {
+            ext: false,
+            class: "LMyBitSet;",
+            sup: Some("Ljava/util/BitSet;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        };
+        let (bytes, _) = ovelo_dex::testdex::build(&[c]);
+        let mut vm = Vm::new(DexFile::open(bytes).unwrap()).unwrap();
+        let h = vm.alloc_instance_raw("LMyBitSet;").unwrap();
+        let r = crate::jdk::call(
+            &mut vm,
+            "Ljava/util/BitSet;",
+            "set",
+            "(IZ)V",
+            &[V::Ref(h), V::I32(3), V::I32(1)],
+        );
+        assert!(matches!(r, Ok(Some(_))), "bitset set answered");
+        let g = crate::jdk::call(
+            &mut vm,
+            "Ljava/util/BitSet;",
+            "get",
+            "(I)Z",
+            &[V::Ref(h), V::I32(3)],
+        );
+        match g {
+            Ok(Some(Some(V::I32(1)))) => {}
+            _ => panic!("bit 3 should read back set"),
+        }
+    }
 
     // Regression test for the Material Files file-list fix: Vector's legacy
     // methods are exact aliases of the modern List ops (addElement x101 per
