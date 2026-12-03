@@ -8338,6 +8338,9 @@ pub(crate) fn ta_lookup(vm: &mut Vm, h: u32, index: usize) -> Option<V> {
 pub(crate) fn theme_attr_entry(vm: &Vm, attr_id: u32) -> Option<ovelo_apk::arsc::EntryValue> {
     let res = vm.apk_res.as_ref()?;
     let found = res.style_item(vm.theme_id, attr_id);
+    if found.is_some() && std::env::var("OVELO_THEMEDBG").is_ok() {
+        eprintln!("[themedbg] hit attr={attr_id:#x} theme={:#x}", vm.theme_id);
+    }
     if found.is_none() && std::env::var("OVELO_THEMEDBG").is_ok() {
         let aname = res.resource_name(attr_id).unwrap_or_default();
         let tname = res.resource_name(vm.theme_id).unwrap_or_default();
@@ -9117,6 +9120,9 @@ fn lp_px(vm: &Vm, v: V) -> Option<i32> {
         // to None is still the safe outcome.
         let mut ev = theme_attr_entry(vm, id)?.clone();
         for _ in 0..8 {
+            if crate::dbg_flag("OVELO_THEMEDBG") {
+                eprintln!("[themedbg] lp_px ev type={:#x} data={:#x}", ev.data_type, ev.data);
+            }
             match ev.data_type {
                 0x05..=0x06 => return Some(crate::res::typed_px(&ev) as i32),
                 0x04 | 0x10 | 0x11 | 0x12 => return Some(crate::res::typed_px(&ev) as i32),
@@ -9276,7 +9282,7 @@ fn measure_child(
     }
     if crate::dbg_flag("OVELO_VIEWDBG") {
         eprintln!(
-            "[viewdbg] lpdbg h{child} raw_h={raw_h_dbg:?} attr_h={attr_h_dbg:?} resolved={lp_h:?}/{lp_w:?}"
+            "[viewdbg] lpdbg h{child} raw_h={raw_h_dbg:?} attr_h={attr_h_dbg:?} resolved={lp_h:?}/{lp_w:?} theme={:#x}", vm.theme_id
         );
     }
     let (lp_w, mut lp_h) = (lp_w.unwrap_or(-2), lp_h.unwrap_or(-2));
