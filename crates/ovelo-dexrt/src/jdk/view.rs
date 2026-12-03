@@ -1809,6 +1809,17 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
         Some(v) => f64v(v) as f32,
         None => alpha_attr.unwrap_or(1.0),
     };
+    // Experiment flag: treat every view as fully opaque to test whether
+    // alpha-zero is what keeps created item views invisible.
+    let alpha = if crate::dbg_flag("OVELO_ALPHA1") { 1.0 } else { alpha };
+    if crate::dbg_flag("OVELO_ALPHADBG") {
+        if let Some(v) = pseudo_get(vm, h, P_ALPHA) {
+            let a = f64v(v) as f32;
+            if a != 1.0 {
+                eprintln!("[alphadbg] h{h} {} alpha={a}", vm.dbg_class_of(h));
+            }
+        }
+    }
     let visible = alpha != 0.0
         && !matches!(
             pseudo_get(vm, h, P_VIS).or(vis_attr.map(V::I32)),
