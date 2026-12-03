@@ -8583,11 +8583,25 @@ fn context_call(
             Some(Some(r))
         }
         "obtainStyledAttributes" | "obtainAttributes" => Some(Some(view::typed_array(vm, args))),
-        "getTheme" => Some(Some(host(
-            vm,
-            "Landroid/content/res/Resources$Theme;",
-            HostState::Empty,
-        ))),
+        "getTheme" => {
+            // AOSP hands out the same Theme object per context — attribute
+            // resolution caches and identity comparisons rely on it.
+            let cx = match args.first() {
+                Some(V::Ref(h)) if *h != 0 => *h,
+                _ => 0,
+            };
+            const P_THEME_OBJ: u32 = u32::MAX - 941;
+            if let Some(V::Ref(cached)) = crate::jdk::pseudo_get(vm, cx, P_THEME_OBJ) {
+                if cached != 0 {
+                    return Ok(Some(Some(V::Ref(cached))));
+                }
+            }
+            let t = host(vm, "Landroid/content/res/Resources$Theme;", HostState::Empty);
+            if let V::Ref(th) = t {
+                crate::jdk::pseudo_set(vm, cx, P_THEME_OBJ, V::Ref(th));
+            }
+            Some(Some(t))
+        }
         "setTheme" => {
             // Android themes are per-context: record the override on the
             // receiver object instead of the global fallback, so a
