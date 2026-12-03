@@ -3767,6 +3767,30 @@ pub(crate) fn call(
             }
             _ => None,
         }
+    } else if class == "Landroid/text/format/Formatter;" {
+        // formatFileSize / formatShortFileSize — binary-ish units the way
+        // AOSP presents them; file listings surface these strings.
+        match name {
+            "formatFileSize" | "formatShortFileSize" => {
+                let bytes = args.get(2).copied().map(i64v).unwrap_or_else(|| {
+                    args.get(1).copied().map(i64v).unwrap_or(0)
+                });
+                let units = ["B", "KB", "MB", "GB", "TB"];
+                let mut v = bytes.max(0) as f64;
+                let mut u = 0;
+                while v >= 1024.0 && u < units.len() - 1 {
+                    v /= 1024.0;
+                    u += 1;
+                }
+                let text = if u == 0 {
+                    format!("{} {}", v as i64, units[u])
+                } else {
+                    format!("{:.2} {}", v, units[u])
+                };
+                Some(Some(jstr(vm, &text)))
+            }
+            _ => None,
+        }
     } else if class == "Landroid/content/IntentSender;" {
         match name {
             // Sending a broadcast PendingIntent delivers its stored Intent
