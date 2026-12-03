@@ -335,3 +335,15 @@ wrong for circular clips.
   bimodal run-level flake, not a regression. (First bisect attempt was
   void: `-p ovelo` matches no package — the CLI package is `ovelo-cli`
   — so the script exited 125 before testing anything.)
+
+### Deferred items requiring human action
+
+- **Android physical-device baseline**: composition cancel-churn counts
+  on real hardware (adb logcat procedure in the root-race section) —
+  needed to judge whether ovelo's churn is abnormal.
+- **CI green verification**: the GitHub API is unreachable from the
+  session environment (gh unauthenticated, anonymous API rate-limited;
+  pushes go through the git-manager proxy which carries no API access).
+  A human with GitHub access should confirm CI status on main; local
+  `cargo test -p ovelo-dexrt` is 61/61 green and release builds are
+  clean as of the heapcensus/harness commits.
