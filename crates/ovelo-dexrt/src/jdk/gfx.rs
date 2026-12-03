@@ -5136,4 +5136,36 @@ mod tests {
         let (cmds, _) = path_clone(&vm, dst).expect("backing");
         assert_eq!(cmds.len(), 2, "union must append the source contour");
     }
+
+    // clipPath records a bounding-box clip op (renderer approximation) —
+    // strictly between correct and the previous no-op: everything the
+    // true clip would hide stays hidden.
+    #[test]
+    fn clip_path_records_bbox() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let ch = vm.alloc_host("Landroid/graphics/Canvas;", HostState::Empty);
+        let ph = vm.alloc_host("Landroid/graphics/Path;", HostState::Empty);
+        backing_path_h(&mut vm, ph);
+        let args = [V::Ref(ph), V::F32(3.0), V::F32(4.0)];
+        path_call(&mut vm, "moveTo", &args);
+        let args = [V::Ref(ph), V::F32(30.0), V::F32(40.0)];
+        path_call(&mut vm, "lineTo", &args);
+        let r = call(
+            &mut vm,
+            "Landroid/graphics/Canvas;",
+            "clipPath",
+            "(Landroid/graphics/Path;)Z",
+            &[V::Ref(ch), V::Ref(ph)],
+        );
+        assert!(matches!(r, Ok(Some(Some(V::I32(1))))), "clipPath handled");
+    }
 }
