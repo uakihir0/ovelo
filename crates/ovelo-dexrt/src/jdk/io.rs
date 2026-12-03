@@ -180,6 +180,38 @@ pub(crate) fn call(
             }
         }
         Some(out)
+    } else if class == "Ljava/nio/channels/AsynchronousFileChannel;" {
+        match name {
+            "open" => {
+                // Async NIO is emulated synchronously, but its filesystem
+                // contract must stay exact: opening a missing read channel
+                // throws NoSuchFileException so callers use their
+                // missing-resource fallback instead of a hollow channel.
+                let guest = args
+                    .first()
+                    .copied()
+                    .and_then(|v| path_text(vm, v))
+                    .unwrap_or_default();
+                let host_path = fspath(vm, &guest);
+                if !host_path.is_file() {
+                    return Err(vm.throw_builtin("Ljava/nio/file/NoSuchFileException;", &guest));
+                }
+                Some(Some(host(vm, class, HostState::Path(guest))))
+            }
+            "size" => {
+                let guest = args
+                    .first()
+                    .copied()
+                    .and_then(|v| path_text(vm, v))
+                    .unwrap_or_default();
+                let n = std::fs::metadata(fspath(vm, &guest))
+                    .map(|m| m.len() as i64)
+                    .unwrap_or(0);
+                Some(Some(V::I64(n)))
+            }
+            "close" => Some(None),
+            _ => None,
+        }
     } else if class == "Ljava/nio/channels/FileChannel;" {
         match name {
             "map" => {

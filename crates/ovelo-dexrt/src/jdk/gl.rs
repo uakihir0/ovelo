@@ -2215,6 +2215,7 @@ pub(crate) fn call_static(
     let i = |n: usize| args.get(n).map(|v| i32v(*v)).unwrap_or(0);
     let f = |n: usize| args.get(n).map(f32v).unwrap_or(0.0);
     Ok(Some(match name {
+        "glGetStringi" => Some(V::Ref(vm.intern_str(""))),
         "glGetString" => {
             // Apps parse GL_EXTENSIONS for capability checks — a null
             // or void result NPEs their probe (`Lv.d()` in 2048).
