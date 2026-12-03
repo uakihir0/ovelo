@@ -4576,6 +4576,15 @@ impl Vm {
 
     /// Live call stack as `Lcls;.name(sig)ret` strings, newest frame
     /// last — jdk shims read it to build guest stack traces.
+    /// Test-only frame injection: the blocking-waiter park scan keys on
+    /// dex frames naming `runBlocking`, and synthetic harnesses cannot
+    /// invoke through the host `Unsafe.park` (invoke-static to host
+    /// methods does not resolve), so tests push the frame directly.
+    #[cfg(test)]
+    pub(crate) fn testutil_push_frame(&mut self, midx: GIdx) {
+        self.stack.push(midx);
+    }
+
     pub(crate) fn describe_stack(&self) -> Vec<String> {
         self.stack
             .iter()
