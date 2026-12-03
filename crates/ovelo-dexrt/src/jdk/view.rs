@@ -5273,7 +5273,7 @@ pub(crate) fn call(
                     {
                         let cr = vm.call_virtual(l, "onClick", &[V::Ref(this)]);
                         if crate::dbg_flag("OVELO_TOUCHDBG") {
-                            eprintln!("[touchdbg] onClick result: {cr:?}");
+                            eprintln!("[touchdbg] onClick result: {cr:?} listener-class={}", vm.dbg_class_of(l));
                         }
                         vm.touch_gesture_target = 0;
                     }
