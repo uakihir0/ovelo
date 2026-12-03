@@ -155,6 +155,9 @@ struct GlState {
     /// programs reuse small location numbers for unrelated attributes,
     /// so a global location->name map cannot represent them.
     prog_attrib_names: HashMap<i32, HashMap<i32, String>>,
+    /// Linked program introspection in declaration order: (name, GL type).
+    prog_active_attribs: HashMap<i32, Vec<(String, i32)>>,
+    prog_active_uniforms: HashMap<i32, Vec<(String, i32)>>,
     /// Program selected by `glUseProgram` for subsequent uniform uploads.
     current_program: i32,
     uni_names: HashMap<i32, String>,
@@ -207,6 +210,8 @@ impl GlState {
             shader_srcs: HashMap::new(),
             program_shaders: HashMap::new(),
             prog_attrib_names: HashMap::new(),
+            prog_active_attribs: HashMap::new(),
+            prog_active_uniforms: HashMap::new(),
             current_program: 0,
             uni_names: HashMap::new(),
             blend: false,
@@ -366,6 +371,62 @@ fn bbuf_pos(vm: &Vm, buf: u32) -> usize {
 
 fn bbuf_le(vm: &Vm, buf: u32) -> bool {
     i32v(pseudo_get(vm, buf, super::P_BBUF_ORD).unwrap_or(V::I32(0))) != 0
+}
+
+/// Write one int to a Java IntBuffer/int[] out parameter, including
+/// libgdx's unsafe direct-memory buffers.
+#[allow(unsafe_code)]
+fn write_i32_out(vm: &mut Vm, buf: u32, val: i32) {
+    if buf == 0 {
+        return;
+    }
+    if let Some(arr) = elem_arr(vm, buf) {
+        let pos = i32v(pseudo_get(vm, buf, super::P_BBUF_POS).unwrap_or(V::I32(0))).max(0) as usize;
+        if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(arr) {
+            if let Some(slot) = data.get_mut(pos) {
+                *slot = V::I32(val);
+            }
+        }
+        return;
+    }
+    let pos = bbuf_pos(vm, buf);
+    let bytes = if bbuf_le(vm, buf) {
+        val.to_le_bytes()
+    } else {
+        val.to_be_bytes()
+    };
+    match vm.heap.get_mut(buf) {
+        Some(Obj::Host {
+            state: HostState::Slot(V::Ref(arr)),
+            ..
+        }) => {
+            let arr = *arr;
+            if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(arr) {
+                for (k, b) in bytes.iter().enumerate() {
+                    if let Some(slot) = data.get_mut(pos + k) {
+                        *slot = V::I32(*b as i8 as i32);
+                    }
+                }
+            }
+        }
+        Some(Obj::Host { .. }) => {
+            let (addr, cap) = {
+                let a = pseudo_get(vm, buf, super::P_DATA)
+                    .map(|v| i64v(v).max(0) as usize)
+                    .unwrap_or(0);
+                let c = pseudo_get(vm, buf, super::P_FLAGS)
+                    .map(|v| i64v(v).max(0) as usize)
+                    .unwrap_or(0);
+                (a, c)
+            };
+            if addr != 0 && pos + 4 <= cap {
+                unsafe {
+                    std::ptr::copy_nonoverlapping(bytes.as_ptr(), (addr + pos) as *mut u8, 4);
+                }
+            }
+        }
+        _ => {}
+    }
 }
 
 /// Byte order of data uploaded through a `glBufferData`/`SubData`
@@ -918,11 +979,24 @@ pub(crate) fn gl_frame(vm: &mut Vm, view: u32, w: i32, h: i32) -> Vec<CanvasOp> 
 /// GL10 builtins — dispatched by method name on handles we created.
 pub(crate) fn call(
     vm: &mut Vm,
-    _class: &str,
+    class: &str,
     name: &str,
-    _sig: &str,
+    sig: &str,
     args: &[V],
 ) -> Rt<Option<Option<V>>> {
+    // Old libgdx implements `AndroidGL20` as JNI wrappers around the
+    // platform GL library. Route those instance calls through the same
+    // GLES20 recorder instead of entering guest GL glue (which has no
+    // Android GLES library to bind on macOS).
+    if class == "Lcom/badlogic/gdx/backends/android/AndroidGL20;" && name.starts_with("gl") {
+        return call_static(
+            vm,
+            "Landroid/opengl/GLES20;",
+            name,
+            sig,
+            &args[1.min(args.len())..],
+        );
+    }
     // ----- javax.microedition.khronos.egl (EGL10) -----
     // Godot's EglHelper runs the full EGL bring-up; hand out pseudo
     // handles and success codes so its GLThread proceeds to the draw
@@ -1848,6 +1922,53 @@ fn parse_shader_attribs(src: &str) -> HashMap<i32, String> {
     out
 }
 
+/// GLSL scalar/vector type token to its GL constant.
+fn glsl_type(ty: &str) -> i32 {
+    match ty {
+        "float" => 0x1406,
+        "vec2" => 0x8B50,
+        "vec3" => 0x8B51,
+        "vec4" => 0x8B52,
+        "int" => 0x1404,
+        "ivec2" => 0x8B53,
+        "ivec3" => 0x8B54,
+        "ivec4" => 0x8B55,
+        "bool" => 0x8B56,
+        "mat2" => 0x8B5A,
+        "mat3" => 0x8B5B,
+        "mat4" => 0x8B5C,
+        "sampler2D" => 0x8B5E,
+        "samplerCube" => 0x8B60,
+        _ => 0x1406,
+    }
+}
+
+/// Active shader declarations in source order. libgdx reflects these
+/// through `glGetActive*` before it can bind attributes/uniforms.
+fn parse_shader_decls(src: &str, keyword: &str) -> Vec<(String, i32)> {
+    let mut out = Vec::new();
+    for stmt in src.split(';') {
+        let toks: Vec<&str> = stmt
+            .split(|c: char| c.is_ascii_whitespace() || c == '(' || c == ')' || c == ',')
+            .filter(|t| !t.is_empty())
+            .collect();
+        let Some(k) = toks.iter().position(|t| *t == keyword) else {
+            continue;
+        };
+        let (Some(ty), Some(nm)) = (toks.get(k + 1), toks.get(k + 2)) else {
+            continue;
+        };
+        let nm = nm
+            .trim_end_matches(']')
+            .trim_end_matches('[')
+            .trim_matches(|c: char| !c.is_ascii_alphanumeric() && c != '_');
+        if !nm.is_empty() && !out.iter().any(|(n, _)| n == nm) {
+            out.push((nm.to_string(), glsl_type(ty)));
+        }
+    }
+    out
+}
+
 fn attrib_name(st: &GlState, loc: i32, fallback: &str) -> String {
     st.prog_attrib_names
         .get(&st.current_program)
@@ -2380,6 +2501,9 @@ pub(crate) fn call_static(
     if class == "Landroid/opengl/Matrix;" {
         return Ok(matrix_call(vm, name, args));
     }
+    if class == "Lcom/badlogic/gdx/backends/android/AndroidGL20;" && name == "init" {
+        return Ok(Some(None));
+    }
     if !matches!(
         class,
         "Landroid/opengl/GLES20;" | "Landroid/opengl/GLES30;" | "Landroid/opengl/GLES11Ext;"
@@ -2426,6 +2550,26 @@ pub(crate) fn call_static(
                         }
                     }
                 }
+                let mut attrs = Vec::new();
+                let mut uniforms = Vec::new();
+                if let Some(shaders) = s.program_shaders.get(&i(0)) {
+                    for sh in shaders {
+                        if let Some(src) = s.shader_srcs.get(sh) {
+                            for d in parse_shader_decls(src, "attribute") {
+                                if !attrs.iter().any(|(n, _)| n == &d.0) {
+                                    attrs.push(d);
+                                }
+                            }
+                            for d in parse_shader_decls(src, "uniform") {
+                                if !uniforms.iter().any(|(n, _)| n == &d.0) {
+                                    uniforms.push(d);
+                                }
+                            }
+                        }
+                    }
+                }
+                s.prog_active_attribs.insert(i(0), attrs);
+                s.prog_active_uniforms.insert(i(0), uniforms);
                 s.prog_attrib_names.insert(i(0), names);
             });
             None
@@ -2865,10 +3009,52 @@ pub(crate) fn call_static(
             state(GL20, |s| s.line_w = f(0).max(0.5));
             None
         }
+        "glGetActiveAttrib" | "glGetActiveUniform" => {
+            let (program, idx) = (i(0), i(1).max(0) as usize);
+            let item = state(GL20, |s| {
+                let m = if name.contains("Attrib") {
+                    &s.prog_active_attribs
+                } else {
+                    &s.prog_active_uniforms
+                };
+                m.get(&program).and_then(|v| v.get(idx)).cloned()
+            });
+            if let Some((nm, ty)) = item {
+                // size then type out params; libgdx only uses type as a
+                // sanity value and the returned name for lookups.
+                for (argi, val) in [(2usize, 1i32), (3, ty)] {
+                    if let Some(V::Ref(h)) = args.get(argi).copied() {
+                        write_i32_out(vm, h, val);
+                    }
+                }
+                Some(V::Ref(vm.intern_str(&nm)))
+            } else {
+                Some(V::Ref(vm.intern_str("")))
+            }
+        }
         "glGetError" => Some(V::I32(0)),
         // Apps poll compile/link status and bail on 0 — always report
         // success so they never enter the info-log path. Both the
         // `int[]` and `IntBuffer` overloads land here.
+        "glGetProgramiv" if matches!(i(1), 0x8B86 | 0x8B89) => {
+            let count = state(GL20, |s| {
+                if i(1) == 0x8B89 {
+                    s.prog_active_attribs
+                        .get(&i(0))
+                        .map(|v| v.len())
+                        .unwrap_or(0)
+                } else {
+                    s.prog_active_uniforms
+                        .get(&i(0))
+                        .map(|v| v.len())
+                        .unwrap_or(0)
+                }
+            }) as i32;
+            if let Some(V::Ref(h)) = args.get(2).copied() {
+                write_i32_out(vm, h, count);
+            }
+            None
+        }
         "glGetShaderiv" | "glGetProgramiv" => {
             if let V::Ref(h) = args.get(2).copied().unwrap_or(V::I32(0)) {
                 match vm.heap.get(h) {
