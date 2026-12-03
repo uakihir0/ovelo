@@ -10914,6 +10914,9 @@ fn group_layout_fallback(vm: &mut Vm, this: u32, _l: i32, _t: i32, r: i32, b: i3
         };
         let cw = pint(vm, ch, P_MEAS_W) & 0x00FF_FFFF;
         let chh = pint(vm, ch, P_MEAS_H) & 0x00FF_FFFF;
+        if crate::dbg_flag("OVELO_VIEWDBG") {
+            eprintln!("[viewdbg] glf h{this} child h{ch} mh={chh} cur_t={cur_t}");
+        }
         let child_gravity = gravity_of(vm, ch);
         let gravity = if child_gravity >= 0 {
             child_gravity
