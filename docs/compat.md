@@ -79,6 +79,7 @@ Legend:
 | Privacy Friendly Notes | `org.secuso.privacyfriendlynotes` | 🟢 | Real UI visually verified — welcome screen with notepad image, headline, description, Skip/Next buttons, page dots |
 | Melodeon | `org.billthefarmer.melodeon` | 🟢 | Real UI visually verified — bellows background image, melody + bass button boards, action bar with settings gear and key selector all render |
 | Accordion | `org.billthefarmer.accordion` | 🟢 | Real UI visually verified — mother-of-pearl body texture, full melody + bass button boards, action bar with settings gear and layout selector all render |
+| Signboard | `com.veszelovszki.signboard` | 🟢 | Correct initial state — black fullscreen board with centered white "Long-press to edit" instruction text |
 | Privacy Friendly Sketching | `org.secuso.privacyfriendlysketching` | 🟢 | Real UI visually verified — welcome screen with color-palette image, headline, description, Skip/Next buttons, page dots |
 | Privacy Friendly To-Do List | `org.secuso.privacyfriendlytodolist` | 🟢 | Real UI visually verified — welcome screen with todo-list image, headline, description, Skip/Next buttons, page dots |
 | Privacy Friendly Sudoku | `org.secuso.privacyfriendlysudoku` | 🟢 | Real UI visually verified — welcome screen with sudoku-grid letter graphic, headline, description, Skip/Next buttons, page dots |
