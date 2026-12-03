@@ -1453,8 +1453,24 @@ fn run_activity_cbs(vm: &mut ovelo_dexrt::Vm, this: u32, callbacks: &[String]) {
         if std::env::var("OVELO_CBDBG").is_ok() && cb == "onCreate" {
             eprintln!("[cbdbg] onCreate first-pass h{this}");
         }
+        // Bundle-carrying callbacks must get their (null) bundle on the
+        // first pass: a zero-arg first pass can still execute the dex
+        // method through the builtin fallback, and the retry then runs
+        // the body a second time — androidx's performRestore is not
+        // idempotent and throws "SavedStateRegistry was already
+        // restored" on the re-entry, so the whole onCreate chain dies
+        // mid-way (counter, and any androidx.activity app).
+        let bundle_cb = matches!(
+            cb.as_str(),
+            "onCreate" | "onPostCreate" | "onSaveInstanceState" | "onRestoreInstanceState"
+        );
+        let first_args: &[ovelo_dexrt::V] = if bundle_cb {
+            &[ovelo_dexrt::V::Ref(0)]
+        } else {
+            &[]
+        };
         let r = vm
-            .call_virtual(this, cb, &[])
+            .call_virtual(this, cb, first_args)
             .and_then(|v| match v {
                 s @ Some(_) => Ok(s),
                 None => {
