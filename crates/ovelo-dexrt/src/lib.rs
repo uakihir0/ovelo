@@ -7862,6 +7862,7 @@ impl Vm {
                     || n == "invalidate" || n == "recordWrite" || n == "apply" || n == "collect" || n == "emit"
                     || n == "observe" || n == "takeSnapshot" || n == "registerApplyObserver" || n == "notifyObjectsInitialized" || n == "sendApplyNotifications" || n == "advance"
                     || n == "advanceGlobalSnapshot" || n == "notifyWrite" || n == "currentSnapshot" || n == "writableRecord" || n == "recordModified$runtime" || n == "apply" || n == "registerGlobalWriteObserver" || n == "mergedWriteObserver"
+                    || n == "lock" || n == "unlock" || n == "tryLock" || n == "holdsLock"
                     || n == "composed" || n == "resume" || n == "tryResume" || n == "completeResume"
                     || n == "setSnapshotStateObserver$animation_core" || n == "recalculateAnimationValue" || n == "animateOneFrame" || n == "transitionConfigured$animation_core" || n == "moveAnimationToInitialState" || n == "observe" || n == "onChanged" || n == "endAllAnimations" || n == "setCurrentState$animation_core"
                     || n == "scheduleUpdate" || n == "invalidate" || n == "recordWrite"
