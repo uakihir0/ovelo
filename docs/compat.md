@@ -59,6 +59,8 @@ Legend:
 | Neumorphic Calculator | `com.neumorphic.calculator` | ⛔ | Flutter app — the entire UI runs in `libflutter.so`'s Dart VM, outside the dex runtime's scope |
 | AntennaPod | `de.danoeh.antennapod` | 🟢 | **Renders real UI**: welcome screen centered with app icon, "Welcome to AntennaPod!" text, hint arrow graphic. Splash→MainActivity works (RxJava subscribeOn→observeOn→Handler chain). Fixed: Callable-only drain dispatch, setTheme, generateViewId, foreign-LP wrap, sw600dp qualifier selection |
 | Privacy Friendly Solitaire | `org.secuso.privacyfriendlysolitaire` | 🟢 | Real UI visually verified — welcome screen with card suit vector images, headline, description, SKIP/NEXT buttons, page dots |
+| SubRead Dictionary | `space.subread.dictionary` | 🟢 | Setup screen renders perfectly — title, multi-paragraph text, section headers, styled buttons, dividers, empty states all correct |
+| Hayago | `com.biotstoiq.hayago` | 🟡 | Timer UI renders — large digit text, icons, labels present; row overlap measure defect (same family as diary/currency) |
 | Packages Info | `com.oF2pks.applicationsinfo` | 🟡 | Action bar + title render; package list empty — ovelo's PackageManager enumerates zero packages (correct for empty inventory, needs enumeration support) |
 | Scribe4 | `eu.veldsoft.scribe4` | 🟢 | Splash/menu screen renders fully — rich image content (slot-game art, PLAY NOW button) pixel-complete |
 | Simple Chess Clock | `com.chessclock.android` | 🟡 | Layout structure renders (two player buttons) but clock digit text missing; identical in day mode |
