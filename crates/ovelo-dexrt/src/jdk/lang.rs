@@ -4879,6 +4879,37 @@ mod park_tests {
         assert!(keyed, "unpark must record a wakeup permit somewhere");
     }
 
+    // An untimed park outside any blocking-waiter context must unwind
+    // with the park control-flow error — the drain-park discrimination
+    // depends on this negative half or every park would silently drain.
+    #[test]
+    fn untimed_park_unwinds_without_blocking_waiter() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Lsun/misc/Unsafe;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        vm.cur_thread = 55;
+        // time=0, no runBlocking anywhere in the (empty) dex stack —
+        // the park must not return in place.
+        let r = call(
+            &mut vm,
+            "Lsun/misc/Unsafe;",
+            "park",
+            "(JZ)V",
+            &[V::I32(0), V::I32(0), V::I64(0)],
+        );
+        assert!(
+            r.is_err(),
+            "untimed park outside runBlocking must unwind, got ok"
+        );
+    }
+
     // Bounded parks must return inside the same call — never unwind —
     // or the guest's deadline computation (e.g. AbstractFuture.get(t))
     // restarts on every resume and the TimeoutException never fires.
