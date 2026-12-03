@@ -10274,3 +10274,64 @@ impl NativeLib {
         self.map as usize
     }
 }
+
+#[cfg(test)]
+mod pipe_tests {
+    use super::*;
+
+    /// Regression: sh_pipe2 must honour the Linux O_NONBLOCK flag —
+    /// dropping it made selector pipes blocking, and a guest read on an
+    /// empty pipe then froze the cooperative main thread inside libc
+    /// read() (the Material Files / tasks.org blank-screen root cause).
+    #[test]
+    fn pipe2_nonblocking_flag_is_translated() {
+        let mut fds = [-1i32, -1];
+        let rc = sh_pipe2(fds.as_mut_ptr() as usize, 0x800); // LINUX_O_NONBLOCK
+        assert_eq!(rc, 0);
+        unsafe extern "C" {
+            fn fcntl(fd: i32, cmd: i32, ...) -> i32;
+        }
+        for fd in fds {
+            let fl = unsafe { fcntl(fd, 3) }; // F_GETFL
+            assert!(fl >= 0, "fcntl F_GETFL failed for fd {fd}");
+            assert_ne!(
+                fl & 0x4,
+                0,
+                "fd {fd} must be non-blocking (Darwin O_NONBLOCK)"
+            );
+        }
+        // A read on the empty non-blocking pipe must fail fast with
+        // EAGAIN instead of blocking.
+        let mut buf = [0u8; 8];
+        let n = unsafe { read(fds[0], buf.as_mut_ptr() as *mut c_void, 8) };
+        assert_eq!(n, -1, "empty non-blocking pipe read must fail fast");
+        unsafe {
+            extern "C" {
+                fn close(fd: i32) -> i32;
+            }
+            close(fds[0]);
+            close(fds[1]);
+        }
+    }
+
+    /// Regression: without the flag the pipe stays blocking-capable —
+    /// the flag translation must be opt-in, not unconditional.
+    #[test]
+    fn pipe2_zero_flags_stays_blocking() {
+        let mut fds = [-1i32, -1];
+        let rc = sh_pipe2(fds.as_mut_ptr() as usize, 0);
+        assert_eq!(rc, 0);
+        unsafe extern "C" {
+            fn fcntl(fd: i32, cmd: i32, ...) -> i32;
+        }
+        let fl = unsafe { fcntl(fds[0], 3) };
+        assert_eq!(fl & 0x4, 0, "fd must remain blocking without the flag");
+        unsafe {
+            extern "C" {
+                fn close(fd: i32) -> i32;
+            }
+            close(fds[0]);
+            close(fds[1]);
+        }
+    }
+}
