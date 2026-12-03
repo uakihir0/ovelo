@@ -5171,6 +5171,11 @@ pub(crate) fn call(
             Some(None)
         }
         "getRenderMode" if class.contains("GLSurfaceView") => Some(Some(V::I32(1))),
+        // API 11+ GLSurfaceView context preservation. ovelo keeps EGL
+        // objects host-side across surface invalidation already, so the
+        // setter only needs to accept reflective/libgdx calls.
+        "setPreserveEGLContextOnPause" if class.contains("GLSurfaceView") => Some(None),
+        "getPreserveEGLContextOnPause" if class.contains("GLSurfaceView") => Some(Some(V::I32(1))),
         "getHolder" | "getSurface"
             if class.contains("SurfaceView")
                 || desc_is_a(class, "Landroid/view/SurfaceView;")

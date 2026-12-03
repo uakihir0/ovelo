@@ -2519,10 +2519,30 @@ fn class_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
             }
             // Missing method → NoSuchMethodException: reflective
             // serializer lookup branches on the throw.
+            // `getMethod` (unlike getDeclaredMethod) resolves inherited
+            // public methods. The chain often ends in a host framework
+            // class whose method table is builtin rather than dex-backed;
+            // once it does, let the reflective invoke resolve dynamically
+            // instead of misreporting inherited platform methods as absent.
+            let method_exists = if name == "getDeclaredMethod" {
+                vm.has_method_named(&owner, &mname)
+            } else {
+                let mut found = false;
+                let mut cur = Some(owner.clone());
+                for _ in 0..32 {
+                    let Some(d) = cur else { break };
+                    if vm.has_method_named(&d, &mname) || !vm.is_dex_class(&d) {
+                        found = true;
+                        break;
+                    }
+                    cur = vm.super_desc(&d);
+                }
+                found
+            };
             if !mname.is_empty()
                 && !mname.starts_with('<')
                 && vm.is_dex_class(&owner)
-                && !vm.has_method_named(&owner, &mname)
+                && !method_exists
             {
                 if crate::dbg_flag("OVELO_REFDBG") {
                     eprintln!("[refdbg] NoSuchMethod {owner}.{mname}");
