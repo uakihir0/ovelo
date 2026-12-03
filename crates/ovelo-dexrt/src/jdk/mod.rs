@@ -55,6 +55,12 @@ pub(crate) const P_PAINT: u32 = u32::MAX - 37;
 /// The `P_TARGET` pseudo key (ResolveInfo's `*Info` member, ...).
 pub const P_TARGET: u32 = u32::MAX - 5;
 pub(crate) const P_MONITOR_GEN: u32 = u32::MAX - 401;
+pub(crate) const P_KS_ALIAS: u32 = u32::MAX - 500;
+pub(crate) const P_KS_KEYSIZE: u32 = u32::MAX - 501;
+pub(crate) const P_KS_PURPOSES: u32 = u32::MAX - 502;
+pub(crate) const P_KS_BLOCKMODES: u32 = u32::MAX - 503;
+pub(crate) const P_KS_PADDINGS: u32 = u32::MAX - 505;
+pub(crate) const P_KS_ALGORITHM: u32 = u32::MAX - 504;
 pub(crate) const P_EDIT_PARENT: u32 = u32::MAX - 6;
 // Rect pseudo-fields (left/top/right/bottom ints) + a Drawable's
 // cached bounds Rect handle.

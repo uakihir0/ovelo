@@ -64,6 +64,13 @@ pub(crate) fn call(
         zip_entry_call(vm, name, args)
     } else if class == "Landroid/util/AtomicFile;" {
         atomic_file_call(vm, name, args)?
+    } else if class == "Landroid/security/keystore/KeyGenParameterSpec$Builder;"
+        || class == "Landroid/security/keystore/KeyGenParameterSpec;"
+        || class == "Ljava/security/KeyStore;"
+        || class == "Ljava/security/KeyStore$SecretKeyEntry;"
+        || class == "Ljavax/crypto/KeyGenerator;"
+    {
+        keystore_call(vm, class, name, sig, args)?
     } else if class == "Ljava/security/CodeSigner;"
         || class == "Ljava/security/Key;"
         || class == "Ljava/security/PublicKey;"
@@ -6867,6 +6874,312 @@ fn array_bytes(vm: &Vm, array: V, offset: usize, len: Option<usize>) -> Vec<u8> 
         .map(|len| start.saturating_add(len).min(data.len()))
         .unwrap_or(data.len());
     data[start..end].iter().map(|v| i32v(*v) as u8).collect()
+}
+
+/// AndroidKeyStore surface used by EncryptedSharedPreferences/Tink:
+/// KeyGenParameterSpec is a plain value carrier; keys are generated
+/// host-side with real random bytes so software crypto (Tink's pure
+/// java AES-SIV etc.) works end to end. Entries live in the KeyStore
+/// host object's HostState::Map keyed by alias string refs.
+fn keystore_call(
+    vm: &mut Vm,
+    class: &str,
+    name: &str,
+    _sig: &str,
+    args: &[V],
+) -> Rt<Option<Option<V>>> {
+    use crate::jdk::{
+        pseudo_get, pseudo_set, P_KS_ALGORITHM, P_KS_ALIAS, P_KS_BLOCKMODES, P_KS_KEYSIZE,
+        P_KS_PADDINGS, P_KS_PURPOSES,
+    };
+    let this = args.first().copied().unwrap_or(V::Ref(0));
+    Ok(Some(match (class, name) {
+        ("Landroid/security/keystore/KeyGenParameterSpec$Builder;", "<init>") => {
+            if let V::Ref(h) = this {
+                pseudo_set(vm, h, P_KS_ALIAS, args.get(1).copied().unwrap_or(V::Ref(0)));
+                pseudo_set(
+                    vm,
+                    h,
+                    P_KS_PURPOSES,
+                    args.get(2).copied().unwrap_or(V::I32(0)),
+                );
+                pseudo_set(vm, h, P_KS_KEYSIZE, V::I32(-1));
+            }
+            None
+        }
+        ("Landroid/security/keystore/KeyGenParameterSpec$Builder;", "build") => {
+            let spec = host(
+                vm,
+                "Landroid/security/keystore/KeyGenParameterSpec;",
+                HostState::Empty,
+            );
+            if let (V::Ref(b), V::Ref(s)) = (this, spec) {
+                for k in [
+                    P_KS_ALIAS,
+                    P_KS_PURPOSES,
+                    P_KS_KEYSIZE,
+                    P_KS_BLOCKMODES,
+                    P_KS_PADDINGS,
+                ] {
+                    if let Some(v) = pseudo_get(vm, b, k) {
+                        pseudo_set(vm, s, k, v);
+                    }
+                }
+                Some(V::Ref(s))
+            } else {
+                Some(V::Ref(0))
+            }
+        }
+        ("Landroid/security/keystore/KeyGenParameterSpec$Builder;", _) => {
+            // setKeySize/setBlockModes/setEncryptionPaddings/
+            // setUserAuthenticationRequired/… all return the builder.
+            if let V::Ref(h) = this {
+                let slot = match name {
+                    "setKeySize" => Some(P_KS_KEYSIZE),
+                    "setBlockModes" => Some(P_KS_BLOCKMODES),
+                    "setEncryptionPaddings" => Some(P_KS_PADDINGS),
+                    _ => None,
+                };
+                if let Some(k) = slot {
+                    pseudo_set(vm, h, k, args.get(1).copied().unwrap_or(V::Ref(0)));
+                }
+            }
+            Some(this)
+        }
+        ("Landroid/security/keystore/KeyGenParameterSpec;", "getKeySize") => {
+            let n = if let V::Ref(h) = this {
+                pseudo_get(vm, h, P_KS_KEYSIZE).map(i32v).unwrap_or(-1)
+            } else {
+                -1
+            };
+            Some(V::I32(n))
+        }
+        ("Landroid/security/keystore/KeyGenParameterSpec;", "getKeystoreAlias") => {
+            if let V::Ref(h) = this {
+                pseudo_get(vm, h, P_KS_ALIAS)
+            } else {
+                None
+            }
+            .or(Some(V::Ref(0)))
+        }
+        ("Landroid/security/keystore/KeyGenParameterSpec;", "getPurposes") => {
+            let n = if let V::Ref(h) = this {
+                pseudo_get(vm, h, P_KS_PURPOSES).map(i32v).unwrap_or(0)
+            } else {
+                0
+            };
+            Some(V::I32(n))
+        }
+        ("Landroid/security/keystore/KeyGenParameterSpec;", "getBlockModes") => {
+            if let V::Ref(h) = this {
+                pseudo_get(vm, h, P_KS_BLOCKMODES)
+            } else {
+                None
+            }
+            .or(Some(V::Ref(0)))
+        }
+        ("Landroid/security/keystore/KeyGenParameterSpec;", "getEncryptionPaddings") => {
+            if let V::Ref(h) = this {
+                pseudo_get(vm, h, P_KS_PADDINGS)
+            } else {
+                None
+            }
+            .or(Some(V::Ref(0)))
+        }
+        ("Landroid/security/keystore/KeyGenParameterSpec;", _) => Some(V::I32(0)),
+        ("Ljava/security/KeyStore;", "getInstance") => {
+            let ty = args.first().and_then(|v| sv(vm, *v)).unwrap_or_default();
+            let key = format!("keystore:{ty}");
+            let h = if let Some(&h) = vm.fw_singletons.get(&key) {
+                h
+            } else {
+                let made = host(vm, "Ljava/security/KeyStore;", HostState::Map(Vec::new()));
+                if let V::Ref(h) = made {
+                    vm.fw_singletons.insert(key, h);
+                    h
+                } else {
+                    0
+                }
+            };
+            Some(V::Ref(h))
+        }
+        ("Ljava/security/KeyStore;", "load") => None,
+        ("Ljava/security/KeyStore;", "deleteEntry") => {
+            let alias = args.get(1).and_then(|v| sv(vm, *v)).unwrap_or_default();
+            let drop: Vec<V> = keystore_entries(vm, this)
+                .iter()
+                .filter(|(k, _)| sv(vm, *k).as_deref() == Some(alias.as_str()))
+                .map(|(k, _)| *k)
+                .collect();
+            if let Some(Obj::Host {
+                state: HostState::Map(entries),
+                ..
+            }) = obj_mut(vm, this)
+            {
+                entries.retain(|(k, _)| !drop.contains(k));
+            }
+            None
+        }
+        ("Ljava/security/KeyStore;", "containsAlias") => {
+            let alias = args.get(1).and_then(|v| sv(vm, *v)).unwrap_or_default();
+            let found = keystore_entries(vm, this)
+                .iter()
+                .any(|(k, _)| sv(vm, *k).as_deref() == Some(alias.as_str()));
+            Some(V::I32(found as i32))
+        }
+        ("Ljava/security/KeyStore;", "getKey") | ("Ljava/security/KeyStore;", "getEntry") => {
+            let alias = args.get(1).and_then(|v| sv(vm, *v)).unwrap_or_default();
+            let key = keystore_entries(vm, this)
+                .iter()
+                .find(|(k, _)| sv(vm, *k).as_deref() == Some(alias.as_str()))
+                .map(|(_, v)| *v);
+            match (name, key) {
+                (_, None) => Some(V::Ref(0)),
+                ("getKey", Some(v)) => Some(v),
+                (_, Some(v)) => {
+                    let entry = host(
+                        vm,
+                        "Ljava/security/KeyStore$SecretKeyEntry;",
+                        HostState::Empty,
+                    );
+                    if let V::Ref(eh) = entry {
+                        pseudo_set(
+                            vm,
+                            eh,
+                            P_KS_ALIAS,
+                            args.get(1).copied().unwrap_or(V::Ref(0)),
+                        );
+                        pseudo_set(vm, eh, P_KS_PURPOSES, v);
+                    }
+                    Some(entry)
+                }
+            }
+        }
+        ("Ljava/security/KeyStore$SecretKeyEntry;", "getSecretKey") => if let V::Ref(h) = this {
+            pseudo_get(vm, h, P_KS_PURPOSES)
+        } else {
+            None
+        }
+        .or(Some(V::Ref(0))),
+        ("Ljava/security/KeyStore;", "setKeyEntry") | ("Ljava/security/KeyStore;", "setEntry") => {
+            let alias = args.get(1).copied().unwrap_or(V::Ref(0));
+            let key = args.get(2).copied().unwrap_or(V::Ref(0));
+            if let Some(Obj::Host {
+                state: HostState::Map(entries),
+                ..
+            }) = obj_mut(vm, this)
+            {
+                entries.retain(|(k, _)| *k != alias);
+                entries.push((alias, key));
+            }
+            None
+        }
+        ("Ljava/security/KeyStore;", _) => None,
+        ("Ljavax/crypto/KeyGenerator;", "getInstance") => {
+            let kg = host(vm, "Ljavax/crypto/KeyGenerator;", HostState::Empty);
+            if let V::Ref(h) = kg {
+                pseudo_set(
+                    vm,
+                    h,
+                    P_KS_ALGORITHM,
+                    args.first().copied().unwrap_or(V::Ref(0)),
+                );
+                pseudo_set(vm, h, P_KS_KEYSIZE, V::I32(256));
+            }
+            Some(kg)
+        }
+        ("Ljavax/crypto/KeyGenerator;", "init") => {
+            // init(KeyGenParameterSpec) — harvest key size and alias.
+            if let (V::Ref(h), Some(&V::Ref(spec))) = (this, args.get(1)) {
+                if let Some(ks) = pseudo_get(vm, spec, P_KS_KEYSIZE) {
+                    if i32v(ks) > 0 {
+                        pseudo_set(vm, h, P_KS_KEYSIZE, ks);
+                    }
+                }
+                if let Some(alias) = pseudo_get(vm, spec, P_KS_ALIAS) {
+                    pseudo_set(vm, h, P_KS_ALIAS, alias);
+                }
+            }
+            None
+        }
+        ("Ljavax/crypto/KeyGenerator;", "generateKey") => {
+            let bits = if let V::Ref(h) = this {
+                pseudo_get(vm, h, P_KS_KEYSIZE).map(i32v).unwrap_or(256)
+            } else {
+                256
+            };
+            if bits <= 0 {
+                return Err(
+                    vm.throw_builtin("Ljava/lang/IllegalArgumentException;", "invalid key size")
+                );
+            }
+            let len = (bits as usize) / 8;
+            let mut bytes = vec![0u8; len];
+            use std::io::Read;
+            let mut ok = false;
+            if let Ok(mut f) = std::fs::File::open("/dev/urandom") {
+                ok = f.read_exact(&mut bytes).is_ok();
+            }
+            if !ok {
+                return Err(vm.throw_builtin(
+                    "Ljava/security/NoSuchAlgorithmException;",
+                    "no host randomness",
+                ));
+            }
+            let algorithm = if let V::Ref(h) = this {
+                pseudo_get(vm, h, P_KS_ALGORITHM)
+                    .and_then(|v| sv(vm, v))
+                    .unwrap_or_else(|| "AES".to_string())
+            } else {
+                "AES".to_string()
+            };
+            let key = host(
+                vm,
+                "Ljavax/crypto/spec/SecretKeySpec;",
+                HostState::Key { algorithm, bytes },
+            );
+            // Register into the shared AndroidKeyStore under the alias.
+            if let V::Ref(h) = this {
+                if let Some(alias) = pseudo_get(vm, h, P_KS_ALIAS) {
+                    if let Some(&ks) = vm.fw_singletons.get("keystore:AndroidKeyStore") {
+                        let entries = keystore_entries(vm, V::Ref(ks));
+                        let _ = entries;
+                        if let Some(Obj::Host {
+                            state: HostState::Map(entries),
+                            ..
+                        }) = obj_mut(vm, V::Ref(ks))
+                        {
+                            entries.retain(|(k, _)| *k != alias);
+                            entries.push((alias, key));
+                        }
+                    }
+                }
+            }
+            Some(key)
+        }
+        _ => return Ok(None),
+    }))
+}
+
+fn keystore_entries(vm: &Vm, store: V) -> Vec<(V, V)> {
+    if let V::Ref(h) = store {
+        if let Some(Obj::Host {
+            state: HostState::Map(entries),
+            ..
+        }) = vm.heap.get(h)
+        {
+            return entries.clone();
+        }
+    }
+    Vec::new()
+}
+
+fn obj_mut(vm: &mut Vm, v: V) -> Option<&mut Obj> {
+    if let V::Ref(h) = v {
+        vm.heap.get_mut(h)
+    } else {
+        None
+    }
 }
 
 fn key_spec_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
