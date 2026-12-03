@@ -7962,6 +7962,42 @@ fn cipher_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Op
             };
             Some(byte_arr(vm, &iv))
         }
+        "getOutputSize" => {
+            // Tink's AesGcmJce validates doFinal's written count against
+            // getOutputSize(plaintext.len) — it must include the tag.
+            let input = args.get(1).map(|v| i32v(*v).max(0) as usize).unwrap_or(0);
+            let size = if let V::Ref(h) = this {
+                match vm.heap.get(h) {
+                    Some(Obj::Host {
+                        state:
+                            HostState::Cipher {
+                                transformation,
+                                encrypt,
+                                ..
+                            },
+                        ..
+                    }) => {
+                        let up = transformation.to_ascii_uppercase();
+                        if up.starts_with("AES/GCM") {
+                            if *encrypt {
+                                input + 16
+                            } else {
+                                input.saturating_sub(16)
+                            }
+                        } else if up.contains("NOPADDING") {
+                            input
+                        } else {
+                            // Padded block modes round up to the next block.
+                            input + 16 - (input % 16)
+                        }
+                    }
+                    _ => input,
+                }
+            } else {
+                input
+            };
+            Some(V::I32(size as i32))
+        }
         "updateAAD" | "updateAad" => {
             let bytes = array_bytes(vm, args.get(1).copied().unwrap_or(V::Ref(0)), 0, None);
             if let V::Ref(h) = this {
@@ -7978,15 +8014,114 @@ fn cipher_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Op
         "update" => {
             // GCM buffers everything; java returns no output from update.
             let bytes = match args.len() {
-                2 => array_bytes(vm, args.get(1).copied().unwrap_or(V::Ref(0)), 0, None),
-                4 => array_bytes(
+                2..=6 => array_bytes(
                     vm,
                     args.get(1).copied().unwrap_or(V::Ref(0)),
-                    i32v(args[2]).max(0) as usize,
-                    Some(i32v(args[3]).max(0) as usize),
+                    if args.len() >= 4 {
+                        i32v(args[2]).max(0) as usize
+                    } else {
+                        0
+                    },
+                    if args.len() >= 4 {
+                        Some(i32v(args[3]).max(0) as usize)
+                    } else {
+                        None
+                    },
                 ),
                 _ => Vec::new(),
             };
+            // Output-array forms (`update(in,off,len,out[,outOff])`) must
+            // process complete blocks immediately. Tink's PrfAesCmac relies
+            // on this for AES-ECB single-block writes and verifies the
+            // written count, throwing "Cipher didn't write full block".
+            if std::env::var("OVELO_CIPHERDBG").is_ok() {
+                eprintln!(
+                    "[cipherdbg] update arity={} inlen={}",
+                    args.len(),
+                    bytes.len()
+                );
+            }
+            if args.len() >= 5 {
+                let mut written = 0usize;
+                let ecb = if let V::Ref(h) = this {
+                    matches!(
+                        vm.heap.get(h),
+                        Some(Obj::Host {
+                            state: HostState::Cipher { transformation, .. },
+                            ..
+                        }) if transformation.to_ascii_uppercase().starts_with("AES/ECB")
+                    )
+                } else {
+                    false
+                };
+                if ecb && bytes.len() % 16 == 0 {
+                    if let V::Ref(h) = this {
+                        let state = match vm.heap.get(h) {
+                            Some(Obj::Host {
+                                state: HostState::Cipher { encrypt, key, .. },
+                                ..
+                            }) => Some((*encrypt, key.clone())),
+                            _ => None,
+                        };
+                        if let Some((encrypt, key)) = state {
+                            use aes::cipher::{BlockDecrypt, BlockEncrypt, KeyInit as _};
+                            let mut outb = bytes.clone();
+                            let ok = (|| -> Option<()> {
+                                macro_rules! ecb_upd {
+                                    ($aes:ty) => {{
+                                        let cipher = <$aes>::new_from_slice(&key).ok()?;
+                                        for block in outb.chunks_exact_mut(16) {
+                                            let mut b = *aes::cipher::generic_array::GenericArray::from_slice(block);
+                                            if encrypt {
+                                                cipher.encrypt_block(&mut b);
+                                            } else {
+                                                cipher.decrypt_block(&mut b);
+                                            }
+                                            block.copy_from_slice(&b);
+                                        }
+                                        Some(())
+                                    }};
+                                }
+                                if key.len() == 16 {
+                                    ecb_upd!(aes::Aes128)
+                                } else {
+                                    ecb_upd!(aes::Aes256)
+                                }
+                            })();
+                            if ok.is_some() {
+                                let out_arr = args.get(4).copied().unwrap_or(V::Ref(0));
+                                let out_off = if args.len() >= 6 {
+                                    i32v(args[5]).max(0) as usize
+                                } else {
+                                    0
+                                };
+                                if let V::Ref(oh) = out_arr {
+                                    if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(oh) {
+                                        for (i, byte) in outb.iter().enumerate() {
+                                            if out_off + i < data.len() {
+                                                data[out_off + i] = V::I32(*byte as i32);
+                                            }
+                                        }
+                                        written = outb.len();
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    // Streaming modes buffer; doFinal emits everything.
+                    if let V::Ref(h) = this {
+                        if let Some(Obj::Host {
+                            state: HostState::Cipher { data, .. },
+                            ..
+                        }) = vm.heap.get_mut(h)
+                        {
+                            data.extend_from_slice(&bytes);
+                        }
+                    }
+                }
+                return Ok(Some(Some(V::I32(written as i32))));
+            }
             if let V::Ref(h) = this {
                 if let Some(Obj::Host {
                     state: HostState::Cipher { data, .. },
@@ -8006,7 +8141,7 @@ fn cipher_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Op
             if args.len() >= 2 {
                 let bytes = match args.len() {
                     2 => array_bytes(vm, args.get(1).copied().unwrap_or(V::Ref(0)), 0, None),
-                    4 | 6 => array_bytes(
+                    4..=6 => array_bytes(
                         vm,
                         args.get(1).copied().unwrap_or(V::Ref(0)),
                         i32v(args[2]).max(0) as usize,
@@ -8023,6 +8158,9 @@ fn cipher_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Op
                         data.extend_from_slice(&bytes);
                     }
                 }
+            }
+            if std::env::var("OVELO_CIPHERDBG").is_ok() {
+                eprintln!("[cipherdbg] doFinal arity={}", args.len());
             }
             let state = match this {
                 V::Ref(h) => match vm.heap.get_mut(h) {
@@ -8068,6 +8206,7 @@ fn cipher_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Op
                 ),
             };
             let (transformation, encrypt, key, iv, aad, data) = state;
+            let datalen = data.len();
             let up = transformation.to_ascii_uppercase();
             if key.len() != 32 && key.len() != 16 {
                 return Err(vm.throw_builtin(
@@ -8238,11 +8377,25 @@ fn cipher_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Op
             };
             match out {
                 Ok(bytes) => {
-                    if args.len() == 6 {
-                        // doFinal(in, inOff, inLen, out, outOff) — Tink
+                    if std::env::var("OVELO_CIPHERDBG").is_ok() {
+                        eprintln!(
+                            "[cipherdbg] doFinal out arity={} trans={} enc={} inlen={} outlen={}",
+                            args.len(),
+                            up,
+                            encrypt,
+                            datalen,
+                            bytes.len()
+                        );
+                    }
+                    if args.len() >= 5 {
+                        // doFinal(in, inOff, inLen, out[, outOff]) — Tink
                         // validates the returned bytesWritten against
                         // input+tag, so the copy must be exact.
-                        let offset = i32v(args[5]).max(0) as usize;
+                        let offset = if args.len() >= 6 {
+                            i32v(args[5]).max(0) as usize
+                        } else {
+                            0
+                        };
                         if let V::Ref(array_h) = args[4] {
                             if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(array_h) {
                                 for (i, byte) in bytes.iter().enumerate() {
