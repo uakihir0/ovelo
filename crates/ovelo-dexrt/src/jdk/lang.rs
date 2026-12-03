@@ -482,7 +482,7 @@ pub(crate) fn call(
                                 if vm.cur_runnable != 0 {
                                     vm.sleep_until.insert(vm.cur_runnable, due.max(0) as u64);
                                     vm.park_waiters.insert(vm.cur_runnable);
-                                    return Err(crate::E::Vm(crate::err("ovelo.park")));
+                                    return Err(crate::E::Vm(crate::err("ovelo.park@lang")));
                                 }
                             } else {
                                 if let Some(f) = fields_mut(vm, q) {
@@ -494,7 +494,7 @@ pub(crate) fn call(
                             vm.sleep_until
                                 .insert(vm.cur_runnable, now.saturating_add(60_000).max(0) as u64);
                             vm.park_waiters.insert(vm.cur_runnable);
-                            return Err(crate::E::Vm(crate::err("ovelo.park")));
+                            return Err(crate::E::Vm(crate::err("ovelo.park@lang")));
                         }
                     }
                 }
@@ -3156,7 +3156,7 @@ fn thread_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opt
                     vm.slept_once.insert(vm.cur_runnable);
                     vm.sleep_until.insert(vm.cur_runnable, due);
                 }
-                return Err(crate::E::Vm(crate::err("ovelo.park")));
+                return Err(crate::E::Vm(crate::err("ovelo.park@lang")));
             }
             Some(None)
         }

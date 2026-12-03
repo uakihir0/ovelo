@@ -3778,7 +3778,7 @@ pub(crate) fn call(
                     let due = (now_ms() as u64).saturating_add(wait_ms);
                     vm.sleep_until.insert(vm.cur_runnable, due);
                     vm.park_waiters.insert(vm.cur_runnable);
-                    return Err(crate::E::Vm(crate::err("ovelo.park")));
+                    return Err(crate::E::Vm(crate::err("ovelo.park@android")));
                 }
                 Some(Some(V::I32(ready)))
             }
@@ -6692,7 +6692,7 @@ fn audio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
                     }
                     match vm.park_drain_within(10) {
                         Ok(()) => {}
-                        Err(crate::E::Vm(e)) if e.cause() == "ovelo.park" => {
+                        Err(crate::E::Vm(e)) if e.cause().starts_with("ovelo.park") => {
                             std::thread::sleep(std::time::Duration::from_millis(1));
                         }
                         Err(e) => return Err(e),
