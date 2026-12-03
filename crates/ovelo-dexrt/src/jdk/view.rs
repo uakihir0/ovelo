@@ -2513,18 +2513,40 @@ pub(crate) fn animator_task_run(
             pseudo_set(vm, target_h, P_ANIM_END_TASK, V::Ref(0));
         }
     }
-    if let (V::Ref(target), Some(V::F32(alpha))) = (target, pseudo_get(vm, r, P_ANIM_ALPHA)) {
+    // Prefer the animator's live pseudo fields over the copies taken at
+    // task-creation time: the auto-start path (AOSP semantics — arming an
+    // animated property starts the animation without an explicit start())
+    // schedules this task mid-chain, before the app's later chained calls
+    // set the end action, listener, or even the final target value.
+    let owner_h = match pseudo_get(vm, r, P_ANIM_OWNER) {
+        Some(V::Ref(h)) if h != 0 => h,
+        _ => 0,
+    };
+    let live = |vm: &Vm, key: u32| {
+        if owner_h != 0 {
+            pseudo_get(vm, owner_h, key).or_else(|| pseudo_get(vm, r, key))
+        } else {
+            pseudo_get(vm, r, key)
+        }
+    };
+    if let (V::Ref(target), Some(V::F32(alpha))) = (target, live(vm, P_ANIM_ALPHA)) {
         if target != 0 {
+            if crate::dbg_flag("OVELO_ALPHADBG") {
+                eprintln!(
+                    "[alphadbg-write] animator end applies alpha={alpha} target=h{target} {}",
+                    vm.dbg_class_of(target)
+                );
+            }
             pseudo_set(vm, target, P_ALPHA, V::F32(alpha));
             mark_layout_requested(vm, target);
         }
     }
-    if let Some(V::Ref(listener)) = pseudo_get(vm, r, P_ANIM_LISTENER) {
+    if let Some(V::Ref(listener)) = live(vm, P_ANIM_LISTENER) {
         if listener != 0 {
             let _ = vm.call_virtual(listener, "onAnimationEnd", &[target]);
         }
     }
-    if let Some(V::Ref(action)) = pseudo_get(vm, r, P_ANIM_END) {
+    if let Some(V::Ref(action)) = live(vm, P_ANIM_END) {
         if action != 0 {
             let _ = vm.call_virtual(action, "run", &[]);
         }
@@ -3067,6 +3089,17 @@ pub(crate) fn call(
                     _ => 1.0,
                 };
                 pseudo_set(vm, this, P_ANIM_ALPHA, V::F32(alpha));
+                // AOSP auto-start: arming an animated property begins the
+                // animation without an explicit start() call — the canonical
+                // `view.animate().alpha(x).setDuration(d)` chain never calls
+                // start() yet completes on real Android. Schedule the end
+                // application once; the end task reads the animator's live
+                // pseudo fields at run time, so chained configuration
+                // (duration, end actions, listeners) is picked up even
+                // though it is set after this call.
+                if !matches!(pseudo_get(vm, this, P_ANIM_END_TASK), Some(V::Ref(t)) if t != 0) {
+                    let _ = call(vm, class, "start", sig, args)?;
+                }
                 Some(Some(args[0]))
             }
             "setDuration" => {
@@ -3125,6 +3158,16 @@ pub(crate) fn call(
             "setInterpolator" | "withLayer" | "setUpdateListener" => Some(Some(args[0])),
             "start" => {
                 let target = pseudo_get(vm, this, P_ANIM_TARGET).unwrap_or(V::Ref(0));
+                if crate::dbg_flag("OVELO_ALPHADBG") {
+                    if let V::Ref(th) = target {
+                        if th != 0 {
+                            eprintln!(
+                                "[alphadbg-write] animator start target=h{th} {}",
+                                vm.dbg_class_of(th)
+                            );
+                        }
+                    }
+                }
                 if let Some(V::Ref(old_start)) = pseudo_get(vm, this, P_ANIM_START_TASK) {
                     if old_start != 0 {
                         vm.remove_runnable(old_start);
@@ -6626,6 +6669,12 @@ pub(crate) fn call(
                 V::F64(f) => f as f32,
                 _ => 1.0,
             };
+            if crate::dbg_flag("OVELO_ALPHADBG") {
+                eprintln!(
+                    "[alphadbg-write] h{this} {} setAlpha({alpha})",
+                    vm.dbg_class_of(this)
+                );
+            }
             pseudo_set(vm, this, P_ALPHA, V::F32(alpha));
             Some(None)
         }
