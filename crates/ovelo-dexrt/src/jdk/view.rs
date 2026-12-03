@@ -5779,7 +5779,10 @@ pub(crate) fn call(
             // setMeasuredDimension (which many custom views do).
             if crate::dbg_flag("OVELO_MEASDBG") {
                 let (ws, hs) = (vint(args.get(1)), vint(args.get(2)));
-                eprintln!("[measdbg] measure h{this} spec={ws:#x},{hs:#x}");
+                eprintln!(
+                    "[measdbg] measure h{this} {} spec={ws:#x},{hs:#x}",
+                    crate::jdk::class_of(vm, V::Ref(this))
+                );
             }
             pseudo_set(vm, this, P_MEAS_W, V::I32(spec_size(args.get(1).copied())));
             pseudo_set(vm, this, P_MEAS_H, V::I32(spec_size(args.get(2).copied())));

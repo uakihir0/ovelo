@@ -2704,6 +2704,21 @@ pub(crate) fn sfield(vm: &mut Vm, owner: &str, name: &str, ftype: &str) -> Optio
     if (owner, name) == ("Lsun/misc/Unsafe;", "theUnsafe") {
         return Some(host(vm, "Lsun/misc/Unsafe;", HostState::Empty));
     }
+    // Settings.System.DEFAULT_*_URI: javac cannot inline object
+    // constants, so every `DEFAULT_RINGTONE_URI.toString()` arrives as
+    // a real static read — null here NPEs app startup (chess-clock).
+    if owner == "Landroid/provider/Settings$System;" && ftype == "Landroid/net/Uri;" {
+        let path = match name {
+            "DEFAULT_NOTIFICATION_URI" => "notification_sound",
+            "DEFAULT_ALARM_ALERT_URI" => "alarm_alert",
+            _ => "ringtone",
+        };
+        return Some(host(
+            vm,
+            "Landroid/net/Uri;",
+            HostState::StrBuf(format!("content://settings/system/{path}")),
+        ));
+    }
     // android.system.OsConstants: bionic uses the Linux asm-generic
     // numbers. javac/kotlinc cannot inline them when the compiling
     // android.jar stub lacks the `final` values, so they arrive as real
