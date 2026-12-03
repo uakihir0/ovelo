@@ -5535,3 +5535,68 @@ mod vector_tests {
         }
     }
 }
+
+
+// ---------------------------------------------------------------------
+// Tests
+
+#[cfg(test)]
+mod park_drain_tests {
+    use crate::jdk::V;
+    use crate::Vm;
+    use ovelo_dex::testdex::*;
+
+    // Regression test for the blocking-waiter drain-park: a park with a
+    // future deadline inside a runBlocking frame must drain in place and
+    // return Ok — the unwind kills the waiter's Java stack and with it
+    // every compose-resources `stringResource` load (tasks.org's splash
+    // never lifted for exactly this reason).
+    #[test]
+    fn drain_park_returns_in_place_inside_run_blocking() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Lkotlinx/coroutines/BlockingCoroutine;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "runBlocking",
+                ret: "V",
+                params: &[],
+                is_virtual: false,
+                regs: 1,
+                ins: 0,
+                outs: 0,
+                insns: vec![0x000e],
+                tries: vec![],
+                lits: &[],
+            }],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        vm.cur_thread = 77;
+        vm.cur_runnable = 4242;
+        let midx = vm
+            .find_method_by_sig("Lkotlinx/coroutines/BlockingCoroutine;", "runBlocking", &[])
+            .unwrap()
+            .expect("runBlocking must resolve");
+        vm.testutil_push_frame(midx);
+        // parkUntil one second in the future — inside runBlocking the
+        // drain-within path must return in place, never unwind.
+        let deadline = crate::jdk::now_ms() + 1000;
+        let r = crate::jdk::collect::call(
+            &mut vm,
+            "Ljava/util/concurrent/locks/LockSupport;",
+            "parkUntil",
+            "(J)V",
+            &[V::I64(deadline)],
+        );
+        match r {
+            Ok(Some(None)) => {}
+            other => panic!(
+                "runBlocking park must drain and return in place, got ok={}",
+                other.is_ok()
+            ),
+        }
+    }
+}
