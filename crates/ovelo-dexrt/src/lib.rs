@@ -3488,10 +3488,18 @@ impl Vm {
             }
             for (cb, _) in due_cbs {
                 let before_steps = self.total_steps;
+                let cbcls = if dbg {
+                    self.heap
+                        .class_of(cb)
+                        .and_then(|ci| self.type_desc_of(ci).ok())
+                        .unwrap_or_default()
+                } else {
+                    String::new()
+                };
                 let out = self.call_virtual(cb, "doFrame", &[frame_nanos]);
                 if dbg {
                     eprintln!(
-                        "[drain] doFrame h{cb} steps={} out={:?}",
+                        "[drain] doFrame h{cb} {cbcls} steps={} out={:?}",
                         self.total_steps - before_steps,
                         out
                     );
