@@ -4439,6 +4439,29 @@ pub(crate) fn call(
         "inflate" if pseudo_get(vm, this, P_STUB_LAYOUT).is_some() => {
             Some(Some(viewstub_inflate(vm, this)))
         }
+        "setLayoutResource" => {
+            // ViewStub's programmatic layout — wizard templates bind
+            // their content this way instead of the xml attribute.
+            pseudo_set(
+                vm,
+                this,
+                P_STUB_LAYOUT,
+                args.get(1).copied().unwrap_or(V::I32(0)),
+            );
+            Some(None)
+        }
+        "setInflatedId" => {
+            pseudo_set(
+                vm,
+                this,
+                P_STUB_INFLATED_ID,
+                args.get(1).copied().unwrap_or(V::I32(0)),
+            );
+            Some(None)
+        }
+        "getLayoutResource" => Some(Some(
+            pseudo_get(vm, this, P_STUB_LAYOUT).unwrap_or(V::I32(0)),
+        )),
         "inflate" => Some(Some(inflate_call(vm, args))),
         "from" if class == INFLATER || class == "Landroid/view/LayoutInflater$Factory2;" => {
             Some(Some(inflater(vm, args.first().copied())))
@@ -13026,6 +13049,9 @@ fn set_id_attr(el: &mut Element, id: i32) {
 /// deferred layout inside the parent group. Real android only inflates
 /// once; later reads hand back the same root.
 fn viewstub_inflate(vm: &mut Vm, this: u32) -> V {
+    if crate::dbg_flag("OVELO_VIEWDBG") {
+        eprintln!("[viewdbg] viewstub_inflate h{this}");
+    }
     if let Some(done) = pseudo_get(vm, this, P_STUB_RESULT) {
         return done;
     }
