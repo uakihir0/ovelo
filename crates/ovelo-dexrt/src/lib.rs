@@ -7887,9 +7887,10 @@ impl Vm {
                 static AEHIST: std::cell::RefCell<hashbrown::HashMap<(String, String), u64>> = std::cell::RefCell::new(hashbrown::HashMap::new());
                 static AECTR3: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
             }
+            let ae_result = matches!(out, Ok(Some(V::I32(1))));
             AEHIST.with(|h| {
                 let mut m = h.borrow_mut();
-                *m.entry(key).or_insert(0) += 1;
+                *m.entry((key.0.clone(), format!("{}=>{}", key.1, ae_result))).or_insert(0) += 1;
             });
             let total = AECTR3.with(|c| { let n = c.get() + 1; c.set(n); n });
             if total.is_multiple_of(4000) {
