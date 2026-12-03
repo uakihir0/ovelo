@@ -4650,6 +4650,32 @@ impl Vm {
         Ok(None)
     }
 
+    /// Every `<init>` of a dex class — reflection `getDeclaredConstructors`
+    /// enumerates these so lifecycle factories can pick a non-empty ctor
+    /// (e.g. SavedStateHandle) instead of failing on the absent no-arg one.
+    pub(crate) fn list_ctor_gidxs(&self, class_desc: &str) -> Vec<GIdx> {
+        let mut out = Vec::new();
+        let Some(&(di, def_i)) = self.defs.get(class_desc) else {
+            return out;
+        };
+        let d = &self.dexes[di];
+        let def = &d.class_defs()[def_i];
+        let Ok(cd) = d.class_data_rc(def) else {
+            return out;
+        };
+        for m in cd.direct_methods.iter().chain(cd.virtual_methods.iter()) {
+            if let Ok(mid) = d.method(m.method_idx) {
+                if d.string(mid.name_idx)
+                    .map(|n| n == "<init>")
+                    .unwrap_or(false)
+                {
+                    out.push(gx(di, m.method_idx));
+                }
+            }
+        }
+        out
+    }
+
     /// Method `name` on `class_desc` whose declared params equal
     /// `params` exactly — overloads sharing a slot count (like
     /// `generateLayoutParams(AttributeSet)` vs `(LayoutParams)`)

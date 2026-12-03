@@ -2450,12 +2450,38 @@ fn class_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
             // the constants back out of it.
             Some(Some(enum_values(vm, &d)))
         }
-        "getConstructors"
-        | "getDeclaredConstructors"
-        | "getPermittedSubclasses"
-        | "getSigners"
-        | "getRecordComponents"
-        | "getNestMembers" => Some(Some(arr(vm, OBJ, vec![]))),
+        "getConstructors" | "getDeclaredConstructors" => {
+            let owner = class_desc_of(
+                vm,
+                match args[0] {
+                    V::Ref(h) => h,
+                    _ => 0,
+                },
+            )
+            .unwrap_or_default();
+            // Enumerate real dex ctors: lifecycle ViewModel factories pick
+            // among them (SavedStateHandle ctors included) — an empty array
+            // makes them fall back to the absent no-arg ctor and crash.
+            let ctors = vm.list_ctor_gidxs(&owner);
+            let mut vals = Vec::new();
+            for m in ctors {
+                let cv = jstr(vm, &owner);
+                let hv = host(
+                    vm,
+                    "Ljava/lang/reflect/Constructor;",
+                    HostState::StrBuf(String::new()),
+                );
+                if let V::Ref(h) = hv {
+                    pseudo_set(vm, h, P_COMPONENT, cv);
+                    pseudo_set(vm, h, P_CTOR, V::I64(m as i64));
+                    vals.push(V::Ref(h));
+                }
+            }
+            Some(Some(arr(vm, "Ljava/lang/reflect/Constructor;", vals)))
+        }
+        "getPermittedSubclasses" | "getSigners" | "getRecordComponents" | "getNestMembers" => {
+            Some(Some(arr(vm, OBJ, vec![])))
+        }
         "getField" | "getDeclaredField" => {
             let owner = class_desc_of(
                 vm,
@@ -3907,7 +3933,13 @@ fn stacktrace_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
 fn meth_idx(vm: &Vm, h: u32) -> Option<crate::GIdx> {
     match pseudo_get(vm, h, P_METH) {
         Some(V::I64(x)) => Some(x as crate::GIdx),
-        _ => None,
+        // Constructor mirrors carry P_CTOR instead of P_METH — parameter
+        // reflection on them (lifecycle factory ctor selection) needs the
+        // same treatment.
+        _ => match pseudo_get(vm, h, P_CTOR) {
+            Some(V::I64(x)) => Some(x as crate::GIdx),
+            _ => None,
+        },
     }
 }
 
