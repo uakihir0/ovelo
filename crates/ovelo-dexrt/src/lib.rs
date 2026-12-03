@@ -7858,6 +7858,13 @@ impl Vm {
                     || n == "requestRemeasure$ui" || n == "requestRelayout$ui" || n == "invalidate$ui"
                     || n == "requestMeasure" || n == "markNodeAndSubtreesAsMeasurePending" || n == "rescheduleRemeasureOrRelayout$ui"
                     || n == "booleanValue" || n == "getValue" || n == "setValue"
+                    || n == "onRemembered" || n == "launch" || n == "start" || n == "invokeSuspend" || n == "onForgotten"
+                    || n == "invalidate" || n == "recordWrite" || n == "apply" || n == "collect" || n == "emit"
+                    || n == "observe" || n == "takeSnapshot" || n == "registerApplyObserver" || n == "notifyObjectsInitialized" || n == "sendApplyNotifications" || n == "advance"
+                    || n == "advanceGlobalSnapshot" || n == "notifyWrite" || n == "currentSnapshot" || n == "writableRecord" || n == "recordModified$runtime" || n == "apply" || n == "registerGlobalWriteObserver" || n == "mergedWriteObserver"
+                    || n == "lock" || n == "unlock" || n == "tryLock" || n == "holdsLock"
+                    || n == "composed" || n == "resume" || n == "tryResume" || n == "completeResume"
+                    || n == "setSnapshotStateObserver$animation_core" || n == "recalculateAnimationValue" || n == "animateOneFrame" || n == "transitionConfigured$animation_core" || n == "moveAnimationToInitialState" || n == "observe" || n == "onChanged" || n == "endAllAnimations" || n == "setCurrentState$animation_core"
                     || n == "scheduleUpdate" || n == "invalidate" || n == "recordWrite"
                     || n.starts_with("withFrameNanos") || n.starts_with("withInfiniteAnimationFrameNanos") || n == "doFrame" || n == "animateInternal" || n == "withFrameMillis"
                     || n.starts_with("updateTarget") || n == "animateTo" || n == "collectAsState" || n.starts_with("LaunchedEffect")
