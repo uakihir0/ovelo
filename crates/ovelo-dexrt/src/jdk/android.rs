@@ -3330,6 +3330,16 @@ pub(crate) fn call(
     } else if class == "Landroid/view/animation/AnimationUtils;" {
         match name {
             "currentAnimationTimeMillis" => Some(Some(V::I64(crate::jdk::now_mono_ms()))),
+            // The resource id is usually a framework interpolator
+            // (android.R.interpolator.*) with no XML in the apk to parse;
+            // returning null breaks animation setup paths outright, so
+            // hand out a linear curve — visually close for the short
+            // menu/popup animations these calls drive.
+            "loadInterpolator" => Some(Some(host(
+                vm,
+                "Landroid/view/animation/LinearInterpolator;",
+                HostState::Empty,
+            ))),
             _ => None,
         }
     } else if class == "Landroid/os/Process;" {
