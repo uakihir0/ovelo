@@ -2094,6 +2094,9 @@ impl GuestUi {
         // `windowBackground` may point at a platform drawable the APK
         // doesn't carry — fall back through the app's own color attrs.
         let win_bg = ovelo_dexrt::theme_color_apk(vm, 0x0101_0054)
+            // Legacy themes sometimes style the root with plain
+            // `android:background` instead of `windowBackground`.
+            .or_else(|| ovelo_dexrt::theme_color_apk(vm, 0x0101_00d4))
             .or_else(|| ovelo_dexrt::theme_color_named(vm, "colorSurface"))
             .or_else(|| ovelo_dexrt::theme_color_named(vm, "colorBackground"))
             .or_else(|| ovelo_dexrt::theme_color_named(vm, "colorPrimaryDark"))
