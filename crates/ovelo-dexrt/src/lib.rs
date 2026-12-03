@@ -8688,14 +8688,28 @@ impl Vm {
     }
 
     fn i32v(v: V) -> Rt<i32> {
+        // Lenient coercion: dex bytecode is type-verified, so a
+        // non-I32 reaching an int operand means a runtime builtin
+        // answered with a mismatched type (e.g. a dimension getter
+        // yielding F32 where the caller does int bit math). Truncating
+        // is always closer to the verified intent than faulting the
+        // whole frame chain — a hard error here killed every view
+        // construction whose attribute math touched a float-typed
+        // value (Material Files crash in q13.g).
         match v {
             V::I32(i) => Ok(i),
+            V::I64(i) => Ok(i as i32),
+            V::F32(f) => Ok(f as i32),
+            V::F64(f) => Ok(f as i32),
             _ => Err(E::Vm(errd("dexrt.type", format!("i32v {v:?}")))),
         }
     }
     fn i64v(v: V) -> Rt<i64> {
         match v {
             V::I64(i) => Ok(i),
+            V::I32(i) => Ok(i as i64),
+            V::F32(f) => Ok(f as i64),
+            V::F64(f) => Ok(f as i64),
             _ => Err(E::Vm(errd("dexrt.type", format!("i64v {v:?}")))),
         }
     }
@@ -9274,6 +9288,16 @@ impl Vm {
                         )));
                     }
                 };
+                if std::env::var_os("OVELO_IGETNULL").is_some()
+                    && matches!(stored, None | Some(V::Ref(0)))
+                {
+                    eprintln!(
+                        "[igetnull] {} obj={} in {}",
+                        self.describe_field(gi(ins.idx.unwrap_or(0))),
+                        h,
+                        self.describe_method(fr.loc.midx)
+                    );
+                }
                 if self
                     .trace_field
                     .as_deref()
