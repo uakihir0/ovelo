@@ -8900,7 +8900,19 @@ impl Vm {
             // ---- arrays ----
             0x44..=0x4a => {
                 let (h, i) = (Self::refv(r(1)?)?, Self::i32v(r(2)?)?);
-                let v = self.aget(h, i)?;
+                let mut v = self.aget(h, i)?;
+                // Narrowing loads reinterpret storage with the element
+                // type's Java semantics regardless of how the bytes were
+                // written (host paths historically store unsigned bytes):
+                // byte/short sign-extend, boolean collapses to 0/1, char
+                // zero-extends.
+                v = match (ins.opcode, v) {
+                    (0x47, V::I32(x)) => V::I32((x != 0) as i32),
+                    (0x48, V::I32(x)) => V::I32(x as i8 as i32),
+                    (0x49, V::I32(x)) => V::I32(x as u16 as i32),
+                    (0x4a, V::I32(x)) => V::I32(x as i16 as i32),
+                    _ => v,
+                };
                 if crate::dbg_flag("OVELO_ARRDBG") {
                     if let V::Ref(vh) = v {
                         if let Some(Obj::Array { elem, data }) = self.heap.get(vh) {
