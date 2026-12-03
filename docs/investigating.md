@@ -121,3 +121,15 @@ for revival after the root race is fixed.
 drain's worker-error absorption, thread attribution, atomic field
 updater resolution (3584/3584 correct), ThreadLocal isolation, the
 measure/invalidation chain for healthy rendering.
+
+## Diagnosing CPU spins (added 2026-12-04)
+
+For a hot-spinning app the fastest triage is: `sample <pid> 3` first — if
+the main thread sits idle in the winit event loop while another thread
+burns in `Vm::invoke_inner`/`step`/`exec`, the spin is guest bytecode on
+a runtime worker, not the host UI loop. Then `OVELO_HOTCALL=1` dumps the
+hottest guest methods every 10s; a single guest method family repeating
+at 100k+ calls per window is the spin site. This pinned OpenSudoku's
+`Matcher.find` loop in minutes (see compat.md 2026-12-04 regex entry).
+Beware `pgrep -f "ovelo run"` matching the `timeout` wrapper — sample the
+child ovelo process instead.
