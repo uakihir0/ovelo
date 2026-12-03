@@ -410,6 +410,15 @@ fn boring_call(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &[V]) -> O
 }
 
 fn layout_call(vm: &mut Vm, _class: &str, name: &str, sig: &str, args: &[V]) -> Option<Option<V>> {
+    if matches!(name, "getTopPadding" | "getBottomPadding") {
+        return Some(Some(V::I32(0)));
+    }
+    if name == "getSpacingMultiplier" {
+        return Some(Some(V::F32(1.0)));
+    }
+    if name == "getSpacingAdd" {
+        return Some(Some(V::F32(0.0)));
+    }
     let Some(&V::Ref(this)) = args.first() else {
         return Some(None);
     };

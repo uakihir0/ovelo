@@ -1447,6 +1447,13 @@ pub(crate) fn call(
             }
             _ => None,
         }
+    } else if class == "Landroid/os/ext/SdkExtensions;" {
+        // Extension-version probes gate optional platform APIs; reporting
+        // zero keeps callers on the base path they already handle.
+        match name {
+            "getExtensionVersion" => Some(Some(V::I32(0))),
+            _ => None,
+        }
     } else if class == "Landroid/util/JsonReader;" {
         jsonreader_call(vm, name, args)
     } else if class == "Landroid/os/StatFs;" {
