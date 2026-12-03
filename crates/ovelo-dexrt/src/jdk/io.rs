@@ -2390,6 +2390,40 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                     _ => Vec::new(),
                 }
             };
+            if std::env::var("OVELO_WRITEDBG").is_ok() && bytes.len() <= 256 {
+                let hex: String = bytes.iter().take(48).map(|b| format!("{b:02x}")).collect();
+                let arrinfo = match args.get(1) {
+                    Some(&V::Ref(h)) => match vm.heap.get(h) {
+                        Some(Obj::Array { data, elem, .. }) => {
+                            let off = args.get(2).map(|v| i64v(*v).max(0) as usize).unwrap_or(0);
+                            let req = args.get(3).map(|v| i64v(*v).max(0) as usize).unwrap_or(0);
+                            let tail: String = data
+                                .iter()
+                                .skip(off + req)
+                                .take(32)
+                                .map(|v| format!("{:02x}", i64v(*v) as u8))
+                                .collect();
+                            format!(
+                                "arrlen={} elem={} off={} req={} tail={}",
+                                data.len(),
+                                elem,
+                                off,
+                                req,
+                                tail
+                            )
+                        }
+                        _ => "notarray".to_string(),
+                    },
+                    _ => "scalar".to_string(),
+                };
+                eprintln!(
+                    "[writedbg] write len={} argc={} {} hex={}",
+                    bytes.len(),
+                    args.len(),
+                    arrinfo,
+                    hex
+                );
+            }
             if let Some(Obj::Host {
                 state: HostState::File(f),
                 ..
