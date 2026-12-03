@@ -1295,6 +1295,19 @@ pub(crate) fn call(
     if class == SENSOR_RUNNER && name == "run" {
         return Ok(sensor_runner_run(vm, args));
     }
+    if crate::dbg_flag("OVELO_FRAGDBG")
+        && (class == "Landroid/app/FragmentManager;" || class == "Landroid/app/FragmentTransaction;")
+    {
+        let argdesc: Vec<String> = args
+            .iter()
+            .map(|a| match a {
+                V::I32(i) => format!("i32:{i:#x}"),
+                V::Ref(h) if *h != 0 => format!("ref:h{}({})", h, class_of(vm, *a)),
+                other => format!("{other:?}"),
+            })
+            .collect();
+        eprintln!("[fragdbg] call {class}.{name} argc={} args=[{}]", args.len(), argdesc.join(", "));
+    }
     Ok(if class == "Landroid/app/FragmentManager;" {
         fragment_manager_call(vm, name, args)
     } else if class == "Landroid/app/FragmentTransaction;" {
