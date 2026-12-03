@@ -259,9 +259,76 @@ fn blit_scaled(
 /// Launcher icon of another installed package — `loadIcon` /
 /// `getApplicationIcon` back it with this so home screens draw the
 /// real icon instead of a placeholder.
+fn icon_cache_key(path: &std::path::Path) -> Option<String> {
+    let md = std::fs::metadata(path).ok()?;
+    let mt = md
+        .modified()
+        .ok()?
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()?
+        .as_secs();
+    use std::collections::hash_map::DefaultHasher;
+    use std::hash::{Hash, Hasher};
+    let mut hh = DefaultHasher::new();
+    path.hash(&mut hh);
+    md.len().hash(&mut hh);
+    mt.hash(&mut hh);
+    Some(format!("{:x}", hh.finish()))
+}
+
+fn icon_cache_dir() -> Option<std::path::PathBuf> {
+    let home = std::env::var_os("HOME")?;
+    Some(std::path::PathBuf::from(home).join(".ovelo/store/iconcache"))
+}
+
+/// Read a cached decoded icon: 8-byte LE header (w,h) + rgba bytes.
+fn icon_cache_read(key: &str) -> Option<(u32, u32, std::rc::Rc<Vec<u8>>)> {
+    let path = icon_cache_dir()?.join(format!("{key}.rgba"));
+    let data = std::fs::read(path).ok()?;
+    if data.len() < 8 {
+        return None;
+    }
+    let w = u32::from_le_bytes(data[0..4].try_into().ok()?);
+    let h = u32::from_le_bytes(data[4..8].try_into().ok()?);
+    if data.len() != 8 + (w * h * 4) as usize {
+        return None;
+    }
+    Some((w, h, std::rc::Rc::new(data[8..].to_vec())))
+}
+
+fn icon_cache_write(key: &str, w: u32, h: u32, rgba: &[u8]) {
+    let Some(dir) = icon_cache_dir() else { return };
+    if std::fs::create_dir_all(&dir).is_err() {
+        return;
+    }
+    let mut out = Vec::with_capacity(8 + rgba.len());
+    out.extend_from_slice(&w.to_le_bytes());
+    out.extend_from_slice(&h.to_le_bytes());
+    out.extend_from_slice(rgba);
+    let _ = std::fs::write(dir.join(format!("{key}.rgba")), out);
+}
+
 pub(crate) fn package_icon_drawable(vm: &mut Vm, pkg: &str) -> Option<V> {
-    let bytes = std::fs::read(vm.installed_apk_paths.get(pkg)?).ok()?;
-    let decoded = crate::package_icon_rgba(&bytes);
+    let idbg = std::env::var_os("OVELO_ICONDBG").is_some();
+    let apk_path = vm.installed_apk_paths.get(pkg)?.clone();
+    if idbg {
+        eprintln!("[icondbg] enter pkg={pkg} path={apk_path:?}");
+    }
+    let key = icon_cache_key(std::path::Path::new(&apk_path));
+    let decoded = key
+        .as_deref()
+        .and_then(icon_cache_read)
+        .or_else(|| {
+            let bytes = std::fs::read(&apk_path).ok()?;
+            let d = crate::package_icon_rgba(&bytes)?;
+            if let Some(k) = &key {
+                icon_cache_write(k, d.0, d.1, &d.2);
+            }
+            Some(d)
+        });
+    if idbg {
+        eprintln!("[icondbg] decoded={}", decoded.is_some());
+    }
     let (w, h, rgba) = decoded?;
     let d = host(
         vm,
