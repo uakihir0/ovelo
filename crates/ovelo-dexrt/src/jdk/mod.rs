@@ -3148,11 +3148,6 @@ pub(crate) fn sfield(vm: &mut Vm, owner: &str, name: &str, ftype: &str) -> Optio
                 HostState::StrBuf(n.replace('_', "-")),
             ))
         }
-        ("Ljava/util/Locale;", "setDefault") => {
-            // Locale override — the runtime serves a single fixed locale,
-            // so the write is advisory; swallowing it is correct here.
-            return Some(None);
-        }
         ("Ljava/util/Locale;", "ENGLISH") => {
             return Some(host(
                 vm,
