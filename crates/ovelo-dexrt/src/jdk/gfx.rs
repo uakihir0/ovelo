@@ -4110,7 +4110,7 @@ fn guest_draw_ops_impl(vm: &mut Vm, view: u32, w: i32, h: i32, expand: bool) -> 
         static DUMPS: AtomicU32 = AtomicU32::new(0);
         // one dump every ~600 captures (frames) so evolution is visible
         // without drowning the log.
-        if DUMPS.fetch_add(1, Ordering::Relaxed) % 600 == 0 {
+        if DUMPS.fetch_add(1, Ordering::Relaxed).is_multiple_of(600) {
             if let Some(V::Ref(root)) = vm.get_object_field(
                 view,
                 "Landroidx/compose/ui/platform/AndroidComposeView;",

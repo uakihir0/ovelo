@@ -18,7 +18,7 @@ fn main() {
     }
     println!("placeable fields: {:?}", targets);
     for def in d.class_defs() {
-        let cdesc = d.type_descriptor(def.class_idx as u32).unwrap_or_default().to_string();
+        let cdesc = d.type_descriptor(def.class_idx).unwrap_or_default().to_string();
         let cd = match d.class_data(def) { Ok(c) => c, _ => continue };
         for enc in cd.direct_methods.iter().chain(cd.virtual_methods.iter()) {
             if enc.code_off == 0 { continue }

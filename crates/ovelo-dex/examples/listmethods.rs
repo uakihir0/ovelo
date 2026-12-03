@@ -7,7 +7,7 @@ fn main() {
     let d = DexFile::parse(bytes).unwrap();
     let cls = args[2].clone();
     for def in d.class_defs() {
-        let cdesc = d.type_descriptor(def.class_idx as u32).unwrap_or_default();
+        let cdesc = d.type_descriptor(def.class_idx).unwrap_or_default();
         if !cdesc.contains(&cls) { continue }
         println!("== {cdesc}");
         let cd = match d.class_data(def) { Ok(c) => c, _ => continue };

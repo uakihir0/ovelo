@@ -9,7 +9,7 @@ fn main() {
     let cls_filter = args.get(2).cloned().unwrap_or_default();
     let meth_filter = args.get(3).cloned().unwrap_or_default();
     for def in d.class_defs() {
-        let cdesc = d.type_descriptor(def.class_idx as u32).unwrap_or_default();
+        let cdesc = d.type_descriptor(def.class_idx).unwrap_or_default();
         if !cdesc.contains(&cls_filter) { continue }
         let cd = d.class_data(def).unwrap();
         for enc in cd.direct_methods.iter().chain(cd.virtual_methods.iter()) {
