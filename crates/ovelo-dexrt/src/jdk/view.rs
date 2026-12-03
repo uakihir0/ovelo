@@ -13971,7 +13971,11 @@ pub(crate) fn dispatch_touch(
                 );
             }
             let dr = vm.call_virtual(v, "dispatchTouchEvent", &[V::Ref(evt)]);
-            if matches!(dr, Ok(Some(rv)) if i32v(rv) != 0) {
+            let handled = matches!(dr, Ok(Some(rv)) if i32v(rv) != 0);
+            if dbg {
+                eprintln!("[touchdbg] h{v} dispatch result={handled}");
+            }
+            if handled {
                 return Ok(true);
             }
             // AOSP `View.dispatchTouchEvent` delegates unhandled events to
@@ -14896,7 +14900,12 @@ fn remove_adopted_roots(vm: &mut Vm, h: u32, depth: u32) {
     if h == 0 || depth > 128 {
         return;
     }
-    if pseudo_get(vm, h, P_POPUP_ROOT).is_none() {
+    // Window decor objects are canonical input roots even when a broken
+    // adoption path temporarily links content across windows. Treating
+    // them as ordinary inflated roots makes the activity vanish from hit
+    // testing as soon as a dialog decor is created.
+    let is_decor = vm.decor_roots.values().any(|root| *root == h);
+    if pseudo_get(vm, h, P_POPUP_ROOT).is_none() && !is_decor {
         vm.view_roots.retain(|r| *r != h);
     }
     for c in children(vm, h) {
@@ -18927,6 +18936,15 @@ pub(crate) fn dialog_dismiss(vm: &mut Vm, dialog: u32) {
         detach(vm, parent, V::Ref(root), false);
     }
     vm.view_roots.retain(|r| *r != root);
+    // Dialogs that install content through their real Window (notably
+    // Compose dialogs) also have a decor root independent of the legacy
+    // host panel. Dismissal must drop both, or the invisible full-window
+    // decor keeps intercepting every later touch.
+    if let Some(V::Ref(window)) = pseudo_get(vm, dialog, P_WINDOW) {
+        if let Some(V::Ref(decor)) = pseudo_get(vm, window, P_DECOR) {
+            vm.view_roots.retain(|r| *r != decor);
+        }
+    }
     pseudo_set(vm, dialog, P_POPUP_ROOT, V::Ref(0));
     mark_layout_requested(vm, root);
 }
