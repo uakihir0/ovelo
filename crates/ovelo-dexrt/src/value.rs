@@ -754,6 +754,11 @@ pub struct Heap {
 }
 
 impl Heap {
+    /// Iterate live objects for diagnostics.
+    pub fn iter_objs(&self) -> impl Iterator<Item = &Obj> {
+        self.objs.iter().filter_map(|o| o.as_ref())
+    }
+
     /// Allocate; returns the handle (1-based; 0 is reserved for null).
     pub fn alloc(&mut self, o: Obj) -> u32 {
         if let Some(h) = self.free.pop() {
