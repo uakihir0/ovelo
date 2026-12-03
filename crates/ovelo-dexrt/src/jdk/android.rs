@@ -5102,6 +5102,53 @@ pub(crate) fn call(
                 }
             }
             "setInterpolator" => Some(None),
+            "getTarget" => {
+                // The configured ObjectAnimator target — hit-testing and
+                // animation-cleanup paths read it back (stubbed null made
+                // MF's item-animator cleanup bail out).
+                let t = args
+                    .first()
+                    .copied()
+                    .and_then(|v| match v {
+                        V::Ref(h) => vm.animators.get(&h).map(|st| st.target),
+                        _ => None,
+                    })
+                    .unwrap_or(0);
+                Some(Some(V::Ref(t)))
+            }
+            "getAnimatedFraction" => {
+                // Wall-clock fraction of the running animation; animators
+                // driven to completion answer 1.
+                let f = args
+                    .first()
+                    .copied()
+                    .and_then(|v| match v {
+                        V::Ref(h) => vm.animators.get(&h).map(|st| {
+                            if st.started_at == 0 || st.duration == 0 {
+                                if st.started_at == 0 { 0.0f32 } else { 1.0 }
+                            } else {
+                                let el = crate::jdk::now_ms() as u64 - st.started_at;
+                                (el as f32 / st.duration as f32).min(1.0)
+                            }
+                        }),
+                        _ => None,
+                    })
+                    .unwrap_or(1.0);
+                Some(Some(V::F32(f)))
+            }
+            "getAnimatedValue" => {
+                // The current interpolated value — end-driven animators
+                // answer their final configured value.
+                let v = args
+                    .first()
+                    .copied()
+                    .and_then(|vv| match vv {
+                        V::Ref(h) => vm.animators.get(&h).and_then(|st| st.values.last().copied()),
+                        _ => None,
+                    })
+                    .unwrap_or(1.0);
+                Some(Some(V::F32(v)))
+            }
             "addUpdateListener" | "addListener" | "addPauseListener" => {
                 if let (Some(V::Ref(this)), Some(V::Ref(l))) = (args.first(), args.get(1)) {
                     if *l != 0 {
