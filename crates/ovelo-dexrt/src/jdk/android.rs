@@ -12318,11 +12318,31 @@ fn pm_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 vm,
                 args.get(1).copied().unwrap_or(V::Ref(0)),
             ))),
-            "getServiceInfo" => Some(Some(host(
-                vm,
-                "Landroid/content/pm/ServiceInfo;",
-                HostState::Empty,
-            ))),
+            "getServiceInfo" => {
+                // A declared-but-metadata-less service yields a null
+                // metaData on real android and appcompat's locale probe
+                // NPEs unboxing the never-assigned fallback; an empty
+                // Bundle reads the same defaults without the crash.
+                let h = vm.alloc_host("Landroid/content/pm/ServiceInfo;", HostState::Empty);
+                let bundle = vm.alloc_host("Landroid/os/Bundle;", HostState::Map(Vec::new()));
+                pseudo_set(vm, h, crate::P_META, V::Ref(bundle));
+                if let Some(fidx) = vm
+                    .field_index_of("Landroid/content/pm/ServiceInfo;", "metaData")
+                    .map(|g| vm.canon_field(g))
+                {
+                    pseudo_set(vm, h, fidx, V::Ref(bundle));
+                }
+                // ServiceInfo inherits ComponentInfo/PkgItemInfo fields
+                // that guests may read — the field index only exists
+                // when the dex references it, so mint both spellings.
+                if let Some(fidx) = vm
+                    .field_index_of("Landroid/content/pm/ComponentInfo;", "metaData")
+                    .map(|g| vm.canon_field(g))
+                {
+                    pseudo_set(vm, h, fidx, V::Ref(bundle));
+                }
+                Some(Some(V::Ref(h)))
+            }
             "getReceiverInfo" => Some(Some(host(
                 vm,
                 "Landroid/content/pm/ActivityInfo;",

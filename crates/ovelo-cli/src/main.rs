@@ -1309,6 +1309,13 @@ fn drain_pending_activity(
         match vm.instantiate(&next) {
             Ok(h2) => {
                 println!("activity {} (started)", disp(&next));
+                // Same attach ordering as the initial launch — runtime
+                // startActivity targets rely on attachBaseContext
+                // injection just as much.
+                if let Err(e) = vm.call_virtual(h2, "attachBaseContext", &[ovelo_dexrt::V::Ref(h2)])
+                {
+                    println!("activity attachBaseContext failed: {e}");
+                }
                 if *this != 0 && *this != h2 && !vm.is_finishing(*this) {
                     vm.activity_themes.insert(*this, prev_theme);
                     vm.activity_back.push(*this);
@@ -2237,7 +2244,19 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                             println!("application {app} onCreate failed: {e}");
                         }
                     }
-                    v.instantiate(&desc).map(|h| (v, h))
+                    v.instantiate(&desc).map(|h| {
+                        // ActivityThread.attach runs attachBaseContext
+                        // before onCreate: activities that inject
+                        // themselves there (myexpenses BaseActivity)
+                        // otherwise run their whole lifecycle
+                        // uninitialized.
+                        if let Err(e) =
+                            v.call_virtual(h, "attachBaseContext", &[ovelo_dexrt::V::Ref(app_h)])
+                        {
+                            println!("activity attachBaseContext failed: {e}");
+                        }
+                        (v, h)
+                    })
                 })
                 .map_err(|e| {
                     println!("guest    {desc_safe} not dispatched: {e}");
