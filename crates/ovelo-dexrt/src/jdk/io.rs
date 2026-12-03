@@ -2995,8 +2995,12 @@ fn file_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
                     *state = HostState::Path(joined);
                 }
             }
-            // Void: the class-not-in-DEX stub already answers handled.
-            None
+            // Handled with a void return: a bare `None` arm collapses
+            // through the outer `.map(Some)` to unhandled, so every
+            // File construction fell through to the stub placeholder
+            // (1383 hits in one Material Files startup — the single
+            // largest stub source) after walking the ancestor chain.
+            return Some(None);
         }
         "getPath" | "toString" => {
             if std::env::var("OVELO_FILEDBG").is_ok() {
