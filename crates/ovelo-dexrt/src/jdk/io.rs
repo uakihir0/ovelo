@@ -2395,6 +2395,29 @@ fn options_include(vm: &mut Vm, args: &[V], idx: usize, needle: &str) -> bool {
         .any(|v| v_to_s(vm, *v).to_ascii_uppercase().contains(needle))
 }
 
+/// Open a directory listing as a DirectoryStream carrier: entries are
+/// resolved eagerly into guest-absolute child Paths so iteration order
+/// and content match the host directory at open time.
+fn open_directory_stream(vm: &mut Vm, guest: &str) -> V {
+    let mut items: Vec<V> = Vec::new();
+    let dir = fspath(vm, guest);
+    if let Ok(rd) = std::fs::read_dir(&dir) {
+        let mut names: Vec<String> = rd
+            .flatten()
+            .map(|e| e.file_name().to_string_lossy().to_string())
+            .collect();
+        names.sort();
+        for name in names {
+            let child = format!("{}/{}", guest.trim_end_matches('/'), name);
+            items.push(host(vm, "Ljava/nio/file/Path;", HostState::Path(child)));
+        }
+    }
+    if crate::dbg_flag("OVELO_FILEDBG") {
+        eprintln!("[filedbg] newDirectoryStream {guest} -> {} entries", items.len());
+    }
+    host(vm, "Ljava/nio/file/DirectoryStream;", HostState::List(items))
+}
+
 fn nio_file_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     if class == "Ljava/nio/file/FileSystem;" {
         // Glue surface: a path's filesystem object. Real usage in the
@@ -2490,6 +2513,10 @@ fn nio_file_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<
                     _ => p.is_file(),
                 };
                 Some(V::I32(yes as i32))
+            }
+            "newDirectoryStream" => {
+                let guest = arg_path(vm);
+                Some(open_directory_stream(vm, &guest))
             }
             // DataStore commits preferences with write-tmp + atomic
             // rename through the PROVIDER (desugared java8.nio backport) —
@@ -2652,6 +2679,36 @@ fn nio_file_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<
             _ => return Ok(None),
         }));
     }
+    if class == "Ljava/nio/file/DirectoryStream;" {
+        let this = args.first().copied().unwrap_or(V::Ref(0));
+        return Ok(Some(match name {
+            // Entries are snapshotted into the host List at open time —
+            // iteration replays that snapshot through the generic
+            // host-iterator machinery (collect.rs).
+            "iterator" => {
+                let h = match this {
+                    V::Ref(h) => h,
+                    _ => 0,
+                };
+                let items: Vec<V> = match vm.heap.get(h) {
+                    Some(Obj::Host {
+                        state: HostState::List(l),
+                        ..
+                    }) => l.clone(),
+                    _ => Vec::new(),
+                };
+                // No P_ITER_SOURCE wiring: the listing is a read-only
+                // snapshot, so remove()/live-list tracking does not apply.
+                Some(host(
+                    vm,
+                    "Ljava/util/Iterator;",
+                    HostState::Iter(std::rc::Rc::new(items), 0),
+                ))
+            }
+            "close" => None,
+            _ => return Ok(None),
+        }));
+    }
     if class == "Ljava/nio/file/Files;" {
         let path_at = |idx: usize| args.get(idx).copied().and_then(|v| path_text(vm, v));
         return Ok(Some(match name {
@@ -2699,6 +2756,10 @@ fn nio_file_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<
                 let p = path_at(0).map(|p| fspath(vm, &p)).unwrap_or_default();
                 let _ = std::fs::create_dir_all(p);
                 Some(args.first().copied().unwrap_or(V::Ref(0)))
+            }
+            "newDirectoryStream" => {
+                let guest = path_at(0).unwrap_or_default();
+                Some(open_directory_stream(vm, &guest))
             }
             "delete" | "deleteIfExists" => {
                 let guest = path_at(0).unwrap_or_default();
