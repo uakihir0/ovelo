@@ -4868,7 +4868,25 @@ pub(crate) fn call(
             "getInterpolator" => Some(Some(V::Ref(0))),
             "jumpToCurrentState" => Some(None),
             "getDuration" => Some(Some(V::I64(300))),
-            "getAnimatedValue" => Some(Some(V::Ref(0))),
+            "getAnimatedValue" => {
+                // Update listeners read the current fraction through
+                // here — returning null skips the alpha application in
+                // RecyclerView's item animator even when listeners fire.
+                if let Some(V::Ref(this)) = args.first() {
+                    let v = vm
+                        .animators
+                        .get(this)
+                        .and_then(|st| st.values.last().copied())
+                        .unwrap_or(1.0);
+                    Some(Some(host(
+                        vm,
+                        "Ljava/lang/Float;",
+                        HostState::Slot(V::F32(v)),
+                    )))
+                } else {
+                    Some(Some(V::Ref(0)))
+                }
+            }
             "play" | "playTogether" | "playSequentially" => Some(Some(args[0])),
             "clone" => Some(Some(args[0])),
             _ => None,
