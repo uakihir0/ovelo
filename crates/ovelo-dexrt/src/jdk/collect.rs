@@ -1457,6 +1457,22 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
                 &[args[0], args.get(2).copied().unwrap_or(V::I32(0)), args[1]],
             );
         }
+        "elements" => {
+            // Vector.elements() — legacy Enumeration over the backing
+            // items (distinct from Hashtable.keys/elements in map_call).
+            let items: Vec<V> = match vm.heap.get(h) {
+                Some(Obj::Host {
+                    state: HostState::List(l),
+                    ..
+                }) => l.clone(),
+                _ => vec![],
+            };
+            return Ok(Some(Some(host(
+                vm,
+                "Ljava/util/Enumeration;",
+                HostState::Iter(std::rc::Rc::new(items), 0),
+            ))));
+        }
         "copyInto" => {
             // copyInto(Object[]) — arraycopy of the backing elements.
             if let Some(&V::Ref(dst)) = args.get(1) {

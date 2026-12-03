@@ -3257,6 +3257,16 @@ pub(crate) fn call(
             "isExternalStorageManager" => Some(Some(V::I32(1))),
             _ => Some(None),
         }
+    } else if class == "Landroid/system/Os;" {
+        // android.system Os — POSIX-ish surface; the runtime is
+        // single-process, so ids are constants and most calls have
+        // libcore fallbacks that never reach here.
+        match name {
+            "gettid" | "getpid" | "getuid" | "geteuid" | "getgid" | "getegid" => {
+                Some(Some(V::I32(1)))
+            }
+            _ => None,
+        }
     } else if class == "Landroid/system/OsConstants;" {
         // Mode-bit predicates — asm-generic values, no per-version drift.
         let bits = |m: i32| -> (i32, i32) { (m & 0o170000, m) };

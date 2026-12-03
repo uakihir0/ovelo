@@ -19,6 +19,20 @@ pub(crate) fn call(
     } else if desc_is_a(class, "Ljava/io/PrintStream;") || desc_is_a(class, "Ljava/io/PrintWriter;")
     {
         print_call(vm, name, sig, args)
+    } else if class == "Ljava/security/Provider;" {
+        // Provider metadata — BouncyCastle-style registration probes read
+        // the name back for logging/dedup.
+        match name {
+            "getName" => Some(Some(match args.first().copied() {
+                Some(V::Ref(h)) => pseudo_get(vm, h, P_DATA)
+                    .filter(|v| matches!(v, V::Ref(x) if *x != 0))
+                    .unwrap_or_else(|| jstr(vm, "BC")),
+                _ => jstr(vm, "BC"),
+            })),
+            "getVersion" | "getVersionStr" => Some(Some(jstr(vm, "1.0"))),
+            "getInfo" => Some(Some(jstr(vm, "ovelo security provider"))),
+            _ => None,
+        }
     } else if class == "Ljava/security/Security;" {
         match name {
             // Provider registration — ovelo's crypto surface is builtin,
@@ -8068,6 +8082,19 @@ fn inet_host_port(vm: &Vm, v: V) -> Option<(String, u16)> {
 
 fn inet_address_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
     match name {
+        "getLocalHost" | "getLoopbackAddress" => Some(Some(host(
+            vm,
+            "Ljava/net/InetAddress;",
+            HostState::StrBuf("localhost".into()),
+        ))),
+        "getAddress" => {
+            // 127.0.0.1 as signed bytes — the only address the loopback
+            // model carries.
+            let vals: Vec<V> = [127i8, 0, 0, 1].iter().map(|b| V::I32(*b as i32)).collect();
+            Some(Some(arr(vm, "B", vals)))
+        }
+        "isLoopbackAddress" => Some(Some(V::I32(1))),
+        "isAnyLocalAddress" | "isMulticastAddress" => Some(Some(V::I32(0))),
         "getByName" | "getByAddress" => {
             let host_name_s = args
                 .first()
