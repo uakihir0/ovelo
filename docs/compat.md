@@ -59,6 +59,13 @@ Legend:
 | Neumorphic Calculator | `com.neumorphic.calculator` | ⛔ | Flutter app — the entire UI runs in `libflutter.so`'s Dart VM, outside the dex runtime's scope |
 | AntennaPod | `de.danoeh.antennapod` | 🟢 | **Renders real UI**: welcome screen centered with app icon, "Welcome to AntennaPod!" text, hint arrow graphic. Splash→MainActivity works (RxJava subscribeOn→observeOn→Handler chain). Fixed: Callable-only drain dispatch, setTheme, generateViewId, foreign-LP wrap, sw600dp qualifier selection |
 | Privacy Friendly Solitaire | `org.secuso.privacyfriendlysolitaire` | 🟢 | Real UI visually verified — welcome screen with card suit vector images, headline, description, SKIP/NEXT buttons, page dots |
+| Little Music Player | `com.martinmimigames.littlemusicplayer` | 🟡 | Structure renders fully (headings, instructions, button) but text nearly invisible — night hardcode resolves light-theme text to light colors; OVELO_DAYMODE=1 renders everything crisply (night-mode color mismatch, not a draw defect) |
+| SubRead Dictionary | `space.subread.dictionary` | 🟢 | Setup screen renders perfectly — title, multi-paragraph text, section headers, styled buttons, dividers, empty states all correct |
+| Hayago | `com.biotstoiq.hayago` | 🟡 | Timer UI renders — large digit text, icons, labels present; row overlap measure defect (same family as diary/currency) |
+| Packages Info | `com.oF2pks.applicationsinfo` | 🟡 | Action bar + title render; package list empty — ovelo's PackageManager enumerates zero packages (correct for empty inventory, needs enumeration support) |
+| Scribe4 | `eu.veldsoft.scribe4` | 🟢 | Splash/menu screen renders fully — rich image content (slot-game art, PLAY NOW button) pixel-complete |
+| Simple Chess Clock | `com.chessclock.android` | 🟡 | Layout structure renders (two player buttons) but clock digit text missing; identical in day mode |
+| Bad Pixels | `tk.al54.dev.badpixels` | 🟢 | Correct initial state — black fullscreen, centered white title/instructions/version text |
 | Signboard | `com.veszelovszki.signboard` | 🟢 | Big-text display renders exactly right — black fullscreen with centered white placeholder text |
 | Alarm Klock | `com.angrydoughnuts.android.alarmclock` | 🟢 | Real UI: title bar with overflow menu, correct empty alarm list state, add-alarm button — layout correct |
 | Next (pcinpact) | `com.pcinpact` | 🟡 | Real about dialog renders (title, French descriptive text, buttons, actionbar icons) but text/buttons overlap and actionbar title clipped |
