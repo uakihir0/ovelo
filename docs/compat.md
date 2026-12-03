@@ -92,6 +92,9 @@ Legend:
 | Print | `org.billthefarmer.print` | 🟢 | Real UI visually verified — rich text document with printer image, bold headings, hyperlinks, bulleted lists all render |
 | Gurgle | `org.billthefarmer.gurgle` | 🟢 | Real UI visually verified — word-game grid, full QWERTY keyboard, action bar icons all render |
 | Gridle | `org.billthefarmer.gridle` | 🟢 | Real UI visually verified — letter grid with green/yellow/grey game-state coloring, score, action bar all render |
+| Gurgle (billthefarmer) | `org.billthefarmer.gurgle` | 🟢 | Real UI visually verified — Wordle-style game renders completely: 6×5 letter grid, full QWERTY keyboard rows, toolbar with hamburger/refresh/share icons — custom-drawn game views correct |
+| Shorty (billthefarmer) | `org.billthefarmer.shorty` | 🟢 | Real UI visually verified — full shortcut-creation UI: toolbar, Play/Stop/Pause/Resume checkboxes, station name/url input fields, Cancel/Create buttons all render coherently |
+| Editor (billthefarmer) | `org.billthefarmer.editor` | 🟡 | Toolbar renders correctly (edit/new/open icons); text editing area blank — unverified whether empty-document state renders correctly |
 | Buses | `org.billthefarmer.buses` | 🟢 | Real UI visually verified — full OpenStreetMap tile map renders with city labels, roads, scale bar, attribution, action bar icons, location button |
 | Privacy Friendly Notes | `org.secuso.privacyfriendlynotes` | 🟢 | Real UI visually verified — welcome screen with notepad image, headline, description, Skip/Next buttons, page dots |
 | Melodeon | `org.billthefarmer.melodeon` | 🟢 | Real UI visually verified — bellows background image, melody + bass button boards, action bar with settings gear and key selector all render |
