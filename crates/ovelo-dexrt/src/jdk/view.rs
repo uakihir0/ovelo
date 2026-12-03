@@ -4120,6 +4120,13 @@ pub(crate) fn call(
                     0,
                 )
             };
+            if crate::dbg_flag("OVELO_VIEWDBG") {
+                eprintln!(
+                    "[viewdbg] mc h{this} child={:?} cls={}",
+                    child,
+                    vm.dbg_class_of(child)
+                );
+            }
             measure_child(vm, this, child, pw, w_used, ph, h_used, margins);
             Some(None)
         }
