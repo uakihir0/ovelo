@@ -16494,8 +16494,81 @@ mod host_field_tests {
             let r = textutils_call(&mut vm, "getLayoutDirectionFromLocale", &[V::Ref(lh)]);
             match r {
                 Ok(Some(Some(V::I32(d)))) => assert_eq!(d, want, "locale {tag}"),
-                other => panic!("unexpected result for {tag}"),
+                _ => panic!("unexpected result for {tag}"),
             }
+        }
+    }
+
+    // Os.socketpair must wire genuine, distinct host fd ints into both
+    // FileDescriptor arguments — LocalSocket in-process IPC (Material
+    // Files' root probe) reads/writes/polls them as kernel objects.
+    #[test]
+    fn socketpair_writes_distinct_real_fds() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let d1 = host(&mut vm, "Ljava/io/FileDescriptor;", HostState::Empty);
+        let d2 = host(&mut vm, "Ljava/io/FileDescriptor;", HostState::Empty);
+        let r = call(
+            &mut vm,
+            "Landroid/system/Os;",
+            "socketpair",
+            "(IIILjava/io/FileDescriptor;Ljava/io/FileDescriptor;)V",
+            &[V::I32(1), V::I32(1), V::I32(0), d1, d2],
+        );
+        assert!(matches!(r, Ok(Some(None))), "socketpair is void-handled");
+        let f1v = if let (V::Ref(h1), V::Ref(h2)) = (d1, d2) {
+            let a = pseudo_get(&vm, h1, P_META);
+            let b = pseudo_get(&vm, h2, P_META);
+            match (a, b) {
+                (Some(V::I32(x)), Some(V::I32(y))) => {
+                    assert!(x >= 0 && y >= 0, "fds must be valid host ints");
+                    assert_ne!(x, y, "socketpair ends must be distinct");
+                    Some((x, y))
+                }
+                _ => None,
+            }
+        } else {
+            None
+        };
+        assert!(f1v.is_some(), "both descriptors must carry P_META fd ints");
+    }
+
+    // AccountManager.getAccounts answers an empty (non-null) array when no
+    // accounts exist — guests iterate the result and null would crash
+    // sync-setup probes (tasks.org).
+    #[test]
+    fn account_manager_answers_empty_nonnull_accounts() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let r = call(
+            &mut vm,
+            "Landroid/accounts/AccountManager;",
+            "getAccounts",
+            "()[Landroid/accounts/Account;",
+            &[],
+        );
+        match r {
+            Ok(Some(Some(V::Ref(h)))) if h != 0 => match vm.heap.get(h) {
+                Some(Obj::Array { data, .. }) => assert!(data.is_empty()),
+                _ => panic!("getAccounts must answer an array object"),
+            },
+            _ => panic!("getAccounts must answer a non-null array ref"),
         }
     }
 }
