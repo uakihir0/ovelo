@@ -10896,14 +10896,23 @@ fn resources_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
                 }
                 Some(Some(ta))
             }
-            "getResourceName" => Some(Some(
+            "getResourceName" => {
+                // AOSP throws NotFoundException for ids that don't resolve —
+                // callers probe candidate ids in retry loops that only
+                // terminate when the lookup throws (androidx appcompat's
+                // collision-free id allocation spins forever otherwise).
                 match vm.apk_res.as_ref().and_then(|r| {
                     r.resource_name(i64v(args.get(1).copied().unwrap_or(V::I32(0))) as u32)
                 }) {
-                    Some(n) => jstr(vm, &n),
-                    None => jstr(vm, ""),
-                },
-            )),
+                    Some(n) => Some(Some(jstr(vm, &n))),
+                    None => {
+                        return Err(vm.throw_builtin(
+                            "Landroid/content/res/Resources$NotFoundException;",
+                            "resource id not found",
+                        ))
+                    }
+                }
+            }
             "getResourceEntryName" => {
                 let n = vm
                     .apk_res
@@ -10915,7 +10924,15 @@ fn resources_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
                 if crate::dbg_flag("OVELO_VIEWDBG") {
                     eprintln!("[viewdbg] getResourceEntryName({:?}) -> {n:?}", args.get(1));
                 }
-                Some(Some(jstr(vm, n.as_deref().unwrap_or(""))))
+                match n {
+                    Some(n) => Some(Some(jstr(vm, &n))),
+                    None => {
+                        return Err(vm.throw_builtin(
+                            "Landroid/content/res/Resources$NotFoundException;",
+                            "resource id not found",
+                        ))
+                    }
+                }
             }
             "getResourceTypeName" => {
                 let n = vm
@@ -10925,7 +10942,15 @@ fn resources_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
                         r.type_name(i64v(args.get(1).copied().unwrap_or(V::I32(0))) as u32)
                     })
                     .map(str::to_string);
-                Some(Some(jstr(vm, n.as_deref().unwrap_or(""))))
+                match n {
+                    Some(n) => Some(Some(jstr(vm, &n))),
+                    None => {
+                        return Err(vm.throw_builtin(
+                            "Landroid/content/res/Resources$NotFoundException;",
+                            "resource id not found",
+                        ))
+                    }
+                }
             }
             "getResourcePackageName" => {
                 let n = vm
