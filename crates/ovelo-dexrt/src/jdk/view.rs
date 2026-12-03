@@ -3886,7 +3886,8 @@ pub(crate) fn call(
             if let Some(V::Ref(cb)) = args.get(1).copied() {
                 if cb != 0 {
                     if crate::dbg_flag("OVELO_DRAINDBG") {
-                        eprintln!("[drain] push framecb h{cb} delay={delay}");
+                        let dup = vm.frame_callbacks.iter().any(|(h, _)| *h == cb);
+                        eprintln!("[drain] push framecb h{cb} delay={delay} dup={dup}");
                     }
                     vm.frame_callbacks
                         .push((cb, (now_ms() + delay.max(0)) as u64));
