@@ -841,6 +841,10 @@ pub(crate) struct AnimState {
     pub update_listeners: Vec<u32>,
     /// AnimatorListener handles.
     pub listeners: Vec<u32>,
+    /// Wall-clock start ms once `start`/`end` fires (0 = not started).
+    pub started_at: u64,
+    /// Configured duration ms (completion deadline from started_at).
+    pub duration: u64,
 }
 
 /// Read the elements of a guest float[]/int[] array object, or None
@@ -862,27 +866,50 @@ fn float_array_values(vm: &Vm, h: u32) -> Option<Vec<f32>> {
 /// reach its final state rather than leaving views permanently
 /// invisible when frames never interpolate.
 fn run_animator_to_end(vm: &mut Vm, this: u32) {
-    let Some(st) = vm.animators.remove(&this) else {
+    let Some(st) = vm.animators.get_mut(&this) else {
         return;
     };
+    st.started_at = 0;
     let final_v = st.values.last().copied().unwrap_or(1.0);
+    let (target, property, update_listeners, listeners) = (
+        st.target,
+        st.property.clone(),
+        st.update_listeners.clone(),
+        st.listeners.clone(),
+    );
     // ObjectAnimator: apply the property directly on the target.
-    if st.target != 0 && !st.property.is_empty() {
-        let mut chars = st.property.chars();
+    if target != 0 && !property.is_empty() {
+        let mut chars = property.chars();
         if let Some(first) = chars.next() {
             let setter = format!("set{}{}", first.to_uppercase(), chars.as_str());
-            let _ = vm.call_virtual(st.target, &setter, &[V::F32(final_v)]);
+            let _ = vm.call_virtual(target, &setter, &[V::F32(final_v)]);
         }
     }
     // Update listeners receive the animator with its final value.
-    let boxed = host(vm, "Ljava/lang/Float;", HostState::Slot(V::F32(final_v)));
-    for l in &st.update_listeners {
+    for l in &update_listeners {
         let _ = vm.call_virtual(*l, "onAnimationUpdate", &[V::Ref(this)]);
-        let _ = boxed;
     }
     // End listeners fire so animation completion machinery proceeds.
-    for l in &st.listeners {
+    for l in &listeners {
         let _ = vm.call_virtual(*l, "onAnimationEnd", &[V::Ref(this)]);
+    }
+}
+
+/// Complete due animators — called once per drain pass. Started
+/// animators whose duration has elapsed apply their end state here
+/// rather than synchronously inside `start`, matching the platform's
+/// asynchronous frame-driven completion closely enough for animation-
+/// gated machinery without re-entering guest state mid-layout.
+pub(crate) fn drain_animators(vm: &mut Vm) {
+    let now = crate::jdk::now_ms() as u64;
+    let due: Vec<u32> = vm
+        .animators
+        .iter()
+        .filter(|(_, st)| st.started_at != 0 && now.saturating_sub(st.started_at) >= st.duration)
+        .map(|(h, _)| *h)
+        .collect();
+    for h in due {
+        run_animator_to_end(vm, h);
     }
 }
 
@@ -4685,6 +4712,8 @@ pub(crate) fn call(
                     property: String::new(),
                     update_listeners: vec![],
                     listeners: vec![],
+                    started_at: 0,
+                    duration: 300,
                 };
                 for a in args {
                     match a {
@@ -4745,13 +4774,20 @@ pub(crate) fn call(
                     } else {
                         None
                     };
-                    if target_v.is_some() || prop_v.is_some() || vals_v.is_some() {
+                    let dur_v = if name == "setDuration" {
+                        Some(i64v(args.get(1).copied().unwrap_or(V::I64(300))) as u64)
+                    } else {
+                        None
+                    };
+                    if target_v.is_some() || prop_v.is_some() || vals_v.is_some() || dur_v.is_some() {
                         let st = vm.animators.entry(*this).or_insert_with(|| AnimState {
                             values: vec![],
                             target: 0,
                             property: String::new(),
                             update_listeners: vec![],
                             listeners: vec![],
+                            started_at: 0,
+                            duration: 300,
                         });
                         if let Some(t) = target_v {
                             st.target = t;
@@ -4761,6 +4797,9 @@ pub(crate) fn call(
                         }
                         if let Some(f) = vals_v {
                             st.values = f;
+                        }
+                        if let Some(d) = dur_v {
+                            st.duration = d;
                         }
                     }
                 }
@@ -4783,6 +4822,8 @@ pub(crate) fn call(
                             property: String::new(),
                             update_listeners: vec![],
                             listeners: vec![],
+                            started_at: 0,
+                            duration: 300,
                         });
                         if name == "addUpdateListener" {
                             st.update_listeners.push(*l);
@@ -4796,11 +4837,15 @@ pub(crate) fn call(
             "removeUpdateListener" | "removeListener" | "removeAllListeners" => Some(None),
             "start" => {
                 if let Some(V::Ref(this)) = args.first() {
-                    run_animator_to_end(vm, *this);
+                    if let Some(st) = vm.animators.get_mut(this) {
+                        st.started_at = crate::jdk::now_ms() as u64;
+                    }
                 }
                 Some(None)
             }
             "end" => {
+                // `end` is documented to apply the final state
+                // immediately — synchronous completion is correct here.
                 if let Some(V::Ref(this)) = args.first() {
                     run_animator_to_end(vm, *this);
                 }

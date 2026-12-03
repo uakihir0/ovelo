@@ -721,6 +721,13 @@ pub struct Vm {
     /// so animation-gated machinery (RecyclerView item animator alpha)
     /// completes instead of leaving views permanently invisible.
     pub(crate) animators: HashMap<u32, crate::jdk::android::AnimState>,
+    /// Last enqueue-time thread attribution per runnable handle. A
+    /// coroutine continuation is the same object across suspensions, so
+    /// this survives park/wake cycles: a continuation dispatched to the
+    /// main executor must resume on main (thread-local snapshot state),
+    /// while IO/Default continuations must stay worker-attributed —
+    /// Room refuses database access on the main thread.
+    pub(crate) runnable_main: HashMap<u32, bool>,
     /// Handles currently sitting in `delayed_runnables` whose deadline
     /// is interruptible — `wake_parked` promotes these early.
     pub(crate) unparkable_delayed: hashbrown::HashSet<u32>,
@@ -1329,6 +1336,7 @@ impl Vm {
             coroutine_sleepers: HashMap::new(),
             coroutine_ready: hashbrown::HashSet::new(),
             animators: HashMap::new(),
+            runnable_main: HashMap::new(),
             worker_waiters: HashMap::new(),
             queue_waiters: HashMap::new(),
             stable_worker_vm: false,
@@ -2795,6 +2803,7 @@ impl Vm {
         if std::env::var("OVELO_DRAINDBG").is_ok() {
             eprintln!("[drain] enqueue h{} main={}", r, on_main);
         }
+        self.runnable_main.insert(r, on_main);
         self.reparked.clear();
         // A delayed slot that represents this runnable's interrupted
         // park is not an independent post. Drop it when the same
@@ -3449,6 +3458,7 @@ impl Vm {
             // instead of running an unbounded inner pass.
             jdk::http::drain_coil(self);
             jdk::android::drain_jobs(self);
+            jdk::android::drain_animators(self);
             jdk::view::drain_toasts(self);
             // Deferred recreate relaunches: AOSP tears the activity down
             // and rebuilds it after the current dispatch completes. The
@@ -3591,13 +3601,13 @@ impl Vm {
                 // scheduler workers are the only genuinely worker-
                 // attributed runnables; everything else keeps main
                 // attribution, mirroring the doFrame pinning below.
-                let is_worker = self
-                    .heap
-                    .class_of(r)
-                    .and_then(|ci| self.type_desc_of(ci).ok())
-                    .map(|d| d.contains("CoroutineScheduler"))
-                    .unwrap_or(false);
-                (r, !is_worker)
+                // Prefer the recorded enqueue-time attribution (the
+                // continuation object is stable across suspensions);
+                // fall back to worker for unknown handles — kotlinx
+                // dispatcher continuations must NOT run main-attributed
+                // or main-thread checkers (Room) throw.
+                let on_main = self.runnable_main.get(&r).copied().unwrap_or(false);
+                (r, on_main)
             } else {
                 // Android normally gives workers their own threads. On this
                 // cooperative VM strict FIFO is not fair: Compose re-posts
