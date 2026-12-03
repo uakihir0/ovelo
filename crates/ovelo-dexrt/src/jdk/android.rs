@@ -9535,7 +9535,27 @@ fn prefs_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             "putString" | "putInt" | "putLong" | "putFloat" | "putBoolean" | "putStringSet" => {
                 // Android editors stage writes; only commit/apply publishes
                 // them to the shared backing map and disk.
-                map_put(vm, h, args[1], args[2]);
+                // Values are boxed: Android stores boxed objects in the
+                // preference map, and migration code iterating getAll()
+                // calls getClass() on values to type-check them (counter's
+                // u20.b) — a raw primitive can't receive a virtual
+                // dispatch, surfacing as a null receiver that NPEs the
+                // whole Application onCreate. Unboxed again on read.
+                let value = match (name, args.get(2).copied()) {
+                    ("putInt", Some(V::I32(i))) => boxed_integer(vm, i),
+                    ("putBoolean", Some(V::I32(i))) => boxed_boolean(vm, i != 0),
+                    ("putLong", Some(V::I64(l))) => {
+                        host(vm, "Ljava/lang/Long;", HostState::Slot(V::I64(l)))
+                    }
+                    ("putLong", Some(V::I32(i))) => {
+                        host(vm, "Ljava/lang/Long;", HostState::Slot(V::I64(i as i64)))
+                    }
+                    ("putFloat", Some(V::F32(f))) => {
+                        host(vm, "Ljava/lang/Float;", HostState::Slot(V::F32(f)))
+                    }
+                    (_, v) => v.unwrap_or(V::Ref(0)),
+                };
+                map_put(vm, h, args[1], value);
                 Some(Some(args[0]))
             }
             "remove" | "clear" => {
@@ -9619,6 +9639,10 @@ fn prefs_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 let v = map_get(vm, h, args[1])
                     .or_else(|| args.get(2).copied())
                     .unwrap_or(V::I32(0));
+                let v = match v {
+                    V::Ref(rh) if rh != 0 => slot_of(vm, rh).unwrap_or(v),
+                    _ => v,
+                };
                 Some(Some(match name {
                     "getLong" => V::I64(i64v(v)),
                     "getFloat" => V::F32(f64v(v) as f32),
@@ -15162,28 +15186,28 @@ fn prefs_file(vm: &mut Vm, file: &str) -> V {
                 continue;
             };
             let key = jstr(vm, &name);
+            // Values load boxed for the same reason editor writes are
+            // boxed: getAll() consumers type-check with getClass().
             let v = if line.starts_with("<boolean") {
-                line.contains("value=\"true\"")
-                    .then_some(V::I32(1))
-                    .or(Some(V::I32(0)))
+                Some(boxed_boolean(vm, line.contains("value=\"true\"")))
             } else if line.starts_with("<int") {
                 line.split("value=\"")
                     .nth(1)
                     .and_then(|x| x.split('\"').next())
                     .and_then(|x| x.parse::<i32>().ok())
-                    .map(V::I32)
+                    .map(|i| boxed_integer(vm, i))
             } else if line.starts_with("<long") {
                 line.split("value=\"")
                     .nth(1)
                     .and_then(|x| x.split('\"').next())
                     .and_then(|x| x.parse::<i64>().ok())
-                    .map(V::I64)
+                    .map(|l| host(vm, "Ljava/lang/Long;", HostState::Slot(V::I64(l))))
             } else if line.starts_with("<float") {
                 line.split("value=\"")
                     .nth(1)
                     .and_then(|x| x.split('\"').next())
                     .and_then(|x| x.parse::<f32>().ok())
-                    .map(V::F32)
+                    .map(|f| host(vm, "Ljava/lang/Float;", HostState::Slot(V::F32(f))))
             } else if line.starts_with("<string") {
                 line.split_once('>')
                     .and_then(|(_, rest)| rest.split("</string>").next())
@@ -15230,6 +15254,12 @@ fn save_prefs(vm: &mut Vm, file: &str, h: u32) {
     for (k, v) in m.clone() {
         let Some(key) = sv(vm, k) else { continue };
         let key = xml_escape(&key);
+        // Values are boxed in the map (getAll type-check contract) —
+        // unwrap slot-backed Integer/Long/Float/Boolean for serialization.
+        let v = match v {
+            V::Ref(rh) if rh != 0 => slot_of(vm, rh).unwrap_or(v),
+            _ => v,
+        };
         match v {
             V::I32(x) => out.push_str(&format!("<int name=\"{key}\" value=\"{x}\" />\n")),
             V::I64(x) => out.push_str(&format!("<long name=\"{key}\" value=\"{x}\" />\n")),
