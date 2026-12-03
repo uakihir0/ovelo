@@ -3395,15 +3395,32 @@ pub(crate) fn call(
                         // the raw int lives inside that, not on the struct.
                         let fdobj = guest_field_ref(vm, oh, "fd");
                         let fd = os_fd_of(vm, fdobj);
+                        if crate::dbg_flag("OVELO_OSDBG") && fd <= 0 {
+                            let cls = class_of(vm, V::Ref(oh));
+                            let inner = fdobj.map(|v| match v {
+                                V::Ref(x) if x != 0 => class_of(vm, V::Ref(x)),
+                                _ => format!("{v:?}"),
+                            });
+                            let keys: Vec<String> = match vm.heap.get(oh) {
+                                Some(Obj::Instance { fields, .. }) => fields
+                                    .iter()
+                                    .map(|(k, v)| format!("{k:#x}={v:?}"))
+                                    .collect(),
+                                _ => Vec::new(),
+                            };
+                            let resolved = guest_field_key(vm, &cls, "fd");
+                            eprintln!(
+                                "[osdbg] pollfd obj={oh} cls={cls} fdobj={inner:?} key={resolved:#x?} keys={keys:?}"
+                            );
+                        }
                         // events field: poll what the guest asked for when
                         // readable, defaulting to POLLIN.
                         let events = guest_ifield(vm, oh, "events")
                             .unwrap_or(OS_POLLIN as i32) as i16;
-                        pfds.push(OsPollFd {
-                            fd: fd.max(0),
-                            events,
-                            revents: 0,
-                        });
+                        // A negative fd makes the host poll skip the
+                        // entry with revents=0 — cleaner than clamping
+                        // to stdin, which reports phantom readiness.
+                        pfds.push(OsPollFd { fd, events, revents: 0 });
                     }
                 }
                 let n = if pfds.is_empty() {
@@ -3473,6 +3490,9 @@ pub(crate) fn call(
                 // and poll loops waited on data that could never exist.
                 let mut fds = [0i32; 2];
                 let rc = unsafe { libc_pipe(fds.as_mut_ptr()) };
+                if crate::dbg_flag("OVELO_OSDBG") {
+                    eprintln!("[osdbg] pipe -> rc={rc} fds={fds:?}");
+                }
                 let elem = "Ljava/io/FileDescriptor;";
                 let arrv = if rc == 0 {
                     let mut items = Vec::new();
@@ -11706,12 +11726,25 @@ struct OsPollFd {
 
 const OS_POLLIN: i16 = 0x0001;
 
+/// Resolve the heap key for a named instance field: dex-resolved when
+/// the class is dex-defined, otherwise the stable JNI-named slot that
+/// native writers use for framework classes the dex never references
+/// (`StructPollfd.fd`, `FileDescriptor.descriptor`, ...). App-side
+/// iget/iput and JNI writers share that slot, so host readers must too.
+fn guest_field_key(vm: &Vm, cls: &str, name: &str) -> Option<u64> {
+    if let Some(g) = vm.field_index_of(cls, name) {
+        return Some(vm.canon_field(g));
+    }
+    vm.jni_named_fields
+        .iter()
+        .position(|(o, n, _)| o == cls && n == name)
+        .map(|idx| crate::jni::GX_NAMED | idx as u64)
+}
+
 /// Read a reference-valued instance field of a guest object by name.
 fn guest_field_ref(vm: &mut Vm, h: u32, name: &str) -> Option<V> {
     let cls = class_of(vm, V::Ref(h));
-    let f = vm
-        .field_index_of(&cls, name)
-        .map(|g| vm.canon_field(g))?;
+    let f = guest_field_key(vm, &cls, name)?;
     if let Some(Obj::Instance { fields, .. }) = vm.heap.get(h) {
         fields.get(&f).copied()
     } else {
@@ -11722,9 +11755,7 @@ fn guest_field_ref(vm: &mut Vm, h: u32, name: &str) -> Option<V> {
 /// Read an int-valued instance field of a guest object by name.
 fn guest_ifield(vm: &mut Vm, h: u32, name: &str) -> Option<i32> {
     let cls = class_of(vm, V::Ref(h));
-    let f = vm
-        .field_index_of(&cls, name)
-        .map(|g| vm.canon_field(g))?;
+    let f = guest_field_key(vm, &cls, name)?;
     if let Some(Obj::Instance { fields, .. }) = vm.heap.get(h) {
         fields.get(&f).map(|v| i32v(*v))
     } else {
@@ -11735,10 +11766,7 @@ fn guest_ifield(vm: &mut Vm, h: u32, name: &str) -> Option<i32> {
 /// Write an int-valued instance field of a guest object by name.
 fn set_guest_ifield(vm: &mut Vm, h: u32, name: &str, v: V) {
     let cls = class_of(vm, V::Ref(h));
-    if let Some(f) = vm
-        .field_index_of(&cls, name)
-        .map(|g| vm.canon_field(g))
-    {
+    if let Some(f) = guest_field_key(vm, &cls, name) {
         if let Some(Obj::Instance { fields, .. }) = vm.heap.get_mut(h) {
             fields.insert(f, v);
         }
@@ -11753,13 +11781,16 @@ fn os_fd_of(vm: &mut Vm, v: Option<V>) -> i32 {
     if h == 0 {
         return -1;
     }
-    if let Some(f) = vm
-        .field_index_of("Ljava/io/FileDescriptor;", "fd")
-        .map(|g| vm.canon_field(g))
-    {
-        if let Some(Obj::Instance { fields, .. }) = vm.heap.get(h) {
-            if let Some(v) = fields.get(&f) {
-                return i32v(*v);
+    // The descriptor int is written either by guest bytecode against a
+    // dex field reference or purely inside JNI syscall libs under the
+    // stable JNI-named slot — try both names on the object's own class.
+    let cls = class_of(vm, V::Ref(h));
+    for name in ["fd", "descriptor"] {
+        if let Some(f) = guest_field_key(vm, &cls, name) {
+            if let Some(Obj::Instance { fields, .. }) = vm.heap.get(h) {
+                if let Some(v) = fields.get(&f) {
+                    return i32v(*v);
+                }
             }
         }
     }
