@@ -80,6 +80,8 @@ const P_AB_TABS: u32 = u32::MAX - 1129;
 const P_AB_SELECTED: u32 = u32::MAX - 1130;
 const P_TAB_POSITION: u32 = u32::MAX - 1131;
 const P_FRAGMENT_ARGUMENTS: u32 = u32::MAX - 1132;
+const P_LEGACY_FRAGMENT_TAG: u32 = u32::MAX - 1172;
+const P_LEGACY_FRAGMENT_ID: u32 = u32::MAX - 1173;
 
 fn flt32(v: V) -> f32 {
     f64v(v) as f32
@@ -515,6 +517,37 @@ fn legacy_fragment_register(vm: &mut Vm, activity: u32, fragment: u32) {
             }
         }
     }
+}
+
+fn legacy_fragment_find(vm: &Vm, activity: u32, id: i32, tag: &str) -> V {
+    let fragments = match pseudo_get(vm, activity, P_LEGACY_FRAGMENTS) {
+        Some(V::Ref(list)) => match vm.heap.get(list) {
+            Some(Obj::Host {
+                state: HostState::List(items),
+                ..
+            }) => items.clone(),
+            _ => vec![],
+        },
+        _ => vec![],
+    };
+    for fv in fragments {
+        let V::Ref(f) = fv else { continue };
+        if f == 0 {
+            continue;
+        }
+        if id != 0 && pseudo_get(vm, f, P_LEGACY_FRAGMENT_ID).map(i32v) == Some(id) {
+            return V::Ref(f);
+        }
+        if !tag.is_empty()
+            && pseudo_get(vm, f, P_LEGACY_FRAGMENT_TAG)
+                .and_then(|v| sv(vm, v))
+                .as_deref()
+                == Some(tag)
+        {
+            return V::Ref(f);
+        }
+    }
+    V::Ref(0)
 }
 
 pub(crate) fn legacy_fragment_bind_activity(vm: &mut Vm, activity: u32, fragment: u32) {
@@ -2973,8 +3006,57 @@ pub(crate) fn call(
                 };
                 Some(Some(legacy_fragment_transaction(vm, this)))
             }
-            "executePendingTransactions" => Some(Some(V::I32(1))),
-            "findFragmentById" | "findFragmentByTag" => Some(Some(V::Ref(0))),
+            "executePendingTransactions" => {
+                let mgr = match args.first() {
+                    Some(V::Ref(h)) => *h,
+                    _ => 0,
+                };
+                let activity = pseudo_get(vm, mgr, P_LEGACY_FM_ACTIVITY);
+                let mut i = 0;
+                while i < vm.pending_runnables.len() {
+                    let task = vm.pending_runnables[i].0;
+                    let tx = pseudo_get(vm, task, crate::jdk::P_LEGACY_FRAGMENT_TX);
+                    let same = match (tx, activity) {
+                        (Some(V::Ref(tx)), Some(V::Ref(act))) => {
+                            pseudo_get(vm, tx, P_LEGACY_FM_ACTIVITY) == Some(V::Ref(act))
+                        }
+                        _ => false,
+                    };
+                    if same {
+                        let (task, _) = vm.pending_runnables.remove(i).unwrap();
+                        if let Some(V::Ref(tx)) =
+                            pseudo_get(vm, task, crate::jdk::P_LEGACY_FRAGMENT_TX)
+                        {
+                            legacy_fragment_commit(vm, tx);
+                        }
+                    } else {
+                        i += 1;
+                    }
+                }
+                Some(Some(V::I32(1)))
+            }
+            "findFragmentById" | "findFragmentByTag" => {
+                let mgr = match args.first() {
+                    Some(V::Ref(h)) => *h,
+                    _ => 0,
+                };
+                let activity = match pseudo_get(vm, mgr, P_LEGACY_FM_ACTIVITY) {
+                    Some(V::Ref(a)) => a,
+                    _ => 0,
+                };
+                let out = if name == "findFragmentById" {
+                    legacy_fragment_find(
+                        vm,
+                        activity,
+                        i32v(args.get(1).copied().unwrap_or(V::I32(0))),
+                        "",
+                    )
+                } else {
+                    let tag = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+                    legacy_fragment_find(vm, activity, 0, &tag)
+                };
+                Some(Some(out))
+            }
             "popBackStack" | "popBackStackImmediate" => Some(None),
             _ => None,
         }
@@ -2983,8 +3065,31 @@ pub(crate) fn call(
             "<init>" => Some(None),
             "add" | "replace" => {
                 if let V::Ref(tx) = args[0] {
-                    let id = args.get(1).copied().map(i32v).unwrap_or(0);
-                    let fragment = args.get(2).copied().unwrap_or(V::Ref(0));
+                    // Overloads are add(id, fragment[, tag]) and
+                    // add(fragment, tag). The tag-first form previously
+                    // mistook the fragment for the container id and the
+                    // tag for the fragment, so no fragment ever started.
+                    let (id, fragment, tag) = if matches!(args.get(1), Some(V::Ref(_))) {
+                        (
+                            0,
+                            args.get(1).copied().unwrap_or(V::Ref(0)),
+                            args.get(2).copied().unwrap_or(V::Ref(0)),
+                        )
+                    } else {
+                        (
+                            args.get(1).copied().map(i32v).unwrap_or(0),
+                            args.get(2).copied().unwrap_or(V::Ref(0)),
+                            args.get(3).copied().unwrap_or(V::Ref(0)),
+                        )
+                    };
+                    if let V::Ref(fh) = fragment {
+                        if fh != 0 {
+                            pseudo_set(vm, fh, P_LEGACY_FRAGMENT_ID, V::I32(id));
+                            if !is_null(tag) {
+                                pseudo_set(vm, fh, P_LEGACY_FRAGMENT_TAG, tag);
+                            }
+                        }
+                    }
                     legacy_tx_record(vm, tx, name, id, fragment);
                 }
                 Some(Some(args[0]))
