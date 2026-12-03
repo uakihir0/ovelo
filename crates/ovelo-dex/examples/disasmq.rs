@@ -22,7 +22,29 @@ fn main() {
             for i in &insns {
                 let mut s = format!("{:04x} {} regs={:?}", i.offset, i.name, i.regs);
                 if let Some(idx) = i.idx {
-                    if let Ok(mm) = d.method(idx) {
+                    // The idx operand's table depends on the instruction:
+                    // invoke-* use the method table, *get/*put use fields,
+                    // const-string uses strings, type ops (new-instance,
+                    // check-cast, const-class) use type descriptors. Trying
+                    // method first mislabels every colliding index.
+                    let is_invoke = i.name.starts_with("invoke");
+                    let is_fieldop = i.name.starts_with("iget") || i.name.starts_with("iput") || i.name.starts_with("sget") || i.name.starts_with("sput");
+                    let is_stringop = i.name.starts_with("const-string");
+                    if is_fieldop {
+                        if let Ok(f) = d.field(idx) {
+                            if let (Ok(o), Ok(n), Ok(t)) = (d.type_descriptor(f.class_idx as u32), d.string(f.name_idx), d.type_descriptor(f.type_idx as u32)) {
+                                s.push_str(&format!(" field={o}->{n}:{t}"));
+                            }
+                        }
+                    } else if is_stringop {
+                        if let Ok(strv) = d.string(idx) { s.push_str(&format!(" str={strv:?}")); }
+                    } else if is_invoke {
+                        if let Ok(mm) = d.method(idx) {
+                            if let (Ok(o), Ok(n)) = (d.type_descriptor(mm.class_idx as u32), d.string(mm.name_idx)) {
+                                s.push_str(&format!(" meth={o}->{n}"));
+                            }
+                        }
+                    } else if let Ok(mm) = d.method(idx) {
                         if let (Ok(o), Ok(n)) = (d.type_descriptor(mm.class_idx as u32), d.string(mm.name_idx)) {
                             s.push_str(&format!(" meth={o}->{n}"));
                         }
