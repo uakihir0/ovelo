@@ -4952,9 +4952,19 @@ fn fieldupdater_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Opt
             // unresolved field still see each other's writes. The
             // field is usually declared on a superclass of `owner`
             // (JobSupport._state), so walk the chain, not just owner.
-            let fid = fname
+            let resolved = fname
                 .as_deref()
-                .and_then(|n| vm.field_index_on_chain(&owner, n))
+                .and_then(|n| vm.field_index_on_chain(&owner, n));
+            if crate::dbg_flag("OVELO_CASDBG") {
+                eprintln!(
+                    "[casdbg] updater {} field={:?} owner={} resolved={}",
+                    name,
+                    fname,
+                    owner,
+                    resolved.is_some()
+                );
+            }
+            let fid = resolved
                 .map(|g| vm.canon_field(g))
                 .unwrap_or_else(|| {
                     let key = match &fname {
