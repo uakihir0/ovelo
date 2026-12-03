@@ -4072,19 +4072,24 @@ fn node_tree_dump(vm: &mut Vm, node: u32, depth: usize) {
         _ => (-1, 0),
     };
     let (mut mw, mut mh) = (None, None);
-    if let Some(V::Ref(coord)) = vm
-        .call_virtual_sig(node, "getOuterCoordinator", &[], &[])
-        .ok()
-        .flatten()
-    {
-        mw = vm
-            .call_virtual_sig(coord, "getMeasuredWidth", &[], &[])
-            .ok()
-            .flatten();
-        mh = vm
-            .call_virtual_sig(coord, "getMeasuredHeight", &[], &[])
-            .ok()
-            .flatten();
+    let coord_r = vm.call_virtual_sig(node, "getOuterCoordinator", &[], &[]);
+    if depth == 0 {
+        eprintln!("[nodedump] coord probe root: {}", match &coord_r {
+            Ok(v) => format!("ok {v:?}"),
+            Err(e) => format!("ERR {e:?}"),
+        });
+    }
+    if let Ok(Some(V::Ref(coord))) = coord_r {
+        let wr = vm.call_virtual_sig(coord, "getMeasuredWidth", &[], &[]);
+        let hr = vm.call_virtual_sig(coord, "getMeasuredHeight", &[], &[]);
+        if depth == 0 {
+            eprintln!("[nodedump] mw probe root: {}", match &wr {
+                Ok(v) => format!("ok {v:?}"),
+                Err(e) => format!("ERR {e:?}"),
+            });
+        }
+        mw = wr.ok().flatten();
+        mh = hr.ok().flatten();
     }
     eprintln!(
         "[nodedump] {:indent$}h{node} {cls} children={n} measured={mw:?}x{mh:?}",
@@ -4156,15 +4161,21 @@ fn guest_draw_ops_impl(vm: &mut Vm, view: u32, w: i32, h: i32, expand: bool) -> 
         return Vec::new();
     }
     if crate::dbg_flag("OVELO_NODEDUMP") {
-        if let Some(V::Ref(root)) = vm.get_object_field(
-            view,
-            "Landroidx/compose/ui/platform/AndroidComposeView;",
-            "root",
-        ) {
-            let was = vm.draining;
-            vm.draining = true;
-            node_tree_dump(vm, root, 0);
-            vm.draining = was;
+        use std::sync::atomic::{AtomicU32, Ordering};
+        static DUMPS: AtomicU32 = AtomicU32::new(0);
+        // one dump every ~600 captures (frames) so evolution is visible
+        // without drowning the log.
+        if DUMPS.fetch_add(1, Ordering::Relaxed).is_multiple_of(600) {
+            if let Some(V::Ref(root)) = vm.get_object_field(
+                view,
+                "Landroidx/compose/ui/platform/AndroidComposeView;",
+                "root",
+            ) {
+                let was = vm.draining;
+                vm.draining = true;
+                node_tree_dump(vm, root, 0);
+                vm.draining = was;
+            }
         }
     }
     // GLSurfaceView subclasses draw through a Renderer, not onDraw —

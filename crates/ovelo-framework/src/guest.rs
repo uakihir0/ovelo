@@ -2059,15 +2059,27 @@ impl GuestUi {
                     let g = rc.borrow();
                     (g.view().raw_custom_ops.clone(), g.view().raw_custom_ops_seq)
                 };
-                let valid = existing.is_some() && existing_seq == vm.view_invalid_seq(h);
-                let Some(raw) = (if valid { existing } else { None }).or_else(|| {
+                let valid = existing.is_some() && existing_seq == vm.view_invalid_seq(h) && std::env::var_os("OVELO_COMPOSE_REDRAW").is_none();
+                let redraw = std::env::var_os("OVELO_REDRAWDBG").is_some();
+                let forced = std::env::var_os("OVELO_COMPOSE_REDRAW").is_some();
+                let Some(raw) = (if valid { existing.clone() } else { None }).or_else(|| {
                     let captured = vm.guest_draw_ops_raw(h, w, hh);
-                    (!captured.is_empty()).then(|| {
+                    if redraw {
+                        eprintln!("[redraw] h{h} capture ops={} cache={}", captured.len(), existing.as_ref().map_or(0, |r| r.len()));
+                    }
+                    if !captured.is_empty() {
                         let raw = Rc::new(captured);
                         let seq = vm.view_invalid_seq(h);
                         captured_raw = Some((raw.clone(), seq, (w, hh)));
-                        raw
-                    })
+                        Some(raw)
+                    } else if forced {
+                        // fall back to the stale cache rather than drawing
+                        // nothing at all — an empty capture means compose
+                        // was mid-measure, not that the tree vanished.
+                        existing.clone()
+                    } else {
+                        None
+                    }
                 }) else {
                     continue;
                 };
@@ -2654,7 +2666,15 @@ pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, frame: u32, win_w: i32,
         // capture (blank screen). Once a stable tree reports no layout
         // request, leave its dex-computed frames alone instead of
         // re-running the whole solver twice a second.
-        if drive.layout && !parent_is_dex && needs_layout {
+        // Compose owners are never driven by the subtree-root logic: their
+        // parent is always a dex view (the ComposeView), so `parent_is_dex`
+        // stays true and measure is never re-driven. But the dex-side
+        // invalidation chain into the owner is broken in early-boot passes
+        // (zero-content measure consumes the dirty flags), so force-drive
+        // the measure while the owner still has a zero frame.
+        let compose_owner_zero = info.desc.contains("AndroidComposeView")
+            && info.frame.map(|f| f.2 - f.0 == 0 || f.3 - f.1 == 0).unwrap_or(true);
+        if drive.layout && (!parent_is_dex && needs_layout || compose_owner_zero) {
             *drove = true;
             // The root tracks the window: after a resize its stored
             // frame is stale, so re-measure at the new extent — the
@@ -2677,6 +2697,26 @@ pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, frame: u32, win_w: i32,
                     })
                     .unwrap_or((win_w, win_h))
             };
+            // Compose no-dirty short-circuit workaround: AndroidComposeView's
+            // measure pass no-ops once the first (zero-content) pass consumed
+            // the root's dirty flag, so content measured later never bubbles
+            // up. Force the root subtree dirty before driving measure while
+            // the view still has no frame — once measurement succeeds the
+            // zero-frame scan stops re-entering this path.
+            if std::env::var_os("OVELO_COMPOSE_FORCEDRIVE").is_some() && info.desc.contains("AndroidComposeView") && info.frame.map(|f| f.2 - f.0 == 0 || f.3 - f.1 == 0).unwrap_or(true) {
+                if let Some(V::Ref(root)) = vm.get_object_field(
+                    h,
+                    "Landroidx/compose/ui/platform/AndroidComposeView;",
+                    "root",
+                ) {
+                    if root != 0 {
+                        let r = vm.call_virtual(root, "invalidateMeasurementForSubtree", &[]);
+                        if viewdbg() {
+                            eprintln!("[viewdbg] forceMeasureTheSubtree h{root} -> {:?}", r.is_ok());
+                        }
+                    }
+                }
+            }
             if let Err(e) = vm.call_virtual(
                 h,
                 "measure",

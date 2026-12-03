@@ -3499,12 +3499,20 @@ impl Vm {
                 let prev_runnable = self.cur_runnable;
                 self.cur_thread = self.main_thread_h;
                 self.cur_runnable = cb;
+                let cbcls = if dbg {
+                    self.heap
+                        .class_of(cb)
+                        .and_then(|ci| self.type_desc_of(ci).ok())
+                        .unwrap_or_default()
+                } else {
+                    String::new()
+                };
                 let out = self.call_virtual(cb, "doFrame", &[frame_nanos]);
                 self.cur_thread = prev_thread;
                 self.cur_runnable = prev_runnable;
                 if dbg {
                     eprintln!(
-                        "[drain] doFrame h{cb} steps={} out={:?}",
+                        "[drain] doFrame h{cb} {cbcls} steps={} out={:?}",
                         self.total_steps - before_steps,
                         out
                     );
@@ -6595,10 +6603,18 @@ impl Vm {
                     return self.invoke_proxy(midx, recv, &args);
                 }
                 let ci = self.heap.class_of(recv).unwrap_or(GX_NONE);
-                match self.resolve_virtual(midx, ci, true) {
+                let rl = match self.resolve_virtual(midx, ci, true) {
                     Ok(l) => l,
                     Err(_) => return self.call_builtin(midx, &args, true),
+                };
+                if crate::dbg_flag("OVELO_IRESDBG") {
+                    if let Ok(ms) = self.method_sig(midx) {
+                        if ms.1 == "getWidth" || ms.1 == "getHeight" {
+                            eprintln!("[ires] {} recvclass={} -> resolved {}", self.describe_method(midx), self.dbg_class_of(recv), self.describe_method(rl.midx));
+                        }
+                    }
                 }
+                rl
             }
             InvokeKind::Super { caller_class } => {
                 let sup = self
@@ -6804,6 +6820,13 @@ impl Vm {
                             },
                         },
                     };
+                    if crate::dbg_flag("OVELO_IRESDBG") {
+                        if let Ok(ms) = self.method_sig(loc.midx) {
+                            if ms.1 == "getWidth" || ms.1 == "getHeight" {
+                                eprintln!("[fastget] {} h{h} field={} stored={:?} -> {:?}", self.describe_method(loc.midx), self.describe_field(f), stored, v);
+                            }
+                        }
+                    }
                     return Ok(Some(v));
                 }
             }
@@ -7806,6 +7829,7 @@ impl Vm {
 
     fn exec_frame(&mut self, loc: Loc, args: Vec<V>) -> Rt<Option<V>> {
         static ADBG: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        let is_ae_frame = *ADBG.get_or_init(|| std::env::var_os("OVELO_AEQDBG").is_some()) && self.method_sig(loc.midx).map(|s| s.1 == "areEqual" && s.0.contains("Intrinsics")).unwrap_or(false) && args.len() == 2;
         let ae_sample: Option<(V, V)> = if *ADBG.get_or_init(|| std::env::var_os("OVELO_AEQDBG").is_some()) {
             let is_ae = self.method_sig(loc.midx).map(|s| s.1 == "areEqual" && s.0.contains("Intrinsics")).unwrap_or(false);
             if is_ae {
@@ -7820,7 +7844,85 @@ impl Vm {
                 } else { None }
             } else { None }
         } else { None };
+        let cimpl_sample: Option<String> = if !*ADBG.get_or_init(|| std::env::var_os("OVELO_AEQDBG").is_some()) { None } else { match self.method_sig(loc.midx) {
+            Ok(sig) => {
+                let n = &sig.1;
+                if ((n.starts_with("getMaxWidth-impl") || n.starts_with("getMinWidth-impl") || n.starts_with("getMaxHeight-impl") || n.starts_with("getMinHeight-impl")) && sig.0.contains("Constraints"))
+                    || n == "onMeasuredSizeChanged"
+                    || (n == "equals-impl0" && (sig.0.contains("Constraints") || sig.0.contains("IntSize")) && args.len() == 2 && matches!(args[0], V::I64(x) if x != 0))
+                    || n.starts_with("setMeasuredSize") || n.starts_with("setMeasurementConstraints")
+                    || n == "setMeasureResult$ui"
+                    || ((n == "getWidth" || n == "getHeight") && args.len() == 1)
+                    || n == "measure-3p2s80s"
+                    || n == "performRecompose" || n == "applyChanges" || n == "observeReads"
+                    || n == "requestRemeasure$ui" || n == "requestRelayout$ui" || n == "invalidate$ui"
+                    || n == "requestMeasure" || n == "markNodeAndSubtreesAsMeasurePending" || n == "rescheduleRemeasureOrRelayout$ui"
+                    || n == "booleanValue" || n == "getValue" || n == "setValue"
+                    || n == "scheduleUpdate" || n == "invalidate" || n == "recordWrite"
+                    || n.starts_with("withFrameNanos") || n.starts_with("withInfiniteAnimationFrameNanos") || n == "doFrame" || n == "animateInternal" || n == "withFrameMillis"
+                    || n.starts_with("updateTarget") || n == "animateTo" || n == "collectAsState" || n.starts_with("LaunchedEffect")
+                    || n == "composeRuntimeError" || n.starts_with("recompose")
+                    || n == "placeChildren" || n.starts_with("placeAt") || n == "layoutChildren"
+                    || n == "onPlaced" || n == "placeOuterCoordinator-MLgxB_4" || n.starts_with("placeSelf")
+                    || (n == "coerceIn" && sig.0.contains("MathKt")) {
+                    // Measure-policy frames: resolve the measurables list
+                    // size — an empty list means composition never parented
+                    // content under this node (composition-side break),
+                    // while a populated list measuring zero means the
+                    // policy's visibility/animation gating drops children.
+                    let lsz = if n == "measure-3p2s80s" {
+                        match args.get(2) {
+                            Some(V::Ref(h)) if *h != 0 => match self.heap.get(*h) {
+                                Some(Obj::Host { state: HostState::List(l), .. }) => format!(" listsize={}", l.len()),
+                                Some(Obj::Instance { .. }) => {
+                                    let sz = self.call_virtual(*h, "size", &[]).ok().flatten();
+                                    format!(" listsize={sz:?}")
+                                }
+                                _ => String::new(),
+                            },
+                            _ => String::new(),
+                        }
+                    } else { String::new() };
+                    let argcls = if n == "setValue" {
+                        match args.get(1) {
+                            Some(V::Ref(h)) if *h != 0 => format!(" valcls={}", self.dbg_class_of(*h)),
+                            Some(v) => format!(" val={v:?}"),
+                            _ => String::new(),
+                        }
+                    } else { String::new() };
+                    Some(format!("{}.{}{} args={:?}{}{}", sig.0, sig.1, sig.2, args, lsz, argcls))
+                } else { None }
+            }
+            _ => None,
+        } };
+        let ae_key: Option<(String, String)> = if is_ae_frame {
+            let short = |v: &V| match v {
+                V::Ref(h) if *h != 0 => self.dbg_class_of(*h),
+                other => format!("{other:?}"),
+            };
+            Some((short(&args[0]), short(&args[1])))
+        } else { None };
         let out = self.exec_frame_inner(loc, args);
+        if let Some(key) = ae_key {
+            thread_local! {
+                static AEHIST: std::cell::RefCell<hashbrown::HashMap<(String, String), u64>> = std::cell::RefCell::new(hashbrown::HashMap::new());
+                static AECTR3: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+            }
+            let ae_result = matches!(out, Ok(Some(V::I32(1))));
+            AEHIST.with(|h| {
+                let mut m = h.borrow_mut();
+                *m.entry((key.0.clone(), format!("{}=>{}", key.1, ae_result))).or_insert(0) += 1;
+            });
+            let total = AECTR3.with(|c| { let n = c.get() + 1; c.set(n); n });
+            if total.is_multiple_of(4000) {
+                let mut rows: Vec<((String, String), u64)> = AEHIST.with(|h| h.borrow().iter().map(|(k, v)| (k.clone(), *v)).collect());
+                rows.sort_by_key(|r| std::cmp::Reverse(r.1));
+                eprintln!("[aehist] total={total}");
+                for ((ka, kb), cnt) in rows.iter().take(10) {
+                    eprintln!("  {cnt} {} vs {}", ka, kb);
+                }
+            }
+        }
         if let Some((a, b)) = ae_sample {
             let desc = |v: &V| match v {
                 V::Ref(h) if *h != 0 => match self.heap.get(*h) {
@@ -7853,6 +7955,27 @@ impl Vm {
                 other => format!("{other:?}"),
             };
             eprintln!("[aeqr] {} vs {} -> {:?}", desc(&a), desc(&b), out.as_ref().ok().copied().flatten());
+        }
+        if let Some(d) = cimpl_sample {
+            // Unbox canonical-Boolean results on state reads — compose
+            // visibility gating hinges on these, and booleanValue is a
+            // host method invisible to frame tracing.
+            let mut extra = String::new();
+            if d.contains("getValue()") {
+                if let Some(V::Ref(h)) = out.as_ref().ok().copied().flatten() {
+                    if h != 0 {
+                        if let Some(Obj::Host { desc, state: HostState::Slot(v), .. }) = self.heap.get(h) {
+                            if desc == "Ljava/lang/Boolean;" {
+                                extra = format!(" BOOL={v:?}");
+                            }
+                        }
+                        if extra.is_empty() {
+                            extra = format!(" cls={}", self.dbg_class_of(h));
+                        }
+                    }
+                }
+            }
+            eprintln!("[cimpl] {d} -> {:?}{extra}", out.as_ref().ok().copied().flatten());
         }
         out
     }
@@ -7895,7 +8018,7 @@ impl Vm {
         if *CDBG.get_or_init(|| std::env::var_os("OVELO_CONSTRAINTDBG").is_some()) {
             if let Ok(sig) = self.method_sig(loc.midx) {
                 let n = &sig.1;
-                if n.contains("onstraints") || n.starts_with("measureAndLayout") || n.starts_with("doRemeasure") || n.starts_with("remeasure") || n.starts_with("forceMeasure") {
+                if n.contains("onstraints") || n.starts_with("measureAndLayout") || n.starts_with("doRemeasure") || n.starts_with("remeasure") || n.starts_with("forceMeasure") || (n == "layout" && sig.0.contains("compose")) || (n == "measure" && sig.0.contains("compose")) {
                     eprintln!("[cstr] {}.{}{} args={:?}", sig.0, sig.1, sig.2, args);
                 }
                 if n == "areEqual" && sig.0.contains("Intrinsics") && false {
