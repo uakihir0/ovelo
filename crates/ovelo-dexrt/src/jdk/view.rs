@@ -12703,6 +12703,14 @@ pub(crate) fn dispatch_touch(
                 }
                 target = candidate;
                 break;
+            } else if zero_frame && zero_fallback.is_none() {
+                // A childless zero-frame root produces no hits at all —
+                // its children are unlaid too — so it never even becomes
+                // the fallback and early taps into a not-yet-measured
+                // window are lost. Register the root itself: the fallback
+                // only ever fires when no laid-out root claims the tap,
+                // so the phantom-swallow regression cannot return.
+                zero_fallback = Some(scan_root);
             }
         }
         if target == 0 {
@@ -18092,6 +18100,43 @@ mod tests {
             pint(&vm, child, P_FOCUSED),
             1,
             "zero-frame root must still accept early taps"
+        );
+    }
+
+    // A childless zero-frame root produces no hits at all — without the
+    // fallback-registration fix early taps into a not-yet-measured window
+    // are lost entirely.
+    #[test]
+    fn childless_zero_frame_root_is_fallback_hit() {
+        let (bytes, _ix) = build(&[
+            C {
+                ext: false,
+                class: "Landroid/view/View;",
+                sup: None,
+                ifaces: &[],
+                sfields: &[],
+                ifields: &[],
+                methods: vec![],
+            },
+            C {
+                ext: false,
+                class: "Landroid/widget/EditText;",
+                sup: Some("Landroid/view/View;"),
+                ifaces: &[],
+                sfields: &[],
+                ifields: &[],
+                methods: vec![],
+            },
+        ]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let phantom = vm.alloc_instance_raw("Landroid/widget/EditText;").unwrap();
+        pseudo_set(&mut vm, phantom, P_LISTENER, V::Ref(phantom));
+        vm.view_roots.push(phantom);
+        let _ = dispatch_touch(&mut vm, 50, 50, 0).unwrap();
+        assert_eq!(
+            pint(&vm, phantom, P_FOCUSED),
+            1,
+            "childless zero-frame root must be the fallback hit"
         );
     }
 
