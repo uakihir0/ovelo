@@ -984,34 +984,6 @@ pub(crate) fn call(
                 }
                 out
             }
-            "drainTo" => {
-                // drainTo(Collection[, max]) — move every element into the
-                // target, returning the count moved.
-                let h = match args.first().copied() {
-                    Some(V::Ref(h)) => h,
-                    _ => 0,
-                };
-                let mut moved = 0i32;
-                if let Some(&V::Ref(dst)) = args.get(1) {
-                    loop {
-                        let item = match vm.heap.get_mut(h) {
-                            Some(Obj::Host {
-                                state: HostState::List(items),
-                                ..
-                            }) if !items.is_empty() => Some(items.remove(0)),
-                            _ => None,
-                        };
-                        match item {
-                            Some(v) => {
-                                let _ = list_call(vm, "add", "", &[V::Ref(dst), v]);
-                                moved += 1;
-                            }
-                            _ => break,
-                        }
-                    }
-                }
-                Some(Some(V::I32(moved)))
-            }
             "remove" => list_call(vm, name, sig, args)?,
             "take" | "poll" => {
                 let h = match args.first().copied() {
@@ -1456,6 +1428,31 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
                 sig,
                 &[args[0], args.get(2).copied().unwrap_or(V::I32(0)), args[1]],
             );
+        }
+        "drainTo" => {
+            // BlockingQueue.drainTo(Collection[, max]) — move elements
+            // into the target, returning the count moved.
+            let mut moved = 0i32;
+            let max = args.get(2).map(|v| i32v(*v)).unwrap_or(i32::MAX);
+            if let Some(&V::Ref(dst)) = args.get(1) {
+                while moved < max {
+                    let item = match vm.heap.get_mut(h) {
+                        Some(Obj::Host {
+                            state: HostState::List(items),
+                            ..
+                        }) if !items.is_empty() => Some(items.remove(0)),
+                        _ => None,
+                    };
+                    match item {
+                        Some(v) => {
+                            let _ = list_call(vm, "add", "", &[V::Ref(dst), v]);
+                            moved += 1;
+                        }
+                        _ => break,
+                    }
+                }
+            }
+            return Ok(Some(Some(V::I32(moved))));
         }
         "elements" => {
             // Vector.elements() — legacy Enumeration over the backing
