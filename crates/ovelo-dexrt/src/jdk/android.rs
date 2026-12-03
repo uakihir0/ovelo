@@ -9643,12 +9643,20 @@ fn prefs_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                     V::Ref(rh) if rh != 0 => slot_of(vm, rh).unwrap_or(v),
                     _ => v,
                 };
-                Some(Some(match name {
+                let out = match name {
                     "getLong" => V::I64(i64v(v)),
                     "getFloat" => V::F32(f64v(v) as f32),
                     "getBoolean" => V::I32((i32v(v) != 0) as i32),
                     _ => V::I32(i32v(v)),
-                }))
+                };
+                if std::env::var("OVELO_PREFDBG").is_ok() {
+                    eprintln!(
+                        "prefdbg {name} key={:?} -> {:?}",
+                        sv(vm, args[1]),
+                        out
+                    );
+                }
+                Some(Some(out))
             }
             "getStringSet" => Some(Some(
                 map_get(vm, h, args[1])
