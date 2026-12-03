@@ -2581,6 +2581,7 @@ fn subtree_has_zero_frame(vm: &mut Vm, h: u32, depth: u32) -> bool {
 
 /// Run one measure/layout pass over the dex view tree for `activity`.
 pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, frame: u32, win_w: i32, win_h: i32) {
+    if std::env::var("OVELO_MEASDBG").is_ok() { eprintln!("[measdbg] layout-pass frame{frame}"); }
     // The caller already gates this pass on view-tree mutations (plus a
     // slow catch-all). Suppressing the first mutated traversal until a
     // later frame can leave a freshly attached content root permanently
