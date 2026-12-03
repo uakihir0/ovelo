@@ -17632,4 +17632,58 @@ mod tests {
 
         assert_eq!(pint(&vm, h, P_ATTACHED), 0);
     }
+
+    // Regression test for content equality of host collections:
+    // two freshly created SingletonSets with equal elements must
+    // compare equal — identity comparison makes every re-created
+    // collection unequal, which starves distinctUntilChanged and
+    // snapshot-write dedupe upstream (compose recomposition churn).
+    #[test]
+    fn singleton_set_content_equals() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Landroid/view/View;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "noop",
+                ret: "I",
+                params: &[],
+                is_virtual: false,
+                regs: 2,
+                ins: 0,
+                outs: 0,
+                insns: vec![0x1200, 0x0f00],
+                tries: vec![],
+                lits: &[],
+            }],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let mk = |vm: &mut Vm| {
+            let inner = vm.intern_str("x");
+            crate::jdk::host(
+                vm,
+                "Ljava/util/Collections$SingletonSet;",
+                crate::value::HostState::List(vec![V::Ref(inner)]),
+            )
+        };
+        let a = mk(&mut vm);
+        let b = mk(&mut vm);
+        let (V::Ref(ha), V::Ref(hb)) = (a, b) else { panic!() };
+        assert_ne!(ha, hb);
+        let eq = crate::jdk::collect::collections_eq(&mut vm, ha, hb, 0).ok().flatten();
+        assert_eq!(eq, Some(true), "content-equal singleton sets must compare equal");
+        // differing content must compare unequal
+        let inner2 = vm.intern_str("y");
+        let c = crate::jdk::host(
+            &mut vm,
+            "Ljava/util/Collections$SingletonSet;",
+            crate::value::HostState::List(vec![V::Ref(inner2)]),
+        );
+        let V::Ref(hc) = c else { panic!() };
+        let eq2 = crate::jdk::collect::collections_eq(&mut vm, ha, hc, 0).ok().flatten();
+        assert_eq!(eq2, Some(false));
+    }
 }
