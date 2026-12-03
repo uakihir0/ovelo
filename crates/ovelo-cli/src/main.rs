@@ -2542,10 +2542,15 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                 {
                     // Run adapter containers' layout pass OUTSIDE the ui
                     // borrow — guest code re-enters bridged view methods.
-                    let (win_w, win_h) = {
-                        let u = ui2.borrow();
-                        (u.root.w, u.root.h)
-                    };
+                    // The dex measure/layout pass must run in the window's
+                    // logical coordinate space — the same unit input
+                    // hit-testing and the host mirror tree use. `u.root`
+                    // tracks the surface's physical pixels (the presenter
+                    // buffer is hardcoded 2×), so feeding it raw made
+                    // first-pass measures run at double size and oscillate
+                    // against the logical frames later passes settle into —
+                    // collapsing custom views to 0x0.
+                    let (win_w, win_h) = w.logical_size();
                     vm.set_window_size(win_w, win_h);
                     ovelo_framework::drive_dex_layout_pass(vm, *this, dex_frame, win_w, win_h);
                 }
