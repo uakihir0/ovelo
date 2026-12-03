@@ -1059,7 +1059,7 @@ fn replay_guest_ops(c: &mut Canvas, ops: &[ovelo_dexrt::CanvasOp]) {
             O::Matrix { m } => {
                 mat = affine_mul(mat, *m);
             }
-            O::ClipRect { l, t, r, b } => {
+            O::ClipRect { l, t, r, b } | O::ClipPathBBox { l, t, r, b } => {
                 let (l, t, r, b) = affine_rect(mat, *l, *t, *r, *b);
                 c.clip_rect(Rect::new(
                     l as i32,

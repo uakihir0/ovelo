@@ -1374,6 +1374,56 @@ fn canvas_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
             }
             Some(None)
         }
+        "clipOutPath" => {
+            // Difference clipping cannot be approximated by a bounding-box
+            // intersect — the visible region is everything EXCEPT the
+            // path — so leave the clip unchanged (same as before).
+            Some(Some(V::I32(1)))
+        }
+        "clipPath" => {
+            // No scanline clipper exists in the renderer, so approximate
+            // the path clip by its bounding box — exact for rectangles,
+            // near-exact for the rounded-rect shapes compose Material
+            // clips with everywhere, overdrawing only into the rounded
+            // corners. Before this the clip did not apply at all.
+            if let V::Ref(ph) = arg(args, 1) {
+                if let Some((cmds, _)) = path_clone(vm, ph) {
+                    let mut l = f32::INFINITY;
+                    let mut t = f32::INFINITY;
+                    let mut r = f32::NEG_INFINITY;
+                    let mut b = f32::NEG_INFINITY;
+                    let mut eat = |x: f32, y: f32| {
+                        l = l.min(x);
+                        t = t.min(y);
+                        r = r.max(x);
+                        b = b.max(y);
+                    };
+                    for cmd in &cmds {
+                        match *cmd {
+                            PathCmd::MoveTo { x, y } | PathCmd::LineTo { x, y } => eat(x, y),
+                            PathCmd::QuadTo { cx, cy, x, y } => {
+                                eat(cx, cy);
+                                eat(x, y);
+                            }
+                            PathCmd::CubicTo { cx1, cy1, cx2, cy2, x, y } => {
+                                eat(cx1, cy1);
+                                eat(cx2, cy2);
+                                eat(x, y);
+                            }
+                            PathCmd::Close => {}
+                        }
+                    }
+                    if l.is_finite() && r >= l && b >= t {
+                        if let V::Ref(ch) = this {
+                            canvas_clip_intersect(vm, ch, l, t, r, b);
+                        }
+                        rec(vm, this, CanvasOp::ClipPathBBox { l, t, r, b });
+                        return Ok(Some(Some(V::I32(1))));
+                    }
+                }
+            }
+            Some(Some(V::I32(1)))
+        }
         "clipRect" | "clipOutRect" => {
             let (l, t, r, b) = if let Some(e) = rect_edges_of(vm, arg(args, 1)) {
                 e
@@ -3728,7 +3778,9 @@ fn canvas_replay_op(vm: &mut Vm, canvas: V, op: CanvasOp) {
                 let cur = mat_read(vm, h);
                 mat_write(vm, h, mat_mul(cur, *m));
             }
-            CanvasOp::ClipRect { l, t, r, b } => canvas_clip_intersect(vm, h, *l, *t, *r, *b),
+            CanvasOp::ClipRect { l, t, r, b } | CanvasOp::ClipPathBBox { l, t, r, b } => {
+                canvas_clip_intersect(vm, h, *l, *t, *r, *b)
+            }
             _ => {}
         }
     }
