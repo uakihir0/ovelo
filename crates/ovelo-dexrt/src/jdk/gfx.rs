@@ -3177,6 +3177,61 @@ fn path_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             });
             Some(None)
         }
+        // arcTo(oval, startAngle, sweepAngle, forceMoveTo) — approximate
+        // the ellipse arc with cubic Béziers (quarter-segment kappa
+        // approximation, one cubic per <=90°).
+        "arcTo" | "addArc" => {
+            let (l, t, r, b) = {
+                // RectF arg may be a real object; fall back to zeros
+                let rf = args.get(1).copied().unwrap_or(V::Ref(0));
+                let rd = |nm: &str| -> f32 {
+                    if let V::Ref(rh) = rf {
+                        if let Some(f) = vm.field_index_of("Landroid/graphics/RectF;", nm) {
+                            let g = vm.canon_field(f);
+                            if let Some(Obj::Instance { fields, .. } | Obj::Host { fields, .. }) = vm.heap.get(rh) {
+                                if let Some(v) = fields.get(&g) {
+                                    return flt(*v);
+                                }
+                            }
+                        }
+                    }
+                    0.0
+                };
+                (rd("left"), rd("top"), rd("right"), rd("bottom"))
+            };
+            let start = flt(arg(args, 2)).to_radians();
+            let sweep = flt(arg(args, 3)).to_radians();
+            let force_move = matches!(args.get(4), Some(V::I32(1)));
+            let cx = (l + r) / 2.0;
+            let cy = (t + b) / 2.0;
+            let rx = (r - l) / 2.0;
+            let ry = (b - t) / 2.0;
+            with_path(vm, h, |cmds| {
+                let segs = ((sweep.abs() / (std::f32::consts::FRAC_PI_2)).ceil() as i32).max(1);
+                let per = sweep / segs as f32;
+                let mut a0 = start;
+                for i in 0..segs {
+                    let a1 = a0 + per;
+                    let k = 4.0 / 3.0 * (per / 4.0).tan();
+                    let (x0, y0) = (cx + rx * a0.cos(), cy + ry * a0.sin());
+                    let (x3, y3) = (cx + rx * a1.cos(), cy + ry * a1.sin());
+                    let (x1, y1) = (x0 - k * rx * a0.sin(), y0 + k * ry * a0.cos());
+                    let (x2, y2) = (x3 + k * rx * a1.sin(), y3 - k * ry * a1.cos());
+                    if i == 0 {
+                        if force_move || name == "addArc" {
+                            cmds.push(PathCmd::MoveTo { x: x0, y: y0 });
+                        } else {
+                            cmds.push(PathCmd::LineTo { x: x0, y: y0 });
+                        }
+                    }
+                    cmds.push(PathCmd::CubicTo {
+                        cx1: x1, cy1: y1, cx2: x2, cy2: y2, x: x3, y: y3,
+                    });
+                    a0 = a1;
+                }
+            });
+            Some(None)
+        }
         "lineTo" | "rLineTo" => {
             with_path(vm, h, |cmds| {
                 let (x, y) = if name.starts_with('r') {
