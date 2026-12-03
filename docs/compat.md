@@ -25,7 +25,7 @@ Legend:
 | Fossify Keyboard | `org.fossify.keyboard` | 🟢 | Zero crashes, real UI visually verified — Settings screen with app bar, Change Keyboard button, onboarding text and OK buttons all render |
 | Fossify Phone | `org.fossify.phone` | 🟢 | Zero crashes, real UI visually verified — green toolbar with Search/Sort/Filter, correct empty contacts state, permission dialogs, bottom tab bar with contacts/favorites/recents |
 | Fossify Notes | `org.fossify.notes` | 🟡 | Full lifecycle + window render; toolbar and search menu draw; note list rows bind real SQLite data (Burmese text renders with fallback fonts) |
-| Fossify Gallery | `org.fossify.gallery` | 🟡 | **Renders real data**: grid cell shows the actual "Pictures" folder with item count and a real decoded PNG thumbnail (Glide fetch→decode→transform→draw chain works) |
+| Fossify Gallery | `org.fossify.gallery` | 🟢 | Real UI visually verified — toolbar (Open camera / Show all folders content), dark-themed folder grid with the actual "Pictures" folder and correct item count (4), loading spinner; Glide fetch→decode→transform→draw chain works |
 | Fossify Music Player | `org.fossify.musicplayer` | 🟡 | **Renders real data**: MediaStore scan → Room DB (tracks/albums/artists tables populated) → tab bar + track list bound with real `Lfu4` rows ("All 3" tab) |
 | Fossify Voice Recorder | `org.fossify.voicerecorder` | 🟡 | Recorder page renders; SAF walk (`DocumentFile`/`DocumentsContract`) lists real recordings — list rows materialize on the Player tab |
 | Fossify Calendar | `org.fossify.calendar` | 🟢 | **Renders real data**: clean month grid — November title, Sun–Sat headers, day cells with today circled, next-month days greyed; lifecycle crash-free after obfuscated-ring list fix |
