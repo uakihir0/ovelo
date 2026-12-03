@@ -7411,6 +7411,19 @@ fn textutils_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
                 .unwrap_or(0);
             Some(Some(V::I32(len)))
         }
+        "getLayoutDirectionFromLocale" => {
+            // Bidi RTL languages; everything else is LTR. Matches
+            // ICU's root-locale lookup closely enough for layout mirroring.
+            let tag = match args.first() {
+                Some(V::Ref(h)) if *h != 0 => crate::jdk::io::locale_tag(vm, *h),
+                _ => String::new(),
+            };
+            let rtl = matches!(
+                tag.split(['-', '_']).next().unwrap_or(""),
+                "ar" | "he" | "iw" | "fa" | "ur" | "ps" | "sd" | "ug" | "yi" | "ckb"
+            );
+            Some(Some(V::I32(rtl as i32)))
+        }
         "getReverse" => Some(Some(V::Ref(0))),
         "isGraphic" | "isPrintableAscii" | "isPrintableAsciiOnly" => Some(Some(V::I32(1))),
         _ => None,
