@@ -4128,6 +4128,7 @@ pub(crate) fn host_supers(d: &str) -> &'static [&'static str] {
         | "Ljava/time/MonthDay;"
         | "Ljava/time/ZoneId;"
         | "Ljava/time/ZoneOffset;"
+        | "Ljava/time/zone/ZoneRules;"
         | "Ljava/time/format/DateTimeFormatter;" => &[OBJ],
         "Ljava/net/Proxy$Type;" => &[
             "Ljava/lang/Enum;",

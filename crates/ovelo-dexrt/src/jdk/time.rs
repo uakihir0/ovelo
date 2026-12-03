@@ -902,6 +902,34 @@ fn jtime_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
         (_, "now") if class.contains("ZoneId") || class.contains("ZoneOffset") => {
             Some(Some(host(vm, class, HostState::StrBuf("UTC".into()))))
         }
+        // ZoneRules — every zone is modeled as fixed-offset UTC here, so
+        // the rules object is trivially consistent: fixed offset, no
+        // transitions, UTC offsets throughout. Without these the platform
+        // fallback returned untyped null placeholders and `getRules()`
+        // chains (kotlinx-datetime, compose date logic) collapsed.
+        (_, "getRules") if class.contains("ZoneId") => Some(Some(host(
+            vm,
+            "Ljava/time/zone/ZoneRules;",
+            HostState::StrBuf("UTC".into()),
+        ))),
+        ("Ljava/time/zone/ZoneRules;", "isFixedOffset" | "isValidOffset") => Some(Some(V::I32(1))),
+        ("Ljava/time/zone/ZoneRules;", "isDaylightSavings") => Some(Some(V::I32(0))),
+        ("Ljava/time/zone/ZoneRules;", "getOffset" | "getStandardOffset") => Some(Some(host(
+            vm,
+            "Ljava/time/ZoneOffset;",
+            HostState::StrBuf("UTC".into()),
+        ))),
+        ("Ljava/time/zone/ZoneRules;", "nextTransition" | "previousTransition") => {
+            Some(Some(V::Ref(0)))
+        }
+        ("Ljava/time/zone/ZoneRules;", "getTransitions" | "getTransitionRules") => {
+            Some(Some(host(vm, "Ljava/util/ArrayList;", HostState::List(Vec::new()))))
+        }
+        ("Ljava/time/zone/ZoneRules;", "of") => Some(Some(host(
+            vm,
+            "Ljava/time/zone/ZoneRules;",
+            HostState::StrBuf("UTC".into()),
+        ))),
         (_, "of" | "ofPattern" | "systemDefault" | "getId" | "toString") => {
             if name == "toString" {
                 let ms = millis_of(vm, args[0]);
