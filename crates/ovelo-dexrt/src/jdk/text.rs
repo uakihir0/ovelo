@@ -38,6 +38,72 @@ pub(crate) fn call(
         "Ljava/text/BreakIterator;" | "Landroid/icu/text/BreakIterator;" => {
             Ok(breakiter_call(vm, name, args))
         }
+        // Collator: locale-aware ordering is approximated by ordinal
+        // string comparison — correct for the ASCII-dominated names file
+        // managers sort, and a CollationKey carrying the source bytes
+        // round-trips honestly. Material Files sorts every listing
+        // through this surface.
+        "Ljava/text/Collator;" | "Ljava/text/RuleBasedCollator;" => {
+            let r = match name {
+                "getInstance" => Some(Some(host(
+                    vm,
+                    "Ljava/text/Collator;",
+                    HostState::Empty,
+                ))),
+                "compare" => {
+                    let a = args.get(1).copied().and_then(|v| sv(vm, v)).unwrap_or_default();
+                    let b = args.get(2).copied().and_then(|v| sv(vm, v)).unwrap_or_default();
+                    Some(Some(V::I32(match a.cmp(&b) {
+                        std::cmp::Ordering::Less => -1,
+                        std::cmp::Ordering::Equal => 0,
+                        std::cmp::Ordering::Greater => 1,
+                    })))
+                }
+                "getCollationKey" => {
+                    let a = args.get(1).copied().and_then(|v| sv(vm, v)).unwrap_or_default();
+                    Some(Some(host(
+                        vm,
+                        "Ljava/text/CollationKey;",
+                        HostState::StrBuf(a),
+                    )))
+                }
+                "setStrength" | "setDecomposition" => Some(None),
+                "getStrength" | "getDecomposition" => Some(Some(V::I32(0))),
+                _ => None,
+            };
+            Ok(r)
+        }
+        "Ljava/text/CollationKey;" => Ok(match name {
+            "toByteArray" => {
+                let bytes = match args.first().copied() {
+                    Some(V::Ref(h)) => match vm.heap.get(h) {
+                        Some(Obj::Host {
+                            state: HostState::StrBuf(s),
+                            ..
+                        }) => s.clone().into_bytes(),
+                        _ => Vec::new(),
+                    },
+                    _ => Vec::new(),
+                };
+                Some(Some(arr(
+                    vm,
+                    "B",
+                    bytes.into_iter().map(|b| V::I32(b as i8 as i32)).collect(),
+                )))
+            }
+            "compareTo" => Some(Some(V::I32(0))),
+            "getSourceString" => Some(Some(match args.first().copied() {
+                Some(V::Ref(h)) => match vm.heap.get(h) {
+                    Some(Obj::Host {
+                        state: HostState::StrBuf(s),
+                        ..
+                    }) => jstr(vm, &s.clone()),
+                    _ => V::Ref(0),
+                },
+                _ => V::Ref(0),
+            })),
+            _ => None,
+        }),
         "Landroid/text/StaticLayout$Builder;" | "Landroid/text/Layout$Builder;" => {
             Ok(builder_call(vm, name, args))
         }
