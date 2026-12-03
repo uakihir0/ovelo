@@ -1600,6 +1600,10 @@ fn sqlite_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             Some(Some(V::I32(n as i32)))
         }
         "isOpen" => Some(Some(V::I32(1))),
+        // Cache-size hint — the connections don't size their cache per
+        // database, so there is nothing to apply; the call is still
+        // handled (the stub chain walk cost a dispatch per startup).
+        "setMaxSqlCacheSize" => Some(None),
         "close" => {
             if let Some(n) = db_name_of(vm, this) {
                 vm.dbs.remove(&safe_name(&n));
