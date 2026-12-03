@@ -7,6 +7,9 @@ enum ClassItem {
     Char(char),
     Range(char, char),
     Set(u8), // b'd' | b'D' | b'w' | b'W' | b's' | b'S'
+    /// Unicode general category (`\p{L}` style): coarse ASCII letter of
+    /// the category name plus negation (`\P` or `\p{^`).
+    UClass(u8, bool),
 }
 
 impl ClassItem {
@@ -23,6 +26,24 @@ impl ClassItem {
                 b'S' => !c.is_whitespace(),
                 _ => false,
             },
+            // Rust char classification maps the common general categories
+            // closely enough for text processing; scripts (IsLatin etc)
+            // are not modeled.
+            ClassItem::UClass(k, neg) => {
+                let yes = match k {
+                    b'L' => c.is_alphabetic(),
+                    b'u' => c.is_uppercase(),
+                    b'l' => c.is_lowercase(),
+                    b't' => c.is_uppercase(), // titlecase approximated
+                    b'N' | b'd' => c.is_numeric(),
+                    b'Z' => c.is_whitespace(),
+                    b'P' => c.is_ascii_punctuation(),
+                    b'S' => c.is_ascii_graphic() && !c.is_alphanumeric() && !c.is_ascii_punctuation(),
+                    b'C' => c.is_control(),
+                    _ => false,
+                };
+                yes != *neg
+            }
         }
     }
 }
@@ -299,6 +320,16 @@ impl<'a> Parser<'a> {
                 })
             }
             Some('E') => Ok(Ast::Empty),
+            Some('p') | Some('P') => {
+                let outer_neg = self.p[self.i - 1] == 'P';
+                match parse_uclass(self) {
+                    Some((k, inner_neg)) => Ok(Ast::Class {
+                        neg: false,
+                        items: vec![ClassItem::UClass(k, outer_neg != inner_neg)],
+                    }),
+                    None => Err("bad \\p category".into()),
+                }
+            }
             Some(c) => Ok(Ast::Char(c)), // \. \* \\ \/ \- etc, plus letters we don't know
             None => Err("trailing \\".into()),
         }
@@ -325,6 +356,14 @@ impl<'a> Parser<'a> {
                         let k = self.p[self.i - 1] as u8;
                         items.push(ClassItem::Set(k));
                         continue;
+                    }
+                    Some('p') | Some('P') => {
+                        let outer_neg = self.p[self.i - 1] == 'P';
+                        if let Some((k, inner_neg)) = parse_uclass(self) {
+                            items.push(ClassItem::UClass(k, outer_neg != inner_neg));
+                            continue;
+                        }
+                        return Err("bad \\p in class".into());
                     }
                     Some('n') => lo = '\n',
                     Some('r') => lo = '\r',
@@ -361,6 +400,48 @@ impl<'a> Parser<'a> {
         }
         Ok(Ast::Class { neg, items })
     }
+}
+
+/// Parse a unicode general-category reference after `\\p`/`\\P`:
+/// both `\\pL` and `\\p{Lu}`/`\\p{^Lu}` forms. Answers the coarse
+/// letter used by [`ClassItem::UClass`] plus the inner negation.
+fn parse_uclass(p: &mut Parser) -> Option<(u8, bool)> {
+    let mut neg = false;
+    let name: String = if p.eat('{') {
+        let mut s = String::new();
+        if p.peek() == Some('^') {
+            neg = true;
+            p.i += 1;
+        }
+        // Strip a java-style Is/IsXxxx script prefix — unmodelled, fall
+        // back to nothing rather than miscompile.
+        while let Some(c) = p.peek() {
+            if c == '}' {
+                break;
+            }
+            s.push(c);
+            p.i += 1;
+        }
+        if !p.eat('}') {
+            return None;
+        }
+        s
+    } else {
+        p.next().map(|c| c.to_string())?
+    };
+    let key = match name.as_str() {
+        "L" | "Letter" => b'L',
+        "Lu" | "Uppercase" | "UppercaseLetter" => b'u',
+        "Ll" | "Lowercase" | "LowercaseLetter" => b'l',
+        "Lt" | "TitlecaseLetter" => b't',
+        "N" | "Nd" | "Digit" | "DecimalDigit" => b'N',
+        "Z" | "Zs" | "SpaceSeparator" | "Whitespace" | "space" => b'Z',
+        "P" | "Punctuation" | "Punct" => b'P',
+        "S" | "Symbol" => b'S',
+        "C" | "Cc" | "Control" => b'C',
+        _ => return None,
+    };
+    Some((key, neg))
 }
 
 fn emit(a: &Ast, out: &mut Vec<Inst>) {

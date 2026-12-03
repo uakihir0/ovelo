@@ -9076,4 +9076,36 @@ mod datainput_tests {
         // two literal hits + one terminating false = 3 calls
         assert_eq!(hits, 3, "exactly two literal matches then EOF");
     }
+
+    // \p{L} unicode categories compile in the lite Rx engine — text
+    // parsers (markdown, puzzle formats) use them for word matching.
+    #[test]
+    fn unicode_category_pattern_matches() {
+        let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(DexFile::open(bytes).unwrap()).unwrap();
+        let mh = vm.alloc_host("Ljava/util/regex/Matcher;", HostState::Empty);
+        let pat = vm.heap.intern_str("\\p{L}+");
+        pseudo_set(&mut vm, mh, P_ACTION, V::Ref(pat));
+        let input = vm.heap.intern_str("123 abc456");
+        if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(mh) {
+            *state = HostState::Slot(V::Ref(input));
+        }
+        let r = matcher_call(&mut vm, "find", &[V::Ref(mh)]);
+        assert!(matches!(r, Ok(Some(Some(V::I32(1))))), "\\p{{L}}+ must match");
+        let g = matcher_call(&mut vm, "group", &[V::Ref(mh), V::I32(0)]);
+        match g {
+            Ok(Some(Some(V::Ref(gh)))) => {
+                assert_eq!(s(&vm, gh).as_deref(), Some("abc"), "group content");
+            }
+            _ => panic!("group must answer the matched text"),
+        }
+    }
 }
