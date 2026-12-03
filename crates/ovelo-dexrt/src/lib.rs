@@ -7838,9 +7838,18 @@ impl Vm {
         // bundled Android HandlerContext directly instead of letting a
         // failed `<clinit>` degrade the field to a type-only host stub.
         let dbg_fname = self.dbg_field_name(f);
+        if crate::dbg_flag("OVELO_MAINDBG") && dbg_fname.contains("ispatcher") {
+            eprintln!("[maindisp] sget {dbg_fname}");
+        }
         if dbg_fname == "Lkotlinx/coroutines/internal/MainDispatcherLoader;.dispatcher" {
             if let Some(v) = self.classes.get(&owner).and_then(|c| c.statics.get(&f)) {
+                if crate::dbg_flag("OVELO_MAINDBG") {
+                    eprintln!("[maindisp] cached static {v:?}");
+                }
                 return Some(*v);
+            }
+            if crate::dbg_flag("OVELO_MAINDBG") {
+                eprintln!("[maindisp] materializing");
             }
             let v = jdk::main_dispatcher(self);
             self.classes.entry(owner).or_default().statics.insert(f, v);

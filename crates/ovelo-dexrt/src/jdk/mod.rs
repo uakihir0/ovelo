@@ -996,11 +996,72 @@ pub(crate) fn main_dispatcher(vm: &mut Vm) -> V {
     let looper = main_looper(vm);
     let hh = vm.alloc_host("Landroid/os/Handler;", HostState::Empty);
     pseudo_set(vm, hh, P_HANDLER_LOOPER, looper);
-    match vm.instantiate_with(
-        "Lkotlinx/coroutines/android/HandlerContext;",
-        &[V::Ref(hh), V::Ref(0), V::I32(0)],
-    ) {
+    // kotlinx-coroutines-android's public constructor is (Handler, String,
+    // boolean) but R8 strips the unused name parameter down to (Handler,
+    // boolean) — try the full arity first, then the minified one.
+    let inst = vm
+        .instantiate_with(
+            "Lkotlinx/coroutines/android/HandlerContext;",
+            &[V::Ref(hh), V::Ref(0), V::I32(1)],
+        )
+        .or_else(|_| {
+            vm.instantiate_with(
+                "Lkotlinx/coroutines/android/HandlerContext;",
+                &[V::Ref(hh), V::I32(1)],
+            )
+        });
+    match inst {
         Ok(h) => {
+            // kotlinx's constructor wires `immediate` through a recursive
+            // self-construction that the interpreter does not always
+            // retain; an unset immediate degrades `Dispatchers.Main.immediate`
+            // to null and every `SupervisorJob() + Main.immediate` scope
+            // build NPEs. Self is a correct fallback: the main dispatcher
+            // already executes on the main thread.
+            if crate::dbg_flag("OVELO_MAINDBG") {
+                eprintln!(
+                    "[maindisp] built h={h} immediate={:?} handler={:?}",
+                    vm.get_object_field(
+                        h,
+                        "Lkotlinx/coroutines/android/HandlerContext;",
+                        "immediate",
+                    ),
+                    vm.get_object_field(
+                        h,
+                        "Lkotlinx/coroutines/android/HandlerContext;",
+                        "handler",
+                    ),
+                );
+            }
+            // Constructor arity varies across kotlinx versions and R8
+            // minification; when none matched, the object is a husk —
+            // wire the fields the dispatcher contract needs directly.
+            if vm
+                .get_object_field(h, "Lkotlinx/coroutines/android/HandlerContext;", "handler")
+                .is_none()
+            {
+                vm.set_object_field(
+                    h,
+                    "Lkotlinx/coroutines/android/HandlerContext;",
+                    "handler",
+                    V::Ref(hh),
+                );
+            }
+            if vm
+                .get_object_field(
+                    h,
+                    "Lkotlinx/coroutines/android/HandlerContext;",
+                    "immediate",
+                )
+                .is_none()
+            {
+                vm.set_object_field(
+                    h,
+                    "Lkotlinx/coroutines/android/HandlerContext;",
+                    "immediate",
+                    V::Ref(h),
+                );
+            }
             vm.main_dispatcher_h = h;
             return V::Ref(h);
         }
