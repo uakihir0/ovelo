@@ -2339,6 +2339,9 @@ fn host_msg_flags(flags: i32) -> i32 {
 }
 
 extern "C" fn sh_read(fd: i32, buf: usize, count: usize) -> isize {
+    if crate::dbg_flag("OVELO_NATDBG") && count > 0 && fd <= 20 {
+        eprintln!("[natdbg] read fd={fd} n={count}");
+    }
     let rc = unsafe { read(fd, buf as *mut c_void, count) };
     #[cfg(target_os = "macos")]
     if rc < 0 {
@@ -2376,6 +2379,9 @@ extern "C" fn sh_send(fd: i32, buf: usize, len: usize, flags: i32) -> isize {
 }
 
 extern "C" fn sh_write(fd: i32, buf: usize, count: usize) -> isize {
+    if crate::dbg_flag("OVELO_NATDBG") && count > 0 && fd <= 20 {
+        eprintln!("[natdbg] write fd={fd} n={count}");
+    }
     unsafe extern "C" {
         fn recv(fd: i32, buf: *mut u8, len: usize, flags: i32) -> isize;
     }
