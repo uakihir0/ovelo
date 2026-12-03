@@ -7903,6 +7903,13 @@ impl Vm {
             };
             Some((short(&args[0]), short(&args[1])))
         } else { None };
+        let update_target_h: u32 = match &cimpl_sample {
+            Some(d) if d.contains("updateTarget") => match args.get(1) {
+                Some(V::Ref(h)) => *h,
+                _ => 0,
+            },
+            _ => 0,
+        };
         let out = self.exec_frame_inner(loc, args);
         if let Some(key) = ae_key {
             thread_local! {
@@ -7972,6 +7979,29 @@ impl Vm {
                         }
                         if extra.is_empty() {
                             extra = format!(" cls={}", self.dbg_class_of(h));
+                        }
+                    }
+                }
+            }
+            if d.contains("updateTarget") {
+                // Resolve EnterExitState enum names — the transition
+                // target's identity decides whether the enter transition
+                // ever runs, and enum-identity confusion is invisible in
+                // raw handles.
+                {
+                    let h = update_target_h;
+                    if h != 0 {
+                        if let Some(Obj::Instance { fields, .. }) = self.heap.get(h) {
+                            for (_, fv) in fields.iter() {
+                                if let V::Ref(rh) = fv {
+                                    if let Some(Obj::Str(t)) = self.heap.get(*rh) {
+                                        if matches!(t.as_str(), "PreEnter" | "Visible" | "PostExit") {
+                                            extra = format!(" TARGET={t}");
+                                            break;
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
