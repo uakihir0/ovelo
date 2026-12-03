@@ -2778,6 +2778,28 @@ impl Vm {
         if (self.pending_runnables.is_empty() && self.coroutine_ready.is_empty())
             || self.park_depth >= 8
         {
+            if crate::dbg_flag("OVELO_PARKDBG") {
+                eprintln!(
+                    "[parkdbg] deadlock-error depth={} pending={} ready={} sleepers={} delayed={} sleep_until={} parked={} park_waiters={} spin-err",
+                    self.park_depth,
+                    self.pending_runnables.len(),
+                    self.coroutine_ready.len(),
+                    self.coroutine_sleepers.len(),
+                    self.delayed_runnables.len(),
+                    self.sleep_until.len(),
+                    self.parked_runnables.len(),
+                    self.park_waiters.len(),
+                );
+                for (r, due) in self.coroutine_sleepers.iter().take(4) {
+                    eprintln!("[parkdbg]   sleeper h{r} due+{}", due.saturating_sub(jdk::now_ms() as u64));
+                }
+                for (r, _, due) in self.delayed_runnables.iter().take(4) {
+                    eprintln!("[parkdbg]   delayed h{r} due+{}", due.saturating_sub(jdk::now_ms() as u64));
+                }
+                for (r, due) in self.sleep_until.iter().take(4) {
+                    eprintln!("[parkdbg]   sleep_until h{r} due+{}", due.saturating_sub(jdk::now_ms() as u64));
+                }
+            }
             return Err(E::Vm(err("ovelo.park")));
         }
         // Every queued runnable already re-parked — draining them
@@ -2792,7 +2814,83 @@ impl Vm {
         {
             self.park_spins += 1;
             if self.park_spins > 4 {
+                // Spin detection only inspects the pending queue — a
+                // timed coroutine or delayed post may still complete the
+                // wait (compose-resources `runBlocking` waits for a load
+                // coroutine sitting in `coroutine_sleepers`). Erroring
+                // here kills the parked caller even though real work
+                // remains; instead wait out the soonest deadline,
+                // promote what comes due, and retry with a fresh spin
+                // budget. Only when nothing exists anywhere is the park
+                // truly deadlocked.
+                let soonest = self
+                    .delayed_runnables
+                    .iter()
+                    .map(|(_, _, t)| *t)
+                    .chain(self.coroutine_sleepers.values().copied())
+                    .min();
+                if let Some(due) = soonest {
+                    if crate::dbg_flag("OVELO_PARKDBG") {
+                        eprintln!(
+                            "[parkdbg] spin-limit but sleepers/delayed exist — waiting soonest+{}",
+                            due.saturating_sub(jdk::now_ms() as u64)
+                        );
+                    }
+                    let now2 = jdk::now_ms() as u64;
+                    if due > now2 {
+                        std::thread::sleep(std::time::Duration::from_millis(
+                            (due - now2).min(max_slice_ms),
+                        ));
+                    }
+                    let now3 = jdk::now_ms() as u64;
+                    let mut i = 0;
+                    while i < self.delayed_runnables.len() {
+                        if self.delayed_runnables[i].2 <= now3 {
+                            let (r, on_main, _) = self.delayed_runnables.swap_remove(i);
+                            self.unparkable_delayed.remove(&r);
+                            self.unparkable_delayed_due.remove(&r);
+                            self.deadline_woke.insert(r);
+                            self.pending_runnables.push_back((r, on_main));
+                        } else {
+                            i += 1;
+                        }
+                    }
+                    let woke: Vec<u32> = self
+                        .coroutine_sleepers
+                        .iter()
+                        .filter_map(|(&r, &d)| (d <= now3).then_some(r))
+                        .collect();
+                    for r in woke {
+                        self.coroutine_sleepers.remove(&r);
+                        self.coroutine_ready.insert(r);
+                    }
+                    self.park_spins = 0;
+                    // Any re-parked tags must not survive the promotion:
+                    // freshly woken work is exactly what the spin
+                    // detector needs to observe as runnable again.
+                    self.reparked.clear();
+                } else {
+                if crate::dbg_flag("OVELO_PARKDBG") {
+                    eprintln!(
+                        "[parkdbg] spin-error depth={} pending={} ready={} sleepers={} delayed={} sleep_until={} parked={} waiters={}",
+                        self.park_depth,
+                        self.pending_runnables.len(),
+                        self.coroutine_ready.len(),
+                        self.coroutine_sleepers.len(),
+                        self.delayed_runnables.len(),
+                        self.sleep_until.len(),
+                        self.parked_runnables.len(),
+                        self.park_waiters.len(),
+                    );
+                    for (r, m) in self.pending_runnables.iter().take(6) {
+                        eprintln!("[parkdbg]   pending h{r} main={m} cls={}", self.dbg_class_of(*r));
+                    }
+                    for (r, due) in self.coroutine_sleepers.iter().take(4) {
+                        eprintln!("[parkdbg]   sleeper h{r} due+{} cls={}", due.saturating_sub(jdk::now_ms() as u64), self.dbg_class_of(*r));
+                    }
+                }
                 return Err(E::Vm(err("ovelo.park")));
+                }
             }
         } else {
             self.park_spins = 0;
@@ -3749,7 +3847,7 @@ impl Vm {
             }
             match &out {
                 Err(e)
-                    if e.cause() == "ovelo.park"
+                    if e.cause().starts_with("ovelo.park")
                         && !on_main
                         && self.worker_coroutines.contains_key(&r) =>
                 {
@@ -3761,7 +3859,7 @@ impl Vm {
                     self.sleep_until.remove(&r);
                 }
                 Err(e)
-                    if e.cause() == "ovelo.park"
+                    if e.cause().starts_with("ovelo.park")
                         && self.thread_runnables.contains(&r)
                         && self.sleep_until.contains_key(&r) =>
                 {
@@ -3820,7 +3918,7 @@ impl Vm {
                     }
                     self.delayed_runnables.push((r, on_main, due));
                 }
-                Err(e) if e.cause() == "ovelo.park" && self.sleep_until.contains_key(&r) => {
+                Err(e) if e.cause().starts_with("ovelo.park") && self.sleep_until.contains_key(&r) => {
                     if dbg {
                         eprintln!(
                             "[drain] h={r} park -> delayed(sleep) wait={}",
@@ -3859,7 +3957,7 @@ impl Vm {
                     }
                     self.delayed_runnables.push((r, on_main, due));
                 }
-                Err(e) if e.cause() == "ovelo.park" => {
+                Err(e) if e.cause().starts_with("ovelo.park") => {
                     // A parked worker yields its slot and reschedules —
                     // the runnable re-enters `run()` on a later drain
                     // and re-scans its own work queue. A worker that

@@ -988,7 +988,7 @@ pub(crate) fn run_on_worker(
             let due = vm.sleep_until.get(&r).copied().unwrap_or(0);
             vm.coroutine_sleepers.insert(r, due);
             vm.worker_coroutines.insert(r, co);
-            Err(crate::err("ovelo.park"))
+            Err(crate::err("ovelo.park@mod"))
         }
         corosensei::CoroutineResult::Return(out) => {
             if let Some(waiting) = vm.worker_waiters.remove(&r) {
@@ -2601,7 +2601,7 @@ fn universal(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &[V]) -> Rt<
                     let remain = deadline.saturating_sub(now_ms() as u64);
                     match vm.park_drain_within(remain.min(5)) {
                         Ok(()) => {}
-                        Err(crate::E::Vm(e)) if e.cause() == "ovelo.park" => {
+                        Err(crate::E::Vm(e)) if e.cause().starts_with("ovelo.park") => {
                             std::thread::sleep(std::time::Duration::from_millis(1));
                         }
                         Err(e) => return Err(e),

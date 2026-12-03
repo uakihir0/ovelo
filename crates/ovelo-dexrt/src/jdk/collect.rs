@@ -923,12 +923,27 @@ pub(crate) fn call(
                     }
                 }
                 if due_ms > now_ms() && vm.cur_runnable != 0 {
+                    // The runBlocking scan must cover the innermost few
+                    // frames, not just the top one — the top is this park
+                    // method itself, and kotlinx versions route through
+                    // `DelayKt.runBlockingK`/event-loop helpers before the
+                    // frame that names runBlocking. Main-thread callers
+                    // take this path too: a compose-resources
+                    // `stringResource` blocks the composing thread in
+                    // runBlocking, and the drain-within return is the only
+                    // emulation that preserves its Java stack (the unwind
+                    // below kills the composition — tasks.org's splash
+                    // never lifted for exactly this reason).
                     let blocking_waiter = vm.cur_thread != 0
-                        && vm.cur_thread != vm.main_thread_h
-                        && vm.describe_stack().last().is_some_and(|m| {
-                            m.contains("runBlocking")
-                                || m.contains("BlockingCoroutine;.joinBlocking")
-                        });
+                        && vm
+                            .describe_stack()
+                            .iter()
+                            .rev()
+                            .take(8)
+                            .any(|m| {
+                                m.contains("runBlocking")
+                                    || m.contains("BlockingCoroutine;.joinBlocking")
+                            });
                     if blocking_waiter {
                         // `runBlocking` parks its own Java stack while a
                         // child coroutine completes. Requeue-and-restart
@@ -940,7 +955,7 @@ pub(crate) fn call(
                         let slice = remain.min(50) as u64;
                         match vm.park_drain_within(slice) {
                             Ok(()) => {}
-                            Err(crate::E::Vm(e)) if e.cause() == "ovelo.park" => {
+                            Err(crate::E::Vm(e)) if e.cause().starts_with("ovelo.park") => {
                                 std::thread::sleep(std::time::Duration::from_millis(1));
                             }
                             Err(e) => return Err(e),
@@ -953,7 +968,7 @@ pub(crate) fn call(
                         vm.parked_thread_runnable
                             .insert(vm.cur_thread, vm.cur_runnable);
                     }
-                    return Err(crate::E::Vm(crate::err("ovelo.park")));
+                    return Err(crate::E::Vm(crate::err("ovelo.park@collect")));
                 }
                 vm.park_drain()?;
                 Some(None)
@@ -1057,7 +1072,7 @@ pub(crate) fn call(
                     let remain = deadline.saturating_sub(now).clamp(1, 10);
                     match vm.park_drain_within(remain) {
                         Ok(()) => {}
-                        Err(crate::E::Vm(e)) if e.cause() == "ovelo.park" => {
+                        Err(crate::E::Vm(e)) if e.cause().starts_with("ovelo.park") => {
                             std::thread::sleep(std::time::Duration::from_millis(1));
                         }
                         Err(e) => return Err(e),
@@ -4855,7 +4870,7 @@ fn latch_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                         count(vm, this)
                     );
                 }
-                return Err(crate::E::Vm(crate::err("ovelo.park")));
+                return Err(crate::E::Vm(crate::err("ovelo.park@collect")));
             }
             Some(if timed { Some(V::I32(0)) } else { None })
         }
