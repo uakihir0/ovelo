@@ -14067,7 +14067,18 @@ pub(crate) fn tabhost_add_tab(vm: &mut Vm, tabhost: u32, spec: u32) {
                 },
             }
         }
-        Some(V::Ref(v)) if v != 0 => Some(v),
+        Some(V::Ref(v)) if v != 0 => {
+            // setContent(Intent): legacy tab embedding — the tab hosts a
+            // whole child activity. Instantiate it, run onCreate so its
+            // setContentView registers, then harvest the content view
+            // into the tabcontent frame. The embedded activity never
+            // gets a window of its own.
+            if class_of(vm, V::Ref(v)) == "Landroid/content/Intent;" {
+                tab_embedded_activity_content(vm, tabhost, tabcontent, v)
+            } else {
+                Some(v)
+            }
+        }
         _ => None,
     };
     // Track indicator/content pairs in insertion order; only the first
@@ -14081,6 +14092,55 @@ pub(crate) fn tabhost_add_tab(vm: &mut Vm, tabhost: u32, spec: u32) {
             V::I32(if nth == 0 { 0 } else { 8 }),
         );
     }
+}
+
+/// Instantiate the intent's target activity and harvest its content
+/// view for tab embedding. Legacy LocalActivityManager semantics: the
+/// child activity's decor never gets a window — only its content view
+/// matters — so any root registration is removed again, and the current
+/// activity is restored afterward since `set_activity` is process-global.
+fn tab_embedded_activity_content(vm: &mut Vm, tabhost: u32, tabcontent: u32, intent: u32) -> Option<u32> {
+    let component = pseudo_get(vm, intent, P_COMPONENT)?;
+    let V::Ref(ch) = component else { return None };
+    if ch == 0 {
+        return None;
+    }
+    let desc = pseudo_get(vm, ch, P_DATA)
+        .and_then(|v| sv(vm, v))
+        .or_else(|| vm.class_descriptor_of(ch))
+        .or_else(|| sv(vm, V::Ref(ch)))
+        .map(|d| {
+            if d.starts_with('L') && d.ends_with(';') {
+                d
+            } else {
+                format!("L{};", d.replace('.', "/"))
+            }
+        })?;
+    if crate::dbg_flag("OVELO_VIEWDBG") {
+        eprintln!("[viewdbg] tab embedded activity {desc}");
+    }
+    let act = vm.instantiate(&desc).ok()?;
+    let prev = vm.current_activity();
+    vm.set_activity(act);
+    // Embedded activities construct with no saved state.
+    let r = vm
+        .call_virtual(act, "onCreate", &[V::Ref(0)])
+        .or_else(|_| vm.call_virtual(act, "onCreate", &[]));
+    if crate::dbg_flag("OVELO_VIEWDBG") {
+        eprintln!("[viewdbg] tab embedded onCreate -> {:?}", r.is_ok());
+    }
+    vm.set_activity(prev);
+    let content = match pseudo_get(vm, act, P_CONTENT) {
+        Some(V::Ref(cv)) if cv != 0 => cv,
+        _ => return None,
+    };
+    // The content was registered as a standalone root by setContentView
+    // (no window exists for the embedded activity) — it must render only
+    // inside the tabcontent frame.
+    vm.view_roots.retain(|r| *r != content);
+    attach_at(vm, tabcontent, V::Ref(content), None, false, None);
+    let _ = tabhost;
+    Some(content)
 }
 
 /// TabHost.setCurrentTab: toggle content visibility across the widgets'
