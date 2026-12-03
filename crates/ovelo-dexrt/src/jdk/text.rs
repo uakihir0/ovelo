@@ -508,7 +508,15 @@ fn layout_call(vm: &mut Vm, _class: &str, name: &str, sig: &str, args: &[V]) -> 
         "getLineCount" => V::I32(layout_lines(vm, this).len() as i32),
         "getText" => pseudo_get(vm, this, P_DATA).unwrap_or(V::Ref(0)),
         "getWidth" => V::I32(width as i32),
-        "getHeight" => V::I32((layout_lines(vm, this).len() as f32 * line_h) as i32),
+        "getHeight" => {
+            if crate::dbg_flag("OVELO_TEXTMEAS") {
+                eprintln!(
+                    "[textmeas] Layout.getHeight lines={} size={size} w={width}",
+                    layout_lines(vm, this).len()
+                );
+            }
+            V::I32((layout_lines(vm, this).len() as f32 * line_h) as i32)
+        }
         "getLineTop" => V::I32((i(1) as f32 * line_h) as i32),
         "getLineBottom" => V::I32(((i(1) + 1) as f32 * line_h) as i32),
         "getLineDescent" => V::I32((line_h * 0.15) as i32),
@@ -664,6 +672,13 @@ fn builder_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
         "obtain" => {
             // (CharSequence, int start, int end, TextPaint, int width)
             let text = cs_arg(vm, args.first().copied().unwrap_or(V::Ref(0)));
+            if crate::dbg_flag("OVELO_TEXTMEAS") {
+                eprintln!(
+                    "[textmeas] SL.obtain len={} w={}",
+                    text.chars().count(),
+                    args.get(4).copied().map(i64v).unwrap_or(-1)
+                );
+            }
             let (lo, hi) = (
                 args.get(1).copied().map(i64v).unwrap_or(0),
                 args.get(2).copied().map(i64v).unwrap_or(0),
