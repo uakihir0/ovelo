@@ -5260,15 +5260,23 @@ pub(crate) fn host_supers(d: &str) -> &'static [&'static str] {
             &["Ljava/security/GeneralSecurityException;", OBJ]
         }
         "Ljava/security/GeneralSecurityException;" => &["Ljava/lang/Exception;", OBJ],
+        // Tink's AndroidKeystoreAesGcm casts the retrieved key to
+        // javax.crypto.SecretKey — the interface chain must be visible
+        // to check-cast or every AndroidKeyStore consumer dies here.
+        "Ljavax/crypto/spec/SecretKeySpec;" => &[
+            "Ljavax/crypto/SecretKey;",
+            "Ljava/security/Key;",
+            "Ljava/io/Serializable;",
+            OBJ,
+        ],
+        "Ljavax/crypto/SecretKey;" => &["Ljava/security/Key;", "Ljava/io/Serializable;", OBJ],
         "Ljava/security/MessageDigest;"
         | "Ljava/security/KeyStore;"
         | "Ljava/security/Signature;"
         | "Ljavax/crypto/Cipher;"
         | "Ljavax/crypto/Mac;"
         | "Ljavax/crypto/KeyGenerator;"
-        | "Ljavax/crypto/SecretKey;"
         | "Ljavax/crypto/SecretKeyFactory;"
-        | "Ljavax/crypto/spec/SecretKeySpec;"
         | "Ljavax/crypto/spec/IvParameterSpec;"
         | "Ljavax/crypto/spec/PBEKeySpec;"
         | "Ljavax/crypto/spec/GCMParameterSpec;" => &[OBJ],

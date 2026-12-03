@@ -71,6 +71,11 @@ pub(crate) fn call(
         || class == "Ljavax/crypto/KeyGenerator;"
     {
         keystore_call(vm, class, name, sig, args)?
+    } else if class == "Ljavax/crypto/Cipher;"
+        || class == "Ljavax/crypto/spec/GCMParameterSpec;"
+        || class == "Ljavax/crypto/spec/IvParameterSpec;"
+    {
+        cipher_call(vm, class, name, args)?
     } else if class == "Ljava/security/CodeSigner;"
         || class == "Ljava/security/Key;"
         || class == "Ljava/security/PublicKey;"
@@ -7431,6 +7436,292 @@ fn mac_initialized(vm: &Vm, args: &[V]) -> bool {
         },
         _ => false,
     }
+}
+
+/// javax.crypto.Cipher for AES/GCM/NoPadding — Tink's
+/// AndroidKeystoreAesGcm encrypts keyset material with it, so every
+/// EncryptedSharedPreferences client depends on real AES-GCM here.
+/// Nonce handling follows the JCA: encrypt-inits without parameters
+/// generate a random 12-byte IV exposed through getIV, decrypt-inits
+/// take it from the GCMParameterSpec/IvParameterSpec.
+fn cipher_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+    use aes_gcm::aead::{Aead, KeyInit, Payload};
+    use aes_gcm::{Aes256Gcm, Nonce};
+    let this = args.first().copied().unwrap_or(V::Ref(0));
+    if class == "Ljavax/crypto/spec/GCMParameterSpec;"
+        || class == "Ljavax/crypto/spec/IvParameterSpec;"
+    {
+        return Ok(Some(match name {
+            "<init>" => {
+                // (tagLenBits, iv) or (iv[, off, len]) — keep the raw iv.
+                let iv_index = if class == "Ljavax/crypto/spec/GCMParameterSpec;" {
+                    2
+                } else {
+                    1
+                };
+                // The (tagLen, iv, off, len) form slices the nonce out
+                // of a larger buffer — Tink passes the whole ciphertext
+                // with the iv prefix length.
+                let bytes = if args.len() >= iv_index + 3 {
+                    let off =
+                        i32v(args.get(iv_index + 1).copied().unwrap_or(V::I32(0))).max(0) as usize;
+                    let len =
+                        i32v(args.get(iv_index + 2).copied().unwrap_or(V::I32(0))).max(0) as usize;
+                    args.get(iv_index)
+                        .copied()
+                        .map(|v| array_bytes(vm, v, off, Some(len)))
+                        .unwrap_or_default()
+                } else {
+                    args.get(iv_index)
+                        .copied()
+                        .map(|v| array_bytes(vm, v, 0, None))
+                        .unwrap_or_default()
+                };
+                if let V::Ref(h) = this {
+                    let arr = byte_arr(vm, &bytes);
+                    crate::jdk::pseudo_set(vm, h, crate::jdk::P_DATA, arr);
+                }
+                None
+            }
+            "getIV" => if let V::Ref(h) = this {
+                crate::jdk::pseudo_get(vm, h, crate::jdk::P_DATA)
+            } else {
+                None
+            }
+            .or(Some(V::Ref(0))),
+            "getTLen" => Some(V::I32(128)),
+            _ => Some(V::I32(0)),
+        }));
+    }
+    Ok(Some(match name {
+        "getInstance" => {
+            let transformation = args.first().and_then(|v| sv(vm, *v)).unwrap_or_default();
+            if !transformation.to_ascii_uppercase().starts_with("AES/GCM") {
+                return Err(vm.throw_builtin(
+                    "Ljava/security/NoSuchAlgorithmException;",
+                    "only AES/GCM/NoPadding is implemented",
+                ));
+            }
+            Some(host(
+                vm,
+                "Ljavax/crypto/Cipher;",
+                HostState::Cipher {
+                    encrypt: true,
+                    key: Vec::new(),
+                    iv: Vec::new(),
+                    aad: Vec::new(),
+                    data: Vec::new(),
+                },
+            ))
+        }
+        "init" => {
+            let encrypt = i32v(args.get(1).copied().unwrap_or(V::I32(1))) == 1;
+            let key = match args.get(2).copied() {
+                Some(V::Ref(h)) => match vm.heap.get(h) {
+                    Some(Obj::Host {
+                        state: HostState::Key { bytes, .. },
+                        ..
+                    }) => bytes.clone(),
+                    _ => Vec::new(),
+                },
+                _ => Vec::new(),
+            };
+            if key.len() != 32 {
+                return Err(
+                    vm.throw_builtin("Ljava/security/InvalidKeyException;", "need a 256-bit key")
+                );
+            }
+            // IV from an explicit parameter spec, or freshly random for
+            // encryption (mirrors AndroidKeyStore's generated nonces).
+            let mut iv = match args.get(3).copied() {
+                Some(V::Ref(h)) => match crate::jdk::pseudo_get(vm, h, crate::jdk::P_DATA) {
+                    Some(v) => array_bytes(vm, v, 0, None),
+                    _ => Vec::new(),
+                },
+                _ => Vec::new(),
+            };
+            if iv.len() != 12 {
+                if !encrypt {
+                    return Err(vm.throw_builtin(
+                        "Ljava/security/InvalidAlgorithmParameterException;",
+                        "GCM decrypt needs a 12-byte IV",
+                    ));
+                }
+                iv = vec![0u8; 12];
+                use std::io::Read;
+                if let Ok(mut f) = std::fs::File::open("/dev/urandom") {
+                    let _ = f.read_exact(&mut iv);
+                }
+            }
+            if let V::Ref(h) = this {
+                if let Some(Obj::Host {
+                    state:
+                        HostState::Cipher {
+                            encrypt: e,
+                            key: k,
+                            iv: v,
+                            aad,
+                            data,
+                        },
+                    ..
+                }) = vm.heap.get_mut(h)
+                {
+                    *e = encrypt;
+                    *k = key;
+                    *v = iv;
+                    aad.clear();
+                    data.clear();
+                }
+            }
+            None
+        }
+        "getIV" => {
+            let iv = match this {
+                V::Ref(h) => match vm.heap.get(h) {
+                    Some(Obj::Host {
+                        state: HostState::Cipher { iv, .. },
+                        ..
+                    }) => iv.clone(),
+                    _ => Vec::new(),
+                },
+                _ => Vec::new(),
+            };
+            Some(byte_arr(vm, &iv))
+        }
+        "updateAAD" | "updateAad" => {
+            let bytes = array_bytes(vm, args.get(1).copied().unwrap_or(V::Ref(0)), 0, None);
+            if let V::Ref(h) = this {
+                if let Some(Obj::Host {
+                    state: HostState::Cipher { aad, .. },
+                    ..
+                }) = vm.heap.get_mut(h)
+                {
+                    aad.extend_from_slice(&bytes);
+                }
+            }
+            None
+        }
+        "update" => {
+            // GCM buffers everything; java returns no output from update.
+            let bytes = match args.len() {
+                2 => array_bytes(vm, args.get(1).copied().unwrap_or(V::Ref(0)), 0, None),
+                4 => array_bytes(
+                    vm,
+                    args.get(1).copied().unwrap_or(V::Ref(0)),
+                    i32v(args[2]).max(0) as usize,
+                    Some(i32v(args[3]).max(0) as usize),
+                ),
+                _ => Vec::new(),
+            };
+            if let V::Ref(h) = this {
+                if let Some(Obj::Host {
+                    state: HostState::Cipher { data, .. },
+                    ..
+                }) = vm.heap.get_mut(h)
+                {
+                    data.extend_from_slice(&bytes);
+                }
+            }
+            if args.len() == 2 {
+                Some(V::Ref(0))
+            } else {
+                Some(V::I32(0))
+            }
+        }
+        "doFinal" => {
+            if args.len() >= 2 {
+                let bytes = match args.len() {
+                    2 => array_bytes(vm, args.get(1).copied().unwrap_or(V::Ref(0)), 0, None),
+                    4 | 6 => array_bytes(
+                        vm,
+                        args.get(1).copied().unwrap_or(V::Ref(0)),
+                        i32v(args[2]).max(0) as usize,
+                        Some(i32v(args[3]).max(0) as usize),
+                    ),
+                    _ => Vec::new(),
+                };
+                if let V::Ref(h) = this {
+                    if let Some(Obj::Host {
+                        state: HostState::Cipher { data, .. },
+                        ..
+                    }) = vm.heap.get_mut(h)
+                    {
+                        data.extend_from_slice(&bytes);
+                    }
+                }
+            }
+            let state = match this {
+                V::Ref(h) => match vm.heap.get_mut(h) {
+                    Some(Obj::Host {
+                        state:
+                            HostState::Cipher {
+                                encrypt,
+                                key,
+                                iv,
+                                aad,
+                                data,
+                            },
+                        ..
+                    }) => {
+                        let state = (*encrypt, key.clone(), iv.clone(), aad.clone(), data.clone());
+                        data.clear();
+                        state
+                    }
+                    _ => (true, Vec::new(), Vec::new(), Vec::new(), Vec::new()),
+                },
+                _ => (true, Vec::new(), Vec::new(), Vec::new(), Vec::new()),
+            };
+            let (encrypt, key, iv, aad, data) = state;
+            if key.len() != 32 || iv.len() != 12 {
+                return Err(vm.throw_builtin(
+                    "Ljava/lang/IllegalStateException;",
+                    "Cipher not initialized",
+                ));
+            }
+            let cipher = Aes256Gcm::new_from_slice(&key)
+                .map_err(|_| vm.throw_builtin("Ljava/security/InvalidKeyException;", "bad key"))?;
+            #[allow(deprecated)]
+            let nonce = Nonce::from_slice(&iv);
+            let payload = Payload {
+                msg: &data,
+                aad: &aad,
+            };
+            let out = if encrypt {
+                cipher.encrypt(nonce, payload)
+            } else {
+                cipher.decrypt(nonce, payload)
+            };
+            match out {
+                Ok(bytes) => {
+                    if args.len() == 6 {
+                        // doFinal(in, inOff, inLen, out, outOff) — Tink
+                        // validates the returned bytesWritten against
+                        // input+tag, so the copy must be exact.
+                        let offset = i32v(args[5]).max(0) as usize;
+                        if let V::Ref(array_h) = args[4] {
+                            if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(array_h) {
+                                for (i, byte) in bytes.iter().enumerate() {
+                                    if let Some(slot) = data.get_mut(offset + i) {
+                                        *slot = V::I32(*byte as i8 as i32);
+                                    }
+                                }
+                            }
+                        }
+                        Some(V::I32(bytes.len() as i32))
+                    } else {
+                        Some(byte_arr(vm, &bytes))
+                    }
+                }
+                Err(_) => {
+                    return Err(
+                        vm.throw_builtin("Ljavax/crypto/AEADBadTagException;", "GCM tag mismatch")
+                    );
+                }
+            }
+        }
+        "getAlgorithm" => Some(jstr(vm, "AES/GCM/NoPadding")),
+        _ => Some(V::I32(0)),
+    }))
 }
 
 fn mac_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {

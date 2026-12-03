@@ -221,6 +221,20 @@ pub enum HostState {
         /// Buffered input bytes.
         data: Vec<u8>,
     },
+    /// A `javax.crypto.Cipher` for AES/GCM/NoPadding (the only mode
+    /// Tink's AndroidKeyStore integration uses).
+    Cipher {
+        /// true = encrypt, false = decrypt.
+        encrypt: bool,
+        /// Key bytes copied at init.
+        key: Vec<u8>,
+        /// 12-byte nonce; generated at encrypt-init when unspecified.
+        iv: Vec<u8>,
+        /// Additional authenticated data.
+        aad: Vec<u8>,
+        /// Buffered input (GCM emits everything at doFinal).
+        data: Vec<u8>,
+    },
     /// Raw key bytes (`javax.crypto.spec.SecretKeySpec`).
     Key {
         /// JCA key algorithm.
