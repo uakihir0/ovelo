@@ -17421,6 +17421,21 @@ pub(crate) fn register_menu_overrides(vm: &mut Vm) {
             Ok(None)
         })) as HostCall,
     );
+    // ContextThemeWrapper's `(Context, int)` constructor forwards the
+    // theme res id to setTheme — a no-op host ctor would silently drop
+    // every overlay (toolbars inflate their action-menu themes through
+    // exactly this path).
+    let _ = vm.register_host(
+        "Landroid/view/ContextThemeWrapper;",
+        "<init>",
+        "(Landroid/content/Context;I)V",
+        Rc::new(RefCell::new(|vm: &mut Vm, a: &[V]| {
+            if let (Some(V::Ref(cx)), Some(v)) = (a.first().copied(), a.get(2).copied()) {
+                pseudo_set(vm, cx, P_THEME_ID, V::I32(i32v(v)));
+            }
+            Ok(None)
+        })) as HostCall,
+    );
     for class in [
         "Landroid/app/Activity;",
         "Landroidx/fragment/app/FragmentActivity;",
