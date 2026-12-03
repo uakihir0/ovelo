@@ -1982,6 +1982,11 @@ fn paint_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
             // word is zero (`Color(int).value << 32`); keeping the long
             // itself made paint_state read the zero low word, so every
             // Compose shape painted transparent black.
+            if crate::dbg_flag("OVELO_PAINTDBG") {
+                if let V::I64(x) = arg(args, 1) {
+                    eprintln!("[setcolraw] h{h} raw={x:016x} hi={:08x} lo={:08x}", (x as u64) >> 32, x as u64 & 0xffff_ffff);
+                }
+            }
             let c = match arg(args, 1) {
                 V::I64(x) if x as u64 & 0xffff_ffff == 0 => ((x as u64) >> 32) as u32 as i32,
                 v => i32v(v),
