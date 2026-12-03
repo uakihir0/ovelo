@@ -12073,6 +12073,9 @@ fn children_arr(vm: &mut Vm, h: u32) -> Option<u32> {
                 elem: "Landroid/view/View;".to_string(),
                 data: Vec::new(),
             });
+            if crate::dbg_flag("OVELO_VIEWDBG") {
+                eprintln!("[viewdbg] children_arr NEW h{h} arr={a} cls={}", vm.dbg_class_of(h));
+            }
             pseudo_set(vm, h, P_CHILDREN, V::Ref(a));
             Some(a)
         }
@@ -13848,6 +13851,21 @@ pub(crate) fn attach_at(
     if parent == 0 {
         return;
     }
+    // Only View objects can be children: a mis-dispatched caller adding
+    // a non-view object corrupts the child list — dex measure/layout
+    // iteration hits the foreign object and silently aborts, so every
+    // real child after it stays unmeasured and unlaid-out.
+    if let V::Ref(ch) = child {
+        if ch != 0 && !vm.assignable_desc(&class_of(vm, child), "Landroid/view/View;") {
+            if crate::dbg_flag("OVELO_VIEWDBG") {
+                eprintln!(
+                    "[viewdbg] attach REFUSED h{ch} -> h{parent} not-a-view cls={}",
+                    vm.dbg_class_of(ch)
+                );
+            }
+            return;
+        }
+    }
     // Attaching an ancestor under its own descendant makes a cycle —
     // recursive walks (find_in_tree, materialize) would never end.
     // Appcompat's decor layouts contain an android.R.id.content frame,
@@ -13920,6 +13938,19 @@ pub(crate) fn attach_at(
             // field on the view, so this structural mutation otherwise
             // escapes view_gen when layout-request bits were already set.
             vm.view_gen = vm.view_gen.wrapping_add(1);
+            if crate::dbg_flag("OVELO_VIEWDBG") {
+                let dump: Vec<String> = data
+                    .iter()
+                    .map(|c| match c {
+                        V::Ref(x) => format!("h{x}"),
+                        _ => format!("{c:?}"),
+                    })
+                    .collect();
+                eprintln!(
+                    "[viewdbg] attach_at h{parent} list now [{}]",
+                    dump.join(" ")
+                );
+            }
         }
         pseudo_set(vm, parent, P_IS_GROUP, V::I32(1));
         if is_view_animator(vm, parent) {
