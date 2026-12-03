@@ -15763,3 +15763,48 @@ pub(crate) fn drain_frag_tx(vm: &mut Vm) {
         fragment_tx_commit(vm, tx);
     }
 }
+
+#[cfg(test)]
+mod host_field_tests {
+    use super::*;
+    use ovelo_dex::testdex::*;
+    use hashbrown::HashMap;
+
+    // Regression test for the Host-object field-storage fix: framework
+    // classes instantiate as Obj::Host, and dex iput writes land in the
+    // Host variant's field map. Readers that only matched Obj::Instance
+    // therefore saw zeroed StructPollfd arrays even though the guest had
+    // written fd/events/revents — the poll-keys mystery. Both variants
+    // must be written and read through the same key resolution.
+    #[test]
+    fn named_field_write_lands_on_host_objects() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Landroid/system/StructPollfd;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[("Ljava/io/FileDescriptor;", "fd"), ("S", "events")],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let class_idx = vm.type_index_of("Landroid/system/StructPollfd;").unwrap();
+        let h = vm.heap.alloc(Obj::Host {
+            class_idx: vm.canon(class_idx),
+            desc: "Landroid/system/StructPollfd;".to_string(),
+            fields: HashMap::<u64, V>::new(),
+            state: HostState::Empty,
+        });
+        write_named_guest_field(&mut vm, h, "fd", "Ljava/io/FileDescriptor;", V::I32(0));
+        write_named_guest_field(&mut vm, h, "events", "S", V::I32(1));
+        match vm.heap.get(h) {
+            Some(Obj::Host { fields, .. }) => {
+                assert!(
+                    fields.values().any(|v| matches!(v, V::I32(1))),
+                    "events write must land in the Host field map"
+                );
+            }
+            _ => panic!("host object missing"),
+        }
+    }
+}
