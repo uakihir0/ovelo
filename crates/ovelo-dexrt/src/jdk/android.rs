@@ -1171,6 +1171,31 @@ fn mint_package_info(vm: &mut Vm, pkg: &str) -> V {
         let si = host(vm, "Landroid/content/pm/SigningInfo;", HostState::Empty);
         pseudo_set(vm, h, fidx, si);
     }
+    // firstInstallTime/lastUpdateTime: epoch zero makes trial-period logic
+    // (felicity computes days-since-install) expire instantly. Use the
+    // installed apk's mtime — stable across launches and monotonic with
+    // the actual install.
+    let install_ms = vm
+        .installed_apk_paths
+        .get(pkg)
+        .and_then(|p| std::fs::metadata(p).ok())
+        .and_then(|m| m.modified().ok())
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or_else(|| {
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_millis() as i64)
+                .unwrap_or(0)
+        });
+    for field in ["firstInstallTime", "lastUpdateTime"] {
+        if let Some(fidx) = vm
+            .field_index_of("Landroid/content/pm/PackageInfo;", field)
+            .map(|g| vm.canon_field(g))
+        {
+            pseudo_set(vm, h, fidx, V::I64(install_ms));
+        }
+    }
     V::Ref(h)
 }
 
