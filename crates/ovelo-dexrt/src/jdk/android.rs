@@ -3495,6 +3495,13 @@ pub(crate) fn call(
                 if fd < 0 || len <= 0 {
                     return Ok(Some(Some(V::I32(0))));
                 }
+                // A blocking wait here blocks the cooperative main
+                // thread itself — worker threads cannot truly block in
+                // this scheduler — so probe with a zero timeout and fail
+                // fast. Guest executors already retry or park on their
+                // own; the pipe fds are non-blocking (sh_pipe2 honours
+                // the Linux flags), so a ready probe means the real
+                // read below cannot block either.
                 let ready = unsafe {
                     let mut pfd = OsPollFd {
                         fd,
@@ -3506,19 +3513,18 @@ pub(crate) fn call(
                     // without IN, and gating on POLLIN alone turned EOF
                     // into an endless -1 retry — the reader never saw
                     // the terminating 0 (Material Files' enumeration
-                    // pipe spun forever).
-                    poll(&mut pfd, 1, 250) > 0
+                    // pipe spun forever). The probe must not wait though:
+                    // a blocking poll timeout burns the cooperative main
+                    // thread itself, and the pipe fds are non-blocking
+                    // (sh_pipe2 honours the Linux flags), so a ready
+                    // probe means the read below cannot block either.
+                    poll(&mut pfd, 1, 0) > 0
                         && pfd.revents & (OS_POLLIN | OS_POLLHUP) != 0
                 };
                 if !ready {
                     if crate::dbg_flag("OVELO_OSDBG") {
                         eprintln!("[osdbg] read fd={fd} not-ready -> -1");
                     }
-                    // Guest retry loops assume a dedicated thread; in the
-                    // cooperative model an instant failure lets them spin
-                    // at full scheduler speed. A 1ms slice throttles the
-                    // loop without being observable to the guest.
-                    std::thread::sleep(std::time::Duration::from_millis(1));
                     return Ok(Some(Some(V::I32(-1))));
                 }
                 if crate::dbg_flag("OVELO_OSDBG") {

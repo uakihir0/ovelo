@@ -2408,16 +2408,33 @@ extern "C" fn sh_close(fd: i32) -> i32 {
     unsafe { close(fd) }
 }
 
-extern "C" fn sh_pipe2(fds_out: usize, _flags: i32) -> i32 {
+extern "C" fn sh_pipe2(fds_out: usize, flags: i32) -> i32 {
     unsafe extern "C" {
         fn pipe(fds: *mut i32) -> i32;
+        fn fcntl(fd: i32, cmd: i32, ...) -> i32;
     }
     if fds_out == 0 {
         return -1;
     }
+    const LINUX_O_NONBLOCK: i32 = 0x800;
+    const LINUX_O_CLOEXEC: i32 = 0x8_0000;
     let mut fds = [-1, -1];
     let r = unsafe { pipe(fds.as_mut_ptr()) };
     if r == 0 {
+        // Guests create selector/event pipes non-blocking — dropping the
+        // flag here blocked the cooperative main thread in read() for
+        // the process lifetime, since a worker thread can't truly block.
+        for fd in fds {
+            if flags & LINUX_O_CLOEXEC != 0 {
+                unsafe { fcntl(fd, 2, 1) }; // F_SETFD FD_CLOEXEC
+            }
+            if flags & LINUX_O_NONBLOCK != 0 {
+                let cur = unsafe { fcntl(fd, 3) }; // F_GETFL
+                if cur >= 0 {
+                    unsafe { fcntl(fd, 4, cur | 0x4) }; // F_SETFL Darwin O_NONBLOCK
+                }
+            }
+        }
         unsafe { ((fds_out as *mut i32).add(0)).write_unaligned(fds[0]) };
         unsafe { ((fds_out as *mut i32).add(1)).write_unaligned(fds[1]) };
     }
