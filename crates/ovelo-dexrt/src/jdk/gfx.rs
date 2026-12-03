@@ -1352,6 +1352,28 @@ fn canvas_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
             }
             Some(None)
         }
+        "getMatrix" => {
+            // Copy the canvas's current affine into the caller's Matrix —
+            // hit-testing and coordinate-mapping paths read it back
+            // (48 stub hits in one tasks.org idle startup).
+            if let (V::Ref(ch), V::Ref(mh)) = (this, arg(args, 1)) {
+                let m = mat_read(vm, ch);
+                mat_write(vm, mh, m);
+            }
+            Some(None)
+        }
+        "setMatrix" => {
+            if let (V::Ref(h), V::Ref(mh)) = (this, arg(args, 1)) {
+                if mh != 0 {
+                    let m = mat_read(vm, mh);
+                    mat_write(vm, h, m);
+                    rec(vm, this, CanvasOp::Matrix { m });
+                } else {
+                    mat_write(vm, h, [1.0, 0.0, 0.0, 0.0, 1.0, 0.0]);
+                }
+            }
+            Some(None)
+        }
         "clipRect" | "clipOutRect" => {
             let (l, t, r, b) = if let Some(e) = rect_edges_of(vm, arg(args, 1)) {
                 e
