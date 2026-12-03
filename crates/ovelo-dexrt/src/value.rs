@@ -427,6 +427,21 @@ pub enum CanvasOp {
         /// Row-major affine coefficients.
         m: [f32; 6],
     },
+    /// `clipPath` approximated by the path's bounding box (intersect).
+    /// Exact for rectangular clips, near-exact for the rounded-rect
+    /// shapes compose Material uses everywhere; circular clips overdraw
+    /// into the corners. A true implementation needs mask-based clipping
+    /// in the surface, which the renderer does not have.
+    ClipPathBBox {
+        /// Left edge.
+        l: f32,
+        /// Top edge.
+        t: f32,
+        /// Right edge.
+        r: f32,
+        /// Bottom edge.
+        b: f32,
+    },
     /// `clipRect(l, t, r, b)` (intersect).
     ClipRect {
         /// Left edge.
