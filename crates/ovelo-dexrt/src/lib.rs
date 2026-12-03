@@ -3488,7 +3488,20 @@ impl Vm {
             }
             for (cb, _) in due_cbs {
                 let before_steps = self.total_steps;
+                // Choreographer callbacks are UI-thread work in Android —
+                // `Looper.myLooper()` and every ThreadLocal (compose's
+                // snapshot state is thread-local!) must resolve against the
+                // main thread while they run. Drains can nest inside worker
+                // dispatch, so without pinning the attribution here frame
+                // processing occasionally executes as a worker thread and
+                // snapshot writes land in the wrong thread-local table.
+                let prev_thread = self.cur_thread;
+                let prev_runnable = self.cur_runnable;
+                self.cur_thread = self.main_thread_h;
+                self.cur_runnable = cb;
                 let out = self.call_virtual(cb, "doFrame", &[frame_nanos]);
+                self.cur_thread = prev_thread;
+                self.cur_runnable = prev_runnable;
                 if dbg {
                     eprintln!(
                         "[drain] doFrame h{cb} steps={} out={:?}",
