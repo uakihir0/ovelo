@@ -5737,6 +5737,24 @@ pub(crate) fn call(
             Some(None)
         }
         "measure" => {
+            // A view queued for window attach must not be measured first:
+            // compose's owner attaches its LayoutNode tree in
+            // `onAttachedToWindow`, so measuring while the callback is
+            // still queued hits `requireOwner` failures downstream. Real
+            // Android delivers attach synchronously from `addView`; the
+            // drain-boundary deferral only exists for composition ordering,
+            // which measuring early breaks anyway.
+            if pint(vm, this, P_ATTACH_QUEUED) == 1 {
+                let pos = vm.pending_attach_callbacks.iter().position(|h| *h == this);
+                if let Some(i) = pos {
+                    vm.pending_attach_callbacks.remove(i);
+                    pseudo_set(vm, this, P_ATTACH_QUEUED, V::I32(0));
+                    if pint(vm, this, P_ATTACHED) != 1 {
+                        pseudo_set(vm, this, P_ATTACHED, V::I32(1));
+                        let _ = vm.call_virtual(this, "onAttachedToWindow", &[]);
+                    }
+                }
+            }
             // Adapter rows are materialized eagerly because the framework
             // ListView/AdapterView implementation is host-side. A backing
             // List can therefore gain its initial rows after setAdapter but
