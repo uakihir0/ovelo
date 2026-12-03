@@ -2346,7 +2346,9 @@ pub(crate) fn call(
             | "showInputMethodPickerFromSystem" => Some(None),
             _ => None,
         }
-    } else if class.starts_with("Landroid/app/job/") {
+    } else if class.starts_with("Landroid/app/job/") || class.starts_with("Landroid/appwidget/") {
+        // job_call's tuple match also carries the AppWidgetManager arms —
+        // they sat unreachable behind the job-only prefix.
         job_call(vm, class, name, args)?
     } else if class == "Landroid/provider/DocumentsContract;" {
         // SAF URI builders only mint content:// strings — like Uri.parse.
