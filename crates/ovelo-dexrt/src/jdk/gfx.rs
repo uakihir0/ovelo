@@ -3238,6 +3238,88 @@ fn path_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             }
             Some(None)
         }
+        "addRoundRect" => {
+            // addRoundRect(RectF, radii[]|rx,ry, dir) — rounded rect via
+            // quarter-arc cubic approximation (kappa for 90°).
+            let rd = |nm: &str| -> f32 {
+                if let Some(V::Ref(rh)) = args.get(1).copied() {
+                    if let Some(f) = vm.field_index_of("Landroid/graphics/RectF;", nm) {
+                        let g = vm.canon_field(f);
+                        if let Some(Obj::Instance { fields, .. } | Obj::Host { fields, .. }) = vm.heap.get(rh) {
+                            if let Some(v) = fields.get(&g) {
+                                return flt(*v);
+                            }
+                        }
+                    }
+                }
+                0.0
+            };
+            let (l, t, r, b) = (rd("left"), rd("top"), rd("right"), rd("bottom"));
+            // radii either as float array (8 values, per-corner x/y) or two
+            // scalar floats following the rect.
+            let (mut rxs, mut rys) = ([0.0f32; 4], [0.0f32; 4]);
+            let mut got = false;
+            for a in args.iter().skip(1) {
+                if let V::Ref(ah) = a {
+                    if *ah != 0 {
+                        if let Some(Obj::Array { data, .. }) = vm.heap.get(*ah) {
+                            let vals: Vec<f32> = data.iter().map(|v| flt(*v)).collect();
+                            if vals.len() >= 8 {
+                                for c in 0..4 {
+                                    rxs[c] = vals[c * 2];
+                                    rys[c] = vals[c * 2 + 1];
+                                }
+                                got = true;
+                            }
+                        }
+                    }
+                }
+            }
+            if !got {
+                let (rx, ry) = (flt(arg(args, 2)), flt(arg(args, 3)));
+                rxs = [rx; 4];
+                rys = [ry; 4];
+            }
+            const K: f32 = 0.5522847498; // 4/3·tan(π/8) — circle quarter kappa
+            with_path(vm, h, |cmds| {
+                // corners: 0=tl 1=tr 2=br 3=bl; clockwise from top-left arc end.
+                let (cw, ch) = (r - l, b - t);
+                if cw <= 0.0 || ch <= 0.0 {
+                    return;
+                }
+                for c in 0..4 {
+                    rxs[c] = rxs[c].min(cw / 2.0).max(0.0);
+                    rys[c] = rys[c].min(ch / 2.0).max(0.0);
+                }
+                cmds.push(PathCmd::MoveTo { x: l + rxs[0], y: t });
+                cmds.push(PathCmd::LineTo { x: r - rxs[1], y: t });
+                cmds.push(PathCmd::CubicTo {
+                    cx1: r - rxs[1] + K * rxs[1], cy1: t,
+                    cx2: r, cy2: t + rys[1] - K * rys[1],
+                    x: r, y: t + rys[1],
+                });
+                cmds.push(PathCmd::LineTo { x: r, y: b - rys[2] });
+                cmds.push(PathCmd::CubicTo {
+                    cx1: r, cy1: b - rys[2] + K * rys[2],
+                    cx2: r - rxs[2] + K * rxs[2], cy2: b,
+                    x: r - rxs[2], y: b,
+                });
+                cmds.push(PathCmd::LineTo { x: l + rxs[3], y: b });
+                cmds.push(PathCmd::CubicTo {
+                    cx1: l + rxs[3] - K * rxs[3], cy1: b,
+                    cx2: l, cy2: b - rys[3] + K * rys[3],
+                    x: l, y: b - rys[3],
+                });
+                cmds.push(PathCmd::LineTo { x: l, y: t + rys[0] });
+                cmds.push(PathCmd::CubicTo {
+                    cx1: l, cy1: t + rys[0] - K * rys[0],
+                    cx2: l + rxs[0] - K * rxs[0], cy2: t,
+                    x: l + rxs[0], y: t,
+                });
+                cmds.push(PathCmd::Close);
+            });
+            Some(None)
+        }
         "moveTo" | "rMoveTo" => {
             with_path(vm, h, |cmds| {
                 let (x, y) = if name.starts_with('r') {
