@@ -64,7 +64,7 @@ Legend:
 | GPS Locker | `com.github.mrrar.gps_locker` | 🟢 | Main screen renders fully — Enable GPS button, Lock GPS checkbox with green checkmark, correct dark-on-light text |
 | Little Music Player | `com.martinmimigames.littlemusicplayer` | 🟢 | Full setup screen renders perfectly — headings, instructions, button — since day/night now follows host appearance (#293) |
 | SubRead Dictionary | `space.subread.dictionary` | 🟢 | Setup screen renders perfectly — title, multi-paragraph text, section headers, styled buttons, dividers, empty states all correct |
-| Hayago | `com.biotstoiq.hayago` | 🟡 | Timer UI renders — large digit text, icons, labels present; row overlap measure defect (same family as diary/currency) |
+| Hayago | `com.biotstoiq.hayago` | 🟢 | Real UI visually verified — both timer areas render large "10:00" digits (light/dark themed), control strip with settings/reset/help icons and +/- labels; minor middle-row overlap remains (since #303) |
 | Packages Info | `com.oF2pks.applicationsinfo` | 🟡 | Action bar + title render; package list empty — ovelo's PackageManager enumerates zero packages (correct for empty inventory, needs enumeration support) |
 | Scribe4 | `eu.veldsoft.scribe4` | 🟢 | Splash/menu screen renders fully — rich image content (slot-game art, PLAY NOW button) pixel-complete |
 | Simple Chess Clock | `com.chessclock.android` | 🟢 | Real UI visually verified — both player clocks render large white "10:00" digits on the two clock areas (since #300 crash fix + #303 weight-measure fix); minor centering cosmetics remain |
