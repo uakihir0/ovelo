@@ -6412,13 +6412,38 @@ fn misc_fmt(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
                     _ => 0,
                 };
                 let tag = locale_tag(vm, h);
-                let part = tag
+                let parts: Vec<&str> = tag
                     .split(['-', '_'])
                     .filter(|p| !p.is_empty())
                     .skip(1)
-                    .find(|p| !(p.len() == 4 && p.chars().all(|c| c.is_ascii_alphabetic())))
-                    .unwrap_or("");
+                    .filter(|p| !(p.len() == 4 && p.chars().all(|c| c.is_ascii_alphabetic())))
+                    .collect();
+                let part = if name == "getCountry" {
+                    parts.first().copied().unwrap_or("")
+                } else {
+                    parts.get(1).copied().unwrap_or("")
+                };
                 Some(jstr(vm, part))
+            }
+            "equals" => {
+                let a = match args[0] {
+                    V::Ref(h) => locale_tag(vm, h),
+                    _ => String::new(),
+                };
+                let b = match args.get(1) {
+                    Some(V::Ref(h)) if *h != 0 => locale_tag(vm, *h),
+                    _ => String::new(),
+                };
+                Some(V::I32((a == b) as i32))
+            }
+            "hashCode" => {
+                let a = match args[0] {
+                    V::Ref(h) => locale_tag(vm, h),
+                    _ => String::new(),
+                };
+                Some(V::I32(a.bytes().fold(0i32, |h, b| {
+                    h.wrapping_mul(31).wrapping_add(b as i32)
+                })))
             }
             "toString" | "toLanguageTag" | "getDisplayName" | "getDisplayLanguage"
             | "getDisplayCountry" => {

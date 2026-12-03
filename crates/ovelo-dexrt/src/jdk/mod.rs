@@ -629,6 +629,62 @@ fn is_message(vm: &Vm, h: u32) -> bool {
 /// else `call()` — Callable-only tasks (RxJava `ScheduledDirectTask`)
 /// have no `run`, and the builtin `Runnable` fallback would sink the
 /// call into a silent no-op, dropping the real work.
+/// Drive the queued wrapper behind a host future when guest code
+/// spin-polls completion. Cooperative workers cannot make progress while
+/// the polling frame owns the interpreter, but `isDone` busy-waits are
+/// already blocking semantics; running that specific task inline is the
+/// only way the poll can ever terminate.
+pub(crate) fn drive_host_future(vm: &mut Vm, future: u32) -> bool {
+    let mut wrapper = None;
+    if let Some(i) = vm
+        .pending_runnables
+        .iter()
+        .position(|(r, _)| pseudo_get(vm, *r, P_FUTURE) == Some(V::Ref(future)))
+    {
+        wrapper = vm.pending_runnables.remove(i).map(|(r, _)| r);
+    }
+    if wrapper.is_none() {
+        let executors: Vec<u32> = vm.executor_queues.keys().copied().collect();
+        for ex in executors {
+            let found = vm
+                .executor_queues
+                .get(&ex)
+                .and_then(|q| {
+                    q.iter()
+                        .position(|r| pseudo_get(vm, *r, P_FUTURE) == Some(V::Ref(future)))
+                })
+                .and_then(|i| vm.executor_queues.get_mut(&ex).and_then(|q| q.remove(i)));
+            if let Some(r) = found {
+                wrapper = Some(r);
+                break;
+            }
+        }
+    }
+    let Some(r) = wrapper else { return false };
+    if vm.executor_active.get(&ex_or_zero(vm, r)) == Some(&r) {
+        vm.executor_active.remove(&ex_or_zero(vm, r));
+    }
+    let Some(V::Ref(target)) = pseudo_get(vm, r, P_FUTURE_TARGET) else {
+        return false;
+    };
+    let callable = matches!(pseudo_get(vm, r, P_FUTURE_CALLABLE), Some(V::I32(1)));
+    let result = if callable {
+        vm.call_virtual(target, "call", &[])
+    } else {
+        vm.call_virtual(target, "run", &[]).map(|_| None)
+    };
+    let value = match result {
+        Ok(v) => v.unwrap_or(V::Ref(0)),
+        Err(_) => V::Ref(0),
+    };
+    complete_host_future(vm, future, value);
+    true
+}
+
+fn ex_or_zero(vm: &Vm, r: u32) -> u32 {
+    vm.runnable_executor.get(&r).copied().unwrap_or(0)
+}
+
 fn complete_host_future(vm: &mut Vm, future: u32, value: V) {
     if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(future) {
         *state = HostState::Slot(value);
@@ -2437,14 +2493,20 @@ fn universal(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &[V]) -> Rt<
         // Exact boxed owners implement value equality themselves below;
         // Object/Number interface dispatches still use this value-aware
         // universal path.
-        "hashCode" if class != STRING && !lang::primitive_type(class) => {
+        "hashCode"
+            if class != STRING && class != "Ljava/util/Locale;" && !lang::primitive_type(class) =>
+        {
             Some(Some(lang::hashcode(vm, args)))
         }
         // `Arrays.equals` is a static deep-ish array comparison, not
         // Object.equals; let the collections module implement it. Treating
         // it as identity makes two freshly copied empty input arrays differ,
         // which breaks Compose `rememberSaveable` across recompositions.
-        "equals" if class != "Ljava/util/Arrays;" && !lang::primitive_type(class) => {
+        "equals"
+            if class != "Ljava/util/Arrays;"
+                && class != "Ljava/util/Locale;"
+                && !lang::primitive_type(class) =>
+        {
             // Host collections reaching this universal fallback are
             // instances whose virtual dispatch never found the platform
             // override (the class isn't in any dex) — but java.util

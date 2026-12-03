@@ -1131,6 +1131,16 @@ pub(crate) fn call(
         }
     };
     Ok(Some(match name {
+        "glGetString" => {
+            let s = match i(1) {
+                0x1F00 => "ovelo",
+                0x1F01 => "ovelo GLES",
+                0x1F02 => "OpenGL ES 1.1 ovelo",
+                0x1F03 => "OveloGLSL",
+                _ => "",
+            };
+            Some(V::Ref(vm.intern_str(s)))
+        }
         "glClearColor" => {
             let a = argb(&[f(1), f(2), f(3), f(4)]);
             state(h, |s| s.clear = a);

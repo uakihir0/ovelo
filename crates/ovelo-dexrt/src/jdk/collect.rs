@@ -622,10 +622,22 @@ pub(crate) fn call(
                 let v = pseudo_get(vm, this_h, P_FT_RESULT).unwrap_or(V::Ref(0));
                 Some(Some(v))
             }
-            "isDone" => Some(Some(V::I32(matches!(
-                pseudo_get(vm, this_h, P_FUTURE_DONE),
-                Some(V::I32(1))
-            ) as i32))),
+            "isDone" => {
+                // Cooperative executors only drain at event-loop
+                // boundaries. A guest busy-waiting on a submitted task
+                // (libgdx AssetManager.finishLoading) never reaches one,
+                // so let the completion probe itself drive the pending
+                // FutureTask once rather than spinning forever.
+                if this_h != 0
+                    && !matches!(pseudo_get(vm, this_h, P_FUTURE_DONE), Some(V::I32(1)))
+                    && !matches!(pseudo_get(vm, this_h, P_FT_CANCELLED), Some(V::I32(1)))
+                {
+                    let _ = vm.call_virtual_rt(this_h, "run", &[])?;
+                }
+                Some(Some(V::I32(
+                    matches!(pseudo_get(vm, this_h, P_FUTURE_DONE), Some(V::I32(1))) as i32,
+                )))
+            }
             "isCancelled" => Some(Some(V::I32(matches!(
                 pseudo_get(vm, this_h, P_FT_CANCELLED),
                 Some(V::I32(1))

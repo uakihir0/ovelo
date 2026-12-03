@@ -456,6 +456,21 @@ pub(crate) fn call(
                             | "completeExceptionally"
                             | "cancel"
                     ) {
+                        // A libgdx-style `while (!future.isDone())` loop
+                        // never reaches the event-loop drain that would
+                        // execute the cooperative worker. Completion
+                        // probes are blocking synchronization points in
+                        // practice, so pump worker runnables before
+                        // reading the pending bit.
+                        if name == "isDone" {
+                            if let Some(V::Ref(h)) = args.first() {
+                                if matches!(pseudo_get(vm, *h, P_FUTURE_DONE), Some(V::I32(0)))
+                                    && !super::drive_host_future(vm, *h)
+                                {
+                                    vm.drain_worker_runnables(32);
+                                }
+                            }
+                        }
                         let done = args.first().and_then(|v| match v {
                             V::Ref(h) => pseudo_get(vm, *h, P_FUTURE_DONE),
                             _ => None,
