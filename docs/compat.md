@@ -18,7 +18,6 @@ Legend:
 
 | App | Package | Status | Current blocker / notes |
 |-----|---------|--------|-------------------------|
-| Fossify File Manager | `org.fossify.filemanager` | 🟡 | **Renders real data**: lifecycle completes, RecyclerView rows bind actual filenames from the seeded external root (Pictures/Download/Documents/readme.md). Row layout positions are still rough |
 | Fossify Calculator | `org.fossify.math` | 🟢 | Zero crashes, real UI visually verified — full calculator keypad with operators, display, History/Unit converter tabs |
 | Fossify Messages | `org.fossify.messages` | 🟢 | Zero crashes, real UI visually verified — green toolbar, correct empty state with Start-a-conversation CTA, FAB |
 | Fossify Music Player | `org.fossify.musicplayer` | 🟢 | androidx media3/ExoPlayer initializes, real UI visually verified — toolbar, track count, now-playing bar with seeded track + play control, full tab bar. Startup slow (~60s+, media session init) |
@@ -26,11 +25,9 @@ Legend:
 | Fossify Phone | `org.fossify.phone` | 🟢 | Zero crashes, real UI visually verified — green toolbar with Search/Sort/Filter, correct empty contacts state, permission dialogs, bottom tab bar with contacts/favorites/recents |
 | Fossify Notes | `org.fossify.notes` | 🟡 | Full lifecycle + window render; toolbar and search menu draw; note list rows bind real SQLite data (Burmese text renders with fallback fonts) |
 | Fossify Gallery | `org.fossify.gallery` | 🟢 | Real UI visually verified — toolbar (Open camera / Show all folders content), dark-themed folder grid with the actual "Pictures" folder and correct item count (4), loading spinner; Glide fetch→decode→transform→draw chain works |
-| Fossify Music Player | `org.fossify.musicplayer` | 🟡 | **Renders real data**: MediaStore scan → Room DB (tracks/albums/artists tables populated) → tab bar + track list bound with real `Lfu4` rows ("All 3" tab) |
 | Fossify Voice Recorder | `org.fossify.voicerecorder` | 🟢 | Real UI visually verified — green search toolbar, waveform visualization panel, mic FAB, bottom tab bar (Recorder/Player/Recycle Bin) with icons and labels, zero crashes; SAF walk (`DocumentFile`/`DocumentsContract`) lists real recordings on the Player tab |
 | Fossify Calendar | `org.fossify.calendar` | 🟢 | **Renders real data**: clean month grid — November title, Sun–Sat headers, day cells with today circled, next-month days greyed; lifecycle crash-free after obfuscated-ring list fix |
 | Fossify Clock | `org.fossify.clock` | 🟢 | **Renders real data**: clock page shows live time + date, tab bar (Clock/Alarm/Stopwatch/Timer); alarm list RecyclerViews are legitimately empty |
-| Fossify Messages | `org.fossify.messages` | 🟡 | Lifecycle completes to correct end state: "No stored conversations" empty state + FAB render (DB is empty) |
 | Fossify Paint | `org.fossify.paint` | 🟢 | Window renders real UI verified visually: Save/Clear/Share toolbar with overflow menu, vector tool icons (bucket/eraser/brush), green color swatch, brush-size slider. Input verified pixel-accurate in the upper canvas (synthetic CGEvent strokes land within ~2px); residual layout roughness — the canvas leaves black bands and the swatch overlaps the tool row |
 | Fossify Contacts | `org.fossify.contacts` | 🟢 | Real UI verified visually: green-themed toolbar (Search/Sort by/Filter + overflow), "No contacts found" empty state with Change filter button, dial-pad FAB, bottom tab bar (Contacts/Favorites/Groups) with icons — all rendering correctly |
 | Fossify File Manager | `org.fossify.filemanager` | 🟢 | Zero crashes, real UI visually verified — green toolbar, Internal storage listing with per-folder item counts (Android/Documents/Download/Music/Pictures + readme.md with size), FAB, bottom tab bar |
@@ -62,7 +59,6 @@ Legend:
 | NetTools | `xyz.pisoj.og.nettools` | 🟡 | Preferences screen renders — sliders, text values, FAB all present; main UI overlaps behind (window layering) and a spinner shows `object@105` (toString resolution gap); earlier no-window symptom was stale-data flake |
 | PF Memory | `org.secuso.privacyfriendlymemory` | 🟢 | Welcome dialog renders over main content — title, game-mode icons, instructions, Okay/View Help buttons (first framework-fragment dialog app) |
 | PF Tape Measure | `org.secuso.privacyfriendlytapemeasure` | 🟢 | Welcome screen renders fully — embedded photo image, title, description, Skip/Next buttons, page dots all correct |
-| Fossify Paint | `org.fossify.paint` | 🟢 | Canvas UI renders fully — action bar (Save/Clear/Share), drawing tool icons, color swatch, brush-size slider; correct light theme post host-following day/night |
 | GPS Locker | `com.github.mrrar.gps_locker` | 🟢 | Main screen renders fully — Enable GPS button, Lock GPS checkbox with green checkmark, correct dark-on-light text |
 | Little Music Player | `com.martinmimigames.littlemusicplayer` | 🟢 | Full setup screen renders perfectly — headings, instructions, button — since day/night now follows host appearance (#293) |
 | SubRead Dictionary | `space.subread.dictionary` | 🟢 | Setup screen renders perfectly — title, multi-paragraph text, section headers, styled buttons, dividers, empty states all correct |
@@ -79,7 +75,6 @@ Legend:
 | Gurgle | `org.billthefarmer.gurgle` | 🟢 | Real UI visually verified — word-game grid, full QWERTY keyboard, action bar icons all render |
 | Gridle | `org.billthefarmer.gridle` | 🟢 | Real UI visually verified — letter grid with green/yellow/grey game-state coloring, score, action bar all render |
 | Buses | `org.billthefarmer.buses` | 🟢 | Real UI visually verified — full OpenStreetMap tile map renders with city labels, roads, scale bar, attribution, action bar icons, location button |
-| Privacy Friendly Tape Measure | `org.secuso.privacyfriendlytapemeasure` | 🟢 | Real UI visually verified — welcome screen with photo image, headline, description, Skip/Next buttons, page dots |
 | Privacy Friendly Notes | `org.secuso.privacyfriendlynotes` | 🟢 | Real UI visually verified — welcome screen with notepad image, headline, description, Skip/Next buttons, page dots |
 | Melodeon | `org.billthefarmer.melodeon` | 🟢 | Real UI visually verified — bellows background image, melody + bass button boards, action bar with settings gear and key selector all render |
 | Privacy Friendly Sketching | `org.secuso.privacyfriendlysketching` | 🟢 | Real UI visually verified — welcome screen with color-palette image, headline, description, Skip/Next buttons, page dots |
