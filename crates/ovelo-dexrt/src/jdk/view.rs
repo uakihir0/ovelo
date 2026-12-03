@@ -14051,6 +14051,15 @@ pub(crate) fn tabhost_add_tab(vm: &mut Vm, tabhost: u32, spec: u32) {
     pseudo_set(vm, tv, P_PAD_T, V::I32(10));
     pseudo_set(vm, tv, P_PAD_B, V::I32(10));
     attach_at(vm, widget, V::Ref(tv), None, false, None);
+    // AOSP TabWidget distributes its width equally across indicators
+    // (LinearLayout weight 1, width 0); without it a wide first label
+    // pushes the rest off the right edge (HashDroid's clipped tabs).
+    if let V::Ref(lph) = layout_params(vm, tv) {
+        if lph != 0 {
+            pseudo_set(vm, lph, P_LP_WIDTH, V::I32(0));
+            pseudo_set(vm, lph, P_LP_WEIGHT, V::F32(1.0));
+        }
+    }
 
     // Content: setContent(int) is a view id inside tabcontent when the
     // view exists there, otherwise a layout res to inflate.
