@@ -5076,7 +5076,10 @@ pub(crate) fn call(
         measurespec_call(vm, name, args)
     } else if class == "Landroid/view/ViewConfiguration;" || class == "Landroid/view/Gravity;" {
         viewconfig_call(vm, class, name, args)?
-    } else if class.ends_with("LayoutParams;") || view::is_viewish(vm, class, args) {
+    } else if class.ends_with("LayoutParams;")
+        || class.starts_with("Landroid/widget/TabHost")
+        || view::is_viewish(vm, class, args)
+    {
         view::call(vm, class, name, sig, args)?
     } else {
         return Ok(None);
@@ -8589,6 +8592,16 @@ fn dialog_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             Some(V::Ref(view::dialog_button_ref(vm, this, which)))
         }
         "show" => {
+            // Static ProgressDialog.show(Context, title, message, ...)
+            // has no dialog receiver: mint the dialog and return it. The
+            // instance overload has one receiver-only argument.
+            if args.len() >= 3 {
+                let d = vm.alloc_host("Landroid/app/ProgressDialog;", HostState::Empty);
+                view::dialog_window(vm, d);
+                view::set_dialog_ctx(vm, d, args[0]);
+                view::dialog_show(vm, d);
+                return Ok(Some(Some(V::Ref(d))));
+            }
             if let Some(V::Ref(this)) = args.first().copied() {
                 view::dialog_show(vm, this);
             }
@@ -10945,6 +10958,19 @@ fn context_call(
         }
         "getLayoutInflater" | "getMenuInflater" => {
             Some(Some(view::inflater(vm, args.first().copied())))
+        }
+        "getTabHost" => {
+            let act = match args.first() {
+                Some(V::Ref(h)) => *h,
+                _ => 0,
+            };
+            let root = view::activity_content(vm, act).unwrap_or(0);
+            let hit = if root != 0 {
+                view::find_in_tree(vm, root, 0x0102_0012).unwrap_or(0)
+            } else {
+                0
+            };
+            Some(Some(V::Ref(hit)))
         }
         "getOnBackInvokedDispatcher" => Some(Some(host(
             vm,

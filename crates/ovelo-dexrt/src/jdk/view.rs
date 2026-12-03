@@ -204,6 +204,12 @@ pub(crate) const P_LIST_ACTIVITY_OWNER: u32 = u32::MAX - 1138;
 const P_WEBVIEW_CLIENT: u32 = u32::MAX - 1153;
 /// Runtime column count for legacy `GridView` (`setNumColumns`).
 const P_GRID_COLUMNS: u32 = u32::MAX - 1154;
+const P_TAB_LABEL: u32 = u32::MAX - 1155;
+const P_TAB_INTENT: u32 = u32::MAX - 1156;
+const P_TAB_CONTENT: u32 = u32::MAX - 1157;
+const P_TAB_ACTIVITY: u32 = u32::MAX - 1158;
+const P_TAB_SPECS: u32 = u32::MAX - 1159;
+const P_TAB_CURRENT: u32 = u32::MAX - 1160;
 
 /// Backing store key on a dex menu object (`Obj::Instance` — e.g.
 /// androidx `MenuBuilder`): the item list lives on a lazily-minted host
@@ -3017,6 +3023,177 @@ fn mutate_array_adapter(vm: &mut Vm, adapter: u32, add: Option<Vec<V>>, clear: b
     adapter_notify_views(vm, adapter);
 }
 
+// ---------------------------------------------------------------------
+// Legacy TabHost / ActivityGroup approximation. Android embeds child
+// activities through LocalActivityManager; the runtime has one window,
+// so a content intent is instantiated in-process and its content view is
+// reparented into `android.R.id.tabcontent` after its normal onCreate.
+
+fn intent_target_desc(vm: &Vm, intent: V) -> Option<String> {
+    let V::Ref(ih) = intent else { return None };
+    if ih == 0 {
+        return None;
+    }
+    let component = pseudo_get(vm, ih, P_COMPONENT).unwrap_or(V::Ref(0));
+    let V::Ref(ch) = component else { return None };
+    if ch == 0 {
+        return None;
+    }
+    let d = pseudo_get(vm, ch, P_DATA)
+        .and_then(|v| sv(vm, v))
+        .or_else(|| vm.class_descriptor_of(ch))
+        .or_else(|| sv(vm, V::Ref(ch)))?;
+    Some(if d.starts_with('L') && d.ends_with(';') {
+        d
+    } else {
+        format!("L{};", d.replace('.', "/"))
+    })
+}
+
+fn tab_specs(vm: &mut Vm, tabhost: u32) -> Option<u32> {
+    if let Some(V::Ref(h)) = pseudo_get(vm, tabhost, P_TAB_SPECS) {
+        return Some(h);
+    }
+    let backing = host(
+        vm,
+        "Landroid/widget/TabHost$TabList;",
+        HostState::Map(vec![]),
+    );
+    if let V::Ref(h) = backing {
+        pseudo_set(vm, tabhost, P_TAB_SPECS, V::Ref(h));
+        Some(h)
+    } else {
+        None
+    }
+}
+
+fn tab_entries(vm: &Vm, tabhost: u32) -> Vec<V> {
+    let Some(V::Ref(backing)) = pseudo_get(vm, tabhost, P_TAB_SPECS) else {
+        return Vec::new();
+    };
+    match vm.heap.get(backing) {
+        Some(Obj::Host {
+            state: HostState::Map(items),
+            ..
+        }) => items.iter().map(|(_, v)| *v).collect(),
+        _ => Vec::new(),
+    }
+}
+
+fn embedded_activity_content(vm: &mut Vm, intent: V) -> Option<u32> {
+    let desc = intent_target_desc(vm, intent)?;
+    let before_roots = vm.view_roots.len();
+    let act = match vm.instantiate(&desc) {
+        Ok(act) => act,
+        Err(e) => {
+            if crate::dbg_flag("OVELO_VIEWDBG") {
+                eprintln!("[viewdbg] embedded tab instantiate {desc} failed: {e}");
+            }
+            return None;
+        }
+    };
+    set_activity_intent(vm, act, intent);
+    if let Err(e) = vm.call_virtual(act, "onCreate", &[V::Ref(0)]) {
+        if crate::dbg_flag("OVELO_VIEWDBG") {
+            eprintln!("[viewdbg] embedded tab onCreate {desc} failed: {e}");
+        }
+        return None;
+    }
+    let _ = vm.call_virtual(act, "onStart", &[V::Ref(0)]);
+    let _ = vm.call_virtual(act, "onResume", &[]);
+    // The child activity owns a Window, but that window is an
+    // implementation detail of embedding. Drop every root created by its
+    // lifecycle so the parent TabHost remains the only visible root.
+    vm.view_roots.truncate(before_roots);
+    let root = activity_content(vm, act)?;
+    if crate::dbg_flag("OVELO_VIEWDBG") {
+        eprintln!("[viewdbg] embedded tab activity {desc} act=h{act} root=h{root}");
+    }
+    if let Some(V::Ref(w)) = pseudo_get(vm, act, P_WINDOW) {
+        if let Some(cf) = content_frame_of(vm, w) {
+            detach(vm, cf, V::Ref(root), false);
+        }
+    }
+    pseudo_set(vm, root, P_TAB_ACTIVITY, V::Ref(act));
+    Some(root)
+}
+
+fn tabhost_select(vm: &mut Vm, tabhost: u32, index: i32) {
+    pseudo_set(vm, tabhost, P_TAB_CURRENT, V::I32(index));
+    for (pos, spec) in tab_entries(vm, tabhost).iter().copied().enumerate() {
+        if let V::Ref(spec_h) = spec {
+            if let Some(V::Ref(content)) = pseudo_get(vm, spec_h, P_TAB_CONTENT) {
+                let vis = if pos as i32 == index { 0 } else { 8 };
+                pseudo_set(vm, content, P_VIS, V::I32(vis));
+                mark_layout_requested(vm, content);
+            }
+        }
+    }
+}
+
+fn tabhost_add(vm: &mut Vm, tabhost: u32, spec: u32) {
+    let Some(backing) = tab_specs(vm, tabhost) else {
+        return;
+    };
+    let index = match vm.heap.get(backing) {
+        Some(Obj::Host {
+            state: HostState::Map(items),
+            ..
+        }) => items.len() as i32,
+        _ => 0,
+    };
+    if let Some(Obj::Host {
+        state: HostState::Map(items),
+        ..
+    }) = vm.heap.get_mut(backing)
+    {
+        items.push((V::I32(index), V::Ref(spec)));
+    }
+
+    if let Some(tabs) = find_in_tree(vm, tabhost, 0x0102_0013) {
+        let label = pseudo_get(vm, spec, P_TAB_LABEL)
+            .and_then(|v| sv(vm, v))
+            .unwrap_or_else(|| format!("Tab {index}"));
+        let btn = vm.alloc_host("Landroid/widget/Button;", HostState::Empty);
+        pseudo_set(vm, btn, P_IS_VIEW, V::I32(1));
+        pseudo_set(vm, btn, P_CLICKABLE, V::I32(1));
+        let label_v = jstr(vm, &label);
+        pseudo_set(vm, btn, P_DATA, label_v);
+        pseudo_set(vm, btn, P_TEXT, label_v);
+        attach(vm, tabs, V::Ref(btn));
+    }
+
+    if let Some(content_frame) = find_in_tree(vm, tabhost, 0x0102_0011) {
+        let content = match pseudo_get(vm, spec, P_TAB_INTENT) {
+            Some(intent @ V::Ref(_)) => embedded_activity_content(vm, intent),
+            _ => match pseudo_get(vm, spec, P_TAB_CONTENT) {
+                Some(V::Ref(h)) if h != 0 => Some(h),
+                _ => None,
+            },
+        };
+        if crate::dbg_flag("OVELO_VIEWDBG") {
+            eprintln!(
+                "[viewdbg] tabhost_add h{tabhost} spec=h{spec} index={index} content={content:?}"
+            );
+        }
+        if let Some(content) = content {
+            pseudo_set(vm, spec, P_TAB_CONTENT, V::Ref(content));
+            // Keep inactive embedded activities out of the host tree:
+            // even a correctly-hidden child would otherwise participate
+            // in hit-testing and intercept the selected tab's controls.
+            if index == 0 {
+                pseudo_set(vm, content, P_VIS, V::I32(0));
+                attach(vm, content_frame, V::Ref(content));
+            } else {
+                pseudo_set(vm, content, P_VIS, V::I32(8));
+            }
+        }
+    }
+    if index == 0 && pseudo_get(vm, tabhost, P_TAB_CURRENT).is_none() {
+        tabhost_select(vm, tabhost, 0);
+    }
+}
+
 pub(crate) fn call(
     vm: &mut Vm,
     class: &str,
@@ -4210,6 +4387,52 @@ pub(crate) fn call(
             "Landroid/view/MenuInflater;",
             HostState::Empty,
         ))),
+        "getTabHost" => {
+            let root = activity_content(vm, this).unwrap_or(this);
+            let found = find_in_tree(vm, root, 0x0102_0012).unwrap_or(0);
+            Some(Some(V::Ref(found)))
+        }
+        "newTabSpec" if class == "Landroid/widget/TabHost;" => {
+            let spec = host(vm, "Landroid/widget/TabHost$TabSpec;", HostState::Empty);
+            if let V::Ref(sh) = spec {
+                pseudo_set(
+                    vm,
+                    sh,
+                    P_TAB_LABEL,
+                    args.get(1).copied().unwrap_or(V::Ref(0)),
+                );
+            }
+            Some(Some(spec))
+        }
+        "setIndicator" if class == "Landroid/widget/TabHost$TabSpec;" => {
+            if let Some(v) = args.get(1).copied() {
+                pseudo_set(vm, this, P_TAB_LABEL, v);
+            }
+            Some(Some(V::Ref(this)))
+        }
+        "setContent" if class == "Landroid/widget/TabHost$TabSpec;" => {
+            match args.get(1).copied().unwrap_or(V::Ref(0)) {
+                v @ V::Ref(h) if h != 0 => {
+                    if intent_target_desc(vm, v).is_some() {
+                        pseudo_set(vm, this, P_TAB_INTENT, v);
+                    } else {
+                        pseudo_set(vm, this, P_TAB_CONTENT, v);
+                    }
+                }
+                _ => {}
+            }
+            Some(Some(V::Ref(this)))
+        }
+        "addTab" if class == "Landroid/widget/TabHost;" => {
+            if let Some(V::Ref(spec)) = args.get(1).copied() {
+                tabhost_add(vm, this, spec);
+            }
+            Some(None)
+        }
+        "setCurrentTab" if class == "Landroid/widget/TabHost;" => {
+            tabhost_select(vm, this, i32v(args.get(1).copied().unwrap_or(V::I32(0))));
+            Some(None)
+        }
         // Static View/ViewGroup.getChildMeasureSpec(parentSpec,
         // padding, childDimension) — AOSP packing rules.
         "getChildMeasureSpec" => Some(Some(V::I32(child_measure_spec(
