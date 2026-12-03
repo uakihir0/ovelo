@@ -3504,7 +3504,16 @@ impl Vm {
                 let interesting: Vec<_> = v
                     .iter()
                     .filter(|(d, _)| {
-                        d.contains("zhanghai") || d.contains("FileItem") || d.contains("Dirent")
+                        match std::env::var("OVELO_HEAPFILTER") {
+                            Ok(f) if !f.is_empty() => {
+                                f.split(',').any(|p| d.contains(p.trim()))
+                            }
+                            _ => {
+                                d.contains("zhanghai")
+                                    || d.contains("FileItem")
+                                    || d.contains("Dirent")
+                            }
+                        }
                     })
                     .take(12)
                     .collect();
