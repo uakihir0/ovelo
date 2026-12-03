@@ -18,6 +18,7 @@ Legend:
 
 | App | Package | Status | Current blocker / notes |
 |-----|---------|--------|-------------------------|
+| Privacy Friendly Tape Measure | `org.secuso.privacyfriendlytapemeasure` | 🟡 | Onboarding renders fully and correctly — Welcome title, tutorial image (phone/ruler/coins — image decoding works), description text, Skip/Next buttons, page indicators; main camera UI unverified (onboarding bypass not yet working, and the measure workflow is camera-dependent) |
 | Applications Info | `com.oF2pks.applicationsinfo` | 🟡 | Toolbar renders correctly (title + overflow menu) but package list content empty — needs PackageManager query implementation |
 | GPS Locker | `com.github.mrrar.gps_locker` | 🟢 | Real UI visually verified — Enable GPS button + Lock GPS checkbox with green checkmark icon, correctly laid out (simple app by nature) |
 | Sleep Timer | `fr.smarquis.sleeptimer` | 🟡 | Renders trivial content (label + Tap me button) — appears correct for what inflates but the real timer UI does not appear |
