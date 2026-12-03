@@ -66,7 +66,7 @@ Legend:
 | Hayago | `com.biotstoiq.hayago` | 🟡 | Timer UI renders — large digit text, icons, labels present; row overlap measure defect (same family as diary/currency) |
 | Packages Info | `com.oF2pks.applicationsinfo` | 🟡 | Action bar + title render; package list empty — ovelo's PackageManager enumerates zero packages (correct for empty inventory, needs enumeration support) |
 | Scribe4 | `eu.veldsoft.scribe4` | 🟢 | Splash/menu screen renders fully — rich image content (slot-game art, PLAY NOW button) pixel-complete |
-| Simple Chess Clock | `com.chessclock.android` | 🟡 | Layout structure renders (two player buttons) but clock digit text missing; identical in day mode |
+| Simple Chess Clock | `com.chessclock.android` | 🟢 | Real UI visually verified — both player clocks render large white "10:00" digits on the two clock areas (since #300 crash fix + #303 weight-measure fix); minor centering cosmetics remain |
 | Bad Pixels | `tk.al54.dev.badpixels` | 🟢 | Correct initial state — black fullscreen, centered white title/instructions/version text |
 | Signboard | `com.veszelovszki.signboard` | 🟢 | Big-text display renders exactly right — black fullscreen with centered white placeholder text |
 | Solver | `org.billthefarmer.solver` | 🟢 | Real UI visually verified — wordle-solver letter grid with green/yellow rows, cell borders, input text, action bar all render |
