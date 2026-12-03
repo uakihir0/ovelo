@@ -18,6 +18,9 @@ Legend:
 
 | App | Package | Status | Current blocker / notes |
 |-----|---------|--------|-------------------------|
+| Applications Info | `com.oF2pks.applicationsinfo` | 🟡 | Toolbar renders correctly (title + overflow menu) but package list content empty — needs PackageManager query implementation |
+| GPS Locker | `com.github.mrrar.gps_locker` | 🟢 | Real UI visually verified — Enable GPS button + Lock GPS checkbox with green checkmark icon, correctly laid out (simple app by nature) |
+| Sleep Timer | `fr.smarquis.sleeptimer` | 🟡 | Renders trivial content (label + Tap me button) — appears correct for what inflates but the real timer UI does not appear |
 | HashDroid | `com.hobbyone.HashDroid` | 🟢 | Real UI visually verified — full main screen renders: tab bar (Hash a text/Hash a file/Compare hashes), hash function selector showing MD5, text input field, Result in upper case checkbox, Calculate button — all correctly laid out |
 | Fossify Calculator | `org.fossify.math` | 🟢 | Zero crashes, real UI visually verified — full calculator keypad with operators, display, History/Unit converter tabs |
 | Fossify Messages | `org.fossify.messages` | 🟢 | Zero crashes, real UI visually verified — green toolbar, correct empty state with Start-a-conversation CTA, FAB |
