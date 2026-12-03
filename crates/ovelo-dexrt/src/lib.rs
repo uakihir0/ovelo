@@ -6651,12 +6651,23 @@ impl Vm {
         kind: InvokeKind,
         skip_host: bool,
     ) -> Rt<Option<V>> {
-        if crate::dbg_flag("OVELO_CORDBG") || crate::dbg_flag("OVELO_APPDBG") {
+        if crate::dbg_flag("OVELO_CORDBG")
+            || crate::dbg_flag("OVELO_APPDBG")
+            || std::env::var_os("OVELO_MTRACE").is_some()
+        {
             if let Some(d) = self.dex_of(midx) {
                 if let Ok(m) = d.method(gl(midx)) {
                     if let (Ok(td), Ok(n)) =
                         (d.type_descriptor(m.class_idx as u32), d.string(m.name_idx))
                     {
+                        // Generic method-entry tracing: OVELO_MTRACE=<substring>
+                        // logs every invoke whose class descriptor contains it.
+                        if let Some(f) = std::env::var_os("OVELO_MTRACE") {
+                            let f = f.to_string_lossy();
+                            if !f.is_empty() && td.contains(f.as_ref()) {
+                                eprintln!("[mtrace] {td}.{n}");
+                            }
+                        }
                         if crate::dbg_flag("OVELO_CORDBG")
                             && td.starts_with("Lkotlinx/coroutines/")
                             && matches!(
