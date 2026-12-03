@@ -49,6 +49,9 @@ const P_LEGACY_FRAGMENT_VIEW: u32 = u32::MAX - 1025;
 const P_LEGACY_FRAGMENT_ACT: u32 = u32::MAX - 1026;
 const P_LEGACY_FRAGMENT_ROOT: u32 = u32::MAX - 1027;
 const P_LEGACY_PREF_XML: u32 = u32::MAX - 1028;
+const P_LEGACY_FRAGMENTS: u32 = u32::MAX - 1163;
+const P_FRAGMENT_HAS_MENU: u32 = u32::MAX - 1164;
+const P_FRAGMENT_MENU_CREATED: u32 = u32::MAX - 1165;
 const P_LEGACY_PREF_SCREEN: u32 = u32::MAX - 1133;
 const P_LEGACY_LOADER_MANAGER: u32 = u32::MAX - 1142;
 const P_LEGACY_LM_ACTIVITY: u32 = u32::MAX - 1143;
@@ -484,11 +487,68 @@ fn preference_row_by_key(vm: &mut Vm, root: u32, key: &str) -> u32 {
     0
 }
 
+fn legacy_fragment_register(vm: &mut Vm, activity: u32, fragment: u32) {
+    let list_v = match pseudo_get(vm, activity, P_LEGACY_FRAGMENTS) {
+        Some(v @ V::Ref(h)) if h != 0 => v,
+        _ => {
+            let out = host(vm, "Ljava/util/ArrayList;", HostState::List(vec![]));
+            if let V::Ref(h) = out {
+                pseudo_set(vm, activity, P_LEGACY_FRAGMENTS, V::Ref(h));
+            }
+            out
+        }
+    };
+    if let V::Ref(list) = list_v {
+        if let Some(Obj::Host {
+            state: HostState::List(items),
+            ..
+        }) = vm.heap.get_mut(list)
+        {
+            if !items.contains(&V::Ref(fragment)) {
+                items.push(V::Ref(fragment));
+            }
+        }
+    }
+}
+
+fn legacy_fragment_sync_options_menu(vm: &mut Vm, activity: u32) {
+    let fragments = match pseudo_get(vm, activity, P_LEGACY_FRAGMENTS) {
+        Some(V::Ref(list)) => match vm.heap.get(list) {
+            Some(Obj::Host {
+                state: HostState::List(items),
+                ..
+            }) => items.clone(),
+            _ => vec![],
+        },
+        _ => vec![],
+    };
+    if fragments.is_empty() {
+        return;
+    }
+    let menu = vm.menu_for(activity);
+    let inflater = host(vm, "Landroid/view/MenuInflater;", HostState::Empty);
+    for fragment_v in fragments {
+        let V::Ref(fragment) = fragment_v else {
+            continue;
+        };
+        if pseudo_get(vm, fragment, P_FRAGMENT_HAS_MENU) != Some(V::I32(1)) {
+            continue;
+        }
+        if pseudo_get(vm, fragment, P_FRAGMENT_MENU_CREATED) != Some(V::I32(1)) {
+            let _ = vm.call_virtual(fragment, "onCreateOptionsMenu", &[menu, inflater]);
+            pseudo_set(vm, fragment, P_FRAGMENT_MENU_CREATED, V::I32(1));
+        }
+        let _ = vm.call_virtual(fragment, "onPrepareOptionsMenu", &[menu]);
+    }
+    view::sync_legacy_action_bar(vm, activity);
+}
+
 fn legacy_fragment_start(vm: &mut Vm, activity: u32, fragment: u32, container: u32) {
     if fragment == 0 || container == 0 {
         return;
     }
     pseudo_set(vm, fragment, P_LEGACY_FRAGMENT_ACT, V::Ref(activity));
+    legacy_fragment_register(vm, activity, fragment);
     let _ = vm.call_virtual(fragment, "onAttach", &[V::Ref(activity)]);
     let _ = vm.call_virtual(fragment, "onCreate", &[V::Ref(0)]);
     let inflater = view::inflater(vm, Some(V::Ref(activity)));
@@ -522,6 +582,7 @@ fn legacy_fragment_start(vm: &mut Vm, activity: u32, fragment: u32, container: u
     let _ = vm.call_virtual(fragment, "onResume", &[]);
     view::mark_layout_requested(vm, container);
     vm.view_gen = vm.view_gen.wrapping_add(1);
+    legacy_fragment_sync_options_menu(vm, activity);
 }
 
 pub(crate) fn legacy_fragment_commit(vm: &mut Vm, tx: u32) -> bool {
@@ -3005,6 +3066,26 @@ pub(crate) fn call(
                     format!("L{};", fname.replace('.', "/"))
                 };
                 Some(Some(vm.instantiate(&desc).map(V::Ref).unwrap_or(V::Ref(0))))
+            }
+            "setHasOptionsMenu" => {
+                if let V::Ref(this) = args[0] {
+                    pseudo_set(
+                        vm,
+                        this,
+                        P_FRAGMENT_HAS_MENU,
+                        V::I32(i32v(args.get(1).copied().unwrap_or(V::I32(0)))),
+                    );
+                }
+                Some(None)
+            }
+            "hasOptionsMenu" => {
+                let this = match args.first() {
+                    Some(V::Ref(h)) => *h,
+                    _ => 0,
+                };
+                Some(Some(V::I32(
+                    (pseudo_get(vm, this, P_FRAGMENT_HAS_MENU) == Some(V::I32(1))) as i32,
+                )))
             }
             "<init>"
             | "onAttach"

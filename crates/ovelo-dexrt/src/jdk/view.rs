@@ -16280,10 +16280,14 @@ pub(crate) fn sync_legacy_action_bar(vm: &mut Vm, activity: u32) {
         let icon = pseudo_get(vm, ih, P_IMAGE)
             .filter(|v| !matches!(v, V::Ref(0) | V::I32(0)))
             .filter(|v| image_pixels(vm, *v).is_some());
-        let width = if icon.is_some() {
+        let with_text = show_as & 4 != 0;
+        let text_width = gfx::measure_text(&title.to_uppercase(), 14.0).ceil() as i32 + 20;
+        let width = if icon.is_some() && !with_text {
             40
+        } else if icon.is_some() {
+            (text_width + 24).max(64)
         } else {
-            (gfx::measure_text(&title.to_uppercase(), 14.0).ceil() as i32 + 20).max(48)
+            text_width.max(48)
         };
         entries.push(Entry {
             item: ih,
@@ -16308,10 +16312,16 @@ pub(crate) fn sync_legacy_action_bar(vm: &mut Vm, activity: u32) {
             8
         };
     let base_overflow = entries.iter().any(|e| e.show_as & 0x3 == 0);
+    let title = legacy_activity_title(vm, activity);
+    let title_reserve = if title.is_empty() {
+        action_left
+    } else {
+        action_left + gfx::measure_text(&title, 18.0).ceil() as i32 + 16
+    };
     let mut has_overflow = base_overflow;
     for _ in 0..2 {
         let reserve = if has_overflow { 40 } else { 0 };
-        let available = vm.window_size.0 - action_left - 4 - reserve;
+        let available = vm.window_size.0 - title_reserve - 4 - reserve;
         let mut always_used = 0;
         let mut forced_overflow = false;
         for e in &mut entries {
@@ -16359,16 +16369,13 @@ pub(crate) fn sync_legacy_action_bar(vm: &mut Vm, activity: u32) {
         }
     }
 
-    let mut x = action_left;
-    for e in &mut entries {
-        if e.direct && e.show_as & 0x2 == 0 {
-            e.x = x;
-            x += e.width + 4;
-        }
-    }
+    // Direct action views belong to the right side of the bar in input
+    // order. Reserving no title width here is safe because the partition
+    // above forces excess items into overflow instead of overlapping the
+    // title/chrome text on the left.
     let mut right = vm.window_size.0 - 4 - if has_overflow { 40 } else { 0 };
     for e in entries.iter_mut().rev() {
-        if e.direct && e.show_as & 0x2 != 0 {
+        if e.direct {
             right -= e.width;
             e.x = right;
             right -= 4;
@@ -16395,7 +16402,7 @@ pub(crate) fn sync_legacy_action_bar(vm: &mut Vm, activity: u32) {
         if let Some(icon) = e.icon {
             pseudo_set(vm, b, P_IMAGE, icon);
         }
-        let upper = if e.icon.is_some() {
+        let upper = if e.icon.is_some() && e.show_as & 4 == 0 {
             String::new()
         } else {
             e.title.to_uppercase()
