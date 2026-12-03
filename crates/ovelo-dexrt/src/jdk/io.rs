@@ -76,6 +76,10 @@ pub(crate) fn call(
         || class == "Ljavax/crypto/spec/IvParameterSpec;"
     {
         cipher_call(vm, class, name, args)?
+    } else if class == "Ljavax/crypto/SecretKeyFactory;"
+        || class == "Ljavax/crypto/spec/PBEKeySpec;"
+    {
+        pbkdf_call(vm, class, name, args)?
     } else if class == "Ljava/security/CodeSigner;"
         || class == "Ljava/security/Key;"
         || class == "Ljava/security/PublicKey;"
@@ -7438,6 +7442,188 @@ fn mac_initialized(vm: &Vm, args: &[V]) -> bool {
     }
 }
 
+/// PBKDF2 key derivation: PBEKeySpec carries password/salt/
+/// iteration-count/key-length, SecretKeyFactory.generateSecret runs
+/// the HMAC rounds. Password-based encryption (myexpenses and most
+/// encrypted-backup flows) depends on this end to end.
+fn pbkdf_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+    use crate::jdk::{pseudo_get, pseudo_set};
+    const P_PW: u64 = u32::MAX as u64 - 300;
+    const P_SALT: u64 = u32::MAX as u64 - 301;
+    const P_ITER: u64 = u32::MAX as u64 - 302;
+    const P_KEYLEN: u64 = u32::MAX as u64 - 303;
+    let this = args.first().copied().unwrap_or(V::Ref(0));
+    if class == "Ljavax/crypto/spec/PBEKeySpec;" {
+        return Ok(Some(match name {
+            "<init>" => {
+                // (char[] pw, byte[] salt, int iter, int keyLen) — the
+                // shorter forms default iter/keyLen or omit them.
+                if let V::Ref(h) = this {
+                    let pw = args.get(1).copied().unwrap_or(V::Ref(0));
+                    pseudo_set(vm, h, P_PW, pw);
+                    if let Some(&salt) = args.get(2) {
+                        pseudo_set(vm, h, P_SALT, salt);
+                    }
+                    if let Some(&it) = args.get(3) {
+                        pseudo_set(vm, h, P_ITER, it);
+                    }
+                    if let Some(&kl) = args.get(4) {
+                        pseudo_set(vm, h, P_KEYLEN, kl);
+                    }
+                }
+                None
+            }
+            "getPassword" => if let V::Ref(h) = this {
+                pseudo_get(vm, h, P_PW)
+            } else {
+                None
+            }
+            .or(Some(V::Ref(0))),
+            "getSalt" => if let V::Ref(h) = this {
+                pseudo_get(vm, h, P_SALT)
+            } else {
+                None
+            }
+            .or(Some(V::Ref(0))),
+            "getIterationCount" => {
+                let n = if let V::Ref(h) = this {
+                    pseudo_get(vm, h, P_ITER).map(i32v).unwrap_or(0)
+                } else {
+                    0
+                };
+                Some(V::I32(n))
+            }
+            "getKeyLength" => {
+                let n = if let V::Ref(h) = this {
+                    pseudo_get(vm, h, P_KEYLEN).map(i32v).unwrap_or(0)
+                } else {
+                    0
+                };
+                Some(V::I32(n))
+            }
+            _ => Some(V::I32(0)),
+        }));
+    }
+    Ok(Some(match name {
+        "getInstance" => {
+            let f = host(vm, "Ljavax/crypto/SecretKeyFactory;", HostState::Empty);
+            if let V::Ref(h) = f {
+                pseudo_set(
+                    vm,
+                    h,
+                    crate::jdk::P_DATA,
+                    args.first().copied().unwrap_or(V::Ref(0)),
+                );
+            }
+            Some(f)
+        }
+        "generateSecret" => {
+            let spec = args.get(1).copied().unwrap_or(V::Ref(0));
+            let (pw, salt, iter, keylen) = match spec {
+                V::Ref(h) => (
+                    pseudo_get(vm, h, P_PW)
+                        .map(|v| char_array_text(vm, v))
+                        .unwrap_or_default(),
+                    pseudo_get(vm, h, P_SALT)
+                        .map(|v| array_bytes(vm, v, 0, None))
+                        .unwrap_or_default(),
+                    pseudo_get(vm, h, P_ITER).map(i32v).unwrap_or(0).max(1) as u32,
+                    pseudo_get(vm, h, P_KEYLEN).map(i32v).unwrap_or(0).max(8) as usize / 8,
+                ),
+                _ => (String::new(), Vec::new(), 1, 32),
+            };
+            let algorithm = match this {
+                V::Ref(h) => pseudo_get(vm, h, crate::jdk::P_DATA)
+                    .and_then(|v| sv(vm, v))
+                    .unwrap_or_default(),
+                _ => String::new(),
+            };
+            let out_len = keylen.max(1);
+            let mut dk = vec![0u8; out_len];
+            let ok = if algorithm.contains("SHA256") || algorithm.contains("SHA-256") {
+                pbkdf2_sha256(pw.as_bytes(), &salt, iter, &mut dk)
+            } else if algorithm.contains("SHA512") || algorithm.contains("SHA-512") {
+                pbkdf2_sha512(pw.as_bytes(), &salt, iter, &mut dk)
+            } else {
+                pbkdf2_sha1(pw.as_bytes(), &salt, iter, &mut dk)
+            };
+            if !ok {
+                return Err(vm.throw_builtin(
+                    "Ljava/security/spec/InvalidKeySpecException;",
+                    "PBKDF2 derivation failed",
+                ));
+            }
+            let key = host(
+                vm,
+                "Ljavax/crypto/spec/SecretKeySpec;",
+                HostState::Key {
+                    algorithm: algorithm.clone(),
+                    bytes: dk,
+                },
+            );
+            Some(key)
+        }
+        _ => Some(V::I32(0)),
+    }))
+}
+
+/// RFC 2898 PBKDF2: iterate blocks, HMAC(pw, salt||INT32_BE(i)) chained.
+macro_rules! pbkdf2_impl {
+    ($name:ident, $hash:ty) => {
+        fn $name(pw: &[u8], salt: &[u8], iter: u32, out: &mut [u8]) -> bool {
+            use hmac::{Hmac, Mac};
+            type Hm = Hmac<$hash>;
+            let mut block = 1u32;
+            let mut written = 0usize;
+            while written < out.len() {
+                let mut mac = match <Hm as Mac>::new_from_slice(pw) {
+                    Ok(m) => m,
+                    Err(_) => return false,
+                };
+                mac.update(salt);
+                mac.update(&block.to_be_bytes());
+                let mut u: Vec<u8> = mac.finalize().into_bytes().to_vec();
+                let mut t = u.clone();
+                for _ in 1..iter {
+                    let mut mac = match <Hm as Mac>::new_from_slice(pw) {
+                        Ok(m) => m,
+                        Err(_) => return false,
+                    };
+                    mac.update(&u);
+                    u = mac.finalize().into_bytes().to_vec();
+                    for (tb, ub) in t.iter_mut().zip(u.iter()) {
+                        *tb ^= *ub;
+                    }
+                }
+                let take = (out.len() - written).min(t.len());
+                out[written..written + take].copy_from_slice(&t[..take]);
+                written += take;
+                block += 1;
+            }
+            true
+        }
+    };
+}
+pbkdf2_impl!(pbkdf2_sha256, sha2::Sha256);
+pbkdf2_impl!(pbkdf2_sha512, sha2::Sha512);
+pbkdf2_impl!(pbkdf2_sha1, sha1::Sha1);
+
+/// Read a char[] into its text — PBE passwords are char arrays.
+fn char_array_text(vm: &Vm, v: V) -> String {
+    if let V::Ref(h) = v {
+        if let Some(Obj::Array { data, .. }) = vm.heap.get(h) {
+            return data
+                .iter()
+                .filter_map(|c| match c {
+                    V::I32(x) => char::from_u32(*x as u32),
+                    _ => None,
+                })
+                .collect();
+        }
+    }
+    sv(vm, v).unwrap_or_default()
+}
+
 /// javax.crypto.Cipher for AES/GCM/NoPadding — Tink's
 /// AndroidKeystoreAesGcm encrypts keyset material with it, so every
 /// EncryptedSharedPreferences client depends on real AES-GCM here.
@@ -7496,16 +7682,20 @@ fn cipher_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Op
     Ok(Some(match name {
         "getInstance" => {
             let transformation = args.first().and_then(|v| sv(vm, *v)).unwrap_or_default();
-            if !transformation.to_ascii_uppercase().starts_with("AES/GCM") {
+            let up = transformation.to_ascii_uppercase();
+            let supported =
+                up.starts_with("AES/GCM") || up.starts_with("AES/CBC") || up.starts_with("AES/CTR");
+            if !supported {
                 return Err(vm.throw_builtin(
                     "Ljava/security/NoSuchAlgorithmException;",
-                    "only AES/GCM/NoPadding is implemented",
+                    "only AES GCM/CBC/CTR are implemented",
                 ));
             }
             Some(host(
                 vm,
                 "Ljavax/crypto/Cipher;",
                 HostState::Cipher {
+                    transformation,
                     encrypt: true,
                     key: Vec::new(),
                     iv: Vec::new(),
@@ -7526,10 +7716,11 @@ fn cipher_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Op
                 },
                 _ => Vec::new(),
             };
-            if key.len() != 32 {
-                return Err(
-                    vm.throw_builtin("Ljava/security/InvalidKeyException;", "need a 256-bit key")
-                );
+            if key.len() != 32 && key.len() != 16 {
+                return Err(vm.throw_builtin(
+                    "Ljava/security/InvalidKeyException;",
+                    &format!("need an AES key, got {} bytes", key.len()),
+                ));
             }
             // IV from an explicit parameter spec, or freshly random for
             // encryption (mirrors AndroidKeyStore's generated nonces).
@@ -7540,14 +7731,25 @@ fn cipher_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Op
                 },
                 _ => Vec::new(),
             };
-            if iv.len() != 12 {
+            let gcm_init = match this {
+                V::Ref(h) => matches!(
+                    vm.heap.get(h),
+                    Some(Obj::Host {
+                        state: HostState::Cipher { transformation, .. },
+                        ..
+                    }) if transformation.to_ascii_uppercase().starts_with("AES/GCM")
+                ),
+                _ => true,
+            };
+            let iv_len = if gcm_init { 12 } else { 16 };
+            if iv.len() != iv_len {
                 if !encrypt {
                     return Err(vm.throw_builtin(
                         "Ljava/security/InvalidAlgorithmParameterException;",
                         "GCM decrypt needs a 12-byte IV",
                     ));
                 }
-                iv = vec![0u8; 12];
+                iv = vec![0u8; iv_len];
                 use std::io::Read;
                 if let Ok(mut f) = std::fs::File::open("/dev/urandom") {
                     let _ = f.read_exact(&mut iv);
@@ -7557,6 +7759,7 @@ fn cipher_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Op
                 if let Some(Obj::Host {
                     state:
                         HostState::Cipher {
+                            transformation: _,
                             encrypt: e,
                             key: k,
                             iv: v,
@@ -7655,6 +7858,7 @@ fn cipher_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Op
                     Some(Obj::Host {
                         state:
                             HostState::Cipher {
+                                transformation,
                                 encrypt,
                                 key,
                                 iv,
@@ -7663,33 +7867,162 @@ fn cipher_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Op
                             },
                         ..
                     }) => {
-                        let state = (*encrypt, key.clone(), iv.clone(), aad.clone(), data.clone());
+                        let state = (
+                            transformation.clone(),
+                            *encrypt,
+                            key.clone(),
+                            iv.clone(),
+                            aad.clone(),
+                            data.clone(),
+                        );
                         data.clear();
                         state
                     }
-                    _ => (true, Vec::new(), Vec::new(), Vec::new(), Vec::new()),
+                    _ => (
+                        String::new(),
+                        true,
+                        Vec::new(),
+                        Vec::new(),
+                        Vec::new(),
+                        Vec::new(),
+                    ),
                 },
-                _ => (true, Vec::new(), Vec::new(), Vec::new(), Vec::new()),
+                _ => (
+                    String::new(),
+                    true,
+                    Vec::new(),
+                    Vec::new(),
+                    Vec::new(),
+                    Vec::new(),
+                ),
             };
-            let (encrypt, key, iv, aad, data) = state;
-            if key.len() != 32 || iv.len() != 12 {
+            let (transformation, encrypt, key, iv, aad, data) = state;
+            let up = transformation.to_ascii_uppercase();
+            if key.len() != 32 && key.len() != 16 {
                 return Err(vm.throw_builtin(
                     "Ljava/lang/IllegalStateException;",
                     "Cipher not initialized",
                 ));
             }
-            let cipher = Aes256Gcm::new_from_slice(&key)
-                .map_err(|_| vm.throw_builtin("Ljava/security/InvalidKeyException;", "bad key"))?;
-            #[allow(deprecated)]
-            let nonce = Nonce::from_slice(&iv);
-            let payload = Payload {
-                msg: &data,
-                aad: &aad,
-            };
-            let out = if encrypt {
-                cipher.encrypt(nonce, payload)
+            let out: Result<Vec<u8>, aes_gcm::aead::Error> = if up.starts_with("AES/GCM") {
+                if iv.len() != 12 {
+                    return Err(vm.throw_builtin(
+                        "Ljava/lang/IllegalStateException;",
+                        "Cipher not initialized",
+                    ));
+                }
+                let cipher = Aes256Gcm::new_from_slice(&key).map_err(|_| {
+                    vm.throw_builtin("Ljava/security/InvalidKeyException;", "bad key")
+                })?;
+                #[allow(deprecated)]
+                let nonce = Nonce::from_slice(&iv);
+                let payload = Payload {
+                    msg: &data,
+                    aad: &aad,
+                };
+                if encrypt {
+                    cipher.encrypt(nonce, payload)
+                } else {
+                    cipher.decrypt(nonce, payload)
+                }
+            } else if iv.len() != 16 {
+                return Err(vm.throw_builtin(
+                    "Ljava/lang/IllegalStateException;",
+                    "Cipher not initialized",
+                ));
+            } else if up.starts_with("AES/CBC") {
+                use cbc::cipher::block_padding::NoPadding;
+                use cbc::cipher::{BlockDecryptMut, BlockEncryptMut, KeyIvInit};
+                let mut buf = data.clone();
+                if encrypt {
+                    let bs = 16;
+                    let pad = !up.contains("NOPADDING");
+                    if pad {
+                        let n = bs - (buf.len() % bs);
+                        buf.extend(std::iter::repeat_n(n as u8, n));
+                    }
+                    if buf.len() % bs != 0 {
+                        return Err(vm.throw_builtin(
+                            "Ljavax/crypto/IllegalBlockSizeException;",
+                            "input not block aligned",
+                        ));
+                    }
+                    #[allow(deprecated)]
+                    let r = if key.len() == 32 {
+                        cbc::Encryptor::<aes_gcm::aes::Aes256>::new(
+                            cbc::cipher::generic_array::GenericArray::from_slice(&key),
+                            cbc::cipher::generic_array::GenericArray::from_slice(&iv),
+                        )
+                        .encrypt_padded_mut::<NoPadding>(&mut buf, 0)
+                        .map(|_| ())
+                        .map(|()| buf.clone())
+                    } else {
+                        cbc::Encryptor::<aes_gcm::aes::Aes128>::new(
+                            cbc::cipher::generic_array::GenericArray::from_slice(&key),
+                            cbc::cipher::generic_array::GenericArray::from_slice(&iv),
+                        )
+                        .encrypt_padded_mut::<NoPadding>(&mut buf, 0)
+                        .map(|_| ())
+                        .map(|()| buf.clone())
+                    };
+                    r.map_err(|_| aes_gcm::aead::Error)
+                } else {
+                    if buf.len() % 16 != 0 {
+                        return Err(vm.throw_builtin(
+                            "Ljavax/crypto/IllegalBlockSizeException;",
+                            "input not block aligned",
+                        ));
+                    }
+                    #[allow(deprecated)]
+                    let r = if key.len() == 32 {
+                        cbc::Decryptor::<aes_gcm::aes::Aes256>::new(
+                            cbc::cipher::generic_array::GenericArray::from_slice(&key),
+                            cbc::cipher::generic_array::GenericArray::from_slice(&iv),
+                        )
+                        .decrypt_padded_mut::<NoPadding>(&mut buf)
+                        .map(|o| o.to_vec())
+                    } else {
+                        cbc::Decryptor::<aes_gcm::aes::Aes128>::new(
+                            cbc::cipher::generic_array::GenericArray::from_slice(&key),
+                            cbc::cipher::generic_array::GenericArray::from_slice(&iv),
+                        )
+                        .decrypt_padded_mut::<NoPadding>(&mut buf)
+                        .map(|o| o.to_vec())
+                    };
+                    match r {
+                        Ok(mut plain) => {
+                            if !up.contains("NOPADDING") {
+                                if let Some(&n) = plain.last() {
+                                    let n = n as usize;
+                                    if (1..=16).contains(&n) && plain.len() >= n {
+                                        plain.truncate(plain.len() - n);
+                                    }
+                                }
+                            }
+                            Ok(plain)
+                        }
+                        Err(_) => Err(aes_gcm::aead::Error),
+                    }
+                }
             } else {
-                cipher.decrypt(nonce, payload)
+                // AES/CTR — stream cipher, no padding or block alignment.
+                use ctr::cipher::{KeyIvInit, StreamCipher};
+                let mut buf = data.clone();
+                #[allow(deprecated)]
+                if key.len() == 32 {
+                    let mut c = ctr::Ctr128BE::<aes_gcm::aes::Aes256>::new(
+                        ctr::cipher::generic_array::GenericArray::from_slice(&key),
+                        ctr::cipher::generic_array::GenericArray::from_slice(&iv),
+                    );
+                    c.apply_keystream(&mut buf);
+                } else {
+                    let mut c = ctr::Ctr128BE::<aes_gcm::aes::Aes128>::new(
+                        ctr::cipher::generic_array::GenericArray::from_slice(&key),
+                        ctr::cipher::generic_array::GenericArray::from_slice(&iv),
+                    );
+                    c.apply_keystream(&mut buf);
+                }
+                Ok(buf)
             };
             match out {
                 Ok(bytes) => {

@@ -224,6 +224,8 @@ pub enum HostState {
     /// A `javax.crypto.Cipher` for AES/GCM/NoPadding (the only mode
     /// Tink's AndroidKeyStore integration uses).
     Cipher {
+        /// JCA transformation, e.g. AES/GCM/NoPadding or AES/CBC/PKCS5Padding.
+        transformation: String,
         /// true = encrypt, false = decrypt.
         encrypt: bool,
         /// Key bytes copied at init.

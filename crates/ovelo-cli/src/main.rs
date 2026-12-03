@@ -1204,60 +1204,6 @@ fn register_compat_shims(
             })) as ovelo_dexrt::HostCall,
         );
     }
-    // getServiceInfo/getReceiverInfo → the declared info object, or
-    // NameNotFoundException like a real PackageManager. ActivityInfo is
-    // handled by the dexrt builtin so it can carry manifest meta-data.
-    for (info_desc, meth, ret_desc, names) in [
-        (
-            "Landroid/content/pm/ServiceInfo;",
-            "getServiceInfo",
-            "(Landroid/content/ComponentName;I)Landroid/content/pm/ServiceInfo;",
-            manifest.services.clone(),
-        ),
-        (
-            "Landroid/content/pm/ActivityInfo;",
-            "getReceiverInfo",
-            "(Landroid/content/ComponentName;I)Landroid/content/pm/ActivityInfo;",
-            manifest.receivers.clone(),
-        ),
-    ] {
-        let pkg = manifest.package.clone();
-        let _ = v.register_host(
-            "Landroid/content/pm/PackageManager;",
-            meth,
-            ret_desc,
-            Rc::new(RefCell::new(move |vm: &mut ovelo_dexrt::Vm, a: &[V]| {
-                let want = match a.get(1).copied() {
-                    Some(V::Ref(ch)) => vm
-                        .get_object_field(ch, "Landroid/content/ComponentName;", "mClass")
-                        .and_then(|v| match v {
-                            V::Ref(sh) => vm.heap.str_val(sh).map(|t| t.to_string()),
-                            _ => None,
-                        }),
-                    _ => None,
-                };
-                let hit = names
-                    .iter()
-                    .find(|n| want.as_deref().is_none_or(|c| n.ends_with(c) || *n == c))
-                    .map(|n| mint_info(vm, info_desc, n, &pkg))
-                    .unwrap_or_else(|| {
-                        // Undeclared component — keep the builtin's
-                        // empty-info answer (a guest catchable throw
-                        // isn't expressible through HostCall).
-                        V::Ref(vm.heap.alloc(Obj::Host {
-                            class_idx: u64::MAX,
-                            desc: info_desc.to_string(),
-                            fields: HashMap::new(),
-                            state: HostState::Empty,
-                        }))
-                    });
-                if std::env::var_os("PMDEBUG").is_some() {
-                    eprintln!("[pmdbg] {meth} want={want:?} -> {hit:?}");
-                }
-                Ok(Some(hit))
-            })) as ovelo_dexrt::HostCall,
-        );
-    }
 }
 
 fn theme_or_platform_default(

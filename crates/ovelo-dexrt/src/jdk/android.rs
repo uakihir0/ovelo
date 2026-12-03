@@ -3441,7 +3441,7 @@ pub(crate) fn call(
         context_call(vm, class, name, sig, args)?
     } else if class == "Landroid/widget/PopupMenu;" {
         view::popup_menu_call(vm, name, args)
-    } else if class == "Landroid/content/pm/PackageManager;" || class.ends_with("PackageManager;") {
+    } else if class.contains("PackageManager") {
         pm_call(vm, name, args)?
     } else if class == "Landroid/content/pm/LauncherApps;" {
         match name {
@@ -12215,6 +12215,9 @@ fn html_text(input: &str) -> String {
 }
 
 fn pm_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+    if crate::dbg_flag("OVELO_PSEUDODBG") {
+        eprintln!("[pm] {name}");
+    }
     Ok(match name {
         "getSystemAvailableFeatures" => {
             let names = [
@@ -12338,12 +12341,96 @@ fn pm_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 args.get(1).copied().unwrap_or(V::Ref(0)),
             ))),
             "getServiceInfo" => {
-                // A declared-but-metadata-less service yields a null
-                // metaData on real android and appcompat's locale probe
-                // NPEs unboxing the never-assigned fallback; an empty
-                // Bundle reads the same defaults without the crash.
+                // Real android throws NameNotFoundException for components
+                // the manifest does not declare — appcompat's locale probe
+                // (AppLocalesMetadataHolderService) depends on that throw to
+                // take its disabled path; returning a fake info NPEs it.
+                let component = args.get(1).copied().unwrap_or(V::Ref(0));
+                let cls = match component {
+                    V::Ref(ch) if ch != 0 => pseudo_get(vm, ch, P_DATA)
+                        .and_then(|v| sv(vm, v))
+                        .or_else(|| s(vm, ch))
+                        .unwrap_or_default(),
+                    _ => String::new(),
+                };
+                let pkg = vm.guest_package.clone().unwrap_or_else(|| "app".into());
+                let qualify = |name: &str| {
+                    if name.starts_with('.') {
+                        format!("{pkg}{name}")
+                    } else if name.contains('.') {
+                        name.to_string()
+                    } else {
+                        format!("{pkg}.{name}")
+                    }
+                };
+                let declared = vm
+                    .apk_res
+                    .as_ref()
+                    .and_then(|r| r.read("AndroidManifest.xml"))
+                    .and_then(|xml| ovelo_apk::manifest::parse_axml(&xml).ok())
+                    .map(|elems| {
+                        elems.iter().any(|e| {
+                            e.name == "service"
+                                && qualify(e.android_str("name").unwrap_or("")) == cls
+                        })
+                    })
+                    .unwrap_or(false);
+                if crate::dbg_flag("OVELO_PSEUDODBG") {
+                    eprintln!("[svcinfo] cls={cls} declared={declared}");
+                }
+                if !declared {
+                    return Err(vm.throw_builtin(
+                        "Landroid/content/pm/PackageManager$NameNotFoundException;",
+                        &format!("Component not found: {cls}"),
+                    ));
+                }
                 let h = vm.alloc_host("Landroid/content/pm/ServiceInfo;", HostState::Empty);
-                let bundle = vm.alloc_host("Landroid/os/Bundle;", HostState::Map(Vec::new()));
+                // Manifest meta-data travels inside the ServiceInfo
+                // bundle exactly like activities — appcompat's
+                // autoStoreLocales flag rides here.
+                let mut entries = Vec::new();
+                if let Some(xml) = vm
+                    .apk_res
+                    .as_ref()
+                    .and_then(|r| r.read("AndroidManifest.xml"))
+                {
+                    if let Ok(elems) = ovelo_apk::manifest::parse_axml(&xml) {
+                        let mut in_target: Option<usize> = None;
+                        for e in elems {
+                            if e.name == "service" {
+                                in_target = (qualify(e.android_str("name").unwrap_or("")) == cls)
+                                    .then_some(e.depth);
+                                continue;
+                            }
+                            if let Some(depth) = in_target {
+                                if e.depth <= depth {
+                                    in_target = None;
+                                } else if e.name == "meta-data" {
+                                    if let Some(key) = e.android_str("name") {
+                                        let value = match e.android("value") {
+                                            Some(ovelo_apk::manifest::Value::Str(v)) => jstr(vm, v),
+                                            Some(ovelo_apk::manifest::Value::Int(v)) => {
+                                                V::I32(*v as i32)
+                                            }
+                                            Some(ovelo_apk::manifest::Value::Bool(v)) => {
+                                                V::I32(*v as i32)
+                                            }
+                                            Some(ovelo_apk::manifest::Value::Reference(v)) => {
+                                                V::I32(*v as i32)
+                                            }
+                                            Some(ovelo_apk::manifest::Value::Float(v)) => {
+                                                V::F32(*v)
+                                            }
+                                            _ => V::Ref(0),
+                                        };
+                                        entries.push((jstr(vm, key), value));
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                let bundle = vm.alloc_host("Landroid/os/Bundle;", HostState::Map(entries));
                 pseudo_set(vm, h, crate::P_META, V::Ref(bundle));
                 if let Some(fidx) = vm
                     .field_index_of("Landroid/content/pm/ServiceInfo;", "metaData")
@@ -12351,9 +12438,6 @@ fn pm_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 {
                     pseudo_set(vm, h, fidx, V::Ref(bundle));
                 }
-                // ServiceInfo inherits ComponentInfo/PkgItemInfo fields
-                // that guests may read — the field index only exists
-                // when the dex references it, so mint both spellings.
                 if let Some(fidx) = vm
                     .field_index_of("Landroid/content/pm/ComponentInfo;", "metaData")
                     .map(|g| vm.canon_field(g))
