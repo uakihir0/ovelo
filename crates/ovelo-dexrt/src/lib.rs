@@ -3339,8 +3339,7 @@ impl Vm {
         let cls = |h: u32| -> String {
             match self.heap.get(h) {
                 Some(Obj::Instance { class_idx, .. }) | Some(Obj::Host { class_idx, .. }) => {
-                    self.type_desc_of(*class_idx)
-                        .unwrap_or_else(|_| "?".into())
+                    self.type_desc_of(*class_idx).unwrap_or_else(|_| "?".into())
                 }
                 _ => "?".into(),
             }
@@ -3349,7 +3348,9 @@ impl Vm {
             .pending_runnables
             .iter()
             .take(6)
-            .map(|(r, on_main)| format!("{}({}{})", cls(*r), r, if *on_main { " main" } else { "" }))
+            .map(|(r, on_main)| {
+                format!("{}({}{})", cls(*r), r, if *on_main { " main" } else { "" })
+            })
             .collect();
         let ready: Vec<String> = self
             .coroutine_ready
@@ -5913,11 +5914,7 @@ impl Vm {
         // Object's own methods (equals/hashCode/toString) route to the
         // handler as well, exactly like the JDK's proxy classes.
         let cv = jdk::jstr(self, &mclass);
-        let mm = jdk::host(
-            self,
-            "Ljava/lang/reflect/Method;",
-            HostState::StrBuf(mname),
-        );
+        let mm = jdk::host(self, "Ljava/lang/reflect/Method;", HostState::StrBuf(mname));
         if let V::Ref(mh) = mm {
             jdk::pseudo_set(self, mh, jdk::P_COMPONENT, cv);
             jdk::pseudo_set(self, mh, jdk::P_METH, V::I64(midx as i64));
@@ -5945,13 +5942,21 @@ impl Vm {
             out_args.push(match (ty, a) {
                 ("Z", V::I32(b)) => jdk::boxed_boolean(self, *b != 0),
                 ("I", V::I32(x)) => jdk::boxed_integer(self, *x),
-                ("B", V::I32(x)) => jdk::host(self, "Ljava/lang/Byte;", HostState::Slot(V::I32(*x))),
-                ("S", V::I32(x)) => jdk::host(self, "Ljava/lang/Short;", HostState::Slot(V::I32(*x))),
+                ("B", V::I32(x)) => {
+                    jdk::host(self, "Ljava/lang/Byte;", HostState::Slot(V::I32(*x)))
+                }
+                ("S", V::I32(x)) => {
+                    jdk::host(self, "Ljava/lang/Short;", HostState::Slot(V::I32(*x)))
+                }
                 ("C", V::I32(x)) => {
                     jdk::host(self, "Ljava/lang/Character;", HostState::Slot(V::I32(*x)))
                 }
-                ("J", V::I64(x)) => jdk::host(self, "Ljava/lang/Long;", HostState::Slot(V::I64(*x))),
-                ("F", V::F32(x)) => jdk::host(self, "Ljava/lang/Float;", HostState::Slot(V::F32(*x))),
+                ("J", V::I64(x)) => {
+                    jdk::host(self, "Ljava/lang/Long;", HostState::Slot(V::I64(*x)))
+                }
+                ("F", V::F32(x)) => {
+                    jdk::host(self, "Ljava/lang/Float;", HostState::Slot(V::F32(*x)))
+                }
                 ("D", V::F64(x)) => {
                     jdk::host(self, "Ljava/lang/Double;", HostState::Slot(V::F64(*x)))
                 }
@@ -6566,17 +6571,54 @@ impl Vm {
         if crate::dbg_flag("OVELO_CORDBG") || crate::dbg_flag("OVELO_APPDBG") {
             if let Some(d) = self.dex_of(midx) {
                 if let Ok(m) = d.method(gl(midx)) {
-                    if let (Ok(td), Ok(n)) = (d.type_descriptor(m.class_idx as u32), d.string(m.name_idx)) {
-                        if crate::dbg_flag("OVELO_CORDBG") && td.starts_with("Lkotlinx/coroutines/") && matches!(n.as_str(), "run" | "resume" | "dispatch" | "invokeSuspend" | "runSafely" | "execute" | "runTask") {
+                    if let (Ok(td), Ok(n)) =
+                        (d.type_descriptor(m.class_idx as u32), d.string(m.name_idx))
+                    {
+                        if crate::dbg_flag("OVELO_CORDBG")
+                            && td.starts_with("Lkotlinx/coroutines/")
+                            && matches!(
+                                n.as_str(),
+                                "run"
+                                    | "resume"
+                                    | "dispatch"
+                                    | "invokeSuspend"
+                                    | "runSafely"
+                                    | "execute"
+                                    | "runTask"
+                            )
+                        {
                             eprintln!("[cordbg] {td}.{n}");
                         }
-                        if crate::dbg_flag("OVELO_CORDBG") && (n == "setContent" || td.starts_with("Landroidx/compose/ui/platform/") || td.starts_with("Landroidx/compose/runtime/")) {
+                        if crate::dbg_flag("OVELO_CORDBG")
+                            && (n == "setContent"
+                                || td.starts_with("Landroidx/compose/ui/platform/")
+                                || td.starts_with("Landroidx/compose/runtime/"))
+                        {
                             eprintln!("[cordbg] COMPOSE {td}.{n}");
                         }
-                        if crate::dbg_flag("OVELO_APPDBG") && (td.starts_with("Lnet/thunderbird/") || td.starts_with("Lcom/fsck/")) && matches!(n.as_str(), "invokeSuspend" | "emit" | "setContent" | "route" | "navigate" | "initialize" | "launch") {
+                        if crate::dbg_flag("OVELO_APPDBG")
+                            && (td.starts_with("Lnet/thunderbird/") || td.starts_with("Lcom/fsck/"))
+                            && matches!(
+                                n.as_str(),
+                                "invokeSuspend"
+                                    | "emit"
+                                    | "setContent"
+                                    | "route"
+                                    | "navigate"
+                                    | "initialize"
+                                    | "launch"
+                            )
+                        {
                             eprintln!("[appdbg] {td}.{n}");
                         }
-                        if crate::dbg_flag("OVELO_DSDBG") && (td.contains("datastore") || td.contains("okio") || matches!(n.as_str(), "atomicMove" | "renameTo" | "move" | "delete" | "writeData")) {
+                        if crate::dbg_flag("OVELO_DSDBG")
+                            && (td.contains("datastore")
+                                || td.contains("okio")
+                                || matches!(
+                                    n.as_str(),
+                                    "atomicMove" | "renameTo" | "move" | "delete" | "writeData"
+                                ))
+                        {
                             eprintln!("[dsdbg] {td}.{n}");
                         }
                     }
@@ -6690,7 +6732,12 @@ impl Vm {
                 if crate::dbg_flag("OVELO_IRESDBG") {
                     if let Ok(ms) = self.method_sig(midx) {
                         if ms.1 == "getWidth" || ms.1 == "getHeight" {
-                            eprintln!("[ires] {} recvclass={} -> resolved {}", self.describe_method(midx), self.dbg_class_of(recv), self.describe_method(rl.midx));
+                            eprintln!(
+                                "[ires] {} recvclass={} -> resolved {}",
+                                self.describe_method(midx),
+                                self.dbg_class_of(recv),
+                                self.describe_method(rl.midx)
+                            );
                         }
                     }
                 }
@@ -6903,7 +6950,13 @@ impl Vm {
                     if crate::dbg_flag("OVELO_IRESDBG") {
                         if let Ok(ms) = self.method_sig(loc.midx) {
                             if ms.1 == "getWidth" || ms.1 == "getHeight" {
-                                eprintln!("[fastget] {} h{h} field={} stored={:?} -> {:?}", self.describe_method(loc.midx), self.describe_field(f), stored, v);
+                                eprintln!(
+                                    "[fastget] {} h{h} field={} stored={:?} -> {:?}",
+                                    self.describe_method(loc.midx),
+                                    self.describe_field(f),
+                                    stored,
+                                    v
+                                );
                             }
                         }
                     }
@@ -6981,14 +7034,52 @@ impl Vm {
                         let h = self.jni_pending_exc;
                         self.jni_pending_exc = 0;
                         if h == u32::MAX {
-                            return Err(self.throw_builtin(
-                                "Ljava/lang/RuntimeException;",
-                                "JNI ThrowNew",
-                            ));
+                            return Err(
+                                self.throw_builtin("Ljava/lang/RuntimeException;", "JNI ThrowNew")
+                            );
                         }
                         return Err(E::Throw(h));
                     }
                     return r.map(void_resolved);
+                }
+                // A resolved-but-bodiless framework declaration must still
+                // consult the host implementation surface before stubbing —
+                // this path is where virtual resolution of e.g.
+                // `Drawable.jumpToCurrentState` lands, and skipping
+                // `jdk::call` here made real implementations unreachable
+                // for every method the hierarchy model declares (the
+                // isFallbackLineSpacingEnabled / getInstance /
+                // jumpToCurrentState fallthrough class). Same retry chain
+                // as call_builtin: exact owner, then the receiver's runtime
+                // descriptor, then the declared ancestors.
+                if let Some(r) = jdk::call(self, &class, &name, &sig, &args)? {
+                    return Ok(void_resolved(r));
+                }
+                if let Some(&V::Ref(h)) = args.first() {
+                    let rc = match self.heap.get(h) {
+                        Some(Obj::Host { desc, .. }) => Some(desc.clone()),
+                        Some(Obj::Instance { class_idx, .. }) => {
+                            self.type_desc_of(*class_idx).ok()
+                        }
+                        Some(Obj::Str(_)) => Some("Ljava/lang/String;".to_string()),
+                        _ => None,
+                    };
+                    if let Some(rc) = rc.filter(|c| *c != class) {
+                        if let Some(r) = jdk::call(self, &rc, &name, &sig, &args)? {
+                            return Ok(void_resolved(r));
+                        }
+                    }
+                }
+                let mut ancestor = self.super_desc(&class);
+                for _ in 0..32 {
+                    let Some(desc) = ancestor else { break };
+                    if desc == class {
+                        break;
+                    }
+                    if let Some(r) = jdk::call(self, &desc, &name, &sig, &args)? {
+                        return Ok(void_resolved(r));
+                    }
+                    ancestor = self.super_desc(&desc);
                 }
                 return self
                     .stub_placeholder(loc.midx, &ret_desc, &name, &class, &args)
@@ -7909,91 +8000,257 @@ impl Vm {
 
     fn exec_frame(&mut self, loc: Loc, args: Vec<V>) -> Rt<Option<V>> {
         static ADBG: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-        let is_ae_frame = *ADBG.get_or_init(|| std::env::var_os("OVELO_AEQDBG").is_some()) && self.method_sig(loc.midx).map(|s| s.1 == "areEqual" && s.0.contains("Intrinsics")).unwrap_or(false) && args.len() == 2;
-        let ae_sample: Option<(V, V)> = if *ADBG.get_or_init(|| std::env::var_os("OVELO_AEQDBG").is_some()) {
-            let is_ae = self.method_sig(loc.midx).map(|s| s.1 == "areEqual" && s.0.contains("Intrinsics")).unwrap_or(false);
+        let is_ae_frame = *ADBG.get_or_init(|| std::env::var_os("OVELO_AEQDBG").is_some())
+            && self
+                .method_sig(loc.midx)
+                .map(|s| s.1 == "areEqual" && s.0.contains("Intrinsics"))
+                .unwrap_or(false)
+            && args.len() == 2;
+        let ae_sample: Option<(V, V)> = if *ADBG
+            .get_or_init(|| std::env::var_os("OVELO_AEQDBG").is_some())
+        {
+            let is_ae = self
+                .method_sig(loc.midx)
+                .map(|s| s.1 == "areEqual" && s.0.contains("Intrinsics"))
+                .unwrap_or(false);
             if is_ae {
                 thread_local! {
                     static AECTR2: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
                 }
-                let c = AECTR2.with(|c| { let n = c.get() + 1; c.set(n); n });
+                let c = AECTR2.with(|c| {
+                    let n = c.get() + 1;
+                    c.set(n);
+                    n
+                });
                 let bool_pair = args.len() == 2 && args.iter().all(|v| matches!(v, V::Ref(h) if *h != 0 && matches!(self.heap.get(*h), Some(Obj::Host { desc, .. }) if desc == "Ljava/lang/Boolean;")));
-                let inst_pair = args.len() == 2 && matches!(args[0], V::Ref(h) if h != 0) && args[0] != args[1] && match (args[0], args[1]) { (V::Ref(x), V::Ref(y)) => match (self.heap.get(x), self.heap.get(y)) { (Some(Obj::Instance { class_idx: a, .. }), Some(Obj::Instance { class_idx: b, .. })) => a == b && self.type_desc_of(*a as _).map(|d| d.contains("LanguageQualifier") || d.contains("RegionQualifier") || d.contains("Density") ).unwrap_or(false), _ => false }, _ => false };
-                if (c.is_multiple_of(499) && c < 30000 && args.len() == 2) || bool_pair || inst_pair {
+                let inst_pair = args.len() == 2
+                    && matches!(args[0], V::Ref(h) if h != 0)
+                    && args[0] != args[1]
+                    && match (args[0], args[1]) {
+                        (V::Ref(x), V::Ref(y)) => match (self.heap.get(x), self.heap.get(y)) {
+                            (
+                                Some(Obj::Instance { class_idx: a, .. }),
+                                Some(Obj::Instance { class_idx: b, .. }),
+                            ) => {
+                                a == b
+                                    && self
+                                        .type_desc_of(*a as _)
+                                        .map(|d| {
+                                            d.contains("LanguageQualifier")
+                                                || d.contains("RegionQualifier")
+                                                || d.contains("Density")
+                                        })
+                                        .unwrap_or(false)
+                            }
+                            _ => false,
+                        },
+                        _ => false,
+                    };
+                if (c.is_multiple_of(499) && c < 30000 && args.len() == 2) || bool_pair || inst_pair
+                {
                     Some((args[0], args[1]))
-                } else { None }
-            } else { None }
-        } else { None };
-        let cimpl_sample: Option<String> = if !*ADBG.get_or_init(|| std::env::var_os("OVELO_AEQDBG").is_some()) { None } else { match self.method_sig(loc.midx) {
-            Ok(sig) => {
-                let n = &sig.1;
-                if ((n.starts_with("getMaxWidth-impl") || n.starts_with("getMinWidth-impl") || n.starts_with("getMaxHeight-impl") || n.starts_with("getMinHeight-impl")) && sig.0.contains("Constraints"))
-                    || n == "onMeasuredSizeChanged"
-                    || (n == "equals-impl0" && (sig.0.contains("Constraints") || sig.0.contains("IntSize")) && args.len() == 2 && matches!(args[0], V::I64(x) if x != 0))
-                    || n.starts_with("setMeasuredSize") || n.starts_with("setMeasurementConstraints")
-                    || n == "setMeasureResult$ui"
-                    || ((n == "getWidth" || n == "getHeight") && args.len() == 1)
-                    || n == "measure-3p2s80s"
-                    || n == "performRecompose" || n == "applyChanges" || n == "observeReads" || n == "invalidate$runtime" || n == "scheduleFrameEndCallback" || n == "recordComposerInvalidation" || n == "composeInitial" || n == "recompose" || n == "dispatchRecomposes" || n == "state" || n == "recordWriteOf" || n == "changed"
-                    || n == "requestRemeasure$ui" || n == "requestRelayout$ui" || n == "invalidate$ui"
-                    || n == "requestMeasure" || n == "markNodeAndSubtreesAsMeasurePending" || n == "rescheduleRemeasureOrRelayout$ui"
-                    || n == "booleanValue" || n == "getValue" || n == "setValue"
-                    || n == "onRemembered" || n == "launch" || n == "start" || n == "invokeSuspend" || n == "onForgotten"
-                    || n == "invalidate" || n == "recordWrite" || n == "apply" || n == "collect" || n == "emit"
-                    || n == "observe" || n == "takeSnapshot" || n == "registerApplyObserver" || n == "notifyObjectsInitialized" || n == "sendApplyNotifications" || n == "advance"
-                    || n == "advanceGlobalSnapshot" || n == "notifyWrite" || n == "currentSnapshot" || n == "writableRecord" || n == "recordModified$runtime" || n == "apply" || n == "registerGlobalWriteObserver" || n == "mergedWriteObserver"
-                    || n == "lock" || n == "unlock" || n == "tryLock" || n == "holdsLock"
-                    || n == "withLock" || n == "suspendCancellableCoroutine" || n == "observeTotalDuration" || n == "observeReads" || n == "onValueChangedForScope" || n == "<clinit>" || n == "rememberTransition"
-                    || n == "composed" || n == "resume" || n == "tryResume" || n == "completeResume" || n == "resumeWith" || n == "cancel" || n == "resumeCancellableWith" || n == "dispatch" || n == "enqueue" || n == "execute"
-                    || n == "setSnapshotStateObserver$animation_core" || n == "recalculateAnimationValue" || n == "animateOneFrame" || n == "transitionConfigured$animation_core" || n == "moveAnimationToInitialState" || n == "observe" || n == "onChanged" || n == "endAllAnimations" || n == "setCurrentState$animation_core"
-                    || n == "scheduleUpdate" || n == "invalidate" || n == "recordWrite"
-                    || n.starts_with("withFrameNanos") || n.starts_with("withInfiniteAnimationFrameNanos") || n == "doFrame" || n == "animateInternal" || n == "withFrameMillis"
-                    || n.starts_with("updateTarget") || n == "animateTo" || n == "snapTo" || n == "seekTo" || n == "seekToFraction" || n == "mutate" || n == "mutate$default" || n == "collectAsState" || n.starts_with("LaunchedEffect")
-                    || n == "composeRuntimeError" || n.starts_with("recompose")
-                    || n == "placeChildren" || n.starts_with("placeAt") || n == "layoutChildren"
-                    || n == "onPlaced" || n == "placeOuterCoordinator-MLgxB_4" || n.starts_with("placeSelf")
-                    || (n == "coerceIn" && sig.0.contains("MathKt")) {
-                    // Measure-policy frames: resolve the measurables list
-                    // size — an empty list means composition never parented
-                    // content under this node (composition-side break),
-                    // while a populated list measuring zero means the
-                    // policy's visibility/animation gating drops children.
-                    let lsz = if n == "measure-3p2s80s" {
-                        match args.get(2) {
-                            Some(V::Ref(h)) if *h != 0 => match self.heap.get(*h) {
-                                Some(Obj::Host { state: HostState::List(l), .. }) => format!(" listsize={}", l.len()),
-                                Some(Obj::Instance { .. }) => {
-                                    let sz = self.call_virtual(*h, "size", &[]).ok().flatten();
-                                    format!(" listsize={sz:?}")
-                                }
-                                _ => String::new(),
-                            },
-                            _ => String::new(),
-                        }
-                    } else { String::new() };
-                    let argcls = if n == "setValue" {
-                        match args.get(1) {
-                            Some(V::Ref(h)) if *h != 0 => format!(" valcls={}", self.dbg_class_of(*h)),
-                            Some(v) => format!(" val={v:?}"),
-                            _ => String::new(),
-                        }
-                    } else { String::new() };
-                    let argstrs: Vec<String> = args.iter().map(|v| match v {
-                        V::Ref(h) if *h != 0 => format!("Ref({}:{})", h, self.dbg_class_of(*h)),
-                        other => format!("{other:?}"),
-                    }).collect();
-                    Some(format!("{}.{}{} args=[{}]{}{}", sig.0, sig.1, sig.2, argstrs.join(", "), lsz, argcls))
-                } else { None }
+                } else {
+                    None
+                }
+            } else {
+                None
             }
-            _ => None,
-        } };
+        } else {
+            None
+        };
+        let cimpl_sample: Option<String> = if !*ADBG
+            .get_or_init(|| std::env::var_os("OVELO_AEQDBG").is_some())
+        {
+            None
+        } else {
+            match self.method_sig(loc.midx) {
+                Ok(sig) => {
+                    let n = &sig.1;
+                    if ((n.starts_with("getMaxWidth-impl")
+                        || n.starts_with("getMinWidth-impl")
+                        || n.starts_with("getMaxHeight-impl")
+                        || n.starts_with("getMinHeight-impl"))
+                        && sig.0.contains("Constraints"))
+                        || n == "onMeasuredSizeChanged"
+                        || (n == "equals-impl0"
+                            && (sig.0.contains("Constraints") || sig.0.contains("IntSize"))
+                            && args.len() == 2
+                            && matches!(args[0], V::I64(x) if x != 0))
+                        || n.starts_with("setMeasuredSize")
+                        || n.starts_with("setMeasurementConstraints")
+                        || n == "setMeasureResult$ui"
+                        || ((n == "getWidth" || n == "getHeight") && args.len() == 1)
+                        || n == "measure-3p2s80s"
+                        || n == "performRecompose"
+                        || n == "applyChanges"
+                        || n == "observeReads"
+                        || n == "invalidate$runtime"
+                        || n == "scheduleFrameEndCallback"
+                        || n == "recordComposerInvalidation"
+                        || n == "composeInitial"
+                        || n == "recompose"
+                        || n == "dispatchRecomposes"
+                        || n == "state"
+                        || n == "recordWriteOf"
+                        || n == "changed"
+                        || n == "requestRemeasure$ui"
+                        || n == "requestRelayout$ui"
+                        || n == "invalidate$ui"
+                        || n == "requestMeasure"
+                        || n == "markNodeAndSubtreesAsMeasurePending"
+                        || n == "rescheduleRemeasureOrRelayout$ui"
+                        || n == "booleanValue"
+                        || n == "getValue"
+                        || n == "setValue"
+                        || n == "onRemembered"
+                        || n == "launch"
+                        || n == "start"
+                        || n == "invokeSuspend"
+                        || n == "onForgotten"
+                        || n == "invalidate"
+                        || n == "recordWrite"
+                        || n == "apply"
+                        || n == "collect"
+                        || n == "emit"
+                        || n == "observe"
+                        || n == "takeSnapshot"
+                        || n == "registerApplyObserver"
+                        || n == "notifyObjectsInitialized"
+                        || n == "sendApplyNotifications"
+                        || n == "advance"
+                        || n == "advanceGlobalSnapshot"
+                        || n == "notifyWrite"
+                        || n == "currentSnapshot"
+                        || n == "writableRecord"
+                        || n == "recordModified$runtime"
+                        || n == "apply"
+                        || n == "registerGlobalWriteObserver"
+                        || n == "mergedWriteObserver"
+                        || n == "lock"
+                        || n == "unlock"
+                        || n == "tryLock"
+                        || n == "holdsLock"
+                        || n == "withLock"
+                        || n == "suspendCancellableCoroutine"
+                        || n == "observeTotalDuration"
+                        || n == "observeReads"
+                        || n == "onValueChangedForScope"
+                        || n == "<clinit>"
+                        || n == "rememberTransition"
+                        || n == "composed"
+                        || n == "resume"
+                        || n == "tryResume"
+                        || n == "completeResume"
+                        || n == "resumeWith"
+                        || n == "cancel"
+                        || n == "resumeCancellableWith"
+                        || n == "dispatch"
+                        || n == "enqueue"
+                        || n == "execute"
+                        || n == "setSnapshotStateObserver$animation_core"
+                        || n == "recalculateAnimationValue"
+                        || n == "animateOneFrame"
+                        || n == "transitionConfigured$animation_core"
+                        || n == "moveAnimationToInitialState"
+                        || n == "observe"
+                        || n == "onChanged"
+                        || n == "endAllAnimations"
+                        || n == "setCurrentState$animation_core"
+                        || n == "scheduleUpdate"
+                        || n == "invalidate"
+                        || n == "recordWrite"
+                        || n.starts_with("withFrameNanos")
+                        || n.starts_with("withInfiniteAnimationFrameNanos")
+                        || n == "doFrame"
+                        || n == "animateInternal"
+                        || n == "withFrameMillis"
+                        || n.starts_with("updateTarget")
+                        || n == "animateTo"
+                        || n == "snapTo"
+                        || n == "seekTo"
+                        || n == "seekToFraction"
+                        || n == "mutate"
+                        || n == "mutate$default"
+                        || n == "collectAsState"
+                        || n.starts_with("LaunchedEffect")
+                        || n == "composeRuntimeError"
+                        || n.starts_with("recompose")
+                        || n == "placeChildren"
+                        || n.starts_with("placeAt")
+                        || n == "layoutChildren"
+                        || n == "onPlaced"
+                        || n == "placeOuterCoordinator-MLgxB_4"
+                        || n.starts_with("placeSelf")
+                        || (n == "coerceIn" && sig.0.contains("MathKt"))
+                    {
+                        // Measure-policy frames: resolve the measurables list
+                        // size — an empty list means composition never parented
+                        // content under this node (composition-side break),
+                        // while a populated list measuring zero means the
+                        // policy's visibility/animation gating drops children.
+                        let lsz = if n == "measure-3p2s80s" {
+                            match args.get(2) {
+                                Some(V::Ref(h)) if *h != 0 => match self.heap.get(*h) {
+                                    Some(Obj::Host {
+                                        state: HostState::List(l),
+                                        ..
+                                    }) => format!(" listsize={}", l.len()),
+                                    Some(Obj::Instance { .. }) => {
+                                        let sz = self.call_virtual(*h, "size", &[]).ok().flatten();
+                                        format!(" listsize={sz:?}")
+                                    }
+                                    _ => String::new(),
+                                },
+                                _ => String::new(),
+                            }
+                        } else {
+                            String::new()
+                        };
+                        let argcls = if n == "setValue" {
+                            match args.get(1) {
+                                Some(V::Ref(h)) if *h != 0 => {
+                                    format!(" valcls={}", self.dbg_class_of(*h))
+                                }
+                                Some(v) => format!(" val={v:?}"),
+                                _ => String::new(),
+                            }
+                        } else {
+                            String::new()
+                        };
+                        let argstrs: Vec<String> = args
+                            .iter()
+                            .map(|v| match v {
+                                V::Ref(h) if *h != 0 => {
+                                    format!("Ref({}:{})", h, self.dbg_class_of(*h))
+                                }
+                                other => format!("{other:?}"),
+                            })
+                            .collect();
+                        Some(format!(
+                            "{}.{}{} args=[{}]{}{}",
+                            sig.0,
+                            sig.1,
+                            sig.2,
+                            argstrs.join(", "),
+                            lsz,
+                            argcls
+                        ))
+                    } else {
+                        None
+                    }
+                }
+                _ => None,
+            }
+        };
         let ae_key: Option<(String, String)> = if is_ae_frame {
             let short = |v: &V| match v {
                 V::Ref(h) if *h != 0 => self.dbg_class_of(*h),
                 other => format!("{other:?}"),
             };
             Some((short(&args[0]), short(&args[1])))
-        } else { None };
+        } else {
+            None
+        };
         let out = self.exec_frame_inner(loc, args);
         if let Some(key) = ae_key {
             thread_local! {
@@ -8003,11 +8260,17 @@ impl Vm {
             let ae_result = matches!(out, Ok(Some(V::I32(1))));
             AEHIST.with(|h| {
                 let mut m = h.borrow_mut();
-                *m.entry((key.0.clone(), format!("{}=>{}", key.1, ae_result))).or_insert(0) += 1;
+                *m.entry((key.0.clone(), format!("{}=>{}", key.1, ae_result)))
+                    .or_insert(0) += 1;
             });
-            let total = AECTR3.with(|c| { let n = c.get() + 1; c.set(n); n });
+            let total = AECTR3.with(|c| {
+                let n = c.get() + 1;
+                c.set(n);
+                n
+            });
             if total.is_multiple_of(4000) {
-                let mut rows: Vec<((String, String), u64)> = AEHIST.with(|h| h.borrow().iter().map(|(k, v)| (k.clone(), *v)).collect());
+                let mut rows: Vec<((String, String), u64)> =
+                    AEHIST.with(|h| h.borrow().iter().map(|(k, v)| (k.clone(), *v)).collect());
                 rows.sort_by_key(|r| std::cmp::Reverse(r.1));
                 eprintln!("[aehist] total={total}");
                 for ((ka, kb), cnt) in rows.iter().take(10) {
@@ -8018,8 +8281,15 @@ impl Vm {
         if let Some((a, b)) = ae_sample {
             let desc = |v: &V| match v {
                 V::Ref(h) if *h != 0 => match self.heap.get(*h) {
-                    Some(Obj::Instance { class_idx, fields, .. }) => {
-                        let mut s = format!("inst#{h}:{}", self.type_desc_of(*class_idx as _).map(|s| s.to_string()).unwrap_or_default());
+                    Some(Obj::Instance {
+                        class_idx, fields, ..
+                    }) => {
+                        let mut s = format!(
+                            "inst#{h}:{}",
+                            self.type_desc_of(*class_idx as _)
+                                .map(|s| s.to_string())
+                                .unwrap_or_default()
+                        );
                         for (fk, fv) in fields.iter().take(3) {
                             if let V::Ref(rh) = fv {
                                 if let Some(Obj::Str(t)) = self.heap.get(*rh) {
@@ -8028,9 +8298,21 @@ impl Vm {
                             }
                         }
                         s
-                    },
-                    Some(Obj::Host { desc, state, fields, .. }) => {
-                        let base = format!("host#{h}:{desc}<{}>", match state { HostState::Slot(v) => format!("slot:{v:?}"), HostState::Empty => "empty".into(), _ => "other".into() });
+                    }
+                    Some(Obj::Host {
+                        desc,
+                        state,
+                        fields,
+                        ..
+                    }) => {
+                        let base = format!(
+                            "host#{h}:{desc}<{}>",
+                            match state {
+                                HostState::Slot(v) => format!("slot:{v:?}"),
+                                HostState::Empty => "empty".into(),
+                                _ => "other".into(),
+                            }
+                        );
                         if desc == "Ljava/lang/String;" {
                             if let Some(&V::Ref(rh)) = fields.get(&(jdk::P_DATA as u64)) {
                                 if let Some(Obj::Str(t)) = self.heap.get(rh) {
@@ -8039,14 +8321,19 @@ impl Vm {
                             }
                         }
                         base
-                    },
+                    }
                     Some(Obj::Str(s)) => format!("str:{:?}", &s[..s.len().min(30)]),
                     Some(_) => format!("obj#{h}"),
                     None => format!("dead#{h}"),
                 },
                 other => format!("{other:?}"),
             };
-            eprintln!("[aeqr] {} vs {} -> {:?}", desc(&a), desc(&b), out.as_ref().ok().copied().flatten());
+            eprintln!(
+                "[aeqr] {} vs {} -> {:?}",
+                desc(&a),
+                desc(&b),
+                out.as_ref().ok().copied().flatten()
+            );
         }
         if let Some(d) = cimpl_sample {
             // Unbox canonical-Boolean results on state reads — compose
@@ -8056,7 +8343,12 @@ impl Vm {
             if d.contains("getValue()") {
                 if let Some(V::Ref(h)) = out.as_ref().ok().copied().flatten() {
                     if h != 0 {
-                        if let Some(Obj::Host { desc, state: HostState::Slot(v), .. }) = self.heap.get(h) {
+                        if let Some(Obj::Host {
+                            desc,
+                            state: HostState::Slot(v),
+                            ..
+                        }) = self.heap.get(h)
+                        {
                             if desc == "Ljava/lang/Boolean;" {
                                 extra = format!(" BOOL={v:?}");
                             }
@@ -8067,7 +8359,10 @@ impl Vm {
                     }
                 }
             }
-            eprintln!("[cimpl] {d} -> {:?}{extra}", out.as_ref().ok().copied().flatten());
+            eprintln!(
+                "[cimpl] {d} -> {:?}{extra}",
+                out.as_ref().ok().copied().flatten()
+            );
         }
         out
     }
@@ -8092,7 +8387,8 @@ impl Vm {
             let _ = total;
             if dump {
                 NEXTDUMP.with(|d| d.set(d.get() * 2));
-                let mut top: Vec<(GIdx, u64)> = COUNTS.with(|c| c.borrow().iter().map(|(k, v)| (*k, *v)).collect::<Vec<_>>());
+                let mut top: Vec<(GIdx, u64)> =
+                    COUNTS.with(|c| c.borrow().iter().map(|(k, v)| (*k, *v)).collect::<Vec<_>>());
                 top.sort_by_key(|(_, n)| std::cmp::Reverse(*n));
                 eprintln!("[topmethods] total_frames={total}");
                 for (m, n) in top.iter().take(45) {
@@ -8100,7 +8396,15 @@ impl Vm {
                 }
                 for (m, n) in top.iter() {
                     let d = self.describe_method(*m);
-                    if d.contains("requestRemeasure") || d.contains("markNodeAsDirty") || d.contains("applyChanges") || d.contains("performRecompose") || d.contains("remeasureAndRelayout") || d.contains("invalidateParentData") || d.contains("requestMeasure") || d.contains("onMeasure") {
+                    if d.contains("requestRemeasure")
+                        || d.contains("markNodeAsDirty")
+                        || d.contains("applyChanges")
+                        || d.contains("performRecompose")
+                        || d.contains("remeasureAndRelayout")
+                        || d.contains("invalidateParentData")
+                        || d.contains("requestMeasure")
+                        || d.contains("onMeasure")
+                    {
                         eprintln!("  [key] {n:>9} {d}");
                     }
                 }
@@ -8110,35 +8414,61 @@ impl Vm {
         if *CDBG.get_or_init(|| std::env::var_os("OVELO_CONSTRAINTDBG").is_some()) {
             if let Ok(sig) = self.method_sig(loc.midx) {
                 let n = &sig.1;
-                if n.contains("onstraints") || n.starts_with("measureAndLayout") || n.starts_with("doRemeasure") || n.starts_with("remeasure") || n.starts_with("forceMeasure") || (n == "layout" && sig.0.contains("compose")) || (n == "measure" && sig.0.contains("compose")) {
+                if n.contains("onstraints")
+                    || n.starts_with("measureAndLayout")
+                    || n.starts_with("doRemeasure")
+                    || n.starts_with("remeasure")
+                    || n.starts_with("forceMeasure")
+                    || (n == "layout" && sig.0.contains("compose"))
+                    || (n == "measure" && sig.0.contains("compose"))
+                {
                     eprintln!("[cstr] {}.{}{} args={:?}", sig.0, sig.1, sig.2, args);
                 }
                 if n == "areEqual" && sig.0.contains("Intrinsics") && false {
                     thread_local! {
                         static AECTR: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
                     }
-                    let c = AECTR.with(|c| { let n = c.get() + 1; c.set(n); n });
+                    let c = AECTR.with(|c| {
+                        let n = c.get() + 1;
+                        c.set(n);
+                        n
+                    });
                     if c.is_multiple_of(997) && c < 20000 {
                         let desc = |v: &V| match v {
-                            V::Ref(h) if *h != 0 => {
-                                match self.heap.get(*h) {
-                                    Some(Obj::Instance { class_idx, fields, .. }) => {
-                        let mut s = format!("inst#{h}:{}", self.type_desc_of(*class_idx as _).map(|s| s.to_string()).unwrap_or_default());
-                        for (fk, fv) in fields.iter().take(3) {
-                            if let V::Ref(rh) = fv {
-                                if let Some(Obj::Str(t)) = self.heap.get(*rh) {
-                                    s.push_str(&format!(" {}={t:?}", self.describe_field(*fk)));
+                            V::Ref(h) if *h != 0 => match self.heap.get(*h) {
+                                Some(Obj::Instance {
+                                    class_idx, fields, ..
+                                }) => {
+                                    let mut s = format!(
+                                        "inst#{h}:{}",
+                                        self.type_desc_of(*class_idx as _)
+                                            .map(|s| s.to_string())
+                                            .unwrap_or_default()
+                                    );
+                                    for (fk, fv) in fields.iter().take(3) {
+                                        if let V::Ref(rh) = fv {
+                                            if let Some(Obj::Str(t)) = self.heap.get(*rh) {
+                                                s.push_str(&format!(
+                                                    " {}={t:?}",
+                                                    self.describe_field(*fk)
+                                                ));
+                                            }
+                                        }
+                                    }
+                                    s
                                 }
-                            }
-                        }
-                        s
-                    },
-                                    Some(Obj::Host { desc, state, .. }) => format!("host#{h}:{desc}<{}>", match state { HostState::Slot(v) => format!("slot:{v:?}"), HostState::Empty => "empty".into(), _ => "other".into() }),
-                                    Some(Obj::Str(s)) => format!("str:{:?}", &s[..s.len().min(30)]),
-                                    Some(_) => format!("obj#{h}"),
-                                    None => format!("dead#{h}"),
-                                }
-                            }
+                                Some(Obj::Host { desc, state, .. }) => format!(
+                                    "host#{h}:{desc}<{}>",
+                                    match state {
+                                        HostState::Slot(v) => format!("slot:{v:?}"),
+                                        HostState::Empty => "empty".into(),
+                                        _ => "other".into(),
+                                    }
+                                ),
+                                Some(Obj::Str(s)) => format!("str:{:?}", &s[..s.len().min(30)]),
+                                Some(_) => format!("obj#{h}"),
+                                None => format!("dead#{h}"),
+                            },
                             other => format!("{other:?}"),
                         };
                         let a = args.first().map(desc).unwrap_or_default();
@@ -9115,7 +9445,11 @@ impl Vm {
                     .statics
                     .get(&f)
                     .copied();
-                if crate::dbg_flag("OVELO_FFDBG") && self.dbg_field_name(f).contains("CatalogFeatureFlagProvider") {
+                if crate::dbg_flag("OVELO_FFDBG")
+                    && self
+                        .dbg_field_name(f)
+                        .contains("CatalogFeatureFlagProvider")
+                {
                     eprintln!("[ffdbg] sget {} = {:?}", self.dbg_field_name(f), stored);
                 }
                 if crate::dbg_flag("OVELO_SGETDBG") && !matches!(stored, Some(V::Ref(h)) if h != 0)

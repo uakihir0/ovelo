@@ -12559,7 +12559,8 @@ fn graphics_call(
             | "getIntrinsicHeight" | "invalidateSelf" | "setAlpha" | "setColorFilter"
             | "getOpacity" | "setVisible" | "isVisible" | "getCallback" | "setCallback"
             | "setColor" | "setCornerRadius" | "setCornerRadii" | "setStroke" | "setShape"
-            | "setSize" | "setOrientation" | "setColors" | "setGradientType" | "setUseLevel",
+            | "setSize" | "setOrientation" | "setColors" | "setGradientType" | "setUseLevel"
+            | "jumpToCurrentState" | "setState" | "clearColorFilter" | "setLevel" | "getLevel",
         ) if c.ends_with("Drawable;")
             || vm.assignable_desc(c, "Landroid/graphics/drawable/Drawable;") =>
         {
@@ -12657,6 +12658,8 @@ fn graphics_call(
                 // its animator on this; the framework stub returning false
                 // leaves the play/pause morph permanently at its initial frame.
                 "getCurrent" => Some(Some(V::Ref(h))),
+                "getLevel" => Some(Some(V::I32(0))),
+                "setLevel" => Some(Some(V::I32(1))),
                 "getState" => Some(Some(arr(vm, "I", vec![]))),
                 "isStateful" => Some(Some(V::I32(0))),
                 "isVisible" => Some(Some(V::I32(
