@@ -3309,23 +3309,25 @@ pub(crate) fn call(
                 if fd < 0 || len <= 0 {
                     return Ok(Some(Some(V::I32(0))));
                 }
+                // A blocking wait here blocks the cooperative main
+                // thread itself — worker threads cannot truly block in
+                // this scheduler — so probe with a zero timeout and fail
+                // fast. Guest executors already retry or park on their
+                // own; the pipe fds are non-blocking (sh_pipe2 honours
+                // the Linux flags), so a ready probe means the real
+                // read below cannot block either.
                 let ready = unsafe {
                     let mut pfd = OsPollFd {
                         fd,
                         events: OS_POLLIN,
                         revents: 0,
                     };
-                    poll(&mut pfd, 1, 250) > 0 && pfd.revents & OS_POLLIN != 0
+                    poll(&mut pfd, 1, 0) > 0 && pfd.revents & OS_POLLIN != 0
                 };
                 if !ready {
                     if crate::dbg_flag("OVELO_OSDBG") {
                         eprintln!("[osdbg] read fd={fd} not-ready -> -1");
                     }
-                    // Guest retry loops assume a dedicated thread; in the
-                    // cooperative model an instant failure lets them spin
-                    // at full scheduler speed. A 1ms slice throttles the
-                    // loop without being observable to the guest.
-                    std::thread::sleep(std::time::Duration::from_millis(1));
                     return Ok(Some(Some(V::I32(-1))));
                 }
                 if crate::dbg_flag("OVELO_OSDBG") {
