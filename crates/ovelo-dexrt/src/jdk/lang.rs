@@ -4867,6 +4867,43 @@ mod park_tests {
         );
     }
 
+    // A bounded park with genuinely empty queues must return in place —
+    // never unwind. The drain inside errors with ovelo.park when nothing
+    // is runnable; propagating that error through live dex frames was the
+    // startup crash cascade (compose-resources `runBlocking` inside
+    // application onCreate parks exactly here). The guest's own deadline
+    // logic re-evaluates on early return, so absorbing is always safe.
+    #[test]
+    fn bounded_park_returns_in_place_on_empty_drain() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Lsun/misc/Unsafe;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        vm.cur_thread = 99;
+        // Nothing queued anywhere: the drain errors if reached. A bounded
+        // park (relative nanos) must still return Ok.
+        let r = call(
+            &mut vm,
+            "Lsun/misc/Unsafe;",
+            "park",
+            "(JZ)V",
+            &[V::I32(0), V::I32(0), V::I64(5_000_000)],
+        );
+        match r {
+            Ok(Some(None)) => {}
+            other => panic!(
+                "bounded park must absorb the empty drain and return, got ok={}",
+                other.is_ok()
+            ),
+        }
+    }
+
     // The unpark side of the same contract: unpark(target) must hand the
     // target thread a permit so its next park returns immediately even
     // when the unpark happened first. kotlinx's scheduler depends on this
