@@ -1816,10 +1816,11 @@ fn uniform_scalar(st: &GlState, wanted: &str) -> f32 {
 }
 
 fn uniform_vec(st: &GlState, wanted: &str) -> Option<Vec<f32>> {
+    let wanted = wanted.to_ascii_lowercase().replace('_', "");
     st.uni_names
         .iter()
         .find(|(loc, name)| {
-            name.eq_ignore_ascii_case(wanted)
+            name.to_ascii_lowercase().replace('_', "") == wanted
                 && st.uniform_prog.get(*loc).copied().unwrap_or(0) == st.current_program
         })
         .and_then(|(loc, _)| st.uniforms.get(loc))
@@ -1834,7 +1835,16 @@ fn uniform_vec(st: &GlState, wanted: &str) -> Option<Vec<f32>> {
 fn fragment_color(st: &GlState) -> u32 {
     if let Some(v) = uniform_vec(st, "uColor") {
         if v.len() >= 3 {
-            return argb(&[v[0], v[1], v[2], v.get(3).copied().unwrap_or(1.0)]);
+            let mul = uniform_vec(st, "uColorMul").unwrap_or_else(|| vec![1.0; 4]);
+            let alpha = uniform_vec(st, "uGlobalAlpha")
+                .and_then(|v| v.first().copied())
+                .unwrap_or(1.0);
+            return argb(&[
+                v[0] * mul.first().copied().unwrap_or(1.0),
+                v[1] * mul.get(1).copied().unwrap_or(1.0),
+                v[2] * mul.get(2).copied().unwrap_or(1.0),
+                v.get(3).copied().unwrap_or(1.0) * mul.get(3).copied().unwrap_or(1.0) * alpha,
+            ]);
         }
     }
     if let (Some(top), Some(bottom)) = (uniform_vec(st, "uTop"), uniform_vec(st, "uBottom")) {
