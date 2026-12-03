@@ -1443,6 +1443,12 @@ fn canvas_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
                     flt(arg(args, 6)),
                 )
             };
+            if crate::dbg_flag("OVELO_PAINTDBG") {
+                eprintln!(
+                    "[rrop] rect=({:.0},{:.0},{:.0},{:.0}) rx={:.0} color={:08x} style={} sw={:.1}",
+                    l, t, r, b, rx, p.argb as u32, p.style, p.stroke_w
+                );
+            }
             rec(
                 vm,
                 this,
@@ -1586,6 +1592,12 @@ fn canvas_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
             } else {
                 full
             };
+            if crate::dbg_flag("OVELO_PAINTDBG") {
+                eprintln!(
+                    "[textop] {:?} xy=({:.0},{:.0}) color={:08x} style={} tsz={:.1}",
+                    text, flt(arg(args, xi)), flt(arg(args, yi)), p.argb as u32, p.style, p.text_size
+                );
+            }
             rec(
                 vm,
                 this,
