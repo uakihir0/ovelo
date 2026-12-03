@@ -1554,12 +1554,34 @@ fn boxed_call(
         "compare" | "compareUnsigned" => {
             let c = if name == "compareUnsigned" {
                 (i32v(args[0]) as u32).cmp(&(i32v(args[1]) as u32))
+            } else if class == "Ljava/lang/Float;" {
+                let (a, b) = (f32v(args[0]), f32v(args[1]));
+                if a.is_nan() {
+                    if b.is_nan() {
+                        std::cmp::Ordering::Equal
+                    } else {
+                        std::cmp::Ordering::Greater
+                    }
+                } else if b.is_nan() {
+                    std::cmp::Ordering::Less
+                } else {
+                    a.partial_cmp(&b).unwrap_or(std::cmp::Ordering::Equal)
+                }
+            } else if class == "Ljava/lang/Double;" {
+                let (a, b) = (f64bits(args[0]), f64bits(args[1]));
+                if a.is_nan() {
+                    if b.is_nan() {
+                        std::cmp::Ordering::Equal
+                    } else {
+                        std::cmp::Ordering::Greater
+                    }
+                } else if b.is_nan() {
+                    std::cmp::Ordering::Less
+                } else {
+                    a.partial_cmp(&b).unwrap_or(std::cmp::Ordering::Equal)
+                }
             } else if matches!(args[0], V::I64(_)) {
                 i64v(args[0]).cmp(&i64v(args[1]))
-            } else if matches!(args[0], V::F64(_) | V::F32(_)) {
-                f64v(args[0])
-                    .partial_cmp(&f64v(args[1]))
-                    .unwrap_or(std::cmp::Ordering::Equal)
             } else {
                 i32v(args[0]).cmp(&i32v(args[1]))
             };
@@ -1669,7 +1691,11 @@ fn boxed_call(
             }
         }
         "isNaN" | "isInfinite" | "isFinite" => {
-            let v = f64v(args[0]);
+            let v = if class == "Ljava/lang/Float;" {
+                f32v(args[0]) as f64
+            } else {
+                f64bits(args[0])
+            };
             let r = match name {
                 "isNaN" => v.is_nan(),
                 "isInfinite" => v.is_infinite(),
@@ -1682,7 +1708,7 @@ fn boxed_call(
         }
         "longBitsToDouble" => Some(Some(V::F64(f64::from_bits(i64v(args[0]) as u64)))),
         "floatToIntBits" | "floatToRawIntBits" => {
-            Some(Some(V::I32((f64v(args[0]) as f32).to_bits() as i32)))
+            Some(Some(V::I32(f32v(args[0]).to_bits() as i32)))
         }
         "intBitsToFloat" => Some(Some(V::F32(f32::from_bits(i32v(args[0]) as u32)))),
         "forDigit" => {

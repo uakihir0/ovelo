@@ -383,6 +383,29 @@ pub(crate) fn f64v(v: V) -> f64 {
     }
 }
 
+/// Java float register value. Dex registers are typeless, so a float
+/// constant can arrive as its raw integer bit pattern.
+pub(crate) fn f32v(v: V) -> f32 {
+    match v {
+        V::I32(i) => f32::from_bits(i as u32),
+        V::I64(i) => f32::from_bits(i as u32),
+        V::F32(f) => f,
+        V::F64(f) => f as f32,
+        _ => 0.0,
+    }
+}
+
+/// Java double register value, likewise preserving wide bit patterns.
+pub(crate) fn f64bits(v: V) -> f64 {
+    match v {
+        V::I32(i) => f64::from_bits(i as u32 as u64),
+        V::I64(i) => f64::from_bits(i as u64),
+        V::F32(f) => f as f64,
+        V::F64(f) => f,
+        _ => 0.0,
+    }
+}
+
 /// Text of a CharSequence-ish handle (Str / StrBuf / Path / Regex).
 pub(crate) fn s(vm: &Vm, h: u32) -> Option<String> {
     s_d(vm, h, 0)
