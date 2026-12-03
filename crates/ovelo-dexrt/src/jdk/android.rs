@@ -3379,6 +3379,7 @@ pub(crate) fn call(
                 } else {
                     (arr_len, args.get(1).copied().map(i32v).unwrap_or(0))
                 };
+                let guest_timeout = timeout;
                 let timeout = if timeout < 0 { 0 } else { timeout.min(250) };
                 let mut pfds: Vec<OsPollFd> = Vec::new();
                 let mut objs: Vec<u32> = Vec::new();
@@ -3448,6 +3449,25 @@ pub(crate) fn call(
                     eprintln!(
                         "[osdbg] poll nfds={nfds} timeout={timeout} ready={ready} {desc:?}"
                     );
+                }
+                // A blocking poll (negative or positive timeout) with
+                // nothing ready must not answer instantly — the caller
+                // re-polls in a hot loop and monopolises the cooperative
+                // scheduler. On a real device the thread would block in
+                // the kernel; here the worker parks for a slice of its
+                // wait instead. Wakeup is deadline-driven rather than
+                // fd-driven — a slice cap keeps latency bounded while
+                // taking the parker off the run queue entirely.
+                if ready == 0 && guest_timeout != 0 && vm.cur_runnable != 0 {
+                    let wait_ms = if guest_timeout < 0 {
+                        250
+                    } else {
+                        (guest_timeout as u64).min(250)
+                    };
+                    let due = (now_ms() as u64).saturating_add(wait_ms);
+                    vm.sleep_until.insert(vm.cur_runnable, due);
+                    vm.park_waiters.insert(vm.cur_runnable);
+                    return Err(crate::E::Vm(crate::err("ovelo.park")));
                 }
                 Some(Some(V::I32(ready)))
             }
