@@ -19,6 +19,9 @@ const PK_ALIGN: u32 = 0xFFFD_FF02;
 const PK_STYLE: u32 = 0xFFFD_FF03;
 const PK_SW: u32 = 0xFFFD_FF04;
 const PK_BOLD: u32 = 0xFFFD_FF05;
+const PK_CAP: u32 = 0xFFFD_FF09;
+const PK_JOIN: u32 = 0xFFFD_FF0A;
+const PK_MITER: u32 = 0xFFFD_FF0B;
 /// Paint → ColorFilter handle; ColorFilter → packed ARGB tint.
 const PK_CFILTER: u32 = 0xFFFD_FF06;
 const PK_CFCOLOR: u32 = 0xFFFD_FF07;
@@ -2334,9 +2337,6 @@ fn paint_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
         | "setTypeface"
         | "setTextSkewX"
         | "setLetterSpacing"
-        | "setStrokeCap"
-        | "setStrokeJoin"
-        | "setStrokeMiter"
         | "setMaskFilter"
         | "setPathEffect"
         | "setShader"
@@ -2355,6 +2355,30 @@ fn paint_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
             pseudo_set(vm, h, PK_TSCALEX, V::F32(flt(arg(args, 1))));
             Some(None)
         }
+        // Stroke cap/join round-trip: store the enum refs — compose
+        // configurePaint reads them back with `!=` guards, and unimplemented
+        // getters yielding placeholders made those guards lie (the same
+        // failure class as the getColorLong phantom-fill bug).
+        "setStrokeCap" => {
+            pseudo_set(vm, h, PK_CAP, arg(args, 1));
+            Some(None)
+        }
+        "setStrokeJoin" => {
+            pseudo_set(vm, h, PK_JOIN, arg(args, 1));
+            Some(None)
+        }
+        "setStrokeMiter" => {
+            pseudo_set(vm, h, PK_MITER, V::F32(flt(arg(args, 1))));
+            Some(None)
+        }
+        "getStrokeCap" => Some(Some(match pseudo_get(vm, h, PK_CAP) {
+            Some(v @ V::Ref(_)) => v,
+            _ => host_enum_const(vm, "Landroid/graphics/Paint$Cap;", "BUTT"),
+        })),
+        "getStrokeJoin" => Some(Some(match pseudo_get(vm, h, PK_JOIN) {
+            Some(v @ V::Ref(_)) => v,
+            _ => host_enum_const(vm, "Landroid/graphics/Paint$Join;", "MITER"),
+        })),
         // Read-side defaults for unmodelled paint state.
         "getFlags" => Some(Some(V::I32(0))),
         "getTextScaleX" => Some(Some(pseudo_get(vm, h, PK_TSCALEX).unwrap_or(V::F32(1.0)))),
@@ -2367,7 +2391,7 @@ fn paint_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
             Some(Some(V::I32(0)))
         }
         "getTypeface" => Some(Some(V::Ref(0))),
-        "getStrokeMiter" => Some(Some(V::F32(1.0))),
+        "getStrokeMiter" => Some(Some(pseudo_get(vm, h, PK_MITER).unwrap_or(V::F32(4.0)))),
         "getShader" | "getMaskFilter" | "getPathEffect" | "getXfermode" => Some(Some(V::Ref(0))),
         "setBlendMode" => {
             pseudo_set(vm, h, PK_BLEND, arg(args, 1));
