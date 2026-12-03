@@ -1953,6 +1953,9 @@ fn bitmap_blit(
 fn paint_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     let this = arg(args, 0);
     let V::Ref(h) = this else { return Ok(None) };
+    if crate::dbg_flag("OVELO_PAINTDBG") && name != "<init>" {
+        eprintln!("[paintdbg] h{h} {name}{_sig}");
+    }
     Ok(match name {
         "<init>" => {
             // Paint(Paint src) copies the source's state; plain init gets
