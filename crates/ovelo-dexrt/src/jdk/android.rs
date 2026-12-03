@@ -3504,7 +3504,13 @@ pub(crate) fn call(
                     poll(&mut pfd, 1, 250) > 0 && pfd.revents & OS_POLLIN != 0
                 };
                 if !ready {
+                    if crate::dbg_flag("OVELO_OSDBG") {
+                        eprintln!("[osdbg] read fd={fd} not-ready -> -1");
+                    }
                     return Ok(Some(Some(V::I32(-1))));
+                }
+                if crate::dbg_flag("OVELO_OSDBG") {
+                    eprintln!("[osdbg] read fd={fd} len={len}");
                 }
                 let mut tmp = vec![0u8; len as usize];
                 let n = unsafe { read(fd, tmp.as_mut_ptr(), len as usize) };
