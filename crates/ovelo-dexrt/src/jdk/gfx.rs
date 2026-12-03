@@ -3806,6 +3806,22 @@ fn picture_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     })
 }
 
+/// `ColorSpace` — every surface here is sRGB; the enum-ish Named
+/// constants and `get(Named)` probes all answer with the same host.
+fn color_space_call(vm: &mut Vm, name: &str) -> Rt<Option<Option<V>>> {
+    Ok(match name {
+        "get" => Some(Some(host(
+            vm,
+            "Landroid/graphics/ColorSpace;",
+            HostState::Empty,
+        ))),
+        "ordinal" | "getId" => Some(Some(V::I32(0))),
+        "isSrgb" => Some(Some(V::I32(1))),
+        "isWideGamut" => Some(Some(V::I32(0))),
+        _ => None,
+    })
+}
+
 fn picturedrawable_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     Ok(match name {
         "<init>" | "setPicture" => {
@@ -4165,6 +4181,9 @@ pub(crate) fn call(
         | "Landroid/graphics/PorterDuffColorFilter;"
         | "Landroid/graphics/LightingColorFilter;"
         | "Landroid/graphics/ColorFilter;" => colorfilter_call(vm, name, args),
+        "Landroid/graphics/ColorSpace;" | "Landroid/graphics/ColorSpace$Named;" => {
+            color_space_call(vm, name)
+        }
         "Landroid/graphics/Matrix;" => matrix_call(vm, name, sig, args),
         "Landroid/graphics/RectF;" => rectf_call(vm, name, args),
         _ => Ok(None),

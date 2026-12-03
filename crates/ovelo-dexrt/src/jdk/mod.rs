@@ -1326,7 +1326,10 @@ pub(crate) fn value_eq(vm: &Vm, a: V, b: V) -> bool {
                     }),
                 ) => {
                     if crate::dbg_flag("OVELO_FILEDBG") {
-                        eprintln!("[filedbg] objeq {pa:?} vs {pb:?} -> {}", da == db && pa == pb);
+                        eprintln!(
+                            "[filedbg] objeq {pa:?} vs {pb:?} -> {}",
+                            da == db && pa == pb
+                        );
                     }
                     da == db && pa == pb
                 }
@@ -2059,10 +2062,11 @@ fn key_hash(vm: &mut Vm, k: V) -> Option<i32> {
             }
             let exact = matches!(
                 vm.heap.get(h),
-                Some(Obj::Str(_)) | Some(Obj::Host {
-                    state: HostState::Slot(_),
-                    ..
-                })
+                Some(Obj::Str(_))
+                    | Some(Obj::Host {
+                        state: HostState::Slot(_),
+                        ..
+                    })
             );
             if exact {
                 return match collect::hash_of_pub(vm, k) {
@@ -2416,7 +2420,11 @@ fn universal(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &[V]) -> Rt<
                     Some(V::Ref(h)) => *h,
                     _ => 0,
                 };
-                if let Some(V::Ref(oh)) = args.get(1).copied().filter(|v| matches!(v, V::Ref(x) if *x != 0)) {
+                if let Some(V::Ref(oh)) = args
+                    .get(1)
+                    .copied()
+                    .filter(|v| matches!(v, V::Ref(x) if *x != 0))
+                {
                     let eq = collect::collections_eq(vm, rh, oh, 0)?.unwrap_or(false);
                     if crate::dbg_flag("OVELO_FILEDBG") {
                         eprintln!("[filedbg] colleq kind={} -> {eq}", host_kind.unwrap_or(0));
@@ -2425,9 +2433,9 @@ fn universal(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &[V]) -> Rt<
                 }
                 return Ok(Some(Some(V::I32(0))));
             }
-            Some(Some(
-                V::I32((args.len() > 1 && value_eq(vm, args[0], args[1])) as i32),
-            ))
+            Some(Some(V::I32(
+                (args.len() > 1 && value_eq(vm, args[0], args[1])) as i32,
+            )))
         }
         "compare" if class == "Ljava/util/Comparator;" => {
             let mode = match args.first().copied().unwrap_or(V::Ref(0)) {
@@ -2813,34 +2821,75 @@ pub(crate) fn sfield(vm: &mut Vm, owner: &str, name: &str, ftype: &str) -> Optio
         // by a lot of library code. SERIAL executes one task at a time;
         // THREAD_POOL admits them all — both ride the executor queue.
         ("Ljava/util/logging/Level;", "SEVERE") => {
-            return Some(host(vm, "Ljava/util/logging/Level;", HostState::Slot(V::I32(1000))));
+            return Some(host(
+                vm,
+                "Ljava/util/logging/Level;",
+                HostState::Slot(V::I32(1000)),
+            ));
         }
         ("Ljava/util/logging/Level;", "WARNING") => {
-            return Some(host(vm, "Ljava/util/logging/Level;", HostState::Slot(V::I32(900))));
+            return Some(host(
+                vm,
+                "Ljava/util/logging/Level;",
+                HostState::Slot(V::I32(900)),
+            ));
         }
         ("Ljava/util/logging/Level;", "INFO") => {
-            return Some(host(vm, "Ljava/util/logging/Level;", HostState::Slot(V::I32(800))));
+            return Some(host(
+                vm,
+                "Ljava/util/logging/Level;",
+                HostState::Slot(V::I32(800)),
+            ));
         }
         ("Ljava/util/logging/Level;", "CONFIG") => {
-            return Some(host(vm, "Ljava/util/logging/Level;", HostState::Slot(V::I32(700))));
+            return Some(host(
+                vm,
+                "Ljava/util/logging/Level;",
+                HostState::Slot(V::I32(700)),
+            ));
         }
         ("Ljava/util/logging/Level;", "FINE") => {
-            return Some(host(vm, "Ljava/util/logging/Level;", HostState::Slot(V::I32(500))));
+            return Some(host(
+                vm,
+                "Ljava/util/logging/Level;",
+                HostState::Slot(V::I32(500)),
+            ));
         }
         ("Ljava/util/logging/Level;", "FINER") => {
-            return Some(host(vm, "Ljava/util/logging/Level;", HostState::Slot(V::I32(400))));
+            return Some(host(
+                vm,
+                "Ljava/util/logging/Level;",
+                HostState::Slot(V::I32(400)),
+            ));
         }
         ("Ljava/util/logging/Level;", "FINEST") => {
-            return Some(host(vm, "Ljava/util/logging/Level;", HostState::Slot(V::I32(300))));
+            return Some(host(
+                vm,
+                "Ljava/util/logging/Level;",
+                HostState::Slot(V::I32(300)),
+            ));
         }
         ("Ljava/util/logging/Level;", "ALL") => {
-            return Some(host(vm, "Ljava/util/logging/Level;", HostState::Slot(V::I32(i32::MIN))));
+            return Some(host(
+                vm,
+                "Ljava/util/logging/Level;",
+                HostState::Slot(V::I32(i32::MIN)),
+            ));
         }
         ("Ljava/util/logging/Level;", "OFF") => {
-            return Some(host(vm, "Ljava/util/logging/Level;", HostState::Slot(V::I32(i32::MAX))));
+            return Some(host(
+                vm,
+                "Ljava/util/logging/Level;",
+                HostState::Slot(V::I32(i32::MAX)),
+            ));
         }
-        ("Landroid/os/AsyncTask;", "THREAD_POOL_EXECUTOR") | ("Landroid/os/AsyncTask;", "SERIAL_EXECUTOR") => {
-            let v = host(vm, "Ljava/util/concurrent/ExecutorService;", HostState::Empty);
+        ("Landroid/os/AsyncTask;", "THREAD_POOL_EXECUTOR")
+        | ("Landroid/os/AsyncTask;", "SERIAL_EXECUTOR") => {
+            let v = host(
+                vm,
+                "Ljava/util/concurrent/ExecutorService;",
+                HostState::Empty,
+            );
             if name == "SERIAL_EXECUTOR" {
                 if let V::Ref(h) = v {
                     vm.single_executors.insert(h);
@@ -3081,6 +3130,11 @@ pub(crate) fn sfield(vm: &mut Vm, owner: &str, name: &str, ftype: &str) -> Optio
                 "Ljava/nio/charset/Charset;",
                 HostState::StrBuf(n.replace('_', "-")),
             ))
+        }
+        ("Ljava/util/Locale;", "setDefault") => {
+            // Locale override — the runtime serves a single fixed locale,
+            // so the write is advisory; swallowing it is correct here.
+            return Some(None);
         }
         ("Ljava/util/Locale;", "ENGLISH") => {
             return Some(host(
@@ -5096,7 +5150,11 @@ fn jul_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
             }
             "getName" => Some(jstr(vm, "ovelo")),
             "isLoggable" | "getUseParentHandlers" => Some(V::I32(1)),
-            "getLevel" => Some(host(vm, "Ljava/util/logging/Level;", HostState::Slot(V::I32(800)))),
+            "getLevel" => Some(host(
+                vm,
+                "Ljava/util/logging/Level;",
+                HostState::Slot(V::I32(800)),
+            )),
             "getHandlers" => Some(arr(vm, "Ljava/util/logging/Handler;", vec![])),
             "getParent" => Some(V::Ref(0)),
             "getFilter" => Some(V::Ref(0)),
@@ -5145,7 +5203,8 @@ fn jul_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
     }
     if class == "Ljava/util/logging/Handler;" || class == "Ljava/util/logging/ConsoleHandler;" {
         return Some(match name {
-            "<init>" | "publish" | "flush" | "close" | "setLevel" | "setFormatter" | "setFilter" | "setEncoding" => None,
+            "<init>" | "publish" | "flush" | "close" | "setLevel" | "setFormatter"
+            | "setFilter" | "setEncoding" => None,
             "isLoggable" => Some(V::I32(1)),
             _ => return None,
         });
