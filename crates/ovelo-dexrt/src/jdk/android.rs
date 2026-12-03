@@ -4521,6 +4521,7 @@ pub(crate) fn call(
                 }
                 Some(Some(out))
             }
+            "getStartOffset" => Some(Some(V::I64(0))),
             "getStatSize" | "getLength" | "getDeclaredLength" => {
                 let n = match args.first().copied() {
                     Some(V::Ref(h)) => match vm.heap.get(h) {
@@ -13214,12 +13215,14 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
                 return Err(vm.throw_builtin("Ljava/io/FileNotFoundException;", &fname));
             };
             Some(Some({
-                let h = vm.alloc_host(
-                    "Ljava/io/ByteArrayInputStream;",
-                    HostState::Bytes(std::rc::Rc::new(b), 0),
-                );
+                let (desc, label) = if matches!(name, "openFd" | "openNonAssetFd") {
+                    ("Landroid/content/res/AssetFileDescriptor;", "fd")
+                } else {
+                    ("Ljava/io/ByteArrayInputStream;", "stream")
+                };
+                let h = vm.alloc_host(desc, HostState::Bytes(std::rc::Rc::new(b), 0));
                 if crate::dbg_flag("OVELO_ASSETDBG") {
-                    eprintln!("[asset] {name} '{fname}' -> stream #{h}");
+                    eprintln!("[asset] {name} '{fname}' -> {label} #{h}");
                 }
                 V::Ref(h)
             }))

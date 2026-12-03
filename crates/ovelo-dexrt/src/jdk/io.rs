@@ -221,26 +221,55 @@ pub(crate) fn call(
                 };
                 let pos = i64v(args.get(2).copied().unwrap_or(V::I64(0))).max(0) as u64;
                 let len = i64v(args.get(3).copied().unwrap_or(V::I64(0))).max(0) as usize;
-                let mut bytes = vec![0u8; len];
-                let mut read_len = 0usize;
-                if let Some(Obj::Host {
-                    state: HostState::File(f),
-                    ..
-                }) = vm.heap.get_mut(this)
-                {
-                    use std::io::{Read, Seek, SeekFrom};
-                    if f.seek(SeekFrom::Start(pos)).is_ok() {
-                        read_len = f.read(&mut bytes).unwrap_or(0);
+                let byte_source = match vm.heap.get(this) {
+                    Some(Obj::Host {
+                        state: HostState::Bytes(b, off),
+                        ..
+                    }) => Some((b.clone(), *off)),
+                    _ => None,
+                };
+                let (bytes, _read_len) = if let Some((b, off)) = byte_source {
+                    let start = off.saturating_add(pos as usize).min(b.len());
+                    let end = start.saturating_add(len).min(b.len());
+                    let bytes = b[start..end].to_vec();
+                    let n = bytes.len();
+                    (bytes, n)
+                } else {
+                    let mut bytes = vec![0u8; len];
+                    let mut read_len = 0usize;
+                    if let Some(Obj::Host {
+                        state: HostState::File(f),
+                        ..
+                    }) = vm.heap.get_mut(this)
+                    {
+                        use std::io::{Read, Seek, SeekFrom};
+                        if f.seek(SeekFrom::Start(pos)).is_ok() {
+                            read_len = f.read(&mut bytes).unwrap_or(0);
+                        }
                     }
-                }
-                bytes.truncate(read_len);
+                    bytes.truncate(read_len);
+                    (bytes, read_len)
+                };
                 let vals: Vec<V> = bytes.iter().map(|b| V::I32(*b as i8 as i32)).collect();
                 let backing = arr(vm, "B", vals);
-                Some(Some(host(
-                    vm,
-                    "Ljava/nio/MappedByteBuffer;",
-                    HostState::Slot(backing),
-                )))
+                let out = host(vm, "Ljava/nio/MappedByteBuffer;", HostState::Slot(backing));
+                // JNI consumers (libgdx-freetype) require a genuine
+                // direct-memory address for mapped font files. Keep the
+                // byte-array slot for Java buffer operations, but mirror
+                // the bytes into stable host memory and expose it through
+                // the direct-buffer pseudo fields. The mapping intentionally
+                // leaks with the VM object lifetime; unmapping is not part
+                // of Java's MappedByteBuffer API.
+                if let V::Ref(h) = out {
+                    if !bytes.is_empty() {
+                        let mut owned = bytes.clone().into_boxed_slice();
+                        let p = owned.as_mut_ptr();
+                        std::mem::forget(owned);
+                        pseudo_set(vm, h, P_DATA, V::I64(p as i64));
+                        pseudo_set(vm, h, P_FLAGS, V::I64(bytes.len() as i64));
+                    }
+                }
+                Some(Some(out))
             }
             "close" => {
                 let this = match args.first() {
@@ -508,6 +537,29 @@ pub(crate) fn call(
             field_set(vm, *this, "Ljava/io/FilterOutputStream;", "out", wrapped);
         }
         Some(None)
+    } else if class.ends_with("FileInputStream;") && name == "getChannel" {
+        let state = match args.first().copied() {
+            Some(V::Ref(h)) => match vm.heap.get(h) {
+                Some(Obj::Host {
+                    state: HostState::Bytes(b, p),
+                    ..
+                }) => HostState::Bytes(b.clone(), *p),
+                Some(Obj::Host {
+                    state: HostState::File(f),
+                    ..
+                }) => f
+                    .try_clone()
+                    .map(HostState::File)
+                    .unwrap_or(HostState::Empty),
+                _ => HostState::Empty,
+            },
+            _ => HostState::Empty,
+        };
+        return Ok(Some(Some(host(
+            vm,
+            "Ljava/nio/channels/FileChannel;",
+            state,
+        ))));
     } else if class.ends_with("FileInputStream;") && name == "getFD" {
         // The descriptor keeps the byte payload so decodeFileDescriptor
         // can read it without a second open.
