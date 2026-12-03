@@ -2667,7 +2667,16 @@ pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, frame: u32, win_w: i32,
         // root whose tree still contains a zero-sized frame: when
         // measurement eventually succeeds the scan turns negative and
         // the re-driving stops on its own.
-        let zero_frame_below = !parent_is_dex && subtree_has_zero_frame(vm, h, 0);
+        // Zero-frame re-drive is capped: legitimately empty subtrees
+        // (adapter-less RecyclerView) stay zero-framed forever, and the
+        // scan alone cannot distinguish them from incomplete measurement
+        // — the uncapped drive spun a full CPU core re-measuring them.
+        // Real content arriving later re-triggers through dex-side
+        // `requestLayout` dirtying, so the cap costs nothing in the
+        // progressing case.
+        let zero_frame_below = !parent_is_dex
+            && ovelo_dexrt::zero_redrives(vm, h) < 24
+            && subtree_has_zero_frame(vm, h, 0);
         let needs_layout =
             root_size_changed || info.frame.is_none() || info.layout_requested || zero_frame_below;
         if viewdbg() && !parent_is_dex {
@@ -2692,6 +2701,9 @@ pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, frame: u32, win_w: i32,
             && info.frame.map(|f| f.2 - f.0 == 0 || f.3 - f.1 == 0).unwrap_or(true);
         if drive.layout && (!parent_is_dex && needs_layout || (compose_owner_zero && std::env::var_os("OVELO_COMPOSE_REDRIVE").is_some())) {
             *drove = true;
+            if zero_frame_below {
+                ovelo_dexrt::bump_zero_redrives(vm, h);
+            }
             // The root tracks the window: after a resize its stored
             // frame is stale, so re-measure at the new extent — the
             // stored frame only wins for deeper subtree roots whose

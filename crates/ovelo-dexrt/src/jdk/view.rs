@@ -237,6 +237,13 @@ const P_LP: u32 = 0xFFFD_FFF9;
 // `OrientationHelper` totals) sees every view as 0×0 and lays out
 // nothing.
 const P_LAYOUT_REQ: u32 = 0xFFFD_FFEA;
+/// Count of host re-measure drives triggered solely by the zero-frame
+/// heuristic. Legitimately empty subtrees (a RecyclerView whose adapter
+/// never attaches) stay zero-framed forever, so the scan never turns
+/// negative and the re-drive spins a full CPU core. The cap stops the
+/// drive; real content arriving later re-triggers through dex-side
+/// `requestLayout` dirtying as usual.
+const P_ZERO_REDRIVES: u32 = 0xFFFD_FFC1;
 const P_LEFT: u32 = 0xFFFD_FFE9;
 const P_TOP: u32 = 0xFFFD_FFE8;
 const P_RIGHT: u32 = 0xFFFD_FFE7;
@@ -1195,6 +1202,21 @@ pub fn mark_content_frame_layout_done(vm: &mut Vm, activity: u32) {
 /// so host view-tree change detection never sees Compose re-layouts.
 pub(crate) fn clear_layout_requested(vm: &mut Vm, h: u32) {
     pseudo_set(vm, h, P_LAYOUT_REQ, V::I32(0));
+}
+
+/// Read the zero-frame re-drive counter for a view.
+pub fn zero_redrives(vm: &mut Vm, h: u32) -> u32 {
+    match pseudo_get(vm, h, P_ZERO_REDRIVES) {
+        Some(V::I32(n)) => n.max(0) as u32,
+        Some(V::I64(n)) => n.max(0) as u32,
+        _ => 0,
+    }
+}
+
+/// Increment the zero-frame re-drive counter for a view.
+pub fn bump_zero_redrives(vm: &mut Vm, h: u32) {
+    let n = zero_redrives(vm, h);
+    pseudo_set(vm, h, P_ZERO_REDRIVES, V::I32((n + 1) as i32));
 }
 
 /// Drive a dex `computeScroll` override at host traversal boundaries.

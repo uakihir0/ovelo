@@ -17,8 +17,8 @@ mod value;
 
 pub use aot::Aot;
 pub use jdk::view::{
-    drive_compute_scroll, fire_global_layout, fire_pre_draw, is_popup_root,
-    mark_content_frame_layout_done, mark_layout_requested, DexViewInfo, P_BACKGROUND_DRAWABLE,
+    bump_zero_redrives, drive_compute_scroll, fire_global_layout, fire_pre_draw, is_popup_root,
+    mark_content_frame_layout_done, mark_layout_requested, zero_redrives, DexViewInfo, P_BACKGROUND_DRAWABLE,
     P_BGCOLOR, P_BGRES, P_TCOLOR, P_TEXT, P_TSIZE, P_VIS,
 };
 pub use jdk::{
