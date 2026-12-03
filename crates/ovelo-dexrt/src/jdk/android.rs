@@ -1466,6 +1466,13 @@ pub(crate) fn call(
             }
             _ => None,
         }
+    } else if class == "Landroid/content/pm/PackageManager$PackageInfoFlags;" {
+        // of(long) wraps the flag bits — the object is only ever fed back
+        // into PackageManager calls, so the raw value is the whole model.
+        match name {
+            "of" => Some(Some(host(vm, class, HostState::Empty))),
+            _ => None,
+        }
     } else if class == "Lorg/conscrypt/Conscrypt;" {
         // Conscrypt is not bundled — isAvailable false is the truthful
         // answer and callers uniformly gate on it.
@@ -11379,6 +11386,14 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
         ) => Some(None),
         ("Landroid/util/DisplayMetrics;", "scaledDensity") => Some(Some(V::F32(1.0))),
         ("Landroid/util/DisplayMetrics;", _) => None,
+        // TypedArray.getResources — drawable/xml inflation paths pull the
+        // owning Resources out of the array; one host serves all.
+        ("Landroid/content/res/TypedArray;", "getResources") => Some(Some(host(
+            vm,
+            "Landroid/content/res/Resources;",
+            HostState::Empty,
+        ))),
+        ("Landroid/content/res/TypedArray;", "recycle") => Some(None),
         ("Landroid/content/res/TypedArray;", "getString" | "getText") => {
             let found = ta_index(vm, args).and_then(|(h, i)| view::ta_lookup(vm, h, i));
             // A string attr may hold a @string/ reference — resolve it.
