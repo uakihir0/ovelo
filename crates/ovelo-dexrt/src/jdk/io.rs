@@ -7129,10 +7129,34 @@ fn keystore_call(
         }
         ("Ljava/security/KeyStore;", "getKey") | ("Ljava/security/KeyStore;", "getEntry") => {
             let alias = args.get(1).and_then(|v| sv(vm, *v)).unwrap_or_default();
-            let key = keystore_entries(vm, this)
+            let mut key = keystore_entries(vm, this)
                 .iter()
                 .find(|(k, _)| sv(vm, *k).as_deref() == Some(alias.as_str()))
                 .map(|(_, v)| *v);
+            // Persisted keys survive process restarts exactly like the
+            // hardware-backed store — hydrate them into memory on first use.
+            if key.is_none() && !alias.is_empty() {
+                if let Some(bytes) = keystore_read_bytes(vm, &alias) {
+                    let loaded = host(
+                        vm,
+                        "Ljavax/crypto/spec/SecretKeySpec;",
+                        HostState::Key {
+                            algorithm: "AES".to_string(),
+                            bytes,
+                        },
+                    );
+                    let av = jstr(vm, &alias);
+                    if let Some(Obj::Host {
+                        state: HostState::Map(entries),
+                        ..
+                    }) = obj_mut(vm, this)
+                    {
+                        entries.retain(|(k, _)| *k != av);
+                        entries.push((av, loaded));
+                    }
+                    key = Some(loaded);
+                }
+            }
             match (name, key) {
                 (_, None) => Some(V::Ref(0)),
                 ("getKey", Some(v)) => Some(v),
@@ -7252,6 +7276,13 @@ fn keystore_call(
                             entries.retain(|(k, _)| *k != alias);
                             entries.push((alias, key));
                         }
+                        // Real AndroidKeyStore keys live in hardware and
+                        // survive reinstalls of the process — persist to
+                        // the per-app store or every keyset encrypted
+                        // under them becomes unreadable next launch.
+                        if let Some(a) = sv(vm, alias) {
+                            keystore_write(vm, &a, &key);
+                        }
                     }
                 }
             }
@@ -7259,6 +7290,34 @@ fn keystore_call(
         }
         _ => return Ok(None),
     }))
+}
+
+fn keystore_write(vm: &Vm, alias: &str, key: &V) {
+    let bytes = match key {
+        V::Ref(h) => match vm.heap.get(*h) {
+            Some(Obj::Host {
+                state: HostState::Key { bytes, .. },
+                ..
+            }) => bytes.clone(),
+            _ => return,
+        },
+        _ => return,
+    };
+    if bytes.is_empty() {
+        return;
+    }
+    let path = crate::jdk::io::fspath(vm, &format!("/data/local/ovelo/keystore/{alias}.bin"));
+    if let Some(parent) = std::path::Path::new(&path).parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    let _ = std::fs::write(path, bytes);
+}
+
+/// Raw persisted key bytes for an alias — loaded lazily into the
+/// in-memory keystore so decrypt-after-restart finds the same key.
+pub(crate) fn keystore_read_bytes(vm: &Vm, alias: &str) -> Option<Vec<u8>> {
+    let path = crate::jdk::io::fspath(vm, &format!("/data/local/ovelo/keystore/{alias}.bin"));
+    std::fs::read(path).ok().filter(|b| !b.is_empty())
 }
 
 fn keystore_entries(vm: &Vm, store: V) -> Vec<(V, V)> {

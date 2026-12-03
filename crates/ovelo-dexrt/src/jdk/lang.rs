@@ -2158,10 +2158,7 @@ fn class_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
             .unwrap_or_else(|| class_of(vm, args[0]));
             if crate::dbg_flag("OVELO_CLASSDBG") && dotted(&d) == "java.lang.Object" {
                 let raw = match args[0] {
-                    V::Ref(h) => format!(
-                        "h{h} {:?}",
-                        vm.heap.get(h).map(std::mem::discriminant)
-                    ),
+                    V::Ref(h) => format!("h{h} {:?}", vm.heap.get(h).map(std::mem::discriminant)),
                     v => format!("{v:?}"),
                 };
                 eprintln!("[classdbg] getName->Object desc={d} recv={raw}");
@@ -2527,6 +2524,12 @@ fn class_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
             );
             if let V::Ref(h) = hv {
                 pseudo_set(vm, h, P_COMPONENT, cv);
+                // Mirror consumers (protobuf-lite MessageSchema) read
+                // Field.getType() — carry the resolved index so the
+                // declared type survives instead of degrading to Object.
+                if let Some(f) = vm.field_index_of(&owner, &fname) {
+                    pseudo_set(vm, h, P_DATA, V::I64(f as i64));
+                }
             }
             Some(Some(hv))
         }
