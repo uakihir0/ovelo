@@ -10714,4 +10714,27 @@ mod tests {
         assert_eq!(v.enable_aot(), 0);
         assert_eq!(v.run("LT;", "f", &[]).unwrap(), Some(V::I32(-1)));
     }
+
+    // Regression pin for the lenient operand coercion: dex bytecode is
+    // type-verified, so a mismatched runtime type reaching an int/float
+    // operand must truncate/bit-interpret rather than fault — hard errors
+    // here killed every view construction whose attribute math touched
+    // float-typed dimension values (Material Files blank screen).
+    #[test]
+    fn lenient_operand_coercion() {
+        fn ok<T>(r: Rt<T>) -> T {
+            match r {
+                Ok(v) => v,
+                Err(_) => panic!("coercion faulted"),
+            }
+        }
+        assert_eq!(ok(Vm::i32v(V::F32(12.9))), 12);
+        assert_eq!(ok(Vm::i32v(V::I64(0x1_0000_0007))), 7);
+        assert_eq!(ok(Vm::i64v(V::I32(-3))), -3);
+        assert_eq!(ok(Vm::i64v(V::F64(4.9))), 4);
+        // I32 bits reaching an F32 operand interpret as bits, not numerics.
+        assert_eq!(ok(Vm::f32v(V::I32(0x3f800000))), 1.0f32);
+        assert_eq!(ok(Vm::f64v(V::I64(0x3ff0_0000_0000_0000))), 1.0f64);
+        assert!(Vm::i32v(V::Ref(0)).is_err());
+    }
 }
