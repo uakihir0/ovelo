@@ -8613,6 +8613,16 @@ fn context_call(
                     eprintln!("[themedbg] setTheme cx=h{cx} val={:#x}", i32v(v));
                 }
                 pseudo_set(vm, cx, view::P_THEME_ID, V::I32(i32v(v)));
+                // Apps with no manifest theme (orgzly — runtime theme
+                // switching) call setTheme on the activity before
+                // super.onCreate; resolution reads the global theme_id,
+                // so an activity-scoped override must land there too.
+                // ContextThemeWrapper receivers keep their override
+                // object-local as before.
+                let desc = class_of(vm, V::Ref(cx));
+                if vm.extends_named(&desc, "Activity") || desc.contains("Activity") {
+                    vm.theme_id = i32v(v) as u32;
+                }
             }
             Some(None)
         }
