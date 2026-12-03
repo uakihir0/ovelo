@@ -1638,6 +1638,37 @@ impl Vm {
 
     /// `field_idx` lookup across every loaded dex (global result).
     /// Memoized — dex field tables don't change after `add_dex`.
+    /// Field ref lookup by `(name, type)` across every dex regardless
+    /// of owner — R8 rebinds instance-field refs to whatever subclass
+    /// the call site typed the receiver as, so framework fields reached
+    /// through androidx subclasses (Observable.mObservers read inside
+    /// AdapterDataObservable) have no dex ref naming the true owner.
+    pub(crate) fn field_index_by_name(&self, name: &str, ty: &str) -> Option<GIdx> {
+        self.fields_by_sig
+            .iter()
+            .find(|((_, n, t), _)| n == name && t == ty)
+            .map(|(_, g)| *g)
+    }
+
+    /// Same lookup constrained to refs whose owner sits in `class`'s
+    /// hierarchy — several unrelated framework/middleware classes reuse
+    /// field names like `mObservers` with the same erased type, and only
+    /// the refs naming the receiver's own lineage share storage with the
+    /// dex reads on that receiver.
+    pub(crate) fn field_index_in_hierarchy(&self, class: &str, name: &str, ty: &str) -> Option<GIdx> {
+        self.fields_by_sig
+            .iter()
+            .filter(|((_, n, t), _)| n == name && t == ty)
+            .map(|((o, _, _), g)| (o.clone(), *g))
+            .find(|(o, _)| {
+                o == class
+                    || self.assignable_desc(o, class)
+                    || self.assignable_desc(class, o)
+            })
+            .map(|(_, g)| g)
+            .or_else(|| self.field_index_by_name(name, ty))
+    }
+
     pub(crate) fn field_index_of(&self, owner: &str, name: &str) -> Option<GIdx> {
         let key = (owner.to_string(), name.to_string());
         if let Some(hit) = self.field_idx_cache.borrow().get(&key) {
@@ -6599,7 +6630,7 @@ impl Vm {
         }
         let loc = match kind {
             InvokeKind::Static | InvokeKind::Direct => match self.resolve_defined(midx) {
-                Ok(l) => l,
+Ok(l) => l,
                 Err(_) => {
                     if crate::dbg_flag("OVELO_STUBDBG") {
                         eprintln!(
