@@ -10847,9 +10847,13 @@ fn resources_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
                             let (r, g, b) = ((argb >> 16) as u8, (argb >> 8) as u8, argb as u8);
                             (299 * r as u32 + 587 * g as u32 + 114 * b as u32) as f32 / 255_000.0
                         });
-                    let night = match lum {
-                        Some(l) => l < 0.5,
-                        None => true, // no resolvable theme: default dark
+                    let night = if crate::day_mode() {
+                        false
+                    } else {
+                        match lum {
+                            Some(l) => l < 0.5,
+                            None => true, // no resolvable theme: default dark
+                        }
                     };
                     // UI_MODE_TYPE_NORMAL | NIGHT_YES/NIGHT_NO
                     let ui_mode = 1 | if night { 0x20 } else { 0x10 };
@@ -11593,12 +11597,16 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
         ("Landroid/content/res/Configuration;", "isNightModeActive") => {
             // fossify's isSystemInDarkMode → this; answer from the
             // uiMode `getConfiguration` minted (default dark).
-            let night = match args.first() {
-                Some(V::Ref(ch)) => match pseudo_get(vm, *ch, crate::P_META) {
-                    Some(V::I32(m)) => m & 0x30 == 0x20,
+            let night = if crate::day_mode() {
+                false
+            } else {
+                match args.first() {
+                    Some(V::Ref(ch)) => match pseudo_get(vm, *ch, crate::P_META) {
+                        Some(V::I32(m)) => m & 0x30 == 0x20,
+                        _ => true,
+                    },
                     _ => true,
-                },
-                _ => true,
+                }
             };
             Some(Some(V::I32(if night { 1 } else { 0 })))
         }
