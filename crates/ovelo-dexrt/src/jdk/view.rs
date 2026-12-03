@@ -2419,6 +2419,8 @@ pub(crate) fn is_viewish(vm: &Vm, class: &str, args: &[V]) -> bool {
             | "Landroid/view/WindowMetrics;"
             | "Landroid/view/WindowInsets;"
             | "Landroid/view/WindowInsets$Type;"
+            | "Landroid/view/WindowInsets$Builder;"
+            | "Landroid/view/WindowInsetsController;"
             | "Landroid/view/Choreographer;"
             | "Landroid/view/ViewPropertyAnimator;"
             | "Landroid/graphics/Insets;"
@@ -6766,6 +6768,30 @@ pub(crate) fn call(
         }
         "getBounds" if class == "Landroid/view/WindowMetrics;" => {
             Some(Some(slot_of(vm, this).unwrap_or(V::Ref(0))))
+        }
+        // WindowInsets$Builder — insets are uniformly zero here, so build
+        // yields the same zero-insets object every other source returns.
+        "build" if class == "Landroid/view/WindowInsets$Builder;" => Some(Some(host(
+            vm,
+            "Landroid/view/WindowInsets;",
+            HostState::Empty,
+        ))),
+        "setInsets" | "setVisible" | "<init>" if class == "Landroid/view/WindowInsets$Builder;" => {
+            Some(None)
+        }
+        // WindowInsetsController — system-bar appearance is meaningless
+        // without real system bars; swallow the configuration calls.
+        "setSystemBarsAppearance" | "setSystemBarsBehavior" | "show" | "hide"
+            | "setControl" | "addOnControllableInsetsChangedListener"
+            | "removeOnControllableInsetsChangedListener"
+            if class == "Landroid/view/WindowInsetsController;" =>
+        {
+            Some(None)
+        }
+        "getSystemBarsBehavior" | "getSystemBarsAppearance"
+            if class == "Landroid/view/WindowInsetsController;" =>
+        {
+            Some(Some(V::I32(0)))
         }
         "getWindowInsets" if class == "Landroid/view/WindowMetrics;" => Some(Some(host(
             vm,
