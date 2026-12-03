@@ -8746,3 +8746,46 @@ mod regex_matcher_tests {
         assert!(matcher_call(&mut vm, "usePattern", &[m_obj, V::Ref(0)]).is_err());
     }
 }
+
+
+#[cfg(test)]
+mod datainput_tests {
+    use super::*;
+    use crate::Vm;
+    use ovelo_dex::DexFile;
+
+    // Regression test for the K-9 binary-decode fix: DataInputStream reads
+    // big-endian primitives from the recorded source — placeholder zeros
+    // corrupted every decoded length/payload chain.
+    #[test]
+    fn datainput_readint_big_endian() {
+        let c = ovelo_dex::testdex::C {
+            ext: false,
+            class: "LMyDIS;",
+            sup: Some("Ljava/io/DataInputStream;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        };
+        let (bytes, _) = ovelo_dex::testdex::build(&[c]);
+        let mut vm = Vm::new(DexFile::open(bytes).unwrap()).unwrap();
+        // Source stream: host Bytes state holding 0x01020304.
+        let src = host(
+            &mut vm,
+            "Ljava/io/ByteArrayInputStream;",
+            HostState::Bytes(std::rc::Rc::new(vec![0x01u8, 0x02, 0x03, 0x04]), 0),
+        );
+        let src_h = match src {
+            V::Ref(h) => h,
+            _ => 0,
+        };
+        let dis = vm.alloc_instance_raw("LMyDIS;").unwrap();
+        pseudo_set(&mut vm, dis, P_DATA, V::Ref(src_h));
+        let r = stream_call(&mut vm, "readInt", &[V::Ref(dis)]);
+        match r {
+            Ok(Some(Some(V::I32(x)))) => assert_eq!(x, 0x01020304, "big-endian assembly"),
+            other => panic!("readInt failed: {:?}", other.is_ok()),
+        }
+    }
+}
