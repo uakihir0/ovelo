@@ -1062,6 +1062,29 @@ pub(crate) fn main_dispatcher(vm: &mut Vm) -> V {
                     V::Ref(h),
                 );
             }
+            // AbstractCoroutineContextElement carries the context key in an
+            // instance field — a husk dispatcher has it null and every
+            // context-plus fold NPEs in minusKey's intrinsic check.
+            if vm
+                .get_object_field(
+                    h,
+                    "Lkotlin/coroutines/AbstractCoroutineContextElement;",
+                    "key",
+                )
+                .is_none()
+            {
+                if let Some(key) = vm.get_static_named(
+                    "Lkotlin/coroutines/ContinuationInterceptor$Key;",
+                    "$$INSTANCE",
+                ) {
+                    vm.set_object_field(
+                        h,
+                        "Lkotlin/coroutines/AbstractCoroutineContextElement;",
+                        "key",
+                        key,
+                    );
+                }
+            }
             vm.main_dispatcher_h = h;
             return V::Ref(h);
         }
