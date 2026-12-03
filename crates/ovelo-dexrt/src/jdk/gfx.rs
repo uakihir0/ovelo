@@ -1049,6 +1049,14 @@ pub(crate) fn rec(vm: &mut Vm, canvas: V, op: CanvasOp) {
     let V::Ref(h) = canvas else { return };
     let clip = canvas_clip_read(vm, h);
     if crate::dbg_flag("OVELO_TEXTDBG") {
+        if crate::dbg_flag("OVELO_TEXTDBG") {
+            if let CanvasOp::RoundRect { paint, l, t, r, b, .. } = &op {
+                eprintln!(
+                    "[rrdbg] roundrect style={} sw={:.1} color={:08x} rect={:.0},{:.0}-{:.0},{:.0}",
+                    paint.style, paint.stroke_w, paint.argb, r - l, b - t, l, t
+                );
+            }
+        }
         if let CanvasOp::Text { text, x, y, paint } = &op {
             eprintln!(
                 "[textdbg] canvas h{h} xy={x:.1},{y:.1} size={:.1} color={:08x} text={text:?}",
@@ -1443,6 +1451,10 @@ fn canvas_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
                     flt(arg(args, 6)),
                 )
             };
+            if crate::dbg_flag("OVELO_TEXTDBG") {
+                let ph = match args.last() { Some(V::Ref(h)) => *h, _ => 0 };
+                eprintln!("[rrdbg] drawRoundRect paint-h{ph} style-at-call={}", p.style);
+            }
             rec(
                 vm,
                 this,
@@ -2016,6 +2028,9 @@ fn paint_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
             Some(None)
         }
         "setStyle" => {
+            if crate::dbg_flag("OVELO_TEXTDBG") {
+                eprintln!("[styledbg] setStyle h{} enum={:?}", args.first().map(|v| match v { V::Ref(h) => *h, _ => 0 }).unwrap_or(0), enum_name(vm, arg(args, 1)));
+            }
             let st = match enum_name(vm, arg(args, 1)).as_deref() {
                 Some("STROKE") => 1,
                 Some("FILL_AND_STROKE") => 2,
@@ -3188,7 +3203,9 @@ fn path_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                     if let V::Ref(rh) = rf {
                         if let Some(f) = vm.field_index_of("Landroid/graphics/RectF;", nm) {
                             let g = vm.canon_field(f);
-                            if let Some(Obj::Instance { fields, .. } | Obj::Host { fields, .. }) = vm.heap.get(rh) {
+                            if let Some(Obj::Instance { fields, .. } | Obj::Host { fields, .. }) =
+                                vm.heap.get(rh)
+                            {
                                 if let Some(v) = fields.get(&g) {
                                     return flt(*v);
                                 }
@@ -3225,7 +3242,12 @@ fn path_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                         }
                     }
                     cmds.push(PathCmd::CubicTo {
-                        cx1: x1, cy1: y1, cx2: x2, cy2: y2, x: x3, y: y3,
+                        cx1: x1,
+                        cy1: y1,
+                        cx2: x2,
+                        cy2: y2,
+                        x: x3,
+                        y: y3,
                     });
                     a0 = a1;
                 }
@@ -4074,19 +4096,25 @@ fn node_tree_dump(vm: &mut Vm, node: u32, depth: usize) {
     let (mut mw, mut mh) = (None, None);
     let coord_r = vm.call_virtual_sig(node, "getOuterCoordinator", &[], &[]);
     if depth == 0 {
-        eprintln!("[nodedump] coord probe root: {}", match &coord_r {
-            Ok(v) => format!("ok {v:?}"),
-            Err(e) => format!("ERR {e:?}"),
-        });
+        eprintln!(
+            "[nodedump] coord probe root: {}",
+            match &coord_r {
+                Ok(v) => format!("ok {v:?}"),
+                Err(e) => format!("ERR {e:?}"),
+            }
+        );
     }
     if let Ok(Some(V::Ref(coord))) = coord_r {
         let wr = vm.call_virtual_sig(coord, "getMeasuredWidth", &[], &[]);
         let hr = vm.call_virtual_sig(coord, "getMeasuredHeight", &[], &[]);
         if depth == 0 {
-            eprintln!("[nodedump] mw probe root: {}", match &wr {
-                Ok(v) => format!("ok {v:?}"),
-                Err(e) => format!("ERR {e:?}"),
-            });
+            eprintln!(
+                "[nodedump] mw probe root: {}",
+                match &wr {
+                    Ok(v) => format!("ok {v:?}"),
+                    Err(e) => format!("ERR {e:?}"),
+                }
+            );
         }
         mw = wr.ok().flatten();
         mh = hr.ok().flatten();
