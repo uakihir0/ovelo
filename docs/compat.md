@@ -59,6 +59,7 @@ Legend:
 | Neumorphic Calculator | `com.neumorphic.calculator` | ⛔ | Flutter app — the entire UI runs in `libflutter.so`'s Dart VM, outside the dex runtime's scope |
 | AntennaPod | `de.danoeh.antennapod` | 🟢 | **Renders real UI**: welcome screen centered with app icon, "Welcome to AntennaPod!" text, hint arrow graphic. Splash→MainActivity works (RxJava subscribeOn→observeOn→Handler chain). Fixed: Callable-only drain dispatch, setTheme, generateViewId, foreign-LP wrap, sw600dp qualifier selection |
 | Privacy Friendly Solitaire | `org.secuso.privacyfriendlysolitaire` | 🟢 | Real UI visually verified — welcome screen with card suit vector images, headline, description, SKIP/NEXT buttons, page dots |
+| Alarm Klock | `com.angrydoughnuts.android.alarmclock` | 🟢 | Real UI: title bar with overflow menu, correct empty alarm list state, add-alarm button — layout correct |
 | Next (pcinpact) | `com.pcinpact` | 🟡 | Real about dialog renders (title, French descriptive text, buttons, actionbar icons) but text/buttons overlap and actionbar title clipped |
 | Maxistar Textpad | `com.maxistar.textpad` | 🟡 | Real editor UI (search bar, button, placeholder text) renders; editor surface is dark (DayNight theme) and the top action row is cramped |
 | Print | `org.billthefarmer.print` | 🟢 | Real UI visually verified — rich text document with printer image, bold headings, hyperlinks, bulleted lists all render |
