@@ -5745,6 +5745,47 @@ impl Vm {
         if let Some(hit) = self.find_interface_method(start_class, name, sig) {
             return Ok(hit);
         }
+        if crate::dbg_flag("OVELO_RSLVDBG") {
+            let mut chain = Vec::new();
+            let mut cur = Some(start_class);
+            for _ in 0..10 {
+                let Some(ci) = cur else {
+                    chain.push("chain-end".to_string());
+                    break;
+                };
+                let Some((cg, def)) = self.def_loc_of(ci) else {
+                    chain.push(format!(
+                        "g{ci}:NO-DEF desc={} indefs={}",
+                        self.type_desc_of(ci).unwrap_or_else(|_| "?".into()),
+                        self.type_desc_of(ci)
+                            .ok()
+                            .map(|d| self.defs.contains_key(&d))
+                            .unwrap_or(false)
+                    ));
+                    break;
+                };
+                let desc = self.type_desc_of(cg).unwrap_or_else(|_| "?".into());
+                let mut names = Vec::new();
+                let mut cdata = false;
+                if let Some(dex) = self.dex_of(cg) {
+                    if let Ok(cd) = dex.class_data_rc(def) {
+                        cdata = true;
+                        for m in cd.virtual_methods.iter().take(30) {
+                            if let Ok(om) = dex.method(m.method_idx) {
+                                let n = dex.string(om.name_idx).unwrap_or_default();
+                                names.push(n.to_string());
+                            }
+                        }
+                    }
+                }
+                chain.push(format!("{desc}(cdata={cdata} vmethods={})", names.len()));
+                cur = (def.superclass_idx != u32::MAX).then(|| gx(gd(cg), def.superclass_idx));
+            }
+            eprintln!(
+                "[rslvdbg] MISS {name}{sig} start_chain: {}",
+                chain.join(" <- ")
+            );
+        }
         // Fall back to the declared method itself (e.g. dispatch target is the
         // declared class — a class that doesn't override).
         if fallback {
@@ -6848,7 +6889,27 @@ impl Vm {
                 // declares) while never firing for true family mismatches.
                 let rl = match self.resolve_virtual(midx, ci, true) {
                     Ok(l) => l,
-                    Err(_) => return self.call_builtin(midx, &args, true),
+                    Err(_) => {
+                        if crate::dbg_flag("OVELO_RSLVDBG") {
+                            let objdesc = match self.heap.get(recv) {
+                                Some(Obj::Instance { class_idx, .. }) => format!(
+                                    "Instance class={} desc={}",
+                                    class_idx,
+                                    self.type_desc_of(*class_idx).unwrap_or_else(|_| "?".into())
+                                ),
+                                Some(Obj::Host { class_idx, desc, .. }) =>
+                                    format!("Host desc={desc} class={class_idx}"),
+                                Some(Obj::Class { type_idx }) =>
+                                    format!("ClassObj type={type_idx}"),
+                                other => format!("other={:?}", other.map(std::mem::discriminant)),
+                            };
+                            eprintln!(
+                                "[rslvdbg] invoke-miss {} recv={objdesc}",
+                                self.describe_method(midx)
+                            );
+                        }
+                        return self.call_builtin(midx, &args, true);
+                    }
                 };
                 if crate::dbg_flag("OVELO_IRESDBG") {
                     if let Ok(ms) = self.method_sig(midx) {
