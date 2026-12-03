@@ -349,9 +349,17 @@ pub(crate) fn call(
         // through the whole app. A minimal live surface is simpler and
         // more correct than tuning reflection exception types.
         match name {
-            "current" => Some(Some(host(vm, "Ljava/lang/ProcessHandle;", HostState::Slot(V::I64(42))))),
+            "current" => Some(Some(host(
+                vm,
+                "Ljava/lang/ProcessHandle;",
+                HostState::Slot(V::I64(42)),
+            ))),
             "pid" => Some(Some(V::I64(42))),
-            "info" => Some(Some(host(vm, "Ljava/lang/ProcessHandle$Info;", HostState::Empty))),
+            "info" => Some(Some(host(
+                vm,
+                "Ljava/lang/ProcessHandle$Info;",
+                HostState::Empty,
+            ))),
             "command" | "commandLine" | "start" | "user" => {
                 Some(Some(host(vm, "Ljava/util/Optional;", HostState::Empty)))
             }
@@ -418,8 +426,9 @@ pub(crate) fn call(
             }
             "isProxyClass" => {
                 let r = match args.first() {
-                    Some(V::Ref(h)) if *h != 0
-                        && pseudo_get(vm, *h, P_PROXY_HANDLER).is_some() => { 1 }
+                    Some(V::Ref(h)) if *h != 0 && pseudo_get(vm, *h, P_PROXY_HANDLER).is_some() => {
+                        1
+                    }
                     _ => 0,
                 };
                 Some(Some(V::I32(r)))
@@ -665,7 +674,11 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Option<Option<
                 .map(|c| c as i32)
                 .unwrap_or(0);
             if std::env::var("OVELO_STRDBG").is_ok() && t.len() < 40 {
-                eprintln!("[strdbg] charAt({t:?}, {}) -> {r} '{}'", i32v(args[1]), char::from_u32(r as u32).unwrap_or('?'));
+                eprintln!(
+                    "[strdbg] charAt({t:?}, {}) -> {r} '{}'",
+                    i32v(args[1]),
+                    char::from_u32(r as u32).unwrap_or('?')
+                );
             }
             Some(V::I32(r))
         }
@@ -1290,6 +1303,14 @@ fn boxed_call(
     args: &[V],
 ) -> Rt<Option<Option<V>>> {
     Ok(match name {
+        // Boolean/Integer/Long.getXxx(String) — system-property probes
+        // keyed by name; none of the tunables exist here, so defaults.
+        "getBoolean" => {
+            if args.len() >= 2 {
+                return Ok(Some(Some(args.get(1).copied().unwrap_or(V::I32(0)))));
+            }
+            return Ok(Some(Some(V::I32(0))));
+        }
         "getLong" => {
             // System-property backed box factory. ovelo does not expose
             // host system properties to guests, so the two-arg overload
@@ -1967,6 +1988,12 @@ fn system_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opt
             V::Ref(h) => V::I32(h as i32),
             _ => V::I32(0),
         })),
+        "getProperties" => {
+            // An empty Properties object — callers merge/iterate it;
+            // the real values are served through getProperty regardless.
+            Some(Some(host(vm, "Ljava/util/Properties;", HostState::Empty)))
+        }
+        "setProperty" | "clearProperty" => Some(Some(V::Ref(0))),
         "getProperty" => {
             let k = sv(vm, args[0]).unwrap_or_default();
             let v = match k.as_str() {
@@ -2200,10 +2227,8 @@ fn class_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
             .unwrap_or(false);
             Some(Some(V::I32(yes as i32)))
         }
-        "isPrimitive" | "isSynthetic" | "isAnonymousClass"
-        | "isLocalClass" | "isMemberClass" | "isSealed" | "isRecord" | "isHidden" => {
-            Some(Some(V::I32(0)))
-        }
+        "isPrimitive" | "isSynthetic" | "isAnonymousClass" | "isLocalClass" | "isMemberClass"
+        | "isSealed" | "isRecord" | "isHidden" => Some(Some(V::I32(0))),
         "isArray" => {
             let d = class_desc_of(
                 vm,
@@ -3521,7 +3546,11 @@ pub(crate) fn enum_value_list(vm: &mut Vm, class: &str) -> Vec<V> {
                 _ => "?".into(),
             })
             .collect();
-        eprintln!("[enumdbg] {class} -> {} values [{}]", vals.len(), names.join(","));
+        eprintln!(
+            "[enumdbg] {class} -> {} values [{}]",
+            vals.len(),
+            names.join(",")
+        );
     }
     if vals.is_empty() {
         // Platform enums (android.graphics.* etc.) have no dex class
@@ -4194,7 +4223,10 @@ fn reflect_call(
                             // caller's init chain (AnkiDroid drawer setup).
                             if matches!(stored, V::Ref(0))
                                 && owner == "Landroid/view/WindowManagerGlobal;"
-                                && matches!(member.as_str(), "mViews" | "mParams" | "mRoots" | "mDyingViews")
+                                && matches!(
+                                    member.as_str(),
+                                    "mViews" | "mParams" | "mRoots" | "mDyingViews"
+                                )
                             {
                                 host(vm, "Ljava/util/ArrayList;", HostState::Empty)
                             } else {

@@ -5,7 +5,7 @@
 use crate::value::{HostState, Obj, V};
 use crate::{Rt, Vm};
 
-use super::{host, jdynstr, sv};
+use super::{host, i64v, jdynstr, sv};
 
 const ROUND_UP: i32 = 0;
 const ROUND_DOWN: i32 = 1;
@@ -364,6 +364,28 @@ pub(crate) fn call(
             );
         }
         return Ok(match name {
+            "valueOf" => {
+                // valueOf(long) — magnitude bytes big-endian, zero sign for
+                // zero; negative values carry sign -1 with the magnitude of
+                // the absolute value (Java's sign-magnitude model).
+                let x = i64v(args.get(1).copied().unwrap_or(V::I64(0)));
+                let sign = if x > 0 {
+                    1
+                } else if x < 0 {
+                    -1
+                } else {
+                    0
+                };
+                let mag = x.unsigned_abs().to_be_bytes().to_vec();
+                let mag = trim_mag(mag);
+                let mut parts: Vec<V> = vec![V::I32(sign)];
+                parts.extend(mag.iter().map(|b| V::I32(*b as i32)));
+                return Ok(Some(Some(host(
+                    vm,
+                    "Ljava/math/BigInteger;",
+                    HostState::List(parts),
+                ))));
+            }
             // bitLength of the magnitude (excludes sign) — zero for zero.
             "bitLength" => {
                 let bl = match bi_parts(vm, match this { V::Ref(h) => h, _ => 0 }) {
