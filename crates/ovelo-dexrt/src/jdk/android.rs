@@ -1466,6 +1466,65 @@ pub(crate) fn call(
             }
             _ => None,
         }
+    } else if class == "Lorg/conscrypt/Conscrypt;" {
+        // Conscrypt is not bundled — isAvailable false is the truthful
+        // answer and callers uniformly gate on it.
+        match name {
+            "isAvailable" => Some(Some(V::I32(0))),
+            _ => None,
+        }
+    } else if class == "Landroid/database/sqlite/SQLiteQueryBuilder;" {
+        // Query-string builder — the WHERE clause accumulates through
+        // appendWhere/appendWhereEscapeString with AND joining, the way
+        // AOSP appends. tasks.org builds task queries through it; the
+        // placeholder-stub answers silently dropped every filter.
+        let this = args.first().copied().unwrap_or(V::Ref(0));
+        let cur_where = |vm: &Vm, h: u32| -> String {
+            match pseudo_get(vm, h, P_DATA) {
+                Some(v) => sv(vm, v).unwrap_or_default(),
+                _ => String::new(),
+            }
+        };
+        match name {
+            "<init>" => Some(None),
+            "setTables" => {
+                if let V::Ref(h) = this {
+                    pseudo_set(vm, h, P_META, args.get(1).copied().unwrap_or(V::Ref(0)));
+                }
+                Some(None)
+            }
+            "appendWhere" | "appendWhereEscapeString" => {
+                if let V::Ref(h) = this {
+                    let mut piece = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0)))
+                        .unwrap_or_default();
+                    if name == "appendWhereEscapeString" {
+                        piece = piece.replace('\'', "\'\'");
+                        piece = format!("'{piece}'");
+                    }
+                    let cur = cur_where(vm, h);
+                    let next = if cur.is_empty() {
+                        piece
+                    } else {
+                        format!("{cur} AND ({piece})")
+                    };
+                    let js = jstr(vm, &next);
+                    pseudo_set(vm, h, P_DATA, js);
+                }
+                Some(None)
+            }
+            "getTables" => Some(Some(match pseudo_get(
+                vm,
+                match this {
+                    V::Ref(h) => h,
+                    _ => 0,
+                },
+                P_META,
+            ) {
+                Some(v) => v,
+                _ => jstr(vm, ""),
+            })),
+            _ => None,
+        }
     } else if class == "Landroid/os/ext/SdkExtensions;" {
         // Extension-version probes gate optional platform APIs; reporting
         // zero keeps callers on the base path they already handle.

@@ -187,10 +187,7 @@ fn elem_eq_depth(vm: &mut Vm, e: V, other: V, depth: u8) -> Rt<bool> {
         // comparison false — Material Files mis-evaluated every path as
         // root-required and routed file operations to the unavailable
         // root service.
-        V::Ref(h)
-            if h != 0
-                && matches!(vm.heap.get(h), Some(Obj::Host { .. })) =>
-        {
+        V::Ref(h) if h != 0 && matches!(vm.heap.get(h), Some(Obj::Host { .. })) => {
             // Host-class virtual resolution does not reach the host
             // `equals` implementations (platform classes have no dex
             // vtable), so compare path-backed host objects — java.io.File
@@ -681,7 +678,9 @@ pub(crate) fn call(
         && !is_map(class)
     {
         match name {
-            "allowCoreThreadTimeOut" | "setCorePoolSize" | "setMaximumPoolSize"
+            "allowCoreThreadTimeOut"
+            | "setCorePoolSize"
+            | "setMaximumPoolSize"
             | "setKeepAliveTime" => {
                 // Pool tuning hints — the cooperative scheduler sizes itself.
                 Some(None)
@@ -846,7 +845,10 @@ pub(crate) fn call(
             "cancel" => Some(Some(V::I32(1))),
             "park" | "parkNanos" | "parkUntil" => {
                 if crate::dbg_flag("OVELO_CORDBG") {
-                    eprintln!("[cordbg] {name} cur_thread={} cur_runnable={}", vm.cur_thread, vm.cur_runnable);
+                    eprintln!(
+                        "[cordbg] {name} cur_thread={} cur_runnable={}",
+                        vm.cur_thread, vm.cur_runnable
+                    );
                 }
                 // LockSupport.park* — a timed park records its wake
                 // deadline so an idling thread (kotlinx scheduler
@@ -1373,6 +1375,8 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
         return Ok(None);
     };
     Ok(match name {
+        // Capacity hints — the backing store is already dynamic.
+        "ensureCapacity" | "trimToSize" => Some(None),
         "<init>" => {
             if params(sig).first() == Some(&"Ljava/util/Comparator;")
                 && is_tree_set_obj(vm, args[0])
@@ -2366,6 +2370,27 @@ fn map_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
                 m.clear();
             }
             Some(None)
+        }
+        "keys" | "elements" => {
+            // Hashtable.keys()/elements() — legacy Enumeration views over
+            // the live pairs (keys for keys, values for elements).
+            let pairs: Vec<(V, V)> = map_pairs_of(vm, h);
+            let items: Vec<V> = if name == "keys" {
+                pairs.into_iter().map(|(k, _)| k).collect()
+            } else {
+                pairs.into_iter().map(|(_, v)| v).collect()
+            };
+            Some(Some(host(
+                vm,
+                "Ljava/util/Enumeration;",
+                HostState::Iter(std::rc::Rc::new(items), 0),
+            )))
+        }
+        "setProperty" => {
+            // Properties.setProperty — same storage as put; chaining
+            // callers expect the previous value back.
+            let prev = map_put(vm, h, args[1], args[2]);
+            Some(Some(prev.unwrap_or(V::Ref(0))))
         }
         "keySet" | "entrySet" | "values" => {
             // Guest Map subclasses (nanojson `JsonObject extends
