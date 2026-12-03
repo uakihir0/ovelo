@@ -3907,6 +3907,22 @@ pub(crate) fn call(
                 }
                 Some(None)
             }
+            "socketpair" => {
+                // socketpair(domain, type, protocol, fd1, fd2): genuine host
+                // socketpair so read/write/poll operate on real kernel
+                // objects — LocalSocket-based in-process IPC (Material
+                // Files' root service probe) depends on it.
+                let mut fds = [0i32; 2];
+                let rc = unsafe { libc_socketpair(1, i32v(args.get(1).copied().unwrap_or(V::I32(1))), 0, fds.as_mut_ptr()) };
+                if rc == 0 {
+                    for (i, argidx) in [(0usize, 3usize), (1, 4)] {
+                        if let Some(V::Ref(dh)) = args.get(argidx).copied() {
+                            pseudo_set(vm, dh, P_META, V::I32(fds[i]));
+                        }
+                    }
+                }
+                Some(None)
+            }
             "pipe" | "pipe2" => {
                 // Real host pipe: the guest's syscall/executor machinery
                 // moves requests and responses through it, and the fd ints
@@ -12531,6 +12547,8 @@ fn resources_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
 extern "C" {
     #[link_name = "pipe"]
     fn libc_pipe(fds: *mut i32) -> i32;
+    #[link_name = "socketpair"]
+    fn libc_socketpair(domain: i32, typ: i32, protocol: i32, fds: *mut i32) -> i32;
     fn poll(fds: *mut OsPollFd, nfds: u32, timeout: i32) -> i32;
     fn read(fd: i32, buf: *mut u8, n: usize) -> isize;
     fn write(fd: i32, buf: *const u8, n: usize) -> isize;
