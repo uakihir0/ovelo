@@ -2570,8 +2570,11 @@ fn subtree_has_zero_frame(vm: &mut Vm, h: u32, depth: u32) -> bool {
     let Some(info) = vm.dex_view(h) else {
         return false;
     };
+    // Frame is (l, t, r, b) — a positioned empty view has positive
+    // right/bottom edges, so reading them as width/height passes
+    // zero-sized views as laid-out and the scan stops short.
     match info.frame {
-        Some((_, _, w, ht)) if w > 0 && ht > 0 => {}
+        Some((l, t, r, b)) if r - l > 0 && b - t > 0 => {}
         _ => return true,
     }
     info.children
