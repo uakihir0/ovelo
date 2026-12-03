@@ -5102,6 +5102,10 @@ pub(crate) fn call(
                 }
             }
             "setInterpolator" => Some(None),
+            // StateListAnimator state pairs: animations are driven to
+            // their end state regardless of the state trigger, so
+            // recording the pair is a handled no-op here.
+            "addState" => Some(None),
             "getTarget" => {
                 // The configured ObjectAnimator target — hit-testing and
                 // animation-cleanup paths read it back (stubbed null made
