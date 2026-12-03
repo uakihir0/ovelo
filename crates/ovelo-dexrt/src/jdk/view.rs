@@ -1948,6 +1948,17 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
                 .is_some()
         })
     });
+    // AOSP ActionMenuItemView is icon-only when an icon exists — the
+    // title is a contentDescription/tooltip, not drawn text. ovelo's
+    // mirror draws whatever text the view carries, so action items with
+    // decoded icons otherwise render their titles inside the toolbar.
+    let text = if desc.contains("ActionMenuItemView")
+        && pseudo_get(vm, h, P_IMAGE).is_some_and(|v| !matches!(v, V::Ref(0) | V::I32(0)))
+    {
+        None
+    } else {
+        text
+    };
     Some(DexViewInfo {
         desc,
         is_group,
