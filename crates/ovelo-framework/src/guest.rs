@@ -1214,10 +1214,6 @@ impl GuestUi {
                     if let Some(old) = gr.children.iter_mut().position(|b| child_matches(b, &cv)) {
                         gr.children.remove(old);
                     }
-                    let lp_weight = match effective_lp {
-                        Some(V::Ref(lph)) => vm.layout_params_weight(lph),
-                        _ => 0.0,
-                    };
                     // A degenerate dex frame (never laid out — the common
                     // case at attach time, since inflation attaches before
                     // any layout pass) must NOT freeze the child into an
