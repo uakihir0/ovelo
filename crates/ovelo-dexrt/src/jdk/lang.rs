@@ -4878,4 +4878,39 @@ mod park_tests {
             || !vm.unpark_permits.is_empty();
         assert!(keyed, "unpark must record a wakeup permit somewhere");
     }
+
+    // Bounded parks must return inside the same call — never unwind —
+    // or the guest's deadline computation (e.g. AbstractFuture.get(t))
+    // restarts on every resume and the TimeoutException never fires.
+    // Regression coverage for the blocking-waiter drain-park family.
+    #[test]
+    fn timed_park_returns_in_place() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Lsun/misc/Unsafe;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        vm.cur_thread = 99;
+        // 1ms relative park — must come back Ok inside the same call
+        // rather than unwinding with the ovelo.park control-flow error.
+        let r = call(
+            &mut vm,
+            "Lsun/misc/Unsafe;",
+            "park",
+            "(JZ)V",
+            &[V::I32(0), V::I32(0), V::I64(1_000_000)],
+        );
+        match r {
+            Ok(Some(None)) => {}
+            other => panic!(
+                "timed park must return in place, got ok={}",
+                other.is_ok()
+            ),
+        }
+    }
 }
