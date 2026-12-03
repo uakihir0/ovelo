@@ -970,6 +970,19 @@ pub(crate) fn call(
                         }
                         return Ok(Some(None));
                     }
+                    if !vm.worker_yielders.contains_key(&vm.cur_runnable) {
+                        // The unwind below is the requeue-and-restart
+                        // mechanism — only coroutine-hosted workers can
+                        // survive it. A parker outside any coroutine
+                        // (main-thread dex frames, nested drain chains in
+                        // application onCreate) is destroyed by the unwind:
+                        // its Java stack cannot restart, and the error
+                        // propagating through live frames is the startup
+                        // crash cascade. Sleep a slice and return in place
+                        // instead — the parker's own loop re-evaluates.
+                        std::thread::sleep(std::time::Duration::from_millis(1));
+                        return Ok(Some(None));
+                    }
                     vm.sleep_until.insert(vm.cur_runnable, due_ms.max(0) as u64);
                     vm.park_waiters.insert(vm.cur_runnable);
                     if vm.cur_thread != 0 {
