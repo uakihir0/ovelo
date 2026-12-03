@@ -7864,11 +7864,11 @@ impl Vm {
                     || n == "advanceGlobalSnapshot" || n == "notifyWrite" || n == "currentSnapshot" || n == "writableRecord" || n == "recordModified$runtime" || n == "apply" || n == "registerGlobalWriteObserver" || n == "mergedWriteObserver"
                     || n == "lock" || n == "unlock" || n == "tryLock" || n == "holdsLock"
                     || n == "withLock" || n == "suspendCancellableCoroutine" || n == "observeTotalDuration" || n == "observeReads" || n == "onValueChangedForScope" || n == "<clinit>" || n == "rememberTransition"
-                    || n == "composed" || n == "resume" || n == "tryResume" || n == "completeResume"
+                    || n == "composed" || n == "resume" || n == "tryResume" || n == "completeResume" || n == "resumeWith" || n == "cancel" || n == "resumeCancellableWith" || n == "dispatch" || n == "enqueue" || n == "execute"
                     || n == "setSnapshotStateObserver$animation_core" || n == "recalculateAnimationValue" || n == "animateOneFrame" || n == "transitionConfigured$animation_core" || n == "moveAnimationToInitialState" || n == "observe" || n == "onChanged" || n == "endAllAnimations" || n == "setCurrentState$animation_core"
                     || n == "scheduleUpdate" || n == "invalidate" || n == "recordWrite"
                     || n.starts_with("withFrameNanos") || n.starts_with("withInfiniteAnimationFrameNanos") || n == "doFrame" || n == "animateInternal" || n == "withFrameMillis"
-                    || n.starts_with("updateTarget") || n == "animateTo" || n == "collectAsState" || n.starts_with("LaunchedEffect")
+                    || n.starts_with("updateTarget") || n == "animateTo" || n == "snapTo" || n == "seekTo" || n == "seekToFraction" || n == "mutate" || n == "mutate$default" || n == "collectAsState" || n.starts_with("LaunchedEffect")
                     || n == "composeRuntimeError" || n.starts_with("recompose")
                     || n == "placeChildren" || n.starts_with("placeAt") || n == "layoutChildren"
                     || n == "onPlaced" || n == "placeOuterCoordinator-MLgxB_4" || n.starts_with("placeSelf")
@@ -7898,7 +7898,11 @@ impl Vm {
                             _ => String::new(),
                         }
                     } else { String::new() };
-                    Some(format!("{}.{}{} args={:?}{}{}", sig.0, sig.1, sig.2, args, lsz, argcls))
+                    let argstrs: Vec<String> = args.iter().map(|v| match v {
+                        V::Ref(h) if *h != 0 => format!("Ref({}:{})", h, self.dbg_class_of(*h)),
+                        other => format!("{other:?}"),
+                    }).collect();
+                    Some(format!("{}.{}{} args=[{}]{}{}", sig.0, sig.1, sig.2, argstrs.join(", "), lsz, argcls))
                 } else { None }
             }
             _ => None,
