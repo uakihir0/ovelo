@@ -9371,7 +9371,17 @@ pub(crate) fn theme_attr_entry(vm: &Vm, attr_id: u32) -> Option<ovelo_apk::arsc:
 pub(crate) fn resolve_ta_id(vm: &mut Vm, id: u32) -> Option<(u32, ovelo_apk::arsc::EntryValue)> {
     let mut ev = match vm.apk_res.as_ref().and_then(|r| r.type_name(id)) {
         Some("attr") => theme_attr_entry(vm, id)?,
-        _ => vm.apk_res.as_ref()?.entry_value(id)?.clone(),
+        _ => match vm.apk_res.as_ref().and_then(|r| r.entry_value(id)) {
+            Some(ev) => ev.clone(),
+            None => {
+                let color = crate::res::framework_color(id)?;
+                ovelo_apk::arsc::EntryValue {
+                    data_type: 0x1c,
+                    data: color,
+                    string: None,
+                }
+            }
+        },
     };
     let mut rid = id;
     for _ in 0..8 {
