@@ -4579,7 +4579,17 @@ fn unsafe_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 args.get(4).copied().unwrap_or(V::Ref(0)),
             );
             let cur = unsafe_read(vm, o, k);
-            Some(V::I32(if cas_eq(vm, cur, expect) {
+            let cas_hit = cas_eq(vm, cur, expect);
+            if crate::dbg_flag("OVELO_CASDBG") && name == "compareAndSwapLong" {
+                eprintln!(
+                    "[casdbg] cas-long o={o} k={k} cur={} expect={} new={} hit={}",
+                    i64v(cur),
+                    i64v(expect),
+                    i64v(new),
+                    cas_hit
+                );
+            }
+            Some(V::I32(if cas_hit {
                 unsafe_write(vm, o, k, new);
                 1
             } else {
@@ -4608,6 +4618,9 @@ fn unsafe_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 }
                 (other, _) => other,
             };
+            if crate::dbg_flag("OVELO_CASDBG") && wide {
+                eprintln!("[casdbg] read-long o={o} k={k} val={}", i64v(old));
+            }
             match name {
                 n if n.starts_with("getAndSet") => {
                     unsafe_write(vm, o, k, args.get(3).copied().unwrap_or(V::I32(0)))
