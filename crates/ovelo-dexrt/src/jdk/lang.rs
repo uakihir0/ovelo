@@ -4793,3 +4793,46 @@ fn new_array_dims(vm: &mut Vm, comp: &str, dims: &[i32]) -> V {
     };
     arr(vm, &elem, data)
 }
+
+#[cfg(test)]
+mod park_tests {
+    use super::*;
+    use ovelo_dex::testdex::*;
+
+    // Regression test for the lost-wakeup fix: an unpark permit handed out
+    // before the park must be consumed by the next park exactly as the
+    // javadoc specifies — otherwise the wakeup is lost and the parker
+    // blocks on a completion that already happened. This was the core of
+    // the coroutine wakeup-propagation failure (kotlinx selectors commonly
+    // complete in the unpark-before-park order).
+    #[test]
+    fn park_consumes_prior_unpark_permit() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Lsun/misc/Unsafe;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        vm.cur_thread = 4242;
+        vm.unpark_permits.insert(4242);
+        let r = call(
+            &mut vm,
+            "Lsun/misc/Unsafe;",
+            "park",
+            "(JZ)V",
+            &[V::I32(0), V::I32(0), V::I64(0)],
+        );
+        match r {
+            Ok(Some(None)) => {}
+            other => panic!("permit park must return immediately, got ok={}", other.is_ok()),
+        }
+        assert!(
+            !vm.unpark_permits.contains(&4242),
+            "permit must be consumed, not reusable"
+        );
+    }
+}
