@@ -8764,6 +8764,12 @@ fn job_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
         ("Landroid/app/job/JobParameters;", "getTriggeredContentUris")
         | ("Landroid/app/job/JobParameters;", "getTriggeredContentAuthorities")
         | ("Landroid/app/job/JobParameters;", "getNetwork") => Some(Some(V::Ref(0))),
+        // No widgets are ever installed in the runtime — an empty array
+        // is the correct answer, where the stub's null NPEd callers
+        // iterating the result.
+        ("Landroid/appwidget/AppWidgetManager;", "getAppWidgetIds") => {
+            Some(Some(vm.alloc_array("I", vec![])))
+        }
         ("Landroid/appwidget/AppWidgetManager;", "getInstance") => {
             // Widget host is out of scope, but callers only null-check the
             // manager and chain no-op updates — hand back a live object.
