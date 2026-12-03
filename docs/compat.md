@@ -43,6 +43,7 @@ Legend:
 | Snakes (drugi) | `red.drugi.snakes` | 🟡 | Lifecycle completes (Godot engine); host `Lifecycle` throwable on onCreate, blank GL window |
 | Aegis Authenticator | `com.beemdevelopment.aegis` | 🟢 | Intro wizard renders real content (Welcome slide + logo + import prompt); ViewPager2 page containers materialize. Layout rough (overlapping header) |
 | Binary Eye | `de.markusfisch.android.binaryeye` | 🟢 | Real UI visually verified — flash-toggle button with vector icon, zoom slider, scan frame all draw; camera preview area is black because the guest has no camera hardware (expected); zero crashes |
+| Fossify Camera | `org.fossify.camera` | 🟡 | Real chrome visually verified — shutter button, camera-switch button with vector icon, bottom mode selector all draw; Photo/Video mode labels overlap each other (text-layout defect) and the preview area is black because the guest has no camera hardware (expected) |
 | Privacy Friendly Dicer | `org.secuso.privacyfriendlydicer` | 🟢 | Real UI visually verified — welcome screen with 3D dice vector graphic, heading, themed background and Okay button all render correctly; zero crashes |
 | KeePassDX | `com.kunzisoft.keepass.libre` | 🟢 | Real UI visually verified — first-run screen renders KeePass DX branding, padlock-pattern background, Create/Open vault buttons |
 | Markor | `net.gsantner.markor` | 🟢 | **Renders real UI**: Documents file list with real entries + dates, preview pane, FAB, bottom nav (Files/To-Do/QuickNote/LinkBox/More) |
