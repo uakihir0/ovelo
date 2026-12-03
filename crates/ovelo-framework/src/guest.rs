@@ -1218,8 +1218,14 @@ impl GuestUi {
                         Some(V::Ref(lph)) => vm.layout_params_weight(lph),
                         _ => 0.0,
                     };
+                    // A degenerate dex frame (never laid out — the common
+                    // case at attach time, since inflation attaches before
+                    // any layout pass) must NOT freeze the child into an
+                    // AbsView: its 0x0 rect would win every future measure
+                    // and pin the child at the parent origin — the
+                    // top-left overlap collapse. Host-measure it instead.
                     let boxed: Box<dyn Drawable> = match vm.dex_view(child).and_then(|i| i.frame) {
-                        Some((l, t, r, b)) if lp_weight <= 0.0 || (r > l && b > t) => {
+                        Some((l, t, r, b)) if r > l && b > t => {
                             Box::new(AbsView {
                                 inner: SharedView(cv),
                                 rect: (l, t, r, b),
@@ -2341,7 +2347,7 @@ impl GuestUi {
                     // leaves the stale pile drawn forever.
                     kid_handles.push((*ch, frame));
                     let view: Box<dyn Drawable> = match frame {
-                        Some(rect) => {
+                        Some(rect) if rect.2 > rect.0 && rect.3 > rect.1 => {
                             if viewdbg() {
                                 eprintln!("[viewdbg] frame h{ch} = {rect:?}");
                             }
@@ -2350,7 +2356,9 @@ impl GuestUi {
                                 rect,
                             })
                         }
-                        None => Box::new(SharedView(crc)),
+                        // Degenerate frame: see the attach-site comment —
+                        // host-measure rather than freeze a 0x0 rect.
+                        _ => Box::new(SharedView(crc)),
                     };
                     kids.push(view);
                 }
