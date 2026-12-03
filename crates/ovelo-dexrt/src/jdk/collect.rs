@@ -2246,7 +2246,9 @@ fn map_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
     let V::Ref(h) = args.first().copied().unwrap_or(V::Ref(0)) else {
         return Ok(None);
     };
-    let class = class_of(vm, args[0]);
+    // Static misroutes reach here with zero args — index the receiver
+    // through the extracted handle rather than panicking on args[0].
+    let class = class_of(vm, V::Ref(h));
     Ok(match name {
         "getProperty" if class == "Ljava/util/Properties;" => {
             let out = map_get(vm, h, args[1]).or_else(|| args.get(2).copied());
