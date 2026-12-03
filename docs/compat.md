@@ -59,6 +59,9 @@ Legend:
 | FairEmail | `eu.faircode.email` | 🟢 | **Renders real UI**: welcome screen with action bar, intro paragraphs, EULA text after ProcessHandle surface (#184); lifecycle zero crashes — minor theme contrast artifacts (light text on light background) |
 | Neumorphic Calculator | `com.neumorphic.calculator` | ⛔ | Flutter app — the entire UI runs in `libflutter.so`'s Dart VM, outside the dex runtime's scope |
 | AntennaPod | `de.danoeh.antennapod` | 🟢 | **Renders real UI**: welcome screen centered with app icon, "Welcome to AntennaPod!" text, hint arrow graphic. Splash→MainActivity works (RxJava subscribeOn→observeOn→Handler chain). Fixed: Callable-only drain dispatch, setTheme, generateViewId, foreign-LP wrap, sw600dp qualifier selection |
+| Crossword (billthefarmer) | `org.billthefarmer.crossword` | 🟢 | Real UI visually verified — toolbar icons, letter-count label, anagram letter rows (green/yellow) all render correctly |
+| Currency (billthefarmer) | `org.billthefarmer.currency` | 🟡 | Renders real data — flag bitmaps, currency codes/names/rates, first-run updated-dialog — but list rows are vertically compressed and overlap |
+| TripleCamel | `com.ebaschiera.triplecamel` | 🟡 | Title bar renders; body is a small partial grey/white box, most content missing |
 | Diary (billthefarmer) | `org.billthefarmer.diary` | 🟡 | Renders real UI — nav arrows, calendar icon, search field, overflow menu, FAB — but action-bar items overlap the search field (measure defect) |
 | Notes (billthefarmer) | `org.billthefarmer.notes` | 🟢 | Real UI visually verified — toolbar vector icons (menu/new/open/search/print/share), overflow menu, FAB, themed surface all render correctly |
 | Tuner (billthefarmer) | `org.billthefarmer.tuner` | 🟢 | Real UI visually verified — title, temperament spinner, custom-view frequency grid (green ladder display) and reference sliders all render correctly |
