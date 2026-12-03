@@ -6819,23 +6819,16 @@ impl Vm {
                     return self.invoke_proxy(midx, recv, &args);
                 }
                 let ci = self.heap.class_of(recv).unwrap_or(GX_NONE);
-                // Host-modeled receivers are not instances of unrelated
-                // compile-time declaring classes: when e.g. androidx
-                // fragment code invokes virtuals on the host-modeled
-                // `android.app.FragmentTransaction`, the declared-method
-                // fallback inside `resolve_virtual` would otherwise run
-                // library bytecode against a host object layout — phantom
-                // execution that mutates meaningless field slots and never
-                // reaches the host interception layer. Route straight to
-                // the builtin surface instead.
-                if matches!(self.heap.get(recv), Some(Obj::Host { .. })) {
-                    if let Ok(ms) = self.method_sig(midx) {
-                        let runtime_desc = self.type_desc_of(ci).unwrap_or_default();
-                        if !runtime_desc.is_empty() && !self.assignable_desc(&runtime_desc, &ms.0) {
-                            return self.call_builtin(midx, &args, true);
-                        }
-                    }
-                }
+                // NOTE: an earlier guard routed cross-family invokes on
+                // host receivers straight to builtins, on the theory that
+                // dex fallback execution on a host object was always
+                // phantom. That theory was wrong for ovelo's host-modeling
+                // design: androidx classes are host-modeled under their
+                // own names, their dex implementations are MEANT to run on
+                // host receivers, and the host hierarchy tables are too
+                // sparse (bare Object super) for the assignability test —
+                // the guard broke legitimate dispatch (interface-parent
+                // declares) while never firing for true family mismatches.
                 let rl = match self.resolve_virtual(midx, ci, true) {
                     Ok(l) => l,
                     Err(_) => return self.call_builtin(midx, &args, true),
