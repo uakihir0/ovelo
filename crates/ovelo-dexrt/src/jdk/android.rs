@@ -1312,6 +1312,14 @@ pub(crate) fn call(
         fragment_manager_call(vm, name, args)
     } else if class == "Landroid/app/FragmentTransaction;" {
         fragment_tx_call(vm, name, args)
+    } else if class == "Landroid/view/ViewGroupOverlay;" || class == "Landroid/view/ViewOverlay;" {
+        // Transient decoration layer above the hierarchy (drag shadows,
+        // press ripples in legacy widgets) — content there is ephemeral
+        // by design, so add/remove are visually correct no-ops.
+        match name {
+            "add" | "remove" | "clear" | "<init>" => Some(None),
+            _ => None,
+        }
     } else if class == "Landroid/accounts/AccountManager;" {
         match name {
             // get(context): the service instance — host-backed so
