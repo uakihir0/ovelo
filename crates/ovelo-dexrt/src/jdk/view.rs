@@ -258,6 +258,9 @@ pub(crate) const P_THEME_ID: u32 = u32::MAX - 903;
 /// Pseudo key: the `AttributeSet` a view was inflated with (for
 /// `getLayoutParams` re-parse).
 const P_ATTRS: u32 = 0xFFFD_FFFA;
+const P_STUB_LAYOUT: u32 = 0xFFFD_FF9E;
+const P_STUB_INFLATED_ID: u32 = 0xFFFD_FF9D;
+const P_STUB_RESULT: u32 = 0xFFFD_FF9C;
 /// Pseudo key: `LayoutParams` object set by `setLayoutParams` or
 /// constructed lazily on first `getLayoutParams`.
 const P_LP: u32 = 0xFFFD_FFF9;
@@ -4433,6 +4436,9 @@ pub(crate) fn call(
             }
             Some(None)
         }
+        "inflate" if pseudo_get(vm, this, P_STUB_LAYOUT).is_some() => {
+            Some(Some(viewstub_inflate(vm, this)))
+        }
         "inflate" => Some(Some(inflate_call(vm, args))),
         "from" if class == INFLATER || class == "Landroid/view/LayoutInflater$Factory2;" => {
             Some(Some(inflater(vm, args.first().copied())))
@@ -6277,7 +6283,15 @@ pub(crate) fn call(
             Some(Some(V::I32(fired as i32)))
         }
         "setVisibility" => {
-            pseudo_set(vm, this, P_VIS, args.get(1).copied().unwrap_or(V::I32(0)));
+            let vis = args.get(1).copied().unwrap_or(V::I32(0));
+            pseudo_set(vm, this, P_VIS, vis);
+            // ViewStub inflates itself the first time it becomes visible.
+            if matches!(vis, V::I32(0))
+                && pseudo_get(vm, this, P_STUB_LAYOUT).is_some()
+                && pseudo_get(vm, this, P_STUB_RESULT).is_none()
+            {
+                viewstub_inflate(vm, this);
+            }
             mark_layout_requested(vm, this);
             Some(None)
         }
@@ -13008,6 +13022,43 @@ fn set_id_attr(el: &mut Element, id: i32) {
     });
 }
 
+/// ViewStub.inflate/setVisibility(VISIBLE): swap the stub for its
+/// deferred layout inside the parent group. Real android only inflates
+/// once; later reads hand back the same root.
+fn viewstub_inflate(vm: &mut Vm, this: u32) -> V {
+    if let Some(done) = pseudo_get(vm, this, P_STUB_RESULT) {
+        return done;
+    }
+    let layout = pseudo_get(vm, this, P_STUB_LAYOUT).map(i32v).unwrap_or(0);
+    if layout == 0 {
+        return V::Ref(0);
+    }
+    let ctx = if vm.cur_activity != 0 {
+        V::Ref(vm.cur_activity)
+    } else {
+        V::Ref(0)
+    };
+    let inflated = inflate_res(vm, layout as u32, ctx);
+    if let V::Ref(ih) = inflated {
+        if ih != 0 {
+            if let Some(idv) = pseudo_get(vm, this, P_STUB_INFLATED_ID) {
+                pseudo_set(vm, ih, P_VIEW_ID, idv);
+            }
+            // Replace the stub inside its parent: detach the stub and
+            // attach the inflated root in its place.
+            if let Some(V::Ref(ph)) = pseudo_get(vm, this, P_PARENT) {
+                if ph != 0 {
+                    detach(vm, ph, V::Ref(this), false);
+                    attach_at(vm, ph, inflated, None, false, None);
+                    mark_layout_requested(vm, ph);
+                }
+            }
+        }
+    }
+    pseudo_set(vm, this, P_STUB_RESULT, inflated);
+    inflated
+}
+
 fn build_tree(vm: &mut Vm, elems: &[Element], ctx: V) -> V {
     let expanded = expand_includes(vm, elems);
     if crate::dbg_flag("OVELO_VIEWDBG") {
@@ -13055,6 +13106,16 @@ fn build_tree(vm: &mut Vm, elems: &[Element], ctx: V) -> V {
         };
         made.push(h);
         pseudo_set(vm, h, P_ATTRS, attrs);
+        if el.name.contains("ViewStub") {
+            // ViewStub defers its layout until inflate()/visibility —
+            // stash both resource references for the method handler.
+            if let Some(ovelo_apk::manifest::Value::Reference(id)) = el.android("layout") {
+                pseudo_set(vm, h, P_STUB_LAYOUT, V::I32(*id as i32));
+            }
+            if let Some(ovelo_apk::manifest::Value::Reference(id)) = el.android("inflatedId") {
+                pseudo_set(vm, h, P_STUB_INFLATED_ID, V::I32(*id as i32));
+            }
+        }
         if el.name == "merge" {
             pseudo_set(vm, h, P_MERGE, V::I32(1));
         }
