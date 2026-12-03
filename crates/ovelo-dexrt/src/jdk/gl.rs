@@ -816,27 +816,29 @@ pub(crate) fn gl_frame(vm: &mut Vm, view: u32, w: i32, h: i32) -> Vec<CanvasOp> 
     );
     let mut ops = state(gl, |s| to_ops(s));
     #[cfg(target_os = "macos")]
-    if let Some((px, rw, rh)) = crate::native::glctx::read_rgba() {
-        // Only composite when a native renderer (JNI/Godot path)
-        // actually drew into the host context — a zeroed readback
-        // would overlay the recorded prims as a blank bitmap.
-        if px.iter().any(|&b| b != 0) {
-            // The host GL readback is the renderer's background/clear
-            // layer. GLES20 shim primitives are flattened after it, so
-            // an opaque black clear must not cover them.
-            ops.insert(
-                0,
-                CanvasOp::Bitmap {
-                    x: 0.0,
-                    y: 0.0,
-                    w: rw as u32,
-                    h: rh as u32,
-                    src_w: rw as u32,
-                    src_h: rh as u32,
-                    rgba: std::rc::Rc::new(px),
-                    paint: PaintState::default(),
-                },
-            );
+    if !vm.natives.is_empty() {
+        if let Some((px, rw, rh)) = crate::native::glctx::read_rgba() {
+            // Only composite when a native renderer (JNI/Godot path)
+            // actually drew into the host context — a zeroed readback
+            // would overlay the recorded prims as a blank bitmap.
+            if px.iter().any(|&b| b != 0) {
+                // The host GL readback is the renderer's background/clear
+                // layer. GLES20 shim primitives are flattened after it, so
+                // an opaque black clear must not cover them.
+                ops.insert(
+                    0,
+                    CanvasOp::Bitmap {
+                        x: 0.0,
+                        y: 0.0,
+                        w: rw as u32,
+                        h: rh as u32,
+                        src_w: rw as u32,
+                        src_h: rh as u32,
+                        rgba: std::rc::Rc::new(px),
+                        paint: PaintState::default(),
+                    },
+                );
+            }
         }
     }
     if gl != GL20 {
@@ -1916,6 +1918,52 @@ fn record20(vm: &Vm, st: &mut GlState, mode: i32, idxs: &[i32]) {
 }
 
 fn record20_one(vm: &Vm, st: &mut GlState, mode: i32, idxs: &[i32], inst: usize) {
+    // KorGE programs use fixed attribute locations and normally bind
+    // their interleaved layout with glVertexAttribPointer. When the
+    // guest's layout-introspection objects fail to enumerate those
+    // attributes, no pointer calls ever arrive even though the vertex
+    // data is the standard BatchBuilder2D layout. Reconstruct that
+    // layout from the shader's bound attribute names instead of
+    // dropping every triangle.
+    let fallback_vbo = st
+        .vbos
+        .iter()
+        .filter(|(_, d)| d.len() >= 24 && d.len() % 24 == 0)
+        .max_by_key(|(_, d)| d.len())
+        .map(|(id, _)| *id);
+    if !st.attribs.values().any(|a| a.enabled) {
+        if let Some(vbo) = fallback_vbo {
+            let std = [
+                (0, "a_Pos", 2, 0x1406, false, 0),
+                (1, "a_Tex", 2, 0x1406, false, 8),
+                (2, "a_Col", 4, 0x1401, true, 16),
+                (3, "a_Col2", 4, 0x1401, true, 20),
+            ];
+            for (loc, wanted, size, ty, normalized, off) in std {
+                let known = st
+                    .attrib_names
+                    .get(&loc)
+                    .map(|n| n.eq_ignore_ascii_case(wanted))
+                    .unwrap_or(false);
+                if known {
+                    st.attribs.insert(
+                        loc,
+                        Attrib {
+                            name: wanted.into(),
+                            size,
+                            ty,
+                            normalized,
+                            stride: 24,
+                            off,
+                            buf: -vbo,
+                            divisor: 0,
+                            enabled: true,
+                        },
+                    );
+                }
+            }
+        }
+    }
     let find = |n: &str| -> Option<Attrib> {
         st.attribs
             .values()
