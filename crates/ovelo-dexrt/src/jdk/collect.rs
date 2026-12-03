@@ -488,6 +488,30 @@ pub(crate) fn call(
         objects_static(vm, name, args)?
     } else if class.starts_with("Ljava/util/Optional") {
         optional_call(vm, class, name, args)
+    } else if class == "Ljava/security/Security;" {
+        // Minimal provider infrastructure: tink's subtle implementations
+        // probe Security.getProvider before falling back to the default
+        // cipher factory — a null/stub result broke the chain. Answer a
+        // singleton provider object so the lookup type-checks and the
+        // fallback path proceeds.
+        Some(match name {
+            "getProvider" => {
+                let h = *vm
+                    .fw_singletons
+                    .entry("security:provider".to_string())
+                    .or_insert_with(|| 0);
+                if h != 0 && vm.heap.get(h).is_some() {
+                    Some(V::Ref(h))
+                } else {
+                    let p = host(vm, "Ljava/security/Provider;", HostState::Empty);
+                    if let V::Ref(ph) = p {
+                        vm.fw_singletons.insert("security:provider".to_string(), ph);
+                    }
+                    Some(p)
+                }
+            }
+            _ => None,
+        })
     } else if class == "Ljava/security/SecureRandom;" {
         random_call(vm, name, args, true)
     } else if class == "Ljava/util/Random;" {

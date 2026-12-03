@@ -7450,13 +7450,14 @@ fn mac_algorithm(algorithm: &str) -> Option<String> {
     let normalized = algorithm.to_ascii_uppercase().replace(['-', '_'], "");
     matches!(
         normalized.as_str(),
-        "HMACSHA1" | "HMACSHA256" | "HMACSHA384" | "HMACSHA512"
+        "HMACSHA1" | "HMACSHA256" | "HMACSHA384" | "HMACSHA512" | "AESCMAC"
     )
     .then_some(normalized)
 }
 
 fn mac_output_len(algorithm: &str) -> usize {
     match algorithm {
+        "AESCMAC" => 16,
         "HMACMD5" => 16,
         "HMACSHA1" => 20,
         "HMACSHA256" => 32,
@@ -7466,6 +7467,7 @@ fn mac_output_len(algorithm: &str) -> usize {
     }
 }
 
+#[allow(deprecated)]
 fn mac_compute(algorithm: &str, key: &[u8], data: &[u8]) -> Option<Vec<u8>> {
     macro_rules! compute {
         ($digest:ty) => {{
@@ -7475,6 +7477,75 @@ fn mac_compute(algorithm: &str, key: &[u8], data: &[u8]) -> Option<Vec<u8>> {
         }};
     }
     match algorithm {
+        // RFC 4493 AES-CMAC — tink's AesSiv deterministic AEAD derives
+        // its S2V stream from it; no provider ships it as a bare cipher,
+        // so implement the subkey derivation and CBC-MAC chain directly.
+        "AESCMAC" => {
+            use aes::cipher::{BlockEncrypt, KeyInit as _};
+            fn aes_ecb_block(key: &[u8], input: &[u8; 16]) -> Option<[u8; 16]> {
+                let mut out = [0u8; 16];
+                macro_rules! go {
+                    ($aes:ty) => {{
+                        let cipher = <$aes>::new_from_slice(key).ok()?;
+                        let mut b = *aes::cipher::generic_array::GenericArray::from_slice(input);
+                        cipher.encrypt_block(&mut b);
+                        out.copy_from_slice(&b);
+                    }};
+                }
+                if key.len() == 16 {
+                    go!(aes::Aes128)
+                } else {
+                    go!(aes::Aes256)
+                }
+                Some(out)
+            }
+            fn dbl(block: &[u8; 16]) -> [u8; 16] {
+                let mut out = [0u8; 16];
+                let carry = block[0] >> 7;
+                for i in 0..16 {
+                    let next_carry = if i + 1 < 16 { block[i + 1] >> 7 } else { 0 };
+                    out[i] = (block[i] << 1) | next_carry;
+                }
+                if carry == 1 {
+                    out[15] ^= 0x87;
+                }
+                out
+            }
+            let l = aes_ecb_block(key, &[0u8; 16])?;
+            let k1 = dbl(&l);
+            let k2 = dbl(&k1);
+            let n = data.len().div_ceil(16).max(1);
+            let complete_last = data.len().is_multiple_of(16) && !data.is_empty();
+            let mut state = [0u8; 16];
+            for blk in 0..n {
+                let last = blk + 1 == n;
+                let mut block = [0u8; 16];
+                if last {
+                    if complete_last {
+                        let start = data.len() - 16;
+                        for i in 0..16 {
+                            block[i] = data[start + i] ^ k1[i];
+                        }
+                    } else {
+                        let start = blk * 16;
+                        let rem = data.len() - start;
+                        block[..rem].copy_from_slice(&data[start..]);
+                        block[rem] = 0x80;
+                        for i in 0..16 {
+                            block[i] ^= k2[i];
+                        }
+                    }
+                } else {
+                    let start = blk * 16;
+                    block.copy_from_slice(&data[start..start + 16]);
+                }
+                for i in 0..16 {
+                    block[i] ^= state[i];
+                }
+                state = aes_ecb_block(key, &block)?;
+            }
+            Some(state.to_vec())
+        }
         "HMACMD5" => compute!(md5::Md5),
         "HMACSHA1" => compute!(sha1::Sha1),
         "HMACSHA256" => compute!(sha2::Sha256),
@@ -7727,6 +7798,7 @@ fn char_array_text(vm: &Vm, v: V) -> String {
 /// Nonce handling follows the JCA: encrypt-inits without parameters
 /// generate a random 12-byte IV exposed through getIV, decrypt-inits
 /// take it from the GCMParameterSpec/IvParameterSpec.
+#[allow(deprecated)]
 fn cipher_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     use aes_gcm::aead::{Aead, KeyInit, Payload};
     use aes_gcm::{Aes256Gcm, Nonce};
@@ -7780,12 +7852,14 @@ fn cipher_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Op
         "getInstance" => {
             let transformation = args.first().and_then(|v| sv(vm, *v)).unwrap_or_default();
             let up = transformation.to_ascii_uppercase();
-            let supported =
-                up.starts_with("AES/GCM") || up.starts_with("AES/CBC") || up.starts_with("AES/CTR");
+            let supported = up.starts_with("AES/GCM")
+                || up.starts_with("AES/CBC")
+                || up.starts_with("AES/CTR")
+                || up.starts_with("AES/ECB");
             if !supported {
                 return Err(vm.throw_builtin(
                     "Ljava/security/NoSuchAlgorithmException;",
-                    "only AES GCM/CBC/CTR are implemented",
+                    "only AES GCM/CBC/CTR/ECB are implemented",
                 ));
             }
             Some(host(
@@ -8001,7 +8075,48 @@ fn cipher_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Op
                     "Cipher not initialized",
                 ));
             }
-            let out: Result<Vec<u8>, aes_gcm::aead::Error> = if up.starts_with("AES/GCM") {
+            let out: Result<Vec<u8>, aes_gcm::aead::Error> = if up.starts_with("AES/ECB") {
+                // Raw AES-ECB block encryption — tink's AES-CMAC (and thus
+                // AesSiv deterministic AEAD) is built on single-block ECB.
+                // No IV; data must be a multiple of the 16-byte block.
+                use aes::cipher::{BlockDecrypt, BlockEncrypt, KeyInit as _};
+                if key.len() != 32 {
+                    // CMAC uses AES-256 in tink but AES-128 is valid ECB
+                    // too — the aes crate keys per width; support both.
+                }
+                let mut outb = data.clone();
+                if outb.len() % 16 != 0 {
+                    return Err(vm.throw_builtin(
+                        "Ljava/lang/IllegalBlockSizeException;",
+                        "ECB input must be a multiple of 16 bytes",
+                    ));
+                }
+                let res = (|| -> Result<(), aes_gcm::aead::Error> {
+                    macro_rules! ecb_go {
+                        ($aes:ty) => {{
+                            let cipher =
+                                <$aes>::new_from_slice(&key).map_err(|_| aes_gcm::aead::Error)?;
+                            for block in outb.chunks_exact_mut(16) {
+                                let mut b =
+                                    *aes::cipher::generic_array::GenericArray::from_slice(block);
+                                if encrypt {
+                                    cipher.encrypt_block(&mut b);
+                                } else {
+                                    cipher.decrypt_block(&mut b);
+                                }
+                                block.copy_from_slice(&b);
+                            }
+                            Ok(())
+                        }};
+                    }
+                    if key.len() == 16 {
+                        ecb_go!(aes::Aes128)
+                    } else {
+                        ecb_go!(aes::Aes256)
+                    }
+                })();
+                res.map(|()| outb)
+            } else if up.starts_with("AES/GCM") {
                 if iv.len() != 12 {
                     return Err(vm.throw_builtin(
                         "Ljava/lang/IllegalStateException;",
