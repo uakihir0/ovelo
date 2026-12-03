@@ -2068,6 +2068,34 @@ pub(crate) fn call(
             }
             _ => None,
         }
+    } else if class == "Landroid/view/accessibility/AccessibilityNodeInfo$AccessibilityAction;" {
+        match name {
+            // The framework ships no dex for this class, so the id/label
+            // the constructor receives would vanish — but RecyclerView's
+            // accessibility delegate reads the id back to match action
+            // clicks. Persist it in a pseudo field.
+            "<init>" => {
+                if let V::Ref(this) = args[0] {
+                    if let Some(V::I32(id)) = args.get(1).copied() {
+                        pseudo_set(vm, this, P_A11Y_ACTION_ID, V::I32(id));
+                    }
+                }
+                Some(None)
+            }
+            "getId" => {
+                let id = match args.first().copied() {
+                    Some(V::Ref(this)) => pseudo_get(vm, this, P_A11Y_ACTION_ID)
+                        .map(|v| match v {
+                            V::I32(i) => i,
+                            _ => 0,
+                        })
+                        .unwrap_or(0),
+                    _ => 0,
+                };
+                Some(Some(V::I32(id)))
+            }
+            _ => None,
+        }
     } else if class == "Landroid/content/IntentFilter;" {
         match name {
             "<init>" => {

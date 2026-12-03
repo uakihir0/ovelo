@@ -35,6 +35,8 @@ pub(crate) const STRING: &str = "Ljava/lang/String;";
 // reference (Intent action/data, Runnable target, SharedPreferences link).
 /// The `P_ACTION` pseudo key (Intent action string).
 pub const P_ACTION: u32 = u32::MAX - 1;
+/// AccessibilityAction's constructor id — read back by getId.
+pub const P_A11Y_ACTION_ID: u32 = u32::MAX - 40;
 /// The `P_DATA` pseudo key (Intent data, `*Info` name, ...).
 pub const P_DATA: u32 = u32::MAX - 2;
 pub(crate) const P_FLAGS: u32 = u32::MAX - 3;
