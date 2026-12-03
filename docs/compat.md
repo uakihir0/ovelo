@@ -91,7 +91,7 @@ Legend:
 | AnySoftKeyboard | `com.menny.android.anysoftkeyboard` | 🟢 | Real UI visually verified — welcome screen with correct multi-paragraph typography, themed background, setup link; center logo image missing (minor) |
 | Accordion (billthefarmer) | `org.billthefarmer.accordion` | 🟢 | Real UI visually verified — photographic bellows background, full 31-button pearlescent button board in correct positions, instrument spinner in action bar, settings icon |
 | Crossword (billthefarmer) | `org.billthefarmer.crossword` | 🟢 | Real UI visually verified — toolbar icons, letter-count label, anagram letter rows (green/yellow) all render correctly |
-| Currency (billthefarmer) | `org.billthefarmer.currency` | 🟡 | Renders real data — flag bitmaps, currency codes/names/rates, first-run updated-dialog — but list rows are vertically compressed and overlap |
+| Currency (billthefarmer) | `org.billthefarmer.currency` | 🟢 | Real UI visually verified — live network rates (dated update stamp) with full-size national flags, codes, symbols, rates, and currency names all legible per row; slight row overlap remains (since #303) |
 | TripleCamel | `com.ebaschiera.triplecamel` | 🟡 | Title bar renders; body is a small partial grey/white box, most content missing |
 | Diary (billthefarmer) | `org.billthefarmer.diary` | 🟡 | Renders real UI — nav arrows, calendar icon, search field, overflow menu, FAB — but action-bar items overlap the search field (measure defect) |
 | Notes (billthefarmer) | `org.billthefarmer.notes` | 🟢 | Real UI visually verified — toolbar vector icons (menu/new/open/search/print/share), overflow menu, FAB, themed surface all render correctly |
