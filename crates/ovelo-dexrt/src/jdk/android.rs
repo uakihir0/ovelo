@@ -12014,6 +12014,13 @@ fn graphics_call(
             Some(Some(host(vm, "Landroid/graphics/Typeface;", HostState::Empty)))
         }
         ("Landroid/graphics/Typeface;", "getStyle") => Some(Some(V::I32(0))),
+        // Stateful drawables: an empty state set is the default; null
+        // here NPEs every stateful drawable user (selectors, ripples).
+        ("Landroid/graphics/drawable/Drawable;", "getState") => {
+            Some(Some(vm.alloc_array("I", vec![])))
+        }
+        ("Landroid/graphics/drawable/Drawable;", "mutate") => Some(Some(args[0])),
+        ("Landroid/graphics/drawable/Drawable;", "isStateful") => Some(Some(V::I32(0))),
         ("Landroid/graphics/Typeface;", "isBold" | "isItalic") => Some(Some(V::I32(0))),
         ("Landroid/graphics/Color;", "argb") | ("Landroid/graphics/Color;", "rgb") => {
             let (a, r, g, b) = if name == "argb" && args.len() >= 4 {
