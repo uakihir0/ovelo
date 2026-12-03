@@ -9233,6 +9233,8 @@ fn measure_child(
         return;
     }
     let (mut lp_w, mut lp_h) = (None, None);
+    let mut raw_h_dbg: Option<V> = None;
+    let mut attr_h_dbg: Option<V> = None;
     let (mut ml, mut mt, mut mr, mut mb) = (0, 0, 0, 0);
     if let Some(V::Ref(lp)) = pseudo_get(vm, child, P_LP) {
         if lp != 0 {
@@ -9240,6 +9242,7 @@ fn measure_child(
                 lp_w = lp_px(vm, f);
             }
             if let Some(f) = lp_field(vm, lp, "height") {
+                raw_h_dbg = Some(f);
                 lp_h = lp_px(vm, f);
             }
             if margins {
@@ -9267,8 +9270,14 @@ fn measure_child(
     }
     if lp_h.is_none() {
         if let Some(f) = attr_find(vm, child, "layout_height") {
+            attr_h_dbg = Some(f);
             lp_h = Some(len_v(vm, f));
         }
+    }
+    if crate::dbg_flag("OVELO_VIEWDBG") {
+        eprintln!(
+            "[viewdbg] lpdbg h{child} raw_h={raw_h_dbg:?} attr_h={attr_h_dbg:?} resolved={lp_h:?}/{lp_w:?}"
+        );
     }
     let (lp_w, mut lp_h) = (lp_w.unwrap_or(-2), lp_h.unwrap_or(-2));
     // A match-parent child inside a wrap-content parent contributes its
