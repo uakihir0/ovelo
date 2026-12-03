@@ -1521,6 +1521,19 @@ pub(crate) fn call(
             )),
             _ => None,
         }
+    } else if class == "Landroid/text/method/LinkMovementMethod;"
+        || class == "Landroid/text/method/ScrollingMovementMethod;"
+        || class == "Landroid/text/method/ArrowKeyMovementMethod;"
+    {
+        match name {
+            // The host selection/movement behavior is structural (click
+            // dispatch does not consult the movement method object), so a
+            // singleton instance is the whole implementation — but it must
+            // be non-null: apps pass it straight to setMovementMethod and
+            // a null dereferences downstream in androidx text helpers.
+            "getInstance" => Some(Some(fw_singleton(vm, class))),
+            _ => None,
+        }
     } else if class == "Landroid/text/TextUtils;" {
         textutils_call(vm, name, args)?
     } else if class == "Landroid/text/Html;" {
