@@ -188,7 +188,22 @@ impl ApkResources {
         type PendStyle = (i64, (u32, Vec<(u32, EntryValue)>));
         let mut pend_styles: HashMap<u32, PendStyle> = HashMap::new();
         let mut pend_plurals: HashMap<u32, (i64, Vec<(String, EntryValue)>)> = HashMap::new();
-        for pkg in parse_arsc(&arsc).ok()? {
+        let parsed = parse_arsc(&arsc);
+        if std::env::var("OVELO_RESDEBUG").is_ok() {
+            eprintln!("[resdebug] parse: {}", match &parsed {
+                Ok(v) => format!("{} pkgs", v.len()),
+                Err(e) => format!("ERR {e:?}"),
+            });
+        }
+        let pkgs = parsed.ok()?;
+        if std::env::var("OVELO_RESDEBUG").is_ok() {
+            for pkg in &pkgs {
+                for t in &pkg.types {
+                    eprintln!("[resdebug] type {} entries={}", t.name, t.entries.len());
+                }
+            }
+        }
+        for pkg in pkgs {
             if pkg.package_id & 0xff == 0x7f {
                 res.package_name = pkg.name.clone();
             }
