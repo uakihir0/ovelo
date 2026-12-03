@@ -5831,8 +5831,11 @@ impl Vm {
                     let Ok(om) = d.method(m.method_idx) else {
                         continue;
                     };
-                    let oname = d.string(om.name_idx).unwrap_or_default();
-                    if oname.as_str() == name.as_str()
+                    // Rc-interned lookup: `string()` clones a fresh String
+                    // per call, and this loop runs per-method per-walk-step
+                    // — it dominated startup allocation profiles.
+                    let oname = d.string_rc(om.name_idx).unwrap_or_else(|_| "".into());
+                    if oname.as_ref() == name.as_str()
                         && proto_sig(d, om.proto_idx as u32).unwrap_or_default() == sig.as_str()
                     {
                         return Ok(Loc {
