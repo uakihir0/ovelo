@@ -1530,6 +1530,74 @@ pub(crate) fn call(
                 Some(v) => v,
                 _ => jstr(vm, ""),
             })),
+            "buildQueryString" => {
+                // buildQueryString(projection?, tables, where, …) — the
+                // positional layout varies across overloads; scan for the
+                // string args: first is tables when setTables wasn't used,
+                // the accumulated WHERE always wins when present.
+                let strs: Vec<String> = args[1..]
+                    .iter()
+                    .filter_map(|a| sv(vm, *a))
+                    .collect();
+                let tables = match pseudo_get(vm, match this {
+                    V::Ref(h) => h,
+                    _ => 0,
+                }, P_META) {
+                    Some(v) => sv(vm, v).unwrap_or_default(),
+                    _ => String::new(),
+                };
+                let tables = if tables.is_empty() {
+                    strs.first().cloned().unwrap_or_default()
+                } else {
+                    tables
+                };
+                let wh = cur_where(vm, match this {
+                    V::Ref(h) => h,
+                    _ => 0,
+                });
+                let cols = "*";
+                let sql = if wh.is_empty() {
+                    format!("SELECT {cols} FROM {tables}")
+                } else {
+                    format!("SELECT {cols} FROM {tables} WHERE {wh}")
+                };
+                Some(Some(jstr(vm, &sql)))
+            }
+            "query" => {
+                // query(db, projection, selection, args, …): build the SQL
+                // and forward to the database object's rawQuery — the
+                // host sqlite layer executes it for real.
+                let sql = {
+                    let tables = match pseudo_get(vm, match this {
+                        V::Ref(h) => h,
+                        _ => 0,
+                    }, P_META) {
+                        Some(v) => sv(vm, v).unwrap_or_default(),
+                        _ => String::new(),
+                    };
+                    let wh = cur_where(vm, match this {
+                        V::Ref(h) => h,
+                        _ => 0,
+                    });
+                    if wh.is_empty() {
+                        format!("SELECT * FROM {tables}")
+                    } else {
+                        format!("SELECT * FROM {tables} WHERE {wh}")
+                    }
+                };
+                match args.get(1).copied() {
+                    Some(V::Ref(dbh)) if dbh != 0 => {
+                        let sqlv = jstr(vm, &sql);
+                        let r = vm
+                            .call_virtual_rt(dbh, "rawQuery", &[sqlv, V::Ref(0)])
+                            .ok()
+                            .flatten()
+                            .unwrap_or(V::Ref(0));
+                        Some(Some(r))
+                    }
+                    _ => Some(Some(V::Ref(0))),
+                }
+            }
             _ => None,
         }
     } else if class == "Landroid/os/ext/SdkExtensions;" {
