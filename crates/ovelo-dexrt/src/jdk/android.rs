@@ -8423,6 +8423,10 @@ fn intent_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
             pseudo_set(vm, h, P_COMPONENT, args[1]);
             Some(Some(args[0]))
         }
+        // Extras classloader hint — the runtime never unmarshals across
+        // a binder boundary, so there is nothing to apply; the call is
+        // configuration noise, not a missing feature.
+        "setExtrasClassLoader" => Some(None),
         "setClass" | "setClassName" => {
             // (Context|package, Class|name): the target is the second
             // arg, not the context in args[1].
