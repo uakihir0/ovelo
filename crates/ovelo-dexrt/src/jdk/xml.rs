@@ -891,6 +891,82 @@ fn dom_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
                 .unwrap_or_default();
             Some(jdynstr(vm, &value))
         }
+        "getAttributeNS" => {
+            let want_ns = args.get(1).and_then(|v| sv(vm, *v)).unwrap_or_default();
+            let want_local = args.get(2).and_then(|v| sv(vm, *v)).unwrap_or_default();
+            let value = attrs
+                .iter()
+                .find(|a| a.name == want_local && (a.namespace == want_ns || (want_ns.is_empty() && a.namespace.is_empty())))
+                .map(|a| a.value.clone())
+                .unwrap_or_default();
+            Some(jdynstr(vm, &value))
+        }
+        "hasAttributeNS" => {
+            let want_ns = args.get(1).and_then(|v| sv(vm, *v)).unwrap_or_default();
+            let want_local = args.get(2).and_then(|v| sv(vm, *v)).unwrap_or_default();
+            Some(V::I32(
+                attrs
+                    .iter()
+                    .any(|a| a.name == want_local && a.namespace == want_ns) as i32,
+            ))
+        }
+        "lookupPrefix" | "lookupNamespaceURI" => {
+            // xmlns declarations are filtered out of the attribute list at
+            // parse time, so reverse lookups approximate the in-scope
+            // bindings from the prefixes actually used on this element and
+            // its ancestors. Covers the standard library usage pattern
+            // (checking whether a namespace is bound before writing).
+            let want = args.get(1).and_then(|v| sv(vm, *v)).unwrap_or_default();
+            let mut bindings: Vec<(String, String)> = Vec::new();
+            let mut cur = Some(h);
+            let mut depth = 0;
+            while let Some(ch) = cur {
+                if depth > 64 {
+                    break;
+                }
+                depth += 1;
+                if let Some((_, nname, _, nattrs, _, nparent, _)) = dom_parts(vm, ch) {
+                    if let Some((p, _)) = nname.split_once(':') {
+                        bindings.push((p.to_string(), String::new()));
+                    }
+                    for a in &nattrs {
+                        if !a.namespace.is_empty() {
+                            if let Some((p, _)) = a.qname.split_once(':') {
+                                bindings.push((p.to_string(), a.namespace.clone()));
+                            }
+                        }
+                    }
+                    cur = match nparent {
+                        V::Ref(ph) if ph != 0 => Some(ph),
+                        _ => None,
+                    };
+                } else {
+                    break;
+                }
+            }
+            // Well-known bindings that are always in scope.
+            bindings.push(("xml".into(), "http://www.w3.org/XML/1998/namespace".into()));
+            if name == "lookupPrefix" {
+                let prefix = bindings
+                    .iter()
+                    .find(|(_, ns)| *ns == want)
+                    .map(|(p, _)| p.clone());
+                match prefix {
+                    Some(p) => Some(jdynstr(vm, &p)),
+                    None => Some(V::Ref(0)),
+                }
+            } else {
+                let uri = bindings
+                    .iter()
+                    .find(|(p, _)| *p == want)
+                    .map(|(_, ns)| ns.clone())
+                    .filter(|ns| !ns.is_empty());
+                match uri {
+                    Some(u) => Some(jdynstr(vm, &u)),
+                    None => Some(V::Ref(0)),
+                }
+            }
+        }
         "hasAttribute" => {
             let want = args.get(1).and_then(|v| sv(vm, *v)).unwrap_or_default();
             Some(V::I32(
