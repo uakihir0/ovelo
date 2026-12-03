@@ -122,6 +122,7 @@ Legend:
 | Applications Info | `com.oF2pks.applicationsinfo` | 🟡 | Toolbar with correct title renders; content area empty — installed-package enumeration unimplemented upstream |
 | GPS Locker | `com.github.mrrar.gps_locker` | 🟡 | Real UI with live state: Enable GPS row, Lock GPS checkbox, working Toast ("Service Started") — layout degraded (missing app bar, oversized text) |
 | Accordion (billthefarmer) | `org.billthefarmer.accordion` | 🟢 | Real UI visually verified — full instrument UI: bellows texture, button grid left+right, toolbar with settings and layout label — custom-drawn views correct |
+| Currency (billthefarmer) | `org.billthefarmer.currency` | 🟢 | Real UI visually verified — full currency list with flag images (EUR/USD/GBP/CAD/AUD), conversion rates, currency names, toolbar with menu/add/refresh icons, update timestamp. Rates likely from cached/default data (network fetch unverified) |
 | Diary (billthefarmer) | `org.billthefarmer.diary` | 🟡 | Toolbar fully renders (navigation, calendar, search, overflow) plus pencil FAB; entry editing area blank — unverified whether empty-entry state is correct |
 | Clock (fossify) | `org.fossify.clock` | 🟢 | Real UI visually verified — live ticking clock with correct current time + date, FAB, bottom tab bar (Clock/Alarm/Stopwatch/Timer) — androidx app rendering essentially perfectly, timer-driven updates work |
 | Paint (fossify) | `org.fossify.paint` | 🟢 | Real UI visually verified — Save/Clear/Share toolbar, tool icons, color picker swatch, canvas area, brush-size slider all render correctly |
