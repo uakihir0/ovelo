@@ -52,6 +52,12 @@ const P_LEGACY_PREF_XML: u32 = u32::MAX - 1028;
 const P_LEGACY_FRAGMENTS: u32 = u32::MAX - 1163;
 const P_FRAGMENT_HAS_MENU: u32 = u32::MAX - 1164;
 const P_FRAGMENT_MENU_CREATED: u32 = u32::MAX - 1165;
+const P_COUNTDOWN_TOTAL: u32 = u32::MAX - 1166;
+pub(crate) const P_COUNTDOWN_INTERVAL: u32 = u32::MAX - 1167;
+pub(crate) const P_COUNTDOWN_DEADLINE: u32 = u32::MAX - 1168;
+pub(crate) const P_COUNTDOWN_ACTIVE: u32 = u32::MAX - 1169;
+pub(crate) const P_COUNTDOWN_TIMER: u32 = u32::MAX - 1170;
+const P_COUNTDOWN_RUNNER: u32 = u32::MAX - 1171;
 const P_LEGACY_PREF_SCREEN: u32 = u32::MAX - 1133;
 const P_LEGACY_LOADER_MANAGER: u32 = u32::MAX - 1142;
 const P_LEGACY_LM_ACTIVITY: u32 = u32::MAX - 1143;
@@ -511,7 +517,42 @@ fn legacy_fragment_register(vm: &mut Vm, activity: u32, fragment: u32) {
     }
 }
 
-fn legacy_fragment_sync_options_menu(vm: &mut Vm, activity: u32) {
+pub(crate) fn legacy_fragment_bind_activity(vm: &mut Vm, activity: u32, fragment: u32) {
+    if activity == 0 || fragment == 0 {
+        return;
+    }
+    pseudo_set(vm, fragment, P_LEGACY_FRAGMENT_ACT, V::Ref(activity));
+    legacy_fragment_register(vm, activity, fragment);
+}
+
+pub(crate) fn legacy_fragment_set_view(vm: &mut Vm, fragment: u32, view: u32) {
+    if fragment != 0 && view != 0 {
+        pseudo_set(vm, fragment, P_LEGACY_FRAGMENT_VIEW, V::Ref(view));
+        pseudo_set(vm, view, P_LEGACY_FRAGMENT_ROOT, V::I32(1));
+    }
+}
+
+pub(crate) fn legacy_fragment_resume_all(vm: &mut Vm, activity: u32) {
+    let fragments = match pseudo_get(vm, activity, P_LEGACY_FRAGMENTS) {
+        Some(V::Ref(list)) => match vm.heap.get(list) {
+            Some(Obj::Host {
+                state: HostState::List(items),
+                ..
+            }) => items.clone(),
+            _ => vec![],
+        },
+        _ => vec![],
+    };
+    for fragment_v in fragments {
+        if let V::Ref(fragment) = fragment_v {
+            if fragment != 0 {
+                let _ = vm.call_virtual(fragment, "onResume", &[]);
+            }
+        }
+    }
+}
+
+pub(crate) fn legacy_fragment_sync_options_menu(vm: &mut Vm, activity: u32) {
     let fragments = match pseudo_get(vm, activity, P_LEGACY_FRAGMENTS) {
         Some(V::Ref(list)) => match vm.heap.get(list) {
             Some(Obj::Host {
@@ -547,8 +588,7 @@ fn legacy_fragment_start(vm: &mut Vm, activity: u32, fragment: u32, container: u
     if fragment == 0 || container == 0 {
         return;
     }
-    pseudo_set(vm, fragment, P_LEGACY_FRAGMENT_ACT, V::Ref(activity));
-    legacy_fragment_register(vm, activity, fragment);
+    legacy_fragment_bind_activity(vm, activity, fragment);
     let _ = vm.call_virtual(fragment, "onAttach", &[V::Ref(activity)]);
     let _ = vm.call_virtual(fragment, "onCreate", &[V::Ref(0)]);
     let inflater = view::inflater(vm, Some(V::Ref(activity)));
@@ -3118,6 +3158,56 @@ pub(crate) fn call(
                     })
                     .unwrap_or(V::Ref(0)),
             )),
+            "getFragmentManager" => {
+                let activity = args
+                    .first()
+                    .copied()
+                    .and_then(|v| match v {
+                        V::Ref(h) => pseudo_get(vm, h, P_LEGACY_FRAGMENT_ACT),
+                        _ => None,
+                    })
+                    .and_then(|v| match v {
+                        V::Ref(h) if h != 0 => Some(h),
+                        _ => None,
+                    })
+                    .unwrap_or(vm.cur_activity);
+                Some(Some(legacy_fragment_manager(vm, activity)))
+            }
+            "getLoaderManager" => {
+                let activity = args
+                    .first()
+                    .copied()
+                    .and_then(|v| match v {
+                        V::Ref(h) => pseudo_get(vm, h, P_LEGACY_FRAGMENT_ACT),
+                        _ => None,
+                    })
+                    .and_then(|v| match v {
+                        V::Ref(h) if h != 0 => Some(h),
+                        _ => None,
+                    })
+                    .unwrap_or(vm.cur_activity);
+                Some(Some(legacy_loader_manager(vm, activity)))
+            }
+            "startActivity" | "startActivityForResult" => {
+                let activity = args
+                    .first()
+                    .copied()
+                    .and_then(|v| match v {
+                        V::Ref(h) => pseudo_get(vm, h, P_LEGACY_FRAGMENT_ACT),
+                        _ => None,
+                    })
+                    .and_then(|v| match v {
+                        V::Ref(h) if h != 0 => Some(h),
+                        _ => None,
+                    })
+                    .unwrap_or(vm.cur_activity);
+                if activity != 0 {
+                    if let Some(intent) = args.get(1).copied() {
+                        let _ = vm.call_virtual(activity, "startActivity", &[intent]);
+                    }
+                }
+                Some(None)
+            }
             "addPreferencesFromResource" => {
                 if let V::Ref(this) = args[0] {
                     pseudo_set(
@@ -3772,6 +3862,70 @@ pub(crate) fn call(
         || class == "Landroid/os/LocaleList;"
     {
         res_misc(vm, class, name, args)?
+    } else if class == "Landroid/os/CountDownTimer;"
+        || vm.assignable_desc(class, "Landroid/os/CountDownTimer;")
+    {
+        match name {
+            "<init>" => {
+                let this = match args.first() {
+                    Some(V::Ref(h)) => *h,
+                    _ => 0,
+                };
+                // Dex invoke sites pass wide high halves as separate zero
+                // registers, while host-side calls pass one compact V per
+                // parameter. For ordinary millisecond values the nonzero
+                // slots are therefore exactly (total, interval).
+                let nums: Vec<i64> = args
+                    .iter()
+                    .skip(1)
+                    .map(|v| i64v(*v))
+                    .filter(|v| *v != 0)
+                    .collect();
+                let total = nums.first().copied().unwrap_or(0);
+                let interval = nums.get(1).copied().unwrap_or(1000).max(1);
+                pseudo_set(vm, this, P_COUNTDOWN_TOTAL, V::I64(total));
+                pseudo_set(vm, this, P_COUNTDOWN_INTERVAL, V::I64(interval));
+                Some(None)
+            }
+            "start" => {
+                let this = match args.first() {
+                    Some(V::Ref(h)) => *h,
+                    _ => 0,
+                };
+                if this != 0 && pseudo_get(vm, this, P_COUNTDOWN_ACTIVE) != Some(V::I32(1)) {
+                    let total = pseudo_get(vm, this, P_COUNTDOWN_TOTAL)
+                        .map(i64v)
+                        .unwrap_or(0);
+                    let interval = pseudo_get(vm, this, P_COUNTDOWN_INTERVAL)
+                        .map(i64v)
+                        .unwrap_or(1000)
+                        .max(1);
+                    let runner = vm.alloc_host("Ljava/lang/Runnable;", HostState::Empty);
+                    let deadline = now_ms().saturating_add(total.max(0));
+                    pseudo_set(vm, runner, P_COUNTDOWN_TIMER, V::Ref(this));
+                    pseudo_set(vm, runner, P_COUNTDOWN_DEADLINE, V::I64(deadline));
+                    pseudo_set(vm, runner, P_COUNTDOWN_INTERVAL, V::I64(interval));
+                    pseudo_set(vm, this, P_COUNTDOWN_RUNNER, V::Ref(runner));
+                    pseudo_set(vm, this, P_COUNTDOWN_ACTIVE, V::I32(1));
+                    vm.enqueue_runnable_delayed(runner, true, interval.min(total.max(1)));
+                }
+                Some(Some(args.first().copied().unwrap_or(V::Ref(0))))
+            }
+            "cancel" => {
+                let this = match args.first() {
+                    Some(V::Ref(h)) => *h,
+                    _ => 0,
+                };
+                pseudo_set(vm, this, P_COUNTDOWN_ACTIVE, V::I32(0));
+                if let Some(V::Ref(runner)) = pseudo_get(vm, this, P_COUNTDOWN_RUNNER) {
+                    if runner != 0 {
+                        vm.remove_runnable(runner);
+                    }
+                }
+                Some(None)
+            }
+            _ => None,
+        }
     } else if class == "Landroid/os/Handler;" || class.ends_with("Handler;") {
         handler_call(vm, name, args)?
     } else if class == "Landroid/os/Looper;" {
@@ -11299,7 +11453,7 @@ fn context_call(
             };
             let feature = i32v(args.get(1).copied().unwrap_or(V::I32(0)));
             let item = args.get(2).copied().unwrap_or(V::Ref(0));
-            let handled = if feature == 0 || feature == 8 {
+            let mut handled = if feature == 0 || feature == 8 {
                 matches!(
                     vm.call_virtual_rt(this, "onOptionsItemSelected", &[item])?,
                     Some(V::I32(v)) if v != 0
@@ -11307,6 +11461,33 @@ fn context_call(
             } else {
                 false
             };
+            if !handled && (feature == 0 || feature == 8) {
+                let fragments = match pseudo_get(vm, this, P_LEGACY_FRAGMENTS) {
+                    Some(V::Ref(list)) => match vm.heap.get(list) {
+                        Some(Obj::Host {
+                            state: HostState::List(items),
+                            ..
+                        }) => items.clone(),
+                        _ => vec![],
+                    },
+                    _ => vec![],
+                };
+                for fragment_v in fragments {
+                    let V::Ref(fragment) = fragment_v else {
+                        continue;
+                    };
+                    if pseudo_get(vm, fragment, P_FRAGMENT_HAS_MENU) != Some(V::I32(1)) {
+                        continue;
+                    }
+                    if matches!(
+                        vm.call_virtual_rt(fragment, "onOptionsItemSelected", &[item])?,
+                        Some(V::I32(v)) if v != 0
+                    ) {
+                        handled = true;
+                        break;
+                    }
+                }
+            }
             Some(Some(V::I32(handled as i32)))
         }
         // Minimal legacy tab object. Old activities chain

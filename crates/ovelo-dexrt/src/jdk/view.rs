@@ -8263,6 +8263,14 @@ fn inflate_static_fragment(
     let Ok(frag) = vm.instantiate_ctor(&desc, midx, &[]) else {
         return;
     };
+    let legacy_fragment = vm.assignable_desc(&desc, "Landroid/app/Fragment;");
+    if legacy_fragment {
+        if let V::Ref(activity) = ctx {
+            if activity != 0 {
+                super::android::legacy_fragment_bind_activity(vm, activity, frag);
+            }
+        }
+    }
     if !matches!(arguments, V::Ref(0) | V::I32(0)) {
         set_named_field_all(vm, frag, "mArguments", "Landroid/os/Bundle;", arguments);
         vm.set_object_field(frag, "Landroidx/fragment/app/n;", "j", arguments);
@@ -8604,6 +8612,15 @@ fn inflate_static_fragment(
             }
         } else {
             let _ = vm.call_virtual(frag, "onViewCreated", &[V::Ref(fv), V::Ref(0)]);
+            if legacy_fragment {
+                super::android::legacy_fragment_set_view(vm, frag, fv);
+                let _ = vm.call_virtual(frag, "onActivityCreated", &[V::Ref(0)]);
+                if let V::Ref(activity) = ctx {
+                    if activity != 0 {
+                        super::android::legacy_fragment_sync_options_menu(vm, activity);
+                    }
+                }
+            }
             // Static fragments are materialized outside FragmentManager's
             // state machine. Drive the same resumed lifecycle or
             // repeatOnLifecycle(RESUMED) collectors never start.
@@ -14230,8 +14247,11 @@ pub(crate) fn dispatch_touch(
                                             return Ok(true);
                                         }
                                         let act = vm.cur_activity;
-                                        let _ =
-                                            vm.call_virtual(act, "onOptionsItemSelected", &[item]);
+                                        let _ = vm.call_virtual(
+                                            act,
+                                            "onMenuItemSelected",
+                                            &[V::I32(0), item],
+                                        );
                                     }
                                 }
                                 if let Some(V::Ref(popup)) = pseudo_get(vm, v, P_POPUP_OWNER) {

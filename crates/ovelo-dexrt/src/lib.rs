@@ -4031,6 +4031,12 @@ impl Vm {
         jdk::view::sync_legacy_action_bar(self, activity);
     }
 
+    /// Resume legacy `android.app.Fragment`s registered on an Activity
+    /// after the Activity returns to the foreground.
+    pub fn resume_legacy_fragments(&mut self, activity: u32) {
+        jdk::android::legacy_fragment_resume_all(self, activity);
+    }
+
     /// Synthetic decor root for legacy activities with a visible action bar.
     pub fn legacy_actionbar_decor(&self, activity: u32) -> Option<u32> {
         jdk::view::legacy_actionbar_decor(self, activity)

@@ -844,6 +844,32 @@ fn dispatch_task(vm: &mut Vm, r: u32) -> std::result::Result<Option<V>, ovelo_er
         }
         return Ok(None);
     }
+    if let Some(V::Ref(timer)) = pseudo_get(vm, r, android::P_COUNTDOWN_TIMER) {
+        use android::{P_COUNTDOWN_ACTIVE, P_COUNTDOWN_DEADLINE, P_COUNTDOWN_INTERVAL};
+        if pseudo_get(vm, timer, P_COUNTDOWN_ACTIVE) != Some(V::I32(1)) {
+            return Ok(None);
+        }
+        let deadline = pseudo_get(vm, r, P_COUNTDOWN_DEADLINE)
+            .map(i64v)
+            .unwrap_or(0);
+        let interval = pseudo_get(vm, r, P_COUNTDOWN_INTERVAL)
+            .map(i64v)
+            .unwrap_or(1000)
+            .max(1);
+        let remaining = deadline.saturating_sub(now_ms());
+        if remaining <= 0 {
+            pseudo_set(vm, timer, P_COUNTDOWN_ACTIVE, V::I32(0));
+            let out = vm.call_virtual_rt(timer, "onFinish", &[]);
+            rt_out(vm, out)?;
+        } else {
+            let out = vm.call_virtual_rt(timer, "onTick", &[V::I64(remaining)]);
+            rt_out(vm, out)?;
+            if pseudo_get(vm, timer, P_COUNTDOWN_ACTIVE) == Some(V::I32(1)) {
+                vm.enqueue_runnable_delayed(r, true, interval.min(remaining));
+            }
+        }
+        return Ok(None);
+    }
     if view::is_animator_task(vm, r) {
         return view::animator_task_run(vm, r);
     }

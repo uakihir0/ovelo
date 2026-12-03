@@ -1419,6 +1419,7 @@ fn pop_finished_activity(vm: &mut ovelo_dexrt::Vm, this: &mut u32) -> bool {
             }
             let resume = ["onStart".to_string(), "onResume".to_string()];
             run_activity_cbs(vm, prev, &resume);
+            vm.resume_legacy_fragments(prev);
             // Result callbacks often mutate adapter data without the
             // dex RecyclerView's requestLayout reaching the host root.
             // Resuming an activity is exactly the point where those
