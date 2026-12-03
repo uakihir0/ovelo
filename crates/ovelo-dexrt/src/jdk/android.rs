@@ -2838,6 +2838,48 @@ pub(crate) fn call(
                 // Glide's local-uri fetcher reads the pixels through a
                 // parcelled descriptor — hand it the file's real bytes.
                 let uri = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+                // `android.resource://pkg/type/name` (or `…/pkg/<id>`) —
+                // the canonical in-APK resource Uri that Glide/coil resolve
+                // for `R.drawable` references. Real Android answers these
+                // through the resources' asset table; serve the APK bytes
+                // the same way `openRawResource` does.
+                if let Some(rest) = uri.strip_prefix("android.resource://") {
+                    let segs: Vec<&str> = rest.split('/').filter(|s| !s.is_empty()).collect();
+                    let res_id = if segs.len() >= 3 {
+                        let (ty, name) = (segs[1], segs[2..].join("/"));
+                        vm.apk_res.as_ref().and_then(|r| {
+                            r.typed_id_named(&name, ty)
+                                .or_else(|| r.id_named(&name))
+                        })
+                    } else if segs.len() == 2 {
+                        segs[1].parse::<u32>().ok().filter(|id| {
+                            vm.apk_res
+                                .as_ref()
+                                .is_some_and(|r| r.file_path(*id).is_some())
+                        })
+                    } else {
+                        None
+                    };
+                    let bytes = res_id.and_then(|id| {
+                        vm.apk_res
+                            .as_ref()
+                            .and_then(|r| r.file_path(id).map(str::to_string))
+                            .and_then(|p| vm.apk_res.as_ref().and_then(|r| r.read(&p)))
+                    });
+                    if let Some(bytes) = bytes {
+                        let d = if name == "openFileDescriptor" {
+                            "Landroid/os/ParcelFileDescriptor;"
+                        } else {
+                            "Landroid/content/res/AssetFileDescriptor;"
+                        };
+                        return Ok(Some(Some(host(
+                            vm,
+                            d,
+                            HostState::Bytes(std::rc::Rc::new(bytes), 0),
+                        ))));
+                    }
+                    return Err(vm.throw_builtin("Ljava/io/FileNotFoundException;", &uri));
+                }
                 let authority = uri
                     .strip_prefix("content://")
                     .and_then(|rest| rest.split('/').next())
@@ -7653,9 +7695,22 @@ fn uri_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                     .unwrap_or_default();
                 Some(Some(jstr(vm, &v)))
             } else if name == "getPathSegments" {
-                let segs: Vec<V> = text
+                // AOSP returns the path segments only — scheme and
+                // authority excluded. Glide's ResourceUriParser (and
+                // androidx generally) counts on `[type, name]` for
+                // android.resource:// URIs; including the authority in
+                // the list shifted the count and failed image loads with
+                // "Unrecognized Uri format".
+                let after_scheme = text.splitn(2, "://").nth(1).unwrap_or(&text);
+                let path = after_scheme
+                    .split(['?', '#'])
+                    .next()
+                    .and_then(|x| x.split_once('/'))
+                    .map(|(_, p)| p)
+                    .unwrap_or("");
+                let segs: Vec<V> = path
                     .split('/')
-                    .filter(|s| !s.is_empty() && !s.contains(':'))
+                    .filter(|s| !s.is_empty())
                     .map(|x| jstr(vm, x))
                     .collect();
                 Some(Some(host(vm, "Ljava/util/List;", HostState::List(segs))))
@@ -12004,7 +12059,18 @@ fn resources_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
             } else {
                 vm.apk_res
                     .as_ref()
-                    .and_then(|r| r.id_named(&name_s))
+                    .and_then(|r| {
+                        // `id_by_name` covers only R.id-style entries —
+                        // drawable/string lookups (what Glide's
+                        // ResourceUriParser performs for android.resource
+                        // URIs) must go through the type-qualified table.
+                        if def_type.is_empty() {
+                            r.id_named(&name_s)
+                        } else {
+                            r.typed_id_named(&name_s, &def_type)
+                                .or_else(|| r.id_named(&name_s))
+                        }
+                    })
                     .unwrap_or(0)
             };
             Some(Some(V::I32(hit as i32)))

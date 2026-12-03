@@ -446,6 +446,16 @@ impl ApkResources {
         self.id_by_name.get(name).copied()
     }
 
+    /// Type-qualified named resource lookup — `android.resource://` URIs
+    /// carry the type explicitly and same-named entries can exist across
+    /// types (a `drawable` and a `layout` sharing the base name).
+    pub fn typed_id_named(&self, name: &str, ty: &str) -> Option<u32> {
+        self.entry_names
+            .iter()
+            .find(|(id, n)| n.as_str() == name && self.type_name(**id) == Some(ty))
+            .map(|(id, _)| *id)
+    }
+
     /// Named `attr` resource → res_id (e.g. `colorSurface` for a
     /// material attr the app defines).
     pub fn attr_id_named(&self, name: &str) -> Option<u32> {
