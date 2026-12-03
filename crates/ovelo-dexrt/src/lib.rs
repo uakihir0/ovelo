@@ -7858,7 +7858,12 @@ impl Vm {
                     || n == "requestRemeasure$ui" || n == "requestRelayout$ui" || n == "invalidate$ui"
                     || n == "requestMeasure" || n == "markNodeAndSubtreesAsMeasurePending" || n == "rescheduleRemeasureOrRelayout$ui"
                     || n == "booleanValue" || n == "getValue" || n == "setValue"
+<<<<<<< Updated upstream
                     || n == "resumeWith" || n == "invoke" || n == "resume" || n == "dispatch" || n == "run"
+||||||| Stash base
+=======
+                    || n == "onRemembered" || n == "launch" || n == "start" || n == "invokeSuspend" || n == "onForgotten"
+>>>>>>> Stashed changes
                     || n == "scheduleUpdate" || n == "invalidate" || n == "recordWrite"
                     || n.starts_with("withFrameNanos") || n.starts_with("withInfiniteAnimationFrameNanos") || n == "doFrame" || n == "animateInternal" || n == "withFrameMillis"
                     || n.starts_with("updateTarget") || n == "animateTo" || n == "collectAsState" || n.starts_with("LaunchedEffect")
