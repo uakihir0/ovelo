@@ -3615,7 +3615,17 @@ impl Vm {
                     })
                     .take(12)
                     .collect();
-                eprintln!("[heapcensus] app objects: {interesting:?}");
+                // With no filter match (the default filter is Material
+                // Files specific) the census used to print an empty list,
+                // which read as "no app objects exist". Fall back to the
+                // overall top-N so the census is never contentless.
+                if interesting.is_empty() {
+                    let total: usize = v.iter().map(|(_, c)| c).sum();
+                    let top: Vec<_> = v.iter().take(12).collect();
+                    eprintln!("[heapcensus] objects total={total} top: {top:?}");
+                } else {
+                    eprintln!("[heapcensus] app objects: {interesting:?}");
+                }
             }
         }
         if !workers_only {
