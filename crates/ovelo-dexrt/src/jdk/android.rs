@@ -4182,13 +4182,6 @@ pub(crate) fn call(
     {
         match name {
             "getCallingUid" | "getCallingPid" | "getCallingUserHandle" => Some(Some(V::I32(1000))),
-            "obtain" if class == "Landroid/os/Parcel;" => Some(Some(host(
-                vm,
-                "Landroid/os/Parcel;",
-                HostState::List(vec![]),
-            ))),
-            "clearCallingIdentity" | "restoreCallingIdentity" | "obtain" => Some(Some(V::I64(0))),
-            "flushPendingCommands" | "isBinderAlive" | "pingBinder" => Some(Some(V::I32(1))),
             // Parcel is an in-process value tape: the runtime never
             // marshals across a real binder boundary, and fragment/args
             // round-trips are symmetric write/read sequences within one
@@ -4200,6 +4193,8 @@ pub(crate) fn call(
                 "Landroid/os/Parcel;",
                 HostState::List(vec![]),
             ))),
+            "clearCallingIdentity" | "restoreCallingIdentity" | "obtain" => Some(Some(V::I64(0))),
+            "flushPendingCommands" | "isBinderAlive" | "pingBinder" => Some(Some(V::I32(1))),
             "writeInt" | "writeLong" | "writeString" | "writeByte" | "writeFloat"
             | "writeDouble" | "writeByteArray" | "writeValue" | "writeStrongBinder"
             | "writeParcelable" | "writeBundle" | "writeStringArray" | "writeIntArray"
@@ -12915,7 +12910,6 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
             }
             Some(Some(V::I32(1)))
         }
-        ("Landroid/content/res/TypedArray;", "recycle") => Some(None),
         ("Landroid/content/res/TypedArray;", "extractThemeAttrs") => Some(Some(V::Ref(0))),
         ("Landroid/content/res/TypedArray;", "getChangingConfigurations") => Some(Some(V::I32(0))),
         (
