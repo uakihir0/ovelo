@@ -7836,6 +7836,7 @@ impl Vm {
                     || n == "performRecompose" || n == "applyChanges" || n == "observeReads"
                     || n == "requestRemeasure$ui" || n == "requestRelayout$ui" || n == "invalidate$ui"
                     || n == "requestMeasure" || n == "markNodeAndSubtreesAsMeasurePending" || n == "rescheduleRemeasureOrRelayout$ui"
+                    || n == "booleanValue" || n == "getValue" || n == "setValue"
                     || n == "scheduleUpdate" || n == "invalidate" || n == "recordWrite"
                     || n == "composeRuntimeError" || n.starts_with("recompose")
                     || n == "placeChildren" || n.starts_with("placeAt") || n == "layoutChildren"
