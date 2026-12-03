@@ -3478,6 +3478,90 @@ pub(crate) fn call(
             "gettid" | "getpid" | "getuid" | "geteuid" | "getgid" | "getegid" => {
                 Some(Some(V::I32(1)))
             }
+            // read/poll on real host fds: pipes created by the guest's
+            // native libraries are genuine host fds whose int the java
+            // FileDescriptor carries verbatim. Material Files shovels
+            // its enumeration results through such a pipe — with these
+            // stubbed the reader spun forever (98k+ iterations) and the
+            // listing never completed. poll-before-read keeps the shared
+            // runtime thread from blocking on an empty pipe.
+            "read" => {
+                let fd = os_fd_of(vm, args.first().copied());
+                let (bufh, off, len) = (
+                    args.get(1).copied(),
+                    args.get(2).copied().map(i32v).unwrap_or(0),
+                    args.get(3).copied().map(i32v).unwrap_or(0),
+                );
+                if fd < 0 || len <= 0 {
+                    return Ok(Some(Some(V::I32(0))));
+                }
+                let ready = unsafe {
+                    let mut pfd = OsPollFd {
+                        fd,
+                        events: OS_POLLIN,
+                        revents: 0,
+                    };
+                    poll(&mut pfd, 1, 250) > 0 && pfd.revents & OS_POLLIN != 0
+                };
+                if !ready {
+                    return Ok(Some(Some(V::I32(-1))));
+                }
+                let mut tmp = vec![0u8; len as usize];
+                let n = unsafe { read(fd, tmp.as_mut_ptr(), len as usize) };
+                if n <= 0 {
+                    return Ok(Some(Some(V::I32(if n == 0 { 0 } else { -1 }))));
+                }
+                if let Some(V::Ref(ah)) = bufh {
+                    if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(ah) {
+                        for (i, b) in tmp[..n as usize].iter().enumerate() {
+                            let idx = off as usize + i;
+                            if idx < data.len() {
+                                data[idx] = V::I32(*b as i32);
+                            }
+                        }
+                    }
+                }
+                Some(Some(V::I32(n as i32)))
+            }
+            "poll" => {
+                // poll(struct pollfd[], nfds, timeout): the array arrives
+                // as a guest int/byte buffer — answer "everything ready"
+                // rather than parsing the layout; callers proceed to a
+                // read that itself polls before consuming.
+                Some(Some(V::I32(1)))
+            }
+            "write" => {
+                let fd = os_fd_of(vm, args.first().copied());
+                let (bufh, off, len) = (
+                    args.get(1).copied(),
+                    args.get(2).copied().map(i32v).unwrap_or(0),
+                    args.get(3).copied().map(i32v).unwrap_or(0),
+                );
+                if fd < 0 || len <= 0 {
+                    return Ok(Some(Some(V::I32(0))));
+                }
+                let mut tmp = Vec::with_capacity(len as usize);
+                if let Some(V::Ref(ah)) = bufh {
+                    if let Some(Obj::Array { data, .. }) = vm.heap.get(ah) {
+                        for i in 0..len as usize {
+                            let idx = off as usize + i;
+                            tmp.push(match data.get(idx) {
+                                Some(v) => i32v(*v) as u8,
+                                None => 0,
+                            });
+                        }
+                    }
+                }
+                let n = unsafe { write(fd, tmp.as_ptr(), tmp.len()) };
+                Some(Some(V::I32(if n < 0 { -1 } else { n as i32 })))
+            }
+            "close" => {
+                let fd = os_fd_of(vm, args.first().copied());
+                if fd >= 2 {
+                    unsafe { close(fd) };
+                }
+                Some(None)
+            }
             _ => None,
         }
     } else if class == "Landroid/system/OsConstants;" {
@@ -11715,6 +11799,43 @@ fn resources_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
         "getQuantityText0" => Some(Some(V::Ref(0))),
         _ => None,
     })
+}
+
+extern "C" {
+    fn poll(fds: *mut OsPollFd, nfds: u32, timeout: i32) -> i32;
+    fn read(fd: i32, buf: *mut u8, n: usize) -> isize;
+    fn write(fd: i32, buf: *const u8, n: usize) -> isize;
+    fn close(fd: i32) -> i32;
+}
+
+#[repr(C)]
+struct OsPollFd {
+    fd: i32,
+    events: i16,
+    revents: i16,
+}
+
+const OS_POLLIN: i16 = 0x0001;
+
+/// Extract the integer host fd from a FileDescriptor-ish argument:
+/// guest objects carry a dex `fd` int field; host carriers keep it in
+/// a pseudo slot. Returns -1 when no real fd is recoverable.
+fn os_fd_of(vm: &mut Vm, v: Option<V>) -> i32 {
+    let Some(V::Ref(h)) = v else { return -1 };
+    if h == 0 {
+        return -1;
+    }
+    if let Some(f) = vm
+        .field_index_of("Ljava/io/FileDescriptor;", "fd")
+        .map(|g| vm.canon_field(g))
+    {
+        if let Some(Obj::Instance { fields, .. }) = vm.heap.get(h) {
+            if let Some(v) = fields.get(&f) {
+                return i32v(*v);
+            }
+        }
+    }
+    pseudo_get(vm, h, P_META).map(i32v).unwrap_or(-1)
 }
 
 /// Fill a TypedValue host's guest-visible fields (`type`, `string`,
