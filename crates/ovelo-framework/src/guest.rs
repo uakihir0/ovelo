@@ -2674,7 +2674,13 @@ pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, frame: u32, win_w: i32,
         // Real content arriving later re-triggers through dex-side
         // `requestLayout` dirtying, so the cap costs nothing in the
         // progressing case.
+        // A genuine dex-side invalidation (layout_requested) resets the
+        // budget implicitly: the cap only throttles re-drives that fire
+        // SOLELY because of the zero-frame scan. When dex code requests
+        // layout, needs_layout is already true without the scan, so the
+        // counter never gates real content changes.
         let zero_frame_below = !parent_is_dex
+            && !info.layout_requested
             && ovelo_dexrt::zero_redrives(vm, h) < 24
             && subtree_has_zero_frame(vm, h, 0);
         let needs_layout =
