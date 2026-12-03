@@ -5867,6 +5867,35 @@ pub(crate) fn call(
                 // dex path collapses every action item to zero, fall
                 // back to the ordinary horizontal LinearLayout pass so
                 // presenter-created buttons remain visible/clickable.
+                // MeasureSpec contract enforcement: AT_MOST bounds the
+                // measured size to the offer and EXACTLY fixes it. Custom
+                // views doing raw arithmetic (siggen's Knob/Scale read the
+                // parent's not-yet-final measured dims and compute negative
+                // sizes) otherwise store negative/huge dims that mask into
+                // 16Mpx monsters — and circularly inflate every ancestor's
+                // wrap_content measurement so convergence never starts.
+                // AOSP apps are contractually bound by the same clamp;
+                // their inputs on real devices simply never produce the
+                // garbage this emulation's ordering can.
+                for (pseudo, arg) in [(P_MEAS_W, args.get(1)), (P_MEAS_H, args.get(2))] {
+                    let spec = i32v(arg.copied().unwrap_or(V::I32(0)));
+                    let mode = spec as u32 & 0xC000_0000;
+                    let offer = spec & 0x3FFF_FFFF;
+                    let cur = pint(vm, this, pseudo) & 0x00FF_FFFF;
+                    let clamped = match mode {
+                        0x8000_0000 => cur.min(offer.max(0)),
+                        0x4000_0000 => offer.max(0),
+                        _ => cur,
+                    };
+                    if clamped != cur {
+                        if crate::dbg_flag("OVELO_MEASDBG") {
+                            eprintln!(
+                                "[measdbg] spec-clamp h{this} {cur} -> {clamped} (spec {spec:#x})"
+                            );
+                        }
+                        pseudo_set(vm, this, pseudo, V::I32(clamped));
+                    }
+                }
                 if class_of(vm, V::Ref(this)).contains("ActionMenuView")
                     && pint(vm, this, P_MEAS_W) & 0x00FF_FFFF == 0
                     && !children(vm, this).is_empty()
