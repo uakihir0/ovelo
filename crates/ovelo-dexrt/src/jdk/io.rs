@@ -3090,6 +3090,44 @@ pub(crate) fn fspath(vm: &Vm, guest: &str) -> std::path::PathBuf {
             return under(&vm.external_root, rest);
         }
     }
+    // /proc/self/* is a process interface android apps probe for
+    // their own process name/state (myexpenses dies in Application
+    // .onCreate when /proc/self/cmdline is absent). Synthesize the
+    // common entries as real files so every read path (FileInputStream,
+    // nio, stat) sees them uniformly.
+    if let Some(rest) = guest.strip_prefix("/proc/self/") {
+        if !rest.contains("..") && !rest.is_empty() {
+            let mapped = under(&vm.guest_root, &format!(".proc-self/{rest}"));
+            if !mapped.exists() {
+                let content: Option<Vec<u8>> = match rest {
+                    "cmdline" => {
+                        let mut c = vm
+                            .guest_package
+                            .clone()
+                            .unwrap_or_else(|| "ovelo.app".into())
+                            .into_bytes();
+                        c.push(0);
+                        Some(c)
+                    }
+                    "status" => Some(
+                        format!(
+                            "Name:\t{}\nState:\tR (running)\n",
+                            vm.guest_package.as_deref().unwrap_or("ovelo.app")
+                        )
+                        .into_bytes(),
+                    ),
+                    _ => None,
+                };
+                if let Some(c) = content {
+                    if let Some(parent) = mapped.parent() {
+                        let _ = std::fs::create_dir_all(parent);
+                    }
+                    let _ = std::fs::write(&mapped, c);
+                }
+            }
+            return mapped;
+        }
+    }
     under(&vm.guest_root, guest)
 }
 

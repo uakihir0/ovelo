@@ -4468,6 +4468,83 @@ pub(crate) fn call(
             "isExternalStorageManager" => Some(Some(V::I32(1))),
             _ => Some(None),
         }
+    } else if class == "Landroid/provider/Settings$Secure;"
+        || class == "Landroid/provider/Settings$System;"
+        || class == "Landroid/provider/Settings$Global;"
+    {
+        // Device settings store: values persist for the process (real
+        // android shares them system-wide). `android_id` must never be
+        // null — DI factories (myexpenses) null-check it reflectively
+        // and die in attachBaseContext when it is.
+        fn settings_store(
+        ) -> &'static std::sync::Mutex<std::collections::HashMap<(String, String), String>>
+        {
+            static STORE: std::sync::OnceLock<
+                std::sync::Mutex<std::collections::HashMap<(String, String), String>>,
+            > = std::sync::OnceLock::new();
+            STORE.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()))
+        }
+        let key = sv(vm, *args.get(1).unwrap_or(&V::Ref(0))).unwrap_or_default();
+        let read = |deflt: Option<String>| -> Option<String> {
+            if let Some(v) = settings_store()
+                .lock()
+                .ok()
+                .and_then(|m| m.get(&(class.to_string(), key.clone())).cloned())
+            {
+                return Some(v);
+            }
+            if key == "android_id" {
+                return Some("ovelo0000000000".into());
+            }
+            deflt
+        };
+        match name {
+            "getString" => match read(None) {
+                Some(v) => Some(Some(jstr(vm, &v))),
+                None => Some(Some(V::Ref(0))),
+            },
+            "getInt" => {
+                let dflt = match args.get(2) {
+                    Some(v) => i32v(*v),
+                    None => 0,
+                };
+                Some(Some(V::I32(
+                    read(None).and_then(|v| v.parse().ok()).unwrap_or(dflt),
+                )))
+            }
+            "getLong" => {
+                let dflt = match args.get(2) {
+                    Some(V::I64(x)) => *x,
+                    _ => 0,
+                };
+                Some(Some(V::I64(
+                    read(None).and_then(|v| v.parse().ok()).unwrap_or(dflt),
+                )))
+            }
+            "getFloat" => {
+                let dflt = match args.get(2) {
+                    Some(V::F32(x)) => *x,
+                    _ => 0.0,
+                };
+                Some(Some(V::F32(
+                    read(None).and_then(|v| v.parse().ok()).unwrap_or(dflt),
+                )))
+            }
+            "putString" | "putInt" | "putLong" | "putFloat" => {
+                let val = match args.get(2) {
+                    Some(V::Ref(h)) => sv(vm, V::Ref(*h)).unwrap_or_default(),
+                    Some(V::I32(x)) => x.to_string(),
+                    Some(V::I64(x)) => x.to_string(),
+                    Some(V::F32(x)) => x.to_string(),
+                    _ => String::new(),
+                };
+                if let Ok(mut m) = settings_store().lock() {
+                    m.insert((class.to_string(), key), val);
+                }
+                Some(Some(V::I32(1)))
+            }
+            _ => Some(None),
+        }
     } else if class == "Landroid/system/OsConstants;" {
         // Mode-bit predicates — asm-generic values, no per-version drift.
         let bits = |m: i32| -> (i32, i32) { (m & 0o170000, m) };
