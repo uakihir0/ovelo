@@ -902,6 +902,18 @@ fn jtime_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
         (_, "now") if class.contains("ZoneId") || class.contains("ZoneOffset") => {
             Some(Some(host(vm, class, HostState::StrBuf("UTC".into()))))
         }
+        // ZoneId.normalized() — every zone here is modeled fixed-offset,
+        // so normalization yields the plain ZoneOffset carrying the same
+        // offset (millis-model zones keep zero). Returning a typed real
+        // object keeps kotlinx-datetime zone chains live.
+        (_, "normalized") if class.contains("ZoneId") || class.contains("ZoneOffset") => {
+            let off = millis_of(vm, args[0]);
+            Some(Some(host(
+                vm,
+                "Ljava/time/ZoneOffset;",
+                HostState::Millis(off),
+            )))
+        }
         // ZoneRules — every zone is modeled as fixed-offset UTC here, so
         // the rules object is trivially consistent: fixed offset, no
         // transitions, UTC offsets throughout. Without these the platform
@@ -922,9 +934,9 @@ fn jtime_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
         ("Ljava/time/zone/ZoneRules;", "nextTransition" | "previousTransition") => {
             Some(Some(V::Ref(0)))
         }
-        ("Ljava/time/zone/ZoneRules;", "getTransitions" | "getTransitionRules") => {
-            Some(Some(host(vm, "Ljava/util/ArrayList;", HostState::List(Vec::new()))))
-        }
+        ("Ljava/time/zone/ZoneRules;", "getTransitions" | "getTransitionRules") => Some(Some(
+            host(vm, "Ljava/util/ArrayList;", HostState::List(Vec::new())),
+        )),
         ("Ljava/time/zone/ZoneRules;", "of") => Some(Some(host(
             vm,
             "Ljava/time/zone/ZoneRules;",
@@ -1367,6 +1379,29 @@ fn localdatetime_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V
     }
     let ms = millis_of(vm, args[0]);
     let (y, mo, d, h, mi, s, n) = ms_fields(ms);
+    // atZone/atOffset convert local → instant by removing the zone offset
+    // (the inverse of the ofInstant shift, which adds it). ZonedDateTime
+    // shares the millis model, so this is a pure re-wrap minus the offset.
+    if name == "atZone" || name == "atOffset" {
+        let zoned = ms - zone_off_ms(vm, args.get(1).copied().unwrap_or(V::I64(0)));
+        return Ok(Some(Some(host(
+            vm,
+            "Ljava/time/ZonedDateTime;",
+            HostState::Millis(zoned),
+        ))));
+    }
+    if name == "toInstant" {
+        return Ok(Some(Some(host(vm, "Ljava/time/Instant;", HostState::Millis(ms)))));
+    }
+    if name == "toEpochSecond" {
+        // toEpochSecond([ZoneOffset]) — with the millis-as-UTC model the
+        // offset variant subtracts the supplied offset.
+        let off = args
+            .get(1)
+            .map(|v| zone_off_ms(vm, *v))
+            .unwrap_or(0);
+        return Ok(Some(Some(V::I64((ms - off).div_euclid(1000)))));
+    }
     Ok(match name {
         "getYear" => Some(Some(V::I32(y as i32))),
         "getMonth" => Some(Some(month_obj(vm, mo))),
