@@ -59,6 +59,8 @@ Legend:
 | Neumorphic Calculator | `com.neumorphic.calculator` | ⛔ | Flutter app — the entire UI runs in `libflutter.so`'s Dart VM, outside the dex runtime's scope |
 | AntennaPod | `de.danoeh.antennapod` | 🟢 | **Renders real UI**: welcome screen centered with app icon, "Welcome to AntennaPod!" text, hint arrow graphic. Splash→MainActivity works (RxJava subscribeOn→observeOn→Handler chain). Fixed: Callable-only drain dispatch, setTheme, generateViewId, foreign-LP wrap, sw600dp qualifier selection |
 | Privacy Friendly Solitaire | `org.secuso.privacyfriendlysolitaire` | 🟢 | Real UI visually verified — welcome screen with card suit vector images, headline, description, SKIP/NEXT buttons, page dots |
+| Privacy Friendly Sketching | `org.secuso.privacyfriendlysketching` | 🟢 | Real UI visually verified — welcome screen with color-palette image, headline, description, Skip/Next buttons, page dots |
+| Privacy Friendly To-Do List | `org.secuso.privacyfriendlytodolist` | 🟢 | Real UI visually verified — welcome screen with todo-list image, headline, description, Skip/Next buttons, page dots |
 | Privacy Friendly Sudoku | `org.secuso.privacyfriendlysudoku` | 🟢 | Real UI visually verified — welcome screen with sudoku-grid letter graphic, headline, description, Skip/Next buttons, page dots |
 | Privacy Friendly Password Generator | `org.secuso.privacyfriendlypasswordgenerator` | 🟢 | Real UI visually verified — welcome screen with themed background, headline, asterisk graphic, description, SKIP/Next buttons, page dots |
 | AnySoftKeyboard | `com.menny.android.anysoftkeyboard` | 🟢 | Real UI visually verified — welcome screen with correct multi-paragraph typography, themed background, setup link; center logo image missing (minor) |
