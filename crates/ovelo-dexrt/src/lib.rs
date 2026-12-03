@@ -7868,7 +7868,7 @@ impl Vm {
                     || n == "setSnapshotStateObserver$animation_core" || n == "recalculateAnimationValue" || n == "animateOneFrame" || n == "transitionConfigured$animation_core" || n == "moveAnimationToInitialState" || n == "observe" || n == "onChanged" || n == "endAllAnimations" || n == "setCurrentState$animation_core"
                     || n == "scheduleUpdate" || n == "invalidate" || n == "recordWrite"
                     || n.starts_with("withFrameNanos") || n.starts_with("withInfiniteAnimationFrameNanos") || n == "doFrame" || n == "animateInternal" || n == "withFrameMillis"
-                    || n.starts_with("updateTarget") || n == "animateTo" || n == "collectAsState" || n.starts_with("LaunchedEffect")
+                    || n.starts_with("updateTarget") || n == "animateTo" || n == "snapTo" || n == "seekTo" || n == "seekToFraction" || n == "mutate" || n == "mutate$default" || n == "collectAsState" || n.starts_with("LaunchedEffect")
                     || n == "composeRuntimeError" || n.starts_with("recompose")
                     || n == "placeChildren" || n.starts_with("placeAt") || n == "layoutChildren"
                     || n == "onPlaced" || n == "placeOuterCoordinator-MLgxB_4" || n.starts_with("placeSelf")
