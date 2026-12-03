@@ -65,12 +65,38 @@ pub fn native_key_push(action: i32, keycode: i32, repeat: i32, meta_state: i32) 
 /// Cached `std::env::var_os(name).is_some()` — debug flags are fixed at
 /// process start, but the interpreter consulted getenv once per
 /// instruction (`aget`/`sget`/`iget` sites) and per dispatch.
-/// Experiment toggle: `OVELO_DAYMODE=1` makes resource resolution and
-/// `Configuration.uiMode` report a day (not-night) device, so DayNight
-/// themes take their light branch. Default stays night — the fossil/app
-/// compat baseline depends on it.
+/// Experiment toggle: `OVELO_DAYMODE=1` forces a day (not-night) device,
+/// `OVELO_NIGHTMODE=1` forces night. With neither set, the mode follows
+/// the host appearance — like real Android follows the system dark mode
+/// setting. On macOS that is `AppleInterfaceStyle`; a host in light mode
+/// yields day resource resolution, which fixed-light themes require for
+/// their `night`-qualified colors to resolve consistently with the
+/// light `windowBackground` (otherwise light text paints on a light
+/// window — invisible). The result is cached: resource resolution asks
+/// this per lookup.
 pub(crate) fn day_mode() -> bool {
-    std::env::var("OVELO_DAYMODE").is_ok()
+    static DAY: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *DAY.get_or_init(|| {
+        if std::env::var("OVELO_DAYMODE").is_ok() {
+            return true;
+        }
+        if std::env::var("OVELO_NIGHTMODE").is_ok() {
+            return false;
+        }
+        #[cfg(target_os = "macos")]
+        {
+            let dark = std::process::Command::new("defaults")
+                .args(["read", "-g", "AppleInterfaceStyle"])
+                .output()
+                .map(|o| String::from_utf8_lossy(&o.stdout).contains("Dark"))
+                .unwrap_or(false);
+            return !dark;
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            true
+        }
+    })
 }
 
 pub(crate) fn dbg_flag(name: &'static str) -> bool {
