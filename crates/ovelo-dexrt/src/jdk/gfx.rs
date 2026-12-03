@@ -3985,12 +3985,12 @@ fn node_tree_dump(vm: &mut Vm, node: u32, depth: usize) {
         return;
     }
     let cls = super::class_of(vm, V::Ref(node));
-    // `_unfoldedChildren` is null while folded — `get_children$ui()`
-    // is the accessor the layout code itself uses.
-    let kids = vm
-        .call_virtual_sig(node, "get_children$ui", &[], &[])
-        .ok()
-        .flatten();
+    // `_unfoldedChildren` is null while folded — the accessor the
+    // layout code itself uses; compose 1.8+ renamed it from
+    // `get_children$ui` to `get_children$androidx_compose_ui_ui`.
+    let kids = ["get_children$ui", "get_children$androidx_compose_ui_ui"]
+        .iter()
+        .find_map(|name| vm.call_virtual_sig(node, name, &[], &[]).ok().flatten());
     if depth == 0 {
         eprintln!("[nodedump] root kids={kids:?}");
     }

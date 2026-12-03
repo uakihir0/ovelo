@@ -842,6 +842,11 @@ pub struct Vm {
     /// on every map scan turned composite-key lookups quadratic in
     /// deep structural equality.
     pub key_hashes: HashMap<u32, i32>,
+    /// Objects whose dex `size()` override is currently executing — a
+    /// `super.size()` bridge re-entering the host arm must bypass the
+    /// dex deferral and answer with the backing-store size instead of
+    /// recursing forever (compose's TreeSet-subclass `getSize`).
+    pub dex_size_inflight: hashbrown::HashSet<u32>,
     /// Installed content-provider authority → live provider handle.
     pub provider_authorities: HashMap<String, u32>,
     /// Activities whose options menu was already created.
@@ -1337,6 +1342,7 @@ impl Vm {
             activity_themes: HashMap::new(),
             fw_singletons: HashMap::new(),
             key_hashes: HashMap::new(),
+            dex_size_inflight: hashbrown::HashSet::new(),
             provider_authorities: HashMap::new(),
             activity_menu_created: hashbrown::HashSet::new(),
             pending_runnables: std::collections::VecDeque::new(),
@@ -6672,6 +6678,8 @@ impl Vm {
                         if n == "setContent"
                             || td.starts_with("Landroidx/compose/ui/platform/")
                             || td.starts_with("Landroidx/compose/runtime/")
+                            || (crate::dbg_flag("OVELO_NODEDBG")
+                                && td.starts_with("Landroidx/compose/ui/node/"))
                         {
                             eprintln!("[cordbg] COMPOSE {td}.{n}");
                         }

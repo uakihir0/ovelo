@@ -1360,7 +1360,13 @@ fn tree_insert_value(vm: &mut Vm, set: u32, v: V) -> Rt<bool> {
     let mut at = items.len();
     for (i, e) in items.iter().enumerate() {
         let cmp = tree_cmp(vm, set, *e, v)?;
+        if crate::dbg_flag("OVELO_TREEDBG") {
+            eprintln!("[treedbg] cmp existing={:?} new={:?} -> {cmp}", e, v);
+        }
         if cmp == 0 {
+            if crate::dbg_flag("OVELO_TREEDBG") {
+                eprintln!("[treedbg] DUPLICATE dropped");
+            }
             return Ok(false);
         }
         if cmp > 0 && at == items.len() {
@@ -1369,6 +1375,11 @@ fn tree_insert_value(vm: &mut Vm, set: u32, v: V) -> Rt<bool> {
     }
     if let Some(l) = list_mut(vm, set) {
         l.insert(at, v);
+    } else if crate::dbg_flag("OVELO_TREEDBG") {
+        eprintln!("[treedbg] insert FAILED no backing store set={set}");
+    }
+    if crate::dbg_flag("OVELO_TREEDBG") {
+        eprintln!("[treedbg] insert set={set} at={at} items={}", items.len());
     }
     Ok(true)
 }
@@ -1398,6 +1409,9 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
                 && is_tree_set_obj(vm, args[0])
             {
                 pseudo_set(vm, h, P_TREE_COMPARATOR, args[1]);
+                if crate::dbg_flag("OVELO_TREEDBG") {
+                    eprintln!("[treedbg] ctor captured comparator h={h}");
+                }
             }
             if params(sig).first() == Some(&"Ljava/util/SortedSet;") && is_tree_set_obj(vm, args[0])
             {
@@ -1699,10 +1713,21 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
         "size" => {
             // A dex collection subclass with its own size implementation
             // (Kotlin's AbstractList bridge, for example) is not backed
-            // by the host list store; let its real dex method run.
+            // by the host list store; let its real dex method run. A
+            // `super.size()` call from that very override (compose's
+            // TreeSet-subclass `getSize` bridge) re-enters here — the
+            // inflight guard detects the cycle and answers with the
+            // backing-store size, which is exactly what super means.
             if matches!(vm.heap.get(h), Some(Obj::Instance { .. }))
                 && vm.has_dex_virtual(h, "size", &[])
+                && !vm.dex_size_inflight.contains(&h)
             {
+                vm.dex_size_inflight.insert(h);
+                let r = vm.call_virtual_rt(h, "size", &[]);
+                vm.dex_size_inflight.remove(&h);
+                if let Ok(Some(n)) = r {
+                    return Ok(Some(Some(n)));
+                }
                 return Ok(None);
             }
             let n = list_len(vm, h).unwrap_or(0);
@@ -1711,8 +1736,12 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
         "isEmpty" | "empty" => {
             if matches!(vm.heap.get(h), Some(Obj::Instance { .. }))
                 && vm.has_dex_virtual(h, "size", &[])
+                && !vm.dex_size_inflight.contains(&h)
             {
-                if let Some(n) = vm.call_virtual_rt(h, "size", &[])? {
+                vm.dex_size_inflight.insert(h);
+                let r = vm.call_virtual_rt(h, "size", &[]);
+                vm.dex_size_inflight.remove(&h);
+                if let Ok(Some(n)) = r {
                     return Ok(Some(Some(V::I32((i32v(n) == 0) as i32))));
                 }
             }

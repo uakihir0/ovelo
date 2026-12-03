@@ -6270,7 +6270,15 @@ pub(crate) fn call(
         | "hasFocusable"
         | "isImportantForAccessibility" => Some(Some(V::I32(1))),
         "isClickable" => Some(Some(V::I32(pint(vm, this, P_CLICKABLE)))),
-        "isAttachedToWindow" => Some(Some(V::I32(pint(vm, this, P_ATTACHED)))),
+        "isAttachedToWindow" => {
+            if crate::dbg_flag("OVELO_ATTACHDBG") && vm.dbg_class_contains(this, "compose") {
+                eprintln!(
+                    "[attachdbg] isAttachedToWindow h{this} = {}",
+                    pint(vm, this, P_ATTACHED)
+                );
+            }
+            Some(Some(V::I32(pint(vm, this, P_ATTACHED))))
+        }
         "isFocused" => Some(Some(V::I32(pint(vm, this, P_FOCUSED)))),
         "hasFocus" => {
             fn any_focused(vm: &Vm, h: u32, depth: usize) -> bool {
@@ -6905,7 +6913,15 @@ pub(crate) fn call(
         // requestLayout must be observable: ConstraintLayout re-arms
         // mDirtyHierarchy only when a child reports isLayoutRequested,
         // so a permanent 0 leaves adapter-driven re-layouts impossible.
-        "isLayoutRequested" => Some(Some(V::I32(pint(vm, this, P_LAYOUT_REQ)))),
+        "isLayoutRequested" => {
+            if crate::dbg_flag("OVELO_ATTACHDBG") && vm.dbg_class_contains(this, "compose") {
+                eprintln!(
+                    "[attachdbg] isLayoutRequested h{this} = {}",
+                    pint(vm, this, P_LAYOUT_REQ)
+                );
+            }
+            Some(Some(V::I32(pint(vm, this, P_LAYOUT_REQ))))
+        }
         "requestLayout" | "forceLayout" => {
             mark_layout_requested(vm, this);
             Some(None)
