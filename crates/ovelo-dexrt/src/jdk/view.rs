@@ -5923,6 +5923,27 @@ pub(crate) fn call(
                     crate::jdk::class_of(vm, V::Ref(this))
                 );
             }
+            // EXPERIMENT (env-gated): compose owners measured wrap-content
+            // collapse to a small deterministic height even when the
+            // composition fills available space. OVELO_COMPOSE_EXACT
+            // rewrites an AT_MOST height spec to EXACTLY before dispatch,
+            // testing whether constraint propagation is the broken link.
+            let mut args_own: Vec<V>;
+            let args = if std::env::var_os("OVELO_COMPOSE_EXACT").is_some()
+                && class_of(vm, V::Ref(this)).contains("compose/ui/platform")
+            {
+                args_own = args.to_vec();
+                if args_own.len() > 2 {
+                    if let V::I32(sp) = args_own[2] {
+                        if sp as u32 & 0xC000_0000 == 0x8000_0000 {
+                            args_own[2] = V::I32((sp & 0x3FFF_FFFF) | 0x4000_0000);
+                        }
+                    }
+                }
+                &args_own
+            } else {
+                args
+            };
             pseudo_set(vm, this, P_MEAS_W, V::I32(spec_size(args.get(1).copied())));
             pseudo_set(vm, this, P_MEAS_H, V::I32(spec_size(args.get(2).copied())));
             // Guest exceptions must reach the guest's try/catch —
