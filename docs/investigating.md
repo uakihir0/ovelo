@@ -133,3 +133,36 @@ at 100k+ calls per window is the spin site. This pinned OpenSudoku's
 `Matcher.find` loop in minutes (see compat.md 2026-12-04 regex entry).
 Beware `pgrep -f "ovelo run"` matching the `timeout` wrapper — sample the
 child ovelo process instead.
+
+## Debug flag reference (most useful)
+
+133 `OVELO_*` env flags exist across the runtime; these are the ones
+that matter for most investigations:
+
+- `OVELO_HOTCALL=1` — dump the 12 hottest guest methods every 10s;
+  first stop for CPU spins (pair with `sample` on the child process).
+- `OVELO_HEAPCENSUS=1` — live guest-object census per drain tick;
+  `OVELO_HEAPFILTER=a,b` filters descriptors (default is MF-specific,
+  falls back to overall top-N with total).
+- `OVELO_MTRACE=<substring>` — log every invoke whose class descriptor
+  contains the substring.
+- `OVELO_RXDBG=1` — regex compile failures in the lite engine.
+- `OVELO_STUBDBG=1` — resolution-fallback tracing. NOTE: `[stubdbg]
+  unresolved direct/static` lines are noise (fire even when the builtin
+  then handles the method); the real census signal is `[stub]` lines.
+- `OVELO_TOUCHDBG=1` — touch hit-testing and dispatch; `ote=false` /
+  `unhandled` lines on clicks that reach composition are often noise.
+- `OVELO_INVDBG=1` — first-40 method-entry trace at startup.
+- `OVELO_CORDBG` / `OVELO_APPDBG` — coroutine machinery / K-9 app
+  navigation tracing.
+- `OVELO_OSDBG=1` — Os.* syscall layer (pipe/socketpair/poll results).
+- `OVELO_PARKDBG` / `OVELO_DRAINDBG` — park/wake and drain-cycle
+  machinery (the root-race investigation tooling).
+- `OVELO_COMPOSE_REDRIVE` / `OVELO_COMPOSE_EXACT` — compose measure
+  re-drive gating experiments (parallel-session instrumentation).
+- `OVELO_NATIVEDBG` / `OVELO_JNIDBG` — native library and JNI boundary.
+- `OVELO_SQLDBG` / `OVELO_DBDBG` / `OVELO_DSDBG` — SQLite/Room and
+  datastore file operations.
+
+The input/capture harness referenced throughout (click/type/key/cap/
+winpos) lives in `tools/input-harness/`.
