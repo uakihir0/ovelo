@@ -9522,7 +9522,16 @@ pub fn load_tree(
             // running inits during the recursive load would hit a
             // still-unrelocated, non-executable parent image.
             check_all_zones("load_tree.reloc");
-            for (_, inits) in &out {
+            for (lib, inits) in &out {
+                if crate::dbg_flag("OVELO_NATIVEDBG") {
+                    eprintln!(
+                        "[native-ctors] {} map={:#x}..{:#x} inits={:?}",
+                        lib.name,
+                        lib.map as usize,
+                        lib.map as usize + lib.span,
+                        inits
+                    );
+                }
                 run_ctors(inits);
             }
             check_all_zones("load_tree.done");
@@ -10148,6 +10157,11 @@ fn finish_so(m: MappedLib, name: &str) -> Result<(NativeLib, Vec<usize>)> {
 /// DT_INIT then DT_INIT_ARRAY, each under the guest TLS window.
 fn run_ctors(inits: &[usize]) {
     for &a in inits {
+        // Empty DT_INIT/init_array slots are padding, not callable
+        // constructors; bionic skips null entries.
+        if a == 0 {
+            continue;
+        }
         if crate::dbg_flag("OVELO_ZONECHECK") {
             eprintln!("[zonecheck] ctor {a:#x}");
         }

@@ -62,25 +62,61 @@ pub fn native_key_push(action: i32, keycode: i32, repeat: i32, meta_state: i32) 
     let _ = (action, keycode, repeat, meta_state);
 }
 
-/// Cached `std::env::var_os(name).is_some()` — debug flags are fixed at
-/// process start, but the interpreter consulted getenv once per
-/// instruction (`aget`/`sget`/`iget` sites) and per dispatch.
+/// Cached `getenv(name).is_some()` — debug flags are fixed at process
+/// start, but the interpreter consulted getenv once per instruction
+/// (`aget`/`sget`/`iget` sites) and per dispatch. The cache is global
+/// and allocation-free: native threads temporarily run with a guest
+/// TPIDR, where Rust thread-local storage and even the first allocating
+/// `std::env::var_os` call are not safe entry points.
 pub(crate) fn dbg_flag(name: &'static str) -> bool {
-    // Hot interpreter paths ask this every instruction/callback. Static
-    // names have stable addresses and are few, so pointer-indexed linear
-    // lookup avoids both env lookups and string SipHashing.
-    thread_local! {
-        static CACHE: std::cell::RefCell<Vec<(usize, bool)>> = const { std::cell::RefCell::new(Vec::new()) };
-    }
-    let key = name.as_ptr() as usize;
-    CACHE.with(|c| {
-        if let Some((_, v)) = c.borrow().iter().find(|(k, _)| *k == key) {
-            return *v;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    const SLOTS: usize = 128;
+    const PENDING: usize = usize::MAX;
+    #[allow(clippy::declare_interior_mutable_const)]
+    const ZERO: AtomicUsize = AtomicUsize::new(0);
+    static KEYS: [AtomicUsize; SLOTS] = [ZERO; SLOTS];
+    static VALS: [AtomicUsize; SLOTS] = [ZERO; SLOTS];
+
+    #[allow(unsafe_code)]
+    fn env_present(name: &str) -> bool {
+        unsafe extern "C" {
+            fn getenv(name: *const i8) -> *const i8;
         }
-        let v = std::env::var_os(name).is_some();
-        c.borrow_mut().push((key, v));
-        v
-    })
+        if name.len() >= 256 {
+            return std::env::var_os(name).is_some();
+        }
+        let mut buf = [0u8; 256];
+        buf[..name.len()].copy_from_slice(name.as_bytes());
+        unsafe { !getenv(buf.as_ptr() as *const i8).is_null() }
+    }
+
+    // Static names have stable addresses. A PENDING slot is being
+    // resolved by another thread; reading the environment directly is
+    // cheaper and safer than spinning on a native worker.
+    let key = name.as_ptr() as usize;
+    let mut empty = None;
+    for i in 0..SLOTS {
+        match KEYS[i].load(Ordering::Acquire) {
+            k if k == key => return VALS[i].load(Ordering::Acquire) != 0,
+            0 => {
+                empty = empty.or(Some(i));
+                break;
+            }
+            _ => {}
+        }
+    }
+    let v = env_present(name) as usize;
+    if let Some(i) = empty {
+        if KEYS[i]
+            .compare_exchange(0, PENDING, Ordering::AcqRel, Ordering::Acquire)
+            .is_ok()
+        {
+            VALS[i].store(v, Ordering::Release);
+            KEYS[i].store(key, Ordering::Release);
+        }
+    }
+    v != 0
 }
 fn errd(cause: &str, detail: String) -> OveloError {
     OveloError::new(ErrorCategory::DexUnsupported, Phase::DexExec, cause).with_detail(detail)
