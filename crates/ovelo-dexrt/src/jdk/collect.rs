@@ -324,6 +324,7 @@ const LIST_CLASSES: &[&str] = &[
     "Ljava/util/concurrent/CopyOnWriteArrayList;",
     "Ljava/util/concurrent/ConcurrentLinkedQueue;",
     "Ljava/util/concurrent/ConcurrentLinkedDeque;",
+    "Ljava/util/concurrent/LinkedBlockingQueue;",
     "Ljava/util/AbstractList;",
     "Ljava/util/AbstractSequentialList;",
     "Ljava/util/AbstractQueue;",
@@ -982,6 +983,34 @@ pub(crate) fn call(
                     }
                 }
                 out
+            }
+            "drainTo" => {
+                // drainTo(Collection[, max]) — move every element into the
+                // target, returning the count moved.
+                let h = match args.first().copied() {
+                    Some(V::Ref(h)) => h,
+                    _ => 0,
+                };
+                let mut moved = 0i32;
+                if let Some(&V::Ref(dst)) = args.get(1) {
+                    loop {
+                        let item = match vm.heap.get_mut(h) {
+                            Some(Obj::Host {
+                                state: HostState::List(items),
+                                ..
+                            }) if !items.is_empty() => Some(items.remove(0)),
+                            _ => None,
+                        };
+                        match item {
+                            Some(v) => {
+                                let _ = list_call(vm, "add", "", &[V::Ref(dst), v]);
+                                moved += 1;
+                            }
+                            _ => break,
+                        }
+                    }
+                }
+                Some(Some(V::I32(moved)))
             }
             "remove" => list_call(vm, name, sig, args)?,
             "take" | "poll" => {
