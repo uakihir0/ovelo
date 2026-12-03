@@ -3536,12 +3536,19 @@ fn arrays_static(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<O
             // keys); object elements use their handle identity only as a
             // last resort — dex overrides are reached via key_hash.
             let arr_hash = |vm: &mut Vm, ah: u32, depth: u8| -> i32 {
-                let data = match vm.heap.get(ah) {
-                    Some(Obj::Array { data, .. }) => data.clone(),
+                let (data, elem) = match vm.heap.get(ah) {
+                    Some(Obj::Array { data, elem, .. }) => (data.clone(), elem.clone()),
                     _ => return 1,
                 };
+                // Byte storage mixes legacy unsigned with Java's signed
+                // form across write paths; hash the canonical signed value
+                // so logically identical arrays hash alike regardless of
+                // which convention wrote them (protobuf ByteString's
+                // cached-hash equality shortcut depends on this).
+                let byte_arr = elem == "B";
                 data.iter().fold(1i32, |acc, v| {
                     let e = match v {
+                        V::I32(i) if byte_arr => *i as i8 as i32,
                         V::I32(i) => *i,
                         V::I64(i) => (i ^ (i >> 32)) as i32,
                         V::F32(f) => f.to_bits() as i32,

@@ -8099,7 +8099,7 @@ fn cipher_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Op
                                     if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(oh) {
                                         for (i, byte) in outb.iter().enumerate() {
                                             if out_off + i < data.len() {
-                                                data[out_off + i] = V::I32(*byte as i32);
+                                                data[out_off + i] = V::I32(*byte as i8 as i32);
                                             }
                                         }
                                         written = outb.len();
