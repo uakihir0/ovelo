@@ -694,8 +694,19 @@ fn to_ops(st: &GlState) -> Vec<CanvasOp> {
                         ops.push(op);
                         i += 6;
                     } else {
+                        // Sprite batchers emit triangles in quad pairs.
+                        // A pair that fails bitmap extraction must still
+                        // consume both triangles: advancing only one shifts
+                        // the phase and turns every following sprite into
+                        // diagonal artifacts. Standalone triangle meshes are
+                        // unaffected — both triangles are filled either way.
                         fill(&mut ops, &[i, i + 1, i + 2]);
-                        i += 3;
+                        if i + 5 < n {
+                            fill(&mut ops, &[i + 3, i + 4, i + 5]);
+                            i += 6;
+                        } else {
+                            i += 3;
+                        }
                     }
                 }
             }
