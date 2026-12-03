@@ -745,6 +745,12 @@ pub struct Vm {
     /// cooperative scheduler loses wakeups when a producer unparks a
     /// worker just before that worker parks.
     pub(crate) unpark_permits: hashbrown::HashSet<u32>,
+    /// Host-side ValueAnimator/ObjectAnimator state: configuration plus
+    /// registered listeners. Animations apply their end state on start —
+    /// guests see correct final property values and end listeners fire,
+    /// so animation-gated machinery (RecyclerView item animator alpha)
+    /// completes instead of leaving views permanently invisible.
+    pub(crate) animators: HashMap<u32, crate::jdk::android::AnimState>,
     /// Handles currently sitting in `delayed_runnables` whose deadline
     /// is interruptible — `wake_parked` promotes these early.
     pub(crate) unparkable_delayed: hashbrown::HashSet<u32>,
@@ -1353,6 +1359,7 @@ impl Vm {
             worker_yielders: HashMap::new(),
             coroutine_sleepers: HashMap::new(),
             coroutine_ready: hashbrown::HashSet::new(),
+            animators: HashMap::new(),
             worker_waiters: HashMap::new(),
             queue_waiters: HashMap::new(),
             stable_worker_vm: false,

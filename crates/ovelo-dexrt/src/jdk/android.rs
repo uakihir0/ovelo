@@ -824,6 +824,68 @@ fn persist_saf_permission(vm: &Vm, uri: &str) {
     }
 }
 
+/// Host-side animator state (see `Vm::animators`). Animations apply
+/// their end state on start: update listeners receive the final value,
+/// ObjectAnimator property setters are invoked on the target, and end
+/// listeners fire — so animation-gated machinery completes rather than
+/// leaving views permanently invisible (MF's RecyclerView item views
+/// stuck at the animator's initial alpha=0).
+pub(crate) struct AnimState {
+    /// Configured float values; the last is applied as the end state.
+    pub values: Vec<f32>,
+    /// ObjectAnimator target object (0 when unset).
+    pub target: u32,
+    /// ObjectAnimator property name.
+    pub property: String,
+    /// AnimatorUpdateListener handles.
+    pub update_listeners: Vec<u32>,
+    /// AnimatorListener handles.
+    pub listeners: Vec<u32>,
+}
+
+/// Read the elements of a guest float[]/int[] array object, or None
+/// when the handle is not one.
+fn float_array_values(vm: &Vm, h: u32) -> Option<Vec<f32>> {
+    match vm.heap.get(h) {
+        Some(Obj::Array { data, .. }) => {
+            let out: Vec<f32> = data.iter().map(|v| f64v(*v) as f32).collect();
+            Some(out)
+        }
+        _ => None,
+    }
+}
+
+/// Drive an animator straight to its end state: ObjectAnimator applies
+/// the final property value on the target, update listeners receive the
+/// end fraction value, and end listeners fire. Instant completion —
+/// animation-gated machinery (RecyclerView item animator alpha) must
+/// reach its final state rather than leaving views permanently
+/// invisible when frames never interpolate.
+fn run_animator_to_end(vm: &mut Vm, this: u32) {
+    let Some(st) = vm.animators.remove(&this) else {
+        return;
+    };
+    let final_v = st.values.last().copied().unwrap_or(1.0);
+    // ObjectAnimator: apply the property directly on the target.
+    if st.target != 0 && !st.property.is_empty() {
+        let mut chars = st.property.chars();
+        if let Some(first) = chars.next() {
+            let setter = format!("set{}{}", first.to_uppercase(), chars.as_str());
+            let _ = vm.call_virtual(st.target, &setter, &[V::F32(final_v)]);
+        }
+    }
+    // Update listeners receive the animator with its final value.
+    let boxed = host(vm, "Ljava/lang/Float;", HostState::Slot(V::F32(final_v)));
+    for l in &st.update_listeners {
+        let _ = vm.call_virtual(*l, "onAnimationUpdate", &[V::Ref(this)]);
+        let _ = boxed;
+    }
+    // End listeners fire so animation completion machinery proceeds.
+    for l in &st.listeners {
+        let _ = vm.call_virtual(*l, "onAnimationEnd", &[V::Ref(this)]);
+    }
+}
+
 fn implicit_top_level_saf_grant(uri: &str) -> bool {
     if !uri.starts_with("content://com.android.externalstorage.documents/tree/") {
         return false;
@@ -4820,11 +4882,97 @@ pub(crate) fn call(
                 } else {
                     "Landroid/animation/ValueAnimator;"
                 };
-                Some(Some(host(vm, desc, HostState::Empty)))
+                let h = match host(vm, desc, HostState::Empty) {
+                    V::Ref(h) => h,
+                    _ => 0,
+                };
+                // ObjectAnimator factories take (target, property, values);
+                // ValueAnimator just the values. Extract loosely.
+                let mut st = AnimState {
+                    values: vec![],
+                    target: 0,
+                    property: String::new(),
+                    update_listeners: vec![],
+                    listeners: vec![],
+                };
+                for a in args {
+                    match a {
+                        V::Ref(r) if *r != 0 => {
+                            if let Some(f) = float_array_values(vm, *r) {
+                                if !f.is_empty() {
+                                    st.values = f;
+                                    continue;
+                                }
+                            }
+                            if st.property.is_empty() {
+                                if let Some(s) = vm.heap.str_val(*r) {
+                                    if !s.is_empty() && s.len() < 40 {
+                                        st.property = s.to_string();
+                                        continue;
+                                    }
+                                }
+                            }
+                            if st.target == 0 && class == "Landroid/animation/ObjectAnimator;" {
+                                st.target = *r;
+                            }
+                        }
+                        V::I32(_) | V::I64(_) | V::F32(_) | V::F64(_) => {
+                            st.values.push(f64v(*a) as f32);
+                        }
+                        _ => {}
+                    }
+                }
+                vm.animators.insert(h, st);
+                Some(Some(V::Ref(h)))
             }
             "setDuration" | "setStartDelay" | "setRepeatCount" | "setRepeatMode"
             | "setFloatValues" | "setIntValues" | "setObjectValues" | "setValues"
             | "setPropertyName" | "setTarget" | "setEvaluator" => {
+                if let Some(V::Ref(this)) = args.first() {
+                    // Extract before taking the mutable entry borrow.
+                    let target_v = if name == "setTarget" {
+                        match args.get(1) {
+                            Some(V::Ref(t)) => Some(*t),
+                            _ => None,
+                        }
+                    } else {
+                        None
+                    };
+                    let prop_v = if name == "setPropertyName" {
+                        match args.get(1) {
+                            Some(V::Ref(p)) => vm.heap.str_val(*p).map(|s| s.to_string()),
+                            _ => None,
+                        }
+                    } else {
+                        None
+                    };
+                    let vals_v = if matches!(name, "setFloatValues" | "setIntValues") {
+                        match args.get(1) {
+                            Some(V::Ref(a)) => float_array_values(vm, *a),
+                            _ => None,
+                        }
+                    } else {
+                        None
+                    };
+                    if target_v.is_some() || prop_v.is_some() || vals_v.is_some() {
+                        let st = vm.animators.entry(*this).or_insert_with(|| AnimState {
+                            values: vec![],
+                            target: 0,
+                            property: String::new(),
+                            update_listeners: vec![],
+                            listeners: vec![],
+                        });
+                        if let Some(t) = target_v {
+                            st.target = t;
+                        }
+                        if let Some(p) = prop_v {
+                            st.property = p;
+                        }
+                        if let Some(f) = vals_v {
+                            st.values = f;
+                        }
+                    }
+                }
                 if matches!(
                     name,
                     "setDuration" | "setTarget" | "setPropertyName" | "setEvaluator"
@@ -4835,13 +4983,39 @@ pub(crate) fn call(
                 }
             }
             "setInterpolator" => Some(None),
-            "addUpdateListener"
-            | "addListener"
-            | "addPauseListener"
-            | "removeUpdateListener"
-            | "removeListener"
-            | "removeAllListeners" => Some(None),
-            "start" | "cancel" | "end" | "reverse" | "pause" | "resume" | "setupStartValues"
+            "addUpdateListener" | "addListener" | "addPauseListener" => {
+                if let (Some(V::Ref(this)), Some(V::Ref(l))) = (args.first(), args.get(1)) {
+                    if *l != 0 {
+                        let st = vm.animators.entry(*this).or_insert_with(|| AnimState {
+                            values: vec![],
+                            target: 0,
+                            property: String::new(),
+                            update_listeners: vec![],
+                            listeners: vec![],
+                        });
+                        if name == "addUpdateListener" {
+                            st.update_listeners.push(*l);
+                        } else {
+                            st.listeners.push(*l);
+                        }
+                    }
+                }
+                Some(None)
+            }
+            "removeUpdateListener" | "removeListener" | "removeAllListeners" => Some(None),
+            "start" => {
+                if let Some(V::Ref(this)) = args.first() {
+                    run_animator_to_end(vm, *this);
+                }
+                Some(None)
+            }
+            "end" => {
+                if let Some(V::Ref(this)) = args.first() {
+                    run_animator_to_end(vm, *this);
+                }
+                Some(None)
+            }
+            "cancel" | "reverse" | "pause" | "resume" | "setupStartValues"
             | "setupEndValues" => Some(None),
             "isRunning" | "isStarted" | "isPaused" => Some(Some(V::I32(0))),
             // Read-back getters for the fluent configuration surface —
