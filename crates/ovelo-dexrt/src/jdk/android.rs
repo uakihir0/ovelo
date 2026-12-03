@@ -4240,12 +4240,42 @@ pub(crate) fn call(
                 pseudo_set(vm, h, P_META, V::I32((pos + 1) as i32));
                 Some(Some(v))
             }
-            "recycle" | "setDataPosition" | "dataSize" | "dataPosition" | "dataAvail"
-            | "marshall" | "unmarshall" | "transact" | "linkToDeath" | "unlinkToDeath"
+            "setDataPosition" if class == "Landroid/os/Parcel;" => {
+                // Rewind/seek the tape cursor — the standard round-trip
+                // pattern writes, setDataPosition(0), then reads.
+                let h = match args.first().copied() {
+                    Some(V::Ref(h)) => h,
+                    _ => 0,
+                };
+                let pos = args.get(1).map(|v| i32v(*v)).unwrap_or(0);
+                pseudo_set(vm, h, P_META, V::I32(pos));
+                Some(None)
+            }
+            "dataSize" | "dataPosition" | "dataAvail" if class == "Landroid/os/Parcel;" => {
+                let h = match args.first().copied() {
+                    Some(V::Ref(h)) => h,
+                    _ => 0,
+                };
+                let len = match vm.heap.get(h) {
+                    Some(Obj::Host {
+                        state: HostState::List(tape),
+                        ..
+                    }) => tape.len() as i32,
+                    _ => 0,
+                };
+                let pos = pseudo_get(vm, h, P_META).map(i32v).unwrap_or(0);
+                let out = match name {
+                    "dataSize" => len,
+                    "dataPosition" => pos,
+                    _ => (len - pos).max(0),
+                };
+                Some(Some(V::I32(out)))
+            }
+            "recycle" | "marshall" | "unmarshall" | "transact" | "linkToDeath" | "unlinkToDeath"
             | "createStringArray" | "createIntArray" | "createByteArray"
             | "readStringArray" | "readIntArray" | "createTypedArray" | "readTypedList"
             | "writeNoException" | "writeException" | "readException" => {
-                if name.starts_with("data") || name == "readException" {
+                if name == "readException" {
                     Some(Some(V::I32(0)))
                 } else if name == "transact" || name == "unlinkToDeath" {
                     Some(Some(V::I32(1)))
