@@ -2498,6 +2498,9 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
             // guest-pthread JNI calls must not alias them.
             let _vmg = ovelo_dexrt::lock_vm();
             dex_frame = dex_frame.wrapping_add(1);
+            if dex_frame.is_multiple_of(60) && std::env::var_os("OVELO_FRAMEDBG").is_some() {
+                eprintln!("[framedbg] frame={dex_frame} t={:?}", std::time::Instant::now());
+            }
             // OVELO_STEPDBG — deterministic perf metric: dex steps/sec
             // every ~5s. Warm-up progress comparisons across perf
             // experiments need this; wall-clock appdbg counts proved
