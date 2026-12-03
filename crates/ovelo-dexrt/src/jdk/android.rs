@@ -2593,6 +2593,8 @@ pub(crate) fn call(
         context_call(vm, class, name, sig, args)?
     } else if class == "Landroid/widget/PopupMenu;" {
         view::popup_menu_call(vm, name, args)
+    } else if class == "Landroid/widget/PopupWindow;" {
+        view::popup_window_call(vm, name, args)
     } else if class == "Landroid/content/pm/PackageManager;" || class.ends_with("PackageManager;") {
         pm_call(vm, name, args)?
     } else if class == "Landroid/content/pm/LauncherApps;" {
