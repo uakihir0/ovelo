@@ -44,6 +44,12 @@ pub(crate) fn call(
         "Landroid/text/Layout;" | "Landroid/text/StaticLayout;" | "Landroid/text/BoringLayout;" => {
             Ok(boring_call(vm, class, name, sig, args))
         }
+        // Dex subclasses of the Layout family (compose wraps StaticLayout
+        // in derived classes) reach dispatch with the subclass descriptor —
+        // route them through the same implementation rather than stubbing.
+        c if c.ends_with("Layout;") && class.contains("text/") => {
+            Ok(boring_call(vm, class, name, sig, args))
+        }
         "Landroid/text/BoringLayout$Metrics;" => Ok(metrics_call(vm, name, args)),
         "Landroid/text/SpannableString;"
         | "Landroid/text/SpannableStringBuilder;"
@@ -410,6 +416,12 @@ fn boring_call(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &[V]) -> O
 }
 
 fn layout_call(vm: &mut Vm, _class: &str, name: &str, sig: &str, args: &[V]) -> Option<Option<V>> {
+    if name == "isFallbackLineSpacingEnabled" {
+        // StaticLayout reaches here directly (the same-named arm inside
+        // the BoringLayout block only covers boring construction) — answer
+        // true uniformly, matching modern default line spacing.
+        return Some(Some(V::I32(1)));
+    }
     if matches!(name, "getTopPadding" | "getBottomPadding") {
         return Some(Some(V::I32(0)));
     }
