@@ -6236,6 +6236,13 @@ fn base64_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
 
 const PK_LOCALE_TAG: u32 = 0xFFFD_FF80;
 
+/// Process-wide default locale tag behind `Locale.setDefault` —
+/// starts at en-US, matching the runtime's single-locale modeling.
+fn locale_default_store() -> &'static std::sync::Mutex<String> {
+    static STORE: std::sync::OnceLock<std::sync::Mutex<String>> = std::sync::OnceLock::new();
+    STORE.get_or_init(|| std::sync::Mutex::new("en-US".to_string()))
+}
+
 pub(crate) fn locale_tag(vm: &Vm, h: u32) -> String {
     if let Some(v) = pseudo_get(vm, h, PK_LOCALE_TAG) {
         if let Some(t) = sv(vm, v) {
@@ -6287,11 +6294,33 @@ fn misc_fmt(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
     if class == "Ljava/util/Locale;" {
         return match name {
             "<init>" => return Some(locale_construct(vm, args)),
-            "getDefault" | "getDefault0" | "ROOT" => Some(host(
-                vm,
-                "Ljava/util/Locale;",
-                HostState::StrBuf("en-US".into()),
-            )),
+            "setDefault" => {
+                // Locale.setDefault is process-wide in the JDK — keep the
+                // tag so getDefault reads back what the app selected
+                // instead of a hardcoded en-US.
+                if let Some(tag) = args.get(1).copied().and_then(|v| match v {
+                    V::Ref(h) if h != 0 => Some(locale_tag(vm, h)),
+                    _ => None,
+                }) {
+                    let mut g = locale_default_store().lock().unwrap();
+                    *g = tag;
+                }
+                // Handled with a void return — a bare `None` arm
+                // collapses through the outer `.map(Some)` to unhandled.
+                return Some(None);
+            }
+            "getDefault" | "getDefault0" | "ROOT" => {
+                let tag = if name == "ROOT" {
+                    "en-US".to_string()
+                } else {
+                    locale_default_store().lock().unwrap().clone()
+                };
+                Some(host(
+                    vm,
+                    "Ljava/util/Locale;",
+                    HostState::StrBuf(tag),
+                ))
+            }
             "forLanguageTag" => {
                 let tag = args
                     .first()
