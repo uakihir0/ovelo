@@ -4627,6 +4627,10 @@ pub(crate) fn host_supers(d: &str) -> &'static [&'static str] {
         | "Landroid/app/role/RoleManager;" => &[OBJ],
         // ----- android.view tree
         "Landroid/view/View;" => &[OBJ],
+        // Dex subclasses of framework paints (compose's AndroidPaint/
+        // AndroidTextPaint) check-cast themselves back to the framework
+        // type — without the chain the cast fails and text layout dies.
+        "Landroid/text/TextPaint;" => &["Landroid/graphics/Paint;", OBJ],
         "Landroid/view/ViewGroup;" => &[
             "Landroid/view/View;",
             "Landroid/view/ViewParent;",
