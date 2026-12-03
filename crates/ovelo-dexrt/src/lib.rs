@@ -7842,7 +7842,25 @@ impl Vm {
                     || n == "placeChildren" || n.starts_with("placeAt") || n == "layoutChildren"
                     || n == "onPlaced" || n == "placeOuterCoordinator-MLgxB_4" || n.starts_with("placeSelf")
                     || (n == "coerceIn" && sig.0.contains("MathKt")) {
-                    Some(format!("{}.{}{} args={:?}", sig.0, sig.1, sig.2, args))
+                    // Measure-policy frames: resolve the measurables list
+                    // size — an empty list means composition never parented
+                    // content under this node (composition-side break),
+                    // while a populated list measuring zero means the
+                    // policy's visibility/animation gating drops children.
+                    let lsz = if n == "measure-3p2s80s" {
+                        match args.get(2) {
+                            Some(V::Ref(h)) if *h != 0 => match self.heap.get(*h) {
+                                Some(Obj::Host { state: HostState::List(l), .. }) => format!(" listsize={}", l.len()),
+                                Some(Obj::Instance { .. }) => {
+                                    let sz = self.call_virtual(*h, "size", &[]).ok().flatten();
+                                    format!(" listsize={sz:?}")
+                                }
+                                _ => String::new(),
+                            },
+                            _ => String::new(),
+                        }
+                    } else { String::new() };
+                    Some(format!("{}.{}{} args={:?}{}", sig.0, sig.1, sig.2, args, lsz))
                 } else { None }
             }
             _ => None,
@@ -7908,7 +7926,22 @@ impl Vm {
             eprintln!("[aeqr] {} vs {} -> {:?}", desc(&a), desc(&b), out.as_ref().ok().copied().flatten());
         }
         if let Some(d) = cimpl_sample {
-            eprintln!("[cimpl] {d} -> {:?}", out.as_ref().ok().copied().flatten());
+            // Unbox canonical-Boolean results on state reads — compose
+            // visibility gating hinges on these, and booleanValue is a
+            // host method invisible to frame tracing.
+            let mut extra = String::new();
+            if d.contains("getValue()") {
+                if let Some(V::Ref(h)) = out.as_ref().ok().copied().flatten() {
+                    if h != 0 {
+                        if let Some(Obj::Host { desc, state: HostState::Slot(v), .. }) = self.heap.get(h) {
+                            if desc == "Ljava/lang/Boolean;" {
+                                extra = format!(" BOOL={v:?}");
+                            }
+                        }
+                    }
+                }
+            }
+            eprintln!("[cimpl] {d} -> {:?}{extra}", out.as_ref().ok().copied().flatten());
         }
         out
     }
