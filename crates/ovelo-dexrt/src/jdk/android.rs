@@ -13291,6 +13291,24 @@ fn graphics_call(
                 _ => V::I32(1), // hasAlpha / getGenerationId
             }))
         }
+        ("Landroid/graphics/Bitmap;", "isMutable") => Some(Some(V::I32(1))),
+        ("Landroid/graphics/Bitmap;", "prepareToDraw") => Some(None),
+        ("Landroid/graphics/Bitmap;", "getConfig") => Some(Some(lang::enum_const(vm, "Landroid/graphics/Bitmap$Config;", "ARGB_8888"))),
+        ("Landroid/graphics/Bitmap;", "getAllocationByteCount") => {
+            let n = if let V::Ref(bh) = args[0] {
+                match vm.heap.get(bh) {
+                    Some(Obj::Host {
+                        state: HostState::Bitmap { w, h, .. },
+                        ..
+                    }) => (*w * *h * 4) as i32,
+                    _ => 0,
+                }
+            } else {
+                0
+            };
+            Some(Some(V::I32(n)))
+        }
+        ("Landroid/graphics/Bitmap;", "setHasAlpha") | ("Landroid/graphics/Bitmap;", "setDensity") | ("Landroid/graphics/Bitmap;", "setPremultiplied") => Some(None),
         ("Landroid/graphics/Bitmap;", "eraseColor") => {
             if let V::Ref(bh) = args[0] {
                 let c = i32v(args.get(1).copied().unwrap_or(V::I32(0))) as u32;
