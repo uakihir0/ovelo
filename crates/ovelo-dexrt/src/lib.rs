@@ -6533,7 +6533,11 @@ impl Vm {
         args: &[V],
     ) -> Rt<Option<V>> {
         let trace = self.describe_method(midx);
-        if crate::dbg_flag("OVELO_STUBDBG") {
+        // Constructors on framework host classes are structural no-ops by
+        // design (state lives in pseudo fields) — logging them drowns the
+        // signal the census is for (ThreadLocal.<init> alone was 237 of
+        // 411 lines in a tasks.org startup).
+        if crate::dbg_flag("OVELO_STUBDBG") && name != "<init>" {
             eprintln!("[stub] {trace} -> {ret} args={}", args.len());
         }
         // Constructors on framework host classes are not real stubs:
