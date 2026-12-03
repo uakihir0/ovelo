@@ -4534,7 +4534,12 @@ fn unsafe_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             .unwrap_or_default();
             match vm.alloc_instance_raw(&d) {
                 Ok(h) => Some(V::Ref(h)),
-                Err(_) => Some(host(vm, OBJ, HostState::Empty)),
+                Err(e) => {
+                    if crate::dbg_flag("OVELO_ALLOCDBG") {
+                        eprintln!("[alloc] allocateInstance {d} failed: {e} — Object fallback");
+                    }
+                    Some(host(vm, OBJ, HostState::Empty))
+                }
             }
         }
         "getObject" | "getObjectVolatile" | "getAndSetObject" => {
