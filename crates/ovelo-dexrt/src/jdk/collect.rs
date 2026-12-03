@@ -971,6 +971,16 @@ pub(crate) fn call(
                         return Ok(Some(None));
                     }
                     if !vm.worker_yielders.contains_key(&vm.cur_runnable) {
+                        if crate::dbg_flag("OVELO_PARKDBG") {
+                            let frames: Vec<String> = vm
+                                .describe_stack()
+                                .iter()
+                                .rev()
+                                .take(8)
+                                .cloned()
+                                .collect();
+                            eprintln!("[parkdbg] inplace-park thread={} frames: {}", vm.cur_thread, frames.join(" | "));
+                        }
                         // The unwind below is the requeue-and-restart
                         // mechanism — only coroutine-hosted workers can
                         // survive it. A parker outside any coroutine
