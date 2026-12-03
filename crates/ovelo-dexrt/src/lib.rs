@@ -7938,6 +7938,9 @@ impl Vm {
                                 extra = format!(" BOOL={v:?}");
                             }
                         }
+                        if extra.is_empty() {
+                            extra = format!(" cls={}", self.dbg_class_of(h));
+                        }
                     }
                 }
             }
