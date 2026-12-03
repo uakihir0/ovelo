@@ -1881,19 +1881,52 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
             // `getBackStackEntry` found nothing and threw).
             let items: Vec<V> = match list_snapshot(vm, h) {
                 Some(mut l) => {
-                    // Obfuscated kotlin ArrayDeque fields do not expose
-                    // usable head/size names. Its backing array capacity
-                    // otherwise looks like logical elements, including
-                    // trailing nulls; ask the guest for the real size and
-                    // keep intentional nulls inside that logical window.
-                    if vm.dbg_class_of(h) == "Lkotlin/collections/ArrayDeque;" {
-                        if let Some(n) = vm
-                            .call_virtual_rt(h, "size", &[])
-                            .ok()
-                            .flatten()
-                            .map(|v| i64v(v).max(0) as usize)
-                        {
+                    // Ring-buffer guest collections (kotlin ArrayDeque
+                    // and its R8-obfuscated counterparts) do not expose
+                    // usable head/size names. Their backing array
+                    // capacity otherwise looks like logical elements,
+                    // including trailing nulls; ask the guest for the
+                    // real size and keep intentional nulls inside that
+                    // logical window. Exact-size backings report
+                    // size == len, so truncation is a no-op for them.
+                    if let Some(n) = vm
+                        .call_virtual_rt(h, "size", &[])
+                        .ok()
+                        .flatten()
+                        .map(|v| i64v(v).max(0) as usize)
+                    {
+                        if n < l.len() {
                             l.truncate(n);
+                        }
+                        // Ring-buffer collections (kotlin ArrayDeque and
+                        // its obfuscated counterparts) store logical
+                        // elements at a nonzero head offset, so raw
+                        // backing order can carry displaced or stale
+                        // nulls into the logical window; snapshots that
+                        // under-report size miss dex-side elements
+                        // entirely. Rebuild those through the List
+                        // contract (virtual get) which maps logical
+                        // indices correctly either way.
+                        let displaced = l.iter().any(|v| matches!(v, V::Ref(0))) || n != l.len();
+                        if displaced && n <= 100_000 {
+                            let mut out = Vec::with_capacity(n);
+                            let mut ok = true;
+                            for idx in 0..n {
+                                match vm
+                                    .call_virtual_rt(h, "get", &[V::I32(idx as i32)])
+                                    .ok()
+                                    .flatten()
+                                {
+                                    Some(v) => out.push(v),
+                                    None => {
+                                        ok = false;
+                                        break;
+                                    }
+                                }
+                            }
+                            if ok {
+                                l = out;
+                            }
                         }
                     }
                     if crate::dbg_flag("OVELO_ITERDBG") {
