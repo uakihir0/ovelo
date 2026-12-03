@@ -1020,6 +1020,27 @@ pub(crate) fn run_on_main(
     vm: &mut Vm,
     r: u32,
 ) -> std::result::Result<Option<V>, ovelo_error::OveloError> {
+    // Livelock probe: count executions per runnable class and dump the
+    // top offenders periodically — a perpetually self-reposting
+    // callback (orgzly post-ServiceLoader) dominates the histogram.
+    if crate::dbg_flag("OVELO_DRAINDBG") {
+        use std::cell::RefCell;
+        thread_local! {
+            static HIST: RefCell<(usize, std::collections::HashMap<String, usize>)> =
+                RefCell::new((0, std::collections::HashMap::new()));
+        }
+        let desc = class_of(vm, V::Ref(r));
+        HIST.with(|h| {
+            let mut h = h.borrow_mut();
+            h.0 += 1;
+            *h.1.entry(desc).or_insert(0) += 1;
+            if h.0 % 5000 == 0 {
+                let mut v: Vec<_> = h.1.iter().collect();
+                v.sort_by_key(|(_, c)| std::cmp::Reverse(**c));
+                eprintln!("[draindbg] {} runs — top: {:?}", h.0, &v[..v.len().min(5)]);
+            }
+        });
+    }
     let prev = vm.cur_thread;
     let prev_r = vm.cur_runnable;
     main_thread(vm);
