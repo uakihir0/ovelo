@@ -863,7 +863,11 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Option<Option<
         }
         "getChars" => {
             copy_get_chars(vm, &t, args);
-            None
+            // The copy already happened — the bare `None` this arm used to
+            // return meant "unhandled", so the dispatch fell through to the
+            // stub fallback after doing the work. Any placeholder marks it
+            // handled; the value itself is discarded for a void method.
+            Some(V::I32(0))
         }
         "matches" => {
             let pat = sv(vm, args[1]).unwrap_or_default();
