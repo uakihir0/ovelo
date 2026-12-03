@@ -8165,7 +8165,17 @@ pub(crate) fn ta_lookup(vm: &mut Vm, h: u32, index: usize) -> Option<V> {
 /// exact TypedValue type (`TYPE_INT_BOOLEAN` etc.).
 pub(crate) fn theme_attr_entry(vm: &Vm, attr_id: u32) -> Option<ovelo_apk::arsc::EntryValue> {
     let res = vm.apk_res.as_ref()?;
-    let mut ev = res.style_item(vm.theme_id, attr_id)?.clone();
+    let found = res.style_item(vm.theme_id, attr_id);
+    if found.is_none() && std::env::var("OVELO_THEMEDBG").is_ok() {
+        let aname = res.resource_name(attr_id).unwrap_or_default();
+        let tname = res.resource_name(vm.theme_id).unwrap_or_default();
+        eprintln!(
+            "[themedbg] MISS attr {attr_id:#x}({aname}) theme {:#x}({tname}) parent={:#x}",
+            vm.theme_id,
+            res.style_parent(vm.theme_id).unwrap_or(0)
+        );
+    }
+    let mut ev = found?.clone();
     for _ in 0..8 {
         if ev.data_type != 0x02 {
             break;

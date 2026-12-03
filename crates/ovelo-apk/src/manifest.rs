@@ -725,6 +725,9 @@ pub fn parse_manifest(b: &[u8]) -> Result<ManifestInfo> {
                     });
                     component_is_activity = true;
                     component_is_receiver = false;
+                    if std::env::var("OVELO_MANIFESTDBG").is_ok() {
+                        eprintln!("[manifestdbg] activity {q} theme-lookup={:?} attrs={}", el.android("theme"), el.attrs.iter().map(|a| a.name.clone()).collect::<Vec<_>>().join(","));
+                    }
                     if let Some(Value::Reference(t)) = el.android("theme") {
                         info.activity_themes.insert(q.clone(), *t);
                     }
