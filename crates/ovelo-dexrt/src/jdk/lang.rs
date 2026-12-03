@@ -4770,9 +4770,15 @@ pub(crate) fn unsafe_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Opti
                 return Ok(Some(None));
             }
             // Parked threads can't resume their Java stack, so run
-            // queued work inline (see `park_drain`); past the nesting
-            // cap it falls back to the preempt-and-requeue unwind.
-            vm.park_drain()?;
+            // queued work inline (see `park_drain`). When the drain
+            // cannot run (empty queue at the nesting cap) the park must
+            // NOT unwind — LockSupport explicitly permits spurious
+            // wakeups and every correct caller (kotlinx included)
+            // re-checks its condition in a loop. A brief sleep keeps a
+            // conditionless spin from burning the cooperative thread.
+            if vm.park_drain().is_err() {
+                std::thread::sleep(std::time::Duration::from_millis(1));
+            }
             return Ok(Some(None));
         }
         // `unpark` may target a worker that parked out of the live
@@ -4783,9 +4789,12 @@ pub(crate) fn unsafe_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Opti
             }
             if let Some(V::Ref(thread)) = args.get(1).copied() {
                 vm.unpark_thread(thread);
-            } else {
-                vm.wake_parked();
             }
+            // A null/unresolved target must NOT broadcast: waking every
+            // parked worker preempts them all through the park unwind,
+            // which escapes into whatever drain context is running and
+            // crashes it. The permit-only path above is a complete
+            // wakeup under the LockSupport contract.
             None
         }
         "loadFence" | "storeFence" | "fullFence" | "monitorEnter" | "monitorExit" => None,
