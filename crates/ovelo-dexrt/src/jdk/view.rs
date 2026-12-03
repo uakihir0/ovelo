@@ -18136,6 +18136,36 @@ mod tests {
     // row taps never reached the app. Observability: a DOWN that hits an
     // EditText focuses it — with the phantom winning, the focus never
     // lands on the real root.
+    // The zero-frame measure re-drive cap: a view's counter starts at
+    // zero, increments monotonically, and persists per-view — the
+    // framework caps re-drives at 24 so legitimately empty subtrees
+    // (adapter-less RecyclerView) stop being re-measured instead of
+    // spinning a full CPU core.
+    #[test]
+    fn zero_redrive_counter_increments_per_view() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Landroid/view/View;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let h = vm.alloc_instance_raw("Landroid/view/View;").unwrap();
+        assert_eq!(zero_redrives(&mut vm, h), 0);
+        bump_zero_redrives(&mut vm, h);
+        bump_zero_redrives(&mut vm, h);
+        assert_eq!(zero_redrives(&mut vm, h), 2);
+        // Independent views have independent counters.
+        let h2 = vm.alloc_instance_raw("Landroid/view/View;").unwrap();
+        assert_eq!(zero_redrives(&mut vm, h2), 0);
+        bump_zero_redrives(&mut vm, h2);
+        assert_eq!(zero_redrives(&mut vm, h2), 1);
+        assert_eq!(zero_redrives(&mut vm, h), 2);
+    }
+
     #[test]
     fn zero_frame_root_does_not_swallow_laid_out_hit() {
         let (bytes, _ix) = build(&[
