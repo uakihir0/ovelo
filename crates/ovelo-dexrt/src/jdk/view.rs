@@ -9336,6 +9336,19 @@ pub(crate) fn ta_lookup(vm: &mut Vm, h: u32, index: usize) -> Option<V> {
             }
         });
     }
+    // Splash themes often carry only android:windowNoTitle while
+    // AppCompat queries its own attr of the same name. Honor the
+    // framework feature bit for that compatibility query.
+    if res.entry_name(attr_id) == Some("windowNoTitle") {
+        if let Some(ev) = res
+            .style_item(ta_theme, 0x0101_0056)
+            .or_else(|| res.style_item(vm.theme_id, 0x0101_0056))
+        {
+            if ev.data_type == 0x12 {
+                return Some(V::I32(ev.data as i32));
+            }
+        }
+    }
     // Framework attrs are defined by the platform theme, which the
     // app's resources.arsc does not package — fall back to the built-in
     // framework theme colors so direct queries like
@@ -9353,7 +9366,17 @@ pub(crate) fn ta_lookup(vm: &mut Vm, h: u32, index: usize) -> Option<V> {
 /// exact TypedValue type (`TYPE_INT_BOOLEAN` etc.).
 pub(crate) fn theme_attr_entry(vm: &Vm, attr_id: u32) -> Option<ovelo_apk::arsc::EntryValue> {
     let res = vm.apk_res.as_ref()?;
-    let mut ev = res.style_item(vm.theme_id, attr_id)?.clone();
+    // AppCompat looks up its own `attr/windowNoTitle`; splash themes
+    // frequently inherit only the framework attribute. Treat that as
+    // the same request rather than letting AppCompat choose neither
+    // action-bar nor no-title content.
+    let mut ev = match res.style_item(vm.theme_id, attr_id) {
+        Some(ev) => ev.clone(),
+        None if res.entry_name(attr_id) == Some("windowNoTitle") => {
+            res.style_item(vm.theme_id, 0x0101_0056)?.clone()
+        }
+        None => return None,
+    };
     for _ in 0..8 {
         if ev.data_type != 0x02 {
             break;
@@ -9365,6 +9388,16 @@ pub(crate) fn theme_attr_entry(vm: &Vm, attr_id: u32) -> Option<ovelo_apk::arsc:
     }
     if ev.data_type == 0x02 {
         return None;
+    }
+    // Some AppCompat base themes explicitly publish `windowNoTitle=false`
+    // while the concrete framework splash theme carries android's
+    // equivalent boolean. Prefer the concrete framework feature bit.
+    if res.entry_name(attr_id) == Some("windowNoTitle") && ev.data_type == 0x12 && ev.data == 0 {
+        if let Some(fw) = res.style_item(vm.theme_id, 0x0101_0056) {
+            if fw.data_type == 0x12 && fw.data != 0 {
+                ev = fw.clone();
+            }
+        }
     }
     Some(ev)
 }
