@@ -815,7 +815,14 @@ impl GuestUi {
                 .unwrap_or(false);
             if upgrade || !self.views.contains_key(&this) {
                 let gv = ctor_view_for(vm, self, &make, this);
-                self.views.insert(this, Rc::new(RefCell::new(gv)));
+                // A chained super-constructor can resolve to the same
+                // Plain leaf kind. Replacing the object then would orphan
+                // the Rc already adopted by its parent — including any GL
+                // frames pumped into it — without making the kind more
+                // specific.
+                if !(upgrade && matches!(gv, GuestView::Plain(_))) {
+                    self.views.insert(this, Rc::new(RefCell::new(gv)));
+                }
             }
         }
     }
@@ -2553,7 +2560,9 @@ impl GuestUi {
                         .unwrap_or(false);
                     if upgrade || !g.views.contains_key(&this) {
                         let gv = ctor_view_for(_vm, &g, &make, this);
-                        g.views.insert(this, Rc::new(RefCell::new(gv)));
+                        if !(upgrade && matches!(gv, GuestView::Plain(_))) {
+                            g.views.insert(this, Rc::new(RefCell::new(gv)));
+                        }
                     }
                     Ok(None)
                 },
