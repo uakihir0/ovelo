@@ -1,3 +1,5 @@
+//! Build script: link-time main-thread stack sizing for deep dex recursion.
+
 fn main() {
     // dex execution recurses natively once per guest method invocation;
     // deep measure/layout passes (compose measureAndLayout over the node

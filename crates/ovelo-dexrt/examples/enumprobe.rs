@@ -1,3 +1,5 @@
+//! Dex runtime analysis/debugging example tool.
+
 use ovelo_dex::DexFile;
 use ovelo_dexrt::{Obj, V, Vm};
 

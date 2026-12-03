@@ -2552,6 +2552,7 @@ fn subtree_has_zero_frame(vm: &mut Vm, h: u32, depth: u32) -> bool {
         .any(|c| subtree_has_zero_frame(vm, *c, depth + 1))
 }
 
+/// Run one measure/layout pass over the dex view tree for `activity`.
 pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, frame: u32, win_w: i32, win_h: i32) {
     // The caller already gates this pass on view-tree mutations (plus a
     // slow catch-all). Suppressing the first mutated traversal until a
@@ -2846,7 +2847,7 @@ pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, frame: u32, win_w: i32,
             let text = info
                 .text
                 .as_deref()
-                .map(|t| format!(" text={:?}", &t.chars().take(32).collect::<String>()))
+                .map(|t| format!(" text={:?}", t.chars().take(32).collect::<String>()))
                 .unwrap_or_default();
             out.push(format!(
                 "{}h{} {} frame={:?} vis={} a={:.2} kids={}{}",

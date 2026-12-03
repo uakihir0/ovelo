@@ -2482,7 +2482,7 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
             // every ~5s. Warm-up progress comparisons across perf
             // experiments need this; wall-clock appdbg counts proved
             // too noisy (high run-to-run variance).
-            if std::env::var_os("OVELO_STEPDBG").is_some() && dex_frame % 300 == 0 {
+            if std::env::var_os("OVELO_STEPDBG").is_some() && dex_frame.is_multiple_of(300) {
                 eprintln!("[stepdbg] frame={dex_frame} total_steps={} {}", vm.total_steps, vm.sched_state_dump());
             }
             // Drain queued background work (`Thread.start`/

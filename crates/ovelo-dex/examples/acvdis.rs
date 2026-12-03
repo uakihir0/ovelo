@@ -1,3 +1,5 @@
+//! Dex analysis/debugging example tool.
+
 use ovelo_dex::{decode_all, DexFile};
 
 fn desc_insn(d: &DexFile, i: &ovelo_dex::Insn) -> String {
