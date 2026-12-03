@@ -13625,6 +13625,30 @@ fn graphics_call(
             Some(Some(vm.alloc_array("I", vec![])))
         }
         ("Landroid/graphics/drawable/Drawable;", "mutate") => Some(Some(args[0])),
+        ("Landroid/graphics/drawable/Drawable;", "setLayoutDirection") => {
+            // Store the direction and answer whether it changed — RTL
+            // resolution machinery gates on the result (26 stub hits in
+            // one MF startup).
+            const P_LAYOUT_DIR: u32 = 0xFFFD_FE10;
+            let dir = args.get(1).copied().unwrap_or(V::I32(0));
+            let changed = match args.first() {
+                Some(V::Ref(h)) => {
+                    let prev = pseudo_get(vm, *h, P_LAYOUT_DIR).unwrap_or(V::I32(-1));
+                    pseudo_set(vm, *h, P_LAYOUT_DIR, dir);
+                    (prev != dir) as i32
+                }
+                _ => 0,
+            };
+            Some(Some(V::I32(changed)))
+        }
+        ("Landroid/graphics/drawable/Drawable;", "getLayoutDirection") => {
+            const P_LAYOUT_DIR: u32 = 0xFFFD_FE10;
+            let d = match args.first() {
+                Some(V::Ref(h)) => pseudo_get(vm, *h, P_LAYOUT_DIR).unwrap_or(V::I32(0)),
+                _ => V::I32(0),
+            };
+            Some(Some(d))
+        }
         ("Landroid/graphics/drawable/Drawable;", "isStateful") => Some(Some(V::I32(0))),
         ("Landroid/graphics/Typeface;", "isBold" | "isItalic") => Some(Some(V::I32(0))),
         ("Landroid/graphics/Color;", "argb") | ("Landroid/graphics/Color;", "rgb") => {
