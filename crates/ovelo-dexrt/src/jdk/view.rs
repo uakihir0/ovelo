@@ -17921,6 +17921,24 @@ pub(crate) fn register_menu_overrides(vm: &mut Vm) {
 }
 
 #[cfg(test)]
+#[cfg(test)]
+pub(crate) fn testutil_push_child(vm: &mut Vm, parent: u32, child: u32) {
+    let a = match pseudo_get(vm, parent, P_CHILDREN) {
+        Some(V::Ref(a)) if a != 0 => a,
+        _ => {
+            let a = vm.heap.alloc(Obj::Array {
+                elem: "Landroid/view/View;".to_string(),
+                data: Vec::new(),
+            });
+            pseudo_set(vm, parent, P_CHILDREN, V::Ref(a));
+            a
+        }
+    };
+    if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(a) {
+        data.push(V::Ref(child));
+    }
+}
+
 mod tests {
     use super::*;
     use ovelo_dex::testdex::*;
@@ -17971,6 +17989,110 @@ mod tests {
         );
         assert_eq!(pint(&vm, h, P_ATTACH_QUEUED), 0);
         assert_eq!(pint(&vm, h, P_ATTACHED), 1);
+    }
+
+    // Regression test for the zero-frame phantom-root hit-test fix: a
+    // never-laid-out root (zero frame — detached menu scaffolding) must
+    // not swallow taps that land inside a real laid-out root. Before the
+    // fix the phantom accepted every point and won the scan, so FAB and
+    // row taps never reached the app. Observability: a DOWN that hits an
+    // EditText focuses it — with the phantom winning, the focus never
+    // lands on the real root.
+    #[test]
+    fn zero_frame_root_does_not_swallow_laid_out_hit() {
+        let (bytes, _ix) = build(&[
+            C {
+                ext: false,
+                class: "Landroid/view/View;",
+                sup: None,
+                ifaces: &[],
+                sfields: &[],
+                ifields: &[],
+                methods: vec![],
+            },
+            C {
+                ext: false,
+                class: "Landroid/widget/EditText;",
+                sup: Some("Landroid/view/View;"),
+                ifaces: &[],
+                sfields: &[],
+                ifields: &[],
+                methods: vec![],
+            },
+        ]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        // Phantom: zero frame (never laid out).
+        let phantom = vm.alloc_instance_raw("Landroid/view/View;").unwrap();
+        // Real root: laid out across the tap point, editable so the hit
+        // is observable through the focus side effect.
+        let real = vm.alloc_instance_raw("Landroid/widget/EditText;").unwrap();
+        pseudo_set(&mut vm, real, P_LEFT, V::I32(0));
+        pseudo_set(&mut vm, real, P_TOP, V::I32(0));
+        pseudo_set(&mut vm, real, P_RIGHT, V::I32(200));
+        pseudo_set(&mut vm, real, P_BOTTOM, V::I32(200));
+        // A hit only counts when the target is interactive — otherwise
+        // the dex tree never claims the point.
+        pseudo_set(&mut vm, real, P_LISTENER, V::Ref(real));
+        // Scan order is reverse insertion: the phantom must be consulted
+        // first or the test cannot catch it swallowing the hit.
+        vm.view_roots.push(real);
+        vm.view_roots.push(phantom);
+
+        // The return value is whether a dex listener consumed the event;
+        // with host-only fixtures the observable is the focus side effect
+        // that fires when the hit lands on the EditText.
+        let _ = dispatch_touch(&mut vm, 50, 50, 0).unwrap();
+        assert_eq!(
+            pint(&vm, real, P_FOCUSED),
+            1,
+            "the laid-out root must win over the zero-frame phantom"
+        );
+    }
+
+    // The phantom fallback is deliberate: with no laid-out root at all, a
+    // zero-frame root still accepts early taps so they are not lost.
+    #[test]
+    fn zero_frame_root_accepted_as_fallback() {
+        let (bytes, _ix) = build(&[
+            C {
+                ext: false,
+                class: "Landroid/view/View;",
+                sup: None,
+                ifaces: &[],
+                sfields: &[],
+                ifields: &[],
+                methods: vec![],
+            },
+            C {
+                ext: false,
+                class: "Landroid/widget/EditText;",
+                sup: Some("Landroid/view/View;"),
+                ifaces: &[],
+                sfields: &[],
+                ifields: &[],
+                methods: vec![],
+            },
+        ]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        // A zero-frame root still delegates the tap to its laid-out
+        // children — early taps must land even before the root itself
+        // has been measured.
+        let phantom = vm.alloc_instance_raw("Landroid/view/View;").unwrap();
+        let child = vm.alloc_instance_raw("Landroid/widget/EditText;").unwrap();
+        pseudo_set(&mut vm, child, P_LEFT, V::I32(0));
+        pseudo_set(&mut vm, child, P_TOP, V::I32(0));
+        pseudo_set(&mut vm, child, P_RIGHT, V::I32(200));
+        pseudo_set(&mut vm, child, P_BOTTOM, V::I32(200));
+        pseudo_set(&mut vm, child, P_LISTENER, V::Ref(child));
+        pseudo_set(&mut vm, child, P_PARENT, V::Ref(phantom));
+        crate::jdk::view::testutil_push_child(&mut vm, phantom, child);
+        vm.view_roots.push(phantom);
+        let _ = dispatch_touch(&mut vm, 50, 50, 0).unwrap();
+        assert_eq!(
+            pint(&vm, child, P_FOCUSED),
+            1,
+            "zero-frame root must still accept early taps"
+        );
     }
 
     // A view that was never queued for attach must not gain attach state
