@@ -3321,6 +3321,11 @@ pub(crate) fn call(
                     if crate::dbg_flag("OVELO_OSDBG") {
                         eprintln!("[osdbg] read fd={fd} not-ready -> -1");
                     }
+                    // Guest retry loops assume a dedicated thread; in the
+                    // cooperative model an instant failure lets them spin
+                    // at full scheduler speed. A 1ms slice throttles the
+                    // loop without being observable to the guest.
+                    std::thread::sleep(std::time::Duration::from_millis(1));
                     return Ok(Some(Some(V::I32(-1))));
                 }
                 if crate::dbg_flag("OVELO_OSDBG") {
@@ -3458,6 +3463,52 @@ pub(crate) fn call(
                     unsafe { close(fd) };
                 }
                 Some(None)
+            }
+            "pipe" | "pipe2" => {
+                // Real host pipe: the guest's syscall/executor machinery
+                // moves requests and responses through it, and the fd ints
+                // must be genuine so poll/read/write operate on the same
+                // kernel objects. Stubbed, this silently broke the entire
+                // pipe infrastructure — FileDescriptors carried no real fd
+                // and poll loops waited on data that could never exist.
+                let mut fds = [0i32; 2];
+                let rc = unsafe { libc_pipe(fds.as_mut_ptr()) };
+                let elem = "Ljava/io/FileDescriptor;";
+                let arrv = if rc == 0 {
+                    let mut items = Vec::new();
+                    for fd in fds {
+                        let d = host(vm, "Ljava/io/FileDescriptor;", HostState::Empty);
+                        if let V::Ref(dh) = d {
+                            pseudo_set(vm, dh, P_META, V::I32(fd));
+                        }
+                        items.push(d);
+                    }
+                    arr(vm, elem, items)
+                } else {
+                    arr(vm, elem, vec![])
+                };
+                // pipe() returns the array; pipe2 writes into the caller's
+                // output array argument and returns void-ish.
+                if name == "pipe" {
+                    Some(Some(arrv))
+                } else {
+                    if let (Some(V::Ref(out)), Some(V::Ref(src))) =
+                        (args.first().copied(), Some(arrv))
+                    {
+                        let srcd: Vec<V> = match vm.heap.get(src) {
+                            Some(Obj::Array { data, .. }) => data.clone(),
+                            _ => Vec::new(),
+                        };
+                        if let Some(Obj::Array { data: dst, .. }) = vm.heap.get_mut(out) {
+                            for (i, v) in srcd.into_iter().enumerate() {
+                                if i < dst.len() {
+                                    dst[i] = v;
+                                }
+                            }
+                        }
+                    }
+                    Some(Some(V::I32(rc)))
+                }
             }
             _ => None,
         }
@@ -11638,6 +11689,8 @@ fn resources_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
 }
 
 extern "C" {
+    #[link_name = "pipe"]
+    fn libc_pipe(fds: *mut i32) -> i32;
     fn poll(fds: *mut OsPollFd, nfds: u32, timeout: i32) -> i32;
     fn read(fd: i32, buf: *mut u8, n: usize) -> isize;
     fn write(fd: i32, buf: *const u8, n: usize) -> isize;
