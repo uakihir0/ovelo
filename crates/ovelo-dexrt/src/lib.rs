@@ -6660,6 +6660,14 @@ impl Vm {
         kind: InvokeKind,
         skip_host: bool,
     ) -> Rt<Option<V>> {
+        static IDBG: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        if *IDBG.get_or_init(|| std::env::var_os("OVELO_INVDBG").is_some()) {
+            static N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+            let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            if n < 40 {
+                eprintln!("[inv] {}", self.describe_method(midx));
+            }
+        }
         if crate::dbg_flag("OVELO_CORDBG")
             || crate::dbg_flag("OVELO_APPDBG")
             || std::env::var_os("OVELO_MTRACE").is_some()
@@ -8481,6 +8489,13 @@ impl Vm {
     }
 
     fn exec_frame_inner(&mut self, loc: Loc, args: Vec<V>) -> Rt<Option<V>> {
+        static XDBG: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+        if let Some(f) = XDBG.get_or_init(|| std::env::var("OVELO_EXDBG").ok()) {
+            let eff = self.describe_method(loc.midx);
+            if f.is_empty() || eff.contains(f.as_str()) {
+                eprintln!("[exec] enter {eff}");
+            }
+        }
         static TDBG: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
         if *TDBG.get_or_init(|| std::env::var_os("OVELO_TOPMETHODS").is_some()) {
             thread_local! {
