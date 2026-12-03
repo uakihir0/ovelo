@@ -111,7 +111,7 @@ Legend:
 | TripleCamel | `com.ebaschiera.triplecamel` | 🟡 | Title bar renders; body is a small partial grey/white box, most content missing |
 | Diary (billthefarmer) | `org.billthefarmer.diary` | 🟡 | Renders real UI — nav arrows, calendar icon, search field, overflow menu, FAB — but action-bar items overlap the search field (measure defect) |
 | Notes (billthefarmer) | `org.billthefarmer.notes` | 🟢 | Real UI visually verified — toolbar vector icons (menu/new/open/search/print/share), overflow menu, FAB, themed surface all render correctly |
-| Tuner (billthefarmer) | `org.billthefarmer.tuner` | 🟢 | Real UI visually verified — title, temperament spinner, custom-view frequency grid (green ladder display) and reference sliders all render correctly |
+| Tuner (billthefarmer) | `org.billthefarmer.tuner` | 🟡 | Flaky startup race: when it survives, the full UI renders — toolbar with temperament dropdown, custom-drawn green oscilloscope grid, panel sections, seekbar — but pre-fix builds intermittently SIGSEGVed in the first frame or never materialized a window (timing-dependent; suppressed by instrumentation) |
 | Editor (billthefarmer) | `org.billthefarmer.editor` | 🟢 | Real UI visually verified — toolbar with vector action icons (edit/new/open), overflow menu, themed editing surface all render correctly on first launch |
 | Privacy Friendly Dicer (secuso) | `org.secuso.privacyfriendlydicer` | 🟢 | Real UI visually verified — welcome onboarding renders completely: title, isometric 3D die graphic with correct faces and pips, full-bleed color background, Okay button |
 | Applications Info | `com.oF2pks.applicationsinfo` | 🟡 | Toolbar with correct title renders; content area empty — installed-package enumeration unimplemented upstream |
