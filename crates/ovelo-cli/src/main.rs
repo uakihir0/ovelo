@@ -2058,6 +2058,14 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                     }
                 }
                 v.apk_res = ovelo_dexrt::res::ApkResources::open(bytes.clone()).map(Box::new);
+                if std::env::var_os("OVELO_RESDBG").is_some() {
+                    if let Some(res) = v.apk_res.as_ref() {
+                        for (aname, aattr) in [("windowNoTitle", 0x01010056u32), ("windowActionBar", 0x010102cd)] {
+                            let hit = res.style_item(v.theme_id, aattr);
+                            eprintln!("[resdbg] theme={:#x} {aname} = {:?}", v.theme_id, hit.map(|e| (e.data_type, e.data)));
+                        }
+                    }
+                }
                 v.theme_id = info
                     .manifest
                     .activity_themes

@@ -8091,6 +8091,31 @@ pub(crate) fn ta_lookup(vm: &mut Vm, h: u32, index: usize) -> Option<V> {
     if let Some(c) = crate::theme_color(vm, attr_id) {
         return Some(V::I32(c as i32));
     }
+    // Framework window-feature attrs live in the platform default
+    // theme, which no APK packages. Appcompat deliberately mirrors the
+    // framework names (`windowActionBar` etc.) so its attrs and the
+    // `android:` originals inherit through one channel — match by
+    // local name here regardless of which of the two the styleable
+    // asked for. Without this a manifest-theme-less runtime-themed app
+    // (orgzly) reads every feature bit as false and appcompat throws
+    // "does not support the current theme features".
+    if let Some(name) = res.attr_name(attr_id) {
+        let default: Option<bool> = match name {
+            "windowActionBar" => Some(true),
+            "windowNoTitle"
+            | "windowIsFloating"
+            | "windowActionBarOverlay"
+            | "windowActionModeOverlay"
+            | "windowFullscreen"
+            | "windowIsTranslucent"
+            | "windowNoDisplay"
+            | "windowShowWallpaper" => Some(false),
+            _ => None,
+        };
+        if let Some(b) = default {
+            return Some(V::I32(b as i32));
+        }
+    }
     None
 }
 
