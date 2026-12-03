@@ -349,6 +349,9 @@ fn legacy_fragment_container(vm: &Vm, activity: u32, id: i32) -> Option<u32> {
 fn pref_text_value(vm: &mut Vm, v: &ovelo_apk::manifest::Value) -> Option<String> {
     match v {
         ovelo_apk::manifest::Value::Str(text) => Some(text.clone()),
+        ovelo_apk::manifest::Value::Int(x) => Some(x.to_string()),
+        ovelo_apk::manifest::Value::Bool(x) => Some(x.to_string()),
+        ovelo_apk::manifest::Value::Float(x) => Some(x.to_string()),
         ovelo_apk::manifest::Value::Reference(id) => vm
             .apk_res
             .as_ref()
@@ -1882,6 +1885,47 @@ fn sensor_runner_run(vm: &mut Vm, args: &[V]) -> Option<Option<V>> {
     Some(None)
 }
 
+fn preference_set_default_values(vm: &mut Vm, res_id: u32) {
+    let Some(doc) = vm.apk_res.as_ref().and_then(|r| r.document(res_id)) else {
+        return;
+    };
+    let file = default_prefs_name(vm);
+    let prefs = prefs_file(vm, &file);
+    let V::Ref(ph) = prefs else { return };
+    let mut changed = false;
+    for el in doc.iter() {
+        if !el.name.ends_with("Preference") {
+            continue;
+        }
+        let Some(key) = el.android("key").and_then(|v| pref_text_value(vm, v)) else {
+            continue;
+        };
+        if key.is_empty() {
+            continue;
+        }
+        let key_v = jstr(vm, &key);
+        if map_get(vm, ph, key_v).is_some() {
+            continue;
+        }
+        let Some(def) = el
+            .android("defaultValue")
+            .and_then(|v| pref_text_value(vm, v))
+        else {
+            continue;
+        };
+        let value = if matches!(el.name.as_str(), "SwitchPreference" | "CheckBoxPreference") {
+            V::I32((def != "false" && def != "0") as i32)
+        } else {
+            jstr(vm, &def)
+        };
+        map_put(vm, ph, key_v, value);
+        changed = true;
+    }
+    if changed {
+        save_prefs(vm, &file, ph);
+    }
+}
+
 pub(crate) fn call(
     vm: &mut Vm,
     class: &str,
@@ -3352,11 +3396,16 @@ pub(crate) fn call(
         // per file so writes are visible to later readers.
         match name {
             "getDefaultSharedPreferences" => {
-                let name = format!(
-                    "{}_preferences",
-                    vm.guest_package.as_deref().unwrap_or("app")
-                );
+                let name = default_prefs_name(vm);
                 Some(Some(prefs_file(vm, &name)))
+            }
+            "setDefaultValues" => {
+                if let Some(V::I32(id)) = args.get(1).copied() {
+                    if id > 0 {
+                        preference_set_default_values(vm, id as u32);
+                    }
+                }
+                Some(None)
             }
             _ => None,
         }
