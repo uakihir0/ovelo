@@ -118,7 +118,6 @@ Legend:
 | GPS Locker | `com.github.mrrar.gps_locker` | 🟡 | Real UI with live state: Enable GPS row, Lock GPS checkbox, working Toast ("Service Started") — layout degraded (missing app bar, oversized text) |
 | Accordion (billthefarmer) | `org.billthefarmer.accordion` | 🟢 | Real UI visually verified — full instrument UI: bellows texture, button grid left+right, toolbar with settings and layout label — custom-drawn views correct |
 | Diary (billthefarmer) | `org.billthefarmer.diary` | 🟡 | Toolbar fully renders (navigation, calendar, search, overflow) plus pencil FAB; entry editing area blank — unverified whether empty-entry state is correct |
-| Tuner (billthefarmer) | `org.billthefarmer.tuner` | 🔴 | Lifecycle fully dispatches, then host process SIGSEGVs in the render loop — timing/race-dependent crash (does not reproduce under lldb), same family as Crossword |
 | Clock (fossify) | `org.fossify.clock` | 🟢 | Real UI visually verified — live ticking clock with correct current time + date, FAB, bottom tab bar (Clock/Alarm/Stopwatch/Timer) — androidx app rendering essentially perfectly, timer-driven updates work |
 | Paint (fossify) | `org.fossify.paint` | 🟢 | Real UI visually verified — Save/Clear/Share toolbar, tool icons, color picker swatch, canvas area, brush-size slider all render correctly |
 | Voice Recorder (fossify) | `org.fossify.voicerecorder` | 🟢 | Real UI visually verified — search header, empty recording list (correct initial state), mic FAB, bottom tabs (Recorder/Player/Recycle Bin) |
