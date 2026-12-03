@@ -1309,6 +1309,26 @@ pub(crate) fn value_eq(vm: &Vm, a: V, b: V) -> bool {
                     }
                     da == db && pa == pb
                 }
+                // Value-typed host objects carrying their payload in a
+                // StrBuf (Locale tags, type-specific string state) compare
+                // by content in the JDK, and `lang::hashcode` already
+                // hashes them by content — identity equality here makes
+                // freshly resolved equal instances (compose-resources
+                // locale lookups per recomposition) perpetually unequal,
+                // so snapshot state writes never dedupe and recomposition
+                // loops forever.
+                (
+                    Some(Obj::Host {
+                        desc: da,
+                        state: HostState::StrBuf(sa),
+                        ..
+                    }),
+                    Some(Obj::Host {
+                        desc: db,
+                        state: HostState::StrBuf(sb),
+                        ..
+                    }),
+                ) if da == db => sa == sb,
 
                 (
                     Some(Obj::Host {
