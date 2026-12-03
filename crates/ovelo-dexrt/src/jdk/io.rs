@@ -119,7 +119,9 @@ pub(crate) fn call(
             Vec::new()
         };
         if name == "close" {
-            if crate::dbg_flag("OVELO_FILEDBG") { eprintln!("[filedbg] stream close entered"); }
+            if crate::dbg_flag("OVELO_FILEDBG") {
+                eprintln!("[filedbg] stream close entered");
+            }
             if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(this) {
                 if matches!(state, HostState::File(_)) {
                     *state = HostState::Empty;
@@ -229,7 +231,11 @@ pub(crate) fn call(
     } else if class.ends_with("FileOutputStream;") && name == "getFD" {
         // A live descriptor carrier — sync() on it is a durability no-op
         // (host fs writes flush eagerly enough for guest purposes).
-        return Ok(Some(Some(host(vm, "Ljava/io/FileDescriptor;", HostState::Empty))));
+        return Ok(Some(Some(host(
+            vm,
+            "Ljava/io/FileDescriptor;",
+            HostState::Empty,
+        ))));
     } else if class.ends_with("FileOutputStream;") && name == "getChannel" {
         let this = match args.first() {
             Some(V::Ref(h)) => *h,
@@ -239,10 +245,17 @@ pub(crate) fn call(
             Some(Obj::Host {
                 state: HostState::File(f),
                 ..
-            }) => f.try_clone().map(HostState::File).unwrap_or(HostState::Empty),
+            }) => f
+                .try_clone()
+                .map(HostState::File)
+                .unwrap_or(HostState::Empty),
             _ => HostState::Empty,
         };
-        return Ok(Some(Some(host(vm, "Ljava/nio/channels/FileChannel;", state))));
+        return Ok(Some(Some(host(
+            vm,
+            "Ljava/nio/channels/FileChannel;",
+            state,
+        ))));
     } else if class == "Ljava/io/FileDescriptor;" && matches!(name, "sync" | "valid" | "<init>") {
         return Ok(Some(match name {
             "valid" => Some(V::I32(1)),
@@ -1330,11 +1343,121 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             }
         }
     }
+    // DataInputStream primitive reads — big-endian bytes pulled from the
+    // recorded source through the same read path (symmetric with the
+    // write side below). K-9's protobuf-adjacent decoders hit these as
+    // placeholder stubs and decoded garbage.
+    if matches!(
+        name,
+        "readShort"
+            | "readInt"
+            | "readLong"
+            | "readByte"
+            | "readUnsignedByte"
+            | "readUnsignedShort"
+            | "readChar"
+            | "readBoolean"
+            | "readFloat"
+            | "readDouble"
+    ) {
+        let nbytes: usize = match name {
+            "readByte" | "readUnsignedByte" | "readBoolean" => 1,
+            "readShort" | "readUnsignedShort" | "readChar" => 2,
+            "readInt" | "readFloat" => 4,
+            _ => 8,
+        };
+        let mut buf: Vec<u8> = Vec::with_capacity(nbytes);
+        if let Some(V::Ref(inner)) = pseudo_get(vm, this, P_DATA) {
+            if inner != 0 && inner != this {
+                for _ in 0..nbytes {
+                    match stream_call(vm, "read", &[V::Ref(inner)])? {
+                        Some(Some(v)) => {
+                            let b = i64v(v);
+                            if b < 0 {
+                                break;
+                            }
+                            buf.push(b as u8);
+                        }
+                        _ => break,
+                    }
+                }
+            }
+        }
+        if buf.len() < nbytes {
+            // EOF or no readable source: mirror the JDK contract loosely
+            // with zeros rather than trapping — callers length-check.
+            buf.resize(nbytes, 0);
+        }
+        let arr8: [u8; 8] = {
+            let mut a = [0u8; 8];
+            a[..buf.len()].copy_from_slice(&buf);
+            a
+        };
+        let out = match name {
+            "readByte" => V::I32(arr8[0] as i8 as i32),
+            "readUnsignedByte" => V::I32(arr8[0] as i32),
+            "readBoolean" => V::I32((arr8[0] != 0) as i32),
+            "readShort" => V::I32(i16::from_be_bytes([arr8[0], arr8[1]]) as i32),
+            "readChar" | "readUnsignedShort" => {
+                V::I32(u16::from_be_bytes([arr8[0], arr8[1]]) as i32)
+            }
+            "readInt" | "readFloat" => {
+                V::I32(i32::from_be_bytes([arr8[0], arr8[1], arr8[2], arr8[3]]))
+            }
+            _ => V::I64(i64::from_be_bytes(arr8)),
+        };
+        return Ok(Some(Some(out)));
+    }
+    if name == "readFully" {
+        // readFully(byte[]) / readFully(byte[], off, len) — fill from the
+        // recorded source; short reads zero-fill the tail.
+        if let (Some(&V::Ref(ba)), Some(V::Ref(inner))) =
+            (args.get(1), pseudo_get(vm, this, P_DATA))
+        {
+            let (cap, off, len) = match vm.heap.get(ba) {
+                Some(Obj::Array { data, .. }) => {
+                    let cap = data.len() as i32;
+                    let off = args.get(2).map(|v| i64v(*v)).unwrap_or(0) as i32;
+                    let len = args
+                        .get(3)
+                        .map(|v| i64v(*v))
+                        .unwrap_or(if args.len() > 2 { 0 } else { cap as i64 })
+                        as i32;
+                    (cap, off, if args.len() > 2 { len } else { cap })
+                }
+                _ => (0, 0, 0),
+            };
+            if inner != 0 && inner != this {
+                for i in 0..len.min(cap - off) {
+                    if let Ok(Some(Some(v))) = stream_call(vm, "read", &[V::Ref(inner)]) {
+                        let b = i64v(v);
+                        if b < 0 {
+                            break;
+                        }
+                        if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(ba) {
+                            let idx = (off + i) as usize;
+                            if idx < data.len() {
+                                data[idx] = V::I32(b as u8 as i8 as i32);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return Ok(Some(None));
+    }
     // DataOutputStream primitive writes — big-endian bytes forwarded
     // into the recorded sink through the same write path.
     if matches!(
         name,
-        "writeShort" | "writeInt" | "writeLong" | "writeByte" | "writeBoolean" | "writeChar" | "writeFloat" | "writeDouble"
+        "writeShort"
+            | "writeInt"
+            | "writeLong"
+            | "writeByte"
+            | "writeBoolean"
+            | "writeChar"
+            | "writeFloat"
+            | "writeDouble"
     ) {
         let bytes: Vec<u8> = match name {
             "writeShort" | "writeChar" => (i64v(args.get(1).copied().unwrap_or(V::I32(0))) as u16)
@@ -2269,8 +2392,7 @@ fn nio_file_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<
             // the move falls into a broken cross-provider copy path.
             "provider" => Some(fw_singleton(vm, "Ljava/nio/file/spi/FileSystemProvider;")),
             "getPath" => {
-                let mut out =
-                    sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+                let mut out = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
                 if let Some(V::Ref(more)) = args.get(2) {
                     if let Some(Obj::Array { data, .. }) = vm.heap.get(*more) {
                         for part in data {
@@ -2409,9 +2531,9 @@ fn nio_file_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<
         return Ok(Some(match name {
             "isDirectory" => Some(V::I32(meta.as_ref().is_some_and(|m| m.is_dir()) as i32)),
             "isRegularFile" => Some(V::I32(meta.as_ref().is_some_and(|m| m.is_file()) as i32)),
-            "isSymbolicLink" => {
-                Some(V::I32(meta.as_ref().is_some_and(|m| m.file_type().is_symlink()) as i32))
-            }
+            "isSymbolicLink" => Some(V::I32(
+                meta.as_ref().is_some_and(|m| m.file_type().is_symlink()) as i32,
+            )),
             "isOther" => Some(V::I32(0)),
             "size" => Some(V::I64(meta.as_ref().map(|m| m.len() as i64).unwrap_or(0))),
             "exists" => Some(V::I32(meta.is_some() as i32)),
@@ -2422,7 +2544,11 @@ fn nio_file_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<
                     .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
                     .map(|d| d.as_millis() as i64)
                     .unwrap_or(0);
-                Some(host(vm, "Ljava/nio/file/attribute/FileTime;", HostState::Millis(millis)))
+                Some(host(
+                    vm,
+                    "Ljava/nio/file/attribute/FileTime;",
+                    HostState::Millis(millis),
+                ))
             }
             "readAttributes" => Some(host(
                 vm,
@@ -2881,7 +3007,12 @@ fn file_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
             let dst = fspath(vm, &to);
             let r = std::fs::rename(&std_path, &dst);
             if crate::dbg_flag("OVELO_FILEDBG") {
-                eprintln!("[filedbg] renameTo {} -> {} (to={to:?}) ok={}", std_path.display(), dst.display(), r.is_ok());
+                eprintln!(
+                    "[filedbg] renameTo {} -> {} (to={to:?}) ok={}",
+                    std_path.display(),
+                    dst.display(),
+                    r.is_ok()
+                );
             }
             Some(V::I32(r.is_ok() as i32))
         }
@@ -4625,9 +4756,7 @@ fn url_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             // ...) are strings too: rebuild the composite instead of
             // dropping every part but one.
             let componentwise = args.len() >= 3
-                && args[1..]
-                    .iter()
-                    .all(|v| matches!(v, V::Ref(_) | V::I32(_)))
+                && args[1..].iter().all(|v| matches!(v, V::Ref(_) | V::I32(_)))
                 && {
                     // (URL, String) is a base+spec pair — the first arg is a
                     // URL host object, not a scheme string.
