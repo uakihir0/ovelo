@@ -1702,6 +1702,9 @@ fn stmt_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
         _ => Vec::new(),
     };
     let db = conn_of(vm, h)?;
+    if crate::dbg_flag("OVELO_SQLDBG") {
+        eprintln!("[sqldbg] stmt.{name} {} thread={}", &sql[..sql.len().min(90)], vm.cur_thread);
+    }
     Ok(match name {
         "execute" => {
             db.borrow()
