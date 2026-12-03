@@ -1381,7 +1381,7 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
             // store during construction too — before the first mutating
             // call — so even an empty subclass supports read-only
             // operations such as iterator()/size() correctly.
-            let _ = list_mut(vm, h);
+            let _ = backing_handle(vm, h, false);
             if params(sig).first() == Some(&"Ljava/util/Comparator;")
                 && is_tree_set_obj(vm, args[0])
             {
@@ -1894,19 +1894,36 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
                     l
                 }
                 None => {
-                    if crate::dbg_flag("OVELO_ITERDBG") {
-                        let cls = vm.dbg_class_of(h);
-                        let kind = match vm.heap.get(h) {
-                            Some(Obj::Host { state, .. }) => format!("host:{state:?}"),
-                            Some(Obj::Instance { fields, .. }) => {
-                                format!("inst:fields={fields:?}")
-                            }
-                            Some(Obj::Array { data, .. }) => format!("arr:{}", data.len()),
-                            other => format!("{other:?}"),
-                        };
-                        eprintln!("[iterdbg] iterator on h{h} {cls} {kind} -> dex");
+                    // Kotlin's small immutable collection implementations
+                    // extend AbstractList but keep their elements in dex
+                    // fields invisible to host backing-store snapshots.
+                    // They still satisfy the List contract through dex
+                    // size()/get(I), so materialize the iterator through
+                    // those virtual methods rather than falling into the
+                    // platform AbstractList stub (which iterates nothing).
+                    let indexed = (|| -> Option<Vec<V>> {
+                        let n = vm
+                            .call_virtual_rt(h, "size", &[])
+                            .ok()
+                            .flatten()
+                            .map(|v| i32v(v).max(0) as usize)?;
+                        if n > 100_000 {
+                            return None;
+                        }
+                        let mut out = Vec::with_capacity(n);
+                        for idx in 0..n {
+                            out.push(
+                                vm.call_virtual_rt(h, "get", &[V::I32(idx as i32)])
+                                    .ok()
+                                    .flatten()?,
+                            )
+                        }
+                        Some(out)
+                    })();
+                    match indexed {
+                        Some(l) => l,
+                        None => return Ok(None),
                     }
-                    return Ok(None);
                 }
             };
             // `listIterator(I)` starts positioned at `I` (navigation

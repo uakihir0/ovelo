@@ -269,6 +269,7 @@ pub const P_META: u64 = 0xFFFD_FEEE;
 /// `HostState`, so their `add`/`put` ops back onto a host `List`/`Map`
 /// whose handle lives under these keys.
 pub(crate) const P_LIST_BACKING: u64 = 0xFFFD_FEF1;
+pub(crate) const P_LIST_BACKING_DIRTY: u64 = 0xFFFD_F000;
 pub(crate) const P_MAP_BACKING: u64 = 0xFFFD_FEF2;
 /// `ComponentInfo.applicationInfo` — links a manifest-backed *Info to
 /// its ApplicationInfo. Separate from `P_META`: that slot is also the
@@ -1442,6 +1443,7 @@ pub(crate) fn list_mut(vm: &mut Vm, h: u32) -> Option<&mut Vec<V>> {
             // extends ArrayList`, …) mutate a lazily-minted backing
             // store — delegate fields win when the guest holds one.
             let bh = backing_handle(vm, h, false)?;
+            pseudo_set(vm, h, P_LIST_BACKING_DIRTY, V::I32(1));
             match vm.heap.get_mut(bh) {
                 Some(Obj::Host {
                     state: HostState::List(l),
@@ -1646,13 +1648,21 @@ pub(crate) fn guest_list_backing(
     // A lazily-minted mutation store (see `backing_handle`) takes
     // priority — delegate fields only describe reads.
     if let Some(V::Ref(bh)) = pseudo_get(vm, h, P_LIST_BACKING) {
-        if matches!(
-            vm.heap.get(bh),
-            Some(Obj::Host {
-                state: HostState::List(_),
-                ..
-            }) | Some(Obj::Array { .. })
-        ) {
+        // The backing store is only authoritative after a host-mediated
+        // mutation. Merely looking at a guest collection can mint an
+        // empty store before dex constructors populate their own array;
+        // treating that hollow copy as authoritative hides the real
+        // elements (KorGE `eh` does exactly this).
+        let dirty = matches!(pseudo_get(vm, h, P_LIST_BACKING_DIRTY), Some(V::I32(1)));
+        if dirty
+            && matches!(
+                vm.heap.get(bh),
+                Some(Obj::Host {
+                    state: HostState::List(_),
+                    ..
+                }) | Some(Obj::Array { .. })
+            )
+        {
             return Some((bh, 0, None, false));
         }
     }
@@ -1685,12 +1695,30 @@ pub(crate) fn guest_list_backing(
         }
     }
     let mut cands: Vec<u32> = fields
-        .values()
-        .filter_map(|v| match v {
-            V::Ref(x) if *x != 0 && *x != h => Some(*x),
+        .iter()
+        .filter_map(|(g, v)| match v {
+            V::Ref(x)
+                if *x != 0 && *x != h && *g != P_LIST_BACKING && *g != P_LIST_BACKING_DIRTY =>
+            {
+                Some(*x)
+            }
             _ => None,
         })
         .collect();
+    // Lazily minted mutation stores are synthetic ref fields beside the
+    // guest collection's real backing array. When no named size field
+    // identifies the window, prefer stores reached through a declared
+    // array field; otherwise an empty synthetic store can shadow the
+    // dense dex-backed elements of Kotlin's small collections.
+    if size_field.is_none() {
+        cands.sort_by_key(|&x| {
+            let typed_array = fields.iter().any(|(g, v)| {
+                matches!(v, V::Ref(r) if *r == x)
+                    && vm.field_type_desc(*g).is_some_and(|t| t.starts_with('['))
+            });
+            usize::from(!typed_array)
+        });
+    }
     // Immutable hash collections keep both the dense element array and
     // a sparse hash-table array in sibling fields. HashMap iteration order
     // must not decide which one is the backing store: when a logical size
@@ -1753,6 +1781,7 @@ pub(crate) fn guest_list_backing(
                     .filter_map(|(g, v)| match v {
                         V::I32(n)
                             if *n >= 0
+                                && *g != P_LIST_BACKING_DIRTY
                                 && vm.dbg_field_name(*g).rsplit('.').next() != Some("modCount")
                                 // Fixed array-backed collections carry a
                                 // boolean "trusted/exact" flag beside the
@@ -1804,7 +1833,13 @@ pub(crate) fn guest_list_backing(
                     // the empty window is never the useful read.
                     let ab = (nulls(a.min(len), b), -(b as isize));
                     let ba = (nulls(b.min(len), a), -(a as isize));
-                    if ab <= ba {
+                    if a == b {
+                        // Array-backed lists commonly carry size and
+                        // capacity as the same obfuscated integer. That
+                        // is not an offset+size pair starting past the
+                        // end of the array.
+                        (off_field, size_field) = (0, Some(a));
+                    } else if ab <= ba {
                         (off_field, size_field) = (a, Some(b));
                     } else {
                         (off_field, size_field) = (b, Some(a));
@@ -1892,7 +1927,7 @@ fn guest_map_backing(vm: &Vm, h: u32, depth: u8) -> Option<u32> {
 /// The element-store handle a guest collection/map subclass mutates
 /// through: an existing delegate field's store, or a freshly minted
 /// `ArrayList`/`HashMap` host object remembered under the pseudo key.
-fn backing_handle(vm: &mut Vm, h: u32, map: bool) -> Option<u32> {
+pub(crate) fn backing_handle(vm: &mut Vm, h: u32, map: bool) -> Option<u32> {
     let key = if map { P_MAP_BACKING } else { P_LIST_BACKING };
     if let Some(V::Ref(bh)) = pseudo_get(vm, h, key) {
         return Some(bh);
