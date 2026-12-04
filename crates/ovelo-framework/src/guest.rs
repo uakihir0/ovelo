@@ -2255,6 +2255,9 @@ impl GuestUi {
         // then marks the whole connected subtree, including GONE/INVISIBLE
         // nodes (visibility is orthogonal to attachment).
         if !info.visible {
+            if viewdbg() {
+                eprintln!("[viewdbg] skip-invisible {} h{h}", info.desc);
+            }
             return None;
         }
         let fonts = self.fonts.clone();
