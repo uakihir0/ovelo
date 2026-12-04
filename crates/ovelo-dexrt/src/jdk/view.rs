@@ -17369,6 +17369,9 @@ pub(crate) fn dialog_set_title(vm: &mut Vm, dialog: u32, value: V) {
 }
 
 pub(crate) fn dialog_show(vm: &mut Vm, dialog: u32) {
+    if crate::dbg_flag("OVELO_FRAGDBG") {
+        eprintln!("[fragdbg] dialog_show h{dialog}");
+    }
     // AOSP Dialog.show() performs the lazy onCreate(Bundle) lifecycle the
     // first time a dialog becomes visible. Custom Dialog subclasses inflate
     // their content there, so without this they scan as empty overlays.
@@ -17419,6 +17422,9 @@ pub(crate) fn dialog_show(vm: &mut Vm, dialog: u32) {
             }
             Some(panel)
         });
+    if crate::dbg_flag("OVELO_FRAGDBG") {
+        eprintln!("[fragdbg]   dialog_show h{dialog} content={content:?}");
+    }
     let Some(content) = content else {
         return;
     };
