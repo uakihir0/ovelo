@@ -1152,3 +1152,13 @@ fragment transaction commit). Verified: 105/105 dexrt tests green incl.
 (tasks.org 93383147, opensudoku 3e5505db). This completes the PR #161
 salvage inventory: every logged item is either merged or recorded as
 deferred-with-procedure.
+
+## Fragment transaction attach/detach ops (main pending)
+
+`FragmentTransaction.attach`/`detach` now execute: detach unregisters
+the fragment and tears down its view, attach re-adds it against the
+container the original add recorded (AOSP keeps the fragment registered
+through detach; this runtime unregisters, so attach re-runs the add
+path — the observable end state matches). Verified: 106/106 dexrt tests
+green incl. `fragment_detach_attach_ops_round_trip`; canonical pixels
+unchanged.
