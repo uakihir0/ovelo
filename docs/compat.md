@@ -1325,3 +1325,13 @@ keeps the UTF-16-unit semantics. Microbenchmark of the exact mechanism
 is bounded by guest string-scan volume, which the startup profile shows
 is the largest single leaf cost family (`lang::string_call` ~1.5%).
 115/115 dexrt green, canonical pixels maintained.
+
+## ASCII fast paths across string indexing ops (perf)
+
+Extended the charAt fix to the rest of the indexing family:
+`substring` counted UTF-16 units before reaching its own ASCII slice
+path; `codePointAt`/`codePointBefore` collected a full UTF-16 vector
+for what is one byte lookup on ASCII text. All three now skip the
+encode pass for ASCII (byte length == UTF-16 length, byte indexing
+exact); non-ASCII semantics unchanged. 115/115 dexrt green, canonical
+pixels maintained.
