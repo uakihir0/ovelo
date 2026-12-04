@@ -9645,6 +9645,11 @@ impl Vm {
                         self.throw_builtin("Ljava/lang/NullPointerException;", "throw null")
                     );
                 }
+                if crate::dbg_flag("OVELO_THROWDBG") {
+                    let cls = self.dbg_class_of(h);
+                    let md = self.describe_method(fr.loc.midx);
+                    eprintln!("[throwdbg] athrow {cls} from {md}");
+                }
                 // First-throw wins: a catch-all `throw` at the top of a
                 // helper (FragmentManager force-complete & co) would
                 // otherwise clobber the real origin site.
