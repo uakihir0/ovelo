@@ -3942,6 +3942,8 @@ fn classloader_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
 // ---------------------------------------------------------------------
 // Thread
 
+const P_INTERRUPTED: u32 = u32::MAX - 1050;
+
 fn thread_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     Ok(match name {
         "currentThread" => {
@@ -4010,8 +4012,24 @@ fn thread_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opt
             };
             Some(Some(V::I32(alive as i32)))
         }
-        "isDaemon" | "isVirtual" | "isInterrupted" | "interrupted" | "isCCLOverriden" => {
-            Some(Some(V::I32(0)))
+        "isDaemon" | "isVirtual" | "isCCLOverriden" => Some(Some(V::I32(0))),
+        "isInterrupted" => {
+            let flag = match args.first() {
+                Some(V::Ref(h)) => {
+                    matches!(pseudo_get(vm, *h, P_INTERRUPTED), Some(V::I32(1)))
+                }
+                _ => false,
+            };
+            Some(Some(V::I32(flag as i32)))
+        }
+        "interrupted" => {
+            // Static: current thread's flag, read-and-clear per contract.
+            let cur = vm.cur_thread;
+            let was = matches!(pseudo_get(vm, cur, P_INTERRUPTED), Some(V::I32(1)));
+            if was {
+                pseudo_set(vm, cur, P_INTERRUPTED, V::I32(0));
+            }
+            Some(Some(V::I32(was as i32)))
         }
         "holdsLock" => Some(Some(V::I32(1))),
         "activeCount" => Some(Some(V::I32(1))),
@@ -4124,6 +4142,17 @@ fn thread_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opt
             Some(None)
         }
         "sleep" => {
+            // Contract: entering sleep on an interrupted thread throws
+            // InterruptedException and clears the flag — the wakeup a
+            // cancel-joining shutdown depends on.
+            let cur = vm.cur_thread;
+            if cur != 0 && matches!(pseudo_get(vm, cur, P_INTERRUPTED), Some(V::I32(1))) {
+                pseudo_set(vm, cur, P_INTERRUPTED, V::I32(0));
+                return Err(vm.throw_builtin(
+                    "Ljava/lang/InterruptedException;",
+                    "sleep interrupted",
+                ));
+            }
             // A guest thread can't really suspend: on a worker context
             // record the requested wake time and unwind with ovelo.park
             // — the drain requeues the runnable into delayed_runnables
@@ -4206,9 +4235,31 @@ fn thread_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opt
             }
             Some(None)
         }
+        "interrupt" => {
+            // Real interruption state: interrupt was a no-op while
+            // isInterrupted/interrupted answered constant false, so
+            // cancellation idioms — worker loops polling interrupted(),
+            // shutdown-and-await executor teardown — never observed the
+            // cancel and either never terminated or never stopped
+            // processing. The flag is a pseudo on the thread object;
+            // sleep (the dominant blocking wakeup) raises
+            // InterruptedException per contract, clearing the flag.
+            if let Some(V::Ref(h)) = args.first() {
+                pseudo_set(vm, *h, P_INTERRUPTED, V::I32(1));
+                // Wake a thread parked in sleep so it observes the
+                // interrupt promptly instead of after its full delay.
+                let t = pseudo_get(vm, *h, P_TARGET).unwrap_or(V::Ref(*h));
+                if let V::Ref(r) = t {
+                    if vm.runnable_thread.get(&r) == Some(h) {
+                        vm.wake_runnable(r);
+                    }
+                }
+            }
+            Some(None)
+        }
+
         "setPriority"
         | "setDaemon"
-        | "interrupt"
         | "yield"
         | "setUncaughtExceptionHandler"
         | "setDefaultUncaughtExceptionHandler"
@@ -6211,4 +6262,94 @@ mod strbuf_utf16_tests {
             _ => panic!("array lost"),
         }
     }
+
+    // Thread.interrupt was a no-op while isInterrupted/interrupted
+    // answered constant false — cancellation idioms never observed the
+    // cancel. The flag is real per-thread state now, interrupted()
+    // read-and-clears per contract, and sleep raises
+    // InterruptedException on entry when the flag is set.
+    #[test]
+    fn thread_interrupt_flag_lifecycle_is_real() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ljava/lang/Thread;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let t = host(&mut vm, "Ljava/lang/Thread;", HostState::Empty);
+        // interrupt() marks the target.
+        let r = call(
+            &mut vm,
+            "Ljava/lang/Thread;",
+            "interrupt",
+            "()V",
+            &[t],
+        );
+        assert!(matches!(r, Ok(Some(None))), "interrupt must be handled");
+        match call(
+            &mut vm,
+            "Ljava/lang/Thread;",
+            "isInterrupted",
+            "()Z",
+            &[t],
+        ) {
+            Ok(Some(Some(V::I32(1)))) => {}
+            _ => panic!("isInterrupted must observe the flag"),
+        }
+        // A different thread is unaffected.
+        let other = host(&mut vm, "Ljava/lang/Thread;", HostState::Empty);
+        match call(
+            &mut vm,
+            "Ljava/lang/Thread;",
+            "isInterrupted",
+            "()Z",
+            &[other],
+        ) {
+            Ok(Some(Some(V::I32(0)))) => {}
+            _ => panic!("isInterrupted must be per-thread"),
+        }
+        // Static interrupted() read-and-clears the current thread.
+        // cur_thread is 0 in a bare test VM — point it at a real
+        // thread object the way the runtime does at startup.
+        let V::Ref(cur) = t else { panic!() };
+        vm.cur_thread = cur;
+        pseudo_set(&mut vm, cur, P_INTERRUPTED, V::I32(1));
+        match call(
+            &mut vm,
+            "Ljava/lang/Thread;",
+            "interrupted",
+            "()Z",
+            &[],
+        ) {
+            Ok(Some(Some(V::I32(1)))) => {}
+            _ => panic!("interrupted must observe the current thread's flag"),
+        }
+        match call(
+            &mut vm,
+            "Ljava/lang/Thread;",
+            "interrupted",
+            "()Z",
+            &[],
+        ) {
+            Ok(Some(Some(V::I32(0)))) => {}
+            _ => panic!("interrupted must clear the flag"),
+        }
+        // sleep() on an interrupted thread raises InterruptedException.
+        pseudo_set(&mut vm, cur, P_INTERRUPTED, V::I32(1));
+        let r = call(
+            &mut vm,
+            "Ljava/lang/Thread;",
+            "sleep",
+            "(J)V",
+            &[V::I64(1)],
+        );
+        assert!(r.is_err(), "sleep must throw when the flag is set");
+    }
+
 }
+
+
