@@ -2629,7 +2629,20 @@ fn math_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 >> 11) as f64
                 / (1u64 << 53) as f64,
         ),
-        "IEEEremainder" => V::F64(f64v(args[0]) % f64v(args[1])),
+        "IEEEremainder" => {
+            // IEEE 754 remainder: x - y·n where n = round(x/y) with ties
+            // to even — NOT the truncated `%` remainder.
+            let (x, y) = (f64v(args[0]), f64v(args[1]));
+            V::F64(if x.is_nan() || y.is_nan() || x.is_infinite() || y == 0.0 {
+                f64::NAN
+            } else if y.is_infinite() {
+                x
+            } else {
+                let n = (x / y).round_ties_even();
+                let r = x - y * n;
+                if r == 0.0 { r.copysign(x) } else { r }
+            })
+        }
         "copySign" => V::F64(f64v(args[0]).copysign(f64v(args[1]))),
         "scalb" => V::F64(f64v(args[0]) * 2f64.powi(i32v(args[1]))),
         "ulp" => {
