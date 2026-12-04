@@ -726,3 +726,46 @@ the correct next step is empirical re-verification of the current
 symptom inventory rather than further coroutine internals. Negative
 mtrace evidence throughout earlier entries is void for
 interface-dispatched methods; positive evidence stands.
+
+## K-9 level-2 click: hit-test fully runs but no entity is ever hit (cont.256)
+
+Decisive narrowing of the post-navigation input death, correcting several
+truncation artifacts in earlier probe readings (k9f/k9c2 logs end exactly
+at the last touch line because the process goes idle — but hit-test lines
+interleaved *before* the touch-print line are valid, since dispatch is
+synchronous):
+
+- **Hit-test traversal is fully functional post-nav**: per level-2 click,
+  `hitTest` recursion descends ~20 coordinator levels, `withinLayerBounds`
+  evaluates 29×, and the modifier-chain entity search (`headNode` /
+  `head-H91voCI`) walks 30× — the complete machinery runs.
+- **Dispatch reaches the compose internals**: `sendMotionEvent`,
+  `updatePositionCacheAndDispatch`, `getRoot` all fire post-click
+  (verified with a non-truncated capture).
+- **Full-screen sweep post-nav — including near-origin clicks (20,5) /
+  (51,5) — yields `claimed=false` everywhere**: the origin-pile /
+  coordinate-displacement theory is dead for K-9. Entities are not
+  misplaced; they are never hit at all.
+- **Yet no pointer-input modifier node ever receives an event**: the
+  lazy `pointerInputJob` launch inside `onPointerEvent` never happens
+  post-nav — no `PointerEventHandlerCoroutine.<init>`, no
+  `awaitPointerEvent`. The nodes themselves are created (inits fire),
+  `runAttachLifecycle` and `createAndInsertNodeAsChild` both fire
+  post-nav — so nodes exist, attach, and are inserted — but the
+  hit-test entity search never surfaces them.
+- **Exception census (new `OVELO_THROWDBG` instrumentation)**: post-nav
+  teardown throws are normal compose disposal noise
+  (`ForgottenCoroutineScopeException` ×31, `PointerInputResetException`
+  ×11 — old-scene scope cancellation). Zero `IllegalStateException` —
+  the "LayoutCoordinate operations valid when isAttached" throw theory
+  is dead. One `Koin NoDefinitionFoundException` — unexplored lead.
+- **kindSet computation ruled out**: `NodeKindKt.calculateNodeKindSetFrom`
+  is a pure `instanceof` chain (no reflection) operating at class level —
+  it cannot differ pre/post navigation for the same node classes.
+
+Remaining suspect: `aggregateChildKindSet` propagation during recomposition
+modifier updates (`NodeChain.structuralUpdate` — which notably fails to
+decompile in jadx, suggesting complex control flow) or coordinator-chain
+reuse mismatch: entities inserted into chains other than the ones the
+hit-test traverses. Next steps: instrument or bytecode-analyze the
+structuralUpdate insertion path and the aggregate-bit propagation.
