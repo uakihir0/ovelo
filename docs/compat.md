@@ -1394,3 +1394,14 @@ disjoint — sending dedup guards down the wrong branch. All four are
 implemented per contract (including the copy size check and rotate
 mod-normalization). Regression test pins each behavior end-to-end.
 116/116 dexrt green, canonical pixels maintained.
+
+## Semaphore counting implementation (correctness)
+
+The stub was fully inert — `acquire`/`release` no-ops, `tryAcquire`
+always true, `availablePermits` always 1 — so bounded-resource idioms
+(connection pools, bounded executors, image-loader concurrency limits)
+neither blocked nor bounded. Permits now count for real: acquire parks
+through the blocking-queue waiter machinery when exhausted and release
+wakes waiters; tryAcquire/drainPermits/availablePermits answer from the
+actual count. Regression test pins the lifecycle. 117/117 dexrt green,
+canonical pixels maintained.
