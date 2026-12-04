@@ -278,3 +278,45 @@ host. The underlying dex-semantics defect (whatever drops the path
 middle segments) may bite elsewhere, so the chain is recorded here —
 but fixing WorkManager migration itself is not worth further
 investigation time compared to the compose-convergence line.
+
+## Audit methodology: lint-driven bug classes (2026-12-04)
+
+Clippy warnings in this codebase keep resolving to real bugs — the
+warnings-zero push is an audit mechanism, not hygiene:
+
+- `ifs_same_cond` exposed a live duplicate-dispatch-arm instance: two
+  InputMethodManager chains 1000 lines apart, the first no-op'ing
+  showSoftInput/restartInput/isActive so the second chain's real
+  input-connection implementations were unreachable dead code.
+- `unreachable_pattern` catches same-block duplicate dispatch arms;
+  cross-block duplicates in the giant if-else chains do NOT surface —
+  sweep for them after every large dispatch edit by grepping the class
+  constant.
+
+Two productive audit classes, both verified with multiple instances:
+
+1. **Guard-lie**: a setter that no-ops (or a getter that ignores the
+   slot) while the getter returns a constant makes host-side `!=`
+   comparison guards (compose configurePaint) lie — they either always
+   or never fire. Fix pattern: pseudo-slot round-trips with correct
+   Android defaults. Scan: setter names in `=> Some(None)` groups
+   cross-referenced against same-class getters returning constant
+   V::I32/V::F32.
+2. **Silent-swallow**: parse/conversion paths using `unwrap_or(0)`/
+   `unwrap_or(NaN)` where the Java contract throws
+   NumberFormatException/IllegalArgumentException. Instances fixed in
+   JsonReader nextInt/Long/Double, Color.parseColor, the boxed-number
+   String constructors, and the parseInt/parseLong/parseFloat family.
+
+## Performance methodology additions
+
+- `sample <pid> 3 -file` works without sudo; use `pgrep -x ovelo`
+  (pgrep -f matches the gtimeout wrapper). "Sort by top of stack" is
+  the actionable readout; a healthy idle shows mach_msg2_trap and
+  __workq_kernreturn dominating (event-parked), any ovelo frames in
+  the top rows are busy cost.
+- String fast paths: length/charAt/substring/indexOf iterate the full
+  string per call in Unicode-aware form; ASCII byte indexing is exact
+  (byte index == char index) and vectorized. Preserve the fallback —
+  the UTF-16/scalar mismatch for non-BMP text is a separate,
+  pre-existing correctness question.
