@@ -13232,9 +13232,26 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
             | "complexToDimensionPixelOffset"
             | "complexToFloat"
             | "complexToFraction",
-        ) => Some(Some(V::F32(
-            f64v(args.get(1).copied().unwrap_or(V::F32(0.0))) as f32,
-        ))),
+        ) => {
+            // Density is modeled at exactly 1.0 (mdpi), so px/dip/sp
+            // coincide — but pt/in/mm conversions differ even then, and
+            // fractions scale by their base. The unit constants:
+            // 0=px 1=dip 2=sp 3=pt 4=in 5=mm.
+            let unit = i32v(args.first().copied().unwrap_or(V::I32(0)));
+            let value = f64v(args.get(1).copied().unwrap_or(V::F32(0.0)));
+            let scale = match unit {
+                3 => 160.0 / 72.0,
+                4 => 160.0,
+                5 => 160.0 / 25.4,
+                _ => 1.0,
+            };
+            let base = if name == "complexToFraction" {
+                f64v(args.get(3).copied().unwrap_or(V::F32(1.0)))
+            } else {
+                1.0
+            };
+            Some(Some(V::F32((value * scale * base) as f32)))
+        }
         ("Landroid/content/res/ColorStateList;", "<init>") => {
             // ColorStateList(int[][] states, int[] colors): the default
             // color is the first color entry. Keep it in the object slot
