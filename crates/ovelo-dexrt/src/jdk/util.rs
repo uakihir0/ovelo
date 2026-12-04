@@ -30,6 +30,29 @@ fn stream_items(vm: &Vm, v: V) -> Vec<V> {
     }
 }
 
+/// Numeric value of a stream item as both int and double — boxed
+/// numerics unwrap through their slot, raw scalars coerce directly.
+fn num_pair(vm: &mut Vm, v: V) -> (i64, f64) {
+    match v {
+        V::I32(i) => (i as i64, i as f64),
+        V::I64(l) => (l, l as f64),
+        V::F32(f) => (f as i64, f as f64),
+        V::F64(d) => (d as i64, d),
+        V::Ref(h) if h != 0 => {
+            if let Some(Obj::Host {
+                state: HostState::Slot(inner),
+                ..
+            }) = vm.heap.get(h)
+            {
+                num_pair(vm, *inner)
+            } else {
+                (0, 0.0)
+            }
+        }
+        _ => (0, 0.0),
+    }
+}
+
 fn stream_obj(vm: &mut Vm, items: Vec<V>) -> V {
     host(vm, "Ljava/util/stream/Stream;", HostState::List(items))
 }
@@ -603,6 +626,7 @@ pub(crate) fn call(
                 | "reduce" | "findFirst" | "findAny" | "anyMatch" | "allMatch" | "noneMatch"
                 | "min" | "max" | "sorted" | "distinct" | "limit" | "skip" | "peek" | "onClose"
                 | "close" | "isParallel" | "sequential" | "parallel" | "unordered"
+                | "sum" | "average" | "boxed" | "asLongStream" | "asDoubleStream"
                 | "iterator0" | "spliterator" => {
                     let this = args.first().copied().unwrap_or(V::Ref(0));
                     let items = stream_items(vm, this);
@@ -658,6 +682,50 @@ pub(crate) fn call(
                             let n =
                                 i64num(args.get(1).copied().unwrap_or(V::I64(0))).max(0) as usize;
                             Some(Some(stream_obj(vm, items.into_iter().skip(n).collect())))
+                        }
+                        // Primitive-specialized terminals were missing
+                        // entirely — IntStream.sum() hit the placeholder
+                        // and silently answered 0 for every numeric
+                        // reduction. The stream flavor comes from the
+                        // receiver's class; items are boxed numerics or
+                        // raw scalars in the runtime model.
+                        "sum" => {
+                            let mut isum: i64 = 0;
+                            let mut fsum: f64 = 0.0;
+                            for it in &items {
+                                let (iv, fv) = num_pair(vm, *it);
+                                isum += iv;
+                                fsum += fv;
+                            }
+                            if class.contains("IntStream") {
+                                Some(Some(V::I32(isum as i32)))
+                            } else if class.contains("DoubleStream") {
+                                Some(Some(V::F64(fsum)))
+                            } else {
+                                Some(Some(V::I64(isum)))
+                            }
+                        }
+                        "average" => {
+                            let mut fsum: f64 = 0.0;
+                            for it in &items {
+                                fsum += num_pair(vm, *it).1;
+                            }
+                            let v = if items.is_empty() {
+                                V::Ref(0)
+                            } else {
+                                V::F64(fsum / items.len() as f64)
+                            };
+                            Some(Some(host(
+                                vm,
+                                "Ljava/util/OptionalDouble;",
+                                HostState::Slot(v),
+                            )))
+                        }
+                        // boxed/asXxxStream: items already ride as boxed
+                        // numerics in the runtime model — the conversion
+                        // is the identity stream re-minted.
+                        "boxed" | "asLongStream" | "asDoubleStream" => {
+                            Some(Some(stream_obj(vm, items)))
                         }
                         "count" => Some(Some(V::I64(items.len() as i64))),
                         "toList" => {
