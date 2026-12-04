@@ -27,7 +27,6 @@ const PK_TSKEWX: u32 = 0xFFFD_FF0D;
 const PK_LETTER: u32 = 0xFFFD_FF0E;
 const PK_UNDERLINE: u32 = 0xFFFD_FF0F;
 const PK_STRIKETHRU: u32 = 0xFFFD_FF10;
-const PK_FAKEBOLD: u32 = 0xFFFD_FF11;
 const PK_ANTIALIAS: u32 = 0xFFFD_FF12;
 const PK_TYPEFACE: u32 = 0xFFFD_FF13;
 const PK_SHADER: u32 = 0xFFFD_FF14;
@@ -2493,8 +2492,7 @@ fn paint_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
         }
         // Mutators we accept but don't model: typeface, AA, filters,
         // effects, flags, spacing, skew, cap/join, hinting, variants.
-        "setAntiAlias"
-        | "setSubpixelText"
+        "setSubpixelText"
         | "setLinearText"
         | "setDither"
         | "setFilterBitmap"
@@ -2528,10 +2526,6 @@ fn paint_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
         }
         "setStrikeThruText" => {
             pseudo_set(vm, h, PK_STRIKETHRU, V::I32(i32v(arg(args, 1))));
-            Some(None)
-        }
-        "setFakeBoldText" => {
-            pseudo_set(vm, h, PK_FAKEBOLD, V::I32(i32v(arg(args, 1))));
             Some(None)
         }
         "setAntiAlias" => {
@@ -2597,7 +2591,7 @@ fn paint_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
         }
         "isUnderlineText" => Some(Some(pseudo_get(vm, h, PK_UNDERLINE).unwrap_or(V::I32(0)))),
         "isStrikeThruText" => Some(Some(pseudo_get(vm, h, PK_STRIKETHRU).unwrap_or(V::I32(0)))),
-        "isFakeBoldText" => Some(Some(pseudo_get(vm, h, PK_FAKEBOLD).unwrap_or(V::I32(0)))),
+        "isFakeBoldText" => Some(Some(pseudo_get(vm, h, PK_BOLD).unwrap_or(V::I32(0)))),
         "isElegantTextHeight" => Some(Some(V::I32(0))),
         "getTypeface" => Some(Some(pseudo_get(vm, h, PK_TYPEFACE).unwrap_or(V::Ref(0)))),
         "getStrokeMiter" => Some(Some(pseudo_get(vm, h, PK_MITER).unwrap_or(V::F32(4.0)))),
