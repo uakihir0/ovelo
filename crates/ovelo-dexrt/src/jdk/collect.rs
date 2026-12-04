@@ -2696,7 +2696,37 @@ fn map_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
             });
             Some(Some(V::I32(acc)))
         }
-        "equals" => Some(Some(V::I32(1))),
+        // Java Map.equals: same mappings — every key in either map
+        // maps to an equal value in the other. Was a constant-1 lie
+        // that made every pair of maps equal.
+        "equals" => {
+            let other = match args.get(1).copied() {
+                Some(V::Ref(o)) if o != 0 => o,
+                _ => return Ok(Some(Some(V::I32(0)))),
+            };
+            if other == h {
+                return Ok(Some(Some(V::I32(1))));
+            }
+            let pa = map_pairs(vm, h);
+            let pb = map_pairs(vm, other);
+            if pa.len() != pb.len() {
+                return Ok(Some(Some(V::I32(0))));
+            }
+            let mut eq = true;
+            'entries: for (k, v) in &pa {
+                for (k2, v2) in &pb {
+                    if elem_eq_depth(vm, *k, *k2, 1)? {
+                        if !elem_eq_depth(vm, *v, *v2, 1)? {
+                            eq = false;
+                        }
+                        continue 'entries;
+                    }
+                }
+                eq = false;
+                break;
+            }
+            Some(Some(V::I32(eq as i32)))
+        }
         // NavigableMap/SortedMap key navigation — TreeMap callers
         // (e.g. Glide's LruArrayPool keyMap.ceilingKey) depend on real
         // ordering; a placeholder non-null answer here mints lies the
