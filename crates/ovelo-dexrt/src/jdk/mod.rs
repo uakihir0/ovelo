@@ -2664,33 +2664,44 @@ fn universal(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &[V]) -> Rt<
                 (args.len() > 1 && value_eq(vm, args[0], args[1])) as i32,
             )))
         }
-        "compare" if class == "Ljava/util/Comparator;" => {
-            let mode = match args.first().copied().unwrap_or(V::Ref(0)) {
-                V::Ref(h) => slot_of(vm, h).unwrap_or(V::I32(0)),
-                _ => V::I32(0),
-            };
-            let cmp = if matches!(mode, V::I32(2)) {
-                let a = sv(vm, args[1])
-                    .unwrap_or_else(|| v_to_s(vm, args[1]))
-                    .to_lowercase();
-                let b = sv(vm, args[2])
-                    .unwrap_or_else(|| v_to_s(vm, args[2]))
-                    .to_lowercase();
-                a.cmp(&b) as i32
-            } else if let V::Ref(cmp) = mode {
-                let v = vm
-                    .call_virtual_rt(cmp, "compare", &[args[2], args[1]])?
-                    .unwrap_or(V::I32(0));
-                i32v(v)
-            } else {
-                let c = collect::natural_cmp(vm, args[1], args[2]);
-                if matches!(mode, V::I32(1)) {
-                    -c
-                } else {
-                    c
+        "reversed" if class == "Ljava/util/Comparator;" => {
+            // Wrap in the reversing mode: Ref-mode comparators dispatch
+            // with the operands swapped.
+            let inner = args.first().copied().unwrap_or(V::Ref(0));
+            Some(Some(host(vm, class, HostState::Slot(inner))))
+        }
+        "thenComparing" if class == "Ljava/util/Comparator;" => {
+            // Copy the source comparator's mode/extractor and link the
+            // next comparator as the tie-break chain.
+            let c = host(vm, class, HostState::Empty);
+            if let (Some(V::Ref(src)), V::Ref(ch)) = (args.first().copied(), c) {
+                if let Some(m) = slot_of(vm, src) {
+                    if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(ch) {
+                        *state = HostState::Slot(m);
+                    }
                 }
+                if let Some(f) = pseudo_get(vm, src, collect::P_CMP_KEYFN) {
+                    pseudo_set(vm, ch, collect::P_CMP_KEYFN, f);
+                }
+                if let Some(next) = args.get(1).copied() {
+                    pseudo_set(vm, ch, collect::P_CMP_CHAIN, next);
+                }
+            }
+            Some(Some(c))
+        }
+        "compare" if class == "Ljava/util/Comparator;" => {
+            // Delegate host comparators to the shared implementation —
+            // it covers natural/reverse/case-insensitive modes plus the
+            // comparing() key extractor and thenComparing chains.
+            let this_h = match args.first().copied() {
+                Some(V::Ref(h)) => h,
+                _ => 0,
             };
-            Some(Some(V::I32(cmp)))
+            if let Some(cmp) = collect::host_comparator_cmp(vm, this_h, args[1], args[2])? {
+                Some(Some(V::I32(cmp)))
+            } else {
+                Some(Some(V::I32(collect::natural_cmp(vm, args[1], args[2]))))
+            }
         }
         "getClass" => {
             let d = class_of(vm, args[0]);
