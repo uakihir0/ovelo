@@ -946,15 +946,20 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
         }
         "equalsIgnoreCase" => {
             let n = sv(vm, args[1]).unwrap_or_default();
-            Some(V::I32(t.eq_ignore_ascii_case(&n) as i32))
+            // Unicode case folding, not ASCII-only: Java folds per char.
+            let fold = |s: &str| s.chars().flat_map(|c| c.to_lowercase()).collect::<String>();
+            Some(V::I32((t.len() == n.len() && fold(&t) == fold(&n)) as i32))
         }
         "compareTo" => {
             let n = sv(vm, args[1]).unwrap_or_default();
-            Some(V::I32(t.cmp(&n) as i32))
+            // UTF-16 unit ordering — byte order diverges where non-BMP
+            // scalars (lead surrogates) sort before U+E000..U+FFFF.
+            Some(V::I32(super::collect::java_string_cmp(&t, &n)))
         }
         "compareToIgnoreCase" => {
             let n = sv(vm, args[1]).unwrap_or_default();
-            Some(V::I32(t.to_lowercase().cmp(&n.to_lowercase()) as i32))
+            let fold = |s: &str| s.chars().flat_map(|c| c.to_lowercase()).collect::<String>();
+            Some(V::I32(super::collect::java_string_cmp(&fold(&t), &fold(&n))))
         }
         "contentEquals" => {
             let n = sv(vm, args[1]).unwrap_or_default();

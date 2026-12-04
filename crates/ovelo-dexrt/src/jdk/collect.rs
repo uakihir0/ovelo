@@ -1298,7 +1298,7 @@ fn numeric_cmp_value(a: V, b: V) -> Option<i32> {
     }
 }
 
-fn java_string_cmp(a: &str, b: &str) -> i32 {
+pub(crate) fn java_string_cmp(a: &str, b: &str) -> i32 {
     let x: Vec<u16> = a.encode_utf16().collect();
     let y: Vec<u16> = b.encode_utf16().collect();
     x.cmp(&y) as i32
