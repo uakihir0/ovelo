@@ -3610,6 +3610,8 @@ impl Vm {
         // recycle live memory, so both halves of every word count —
         // the V::Ref(u32) payload's offset inside its enum cell is
         // layout-dependent.
+        let precise_len = roots.len();
+        let mut scan_roots: Vec<u32> = Vec::new();
         let heap_len = self.heap.len();
         for (r, (start, end)) in self.worker_stack_ranges.clone() {
             // Narrow to the used region: frames grow down from base, so
@@ -3632,11 +3634,28 @@ impl Vm {
                 for half in [w & 0xffff_ffff, w >> 32] {
                     // Handles are slot index + 1: valid range 1..=len.
                     if half != 0 && half <= heap_len {
-                        roots.push(half as u32);
+                        scan_roots.push(half as u32);
                     }
                 }
             }
         }
+        if crate::dbg_flag("OVELO_GCPAIRS") {
+            // Measure conservative-scan false pinning: reachability from
+            // precise roots alone vs with the scan roots added. Handles
+            // are dense small integers, so any loop counter or index in
+            // a suspended frame can pin a random slot.
+            let precise_reach = self.heap.count_reachable(roots.iter().copied());
+            let total_reach = self
+                .heap
+                .count_reachable(roots.iter().copied().chain(scan_roots.iter().copied()));
+            eprintln!(
+                "[gcpairs] precise={precise_reach} with_scan={total_reach} scan_roots={} pinned_extra={}",
+                scan_roots.len(),
+                total_reach.saturating_sub(precise_reach)
+            );
+            let _ = precise_len;
+        }
+        roots.extend(scan_roots);
         roots.extend(extra_roots);
         let freed = self.heap.collect(roots);
         // Evict bookkeeping for objects this collect just reclaimed —
@@ -10761,6 +10780,32 @@ mod tests {
     // integer collects and its table entry is evicted (measured leak:
     // 10,810 interned integers = 64% of the post-collect live heap on
     // tasks.org idle).
+    // count_reachable powers the scan-pinning measurement: a root set
+    // that references an object chain counts exactly the reachable
+    // objects, and dropping the root drops the count.
+    #[test]
+    fn count_reachable_reflects_rootedness() {
+        let c = cls("LT;", vec![]);
+        let (bytes, _ix) = build(&[c]);
+        let mut v = vm(bytes);
+        let inner = v.alloc_host("Ljava/lang/Object;", crate::value::HostState::Empty);
+        let outer = v.alloc_host(
+            "Ljava/lang/Object;",
+            crate::value::HostState::Slot(V::Ref(inner)),
+        );
+        let _noise = v.alloc_host("Ljava/lang/Object;", crate::value::HostState::Empty);
+        let rooted = v.heap.count_reachable([outer]);
+        let unrooted = v.heap.count_reachable([]);
+        assert!(
+            rooted >= 2,
+            "outer+inner reachable through the slot: {rooted}"
+        );
+        assert!(
+            rooted > unrooted,
+            "unrooted noise must not count: rooted={rooted} unrooted={unrooted}"
+        );
+    }
+
     // The collection trigger must key off occupied slots (live +
     // uncollected garbage), not the never-shrinking slot-array
     // high-water mark: freed slots are recycled without len growing, so
