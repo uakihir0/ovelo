@@ -455,3 +455,17 @@ those); (b) MF-class interception requires structure-based detection
 field and fragment-list fields) or offset-level tracing, not class
 names; (c) the legacy `android.app` interception already drives full
 lifecycle correctly — keep it as-is.
+
+## 2026-12-04 — counter: performRestore is not the missing piece
+
+FRAGDBG on counter shows the same R8 pattern as Material Files: a
+headless legacy fragment (`Lxz;`, container 0) added by tag,
+`getSupportFragmentManager` null, and — decisive — ZERO save/restore
+traffic of any kind in normal operation (no `performRestore`,
+`onViewStateRestored`, or state-save calls anywhere in the trace).
+Fragment-level performRestore wiring is therefore speculative for this
+app: nothing exercises it because fragments are never recreated with
+saved state in a simple run. Counter's real defect remains the
+click-conversion leaf documented earlier (OnTouchListener fires, dex
+listener internals never reach setText) — a dex-execution problem
+inside the listener body or its callees, not lifecycle delivery.
