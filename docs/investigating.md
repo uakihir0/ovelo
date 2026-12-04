@@ -1093,3 +1093,21 @@ completions vs creations over a fixed window post-typing; if creation
 never stops, it's a reschedule loop (coroutine-completion leaf), if it
 stops, it's plain interpreter slowness. Either way this explains both
 the minutes-long dialog interactions and the cont.275 residual spin.
+
+## cont.287 — entropy storm REFUTED: bounded per-keystroke work, interpreter slowness is the perf root
+
+Post-hoc counts on kp17: `getEntropyStrength$1` created exactly 16
+times — one per keystroke — `asyncResult$1` twice, result objects 9.
+Creation is BOUNDED, not a reschedule storm: the repeating tail is a
+legitimate backlog draining slowly. The perf root is therefore plain
+interpreter cost amplified by reactive fan-out — every keystroke spawns
+a multi-coroutine entropy recomputation (getStringEntropy, zxcvbn-style
+estimation, color mapping) that costs orders of magnitude more
+interpreted than on-device. 72/113 post-OK lines being entropy residue
+fits backlog draining, not a loop. OPEN: whether the backlog ever fully
+drains (the persistent 98% residual spin suggests either an enormous
+constant factor or a slow retrigger source — cursor blink invalidate →
+watcher re-fire would be a true loop; unverified). PERF FIX DIRECTIONS:
+(a) dex execution speed (AOT coverage of coroutine/math-heavy paths),
+(b) watcher/entropy retrigger audit — cursor blink or layout passes
+must not re-fire text watchers.
