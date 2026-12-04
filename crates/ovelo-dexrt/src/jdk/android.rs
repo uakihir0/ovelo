@@ -3,6 +3,7 @@
 #![allow(unsafe_code)]
 
 use super::*;
+use std::ffi::c_void;
 use crate::value::{
     CanvasOp, HostState, JsonFrame, JsonReaderState, JsonValue, Obj, PaintState, V,
 };
@@ -3791,7 +3792,7 @@ pub(crate) fn call(
                     // thread itself, and the pipe fds are non-blocking
                     // (sh_pipe2 honours the Linux flags), so a ready
                     // probe means the read below cannot block either.
-                    poll(&mut pfd, 1, 0) > 0
+                    poll(&mut pfd as *mut OsPollFd as *mut c_void, 1, 0) > 0
                         && pfd.revents & (OS_POLLIN | OS_POLLHUP) != 0
                 };
                 if !ready {
@@ -3804,7 +3805,7 @@ pub(crate) fn call(
                     eprintln!("[osdbg] read fd={fd} len={len}");
                 }
                 let mut tmp = vec![0u8; len as usize];
-                let n = unsafe { read(fd, tmp.as_mut_ptr(), len as usize) };
+                let n = unsafe { read(fd, tmp.as_mut_ptr() as *mut c_void, len as usize) };
                 if n <= 0 {
                     return Ok(Some(Some(V::I32(if n == 0 { 0 } else { -1 }))));
                 }
@@ -3899,7 +3900,7 @@ pub(crate) fn call(
                 let n = if pfds.is_empty() {
                     0
                 } else {
-                    unsafe { poll(pfds.as_mut_ptr(), pfds.len() as u32, timeout) }
+                    unsafe { poll(pfds.as_mut_ptr() as *mut c_void, pfds.len() as u32, timeout) }
                 };
                 let mut ready = 0i32;
                 for (i, pfd) in pfds.iter().enumerate() {
@@ -3963,7 +3964,7 @@ pub(crate) fn call(
                         }
                     }
                 }
-                let n = unsafe { write(fd, tmp.as_ptr(), tmp.len()) };
+                let n = unsafe { write(fd, tmp.as_ptr() as *const c_void, tmp.len()) };
                 Some(Some(V::I32(if n < 0 { -1 } else { n as i32 })))
             }
             "close" => {
@@ -12696,9 +12697,9 @@ extern "C" {
     fn libc_pipe(fds: *mut i32) -> i32;
     #[link_name = "socketpair"]
     fn libc_socketpair(domain: i32, typ: i32, protocol: i32, fds: *mut i32) -> i32;
-    fn poll(fds: *mut OsPollFd, nfds: u32, timeout: i32) -> i32;
-    fn read(fd: i32, buf: *mut u8, n: usize) -> isize;
-    fn write(fd: i32, buf: *const u8, n: usize) -> isize;
+    fn poll(fds: *mut c_void, nfds: u32, timeout: i32) -> i32;
+    fn read(fd: i32, buf: *mut c_void, n: usize) -> isize;
+    fn write(fd: i32, buf: *const c_void, n: usize) -> isize;
     fn close(fd: i32) -> i32;
     #[link_name = "lseek"]
     fn libc_lseek(fd: i32, offset: i64, whence: i32) -> i64;
