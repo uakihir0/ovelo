@@ -5662,6 +5662,13 @@ pub(crate) fn call(
             pseudo_set(vm, this, key, listener);
             if key == P_LISTENER && listener != V::Ref(0) {
                 pseudo_set(vm, this, P_CLICKABLE, V::I32(1));
+                if crate::dbg_flag("OVELO_TOUCHDBG") {
+                    eprintln!(
+                        "[touchdbg] click-listener h{this} {} <- l{:?}",
+                        vm.dbg_class_of(this),
+                        listener
+                    );
+                }
             }
             Some(match ret(sig) {
                 "V" => None,
