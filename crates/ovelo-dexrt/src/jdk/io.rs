@@ -5460,21 +5460,33 @@ fn url_codec(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
             })
             .collect::<String>()
     } else {
-        let mut out = String::new();
-        let mut it = t.chars().peekable();
-        while let Some(c) = it.next() {
-            if c == '%' {
-                let h: String = it.by_ref().take(2).collect();
-                if let Ok(n) = u8::from_str_radix(&h, 16) {
-                    out.push(n as char);
+        // %XX bytes are UTF-8 — decode the byte stream, not per-byte
+        // Latin-1 chars (multi-byte input like %E3%81%82 must reassemble).
+        let mut bytes: Vec<u8> = Vec::with_capacity(t.len());
+        let tb = t.as_bytes();
+        let mut i = 0;
+        while i < tb.len() {
+            match tb[i] {
+                b'%' if i + 3 <= tb.len() => {
+                    if let Ok(n) = u8::from_str_radix(&t[i + 1..i + 3], 16) {
+                        bytes.push(n);
+                        i += 3;
+                    } else {
+                        bytes.push(b'%');
+                        i += 1;
+                    }
                 }
-            } else if c == '+' {
-                out.push(' ');
-            } else {
-                out.push(c);
+                b'+' => {
+                    bytes.push(b' ');
+                    i += 1;
+                }
+                _ => {
+                    bytes.push(tb[i]);
+                    i += 1;
+                }
             }
         }
-        out
+        String::from_utf8_lossy(&bytes).into_owned()
     };
     Some(Some(jstr(vm, &out)))
 }
