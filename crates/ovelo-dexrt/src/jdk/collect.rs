@@ -6989,6 +6989,44 @@ mod park_drain_tests {
         }
     }
 
+    // mapping's downstream collector was dropped — every mapping()
+    // answered a list.
+    #[test]
+    fn mapping_downstream_counting_reduces() {
+        let (bytes, _ix) = build(&[C {
+            ext: false, class: "Ltest/Mfn;", sup: None, ifaces: &[], sfields: &[], ifields: &[],
+            methods: vec![M {
+                name: "apply", ret: "Ljava/lang/Object;", params: &["Ljava/lang/Object;"],
+                is_virtual: true, regs: 3, ins: 2, outs: 0,
+                insns: vec![0x0012, 0x0011], tries: vec![], lits: &[],
+            }],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let f = V::Ref(vm.instantiate("Ltest/Mfn;").expect("mapper"));
+        let sc = "Ljava/util/stream/Stream;";
+        let cc = "Ljava/util/stream/Collectors;";
+        let items: Vec<V> = (0..4).map(|k| crate::jdk::boxed_integer(&mut vm, k)).collect();
+        let st = crate::jdk::host(&mut vm, sc, crate::value::HostState::List(items));
+        let counting = match crate::jdk::call(&mut vm, cc, "counting", "", &[]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("counting unresolved"),
+        };
+        let coll = match crate::jdk::call(&mut vm, cc, "mapping", "", &[f, counting]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("mapping unresolved"),
+        };
+        match crate::jdk::call(&mut vm, sc, "collect", "", &[st, coll]) {
+            Ok(Some(Some(V::Ref(h)))) => match vm.heap.get(h) {
+                Some(crate::value::Obj::Host {
+                    state: crate::value::HostState::Slot(crate::value::V::I64(4)),
+                    ..
+                }) => {}
+                _ => panic!("mapping+counting must reduce to boxed 4"),
+            },
+            _ => panic!("collect must answer the downstream reduction"),
+        }
+    }
+
     // partitioningBy used "true"/"false" STRING keys — map.get(Boolean.TRUE)
     // missed every bucket — and downstream collectors were dropped.
     #[test]

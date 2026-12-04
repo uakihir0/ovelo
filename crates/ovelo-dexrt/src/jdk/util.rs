@@ -465,7 +465,7 @@ pub(crate) fn call(
                             // groupingBy(classifier, downstream): the
                             // second argument is the downstream collector
                             // reducing each bucket.
-                            if matches!(name, "groupingBy" | "partitioningBy") {
+                            if matches!(name, "groupingBy" | "partitioningBy" | "mapping") {
                                 if let Some(d) = args.get(1).copied() {
                                     pseudo_set(vm, ch, P_COLLECTOR_ARG2, d);
                                 }
@@ -763,9 +763,12 @@ pub(crate) fn call(
                                         Some(Some(jstr(vm, &parts.join(&sep))))
                                     }
                                     "mapping" => {
-                                        // arg carries the mapper function;
-                                        // downstream is always a list
-                                        // collector in practice.
+                                        // arg carries the mapper function.
+                                        // The downstream collector was
+                                        // silently dropped — everything
+                                        // answered a list — so
+                                        // groupingBy(c, mapping(f, counting()))
+                                        // and friends never reduced.
                                         let mut out = Vec::new();
                                         if let Some(V::Ref(f)) = arg {
                                             for it in items {
@@ -773,6 +776,24 @@ pub(crate) fn call(
                                                     vm.call_virtual_rt(f, "apply", &[it])?
                                                 {
                                                     out.push(m);
+                                                }
+                                            }
+                                        }
+                                        let downstream = match coll {
+                                            Some(V::Ref(ch)) => pseudo_get(vm, ch, P_COLLECTOR_ARG2),
+                                            _ => None,
+                                        };
+                                        if let Some(V::Ref(dh)) = downstream {
+                                            if dh != 0 {
+                                                let stream = stream_obj(vm, out.clone());
+                                                if let Ok(Some(Some(reduced))) = crate::jdk::call(
+                                                    vm,
+                                                    "Ljava/util/stream/Stream;",
+                                                    "collect",
+                                                    "",
+                                                    &[stream, V::Ref(dh)],
+                                                ) {
+                                                    return Ok(Some(Some(reduced)));
                                                 }
                                             }
                                         }
