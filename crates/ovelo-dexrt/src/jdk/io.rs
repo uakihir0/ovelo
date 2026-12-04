@@ -3774,7 +3774,22 @@ fn matcher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
         }
         "find" => {
             let from = if args.len() > 1 {
-                i32v(args[1]).max(0) as usize
+                // find(int) input is UTF-16 units — convert to scalar.
+                let u = i32v(args[1]).max(0) as usize;
+                if text.is_ascii() {
+                    u
+                } else {
+                    let mut units = 0usize;
+                    let mut idx = 0usize;
+                    for c in text.chars() {
+                        if units + c.len_utf16() as usize > u {
+                            break;
+                        }
+                        units += c.len_utf16() as usize;
+                        idx += 1;
+                    }
+                    idx
+                }
             } else {
                 pseudo_get(vm, h, P_RX_FROM)
                     .map(|v| i32v(v).max(0) as usize)
