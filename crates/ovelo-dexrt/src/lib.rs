@@ -9545,6 +9545,14 @@ impl Vm {
                 _ => V::I32(val as i32),
             });
         }
+        if crate::dbg_flag("OVELO_FILLDBG") {
+            let hex: String = vals
+                .iter()
+                .take(16)
+                .map(|v| format!("{:02x}", crate::jdk::i64v(*v) as u8))
+                .collect();
+            eprintln!("[fillarr] h{h} n={} {hex}", vals.len());
+        }
         match self.heap.get_mut(h) {
             Some(Obj::Array { data, .. }) if data.len() == vals.len() => {
                 *data = vals;
