@@ -1216,3 +1216,18 @@ cost model (occupied-proportional trigger, 2.7-5.5ms scan) is the right
 lever and already landed. This profile is the reference baseline for any
 future allocation work. Verified: 110/110 dexrt tests green; canonical
 pixels unchanged (tasks.org efd489ab, opensudoku 3e5505db).
+
+## Scan caching + honest GC cost accounting (main pending)
+
+Per-coroutine scan roots are now cached per resume generation — a
+suspended coroutine's stack cannot change, so rescanning is pure waste
+until it resumes. Measured on tasks.org idle: 8/10 coroutines served
+from cache. The measurement also settled the remaining GC cost
+question: the coroutine scan itself is only **0.04-0.09ms** after the
+earlier SP narrowing; the 2.6-5.5ms per collection is entirely
+mark/sweep over the 30-70k occupied heap. At one collection per ~500
+frames this is ~0.1-0.2% UI-thread overhead — not worth deeper
+optimization; GC work is closed unless a workload shows otherwise.
+Verified: 111/111 dexrt tests green incl.
+`gc_scan_cache_invalidates_on_resume_generation` (stale-cache reuse and
+post-resume re-rooting both pinned); canonical pixels unchanged.
