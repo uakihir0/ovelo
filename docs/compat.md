@@ -380,3 +380,16 @@ wrong for circular clips.
   unhandled — void methods must `return Some(None)`. Fixed class-wide
   (BitSet.set/clear/flip unreachable, File/JSONObject/JSONArray ctors
   double-executing) with regression tests.
+
+### 2026-12-04 FAB tap evidence (fresh, post-cap binary)
+
+Fresh probe with the 24x re-drive cap binary: pre-tap capture md5
+93383147 (valid non-black tasks.org render — first composition is
+non-black), post-tap md5 identical — zero visual change. tasks.db
+mtime unchanged across the tap (epoch 1796313791, hours stale) and no
+-wal file exists: no Room insert executes. Consistent with the frozen
+executor-dispatch leaf — evidence recorded, not re-investigated.
+The MF fragment-state-machine/host-container leaf and its fix
+requirements stand as recorded in the app table above (dex fragment
+state machine never dispatches lifecycle; fix requires offset-level
+tracing or host-layer interception of androidx fragment transactions).
