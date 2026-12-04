@@ -1377,3 +1377,9 @@ ordering, natural sorting) allocated two unit vectors per comparison.
 ASCII byte order is identical to UTF-16 unit order, so ASCII now
 compares the byte slices directly; non-ASCII keeps the exact semantics.
 115/115 dexrt green, canonical pixels maintained.
+
+## compareToIgnoreCase ASCII fast path (perf)
+
+Byte-wise ASCII folding without either fold allocation — closes the
+string comparison family sweep. 115/115 dexrt green, canonical pixels
+maintained.
