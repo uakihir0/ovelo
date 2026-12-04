@@ -1157,3 +1157,25 @@ the single remaining leaf for BOTH apps' post-interaction silence.
 NEXT PROBE: mtrace the coroutine machinery (kotlinx/coroutines +
 keepass viewmodel classes) in the post-OK window — does
 confirmMainCredential or the viewmodel scope ever execute?
+
+## cont.291 — password extraction chain audited: getChars implemented, length() is the next suspect
+
+kp18 (MTRACE=kotlinx/coroutines): coroutine machinery is HEALTHY —
+CoroutineScheduler$Worker findTask/pollGlobalQueues/trySteal all
+active, CancellableContinuationImpl.dispatchResume/tryResume/
+completeResume present, AbstractCoroutine completions fire. The
+coroutine-continuation hypothesis weakens substantially. kp17
+cross-check: validateAndApprove NEVER appears although lambda$6 enters
+— so the lambda bails or silent-fails BEFORE the viewmodel call.
+jadx: the lambda reads `editText.length()` to size the char array,
+then `getText().getChars(0, len, cArr, 0)`. getChars host
+implementation is complete and correct (cs_text extraction, utf16,
+bounds checks). REMAINING SUSPECTS in order: (1) `length()` on the
+EditText — if it answers 0 the array is empty and validation trivially
+rejects regardless of insertion — CHECK whether the host/dex length()
+path reads the same P_TEXT; (2) findViewById returning the WRONG view
+instance (e.g. the outer PasswordEditView vs inner EditText) so
+length/getText read a different object than the one insertion wrote;
+(3) lambda$6 reaching validateAndApprove but mtrace missing it
+(virtual-resolution artifact) — cheapest to rule out by checking
+whether OTHER direct viewmodel calls appear in kp17.
