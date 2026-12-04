@@ -1897,7 +1897,23 @@ fn boxed_call(
             };
             Some(Some(V::I32(same as i32)))
         }
-        "hashCode" if matches!(args[0], V::Ref(_)) => Some(Some(v_hash(prim(vm, args[0])))),
+        "hashCode" if matches!(args[0], V::Ref(_)) => {
+            // Boolean instance hashCode is 1231/1237 per Java — the
+            // primitive slot alone can't distinguish it from Integer.
+            let is_bool = match args[0] {
+                V::Ref(h) => matches!(
+                    vm.heap.get(h),
+                    Some(Obj::Host { desc, .. }) if desc == "Ljava/lang/Boolean;"
+                ),
+                _ => false,
+            };
+            if is_bool {
+                let b = i32v(prim(vm, args[0])) != 0;
+                Some(Some(V::I32(if b { 1231 } else { 1237 })))
+            } else {
+                Some(Some(v_hash(prim(vm, args[0]))))
+            }
+        }
         "compareTo" => {
             let c = compare_prims(
                 prim(vm, args[0]),

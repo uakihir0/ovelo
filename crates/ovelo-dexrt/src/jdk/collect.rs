@@ -4042,9 +4042,15 @@ fn hash_inner(vm: &Vm, v: V) -> V {
                 V::I32(hv)
             }
             Some(Obj::Host {
+                desc,
                 state: HostState::Slot(v),
                 ..
             }) => match v {
+                // Boolean.hashCode is 1231/1237, not 1/0 — the slot
+                // value alone can't carry that, so the type tag decides.
+                V::I32(i) if desc == "Ljava/lang/Boolean;" => {
+                    V::I32(if *i != 0 { 1231 } else { 1237 })
+                }
                 V::I32(i) => V::I32(*i),
                 V::I64(i) => V::I32((i ^ (i >> 32)) as i32),
                 _ => V::I32(0),
