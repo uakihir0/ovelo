@@ -1798,17 +1798,44 @@ constraint cancellations 1->0, and work completions 0 -> ~37 per 14s
 window (BackupWork/RefreshWork/NotificationSchedulerWork/RemoteConfigWork
 run to SUCCESS).
 
-Remaining churn leaf (evidence gathered):
+Remaining churn leaf — mechanism CONFIRMED by black-box experiment
+(2026-12-05):
 
-- tasks.org BackupWork/RefreshWork still cycle at several iterations
-  per second, most schedules with zero latency.
-- The GUEST computes correct initial delays: setMinimumLatency is
-  called only a handful of times per run with sane values (~12h, ~22h,
-  ~5s) — the initial periodic enqueues are correct and sit pending.
-- The zero-latency flood therefore comes from a reschedule path that
-  never passes setMinimumLatency (interruption retry/replace cascade),
-  not from broken guest time math — TZ=UTC does not change the churn.
-- Open question: why the in-flight worker is re-cancelled after its
-  REPLACE-successor is enqueued with a 22h delay instead of the chain
-  quiescing. Next probe: correlate the schedule lines with the
-  SystemJobService fire path and the androidx backoff computation.
+- tasks.org is open source; the reschedule logic is
+  `WorkManagerImpl.scheduleBackup`: target =
+  `newDateTime(last_backup).plusDays(1).millis.coerceAtMost(midnight())`,
+  i.e. min(lastBackup+1day, start-of-tomorrow). `enqueueUnique` computes
+  `delay = time - currentTimeMillis()` and skips setInitialDelay when
+  delay <= 0 — zero initial_delay rows are the signature of a target in
+  the past. RefreshWork follows the same pattern with a caller-supplied
+  timestamp.
+- SharedPreferences reads are NOT broken: OVELO_PREFDBG shows
+  `getLong("last_backup")` returning the exact fresh written value, and
+  the write lands in the XML on every completion.
+- DECISIVE EXPERIMENT: with `last_backup` seeded two days in the FUTURE
+  (so lastBackup+1day is ~3 days out and cannot be the binding
+  constraint in the min), the loop is unchanged — 62 BackupWork
+  executions in 12 seconds. Therefore `midnight()` itself evaluates to
+  a time in the PAST in ovelo; coerceAtMost then always selects it, the
+  delay is always <= 0, and every completion reschedules for immediate
+  execution — an endless zero-delay loop fed by the workers' own
+  scheduleNext calls.
+- Root cause candidate in the runtime's java.time implementation: the
+  representation models are inconsistent across classes. java.util.Date
+  and LocalDate/LocalDateTime store REAL epoch millis and apply
+  host_tz_offset_ms at civil-field read time, while ZonedDateTime stores
+  WALL-INFLATED millis (now_ms + offset) and `toInstant` returns the
+  inflated value unchanged. Any conversion path that treats wall-inflated
+  millis as civil input and then subtracts the zone offset once more
+  (atZone / toEpochSecond do subtract) nets an instant shifted back by
+  the offset — tomorrow's midnight computed up to 9h early in JST lands
+  in the past for most of the day. The earlier "TZ=UTC does not change
+  the churn" observation is inconsistent with this and needs re-
+  verification (the env may not have propagated to the tz lookup).
+- NEXT UNIT: unify the java.time representation on real epoch millis
+  with the offset applied exactly once at civil-field boundaries
+  (LocalDate/LocalTime/LocalDateTime/ZonedDateTime/Instant/atStartOfDay/
+  atZone/toInstant/toEpochSecond), with a regression test that
+  round-trips civil<->instant in a non-UTC zone and a probe reproducing
+  the midnight() arithmetic. Then re-run the future-seeded last_backup
+  experiment: BackupWork executions per 12s should drop to ~1.
