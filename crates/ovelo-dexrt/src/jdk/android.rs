@@ -15955,7 +15955,7 @@ fn prefs_file(vm: &mut Vm, file: &str) -> V {
         unreachable!()
     };
     if std::env::var("OVELO_PREFDBG").is_ok() {
-        eprintln!("prefdbg load file={file} entries={}", entries_len(&vm, h));
+        eprintln!("prefdbg load file={file} entries={}", entries_len(vm, h));
     }
     vm.prefs_files.insert(file.to_string(), h);
     V::Ref(h)

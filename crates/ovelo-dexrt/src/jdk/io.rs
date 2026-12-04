@@ -1609,10 +1609,10 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 // length prefix
                 let mut lenb = [0u8; 2];
                 let mut got = 0usize;
-                for i in 0..2usize {
+                for slot in lenb.iter_mut() {
                     let one = vec![V::Ref(inner)];
                     if let Ok(Some(Some(V::I32(x)))) = stream_call(vm, "read", &one) {
-                        if x >= 0 { lenb[i] = x as u8; got += 1; }
+                        if x >= 0 { *slot = x as u8; got += 1; }
                     }
                 }
                 if got == 2 {

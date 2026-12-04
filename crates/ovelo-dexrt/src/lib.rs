@@ -3653,8 +3653,10 @@ impl Vm {
                 for o in self.heap.iter_objs() {
                     match o {
                         Obj::Host { desc, .. } if desc == "Ljava/lang/Integer;" => hostint += 1,
-                        Obj::Instance { class_idx, .. } => {
-                            if self.type_desc_of(*class_idx).map(|d| d == "Ljava/lang/Integer;").unwrap_or(false) { instint += 1; }
+                        Obj::Instance { class_idx, .. }
+                            if self.type_desc_of(*class_idx).map(|d| d == "Ljava/lang/Integer;").unwrap_or(false) =>
+                        {
+                            instint += 1;
                         }
                         _ => {}
                     }
