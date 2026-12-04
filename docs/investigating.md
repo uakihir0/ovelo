@@ -1306,3 +1306,23 @@ identity (panel=0/missing). FIX SKETCH for timing: defer the actual
 rewiring — or better, make getButton resilient by scanning the dialog
 object graph for the synthesized buttons; for identity: canonicalize
 the dialog handle through P_POPUP_ROOT.
+
+## cont.298 — the real last leaf: dex getButton shadows the host arm and reads a never-built controller
+
+kp25 decisive negative evidence: the dialog_button_ref instrumentation
+NEVER PRINTS — the host arm is never even called. Reason: the dialog is
+now an androidx-class object and androidx.appcompat.app.AlertDialog has
+a real dex getButton implementation — virtual resolution prefers it
+over the host base arm. The dex implementation reads mAlert's
+mButtonPositive field — but the object is host-allocated, the dex
+AlertDialog constructor never ran, no AlertController instance exists
+in its object graph, so the field is null and getButton returns null —
+exactly the NPE observed. This also explains why the
+link_alert_controller_buttons injection never fires: there is no
+controller instance to find from the host dialog. FIX OPTIONS: (a)
+force host precedence for getButton when the receiver is a host dialog
+with P_DIALOG_PANEL — contained but special-casey; (b) synthesize a
+minimal AlertController object graph at dialog creation so dex field
+reads resolve — architecturally cleaner, more work; (c) fix the root —
+make dex installContent/setupButtons survive so the real wiring runs —
+deepest, benefits everything. Recommend (a) now + track (c).
