@@ -6989,6 +6989,64 @@ mod park_drain_tests {
         }
     }
 
+    // groupingBy downstream collectors were dropped — buckets answered
+    // raw item lists instead of the downstream reduction.
+    #[test]
+    fn grouping_by_downstream_counting_reduces_buckets() {
+        let (bytes, _ix) = build(&[C {
+            ext: false, class: "Ltest/Cf2;", sup: None, ifaces: &[], sfields: &[], ifields: &[],
+            methods: vec![M {
+                name: "apply", ret: "Ljava/lang/Object;", params: &["Ljava/lang/Object;"],
+                is_virtual: true, regs: 3, ins: 2, outs: 0,
+                insns: vec![0x0012, 0x0011], tries: vec![], lits: &[],
+            }],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let cf = V::Ref(vm.instantiate("Ltest/Cf2;").expect("classifier"));
+        let sc = "Ljava/util/stream/Stream;";
+        let cc = "Ljava/util/stream/Collectors;";
+        let items: Vec<V> = (0..3).map(|k| crate::jdk::boxed_integer(&mut vm, k)).collect();
+        let st = crate::jdk::host(&mut vm, sc, crate::value::HostState::List(items));
+        let counting = match crate::jdk::call(&mut vm, cc, "counting", "", &[]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("counting unresolved"),
+        };
+        let coll = match crate::jdk::call(&mut vm, cc, "groupingBy", "", &[cf, counting]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("groupingBy unresolved"),
+        };
+        let out = match crate::jdk::call(&mut vm, sc, "collect", "", &[st, coll]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("collect unresolved"),
+        };
+        // single null-key bucket must hold the COUNT (boxed 3), not a list
+        if let V::Ref(mh) = out {
+            let entries = match vm.heap.get(mh) {
+                Some(crate::value::Obj::Host {
+                    state: crate::value::HostState::Map(m),
+                    ..
+                }) => m.clone(),
+                _ => vec![],
+            };
+            assert_eq!(entries.len(), 1, "constant classifier must produce one bucket");
+            let (_k, v) = &entries[0];
+            match v {
+                V::Ref(vh) => match vm.heap.get(*vh) {
+                    Some(crate::value::Obj::Host {
+                        state: crate::value::HostState::Slot(crate::value::V::I64(3)),
+                        ..
+                    }) => {}
+                    Some(crate::value::Obj::Host {
+                        state: crate::value::HostState::Slot(crate::value::V::I32(3)),
+                        ..
+                    }) => {}
+                    _ => panic!("bucket must reduce to count 3, not the raw list"),
+                },
+                _ => panic!("bucket value must be an object"),
+            }
+        }
+    }
+
     // collect(Collector) answered the stream itself.
     #[test]
     fn stream_collect_with_collectors_executes() {
