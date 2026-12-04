@@ -3388,11 +3388,32 @@ fn collections_static(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V
             Some(None)
         }
         "binarySearch" => {
+            // Contract: a miss returns -(insertion point) - 1, not -1 —
+            // callers use the encoding to insert in sorted order.
+            // Natural ordering assumed (comparator overload TODO).
             let idx = match args[0] {
-                V::Ref(h) => list_ref(vm, h)
-                    .and_then(|l| l.iter().position(|e| value_eq(vm, *e, args[1])))
-                    .map(|i| i as i32)
-                    .unwrap_or(-1),
+                V::Ref(h) => {
+                    let items = list_snapshot(vm, h).unwrap_or_default();
+                    let mut lo = 0usize;
+                    let mut hi = items.len();
+                    let mut found: Option<usize> = None;
+                    while lo < hi {
+                        let mid = (lo + hi) / 2;
+                        let c = natural_cmp(vm, items[mid], args[1]);
+                        if c == 0 {
+                            found = Some(mid);
+                            break;
+                        } else if c < 0 {
+                            lo = mid + 1;
+                        } else {
+                            hi = mid;
+                        }
+                    }
+                    match found {
+                        Some(i) => i as i32,
+                        None => -((lo as i32) + 1),
+                    }
+                }
                 _ => -1,
             };
             Some(Some(V::I32(idx)))
