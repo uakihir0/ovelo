@@ -2628,7 +2628,15 @@ fn universal(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &[V]) -> Rt<
         // Object.equals; let the collections module implement it. Treating
         // it as identity makes two freshly copied empty input arrays differ,
         // which breaks Compose `rememberSaveable` across recompositions.
-        "equals" if class != "Ljava/util/Arrays;" && !lang::primitive_type(class) => {
+        // Classes with content equality implemented in their own modules
+        // (UUID bits, Uri string form) must fall through — the universal
+        // identity fallback otherwise shadows them (the compareTo shadow
+        // class of bug).
+        "equals" if class != "Ljava/util/Arrays;"
+            && class != "Ljava/util/UUID;"
+            && !desc_is_a(class, "Landroid/net/Uri;")
+            && !lang::primitive_type(class) =>
+        {
             // Host collections reaching this universal fallback are
             // instances whose virtual dispatch never found the platform
             // override (the class isn't in any dex) — but java.util
