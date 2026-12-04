@@ -470,23 +470,32 @@ struct DexReport {
     cause: String,
 }
 
-fn verify_dexes(bytes: &[u8], info: &ApkInfo) -> Result<Vec<DexReport>, OveloError> {
+fn verify_dexes(
+    bytes: &[u8],
+    info: &ApkInfo,
+) -> Result<(Vec<DexReport>, Vec<(String, DexFile)>), OveloError> {
     let (_cd, entries) = parse_central_directory(bytes, &ZipLimits::default())?;
     let mut out = Vec::new();
+    let mut parsed = Vec::new();
     for d in &info.dex_entries {
         let e = entries
             .iter()
             .find(|e| &e.name == d)
             .ok_or_else(|| err("cli.dex.missing"))?;
         let raw = read_entry(bytes, e)?;
-        let r = DexFile::open(raw).and_then(|f| f.verify());
+        // Parse once, verify once — the parsed files are reused for the
+        // runtime below instead of a second full parse per dex.
+        let r = DexFile::open(raw);
         out.push(DexReport {
             name: d.clone(),
             ok: r.is_ok(),
-            cause: r.err().map(|e| e.cause().to_string()).unwrap_or_default(),
+            cause: r.as_ref().err().map(|e| e.cause().to_string()).unwrap_or_default(),
         });
+        if let Ok(f) = r {
+            parsed.push((d.clone(), f));
+        }
     }
-    Ok(out)
+    Ok((out, parsed))
 }
 
 /// Disassemble the methods of `class` (descriptor like
@@ -1822,7 +1831,8 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
     let bytes = store.apk_bytes(&rec)?;
     let info = inspect_apk(&bytes)?;
     // Launch pipeline pieces that exist today: dex parse + verify.
-    let dexes = verify_dexes(&bytes, &info)?;
+    let (dexes, parsed_dexes) = verify_dexes(&bytes, &info)?;
+    let mut parsed_dexes = Some(parsed_dexes);
     let bad: Vec<&str> = dexes
         .iter()
         .filter(|d| !d.ok)
@@ -1938,13 +1948,21 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                 // index space — a method defined in classes2.dex resolves
                 // from an invoke in classes.dex. Put the launcher-defining
                 // dex first so its refs become canonical identities.
-                let mut dex_files: Vec<DexFile> = Vec::new();
-                for e in entries
-                    .iter()
-                    .filter(|e| e.name.starts_with("classes") && e.name.ends_with(".dex"))
-                {
-                    dex_files.push(DexFile::open(read_entry(&bytes, e)?)?);
-                }
+                let mut dex_files: Vec<DexFile> = match parsed_dexes.take() {
+                    Some(files) => files.into_iter().map(|(_, f)| f).collect(),
+                    // Worker restart: the first attempt consumed the
+                    // pre-parsed files — reparse from the apk bytes.
+                    None => {
+                        let mut v = Vec::new();
+                        for e in entries
+                            .iter()
+                            .filter(|e| e.name.starts_with("classes") && e.name.ends_with(".dex"))
+                        {
+                            v.push(DexFile::open(read_entry(&bytes, e)?)?);
+                        }
+                        v
+                    }
+                };
                 if dex_files.is_empty() {
                     return Err(err("cli.dex.missing"));
                 }
@@ -2750,7 +2768,7 @@ fn cmd() -> Result<(), OveloError> {
         Cmd::Diagnose { apk, json } => {
             let bytes = read_apk(&apk)?;
             let info = inspect_apk(&bytes)?;
-            let dexes = verify_dexes(&bytes, &info)?;
+            let (dexes, _) = verify_dexes(&bytes, &info)?;
             let sig = if info.signed_v2_or_v3 {
                 "v2/v3"
             } else {
