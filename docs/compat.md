@@ -585,3 +585,16 @@ further symptom-level work.
   ((int)(f + 0.5f)) while getDimensionPixelOffset keeps truncation —
   both truncating landed padding sized with rounding one pixel off.
   tasks.org baseline pixel-identical.
+
+### 2026-12-04 paint batch follow-ups
+
+- Typeface/shader/maskFilter/pathEffect/xfermode round-trip through
+  pseudo slots (dispatch-only; rendering does not consult them).
+- Dedup lesson: the batch initially introduced shadowed duplicate
+  arms for setFakeBoldText/setAntiAlias — the compiler's unreachable
+  pattern warnings caught them; fakeBold now consistently uses
+  PK_BOLD (the pre-existing setter key), antiAlias carved out of the
+  no-op setter group. Warning audits after every edit batch remain
+  the net for this class.
+- applyDimension unit scaling, getDimensionPixelSize rounding —
+  recorded in the dimension section above.
