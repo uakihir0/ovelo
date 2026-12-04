@@ -1038,3 +1038,9 @@ Client `java.net.Socket` is mature (eager/lazy connect, TLS, timeouts, shared st
 - **Content provider mutation routing** — `insert`/`delete`/`update`/`bulkInsert` dispatch to the registered guest provider by uri authority (was: silent null/0), with unrouted authorities falling back cleanly. Regression: `content_provider_mutation_routing_reaches_guest_provider` (94th test).
 
 All: 94/94 dexrt + 24/24 apk tests green, clippy `-D warnings` clean, canonical pixels unchanged.
+
+## Salvaged PR #161 units, batch 3 (2026-12-04, main 6ec278a1)
+
+- **Platform Spinner dropdown end-to-end** — `setOnItemSelectedListener` previously dropped the listener silently (no-op stub) and a Spinner tap never opened a dropdown. Spinners are now clickable in touch dispatch; a tap materializes the adapter rows as a popup anchored below the closed spinner (reusing the popup-root machinery so outside taps dismiss through the shared path); a row tap updates `P_ADAPTERVIEW_SELECTED_POS`, refreshes the closed-row display, delivers `onItemSelected(parent, row, position, itemId)` with the adapter's `getItemId`, and dismisses the dropdown. Regression: `spinner_row_click_updates_selection_and_fires_on_item_selected` (96th test) — dex listener records the position argument through real `iput` bytecode. Verified: 96/96 tests green, clippy `-D warnings` clean, canonical pixels (tasks.org efd489ab, sudoku 3e5505db) unchanged.
+
+Remaining #161 inventory: document picker intents (GET_CONTENT/OPEN_DOCUMENT — needs a native host panel, large), legacy fragment transactions (substantial infra exists), notification actions (no host notification surface — presentation-only, deprioritized), coordinator scrolling, legacy preference screens, zero-width text readability, capacitor local web assets.
