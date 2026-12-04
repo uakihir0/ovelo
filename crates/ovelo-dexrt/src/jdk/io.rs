@@ -4328,8 +4328,15 @@ fn simple_format_impl(vm: &mut Vm, fmt: &str, args: &[V]) -> String {
                     .collect::<String>()
                     .parse()
                     .unwrap_or(0);
-                if width > t.len() {
-                    let pad = width - t.len();
+                // Width counts characters, not bytes — `t.len()` is the
+                // UTF-8 byte length and over-counts non-ASCII.
+                let clen = if t.is_ascii() {
+                    t.len()
+                } else {
+                    t.chars().count()
+                };
+                if width > clen {
+                    let pad = width - clen;
                     if left {
                         format!("{t}{}", " ".repeat(pad))
                     } else {
