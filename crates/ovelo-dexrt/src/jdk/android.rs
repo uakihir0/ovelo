@@ -5571,6 +5571,17 @@ pub(crate) fn call(
         // keeps compose's accessibility branches on the cheap path.
         match name {
             "isEnabled" | "isTouchExplorationEnabled" => Some(Some(V::I32(0))),
+            // Compose's AndroidComposeView constructor chains through
+            // this for its accessibility delegate — a dispatch hole here
+            // unwinds the whole view creation and the app composes
+            // nothing (jotdown). No services are ever enabled.
+            "getEnabledAccessibilityServiceList"
+            | "getInstalledAccessibilityServiceList"
+            | "getAccessibilityServiceList" => Some(Some(host(
+                vm,
+                "Ljava/util/ArrayList;",
+                HostState::List(vec![]),
+            ))),
             _ => Some(None),
         }
     } else if class.starts_with("Landroid/graphics/")
