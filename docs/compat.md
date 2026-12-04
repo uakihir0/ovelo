@@ -993,3 +993,21 @@ this segment: GC unblocking via conservative coroutine-stack scan
 17.3k → 6.5k), scan narrowing to used stack region (68.9ms → 5.7ms per
 collect). Deferred FAB-tap / MF-listing real-device procedures are
 recorded in their entries above; no further investigation here.
+
+### SurfaceHolder canvas reuse (2026-12-04, c0df8449)
+lockCanvas minted a fresh host Canvas object per call while already
+caching the bitmap — per-frame churn for surface-drawn apps (games and
+animated canvas apps lock every frame). Android does not guarantee a new
+canvas per lock; the canvas is now cached on the holder beside the bitmap
+and reused, retargeted each lock. Kicker-item bookkeeping confirmation:
+the park/drain invariant is verbatim at the UPDATE 265 entry ('any
+binary-layout change perturbs the latent park/drain race; no unpark
+variant mergeable until it is fixed') — no further unpark attempts;
+FAB-tap post-cap evidence (screenshot md5, wal absence, executor-enqueue
+analysis, first-composition result) is recorded at the Dec 4 entries with
+the exact reproduction procedure; MF listing leaf (fragment state machine
+never dispatching lifecycle, host-container reconciliation requirements)
+is recorded in the MF entry; session docs for CPU 94.3%→4.2%,
+zero-redrive cap, depth-0 deadlock, Matcher.find fallback, void-arm
+collapse, input harness, stub 2456→0, FileSystemException repro-harness
+are all present in their entries.
