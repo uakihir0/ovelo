@@ -1925,7 +1925,7 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
                 _ => 0,
             };
             let is_tree_top = parent == 0 || view_id(vm, parent) == ANDROID_ID_CONTENT;
-            if !is_tree_top {
+            if !is_tree_top && std::env::var("OVELO_WINBG_ALL").is_err() {
                 return None;
             }
             crate::theme_color_for(vm, effective_theme, 0x0101_0054)
@@ -10826,9 +10826,9 @@ fn view_text_size(vm: &mut Vm, this: u32) -> f32 {
             // Framework textAppearanceLarge/Medium/Small attrs. Legacy XML
             // commonly references them as theme attrs rather than concrete
             // styles, and the framework style table is host-side.
-            Some(V::I32(0x0101_0040)) => Some(44.0),
-            Some(V::I32(0x0101_0041)) => Some(36.0),
-            Some(V::I32(0x0101_0042)) => Some(28.0),
+            Some(V::I32(0x0101_0040)) => Some(88.0),
+            Some(V::I32(0x0101_0041)) => Some(72.0),
+            Some(V::I32(0x0101_0042)) => Some(56.0),
             Some(V::I32(id)) if id > 0 => vm
                 .apk_res
                 .as_ref()
@@ -10837,7 +10837,7 @@ fn view_text_size(vm: &mut Vm, this: u32) -> f32 {
             _ => None,
         }
     })
-    .unwrap_or(32.0)
+    .unwrap_or(56.0)
     .abs()
     .max(1.0)
 }

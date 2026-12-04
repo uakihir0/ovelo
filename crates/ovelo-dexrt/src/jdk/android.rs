@@ -13330,7 +13330,7 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
         // scaledDensity = density × fontScale; fontScale is 1.0 without
         // accessibility scaling, so sp units scale exactly like dp at
         // xhdpi — a hardcoded 1.0 shrinks every sp dimension to half.
-        ("Landroid/util/DisplayMetrics;", "scaledDensity") => Some(Some(V::F32(2.0))),
+        ("Landroid/util/DisplayMetrics;", "scaledDensity") => Some(Some(V::F32(4.0))),
         ("Landroid/util/DisplayMetrics;", _) => None,
         ("Landroid/content/res/TypedArray;", "getString" | "getText") => {
             let found = ta_index(vm, args).and_then(|(h, i)| view::ta_lookup(vm, h, i));
