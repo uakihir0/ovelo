@@ -325,32 +325,35 @@ fn date_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             HostState::Millis(millis_of(vm, args[0])),
         ))),
         "toString" => Some(Some(jstr(vm, &date_to_string(ms)))),
+        // Deprecated Date getters read in the local (host) zone per
+        // the Java contract — the UTC reading shifted wall-clock uses
+        // by the zone offset.
         "getYear" => {
-            let (y, ..) = ms_fields(ms);
+            let (y, ..) = ms_fields(ms + host_tz_offset_ms(ms));
             Some(Some(V::I32((y - 1900) as i32)))
         }
         "getMonth" => {
-            let (_, mo, ..) = ms_fields(ms);
+            let (_, mo, ..) = ms_fields(ms + host_tz_offset_ms(ms));
             Some(Some(V::I32((mo - 1) as i32)))
         }
         "getDate" => {
-            let (_, _, d, _, _, _, _) = ms_fields(ms);
+            let (_, _, d, _, _, _, _) = ms_fields(ms + host_tz_offset_ms(ms));
             Some(Some(V::I32(d as i32)))
         }
         "getDay" => {
-            let days = ms.div_euclid(86_400_000);
+            let days = (ms + host_tz_offset_ms(ms)).div_euclid(86_400_000);
             Some(Some(V::I32(((days + 4).rem_euclid(7)) as i32)))
         }
         "getHours" => {
-            let (_, _, _, h, _, _, _) = ms_fields(ms);
+            let (_, _, _, h, _, _, _) = ms_fields(ms + host_tz_offset_ms(ms));
             Some(Some(V::I32(h as i32)))
         }
         "getMinutes" => {
-            let (_, _, _, _, mi, _, _) = ms_fields(ms);
+            let (_, _, _, _, mi, _, _) = ms_fields(ms + host_tz_offset_ms(ms));
             Some(Some(V::I32(mi as i32)))
         }
         "getSeconds" => {
-            let (_, _, _, _, _, s, _) = ms_fields(ms);
+            let (_, _, _, _, _, s, _) = ms_fields(ms + host_tz_offset_ms(ms));
             Some(Some(V::I32(s as i32)))
         }
         "hashCode" => Some(Some(V::I32((ms ^ (ms >> 32)) as i32))),
@@ -1759,6 +1762,33 @@ fn localdatetime_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V
 mod tests {
     use super::*;
     use ovelo_dex::testdex::*;
+
+    // Deprecated Date getters read UTC instead of the local zone.
+    #[test]
+    fn date_deprecated_getters_read_in_host_zone() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ljava/util/Date;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let epoch = host(&mut vm, "Ljava/util/Date;", HostState::Millis(0));
+        let getter = |vm: &mut Vm, name: &str| {
+            match crate::jdk::call(vm, "Ljava/util/Date;", name, "", &[epoch]) {
+                Ok(Some(Some(V::I32(v)))) => v,
+                _ => panic!("{name} unresolved"),
+            }
+        };
+        // At epoch 0 UTC the local hour is exactly the zone offset's
+        // whole hours (mod 24) — the relationship holds in every zone.
+        let expect_h = (host_tz_offset_ms(0) / 3_600_000).rem_euclid(24) as i32;
+        assert_eq!(getter(&mut vm, "getHours"), expect_h, "getHours must read in the host zone");
+        assert_eq!(getter(&mut vm, "getMinutes"), (host_tz_offset_ms(0) / 60_000).rem_euclid(60) as i32);
+    }
 
     // java.time's now() factories used the raw UTC instant — in
     // east-of-Greenwich zones LocalDate.now() yielded yesterday for
