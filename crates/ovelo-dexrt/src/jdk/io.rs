@@ -5269,7 +5269,47 @@ fn format_call(vm: &mut Vm, name: &str, args: &[V]) -> Result<Option<Option<V>>,
         "getDecimalSeparator" => Some(Some(V::I32('.' as i32))),
         "getGroupingSeparator" => Some(Some(V::I32(',' as i32))),
         "get2DigitYearStart" | "set2DigitYearStart" => Some(Some(V::Ref(0))),
-        "parseObject" => Some(Some(V::Ref(0))),
+        "parseObject" => {
+            // Constant null failed every number parse through the
+            // programmatic entry. Parse the leading numeric run
+            // (sign, digits, one decimal point, grouping commas).
+            let t = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+            let mut end = 0usize;
+            let mut seen_digit = false;
+            let mut seen_dot = false;
+            for (i, c) in t.trim_start().char_indices() {
+                match c {
+                    '-' | '+' if i == 0 => end = i + 1,
+                    '0'..='9' => {
+                        seen_digit = true;
+                        end = i + 1;
+                    }
+                    '.' if !seen_dot => {
+                        seen_dot = true;
+                        end = i + 1;
+                    }
+                    ',' => end = i + 1,
+                    _ => break,
+                }
+            }
+            let body: String = t.trim_start()[..end].replace(',', "");
+            if !seen_digit || body.is_empty() {
+                Some(Some(V::Ref(0)))
+            } else if seen_dot {
+                match body.parse::<f64>() {
+                    Ok(d) => Some(Some(V::F64(d))),
+                    Err(_) => Some(Some(V::Ref(0))),
+                }
+            } else {
+                match body.parse::<i64>() {
+                    Ok(l) => {
+                        let b = host(vm, "Ljava/lang/Long;", HostState::Slot(V::I64(l)));
+                        Some(Some(b))
+                    }
+                    Err(_) => Some(Some(V::Ref(0))),
+                }
+            }
+        }
         _ => None,
     })
 }
@@ -11340,4 +11380,45 @@ mod sdf_tests {
             _ => panic!("lenient parse must roll over out-of-range fields"),
         }
     }
+    // NumberFormat.parseObject answered constant null.
+    #[test]
+    fn number_format_parse_object_parses_leading_numeric() {
+        let c = ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        };
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[c]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let fmt = host(
+            &mut vm,
+            "Ljava/text/DecimalFormat;",
+            HostState::StrBuf("#,##0".into()),
+        );
+        let s = crate::jdk::jstr(&mut vm, "1,234");
+        match format_call(&mut vm, "parseObject", &[fmt, s]) {
+            Ok(Some(Some(v))) => {
+                let inner = match v {
+                    V::Ref(h) => crate::jdk::slot_of(&vm, h).unwrap_or(V::I64(0)),
+                    x => x,
+                };
+                assert!(matches!(inner, V::I64(1234)), "grouped int must parse, got non-1234");
+            }
+            _ => panic!("parseObject unresolved"),
+        }
+        let s2 = crate::jdk::jstr(&mut vm, "2.5");
+        match format_call(&mut vm, "parseObject", &[fmt, s2]) {
+            Ok(Some(Some(V::F64(d)))) => assert!((d - 2.5).abs() < 1e-9),
+            Ok(Some(Some(V::Ref(h)))) => {
+                let inner = crate::jdk::slot_of(&vm, h);
+                assert!(matches!(inner, Some(V::F64(_))), "decimal must parse");
+            }
+            _ => panic!("decimal parseObject unresolved"),
+        }
+    }
+
 }
