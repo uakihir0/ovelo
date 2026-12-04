@@ -6720,6 +6720,36 @@ mod park_drain_tests {
     // Semaphore was fully inert: acquire/release no-ops, tryAcquire
     // always true, availablePermits always 1 — bounded-resource idioms
     // neither blocked nor bounded. Pin the counting semantics.
+    // compute with a null-returning remapping function must remove the
+    // entry — dex null written through const/4 materializes as I32(0),
+    // which the null check must recognize (root fix in is_null).
+    #[test]
+    fn map_compute_null_result_removes_entry() {
+        let (bytes, _ix) = build(&[C {
+            ext: false, class: "Ltest/NullBi;", sup: None, ifaces: &[], sfields: &[], ifields: &[],
+            methods: vec![M {
+                name: "apply", ret: "Ljava/lang/Object;", params: &["Ljava/lang/Object;", "Ljava/lang/Object;"],
+                is_virtual: true, regs: 4, ins: 3, outs: 0,
+                // const/4 v0,#0; return-object v0 — I32(0)-materialized null
+                insns: vec![0x0012, 0x0011], tries: vec![], lits: &[],
+            }],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let f = vm.instantiate("Ltest/NullBi;").expect("fn");
+        let mc = "Ljava/util/HashMap;";
+        let k = crate::jdk::jstr(&mut vm, "k");
+        let v = crate::jdk::boxed_integer(&mut vm, 1);
+        let mv = crate::jdk::host(&mut vm, mc, crate::jdk::HostState::Map(vec![(k, v)]));
+        match crate::jdk::call(&mut vm, mc, "compute", "", &[mv, k, V::Ref(f)]) {
+            Ok(_) => {}
+            Err(_) => panic!("compute threw"),
+        }
+        match crate::jdk::call(&mut vm, mc, "size", "", &[mv]) {
+            Ok(Some(Some(V::I32(0)))) => {}
+            _ => panic!("null compute result must remove the entry"),
+        }
+    }
+
     // Map.forEach/replaceAll were silent no-ops.
     #[test]
     fn map_replace_all_transforms_entries() {

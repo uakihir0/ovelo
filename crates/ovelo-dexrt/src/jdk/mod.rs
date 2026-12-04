@@ -357,7 +357,10 @@ pub(crate) fn now_nanos() -> i64 {
 }
 
 pub(crate) fn is_null(v: V) -> bool {
-    matches!(v, V::Ref(0))
+    // dex registers are untyped: null written through const/4/const/16
+    // stays I32(0) in the register even when it flows into object-typed
+    // code, so both zero shapes mean null in object contexts.
+    matches!(v, V::Ref(0) | V::I32(0))
 }
 
 pub(crate) fn i32v(v: V) -> i32 {
