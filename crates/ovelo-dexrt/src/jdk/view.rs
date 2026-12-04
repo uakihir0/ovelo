@@ -17639,6 +17639,60 @@ fn dialog_root_for_view(vm: &Vm, view: u32) -> Option<(u32, u32)> {
     None
 }
 
+/// Fallback frame sweep for dialog subtrees. The dex onLayout chain is
+/// race-prone for dialog panels: when it straggles, descendants keep
+/// frame=None forever because group_layout_fallback skips P_POPUP_ROOT
+/// children once the panel is attached — so no later pass ever rescues
+/// them. This sweep only fills nodes the proper machinery missed: a
+/// container whose children are ALL frameless gets one group_layout_fallback
+/// pass; containers with even one framed child are left untouched so
+/// correct dex layout is never disturbed. Recurses the whole subtree.
+fn ensure_subtree_frames(vm: &mut Vm, h: u32) {
+    let l = pint(vm, h, P_LEFT);
+    let t = pint(vm, h, P_TOP);
+    let r = pint(vm, h, P_RIGHT);
+    let b = pint(vm, h, P_BOTTOM);
+    if r - l > 0 && b - t > 0 {
+        let kids = children(vm, h);
+        let any_framed = kids.iter().any(|c| {
+            if let V::Ref(ch) = c {
+                *ch != 0 && pint(vm, *ch, P_RIGHT) - pint(vm, *ch, P_LEFT) > 0
+            } else {
+                false
+            }
+        });
+        if !any_framed && kids.len() > 1 {
+            group_layout_fallback(vm, h, l, t, r, b);
+        }
+        if !any_framed && kids.len() == 1 {
+            // Single-child nested containers (the common dialog chain:
+            // FrameLayout > FrameLayout > …) need no layout policy — the
+            // child fills the parent's content box. Children frames are
+            // parent-content-relative, so the origin is (0,0).
+            if let Some(V::Ref(ch)) = kids.first() {
+                if *ch != 0
+                    && pint(vm, *ch, P_RIGHT) - pint(vm, *ch, P_LEFT) <= 0
+                    && pseudo_get(vm, *ch, P_POPUP_ROOT).is_none()
+                {
+                    let cw = (pint(vm, *ch, P_MEAS_W) & 0x00FF_FFFF).min(r - l);
+                    let chh = (pint(vm, *ch, P_MEAS_H) & 0x00FF_FFFF).min(b - t);
+                    frame_set(vm, *ch, 0, 0, if cw > 0 { cw } else { r - l }, if chh > 0 { chh } else { b - t });
+                }
+            }
+        }
+    }
+    for c in children(vm, h) {
+        if let V::Ref(ch) = c {
+            if ch != 0
+                && !view_is_gone(vm, ch)
+                && pseudo_get(vm, ch, P_POPUP_ROOT).is_none()
+            {
+                ensure_subtree_frames(vm, ch);
+            }
+        }
+    }
+}
+
 fn layout_dialog_root(vm: &mut Vm, dialog: u32, root: u32) {
     let content = match pseudo_get(vm, root, P_DIALOG_CONTENT) {
         Some(V::Ref(h)) if h != 0 => h,
@@ -17718,6 +17772,7 @@ fn layout_dialog_root(vm: &mut Vm, dialog: u32, root: u32) {
     vm.view_roots.push(root);
     pseudo_set(vm, root, P_POPUP_ROOT, V::Ref(dialog));
     pseudo_set(vm, dialog, P_POPUP_ROOT, V::Ref(root));
+    ensure_subtree_frames(vm, root);
     mark_layout_requested(vm, root);
     if crate::dbg_flag("OVELO_FRAGDBG") {
         let n = children(vm, parent).len();
