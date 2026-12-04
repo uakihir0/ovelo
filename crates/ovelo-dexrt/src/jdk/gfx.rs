@@ -23,6 +23,7 @@ const PK_BOLD: u32 = 0xFFFD_FF05;
 const PK_CFILTER: u32 = 0xFFFD_FF06;
 const PK_CFCOLOR: u32 = 0xFFFD_FF07;
 const PK_BLEND: u32 = 0xFFFD_FF08;
+pub(crate) const PK_SHADER: u32 = 0xFFFD_FF09;
 pub(crate) const PK_CW: u32 = 0xFFFD_FF10;
 pub(crate) const PK_CH: u32 = 0xFFFD_FF11;
 /// `new Canvas(bitmap)`: the backing bitmap handle — drawBitmap
@@ -113,8 +114,21 @@ pub(crate) fn paint_state(vm: &Vm, v: V) -> PaintState {
         Some(v) if enum_name(vm, v).as_deref() == Some("CLEAR") => 1,
         _ => 0,
     };
+    // ovelo cannot execute shaders (AGSL RuntimeShader or gradients).
+    // A shader-bearing paint in real Android takes ALL its color from the
+    // shader — its base color is irrelevant and typically never set,
+    // leaving the default opaque black. Rendering that black produces
+    // large black blobs over content (chompass's AmbientWax background
+    // shader). Degrade gracefully to transparent instead: the underlying
+    // scene already carries the base background, so dropping the shader
+    // layer is the closest visual approximation available.
+    let has_shader = matches!(pseudo_get(vm, h, PK_SHADER), Some(V::Ref(s)) if s != 0);
     PaintState {
-        argb: gi(PK_COLOR, 0xFF00_0000u32 as i32),
+        argb: if has_shader {
+            0
+        } else {
+            gi(PK_COLOR, 0xFF00_0000u32 as i32)
+        },
         tint_argb,
         text_size: gf(PK_TSIZE, 12.0),
         text_scale_x: gf(PK_TSCALEX, 1.0),
@@ -2350,7 +2364,6 @@ fn paint_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
         | "setStrokeMiter"
         | "setMaskFilter"
         | "setPathEffect"
-        | "setShader"
         | "setXfermode"
         | "setShadowLayer"
         | "setFlags"
@@ -2391,9 +2404,14 @@ fn paint_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
             "Landroid/graphics/Paint$Join;",
             "MITER",
         ))),
-        "getShader" | "getMaskFilter" | "getPathEffect" | "getXfermode" => Some(Some(V::Ref(0))),
+        "getShader" => Some(Some(pseudo_get(vm, h, PK_SHADER).unwrap_or(V::Ref(0)))),
+        "getMaskFilter" | "getPathEffect" | "getXfermode" => Some(Some(V::Ref(0))),
         "setBlendMode" => {
             pseudo_set(vm, h, PK_BLEND, arg(args, 1));
+            Some(None)
+        }
+        "setShader" => {
+            pseudo_set(vm, h, PK_SHADER, arg(args, 1));
             Some(None)
         }
         "getBlendMode" => Some(Some(pseudo_get(vm, h, PK_BLEND).unwrap_or(V::Ref(0)))),
