@@ -1414,3 +1414,14 @@ joiners produced wrong output and bracketed joiners lost their
 brackets. Constructor state now lives on the object; add/merge/toString
 honor it per contract. Regression test pins the bracketed-pipe joiner.
 118/118 dexrt green, canonical pixels maintained.
+
+## java.util.Observable observer state (correctness)
+
+The implementation was an inert stub: every observer-management and
+notification method was a no-op with constant answers, so
+observer-mediated updates silently never fired. Observers now live in
+a host list with JDK Set semantics, the changed flag is real state,
+and notifyObservers delivers update(observable, arg) through virtual
+dispatch only when changed, clearing the flag per contract. Regression
+test pins the lifecycle. 122/122 dexrt green, canonical pixels
+maintained.
