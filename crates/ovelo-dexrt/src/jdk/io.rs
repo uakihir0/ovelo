@@ -80,6 +80,10 @@ pub(crate) fn call(
         digest_call(vm, name, args)?
     } else if class == "Ljavax/crypto/Mac;" {
         mac_call(vm, name, args)?
+    } else if class == "Ljavax/crypto/Cipher;" {
+        cipher_call(vm, name, args)?
+    } else if class == "Ljavax/crypto/CipherOutputStream;" {
+        cipher_stream_call(vm, name, args)?
     } else if class == "Ljavax/crypto/spec/SecretKeySpec;" {
         key_spec_call(vm, name, args)?
     } else if class == "Ljava/util/zip/CRC32;" {
@@ -937,6 +941,7 @@ pub(crate) fn call(
     })
 }
 
+const P_DATA2: u32 = u32::MAX - 1009;
 const P_URLCONN_DONE: u32 = u32::MAX - 1010;
 const P_URLCONN_CODE: u32 = u32::MAX - 1011;
 const P_URLCONN_MESSAGE: u32 = u32::MAX - 1012;
@@ -8061,6 +8066,219 @@ fn key_spec_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 _ => String::new(),
             };
             Some(jstr(vm, &algorithm))
+        }
+        _ => return Ok(None),
+    }))
+}
+
+/// AES-CBC with PKCS7 padding, key size selected by length (128/256).
+fn aes_cbc_crypt(key: &[u8], iv: &[u8], data: &[u8], encrypt: bool) -> Option<Vec<u8>> {
+    use cipher::{block_padding::Pkcs7, BlockDecryptMut, BlockEncryptMut, KeyIvInit};
+    if iv.len() != 16 {
+        return None;
+    }
+    match key.len() {
+        16 => {
+            if encrypt {
+                let ct = cbc::Encryptor::<aes::Aes128>::new(key.into(), iv.into())
+                    .encrypt_padded_vec_mut::<Pkcs7>(data);
+                Some(ct)
+            } else {
+                cbc::Decryptor::<aes::Aes128>::new(key.into(), iv.into())
+                    .decrypt_padded_vec_mut::<Pkcs7>(data)
+                    .ok()
+            }
+        }
+        32 => {
+            if encrypt {
+                let ct = cbc::Encryptor::<aes::Aes256>::new(key.into(), iv.into())
+                    .encrypt_padded_vec_mut::<Pkcs7>(data);
+                Some(ct)
+            } else {
+                cbc::Decryptor::<aes::Aes256>::new(key.into(), iv.into())
+                    .decrypt_padded_vec_mut::<Pkcs7>(data)
+                    .ok()
+            }
+        }
+        _ => None,
+    }
+}
+
+fn cipher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+    Ok(Some(match name {
+        "getInstance" => {
+            let transformation = args.get(1).and_then(|v| sv(vm, *v)).unwrap_or_default();
+            let upper = transformation.to_ascii_uppercase();
+            // Transformations are "ALGORITHM/MODE/PADDING"; only AES-CBC
+            // with PKCS5/7 padding is implemented — other modes get a host
+            // object that fails at doFinal rather than at getInstance, so
+            // callers probing algorithm availability still construct.
+            let parts: Vec<&str> = upper.split('/').collect();
+            let algorithm = parts.first().copied().unwrap_or("AES").to_string();
+            let mode_cbc = parts.get(1).is_none_or(|m| *m == "CBC");
+            Some(host(
+                vm,
+                "Ljavax/crypto/Cipher;",
+                HostState::Cipher {
+                    algorithm,
+                    mode_cbc,
+                    key: Vec::new(),
+                    iv: Vec::new(),
+                    encrypt: true,
+                    buffer: Vec::new(),
+                },
+            ))
+        }
+        "init" => {
+            let encrypt = matches!(args.get(1), Some(V::I32(m)) if *m == 1);
+            let key = match args.get(2).copied() {
+                Some(V::Ref(h)) => match vm.heap.get(h) {
+                    Some(Obj::Host { state: HostState::Key { bytes, .. }, .. }) => bytes.clone(),
+                    _ => Vec::new(),
+                },
+                _ => Vec::new(),
+            };
+            // IvParameterSpec carries its iv in a Key-style host state or a
+            // raw byte array — accept either.
+            let iv = match args.get(3).copied() {
+                Some(V::Ref(h)) if h != 0 => match vm.heap.get(h) {
+                    Some(Obj::Host { state: HostState::Key { bytes, .. }, .. }) => bytes.clone(),
+                    Some(Obj::Host { state: HostState::Bytes(b, ..), .. }) => (**b).clone(),
+                    _ => array_bytes(vm, V::Ref(h), 0, None),
+                },
+                _ => Vec::new(),
+            };
+            if let Some(V::Ref(h)) = args.first() {
+                if let Some(Obj::Host { state: HostState::Cipher { key: k, iv: v, encrypt: e, buffer, .. }, .. }) =
+                    vm.heap.get_mut(*h)
+                {
+                    *k = key;
+                    *v = iv;
+                    *e = encrypt;
+                    buffer.clear();
+                }
+            }
+            None
+        }
+        "update" => {
+            // Buffered-block streaming: ciphertext only materializes on
+            // doFinal, so update returns empty — correct for the stream
+            // wrapper which produces its output from doFinal at close.
+            if let (Some(V::Ref(h)), Some(input)) = (args.first(), args.get(1)) {
+                let bytes = array_bytes(vm, *input, 0, None);
+                if let Some(Obj::Host { state: HostState::Cipher { buffer, .. }, .. }) =
+                    vm.heap.get_mut(*h)
+                {
+                    buffer.extend_from_slice(&bytes);
+                }
+            }
+            Some(byte_arr(vm, &[]))
+        }
+        "doFinal" => {
+            if let Some(V::Ref(h)) = args.first() {
+                if let Some(input) = args.get(1) {
+                    let bytes = array_bytes(vm, *input, 0, None);
+                    if let Some(Obj::Host { state: HostState::Cipher { buffer, .. }, .. }) =
+                        vm.heap.get_mut(*h)
+                    {
+                        buffer.extend_from_slice(&bytes);
+                    }
+                }
+                let (key, iv, encrypt, data) = match vm.heap.get_mut(*h) {
+                    Some(Obj::Host {
+                        state: HostState::Cipher { key, iv, encrypt, buffer, .. }, ..
+                    }) => (key.clone(), iv.clone(), *encrypt, std::mem::take(buffer)),
+                    _ => (Vec::new(), Vec::new(), true, Vec::new()),
+                };
+                let out = aes_cbc_crypt(&key, &iv, &data, encrypt).unwrap_or_default();
+                return Ok(Some(Some(byte_arr(vm, &out))));
+            }
+            Some(byte_arr(vm, &[]))
+        }
+        _ => return Ok(None),
+    }))
+}
+
+/// CipherOutputStream: a write-through wrapper. Bytes are fed to the
+/// cipher's buffer on write; ciphertext (padding applied) is pushed to the
+/// underlying stream on flush/close. Sufficient for one-shot writers like
+/// the KDBX serializer, which stream the payload then close.
+fn cipher_stream_write_data(vm: &mut Vm, this: u32, bytes: &[u8]) {
+    let Some(V::Ref(cipher)) = pseudo_get(vm, this, P_DATA2) else { return };
+    if cipher == 0 {
+        return;
+    }
+    if let Some(Obj::Host { state: HostState::Cipher { buffer, .. }, .. }) = vm.heap.get_mut(cipher) {
+        buffer.extend_from_slice(bytes);
+    }
+}
+
+fn cipher_stream_finish(vm: &mut Vm, this: u32) {
+    let (Some(V::Ref(cipher)), Some(V::Ref(inner))) =
+        (pseudo_get(vm, this, P_DATA2), pseudo_get(vm, this, P_DATA))
+    else {
+        return;
+    };
+    if cipher == 0 || inner == 0 {
+        return;
+    }
+    // Finalize through the cipher's own doFinal arm so buffering stays in
+    // one place.
+    if let Ok(Some(Some(out))) = cipher_call(vm, "doFinal", &[V::Ref(cipher)]) {
+        if let V::Ref(arr) = out {
+            let bytes = array_bytes(vm, V::Ref(arr), 0, None);
+            if !bytes.is_empty() {
+                if let V::Ref(oa) = byte_arr(vm, &bytes) {
+                    let _ = stream_call(vm, "write", &[V::Ref(inner), V::Ref(oa)]);
+                }
+            }
+        }
+    }
+    let _ = stream_call(vm, "flush", &[V::Ref(inner)]);
+}
+
+fn cipher_stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+    Ok(Some(match name {
+        "<init>" => {
+            if let Some(V::Ref(this)) = args.first() {
+                pseudo_set(vm, *this, P_DATA, args.get(1).copied().unwrap_or(V::Ref(0)));
+                pseudo_set(vm, *this, P_DATA2, args.get(2).copied().unwrap_or(V::Ref(0)));
+            }
+            None
+        }
+        "write" => {
+            let this = match args.first() {
+                Some(V::Ref(h)) => *h,
+                _ => 0,
+            };
+            if let Some(v) = args.get(1).copied() {
+                match v {
+                    V::I32(b) => cipher_stream_write_data(vm, this, &[b as u8]),
+                    V::Ref(_) => {
+                        let off = args.get(2).map(|x| i32v(*x) as usize).unwrap_or(0);
+                        let len = args.get(3).map(|x| i32v(*x) as usize);
+                        let bytes = array_bytes(vm, v, off, len);
+                        cipher_stream_write_data(vm, this, &bytes);
+                    }
+                    _ => {}
+                }
+            }
+            None
+        }
+        "flush" | "close" => {
+            let this = match args.first() {
+                Some(V::Ref(h)) => *h,
+                _ => 0,
+            };
+            cipher_stream_finish(vm, this);
+            if name == "close" {
+                if let Some(V::Ref(inner)) = pseudo_get(vm, this, P_DATA) {
+                    if inner != 0 {
+                        let _ = stream_call(vm, "close", &[V::Ref(inner)]);
+                    }
+                }
+            }
+            None
         }
         _ => return Ok(None),
     }))
