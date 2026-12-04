@@ -422,6 +422,12 @@ pub struct Vm {
     /// inside guest calls and can't wait for the next layout pass to
     /// have bounds.
     pub(crate) window_size: (i32, i32),
+    /// Dialog roots currently inside `layout_dialog_root` — the measure
+    /// pass can re-enter text/layout paths that request the same dialog
+    /// layout again, and without the guard the cycle never terminates
+    /// (observed: keepassdx vault-creation dialog spinning the worker at
+    /// 100% CPU inside measure_child ↔ group_measure_fallback recursion).
+    pub(crate) dialog_layout_active: std::collections::HashSet<u32>,
     /// Down time of the currently active single-pointer touch gesture.
     pub(crate) touch_gesture_down_time: i64,
     pub(crate) touch_gesture_target: u32,
@@ -1370,6 +1376,7 @@ impl Vm {
             decor_roots: HashMap::new(),
             content_frames: HashMap::new(),
             window_size: (360, 640),
+            dialog_layout_active: std::collections::HashSet::new(),
             touch_gesture_down_time: -1,
             touch_gesture_target: 0,
             touch_gesture_x: 0,

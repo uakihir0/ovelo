@@ -17826,6 +17826,13 @@ pub(crate) fn ensure_subtree_frames(vm: &mut Vm, h: u32) -> bool {
 }
 
 fn layout_dialog_root(vm: &mut Vm, dialog: u32, root: u32) {
+    // Re-entrancy guard: measuring the dialog can run dex measure code
+    // that sets text or invalidates, looping back into a layout request
+    // for this same root. AOSP likewise treats nested layout of a node
+    // already in layout as a no-op.
+    if !vm.dialog_layout_active.insert(root) {
+        return;
+    }
     let content = match pseudo_get(vm, root, P_DIALOG_CONTENT) {
         Some(V::Ref(h)) if h != 0 => h,
         _ => root,
@@ -17912,7 +17919,6 @@ fn layout_dialog_root(vm: &mut Vm, dialog: u32, root: u32) {
         eprintln!("[fragdbg]   dialog root h{root} attached into parent h{parent}: kids={n} member={member}");
     }
 }
-
 fn embedded_picker_kind(vm: &Vm, h: u32) -> i32 {
     let desc = class_of(vm, V::Ref(h));
     if desc.contains("DatePicker") || vm.extends_named(&desc, "Landroid/widget/DatePicker;") {
