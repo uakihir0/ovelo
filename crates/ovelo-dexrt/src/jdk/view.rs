@@ -6617,44 +6617,6 @@ pub(crate) fn call(
                         i32v(args.get(2).copied().unwrap_or(V::I32(0))),
                     );
                 }
-                // Full-window compose dialogs: the first measure pass
-                // races the initial composition — content measures 0x0
-                // under AT_MOST probes because no layout nodes exist yet,
-                // and those degenerate sizes poison the anchored-drag
-                // sheet anchors so the slide-up animation cancels itself
-                // during the settling churn. Pin degenerate results to
-                // the offered size; real window measurement never reports
-                // zero for an attached full-window tree.
-                if pint(vm, this, P_MEAS_W) & 0x00FF_FFFF == 0
-                    && pint(vm, this, P_MEAS_H) & 0x00FF_FFFF == 0
-                {
-                    let mut cur = pseudo_get(vm, this, P_PARENT);
-                    let mut in_fw = pint(vm, this, P_DIALOG_FULLWINDOW) != 0;
-                    for _ in 0..64 {
-                        if in_fw {
-                            break;
-                        }
-                        match cur {
-                            Some(V::Ref(p)) if p != 0 => {
-                                if pint(vm, p, P_DIALOG_FULLWINDOW) != 0 {
-                                    in_fw = true;
-                                }
-                                cur = pseudo_get(vm, p, P_PARENT);
-                            }
-                            _ => break,
-                        }
-                    }
-                    if in_fw {
-                        let ws = i32v(args.get(1).copied().unwrap_or(V::I32(0)));
-                        let hs = i32v(args.get(2).copied().unwrap_or(V::I32(0)));
-                        let sw = ws & 0x00FF_FFFF;
-                        let sh = hs & 0x00FF_FFFF;
-                        if sw > 0 && sh > 0 {
-                            pseudo_set(vm, this, P_MEAS_W, V::I32(sw));
-                            pseudo_set(vm, this, P_MEAS_H, V::I32(sh));
-                        }
-                    }
-                }
                 text_input_measure_fixup(vm, this, i32v(args.get(2).copied().unwrap_or(V::I32(0))));
             } else {
                 // Framework skeleton container — no dex onMeasure
