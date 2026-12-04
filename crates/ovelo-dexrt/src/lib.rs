@@ -6241,7 +6241,12 @@ impl Vm {
             .resolve_virtual_uncached(midx, start_class, fallback)
             .ok();
         self.resolve_cache.borrow_mut().insert(key, out);
-        out.ok_or_else(|| E::Vm(err("dexrt.invoke.unresolved")))
+        out.ok_or_else(|| {
+            E::Vm(err(&format!(
+                "dexrt.invoke.unresolved {}",
+                self.describe_method(midx)
+            )))
+        })
     }
 
     fn resolve_virtual_uncached(&self, midx: GIdx, start_class: GIdx, fallback: bool) -> Rt<Loc> {
