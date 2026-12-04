@@ -1999,7 +1999,14 @@ impl GuestUi {
         // are outside the rendered dex content tree (legacy ListActivity
         // does this for its ListView root).
         let mut overlays: Vec<Box<dyn Drawable>> = Vec::new();
-        for overlay_root in vm.popup_view_roots() {
+        let popup_list = vm.popup_view_roots();
+        if std::env::var("OVELO_POPDBG").is_ok() && !popup_list.is_empty() {
+            eprintln!(
+                "[popdbg] refresh: {} popup roots: {popup_list:?}",
+                popup_list.len()
+            );
+        }
+        for overlay_root in popup_list {
             if overlay_root == root {
                 continue;
             }
@@ -2017,11 +2024,20 @@ impl GuestUi {
                 cur = vm.dex_parent(h);
             }
             if inside_content {
+                if std::env::var("OVELO_POPDBG").is_ok() {
+                    eprintln!("[popdbg] overlay h{overlay_root} skipped: inside content");
+                }
                 continue;
             }
             let Some(rc) = self.materialize_dex(vm, overlay_root) else {
+                if std::env::var("OVELO_POPDBG").is_ok() {
+                    eprintln!("[popdbg] overlay h{overlay_root} materialize FAILED");
+                }
                 continue;
             };
+            if std::env::var("OVELO_POPDBG").is_ok() {
+                eprintln!("[popdbg] overlay h{overlay_root} materialized");
+            }
             let frame = vm.dex_view(overlay_root).and_then(|i| i.frame);
             let view: Box<dyn Drawable> = match frame {
                 Some((l, t, r, b)) => {
@@ -2414,8 +2430,16 @@ impl GuestUi {
             && cached_size == (ow, oh)
             && (cached_seq == cur_seq || self.pump_captured.contains(&h));
         let capture = valid_size && !cache_fresh;
+        let popdbg = std::env::var("OVELO_POPDBG").is_ok();
         let ops = if capture {
             let raw = Rc::new(vm.guest_draw_ops_raw(h, ow, oh));
+            if popdbg {
+                eprintln!(
+                    "[popdbg] capture h{h} {} {ow}x{oh} ops={}",
+                    info.desc,
+                    raw.len()
+                );
+            }
             let expanded = vm.expand_display_list_ops(&raw);
             Some((raw, expanded, true))
         } else if valid_size {

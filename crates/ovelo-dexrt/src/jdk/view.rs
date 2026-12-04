@@ -7538,10 +7538,11 @@ pub(crate) fn call(
             if let V::Ref(mh) = m {
                 let r = host(vm, "Landroid/graphics/Rect;", HostState::Empty);
                 if let V::Ref(rh) = r {
+                    let (ww, wh) = vm.window_size;
                     pseudo_set(vm, rh, P_RECT_L, V::I32(0));
                     pseudo_set(vm, rh, P_RECT_T, V::I32(0));
-                    pseudo_set(vm, rh, P_RECT_R, V::I32(1080));
-                    pseudo_set(vm, rh, P_RECT_B, V::I32(1920));
+                    pseudo_set(vm, rh, P_RECT_R, V::I32(ww));
+                    pseudo_set(vm, rh, P_RECT_B, V::I32(wh));
                 }
                 slot_put(vm, mh, r);
             }
@@ -18631,6 +18632,7 @@ fn layout_dialog_root(vm: &mut Vm, dialog: u32, root: u32) {
     if parent == 0 {
         return;
     }
+    let fullwindow = pint(vm, root, P_DIALOG_FULLWINDOW) != 0;
     // Attach before measuring: Compose content measured while detached
     // resolves no windowRecomposer and the failed first composition
     // poisons the view permanently — the dialog then measures to its
@@ -18640,11 +18642,17 @@ fn layout_dialog_root(vm: &mut Vm, dialog: u32, root: u32) {
             detach(vm, old_parent, V::Ref(root), false);
         }
     }
-    attach_at(vm, parent, V::Ref(root), None, false, None);
+    // Full-window compose dialog content must NOT join the activity's
+    // compose tree: compose lays out only the children it knows, so the
+    // attached root is never measured, positioned or drawn there. It is
+    // an independent window — keep it parentless so the overlay pass
+    // materializes it like the activity content itself.
+    if !fullwindow {
+        attach_at(vm, parent, V::Ref(root), None, false, None);
+    }
     vm.view_roots.retain(|r| *r != root);
     vm.view_roots.push(root);
     let (ww, wh) = vm.window_size;
-    let fullwindow = pint(vm, root, P_DIALOG_FULLWINDOW) != 0;
     let max_width = if fullwindow {
         ww
     } else {
@@ -18703,6 +18711,31 @@ fn layout_dialog_root(vm: &mut Vm, dialog: u32, root: u32) {
     }
     if std::env::var("OVELO_POPDBG").is_ok() {
         eprintln!("[popdbg] dialog layout ww={ww} wh={wh} measured_w={measured_w} measured_h={measured_h} width={width} height={height}");
+        fn dump(vm: &Vm, h: u32, depth: usize) {
+            if depth > 5 || h == 0 {
+                return;
+            }
+            let cls = class_of(vm, V::Ref(h));
+            let fr = (
+                pint(vm, h, P_LEFT),
+                pint(vm, h, P_TOP),
+                pint(vm, h, P_RIGHT),
+                pint(vm, h, P_BOTTOM),
+            );
+            let mw = pint(vm, h, P_MEAS_W);
+            let mh = pint(vm, h, P_MEAS_H);
+            let nkids = children(vm, h).len();
+            eprintln!(
+                "[popdbg]   {:?} h{h} {cls} frame={fr:?} meas={mw}x{mh} kids={nkids}",
+                depth
+            );
+            for c in children(vm, h).into_iter().take(4) {
+                if let V::Ref(ch) = c {
+                    dump(vm, ch, depth + 1);
+                }
+            }
+        }
+        dump(vm, root, 0);
     }
     let (x, y) = if fullwindow {
         (0, 0)

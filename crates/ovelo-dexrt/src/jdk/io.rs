@@ -1665,6 +1665,273 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
         },
         _ => None,
     };
+    // DataOutputStream/DataInputStream binary primitives — big-endian
+    // per the java.io spec. These appear on every database/parcel
+    // decode path; typed stubs returning zero silently corrupt any
+    // file parsed through them (the chompass food database load died
+    // here). Structurally keyed on the FilterStream wrapper link rather
+    // than exact class names.
+    let inner_stream = match pseudo_get(vm, this, P_DATA) {
+        Some(V::Ref(h)) if h != 0 && h != this => Some(h),
+        _ => None,
+    };
+    if let Some(inner) = inner_stream {
+        let write_be = |vm: &mut Vm, bytes: &[u8]| {
+            let arr = vm.alloc_array("byte", bytes.iter().map(|b| V::I32(*b as i32)).collect());
+            let _ = stream_call(
+                vm,
+                "write",
+                &[V::Ref(inner), arr, V::I32(0), V::I32(bytes.len() as i32)],
+            );
+        };
+        let read_exact = |vm: &mut Vm, n: usize| -> Option<Vec<u8>> {
+            let arr = vm.alloc_array("byte", vec![V::I32(0); n]);
+            let mut got = 0usize;
+            while got < n {
+                let r = stream_call(
+                    vm,
+                    "read",
+                    &[
+                        V::Ref(inner),
+                        arr,
+                        V::I32(got as i32),
+                        V::I32((n - got) as i32),
+                    ],
+                );
+                let count = match r {
+                    Ok(Some(Some(v))) => i32v(v),
+                    _ => -1,
+                };
+                if count <= 0 {
+                    return None;
+                }
+                got += count as usize;
+            }
+            if let V::Ref(ah) = arr {
+                if let Some(Obj::Array { data, .. }) = vm.heap.get(ah) {
+                    return Some(data.iter().map(|v| i32v(*v) as u8).collect());
+                }
+            }
+            None
+        };
+        match name {
+            "writeInt" => {
+                write_be(
+                    vm,
+                    &i32v(args.get(1).copied().unwrap_or(V::I32(0))).to_be_bytes(),
+                );
+                return Ok(Some(None));
+            }
+            "writeLong" => {
+                write_be(
+                    vm,
+                    &i64v(args.get(1).copied().unwrap_or(V::I64(0))).to_be_bytes(),
+                );
+                return Ok(Some(None));
+            }
+            "writeShort" => {
+                write_be(
+                    vm,
+                    &(i32v(args.get(1).copied().unwrap_or(V::I32(0))) as i16).to_be_bytes(),
+                );
+                return Ok(Some(None));
+            }
+            "writeByte" | "writeBoolean" => {
+                write_be(vm, &[i32v(args.get(1).copied().unwrap_or(V::I32(0))) as u8]);
+                return Ok(Some(None));
+            }
+            "writeChar" => {
+                write_be(
+                    vm,
+                    &(i32v(args.get(1).copied().unwrap_or(V::I32(0))) as u16).to_be_bytes(),
+                );
+                return Ok(Some(None));
+            }
+            "writeFloat" => {
+                let f = match args.get(1).copied() {
+                    Some(V::F32(f)) => f,
+                    Some(v) => i32v(v) as f32,
+                    _ => 0.0,
+                };
+                write_be(vm, &f.to_bits().to_be_bytes());
+                return Ok(Some(None));
+            }
+            "writeDouble" => {
+                let f = match args.get(1).copied() {
+                    Some(V::F64(f)) => f,
+                    Some(v) => i64v(v) as f64,
+                    _ => 0.0,
+                };
+                write_be(vm, &f.to_bits().to_be_bytes());
+                return Ok(Some(None));
+            }
+            "writeBytes" => {
+                if let Some(text) = args.get(1).copied().and_then(|v| sv(vm, v)) {
+                    write_be(vm, text.bytes().collect::<Vec<_>>().as_slice());
+                }
+                return Ok(Some(None));
+            }
+            "writeChars" => {
+                if let Some(text) = args.get(1).copied().and_then(|v| sv(vm, v)) {
+                    let mut out = Vec::new();
+                    for c in text.chars() {
+                        out.extend_from_slice(&(c as u16).to_be_bytes());
+                    }
+                    write_be(vm, &out);
+                }
+                return Ok(Some(None));
+            }
+            "writeUTF" => {
+                if let Some(text) = args.get(1).copied().and_then(|v| sv(vm, v)) {
+                    // Modified UTF-8: NUL is encoded as two bytes, the
+                    // stream opens with a big-endian u16 length.
+                    let mut body: Vec<u8> = Vec::new();
+                    for c in text.chars() {
+                        match c as u32 {
+                            0 => body.extend_from_slice(&[0xc0, 0x80]),
+                            1..=0x7f => body.push(c as u8),
+                            0x80..=0x7ff => {
+                                body.push(0xc0 | ((c as u32 >> 6) as u8));
+                                body.push(0x80 | ((c as u32 & 0x3f) as u8));
+                            }
+                            _ => {
+                                body.push(0xe0 | ((c as u32 >> 12) as u8));
+                                body.push(0x80 | (((c as u32 >> 6) & 0x3f) as u8));
+                                body.push(0x80 | ((c as u32 & 0x3f) as u8));
+                            }
+                        }
+                    }
+                    let mut out = (body.len() as u16).to_be_bytes().to_vec();
+                    out.extend_from_slice(&body);
+                    write_be(vm, &out);
+                }
+                return Ok(Some(None));
+            }
+            "readInt" => {
+                let v = read_exact(vm, 4)
+                    .map(|b| i32::from_be_bytes([b[0], b[1], b[2], b[3]]))
+                    .unwrap_or(0);
+                return Ok(Some(Some(V::I32(v))));
+            }
+            "readLong" => {
+                let v = read_exact(vm, 8)
+                    .map(|b| i64::from_be_bytes([b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7]]))
+                    .unwrap_or(0);
+                return Ok(Some(Some(V::I64(v))));
+            }
+            "readShort" => {
+                let v = read_exact(vm, 2)
+                    .map(|b| i16::from_be_bytes([b[0], b[1]]) as i32)
+                    .unwrap_or(0);
+                return Ok(Some(Some(V::I32(v))));
+            }
+            "readUnsignedShort" => {
+                let v = read_exact(vm, 2)
+                    .map(|b| u16::from_be_bytes([b[0], b[1]]) as i32)
+                    .unwrap_or(0);
+                return Ok(Some(Some(V::I32(v))));
+            }
+            "readByte" | "readUnsignedByte" | "readBoolean" => {
+                let v = read_exact(vm, 1).map(|b| b[0] as i32).unwrap_or(0);
+                return Ok(Some(Some(V::I32(v))));
+            }
+            "readChar" => {
+                let v = read_exact(vm, 2)
+                    .map(|b| u16::from_be_bytes([b[0], b[1]]) as i32)
+                    .unwrap_or(0);
+                return Ok(Some(Some(V::I32(v))));
+            }
+            "readFloat" => {
+                let v = read_exact(vm, 4)
+                    .map(|b| f32::from_bits(u32::from_be_bytes([b[0], b[1], b[2], b[3]])))
+                    .unwrap_or(0.0);
+                return Ok(Some(Some(V::F32(v))));
+            }
+            "readDouble" => {
+                let v = read_exact(vm, 8)
+                    .map(|b| {
+                        f64::from_bits(u64::from_be_bytes([
+                            b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7],
+                        ]))
+                    })
+                    .unwrap_or(0.0);
+                return Ok(Some(Some(V::F64(v))));
+            }
+            "readFully" => {
+                if let Some(V::Ref(dst)) = args.get(1).copied() {
+                    let off = args.get(2).map(|v| i32v(*v).max(0) as usize).unwrap_or(0);
+                    let len = args
+                        .get(3)
+                        .map(|v| i32v(*v).max(0) as usize)
+                        .unwrap_or_else(|| match vm.heap.get(dst) {
+                            Some(Obj::Array { data, .. }) => data.len(),
+                            _ => 0,
+                        });
+                    let arr = vm.alloc_array("byte", vec![V::I32(0); len]);
+                    let mut got = 0usize;
+                    while got < len {
+                        let r = stream_call(
+                            vm,
+                            "read",
+                            &[
+                                V::Ref(inner),
+                                arr,
+                                V::I32(got as i32),
+                                V::I32((len - got) as i32),
+                            ],
+                        );
+                        let count = match r {
+                            Ok(Some(Some(v))) => i32v(v),
+                            _ => -1,
+                        };
+                        if count <= 0 {
+                            break;
+                        }
+                        got += count as usize;
+                    }
+                    let bytes: Vec<V> = if let V::Ref(ah) = arr {
+                        match vm.heap.get(ah) {
+                            Some(Obj::Array { data, .. }) => {
+                                data.iter().take(got).copied().collect()
+                            }
+                            _ => Vec::new(),
+                        }
+                    } else {
+                        Vec::new()
+                    };
+                    if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(dst) {
+                        for (i, b) in bytes.iter().enumerate() {
+                            if off + i < data.len() {
+                                data[off + i] = *b;
+                            }
+                        }
+                    }
+                }
+                return Ok(Some(None));
+            }
+            "flush"
+                if !matches!(
+                    vm.heap.get(this),
+                    Some(Obj::Host {
+                        state: HostState::File(_) | HostState::Bytes(..),
+                        ..
+                    })
+                ) =>
+            {
+                let _ = stream_call(vm, "flush", &[V::Ref(inner)]);
+                return Ok(Some(None));
+            }
+            "size" => return Ok(Some(Some(V::I32(0)))),
+            "skipBytes" => {
+                let n = i32v(args.get(1).copied().unwrap_or(V::I32(0))).max(0);
+                if n > 0 {
+                    let _ = read_exact(vm, n as usize);
+                }
+                return Ok(Some(Some(V::I32(n))));
+            }
+            _ => {}
+        }
+    }
     // `Writer.write(String)` is a concrete JDK default that delegates to
     // `write(String, off, len)`. Gson's AppendableWriter is a dex Writer
     // subclass which overrides only the ranged overload, so host dispatch
