@@ -1279,6 +1279,48 @@ fn observable_list(vm: &Vm, this: u32) -> Option<V> {
     }
 }
 
+const P_FILTER_ACTIONS: u32 = u32::MAX - 1040;
+const P_FILTER_CATEGORIES: u32 = u32::MAX - 1041;
+
+fn filter_string_list(vm: &mut Vm, h: u32, key: u32) -> u32 {
+    if let Some(V::Ref(l)) = pseudo_get(vm, h, key) {
+        if l != 0 {
+            return l;
+        }
+    }
+    let v = host(vm, "Ljava/util/ArrayList;", HostState::List(vec![]));
+    let V::Ref(l) = v else { unreachable!() };
+    pseudo_set(vm, h, key, V::Ref(l));
+    l
+}
+
+fn filter_list_contains(vm: &Vm, h: u32, key: u32, probe: Option<&str>) -> bool {
+    let Some(probe) = probe else { return false };
+    let Some(V::Ref(l)) = pseudo_get(vm, h, key) else {
+        return false;
+    };
+    match vm.heap.get(l) {
+        Some(Obj::Host {
+            state: HostState::List(items),
+            ..
+        }) => items.iter().any(|v| sv(vm, *v).as_deref() == Some(probe)),
+        _ => false,
+    }
+}
+
+fn filter_list_len(vm: &Vm, h: u32, key: u32) -> usize {
+    let Some(V::Ref(l)) = pseudo_get(vm, h, key) else {
+        return 0;
+    };
+    match vm.heap.get(l) {
+        Some(Obj::Host {
+            state: HostState::List(items),
+            ..
+        }) => items.len(),
+        _ => 0,
+    }
+}
+
 pub(crate) fn call(
     vm: &mut Vm,
     class: &str,
@@ -2677,6 +2719,14 @@ pub(crate) fn call(
                 {
                     if sv(vm, action).is_some() {
                         pseudo_set(vm, h, P_DATA, action);
+                        let list = filter_string_list(vm, h, P_FILTER_ACTIONS);
+                        if let Some(Obj::Host {
+                            state: HostState::List(items),
+                            ..
+                        }) = vm.heap.get_mut(list)
+                        {
+                            items.push(action);
+                        }
                     }
                 }
                 Some(None)
@@ -2685,13 +2735,69 @@ pub(crate) fn call(
                 if let (Some(V::Ref(h)), Some(action)) =
                     (args.first().copied(), args.get(1).copied())
                 {
-                    if pseudo_get(vm, h, P_DATA).is_none() {
-                        pseudo_set(vm, h, P_DATA, action);
+                    if action != V::Ref(0) && action != V::I32(0) {
+                        // First action keeps the legacy P_DATA slot for
+                        // getAction; the full list lives in
+                        // P_FILTER_ACTIONS so multi-action filters —
+                        // the common receiver-registration idiom — no
+                        // longer drop every action after the first.
+                        if pseudo_get(vm, h, P_DATA).is_none() {
+                            pseudo_set(vm, h, P_DATA, action);
+                        }
+                        let list = filter_string_list(vm, h, P_FILTER_ACTIONS);
+                        let text = sv(vm, action).unwrap_or_default();
+                        let dup = match vm.heap.get(list) {
+                            Some(Obj::Host {
+                                state: HostState::List(items),
+                                ..
+                            }) => items
+                                .iter()
+                                .any(|v| sv(vm, *v).as_deref() == Some(text.as_str())),
+                            _ => false,
+                        };
+                        if !dup {
+                            if let Some(Obj::Host {
+                                state: HostState::List(items),
+                                ..
+                            }) = vm.heap.get_mut(list)
+                            {
+                                items.push(action);
+                            }
+                        }
                     }
                 }
                 Some(None)
             }
-            "addCategory" | "addDataScheme" | "addDataType" | "addDataAuthority"
+            "addCategory" => {
+                if let (Some(V::Ref(h)), Some(cat)) =
+                    (args.first().copied(), args.get(1).copied())
+                {
+                    if cat != V::Ref(0) && cat != V::I32(0) {
+                        let list = filter_string_list(vm, h, P_FILTER_CATEGORIES);
+                        let text = sv(vm, cat).unwrap_or_default();
+                        let dup = match vm.heap.get(list) {
+                            Some(Obj::Host {
+                                state: HostState::List(items),
+                                ..
+                            }) => items
+                                .iter()
+                                .any(|v| sv(vm, *v).as_deref() == Some(text.as_str())),
+                            _ => false,
+                        };
+                        if !dup {
+                            if let Some(Obj::Host {
+                                state: HostState::List(items),
+                                ..
+                            }) = vm.heap.get_mut(list)
+                            {
+                                items.push(cat);
+                            }
+                        }
+                    }
+                }
+                Some(None)
+            }
+            "addDataScheme" | "addDataType" | "addDataAuthority"
             | "addDataPath" | "setPriority" => Some(None),
             "getAction" => Some(Some(
                 args.first()
@@ -2702,9 +2808,42 @@ pub(crate) fn call(
                     })
                     .unwrap_or(V::Ref(0)),
             )),
-            "matchAction" | "hasAction" | "hasCategory" => Some(Some(V::I32(1))),
+            "matchAction" | "hasAction" => {
+                // Membership test against the real action list instead
+                // of constant true — constant true made every receiver
+                // resolution and launcher query match every filter.
+                let h = match args.first().copied() {
+                    Some(V::Ref(h)) => h,
+                    _ => 0,
+                };
+                let probe = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0)));
+                let hit = filter_list_contains(vm, h, P_FILTER_ACTIONS, probe.as_deref());
+                Some(Some(V::I32(hit as i32)))
+            }
+            "hasCategory" => {
+                let h = match args.first().copied() {
+                    Some(V::Ref(h)) => h,
+                    _ => 0,
+                };
+                let probe = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0)));
+                let hit = filter_list_contains(vm, h, P_FILTER_CATEGORIES, probe.as_deref());
+                Some(Some(V::I32(hit as i32)))
+            }
             "match" => Some(Some(V::I32(0))),
-            "countActions" | "countCategories" => Some(Some(V::I32(0))),
+            "countActions" => {
+                let h = match args.first().copied() {
+                    Some(V::Ref(h)) => h,
+                    _ => 0,
+                };
+                Some(Some(V::I32(filter_list_len(vm, h, P_FILTER_ACTIONS) as i32)))
+            }
+            "countCategories" => {
+                let h = match args.first().copied() {
+                    Some(V::Ref(h)) => h,
+                    _ => 0,
+                };
+                Some(Some(V::I32(filter_list_len(vm, h, P_FILTER_CATEGORIES) as i32)))
+            }
             "create" => Some(Some(host(vm, class, HostState::Empty))),
             "describeContents" | "writeToParcel" => Some(None),
             _ => None,
@@ -18700,6 +18839,74 @@ mod host_field_tests {
         match r {
             Ok(Some(Some(V::I32(1)))) => {}
             _ => panic!("regionMatches region compare must match"),
+        }
+    }
+
+    // IntentFilter dropped every action after the first and answered
+    // matchAction/hasAction/hasCategory constant true — receiver
+    // resolution and launcher queries matched everything. Actions and
+    // categories are real membership-tested lists now.
+    #[test]
+    fn intent_filter_membership_is_real() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ltest/T;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let filter = host(
+            &mut vm,
+            "Landroid/content/IntentFilter;",
+            crate::value::HostState::Empty,
+        );
+        let call = |vm: &mut crate::Vm, name: &str, args: &[V]| {
+            let mut a = vec![filter];
+            a.extend_from_slice(args);
+            super::call(vm, "Landroid/content/IntentFilter;", name, "", &a)
+        };
+        let boot = jstr(&mut vm, "android.intent.action.BOOT_COMPLETED");
+        let _ = call(&mut vm, "<init>", &[boot]);
+        let air = jstr(&mut vm, "android.intent.action.AIRPLANE_MODE");
+        let _ = call(&mut vm, "addAction", &[air]);
+        // Two distinct actions retained.
+        match call(&mut vm, "countActions", &[]) {
+            Ok(Some(Some(V::I32(2)))) => {}
+            _ => panic!("countActions must count both actions"),
+        }
+        // Membership probes.
+        let probe = jstr(&mut vm, "android.intent.action.AIRPLANE_MODE");
+        match call(&mut vm, "hasAction", &[probe]) {
+            Ok(Some(Some(V::I32(1)))) => {}
+            _ => panic!("hasAction must match a registered action"),
+        }
+        let miss = jstr(&mut vm, "android.intent.action.UNRELATED");
+        match call(&mut vm, "hasAction", &[miss]) {
+            Ok(Some(Some(V::I32(0)))) => {}
+            _ => panic!("hasAction must reject an unregistered action"),
+        }
+        // Duplicate adds do not double-count.
+        let air2 = jstr(&mut vm, "android.intent.action.AIRPLANE_MODE");
+        let _ = call(&mut vm, "addAction", &[air2]);
+        match call(&mut vm, "countActions", &[]) {
+            Ok(Some(Some(V::I32(2)))) => {}
+            _ => panic!("duplicate action must not double-count"),
+        }
+        // Categories.
+        let cat = jstr(&mut vm, "android.intent.category.DEFAULT");
+        let _ = call(&mut vm, "addCategory", &[cat]);
+        let probe2 = jstr(&mut vm, "android.intent.category.DEFAULT");
+        match call(&mut vm, "hasCategory", &[probe2]) {
+            Ok(Some(Some(V::I32(1)))) => {}
+            _ => panic!("hasCategory must match a registered category"),
+        }
+        let miss2 = jstr(&mut vm, "android.intent.category.HOME");
+        match call(&mut vm, "hasCategory", &[miss2]) {
+            Ok(Some(Some(V::I32(0)))) => {}
+            _ => panic!("hasCategory must reject an unregistered category"),
         }
     }
 }
