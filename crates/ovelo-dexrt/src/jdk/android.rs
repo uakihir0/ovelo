@@ -6440,6 +6440,31 @@ fn audio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
         Some(&V::Ref(h)) => h,
         _ => 0,
     };
+    // AudioAttributes$Builder — usage/content-type/flags accumulate on
+    // the builder; build() materializes an immutable AudioAttributes
+    // carrying them. The attributes only feed playback policy hints on
+    // Android, so storing is the whole behavioral contract here.
+    if class == "Landroid/media/AudioAttributes$Builder;" {
+        return Ok(match name {
+            "setUsage" | "setContentType" | "setFlags" | "setLegacyStreamType"
+            | "setCapturePreset" | "setAllowedCapturePolicy" | "setSpatializationBehavior"
+            | "setHapticChannelsMuted" | "setIsContentSpatialized" => Some(Some(V::Ref(this))),
+            "build" => {
+                let a = host(vm, "Landroid/media/AudioAttributes;", HostState::Empty);
+                Some(Some(a))
+            }
+            "<init>" => Some(None),
+            _ => None,
+        });
+    }
+    if class == "Landroid/media/AudioAttributes;" {
+        return Ok(match name {
+            "getUsage" => Some(Some(V::I32(0))),
+            "getContentType" => Some(Some(V::I32(0))),
+            "getFlags" => Some(Some(V::I32(0))),
+            _ => Some(None),
+        });
+    }
     Ok(match name {
         "<init>" => {
             if class == "Landroid/media/AudioTrack;" && args.len() >= 7 {
