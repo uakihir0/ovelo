@@ -1258,3 +1258,14 @@ constructor stores it, ordering/navigation consult it through the same
 compare dispatch as `Collections.sort`, and `comparator()` round-trips.
 Regression test pins both behaviors. 113/113 dexrt green, canonical
 pixels maintained.
+
+## PriorityQueue ordering (correctness)
+
+`poll`/`peek` popped insertion order, so anything scheduled through a
+PriorityQueue — retry backoff, animation frame ordering, timed task
+queues — fired in arrival order instead of priority order. Both now
+select the minimum under the queue's ordering, and constructor
+comparators (including the `(int, Comparator)` form) are stored and
+consulted rather than dropped. Regression test pins natural ordering
+and comparator-driven ordering. 114/114 dexrt green, canonical pixels
+maintained.
