@@ -221,7 +221,9 @@ pub(crate) fn call(
             }
         }
         Some(out)
-    } else if class == "Ljava/nio/channels/FileChannel;" {
+    } else if class == "Ljava/nio/channels/FileChannel;"
+        || class == "Ljava/nio/channels/spi/AbstractInterruptibleChannel;"
+    {
         match name {
             "lock" | "tryLock" => {
                 return Ok(Some(Some(host(
@@ -11018,6 +11020,54 @@ mod regex_matcher_tests {
         match g {
             Some(Some(V::Ref(_))) => {}
             _ => panic!("getPath must answer the stored path"),
+        }
+    }
+
+    // close() is declared on AbstractInterruptibleChannel — invoke-virtual
+    // keys on the declaring class, so FileChannel.close is always invoked
+    // through the spi base descriptor. Unrouted, channels never closed
+    // (893 stub hits per tasks.org interaction run).
+    #[test]
+    fn interruptible_channel_close_routes_to_file_channel() {
+        let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(DexFile::open(bytes).unwrap()).unwrap();
+        let guest = "/data/local/ovelo-aic-test.bin";
+        let hostpath = fspath(&vm, guest);
+        if let Some(parent) = hostpath.parent() {
+            std::fs::create_dir_all(parent).unwrap();
+        }
+        std::fs::write(&hostpath, b"abc").unwrap();
+        let f = std::fs::File::open(&hostpath).unwrap();
+        let ch = vm.alloc_host(
+            "Ljava/nio/channels/FileChannel;",
+            HostState::File(f),
+        );
+        let r = call(
+            &mut vm,
+            "Ljava/nio/channels/spi/AbstractInterruptibleChannel;",
+            "close",
+            "()V",
+            &[V::Ref(ch)],
+        );
+        assert!(
+            matches!(r, Ok(Some(None))),
+            "base-descriptor close must be handled-void"
+        );
+        // The backing file state is released.
+        match vm.heap.get(ch) {
+            Some(Obj::Host {
+                state: HostState::Empty,
+                ..
+            }) => {}
+            other => panic!("channel state must be released after close, got {other:?}"),
         }
     }
 

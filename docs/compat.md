@@ -1843,6 +1843,18 @@ Remaining churn leaf — mechanism CONFIRMED by black-box experiment
   parse/format round-trip inside org.tasks.time.DateTime or a zeroed
   receiver in the java.time host-object paths.
 - FIXED (this merge): the churn is eliminated. Two compounding
+- FINAL ROOT CAUSE (follow-up merge): even with the merge overload
+  fixed the loop persisted, because kotlinx-datetime converts
+  LocalDateTime -> Instant through the java.time.chrono interface
+  descriptors — ChronoZonedDateTime.toInstant was never routed to the
+  ZonedDateTime implementation and answered zero-valued instants, so
+  every zoned conversion collapsed to the epoch and midnight() still
+  evaluated in the deep past. Routing the chrono interface descriptors
+  (ChronoZonedDateTime/ChronoLocalDateTime/ChronoLocalDate) to their
+  implementations eliminated the churn with rendering intact: BackupWork
+  60 -> 0 per 12s, RefreshWork 22 -> 1, zero unhandled java.time calls,
+  canonical pixels on all four apps. Regression test
+  chrono_interface_descriptors_route_to_implementations.
   java.time defects: (1) `LocalDateTime.of(LocalDate, LocalTime)` — the
   merge overload kotlinx-datetime's startOfDay construction uses — fell
   into the civil-int path and read the object refs as zero ints,

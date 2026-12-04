@@ -5444,7 +5444,8 @@ pub(crate) fn call(
             ))),
             _ => Some(None),
         }
-    } else if class == "Landroid/animation/ValueAnimator;"
+    } else if class == "Landroid/animation/Animator;"
+        || class == "Landroid/animation/ValueAnimator;"
         || class == "Landroid/animation/ObjectAnimator;"
         || class == "Landroid/animation/AnimatorSet;"
         || class == "Landroid/animation/StateListAnimator;"
@@ -18009,6 +18010,57 @@ mod host_field_tests {
     fn raw_fd_of(path: &std::path::Path) -> i32 {
         use std::os::unix::io::IntoRawFd;
         std::fs::File::open(path).unwrap().into_raw_fd()
+    }
+
+    // invoke-virtual keys on the DECLARING class: Animator.addListener
+    // is declared on the base Animator class, so even ObjectAnimator
+    // instances are called through Landroid/animation/Animator; — the
+    // routing must handle the base descriptor or listeners never
+    // register (census: 14 unhandled addListener + 2 cancel per run).
+    #[test]
+    fn animator_base_class_descriptor_routes_to_implementation() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ltest/T;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        // Option<Option<V>>: outer Some = handled (inner None for void),
+        // outer None = unrouted stub fallthrough.
+        let jcall = |vm: &mut Vm, class: &str, name: &str, args: &[V]| {
+            crate::jdk::call(vm, class, name, "", args).ok().flatten()
+        };
+        let vals = arr(&mut vm, "F", vec![V::F32(0.0), V::F32(1.0)]);
+        let anim = jcall(&mut vm, "Landroid/animation/ValueAnimator;", "ofFloat", &[vals])
+            .and_then(|x| x)
+            .expect("animator");
+        let h = match anim {
+            V::Ref(h) => h,
+            _ => panic!("animator not a ref"),
+        };
+        let listener = host(&mut vm, "Ltest/Listener;", HostState::Empty);
+        // Register through the BASE class descriptor — the shape real
+        // bytecode uses. Unrouted this returns None (stub fallthrough).
+        let r = jcall(
+            &mut vm,
+            "Landroid/animation/Animator;",
+            "addListener",
+            &[anim, listener],
+        );
+        assert!(r.is_some(), "base-descriptor addListener must be handled");
+        let registered = vm
+            .animators
+            .get(&h)
+            .map(|st| !st.listeners.is_empty())
+            .unwrap_or(false);
+        assert!(registered, "listener must reach the animator state");
+        // cancel through the base descriptor is handled too.
+        let r = jcall(&mut vm, "Landroid/animation/Animator;", "cancel", &[anim]);
+        assert!(r.is_some(), "base-descriptor cancel must be handled");
     }
 
     // onCreatePanelMenu/onPreparePanel must delegate to the options-menu
