@@ -742,7 +742,7 @@ further symptom-level work.
 - `String.trim` removes only chars <= U+0020 per the legacy contract;
   strip/stripLeading/stripTrailing remain Unicode-aware.
 
-### 2026-12-04 charAt strictness — REVERTED, needs indexing-basis investigation
+### 2026-12-04 charAt strictness — RESOLVED via UTF-16 indexing
 - Making `String.charAt` throw `StringIndexOutOfBoundsException` out
   of range regressed OpenSudoku to a blank white window (menu never
   renders; no exception text in the log — the throwing frame likely
@@ -753,3 +753,18 @@ further symptom-level work.
   `length` counts UTF-16 units while charAt indexes `chars()`) makes
   valid-in-Java indexes throw. `substring`/`subSequence` strictness
   landed separately and is pixel-stable.
+
+### 2026-12-04 charAt resolution: UTF-16 code-unit indexing
+- Root cause of the blank-window regression: OpenSudoku's menu labels
+  carry non-BMP emoji ("🎲  Play random puzzle") — each emoji is TWO
+  UTF-16 code units, so `length` (UTF-16 units) exceeds the scalar
+  count. Compose/kotlin text layout iterates `charAt(0..length-1)`;
+  scalar indexing made the final valid index throw. `charAt` now
+  indexes the UTF-16 sequence — surrogate halves included, exactly per
+  Java — and the strict StringIndexOutOfBoundsException is re-enabled
+  with the correct bound. Diagnostic method: lenient fallback plus an
+  OVELO_CHARATDBG-gated eprintln revealed the exact out-of-range hits.
+- Broader structural note: all String indexing in Java is UTF-16
+  code-unit based. Methods still scalar-indexed (substring, indexOf
+  char conversions, codePointAt/Before) are consistent for BMP text
+  but diverge on non-BMP input — future audit vein.
