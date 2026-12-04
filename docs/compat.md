@@ -1491,3 +1491,9 @@ ofInstant chains never localized. now() uses host-zone wall time;
 systemDefault carries the live host offset; fixed-offset ids resolve
 into the millis model. 130/130 dexrt green, canonical pixels
 maintained.
+
+## Date deprecated getters zone-aware (correctness)
+
+getHours/getMinutes/etc. read UTC where the contract reads local-zone
+wall time. Now consistent with the rest of the zone-aware surface.
+131/131 dexrt green, canonical pixels maintained.
