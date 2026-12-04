@@ -2003,3 +2003,18 @@ returns the app to onboarding, and fresh database creation does NOT re-seed
 the account (account creation requires the onboarding interaction).
 `user_version` must stay at the APK's target (98): forcing it backwards
 produces a duplicate-column migration failure storm that breaks rendering.
+
+## tasks.org rendering chain narrowed to measure/placement (2026-12-05, second update)
+
+With the compose owner measure re-drive now enabled by default (the
+re-entrancy exception storm that motivated the OVELO_COMPOSE_REDRIVE gate
+no longer occurs — zero 'layout state' exceptions in identical runs), the
+task list leaves its loading state. Full-chain tracing with a seeded probe
+task shows every upstream stage working: fetchTasks executes, TaskContainer
+rows materialize, AdapterSections construct, view-model state copies 13x
+per interaction, recomposition fires, and LazyList items are composed and
+measured (LazyLayoutMeasuredItem.getPlaceables 16x, getIndex 22x per run).
+The residual failure is in placement/draw: items measure but never appear
+on screen. This is the documented compose measure-chain leaf — the spinner
+variant vs loaded-variant canonical pixel pair (efd489ab / 93383147)
+reflects whether the loading indicator was still up at capture time.
