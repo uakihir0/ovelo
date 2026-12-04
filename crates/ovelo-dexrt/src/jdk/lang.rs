@@ -2458,12 +2458,41 @@ fn math_call(name: &str, args: &[V]) -> Option<Option<V>> {
         },
         "min" | "max" => {
             let mx = name == "max";
+            // Java semantics: NaN in either operand yields NaN (Rust's
+            // f64::max discards NaN instead), and max(+0,-0) is +0.
+            let jmax = |a: f64, b: f64| {
+                if a.is_nan() || b.is_nan() {
+                    f64::NAN
+                } else if a == b {
+                    // ±0 tie: max yields +0, min yields -0.
+                    let pos = if a.is_sign_positive() { a } else { b };
+                    let neg = if a.is_sign_negative() { a } else { b };
+                    if mx { pos } else { neg }
+                } else if mx {
+                    a.max(b)
+                } else {
+                    a.min(b)
+                }
+            };
+            let jmaxf = |a: f32, b: f32| {
+                if a.is_nan() || b.is_nan() {
+                    f32::NAN
+                } else if a == b {
+                    let pos = if a.is_sign_positive() { a } else { b };
+                    let neg = if a.is_sign_negative() { a } else { b };
+                    if mx { pos } else { neg }
+                } else if mx {
+                    a.max(b)
+                } else {
+                    a.min(b)
+                }
+            };
             match (args[0], args[1]) {
                 (V::F64(_), _) | (_, V::F64(_)) => {
                     let (a, b) = (f64v(args[0]), f64v(args[1]));
-                    V::F64(if mx { a.max(b) } else { a.min(b) })
+                    V::F64(jmax(a, b))
                 }
-                (V::F32(a), V::F32(b)) => V::F32(if mx { a.max(b) } else { a.min(b) }),
+                (V::F32(a), V::F32(b)) => V::F32(jmaxf(a, b)),
                 (V::I64(a), V::I64(b)) => V::I64(if mx { a.max(b) } else { a.min(b) }),
                 _ => {
                     let (a, b) = (i32v(args[0]), i32v(args[1]));
