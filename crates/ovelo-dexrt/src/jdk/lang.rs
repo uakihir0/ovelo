@@ -1138,6 +1138,24 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
 
 // ---------------------------------------------------------------------
 // StringBuilder / StringBuffer
+/// Byte offset of a UTF-16 code-unit index in `t` — the whole
+/// String/StringBuilder index surface is UTF-16-unit based per Java.
+/// Indexes past the end clamp to the end; an index splitting a
+/// surrogate pair clamps to the pair boundary (unpaired surrogates
+/// are unrepresentable in the UTF-8 backing).
+fn utf16_byte(t: &str, uidx: usize) -> usize {
+    if t.is_ascii() {
+        return uidx.min(t.len());
+    }
+    let mut units = 0usize;
+    for (bi, c) in t.char_indices() {
+        if units >= uidx {
+            return bi;
+        }
+        units += c.len_utf16();
+    }
+    t.len()
+}
 
 fn strbuf(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     let V::Ref(h) = args.first().copied().unwrap_or(V::Ref(0)) else {
@@ -1234,80 +1252,114 @@ fn strbuf(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<V>
             Some(Some(args[0]))
         }
         "insert" => {
-            let off = i32v(args[1]) as usize;
+            let off = i32v(args[1]);
             let add = v_to_s(vm, *args.get(2).unwrap_or(&V::Ref(0)));
             if let Some(Obj::Host {
                 state: HostState::StrBuf(b),
                 ..
             }) = vm.heap.get_mut(h)
             {
-                let at = b.char_indices().nth(off).map(|(i, _)| i).unwrap_or(b.len());
+                let ulen = b.encode_utf16().count();
+                // insert offset must be within 0..=length — negative or
+                // over-length offsets throw instead of silently clamping.
+                if off < 0 || off as usize > ulen {
+                    return Err(vm.throw_builtin(
+                        "Ljava/lang/StringIndexOutOfBoundsException;",
+                        &format!("insert offset {off}, length {ulen}"),
+                    ));
+                }
+                let at = utf16_byte(b, off as usize);
                 b.insert_str(at, &add);
             }
             Some(Some(args[0]))
         }
         "delete" => {
-            let (a, z) = (i32v(args[1]) as usize, i32v(args[2]) as usize);
+            let (ai, zi) = (i32v(args[1]), i32v(args[2]));
             if let Some(Obj::Host {
                 state: HostState::StrBuf(b),
                 ..
             }) = vm.heap.get_mut(h)
             {
-                let lo = b.char_indices().nth(a).map(|(i, _)| i).unwrap_or(b.len());
-                let hi = b.char_indices().nth(z).map(|(i, _)| i).unwrap_or(b.len());
+                let ulen = b.encode_utf16().count();
+                // Java clamps end to length but throws on negative start
+                // or start > end-after-clamping.
+                let z = (zi.max(0) as usize).min(ulen);
+                if ai < 0 || ai as usize > z {
+                    return Err(vm.throw_builtin(
+                        "Ljava/lang/StringIndexOutOfBoundsException;",
+                        &format!("delete start {ai}, end {zi}, length {ulen}"),
+                    ));
+                }
+                let (lo, hi) = (utf16_byte(b, ai as usize), utf16_byte(b, z));
                 b.replace_range(lo..hi, "");
             }
             Some(Some(args[0]))
         }
         "deleteCharAt" => {
-            let a = i32v(args[1]) as usize;
+            let ai = i32v(args[1]);
             if let Some(Obj::Host {
                 state: HostState::StrBuf(b),
                 ..
             }) = vm.heap.get_mut(h)
             {
-                let lo = b.char_indices().nth(a).map(|(i, _)| i).unwrap_or(b.len());
-                let hi = b
-                    .char_indices()
-                    .nth(a + 1)
-                    .map(|(i, _)| i)
-                    .unwrap_or(b.len());
-                if lo < b.len() {
-                    b.replace_range(lo..hi, "");
+                let ulen = b.encode_utf16().count();
+                if ai < 0 || ai as usize >= ulen {
+                    return Err(vm.throw_builtin(
+                        "Ljava/lang/StringIndexOutOfBoundsException;",
+                        &format!("deleteCharAt index {ai}, length {ulen}"),
+                    ));
                 }
+                // A non-BMP char spans two units — deleting at either
+                // unit removes the whole scalar (boundary clamping).
+                let lo = utf16_byte(b, ai as usize);
+                let hi = utf16_byte(b, ai as usize + 1);
+                b.replace_range(lo..hi, "");
             }
             Some(Some(args[0]))
         }
         "setCharAt" => {
-            let a = i32v(args[1]) as usize;
-            let c = char::from_u32(i32v(args[2]) as u32).unwrap_or('\0');
+            let ai = i32v(args[1]);
+            // The Java argument is a UTF-16 unit — a surrogate half
+            // replaces just that unit. UTF-8 backing can't hold unpaired
+            // surrogates, so pair-splitting writes degrade to replacing
+            // the whole scalar; BMP writes are exact.
+            let u = i32v(args[2]) as u32;
+            let c = char::from_u32(u).unwrap_or('\0');
             if let Some(Obj::Host {
                 state: HostState::StrBuf(b),
                 ..
             }) = vm.heap.get_mut(h)
             {
-                let lo = b.char_indices().nth(a).map(|(i, _)| i).unwrap_or(b.len());
-                let hi = b
-                    .char_indices()
-                    .nth(a + 1)
-                    .map(|(i, _)| i)
-                    .unwrap_or(b.len());
-                if lo < b.len() {
-                    b.replace_range(lo..hi, &c.to_string());
+                let ulen = b.encode_utf16().count();
+                if ai < 0 || ai as usize >= ulen {
+                    return Err(vm.throw_builtin(
+                        "Ljava/lang/StringIndexOutOfBoundsException;",
+                        &format!("setCharAt index {ai}, length {ulen}"),
+                    ));
                 }
+                let lo = utf16_byte(b, ai as usize);
+                let hi = utf16_byte(b, ai as usize + 1);
+                b.replace_range(lo..hi, &c.to_string());
             }
             Some(None)
         }
         "setLength" => {
-            let n = i32v(args[1]).max(0) as usize;
+            let ni = i32v(args[1]);
             if let Some(Obj::Host {
                 state: HostState::StrBuf(b),
                 ..
             }) = vm.heap.get_mut(h)
             {
-                let cur = b.chars().count();
+                if ni < 0 {
+                    return Err(vm.throw_builtin(
+                        "Ljava/lang/StringIndexOutOfBoundsException;",
+                        &format!("setLength {ni}"),
+                    ));
+                }
+                let n = ni as usize;
+                let cur = b.encode_utf16().count();
                 if n < cur {
-                    let at = b.char_indices().nth(n).map(|(i, _)| i).unwrap_or(b.len());
+                    let at = utf16_byte(b, n);
                     b.truncate(at);
                 } else {
                     b.extend(std::iter::repeat_n('\0', n - cur));
@@ -1320,34 +1372,41 @@ fn strbuf(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<V>
             Some(Some(jdynstr(vm, &t)))
         }
         "length" => {
-            let n = s(vm, h).map(|t| t.chars().count() as i32).unwrap_or(0);
+            let n = s(vm, h).map(|t| t.encode_utf16().count() as i32).unwrap_or(0);
             Some(Some(V::I32(n)))
         }
         "capacity" => {
             let n = s(vm, h)
-                .map(|t| t.chars().count().max(16) as i32)
+                .map(|t| t.encode_utf16().count().max(16) as i32)
                 .unwrap_or(16);
             Some(Some(V::I32(n)))
         }
         "charAt" => {
             let t = s(vm, h).unwrap_or_default();
-            let c = t
-                .chars()
-                .nth(i32v(args[1]) as usize)
-                .map(|c| c as i32)
-                .unwrap_or(0);
+            let ci = i32v(args[1]);
+            let ulen = t.encode_utf16().count();
+            if ci < 0 || ci as usize >= ulen {
+                return Err(vm.throw_builtin(
+                    "Ljava/lang/StringIndexOutOfBoundsException;",
+                    &format!("charAt index {ci}, length {ulen}"),
+                ));
+            }
+            let c = t.encode_utf16().nth(ci as usize).map(|u| u as i32).unwrap_or(0);
             Some(Some(V::I32(c)))
         }
         "substring" | "subSequence" => {
             let t = s(vm, h).unwrap_or_default();
-            let b = i32v(args[1]) as usize;
-            let e = if args.len() > 2 {
-                i32v(args[2]) as usize
-            } else {
-                t.chars().count()
-            };
-            let sub: String = t.chars().skip(b).take(e.saturating_sub(b)).collect();
-            Some(Some(jdynstr(vm, &sub)))
+            let bi = i32v(args[1]);
+            let ulen = t.encode_utf16().count();
+            let ei = if args.len() > 2 { i32v(args[2]) } else { ulen as i32 };
+            if bi < 0 || ei < bi || ei as usize > ulen {
+                return Err(vm.throw_builtin(
+                    "Ljava/lang/StringIndexOutOfBoundsException;",
+                    &format!("begin {bi}, end {ei}, length {ulen}"),
+                ));
+            }
+            let (sb, eb) = (utf16_byte(&t, bi as usize), utf16_byte(&t, ei as usize));
+            Some(Some(jdynstr(vm, &t[sb..eb].to_string())))
         }
         "indexOf" | "lastIndexOf" => {
             let t = s(vm, h).unwrap_or_default();
@@ -1357,7 +1416,8 @@ fn strbuf(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<V>
             } else {
                 t.rfind(&n)
             };
-            Some(Some(V::I32(i.map(|x| x as i32).unwrap_or(-1))))
+            // Reported index in UTF-16 units, consistent with length.
+            Some(Some(V::I32(i.map(|x| t[..x].encode_utf16().count() as i32).unwrap_or(-1))))
         }
         "ensureCapacity" => Some(None),
         "reverse" => {
@@ -1371,15 +1431,22 @@ fn strbuf(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<V>
             Some(Some(args[0]))
         }
         "replace" => {
-            let (a, z) = (i32v(args[1]) as usize, i32v(args[2]) as usize);
+            let (ai, zi) = (i32v(args[1]), i32v(args[2]));
             let rep = sv(vm, args[3]).unwrap_or_default();
             if let Some(Obj::Host {
                 state: HostState::StrBuf(b),
                 ..
             }) = vm.heap.get_mut(h)
             {
-                let lo = b.char_indices().nth(a).map(|(i, _)| i).unwrap_or(b.len());
-                let hi = b.char_indices().nth(z).map(|(i, _)| i).unwrap_or(b.len());
+                let ulen = b.encode_utf16().count();
+                if ai < 0 || zi < ai || zi as usize > ulen {
+                    return Err(vm.throw_builtin(
+                        "Ljava/lang/StringIndexOutOfBoundsException;",
+                        &format!("replace start {ai}, end {zi}, length {ulen}"),
+                    ));
+                }
+                let lo = utf16_byte(b, ai as usize);
+                let hi = utf16_byte(b, zi as usize);
                 b.replace_range(lo..hi, &rep);
             }
             Some(Some(args[0]))
@@ -5371,5 +5438,73 @@ mod parse_strictness_tests {
         assert!(i32::from_str_radix("-12", 10).is_ok());
         assert!(i32::from_str_radix("", 10).is_err());
         assert_eq!(i32::from_str_radix("ff", 16).unwrap(), 255);
+    }
+}
+
+#[cfg(test)]
+mod strbuf_utf16_tests {
+    use super::*;
+    use ovelo_dex::testdex::*;
+
+    fn vm_with_sb(text: &str) -> (Vm, u32) {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ljava/lang/StringBuilder;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let h = match host(&mut vm, "Ljava/lang/StringBuilder;", HostState::StrBuf(text.into())) {
+            V::Ref(h) => h,
+            _ => panic!(),
+        };
+        (vm, h)
+    }
+
+    #[test]
+    fn strbuf_length_and_charat_count_utf16_units() {
+        let (mut vm, h) = vm_with_sb("a\u{1F3B2}b");
+        // "a🎲b": utf16 length 4 (a, hi, lo, b)
+        match strbuf(&mut vm, "length", "", &[V::Ref(h)]) {
+            Ok(Some(Some(V::I32(4)))) => {}
+            _ => panic!("length must count UTF-16 units"),
+        }
+        // charAt(1) is the HIGH surrogate half per Java.
+        match strbuf(&mut vm, "charAt", "", &[V::Ref(h), V::I32(1)]) {
+            Ok(Some(Some(V::I32(u)))) if (0xD800..0xDC00).contains(&(u as u32)) => {}
+            other => panic!("charAt(1) must yield the high surrogate half"),
+        }
+        // charAt(3) is 'b'
+        match strbuf(&mut vm, "charAt", "", &[V::Ref(h), V::I32(3)]) {
+            Ok(Some(Some(V::I32(98)))) => {}
+            _ => panic!("charAt(3) must be b"),
+        }
+        // out of range throws
+        assert!(strbuf(&mut vm, "charAt", "", &[V::Ref(h), V::I32(4)]).is_err());
+    }
+
+    #[test]
+    fn strbuf_delete_insert_use_utf16_offsets() {
+        let (mut vm, h) = vm_with_sb("a\u{1F3B2}b");
+        // delete(1,3) removes the whole emoji (two units)
+        strbuf(&mut vm, "delete", "", &[V::Ref(h), V::I32(1), V::I32(3)]).ok();
+        match strbuf(&mut vm, "toString", "", &[V::Ref(h)]) {
+            Ok(Some(Some(V::Ref(r)))) => {
+                assert_eq!(sv(&vm, V::Ref(r)).as_deref(), Some("ab"));
+            }
+            _ => panic!("toString failed"),
+        }
+        // insert at utf16 offset 1
+        let add = jstr(&mut vm, "XY");
+        strbuf(&mut vm, "insert", "", &[V::Ref(h), V::I32(1), add]).ok();
+        match strbuf(&mut vm, "toString", "", &[V::Ref(h)]) {
+            Ok(Some(Some(V::Ref(r)))) => {
+                assert_eq!(sv(&vm, V::Ref(r)).as_deref(), Some("aXYb"));
+            }
+            _ => panic!("toString failed"),
+        }
     }
 }
