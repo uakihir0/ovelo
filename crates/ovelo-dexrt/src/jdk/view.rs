@@ -14095,8 +14095,13 @@ pub(crate) fn dispatch_touch(
                                             return Ok(true);
                                         }
                                         let act = vm.cur_activity;
-                                        let _ =
-                                            vm.call_virtual(act, "onOptionsItemSelected", &[item]);
+                                        if let Err(e) =
+                                            vm.call_virtual(act, "onOptionsItemSelected", &[item])
+                                        {
+                                            if crate::dbg_flag("OVELO_TOUCHDBG") {
+                                                eprintln!("[touchdbg] onOptionsItemSelected error: {e}");
+                                            }
+                                        }
                                     }
                                 }
                                 if let Some(V::Ref(popup)) = pseudo_get(vm, v, P_POPUP_OWNER) {

@@ -3922,6 +3922,38 @@ pub(crate) fn ifield(vm: &Vm, h: u32, owner: &str, name: &str) -> Option<V> {
         ("Landroid/content/pm/ActivityInfo;" | "Landroid/content/pm/ServiceInfo;" | "Landroid/content/pm/ProviderInfo;", "permission") => {
             Some(V::Ref(0))
         }
+        ("Landroid/content/pm/PackageStats;", "packageName") => {
+            Some(pseudo_get(vm, h, P_COMPONENT).unwrap_or(V::Ref(0)))
+        }
+        ("Landroid/content/pm/PackageStats;", "codeSize") => Some(
+            pseudo_get(vm, h, crate::jdk::android::P_STATS_CODE_SIZE).unwrap_or(V::I64(0)),
+        ),
+        ("Landroid/content/pm/PackageStats;", "dataSize") => Some(
+            pseudo_get(vm, h, crate::jdk::android::P_STATS_DATA_SIZE).unwrap_or(V::I64(0)),
+        ),
+        ("Landroid/content/pm/PackageStats;", "cacheSize") => Some(
+            pseudo_get(vm, h, crate::jdk::android::P_STATS_CACHE_SIZE).unwrap_or(V::I64(0)),
+        ),
+        ("Landroid/content/pm/PackageStats;", "externalCodeSize") => Some(
+            pseudo_get(vm, h, crate::jdk::android::P_STATS_EXTERNAL_CODE_SIZE)
+                .unwrap_or(V::I64(0)),
+        ),
+        ("Landroid/content/pm/PackageStats;", "externalDataSize") => Some(
+            pseudo_get(vm, h, crate::jdk::android::P_STATS_EXTERNAL_DATA_SIZE)
+                .unwrap_or(V::I64(0)),
+        ),
+        ("Landroid/content/pm/PackageStats;", "externalCacheSize") => Some(
+            pseudo_get(vm, h, crate::jdk::android::P_STATS_EXTERNAL_CACHE_SIZE)
+                .unwrap_or(V::I64(0)),
+        ),
+        ("Landroid/content/pm/PackageStats;", "externalMediaSize") => Some(
+            pseudo_get(vm, h, crate::jdk::android::P_STATS_EXTERNAL_MEDIA_SIZE)
+                .unwrap_or(V::I64(0)),
+        ),
+        ("Landroid/content/pm/PackageStats;", "externalObbSize") => Some(
+            pseudo_get(vm, h, crate::jdk::android::P_STATS_EXTERNAL_OBB_SIZE)
+                .unwrap_or(V::I64(0)),
+        ),
         ("Landroid/content/pm/PackageInfo;", "firstInstallTime") => Some(
             pseudo_get(vm, h, P_PKG_FIRST_INSTALL_MS).unwrap_or(V::I64(0)),
         ),

@@ -13067,6 +13067,29 @@ fn html_text(input: &str) -> String {
         .join("\n")
 }
 
+
+fn path_size(path: &std::path::Path, depth: u8) -> u64 {
+    if depth > 16 {
+        return 0;
+    }
+    let Ok(meta) = std::fs::symlink_metadata(path) else {
+        return 0;
+    };
+    if meta.is_file() {
+        return meta.len();
+    }
+    if !meta.is_dir() {
+        return 0;
+    }
+    let Ok(entries) = std::fs::read_dir(path) else {
+        return 0;
+    };
+    entries
+        .filter_map(Result::ok)
+        .map(|e| path_size(&e.path(), depth + 1))
+        .sum()
+}
+
 fn pm_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     Ok(match name {
         "getSystemAvailableFeatures" => {
@@ -13139,6 +13162,49 @@ fn pm_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 .or(vm.guest_package.clone())
                 .unwrap_or_else(|| "app".into());
             Some(Some(app_info_for_package(vm, &pkg)))
+        }
+        "getPackageSizeInfo" => {
+            let pkg = args.iter().skip(1).find_map(|a| sv(vm, *a)).unwrap_or_default();
+            let observer = args
+                .iter()
+                .skip(1)
+                .find_map(|a| match a {
+                    V::Ref(h) if *h != 0 => Some(*h),
+                    _ => None,
+                })
+                .unwrap_or(0);
+            let stats = host(vm, "Landroid/content/pm/PackageStats;", HostState::Empty);
+            if let V::Ref(sh) = stats {
+                let pv = jstr(vm, &pkg);
+                pseudo_set(vm, sh, P_COMPONENT, pv);
+                let code = vm
+                    .installed_apk_paths
+                    .get(&pkg)
+                    .and_then(|p| std::fs::metadata(p).ok())
+                    .map(|m| m.len())
+                    .unwrap_or(0);
+                let (data, cache) = if vm.guest_package.as_deref() == Some(pkg.as_str()) {
+                    let base = vm.guest_root.parent().map(|p| p.to_path_buf());
+                    (
+                        base.as_ref().map(|p| path_size(&p.join("files"), 0)).unwrap_or(0),
+                        base.as_ref().map(|p| path_size(&p.join("cache"), 0)).unwrap_or(0),
+                    )
+                } else {
+                    (0, 0)
+                };
+                pseudo_set(vm, sh, P_STATS_CODE_SIZE, V::I64(code as i64));
+                pseudo_set(vm, sh, P_STATS_DATA_SIZE, V::I64(data as i64));
+                pseudo_set(vm, sh, P_STATS_CACHE_SIZE, V::I64(cache as i64));
+                pseudo_set(vm, sh, P_STATS_EXTERNAL_CODE_SIZE, V::I64(0));
+                pseudo_set(vm, sh, P_STATS_EXTERNAL_DATA_SIZE, V::I64(0));
+                pseudo_set(vm, sh, P_STATS_EXTERNAL_CACHE_SIZE, V::I64(0));
+                pseudo_set(vm, sh, P_STATS_EXTERNAL_MEDIA_SIZE, V::I64(0));
+                pseudo_set(vm, sh, P_STATS_EXTERNAL_OBB_SIZE, V::I64(0));
+            }
+            if observer != 0 {
+                let _ = vm.call_virtual(observer, "onGetStatsCompleted", &[stats, V::I32(1)]);
+            }
+            Some(None)
         }
         "getActivityInfo"
         | "getServiceInfo"
@@ -17052,6 +17118,14 @@ fn app_info(vm: &mut Vm) -> V {
 pub(crate) const P_METABUNDLE: u32 = u32::MAX - 1020;
 pub(crate) const P_APP_UID: u32 = u32::MAX - 1175;
 pub(crate) const P_APP_COMPONENT_FACTORY: u32 = u32::MAX - 1176;
+pub(crate) const P_STATS_CODE_SIZE: u32 = u32::MAX - 1177;
+pub(crate) const P_STATS_DATA_SIZE: u32 = u32::MAX - 1178;
+pub(crate) const P_STATS_CACHE_SIZE: u32 = u32::MAX - 1179;
+pub(crate) const P_STATS_EXTERNAL_CODE_SIZE: u32 = u32::MAX - 1180;
+pub(crate) const P_STATS_EXTERNAL_DATA_SIZE: u32 = u32::MAX - 1181;
+pub(crate) const P_STATS_EXTERNAL_CACHE_SIZE: u32 = u32::MAX - 1182;
+pub(crate) const P_STATS_EXTERNAL_MEDIA_SIZE: u32 = u32::MAX - 1183;
+pub(crate) const P_STATS_EXTERNAL_OBB_SIZE: u32 = u32::MAX - 1184;
 
 /// Build a Bundle of the manifest `<meta-data>` entries belonging to
 /// `owner` ("" selects application-scoped entries).
