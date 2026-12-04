@@ -1123,3 +1123,19 @@ it is the remaining piece.
 
 Remaining #161 inventory: coordinator scrolling layouts, actionbar tab
 strip rendering.
+
+## Coordinator scrolling-layout measurement (main pending)
+
+PR #161 salvage. `measureChildWithMargins` under a CoordinatorLayout now
+subtracts the AppBarLayout height only when the offered spec still spans
+the parent's incoming measure height — AndroidX often reduces the spec
+before delegating, and subtracting again made bottom-aligned content
+unreachable. The CLI layout re-drive additionally runs while a scroll
+animation is active so frames track moving content. Verified: 104/104
+dexrt tests green; canonical pixels unchanged (tasks.org 93383147,
+opensudoku 3e5505db; materialfiles capture remains per-run variable —
+six distinct hashes observed across runs with no correlation to
+changes). Test gap: the measure guard is covered by pixel regression
+only; a direct measure_child unit test is deferred because the harness
+needs full measure-spec pseudo state. This completes the #161 salvage
+inventory except tab-strip chrome rendering.
