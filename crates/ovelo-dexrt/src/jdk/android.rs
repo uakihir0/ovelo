@@ -1506,6 +1506,23 @@ pub(crate) fn call(
             "<init>" => Some(None),
             _ => None,
         }
+    } else if class == "Landroid/location/LocationManager;" {
+        // ovelo surfaces no location hardware, so the correct-negative
+        // contract is: no providers, registration/removal are no-ops,
+        // and last-known locations are absent. A stub here previously
+        // made removeUpdates unhandled noise in the census.
+        match name {
+            "getProviders" => Some(Some(host(
+                vm,
+                "Ljava/util/ArrayList;",
+                HostState::List(Vec::new()),
+            ))),
+            "isProviderEnabled" => Some(Some(V::I32(0))),
+            "getLastKnownLocation" | "getCurrentLocation" => Some(Some(V::Ref(0))),
+            "requestLocationUpdates" | "removeUpdates" | "remove"
+            | "registerGnssStatusCallback" | "unregisterGnssStatusCallback" => Some(None),
+            _ => None,
+        }
     } else if class == "Landroid/util/StateSet;" {
         // trimStateSet(states, newSize): copy the prefix into an exact-size
         // array — drawable state resolution depends on the length match.
@@ -2496,6 +2513,11 @@ pub(crate) fn call(
                 "Ljava/util/ArrayList;",
                 HostState::List(Vec::new()),
             ))),
+            // Start-info completion listeners never fire: ovelo has no
+            // process start records to report. Registration is a
+            // correct-negative no-op.
+            "addApplicationStartInfoCompletionListener"
+            | "removeApplicationStartInfoCompletionListener" => Some(None),
             _ => None,
         }
     } else if class == "Landroid/os/UserManager;" {
