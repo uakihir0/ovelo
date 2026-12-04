@@ -566,11 +566,15 @@ pub(crate) fn call(
             "compareTo" => {
                 let a = bi_to_big(vm, h_of(args[0])).unwrap_or_default();
                 let b = args.get(1).map(|v| bi_to_big(vm, h_of(*v)).unwrap_or_default()).unwrap_or_default();
-                Some(Some(V::I32(match a.cmp(&b) {
+                let r = match a.cmp(&b) {
                     std::cmp::Ordering::Less => -1,
                     std::cmp::Ordering::Equal => 0,
                     std::cmp::Ordering::Greater => 1,
-                })))
+                };
+                if crate::dbg_flag("OVELO_MATHDBG") {
+                    eprintln!("[mathdbg] compareTo h{} vs {:?} -> {r}", h_of(args[0]), args.get(1));
+                }
+                Some(Some(V::I32(r)))
             }
             "equals" => {
                 let eq = match args.get(1) {
@@ -594,7 +598,11 @@ pub(crate) fn call(
                 Some(Some(V::I32(h)))
             }
             "signum" => {
-                let (sign, _) = bi_parts(vm, h_of(args[0])).unwrap_or((0, Vec::new()));
+                let parts = bi_parts(vm, h_of(args[0]));
+                let (sign, _) = parts.clone().unwrap_or((0, Vec::new()));
+                if crate::dbg_flag("OVELO_MATHDBG") {
+                    eprintln!("[mathdbg] signum h{} -> {sign} (parts={})", h_of(args[0]), parts.is_some());
+                }
                 Some(Some(V::I32(sign)))
             }
             "testBit" => {

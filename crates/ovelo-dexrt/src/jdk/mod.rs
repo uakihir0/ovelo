@@ -2840,10 +2840,17 @@ fn universal(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &[V]) -> Rt<
             }
             Some(None)
         }
+        // java.math BigInteger/BigDecimal carry real arithmetic
+        // ordering in `math::call` — the generic natural_cmp fallback
+        // (string/slot comparison) returns garbage orderings for them
+        // and, being earlier in the dispatch chain, shadowed the math
+        // arm entirely (BouncyCastle's `x.compareTo(q)` in Fp field
+        // validation always read 0 → `x value invalid` throw).
         "compareTo"
             if args.len() == 2
                 && !desc_is_a(class, "Ljava/lang/Enum;")
-                && !vm.assignable_desc(class, "Ljava/lang/Enum;") =>
+                && !vm.assignable_desc(class, "Ljava/lang/Enum;")
+                && !class.starts_with("Ljava/math/") =>
         {
             // Generic compareTo: boxed numbers and strings only;
             // enums compare by ordinal in `enum_call`. Dex-defined
