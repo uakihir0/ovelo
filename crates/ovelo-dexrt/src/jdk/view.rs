@@ -288,14 +288,14 @@ const P_LP_MB: u32 = u32::MAX - 87;
 const P_WIDTH_EXACT: u32 = u32::MAX - 811;
 const P_HEIGHT_EXACT: u32 = u32::MAX - 812;
 /// `LinearLayout.setOrientation` — 0=HORIZONTAL, 1=VERTICAL.
-const P_ORIENTATION: u32 = 0xFFFD_FFDD;
+pub(crate) const P_ORIENTATION: u32 = 0xFFFD_FFDD;
 /// CompoundButton checked state / RadioGroup's checked child id.
-const P_CHECKED: u32 = 0xFFFD_FFDC;
+pub(crate) const P_CHECKED: u32 = 0xFFFD_FFDC;
 const P_RADIO_CHECKED: u32 = 0xFFFD_FFDB;
 /// Explicit `setClickable` state. Android views consume touches when
 /// clickable even without an OnClickListener — TabView relies on its
 /// performClick override exactly that way.
-const P_CLICKABLE: u32 = u32::MAX - 600;
+pub(crate) const P_CLICKABLE: u32 = u32::MAX - 600;
 /// View alpha (`setAlpha`/XML alpha); zero-alpha views must not paint.
 const P_ALPHA: u32 = u32::MAX - 603;
 const P_TRANSX: u32 = u32::MAX - 943;
@@ -324,10 +324,10 @@ const P_CHECK_LISTENER: u32 = 0xFFFD_FFD3;
 const P_CHECK_BROADCAST: u32 = 0xFFFD_FFD2;
 const P_SCROLL_X: u32 = 0xFFFD_FFD9;
 const P_SCROLL_Y: u32 = 0xFFFD_FFD8;
-const P_PAD_L: u32 = 0xFFFD_FFD7;
-const P_PAD_T: u32 = 0xFFFD_FFD6;
-const P_PAD_R: u32 = 0xFFFD_FFD5;
-const P_PAD_B: u32 = 0xFFFD_FFD4;
+pub(crate) const P_PAD_L: u32 = 0xFFFD_FFD7;
+pub(crate) const P_PAD_T: u32 = 0xFFFD_FFD6;
+pub(crate) const P_PAD_R: u32 = 0xFFFD_FFD5;
+pub(crate) const P_PAD_B: u32 = 0xFFFD_FFD4;
 /// TextView compound drawables in start/top/end/bottom order.
 const P_COMPOUND_DRAWABLES: u32 = 0xFFFD_FFDA;
 /// Live `setTextColor` ARGB — written by the guest bridge's
@@ -2625,8 +2625,12 @@ const P_GESTURE_DOWN_TIME: u32 = u32::MAX - 960;
 const P_ADAPTERVIEW_SCROLL_POS: u32 = u32::MAX - 905;
 /// AdapterView.OnItemSelectedListener registered via setOnItemSelectedListener.
 const P_ITEM_SELECTED_LISTENER: u32 = u32::MAX - 1031;
-const P_LP_WIDTH: u32 = u32::MAX - 813;
-const P_LP_HEIGHT: u32 = u32::MAX - 814;
+/// Synthetic legacy-preference row state: the preference key string and
+/// the row's ON/OFF state label view.
+pub(crate) const P_PREFERENCE_KEY: u32 = u32::MAX - 1032;
+pub(crate) const P_PREFERENCE_STATE_VIEW: u32 = u32::MAX - 1033;
+pub(crate) const P_LP_WIDTH: u32 = u32::MAX - 813;
+pub(crate) const P_LP_HEIGHT: u32 = u32::MAX - 814;
 const P_LP_WEIGHT: u32 = u32::MAX - 815;
 
 fn list_values(vm: &Vm, h: u32) -> Option<Vec<V>> {
@@ -13396,6 +13400,27 @@ pub(crate) fn dispatch_touch(
                                 listener.map(|h| vm.dbg_class_of(h)).unwrap_or_default()
                             );
                         }
+                        if let Some(key_v) = pseudo_get(vm, v, P_PREFERENCE_KEY) {
+                            // Synthetic legacy-preference toggle row:
+                            // flip the checked state, persist it into
+                            // the default SharedPreferences file and
+                            // restyle the ON/OFF label.
+                            let checked = pint(vm, v, P_CHECKED) == 0;
+                            pseudo_set(vm, v, P_CHECKED, V::I32(checked as i32));
+                            if let Some(key) = sv(vm, key_v) {
+                                super::android::set_default_preference_boolean(vm, &key, checked);
+                            }
+                            if let Some(V::Ref(state_h)) =
+                                pseudo_get(vm, v, P_PREFERENCE_STATE_VIEW)
+                            {
+                                let label = jstr(vm, if checked { "ON" } else { "OFF" });
+                                pseudo_set(vm, state_h, P_TEXT, label);
+                                pseudo_set(vm, state_h, P_TEXT_DISPLAY, label);
+                                mark_layout_requested(vm, state_h);
+                            }
+                            vm.touch_gesture_target = 0;
+                            return Ok(true);
+                        }
                         if let Some(V::Ref(menu)) = pseudo_get(vm, v, P_MENU_OVERFLOW_BUTTON) {
                             if menu != 0 {
                                 if let Some(decor) = legacy_actionbar_decor(vm, vm.cur_activity) {
@@ -18859,6 +18884,59 @@ mod tests {
         let V::Ref(hc) = c else { panic!() };
         let eq2 = crate::jdk::collect::collections_eq(&mut vm, ha, hc, 0).ok().flatten();
         assert_eq!(eq2, Some(false));
+    }
+
+    // Legacy preference toggle rows (PR #161 salvage): a tap on a
+    // synthetic CheckBox/Switch preference row flips P_CHECKED, persists
+    // the new value into the default SharedPreferences file, and restyles
+    // the ON/OFF label.
+    #[test]
+    fn preference_row_tap_toggles_and_persists() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Landroid/view/View;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let row = vm.alloc_host("Landroid/widget/LinearLayout;", HostState::Empty);
+        pseudo_set(&mut vm, row, P_IS_VIEW, V::I32(1));
+        pseudo_set(&mut vm, row, P_CLICKABLE, V::I32(1));
+        pseudo_set(&mut vm, row, P_LEFT, V::I32(0));
+        pseudo_set(&mut vm, row, P_TOP, V::I32(0));
+        pseudo_set(&mut vm, row, P_RIGHT, V::I32(200));
+        pseudo_set(&mut vm, row, P_BOTTOM, V::I32(100));
+        let key = crate::jdk::jstr(&mut vm, "my_toggle");
+        pseudo_set(&mut vm, row, P_PREFERENCE_KEY, key);
+        let state = vm.alloc_host("Landroid/widget/TextView;", HostState::Empty);
+        let off = crate::jdk::jstr(&mut vm, "OFF");
+        pseudo_set(&mut vm, state, P_TEXT, off);
+        pseudo_set(&mut vm, row, P_PREFERENCE_STATE_VIEW, V::Ref(state));
+        vm.view_roots.push(row);
+
+        assert!(!super::android::get_default_preference_boolean(
+            &mut vm, "my_toggle", false
+        ));
+        let _ = dispatch_touch(&mut vm, 50, 50, 0).unwrap();
+        let _ = dispatch_touch(&mut vm, 50, 50, 1).unwrap();
+        assert_eq!(pint(&vm, row, P_CHECKED), 1, "tap must flip the row on");
+        assert!(
+            super::android::get_default_preference_boolean(&mut vm, "my_toggle", false),
+            "toggle must persist into default SharedPreferences"
+        );
+        let label = pseudo_get(&vm, state, P_TEXT).and_then(|v| sv(&vm, v));
+        assert_eq!(label.as_deref(), Some("ON"));
+
+        // A second tap toggles back off.
+        let _ = dispatch_touch(&mut vm, 50, 50, 0).unwrap();
+        let _ = dispatch_touch(&mut vm, 50, 50, 1).unwrap();
+        assert_eq!(pint(&vm, row, P_CHECKED), 0);
+        assert!(!super::android::get_default_preference_boolean(
+            &mut vm, "my_toggle", true
+        ));
     }
 
     // Spinner dropdown end-to-end (PR #161 salvage): a row tap inside the

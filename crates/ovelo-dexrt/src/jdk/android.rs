@@ -1426,7 +1426,10 @@ pub(crate) fn call(
             n if n.starts_with("for") => Some(Some(V::Ref(0))),
             _ => None,
         }
-    } else if class == "Landroid/app/Fragment;" || class == "Landroid/app/DialogFragment;" {
+    } else if class == "Landroid/app/Fragment;"
+        || class == "Landroid/app/DialogFragment;"
+        || class == "Landroid/preference/PreferenceFragment;"
+    {
         fragment_call(vm, name, args)
     } else if class == "Landroid/hardware/SensorManager;" {
         sensor_manager_call(vm, name, args)?
@@ -16720,6 +16723,8 @@ pub(crate) const P_FRAG_TX_FM: u32 = u32::MAX - 935;
 pub(crate) const P_FRAG_OP: u32 = u32::MAX - 936;
 pub(crate) const P_FRAG_PARENTV: u32 = u32::MAX - 937;
 pub(crate) const P_FRAG_DIALOG: u32 = u32::MAX - 938;
+/// Preference XML resource id captured by addPreferencesFromResource.
+pub(crate) const P_FRAG_PREF_XML: u32 = u32::MAX - 1034;
 const P_NOTIF_IMPORTANCE: u32 = u32::MAX - 939;
 const P_IMMERSIVE: u32 = u32::MAX - 940;
 const P_AB_DISPLAYOPTS: u32 = u32::MAX - 941;
@@ -16773,6 +16778,167 @@ fn find_container(vm: &mut Vm, container_id: i32) -> u32 {
     0
 }
 
+fn default_prefs_name(vm: &Vm) -> String {
+    format!(
+        "{}_preferences",
+        vm.guest_package.as_deref().unwrap_or("app")
+    )
+}
+
+/// Read a boolean from the default SharedPreferences file — the backing
+/// legacy preference rows toggle against.
+pub(crate) fn get_default_preference_boolean(vm: &mut Vm, key: &str, default: bool) -> bool {
+    let file = default_prefs_name(vm);
+    let prefs = prefs_file(vm, &file);
+    if let V::Ref(h) = prefs {
+        let key_v = jstr(vm, key);
+        if let Some(v) = map_get(vm, h, key_v) {
+            return i32v(v) != 0;
+        }
+    }
+    default
+}
+
+/// Persist a boolean into the default SharedPreferences file.
+pub(crate) fn set_default_preference_boolean(vm: &mut Vm, key: &str, value: bool) {
+    let file = default_prefs_name(vm);
+    let prefs = prefs_file(vm, &file);
+    if let V::Ref(h) = prefs {
+        let key_v = jstr(vm, key);
+        map_put(vm, h, key_v, V::I32(value as i32));
+        save_prefs(vm, &file, h);
+    }
+}
+
+fn pref_text_value(vm: &mut Vm, v: &ovelo_apk::manifest::Value) -> Option<String> {
+    match v {
+        ovelo_apk::manifest::Value::Str(text) => Some(text.clone()),
+        ovelo_apk::manifest::Value::Reference(id) => vm
+            .apk_res
+            .as_ref()
+            .and_then(|r| r.string_of(*id))
+            .map(|s| s.to_string()),
+        ovelo_apk::manifest::Value::Bool(b) => Some(b.to_string()),
+        ovelo_apk::manifest::Value::Int(i) => Some(i.to_string()),
+        _ => {
+            let value = view::attr_v(vm, v);
+            sv(vm, value)
+        }
+    }
+}
+
+fn pref_text_view(vm: &mut Vm, text: &str, size: f32, color: i32) -> u32 {
+    let h = vm.alloc_host("Landroid/widget/TextView;", HostState::Empty);
+    pseudo_set(vm, h, view::P_IS_VIEW, V::I32(1));
+    let text_v = jstr(vm, text);
+    pseudo_set(vm, h, view::P_TEXT, text_v);
+    pseudo_set(vm, h, view::P_TSIZE, V::F32(size));
+    pseudo_set(vm, h, view::P_TCOLOR, V::I32(color));
+    pseudo_set(vm, h, view::P_LP_WIDTH, V::I32(-1));
+    pseudo_set(vm, h, view::P_LP_HEIGHT, V::I32(-2));
+    h
+}
+
+/// Materialize a legacy `android.preference.PreferenceFragment`'s XML as
+/// host rows: category headers, title+summary pairs, and toggleable
+/// CheckBox/Switch rows whose state persists into the default
+/// SharedPreferences file. Legacy preference fragments build their list
+/// through a platform adapter the dex hierarchy cannot supply on the
+/// host, so the runtime renders the XML directly.
+fn preference_fragment_view(vm: &mut Vm, fragment: u32) -> V {
+    let res_id = match pseudo_get(vm, fragment, P_FRAG_PREF_XML) {
+        Some(V::I32(id)) if id > 0 => id as u32,
+        _ => return V::Ref(0),
+    };
+    let Some(doc) = vm.apk_res.as_ref().and_then(|r| r.document(res_id)) else {
+        return V::Ref(0);
+    };
+    let root = vm.alloc_host("Landroid/widget/LinearLayout;", HostState::Empty);
+    pseudo_set(vm, root, view::P_IS_VIEW, V::I32(1));
+    pseudo_set(vm, root, view::P_IS_GROUP, V::I32(1));
+    pseudo_set(vm, root, view::P_ORIENTATION, V::I32(1));
+    pseudo_set(vm, root, view::P_LP_WIDTH, V::I32(-1));
+    pseudo_set(vm, root, view::P_LP_HEIGHT, V::I32(-1));
+    pseudo_set(vm, root, view::P_PAD_L, V::I32(16));
+    pseudo_set(vm, root, view::P_PAD_R, V::I32(16));
+    pseudo_set(vm, root, view::P_PAD_T, V::I32(12));
+    pseudo_set(vm, root, view::P_PAD_B, V::I32(12));
+    pseudo_set(vm, root, view::P_BGCOLOR, V::I32(0xffff_ffffu32 as i32));
+    for el in doc.iter() {
+        let is_category = el.name == "PreferenceCategory";
+        let is_preference = el.name.ends_with("Preference");
+        if !is_category && !is_preference {
+            continue;
+        }
+        let title = el
+            .android("title")
+            .and_then(|v| pref_text_value(vm, v))
+            .unwrap_or_default();
+        if title.is_empty() {
+            continue;
+        }
+        if is_category {
+            let head = pref_text_view(vm, &title, 13.0, 0xff76_7676u32 as i32);
+            pseudo_set(vm, head, view::P_PAD_T, V::I32(14));
+            pseudo_set(vm, head, view::P_PAD_B, V::I32(6));
+            view::attach(vm, root, V::Ref(head));
+            continue;
+        }
+        let row = vm.alloc_host("Landroid/widget/LinearLayout;", HostState::Empty);
+        pseudo_set(vm, row, view::P_IS_VIEW, V::I32(1));
+        pseudo_set(vm, row, view::P_IS_GROUP, V::I32(1));
+        pseudo_set(vm, row, view::P_ORIENTATION, V::I32(1));
+        pseudo_set(vm, row, view::P_LP_WIDTH, V::I32(-1));
+        pseudo_set(vm, row, view::P_LP_HEIGHT, V::I32(-2));
+        pseudo_set(vm, row, view::P_PAD_T, V::I32(10));
+        pseudo_set(vm, row, view::P_PAD_B, V::I32(10));
+        let title_h = pref_text_view(vm, &title, 16.0, 0xff21_2121u32 as i32);
+        view::attach(vm, row, V::Ref(title_h));
+        if let Some(summary) = el
+            .android("summary")
+            .and_then(|v| pref_text_value(vm, v))
+            .filter(|t| !t.is_empty())
+        {
+            let summary_h = pref_text_view(vm, &summary, 13.0, 0xff75_7575u32 as i32);
+            pseudo_set(vm, summary_h, view::P_PAD_T, V::I32(2));
+            view::attach(vm, row, V::Ref(summary_h));
+        }
+        if el.name == "SwitchPreference" || el.name == "CheckBoxPreference" {
+            let key = el
+                .android("key")
+                .and_then(|v| pref_text_value(vm, v))
+                .unwrap_or_default();
+            let default = el
+                .android("defaultValue")
+                .and_then(|v| pref_text_value(vm, v))
+                .map(|v| v != "false" && v != "0")
+                .unwrap_or(false);
+            let state = if key.is_empty() {
+                default
+            } else {
+                get_default_preference_boolean(vm, &key, default)
+            };
+            let state_h = pref_text_view(
+                vm,
+                if state { "ON" } else { "OFF" },
+                13.0,
+                0xff42_85f4u32 as i32,
+            );
+            pseudo_set(vm, state_h, view::P_PAD_T, V::I32(4));
+            if !key.is_empty() {
+                let key_v = jstr(vm, &key);
+                pseudo_set(vm, row, view::P_PREFERENCE_KEY, key_v);
+                pseudo_set(vm, row, view::P_PREFERENCE_STATE_VIEW, V::Ref(state_h));
+                pseudo_set(vm, row, view::P_CHECKED, V::I32(state as i32));
+                pseudo_set(vm, row, view::P_CLICKABLE, V::I32(1));
+            }
+            view::attach(vm, row, V::Ref(state_h));
+        }
+        view::attach(vm, root, V::Ref(row));
+    }
+    V::Ref(root)
+}
+
 /// Drive the view-producing part of the framework fragment lifecycle
 /// and attach the resulting view into its container. AOSP orders this
 /// through the manager's state machine; the subset here (onCreate →
@@ -16815,7 +16981,21 @@ fn fragment_attach(vm: &mut Vm, fm: u32, frag: u32, container_id: i32, tag: V) {
             }
         }
     }
-    let view = view_r.ok().flatten();
+    let view = match view_r.ok().flatten() {
+        Some(V::Ref(0)) | None => {
+            // Legacy PreferenceFragment: the platform builds the list
+            // through a host-side adapter the dex hierarchy cannot
+            // supply, so onCreateView resolves to nothing. Materialize
+            // the preference XML directly instead.
+            let fallback = preference_fragment_view(vm, frag);
+            if matches!(fallback, V::Ref(0)) {
+                Some(V::Ref(0))
+            } else {
+                Some(fallback)
+            }
+        }
+        other => other,
+    };
     if crate::dbg_flag("OVELO_FRAGDBG") {
         eprintln!("[fragdbg]   onCreateView -> {view:?} container h{container}");
     }
@@ -17080,6 +17260,16 @@ fn fragment_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
         "getFragmentManager" => Some(Some(
             crate::jdk::pseudo_get(vm, frag, P_FRAG_MANAGER).unwrap_or(V::Ref(0)),
         )),
+        "addPreferencesFromResource" | "setPreferencesFromResource" => {
+            // Legacy PreferenceFragment: capture the XML res id; the
+            // fragment attach path materializes it when onCreateView
+            // yields nothing (the platform adapter path cannot run on
+            // the host).
+            if let Some(id) = args.get(1).copied().map(i32v) {
+                crate::jdk::pseudo_set(vm, frag, P_FRAG_PREF_XML, V::I32(id));
+            }
+            Some(None)
+        }
         // AOSP: `isAdded` tracks manager membership, not the view —
         // headless fragments (androidx ReportFragment, which gates
         // lifecycle-event propagation for the whole activity) are added
@@ -17182,6 +17372,34 @@ mod host_field_tests {
     }
     use ovelo_dex::testdex::*;
     use hashbrown::HashMap;
+
+    // Legacy PreferenceFragment: addPreferencesFromResource captures the
+    // XML res id for the materialization fallback.
+    #[test]
+    fn add_preferences_from_resource_stores_xml_id() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let frag = vm.alloc_host("Landroid/preference/PreferenceFragment;", HostState::Empty);
+        let _ = crate::jdk::call(
+            &mut vm,
+            "Landroid/preference/PreferenceFragment;",
+            "addPreferencesFromResource",
+            "(I)V",
+            &[V::Ref(frag), V::I32(0x7f120003)],
+        );
+        assert_eq!(
+            crate::jdk::pseudo_get(&vm, frag, P_FRAG_PREF_XML),
+            Some(V::I32(0x7f120003)),
+        );
+    }
 
     // SAF document pick (PR #161 salvage): startActivityForResult with
     // GET_CONTENT must run the host picker and deliver onActivityResult
