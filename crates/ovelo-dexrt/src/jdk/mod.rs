@@ -3323,7 +3323,9 @@ pub(crate) fn sfield(vm: &mut Vm, owner: &str, name: &str, ftype: &str) -> Optio
             "LTGRAY" => 0xFFCCCCCCu32 as i32,
             "WHITE" => 0xFFFFFFFFu32 as i32,
             "RED" => 0xFFFF0000u32 as i32,
-            "GREEN" => 0xFF00FF00u32 as i32,
+            // android.graphics.Color.GREEN is 0xff008800 — darker
+            // than pure green, a long-standing platform quirk
+            "GREEN" => 0xFF008800u32 as i32,
             "BLUE" => 0xFF0000FFu32 as i32,
             "YELLOW" => 0xFFFFFF00u32 as i32,
             "CYAN" => 0xFF00FFFFu32 as i32,
