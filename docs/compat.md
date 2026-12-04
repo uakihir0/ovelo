@@ -856,3 +856,15 @@ further symptom-level work.
   through unhandled.
 - Charset regression coverage: Latin-1/ASCII/UTF-16-family round trips
   pinned, non-BMP through UTF-16BE, BOM detection for bare UTF-16.
+- Perf unit — captureless synthetic-lambda interning: allocation of
+  `$$ExternalSyntheticLambda*` classes with zero instance fields is
+  interned per class in both alloc paths (interpreter new-instance and
+  alloc_instance_raw), matching the JVM singleton semantic. Heap-census
+  measurement on tasks.org shows the dominant lambda classes all carry
+  captures (SaversKt$$ExternalSyntheticLambda5 1 field ×1995 instances,
+  DynamicColor$Builder$$ExternalSyntheticLambda0 3 fields ×1640), so
+  the interning does not reduce the census — those allocations are
+  inherent guest-side behavior that a JVM also performs; the structural
+  divergence is the absence of GC (87k-105k idle objects accumulate
+  permanently: Integer 15.2k interned-dominated, Iterator 5.3k, Pair
+  4.4k-13k, IntRange 4.3k-12.9k). GC is the recorded structural fix.

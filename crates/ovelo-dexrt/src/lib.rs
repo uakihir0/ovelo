@@ -421,6 +421,12 @@ pub struct Vm {
     /// `==` beyond the JVM-mandated range, which correct code cannot
     /// rely on being false.
     pub(crate) int_intern: std::collections::HashMap<i32, u32>,
+    /// Intern table for captureless synthetic-lambda instances (D8's
+    /// `$$ExternalSyntheticLambda*` with zero instance fields). Kotlin
+    /// treats these as singletons on the JVM, so sharing identity is
+    /// the correct semantic — and per-site re-allocation dominated the
+    /// heap census after boxed integers.
+    pub(crate) lambda_intern: std::collections::HashMap<GIdx, u32>,
     /// Attached `TextClock` views that tick — refreshed once per
     /// `drain_runnables` pass (AOSP ticks them per postDelayed).
     pub clock_views: Vec<u32>,
@@ -1314,6 +1320,7 @@ impl Vm {
             long_cache: [0; 256],
             int_cache: [0; 1153],
             int_intern: std::collections::HashMap::new(),
+            lambda_intern: std::collections::HashMap::new(),
             clock_views: Vec::new(),
             toast_overlays: Vec::new(),
             apk_res: None,
@@ -2513,6 +2520,39 @@ impl Vm {
 
     /// Allocate an instance without running its `<init>` — for
     /// `Unsafe.allocateInstance`, which must not execute constructors.
+    /// Allocate a guest instance, interning captureless synthetic
+    /// lambdas per class (they are JVM singletons — sharing identity
+    /// is the correct semantic, and per-call-site re-allocation
+    /// dominated the heap census after boxed integers).
+    pub(crate) fn alloc_instance_interned(&mut self, ty: GIdx) -> u32 {
+        let captureless_lambda = self
+            .type_desc_of(ty)
+            .map(|d| d.contains("$$ExternalSyntheticLambda") || d.contains("-$$Lambda"))
+            .unwrap_or(false);
+        if captureless_lambda {
+            let ty_c = self.canon(ty);
+            if let Some(hit) = self.lambda_intern.get(&ty_c) {
+                return *hit;
+            }
+            let empty = self
+                .class_data_of(ty_c)
+                .map(|d| d.map(|d| d.instance_fields.is_empty()).unwrap_or(false))
+                .unwrap_or(false);
+            if empty {
+                let h = self.heap.alloc(Obj::Instance {
+                    class_idx: ty_c,
+                    fields: HashMap::new(),
+                });
+                self.lambda_intern.insert(ty_c, h);
+                return h;
+            }
+        }
+        self.heap.alloc(Obj::Instance {
+            class_idx: self.canon(ty),
+            fields: HashMap::new(),
+        })
+    }
+
     pub(crate) fn alloc_instance_raw(&mut self, class_desc: &str) -> Result<u32> {
         let ty = self
             .type_index_of(class_desc)
@@ -2525,10 +2565,7 @@ impl Vm {
                 return Err(errd("dexrt.exception.uncaught", d));
             }
         }
-        Ok(self.heap.alloc(Obj::Instance {
-            class_idx: self.canon(ty),
-            fields: HashMap::new(),
-        }))
+        Ok(self.alloc_instance_interned(ty))
     }
 
     /// `clinit` reached state 2 (done), or the class needs no init.
@@ -3431,6 +3468,7 @@ impl Vm {
         roots.extend(self.long_cache.into_iter().filter(|h| *h != 0));
         roots.extend(self.int_cache.into_iter().filter(|h| *h != 0));
         roots.extend(self.int_intern.values().copied());
+        roots.extend(self.lambda_intern.values().copied());
         roots.extend(self.activity_back.iter().copied());
         roots.extend(self.provider_authorities.values().copied());
         roots.extend(self.activity_callers.keys().copied());
@@ -9418,10 +9456,7 @@ impl Vm {
                         state,
                     })
                 } else {
-                    self.heap.alloc(Obj::Instance {
-                        class_idx: self.canon(ty),
-                        fields: HashMap::new(),
-                    })
+                    self.alloc_instance_interned(ty)
                 };
                 self.mark_view_alloc(h, ty);
                 set!(regs[0], V::Ref(h));
