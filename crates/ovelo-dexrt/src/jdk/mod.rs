@@ -5392,15 +5392,23 @@ pub(crate) fn host_supers(d: &str) -> &'static [&'static str] {
             &["Ljava/security/GeneralSecurityException;", OBJ]
         }
         "Ljava/security/GeneralSecurityException;" => &["Ljava/lang/Exception;", OBJ],
+        "Ljava/security/Key;" => &["Ljava/io/Serializable;", OBJ],
+        // JLS: SecretKey extends Key; SecretKeySpec implements Key, SecretKey.
+        // Modeled as bare Object children, the KDBX writer's check-cast of a
+        // SecretKeySpec to java.security.Key failed and killed
+        // vault database serialization (keepassdx creation end-to-end).
+        "Ljavax/crypto/SecretKey;" => &["Ljava/security/Key;", "Ljava/io/Serializable;", OBJ],
+        "Ljavax/crypto/spec/SecretKeySpec;" => {
+            &["Ljavax/crypto/SecretKey;", "Ljava/security/Key;", "Ljava/io/Serializable;", OBJ]
+        }
+
         "Ljava/security/MessageDigest;"
         | "Ljava/security/KeyStore;"
         | "Ljava/security/Signature;"
         | "Ljavax/crypto/Cipher;"
         | "Ljavax/crypto/Mac;"
         | "Ljavax/crypto/KeyGenerator;"
-        | "Ljavax/crypto/SecretKey;"
         | "Ljavax/crypto/SecretKeyFactory;"
-        | "Ljavax/crypto/spec/SecretKeySpec;"
         | "Ljavax/crypto/spec/IvParameterSpec;"
         | "Ljavax/crypto/spec/PBEKeySpec;"
         | "Ljavax/crypto/spec/GCMParameterSpec;" => &[OBJ],
