@@ -233,6 +233,9 @@ fn big_to_bi(vm: &mut Vm, v: num_bigint::BigInt) -> V {
     host(vm, "Ljava/math/BigInteger;", HostState::List(parts))
 }
 
+// FFI to arc4random_buf is unavoidable; the call is memory-safe for
+// any valid slice buffer.
+#[allow(unsafe_code)]
 fn fill_random(bytes: &mut [u8]) {
     #[cfg(target_os = "macos")]
     unsafe {
@@ -480,7 +483,7 @@ pub(crate) fn call(
                                 let nbytes = bits.div_ceil(8);
                                 let mut bytes = vec![0u8; nbytes];
                                 fill_random(&mut bytes);
-                                if bits % 8 != 0 && !bytes.is_empty() {
+                                if !bits.is_multiple_of(8) && !bytes.is_empty() {
                                     bytes[0] &= 0xffu8 >> (8 - bits % 8);
                                 }
                                 let mag = trim_mag(bytes);
