@@ -4,6 +4,9 @@
 use super::*;
 use crate::value::{HostState, Obj, V};
 
+const P_COLLECTOR_KIND: u32 = u32::MAX - 1062;
+const P_COLLECTOR_ARG: u32 = u32::MAX - 1063;
+
 const P_TIMER_TARGET: u32 = u32::MAX - 827;
 const P_TIMER_PERIOD: u32 = u32::MAX - 828;
 const P_TIMER_CANCELLED: u32 = u32::MAX - 829;
@@ -390,6 +393,37 @@ pub(crate) fn call(
                         Some(Some(host(vm, class, HostState::Empty)))
                     }
                 }
+                "toList" | "toSet" | "toUnmodifiableList" | "toUnmodifiableSet" | "joining"
+                | "counting" | "mapping" | "toCollection"
+                    if class == "Ljava/util/stream/Collectors;" =>
+                {
+                    // Static factories: mint a collector host recording
+                    // the kind in pseudo fields; collect(Collector)
+                    // executes it. Static args carry no receiver.
+                    let c = host(
+                        vm,
+                        "Ljava/util/stream/Collector;",
+                        HostState::Empty,
+                    );
+                    if let V::Ref(ch) = c {
+                        let kn = jstr(vm, name);
+                        pseudo_set(vm, ch, P_COLLECTOR_KIND, kn);
+                        if name == "joining" {
+                            // joining(delimiter?) — empty when absent
+                            let sep = args
+                                .first()
+                                .and_then(|v| sv(vm, *v))
+                                .unwrap_or_default();
+                            let sv2 = jstr(vm, &sep);
+                            pseudo_set(vm, ch, P_COLLECTOR_ARG, sv2);
+                        } else if name == "mapping" {
+                            if let Some(f) = args.first().copied() {
+                                pseudo_set(vm, ch, P_COLLECTOR_ARG, f);
+                            }
+                        }
+                    }
+                    Some(Some(c))
+                }
                 "collect" | "toList" | "toArray" | "count" | "forEach" | "forEachOrdered"
                 | "filter" | "map" | "flatMap" | "mapToInt" | "mapToLong" | "mapToDouble"
                 | "reduce" | "findFirst" | "findAny" | "anyMatch" | "allMatch" | "noneMatch"
@@ -615,6 +649,77 @@ pub(crate) fn call(
                                     Some(Some(acc))
                                 } else {
                                     Some(Some(host(vm, "Ljava/util/Optional;", HostState::Slot(acc))))
+                                }
+                            } else if name == "collect" && args.len() == 2 {
+                                // collect(Collector): execute the
+                                // collector kind recorded by the
+                                // Collectors factories — previously fell
+                                // to the head fallback answering the
+                                // stream itself.
+                                let coll = args.get(1).copied();
+                                let (kind, arg) = match coll {
+                                    Some(V::Ref(ch)) => (
+                                        pseudo_get(vm, ch, P_COLLECTOR_KIND)
+                                            .and_then(|v| sv(vm, v))
+                                            .unwrap_or_default(),
+                                        pseudo_get(vm, ch, P_COLLECTOR_ARG),
+                                    ),
+                                    _ => (String::new(), None),
+                                };
+                                match kind.as_str() {
+                                    "toList" | "toUnmodifiableList" => Some(Some(host(
+                                        vm,
+                                        "Ljava/util/ArrayList;",
+                                        HostState::List(items),
+                                    ))),
+                                    "toSet" | "toUnmodifiableSet" => {
+                                        let mut out: Vec<V> = Vec::new();
+                                        for it in items {
+                                            if !out.contains(&it) {
+                                                out.push(it);
+                                            }
+                                        }
+                                        Some(Some(host(
+                                            vm,
+                                            "Ljava/util/HashSet;",
+                                            HostState::List(out),
+                                        )))
+                                    }
+                                    "counting" => {
+                                        let n = items.len() as i64;
+                                        Some(Some(V::I64(n)))
+                                    }
+                                    "joining" => {
+                                        let sep = arg
+                                            .and_then(|v| sv(vm, v))
+                                            .unwrap_or_default();
+                                        let parts: Vec<String> = items
+                                            .iter()
+                                            .map(|v| sv(vm, *v).unwrap_or_default())
+                                            .collect();
+                                        Some(Some(jstr(vm, &parts.join(&sep))))
+                                    }
+                                    "mapping" => {
+                                        // arg carries the mapper function;
+                                        // downstream is always a list
+                                        // collector in practice.
+                                        let mut out = Vec::new();
+                                        if let Some(V::Ref(f)) = arg {
+                                            for it in items {
+                                                if let Some(m) =
+                                                    vm.call_virtual_rt(f, "apply", &[it])?
+                                                {
+                                                    out.push(m);
+                                                }
+                                            }
+                                        }
+                                        Some(Some(host(
+                                            vm,
+                                            "Ljava/util/ArrayList;",
+                                            HostState::List(out),
+                                        )))
+                                    }
+                                    _ => Some(Some(args[0])),
                                 }
                             } else if name == "collect" && args.len() >= 4 {
                                 // Mutable reduction collect(supplier,

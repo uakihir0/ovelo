@@ -6607,6 +6607,48 @@ mod park_drain_tests {
     // Semaphore was fully inert: acquire/release no-ops, tryAcquire
     // always true, availablePermits always 1 — bounded-resource idioms
     // neither blocked nor bounded. Pin the counting semantics.
+    // collect(Collector) answered the stream itself.
+    #[test]
+    fn stream_collect_with_collectors_executes() {
+        let (bytes, _ix) = build(&[C {
+            ext: false, class: "Ltest/T;", sup: None, ifaces: &[], sfields: &[], ifields: &[], methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let sc = "Ljava/util/stream/Stream;";
+        let cc = "Ljava/util/stream/Collectors;";
+        let mk = |vm: &mut crate::Vm, ws: &[&str]| -> V {
+            let items: Vec<V> = ws.iter().map(|w| crate::jdk::jstr(vm, w)).collect();
+            crate::jdk::host(vm, sc, crate::value::HostState::List(items))
+        };
+        // toList
+        let st = mk(&mut vm, &["a", "b"]);
+        let cl = match crate::jdk::call(&mut vm, cc, "toList", "", &[]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("toList collector unresolved"),
+        };
+        match crate::jdk::call(&mut vm, sc, "collect", "", &[st, cl]) {
+            Ok(Some(Some(V::Ref(h)))) => match vm.heap.get(h) {
+                Some(crate::value::Obj::Host {
+                    state: crate::value::HostState::List(l),
+                    ..
+                }) => assert_eq!(l.len(), 2, "collect toList must carry both"),
+                _ => panic!("not a list"),
+            },
+            _ => panic!("collect unresolved"),
+        }
+        // joining
+        let st = mk(&mut vm, &["a", "b", "c"]);
+        let sep = crate::jdk::jstr(&mut vm, ",");
+        let cj = match crate::jdk::call(&mut vm, cc, "joining", "", &[sep]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("joining collector unresolved"),
+        };
+        match crate::jdk::call(&mut vm, sc, "collect", "", &[st, cj]) {
+            Ok(Some(Some(out))) => assert_eq!(crate::jdk::sv(&vm, out).as_deref(), Some("a,b,c")),
+            _ => panic!("joining collect unresolved"),
+        }
+    }
+
     // generate/iterate minted empty streams — bounded usage via limit()
     // yielded nothing.
     #[test]
