@@ -19169,6 +19169,56 @@ mod tests {
         );
     }
 
+    // Coordinator measure guard: with a match_parent content child under
+    // a CoordinatorLayout whose preceding sibling is an AppBarLayout, the
+    // app-bar height is subtracted only while the offered spec still
+    // spans the parent's measure height — a pre-reduced offer must not be
+    // reduced twice.
+    #[test]
+    fn coordinator_measure_subtracts_appbar_only_when_offer_spans_parent() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Landroidx/coordinatorlayout/widget/CoordinatorLayout;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const EXACTLY: i32 = 1 << 30;
+        let parent = vm.alloc_instance_raw("Landroidx/coordinatorlayout/widget/CoordinatorLayout;").unwrap();
+        pseudo_set(&mut vm, parent, P_IS_VIEW, V::I32(1));
+        pseudo_set(&mut vm, parent, P_IS_GROUP, V::I32(1));
+        // parent measured height 600 (packed EXACTLY spec bits tolerated by the mask)
+        pseudo_set(&mut vm, parent, P_MEAS_H, V::I32(600));
+
+        // preceding sibling: AppBarLayout measured 100
+        let bar = vm.alloc_host("Lcom/google/android/material/appbar/AppBarLayout;", HostState::Empty);
+        pseudo_set(&mut vm, bar, P_IS_VIEW, V::I32(1));
+        pseudo_set(&mut vm, bar, P_MEAS_H, V::I32(100));
+        attach(&mut vm, parent, V::Ref(bar));
+
+        // content child, match_parent height via its LayoutParams
+        let child = vm.alloc_host("Landroid/widget/FrameLayout;", HostState::Empty);
+        pseudo_set(&mut vm, child, P_IS_VIEW, V::I32(1));
+        let lp = vm.alloc_host("Landroid/view/ViewGroup$MarginLayoutParams;", HostState::Empty);
+        crate::jdk::pseudo_set(&mut vm, lp, P_LP_HEIGHT, V::I32(-1));
+        crate::jdk::pseudo_set(&mut vm, lp, P_LP_WIDTH, V::I32(-1));
+        crate::jdk::pseudo_set(&mut vm, child, P_LP, V::Ref(lp));
+        attach(&mut vm, parent, V::Ref(child));
+
+        // case 1: offer spans the parent's full height (600) -> subtract 100.
+        measure_child(&mut vm, parent, child, EXACTLY | 400, 0, EXACTLY | 600, 0, true);
+        let h1 = pint(&vm, child, P_MEAS_H) & 0x00FF_FFFF;
+        assert_eq!(h1, 500, "full-height offer must be reduced by the bar");
+
+        // case 2: offer already reduced to 500 -> no double subtraction.
+        measure_child(&mut vm, parent, child, EXACTLY | 400, 0, EXACTLY | 500, 0, true);
+        let h2 = pint(&vm, child, P_MEAS_H) & 0x00FF_FFFF;
+        assert_eq!(h2, 500, "pre-reduced offer must not be reduced twice");
+    }
+
     // Actionbar tab strip (PR #161 salvage): an actionbar with tabs
     // renders one clickable row per tab into the bar container, and the
     // selected tab's row carries the highlight color.
