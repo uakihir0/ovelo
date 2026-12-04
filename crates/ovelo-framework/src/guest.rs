@@ -2241,7 +2241,9 @@ impl GuestUi {
                     let g = rc.borrow();
                     (g.view().raw_custom_ops.clone(), g.view().raw_custom_ops_seq)
                 };
-                let valid = existing.is_some() && existing_seq == vm.view_invalid_seq(h);
+                let valid = existing.is_some()
+                    && existing_seq == vm.view_invalid_seq(h)
+                    && std::env::var("OVELO_NOCACHE").is_err();
                 let Some(raw) = (if valid { existing } else { None }).or_else(|| {
                     let captured = vm.guest_draw_ops_raw(h, w, hh);
                     (!captured.is_empty()).then(|| {
