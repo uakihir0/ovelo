@@ -82,9 +82,9 @@ pub(crate) fn call(
         mac_call(vm, name, args)?
     } else if class == "Ljavax/crypto/Cipher;" {
         cipher_call(vm, name, args)?
-    } else if class == "Ljavax/crypto/CipherOutputStream;" {
-        cipher_stream_call(vm, name, args)?
-    } else if class == "Ljavax/crypto/CipherInputStream;" {
+    } else if class == "Ljavax/crypto/CipherOutputStream;"
+        || class == "Ljavax/crypto/CipherInputStream;"
+    {
         cipher_stream_call(vm, name, args)?
     } else if class == "Ljavax/crypto/spec/SecretKeySpec;" {
         key_spec_call(vm, name, args)?

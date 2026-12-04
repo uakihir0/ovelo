@@ -1842,7 +1842,21 @@ Remaining churn leaf — mechanism CONFIRMED by black-box experiment
   trace where the year-0 datetime enters — suspects are a defaulted
   parse/format round-trip inside org.tasks.time.DateTime or a zeroed
   receiver in the java.time host-object paths.
-- NEXT UNIT: unify the java.time representation on real epoch millis
+- FIXED (this merge): the churn is eliminated. Two compounding
+  java.time defects: (1) `LocalDateTime.of(LocalDate, LocalTime)` — the
+  merge overload kotlinx-datetime's startOfDay construction uses — fell
+  into the civil-int path and read the object refs as zero ints,
+  building year-0 datetimes, so midnight() evaluated to the deep past
+  and every reschedule computed delay <= 0; (2) the zoned conversion
+  model was incoherent — `atZone` subtracted the offset while
+  `toInstant` did not invert the civil encoding, depending on pairing
+  accidents. Both fixed: the merge overload combines day-aligned +
+  within-day millis, atZone/atStartOfDay preserve the civil encoding
+  and record the zone offset in a pseudo slot, and toInstant inverts it
+  exactly once. Measured on org.tasks: BackupWork executions per 12s
+  dropped 62 -> 0 (the fresh backup correctly schedules for tomorrow),
+  RefreshWork 22 -> 1; regression tests midnight_chain_probe and
+  localdatetime_merge_overload_combines_date_and_time lock the chain.
   with the offset applied exactly once at civil-field boundaries
   (LocalDate/LocalTime/LocalDateTime/ZonedDateTime/Instant/atStartOfDay/
   atZone/toInstant/toEpochSecond), with a regression test that

@@ -5251,41 +5251,6 @@ fn uuid_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
             Some(V::Ref(h)) => uuid_bits(vm, *h).map(|v| v.1).unwrap_or(0),
             _ => 0,
         }))),
-        "equals" => {
-            let eq = match (args.first(), args.get(1)) {
-                (Some(V::Ref(a)), Some(V::Ref(b))) => {
-                    match (uuid_bits(vm, *a), uuid_bits(vm, *b)) {
-                        (Some(x), Some(y)) => x == y,
-                        _ => false,
-                    }
-                }
-                _ => false,
-            };
-            Some(Some(V::I32(eq as i32)))
-        }
-        "hashCode" => {
-            let hash = match args.first() {
-                Some(V::Ref(h)) => uuid_bits(vm, *h)
-                    .map(|(msb, lsb)| {
-                        ((msb >> 32) as i32) ^ (msb as i32) ^ ((lsb >> 32) as i32) ^ (lsb as i32)
-                    })
-                    .unwrap_or(0),
-                _ => 0,
-            };
-            Some(Some(V::I32(hash)))
-        }
-        "compareTo" => {
-            let cmp = match (args.first(), args.get(1)) {
-                (Some(V::Ref(a)), Some(V::Ref(b))) => {
-                    match (uuid_bits(vm, *a), uuid_bits(vm, *b)) {
-                        (Some(x), Some(y)) => x.cmp(&y) as i32,
-                        _ => 0,
-                    }
-                }
-                _ => 0,
-            };
-            Some(Some(V::I32(cmp)))
-        }
         "version" => Some(Some(V::I64(match args.first() {
             Some(V::Ref(h)) => uuid_bits(vm, *h)
                 .map(|(msb, _)| (msb >> 12) & 0xf)

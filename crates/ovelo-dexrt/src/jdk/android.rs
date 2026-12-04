@@ -8654,21 +8654,17 @@ fn uri_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             HostState::StrBuf("".into()),
         ))),
         "writeToParcel" | "describeContents" => Some(None),
-        "equals" | "hashCode" | "compareTo" => {
+        // equals/hashCode are handled with the content-equality arms
+        // above; only compareTo is unique here.
+        "compareTo" => {
             let other = match args.get(1).copied() {
                 Some(V::Ref(h)) if h != 0 => s(vm, h).unwrap_or_default(),
                 _ => String::new(),
             };
-            Some(Some(V::I32(match name {
-                "equals" => (!other.is_empty() && text == other) as i32,
-                "hashCode" => text
-                    .encode_utf16()
-                    .fold(0i32, |h, c| h.wrapping_mul(31).wrapping_add(c as i32)),
-                _ => match text.cmp(&other) {
-                    std::cmp::Ordering::Less => -1,
-                    std::cmp::Ordering::Equal => 0,
-                    std::cmp::Ordering::Greater => 1,
-                },
+            Some(Some(V::I32(match text.cmp(&other) {
+                std::cmp::Ordering::Less => -1,
+                std::cmp::Ordering::Equal => 0,
+                std::cmp::Ordering::Greater => 1,
             })))
         }
         "normalizeScheme" => Some(Some(args[0])),
