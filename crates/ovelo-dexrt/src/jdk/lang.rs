@@ -325,7 +325,7 @@ pub(crate) fn call(
     Ok(if class == STRING || class == "Ljava/lang/CharSequence;" {
         // `CharSequence` is the interface `String` implements — its
         // methods answer on the receiver's string value the same way.
-        string_call(vm, name, sig, args)
+        string_call(vm, name, sig, args)?
     } else if desc_is_a(class, "Ljava/lang/AbstractStringBuilder;") {
         strbuf(vm, name, sig, args)?
     } else if boxed(class) {
@@ -614,11 +614,11 @@ fn copy_get_chars(vm: &mut Vm, t: &str, args: &[V]) {
 // ---------------------------------------------------------------------
 // String
 
-fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Option<Option<V>> {
+fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     let p = params(sig);
     if name == "<init>" {
         let V::Ref(h) = args.first().copied().unwrap_or(V::Ref(0)) else {
-            return Some(None);
+            return Ok(Some(None));
         };
         let text = match p.first().copied().unwrap_or("") {
             "[C" => {
@@ -666,7 +666,7 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Option<Option<
         };
         let copy = jdynstr(vm, &text);
         pseudo_set(vm, h, P_DATA, copy);
-        return Some(None);
+        return Ok(Some(None));
     }
     let t = sv(vm, args[0]).unwrap_or_default();
     let r: Option<V> = match name {
@@ -854,17 +854,23 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Option<Option<
             Some(V::I32(eq as i32))
         }
         "substring" | "subSequence" => {
-            let b = i32v(args[1]) as usize;
+            let bi = i32v(args[1]);
             let total = if t.is_ascii() {
                 t.len()
             } else {
                 t.chars().count()
             };
-            let e = if args.len() > 2 {
-                i32v(args[2]) as usize
-            } else {
-                total
-            };
+            let ei = if args.len() > 2 { i32v(args[2]) } else { total as i32 };
+            // StringIndexOutOfBoundsException on negative, reversed or
+            // over-length ranges — clamping hides guest bugs the
+            // contract exposes (silent-swallow class).
+            if bi < 0 || ei < bi || ei as usize > total {
+                return Err(vm.throw_builtin(
+                    "Ljava/lang/StringIndexOutOfBoundsException;",
+                    &format!("begin {bi}, end {ei}, length {total}"),
+                ));
+            }
+            let (b, e) = (bi as usize, ei as usize);
             if b == 0 && e == total {
                 Some(args[0])
             } else {
@@ -1073,7 +1079,7 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Option<Option<
         "hashCode" => Some(V::I32(java_str_hash(&t))),
         _ => None,
     };
-    r.map(Some)
+    Ok(r.map(Some))
 }
 
 // ---------------------------------------------------------------------
