@@ -5837,8 +5837,14 @@ pub(crate) fn call(
                             }
                         }
                     } else if let Some(V::Ref(l)) = listener {
+                        if crate::dbg_flag("OVELO_TOUCHDBG") {
+                            eprintln!("[touchdbg] dialog-button which{which} listener={l}");
+                        }
                         if l != 0 {
-                            let _ = vm.call_virtual(l, "onClick", &[V::Ref(dialog), V::I32(which)]);
+                            let r = vm.call_virtual(l, "onClick", &[V::Ref(dialog), V::I32(which)]);
+                            if crate::dbg_flag("OVELO_TOUCHDBG") {
+                                eprintln!("[touchdbg] dialog-button onClick result={}", r.is_ok());
+                            }
                         }
                     }
                     dialog_dismiss(vm, dialog);

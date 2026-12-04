@@ -974,3 +974,23 @@ test included (142/142). Visually verified: "Last changed at
 2026-12-04 06:13:53". Cross-cutting: every dex string-keyed map
 lookup with dex-created keys was potentially corrupt — any
 template/config/i18n lookup in any app benefits.
+
+## cont.280 — vault-creation end-to-end: dialog-button wiring architecture mapped
+
+The host SYNTHESIZES AlertDialog panel buttons (dialog_button creates
+host Buttons; dialog_scan_buttons walks the dialog object graph for
+android/os/Message objects with what=-1/-2 holding the app listener in
+P_MSG_OBJ) and clicking invokes listener.onClick(dialog, which) then
+dismisses. mtrace evidence: AlertDialog.onCreate enters exactly once
+but installContent/setupButtons never appear — either R8-inlined into
+onCreate and dying partway, or resolution failing silently. Either way
+the dex panel never wires itself, making the host synthesis the ONLY
+button path. OPEN: (a) whether the scan actually finds pos_listener for
+the vault dialog — performClick listener=None is expected for synthetic
+buttons (P_LISTENER is never set; the dispatch uses P_DIALOG_BUTTON_*);
+(b) type events never observed firing — keydbg script prints zero in
+both runs even with KEYDBG set, though touch events from the same script
+fire fine — either the type-script parsing or the key dispatch path is
+broken; (c) dialog inflation blocks the main thread for minutes making
+script timing racy — kp13 fired all 4 taps, kp14 fired only the first.
+The minutes-long inflation is itself a major performance bug.
