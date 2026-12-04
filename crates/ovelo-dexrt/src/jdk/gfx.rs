@@ -1220,6 +1220,18 @@ fn rect_edges_of(vm: &Vm, v: V) -> Option<(f32, f32, f32, f32)> {
 }
 
 fn canvas_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+    if crate::dbg_flag("OVELO_CANVASDBG") && name != "<init>" {
+        use std::collections::HashSet;
+        use std::sync::{Mutex, OnceLock};
+        static SEEN: OnceLock<Mutex<HashSet<&'static str>>> = OnceLock::new();
+        let key = format!("{name}{sig}");
+        let mut g = SEEN.get_or_init(|| Mutex::new(HashSet::new())).lock().unwrap();
+        if g.len() < 200 && !g.contains(key.as_str()) {
+            let nm: &'static str = Box::leak(key.into_boxed_str());
+            g.insert(nm);
+            eprintln!("[canvasdbg] {nm}");
+        }
+    }
     let this = arg(args, 0);
     let ps = |vm: &Vm, args: &[V]| paint_state(vm, arg(args, args.len() - 1));
     Ok(match name {
