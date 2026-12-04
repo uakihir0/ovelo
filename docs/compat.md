@@ -950,3 +950,20 @@ post-collect census comparison; deferred until retention proves materially
 large. A post-collect baseline measurement is the next census unit:
 capture census immediately after a forced collection and diff against the
 pre-collect census to separate live retention from pending garbage.
+
+### int_intern retention fix — post-collect live heap 17.3k → 6.5k (2026-12-04)
+Post-GC baseline census (OVELO_GCCENSUS=1, new: forces a collection before
+the census tick so counts reflect retained objects only, separating live
+retention from uncollected garbage) showed the post-collect live heap on
+tasks.org idle was 17,298 objects of which **11,134 (64%) were Integer —
+and 10,810 of those were held by the int_intern table itself**, which was
+rooted for the VM lifetime: interning deduplicated boxing but retained
+every distinct out-of-cache-range value forever. Fix: int_intern is no
+longer a GC root; dead entries are evicted after the sweep (same pattern
+as obj_db/throw_sites/unsafe_offsets, before any handle reuse). Live
+references keep entries alive through ordinary marking. Regression test
+`gc_evicts_dead_int_intern_entries` pins both directions.
+Before/after (tasks.org idle, forced-collect census): total 17,298 →
+**6,518 objects (-62%)**, Integer 11,134 → **396 (-96%)**, interned
+10,810 → 73. Remaining live top: compose-resources ResourceItem 418 /
+LanguageQualifier 409 / SingletonSet 386 — genuine app object graphs.

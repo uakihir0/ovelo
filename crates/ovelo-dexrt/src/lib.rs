@@ -3518,7 +3518,10 @@ impl Vm {
         roots.extend(self.char_cache.into_iter().filter(|h| *h != 0));
         roots.extend(self.long_cache.into_iter().filter(|h| *h != 0));
         roots.extend(self.int_cache.into_iter().filter(|h| *h != 0));
-        roots.extend(self.int_intern.values().copied());
+        // int_intern is deliberately NOT rooted: interning dedups live
+        // boxing but must not retain — entries whose handle dies are
+        // evicted after the sweep (same pattern as obj_db/throw_sites),
+        // so an unreferenced interned integer collects like any object.
         roots.extend(self.lambda_intern.values().copied());
         roots.extend(self.activity_back.iter().copied());
         roots.extend(self.provider_authorities.values().copied());
@@ -3605,6 +3608,7 @@ impl Vm {
         self.obj_db.retain(|h, _| self.heap.get(*h).is_some());
         self.throw_sites.retain(|h, _| self.heap.get(*h).is_some());
         self.unpark_permits.retain(|h| self.heap.get(*h).is_some());
+        self.int_intern.retain(|_, h| self.heap.get(*h).is_some());
         // Next collection when the heap grows another ~50%.
         self.gc_mark = (self.heap.len() * 3 / 2).max(65_536);
         if crate::dbg_flag("OVELO_MEMDBG") {
@@ -3752,7 +3756,19 @@ impl Vm {
         }
         self.draining = true;
         let dbg = crate::dbg_flag("OVELO_DRAINDBG");
-        if crate::dbg_flag("OVELO_HEAPCENSUS") {
+        // OVELO_GCCENSUS: force a collection BEFORE the census tick so the
+        // counts reflect genuinely retained objects only — the plain census
+        // counts uncollected garbage between ratcheted collections and
+        // cannot separate leaks from pending temporaries. The drain gate
+        // blocks collection inside draining, so collect first.
+        if crate::dbg_flag("OVELO_GCCENSUS") {
+            self.draining = false;
+            let mut none = std::iter::empty();
+            let freed = self.collect_garbage(&mut none);
+            self.draining = true;
+            eprintln!("[gccensus] forced collect freed={freed}");
+        }
+        if crate::dbg_flag("OVELO_HEAPCENSUS") || crate::dbg_flag("OVELO_GCCENSUS") {
             use std::cell::RefCell;
             thread_local! {
                 static TICK: RefCell<usize> = const { RefCell::new(0) };
@@ -10622,6 +10638,36 @@ mod tests {
     use super::*;
 
     use ovelo_dex::testdex::*;
+
+    // Regression test for the int_intern retention fix: interning
+    // dedups live boxing but must not retain — an unreferenced interned
+    // integer collects and its table entry is evicted (measured leak:
+    // 10,810 interned integers = 64% of the post-collect live heap on
+    // tasks.org idle).
+    #[test]
+    fn gc_evicts_dead_int_intern_entries() {
+        let c = cls("LT;", vec![]);
+        let (bytes, _ix) = build(&[c]);
+        let mut v = vm(bytes);
+        // Box a value outside the -128..=1024 cache range so the intern
+        // table path engages.
+        let boxed = crate::jdk::boxed_integer(&mut v, 99_991);
+        let h = match boxed {
+            V::Ref(h) => h,
+            _ => panic!("boxed integer must be a ref"),
+        };
+        assert!(v.int_intern.contains_key(&99_991));
+        // Live reference keeps both object and entry.
+        v.collect_garbage(&mut std::iter::once(h));
+        assert!(v.int_intern.contains_key(&99_991));
+        assert!(v.heap.get(h).is_some());
+        // Unreferenced: collects, and the intern entry is evicted.
+        v.collect_garbage(&mut std::iter::empty());
+        assert!(
+            !v.int_intern.contains_key(&99_991),
+            "dead interned integer must be evicted from int_intern"
+        );
+    }
 
     // Regression test for the suspended-coroutine GC starvation fix:
     // a heap object referenced only by a handle-valued word inside a
