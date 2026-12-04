@@ -5257,8 +5257,11 @@ pub(crate) fn call(
                 Some(Some(V::F32(f)))
             }
             "getAnimatedValue" => {
-                // The current interpolated value — end-driven animators
-                // answer their final configured value.
+                // Object-typed return — must be a BOXED Float: update
+                // listeners read the fraction through virtual dispatch
+                // (RecyclerView's item animator alpha application), and
+                // an unboxed scalar cannot receive it. End-driven
+                // animators answer their final configured value.
                 let v = args
                     .first()
                     .copied()
@@ -5267,7 +5270,11 @@ pub(crate) fn call(
                         _ => None,
                     })
                     .unwrap_or(1.0);
-                Some(Some(V::F32(v)))
+                Some(Some(host(
+                    vm,
+                    "Ljava/lang/Float;",
+                    HostState::Slot(V::F32(v)),
+                )))
             }
             "addUpdateListener" | "addListener" | "addPauseListener" => {
                 if let (Some(V::Ref(this)), Some(V::Ref(l))) = (args.first(), args.get(1)) {
@@ -5324,25 +5331,6 @@ pub(crate) fn call(
             "getInterpolator" => Some(Some(V::Ref(0))),
             "jumpToCurrentState" => Some(None),
             "getDuration" => Some(Some(V::I64(300))),
-            "getAnimatedValue" => {
-                // Update listeners read the current fraction through
-                // here — returning null skips the alpha application in
-                // RecyclerView's item animator even when listeners fire.
-                if let Some(V::Ref(this)) = args.first() {
-                    let v = vm
-                        .animators
-                        .get(this)
-                        .and_then(|st| st.values.last().copied())
-                        .unwrap_or(1.0);
-                    Some(Some(host(
-                        vm,
-                        "Ljava/lang/Float;",
-                        HostState::Slot(V::F32(v)),
-                    )))
-                } else {
-                    Some(Some(V::Ref(0)))
-                }
-            }
             "play" | "playTogether" | "playSequentially" => Some(Some(args[0])),
             "clone" => Some(Some(args[0])),
             _ => None,
