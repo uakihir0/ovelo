@@ -6899,8 +6899,17 @@ impl Vm {
                     None
                 };
                 if let Some(rc) = recv_class.as_ref().filter(|c| **c != class) {
-                    if let Some(r) = jdk::call(self, rc, &name, &sig, args)? {
-                        return Ok(r);
+                    // Restrict the receiver-first retry to the universal
+                    // value methods the override exists for: an
+                    // unrestricted retry resolves framework calls through
+                    // loose receiver-class matching (app classes ending in
+                    // Fragment/Activity/etc.) ahead of the declared
+                    // framework implementation, which nulled view-inflation
+                    // results and blanked tasks.org's task list.
+                    if matches!(name.as_str(), "equals" | "hashCode" | "toString" | "compareTo") {
+                        if let Some(r) = jdk::call(self, rc, &name, &sig, args)? {
+                            return Ok(r);
+                        }
                     }
                 }
                 if let Some(r) = jdk::call(self, &class, &name, &sig, args)? {
