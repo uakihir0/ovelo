@@ -1929,3 +1929,21 @@ contains real exported JSON.
   read path while row structure survives. Two separate leaves: (a) TEXT
   column reads through the libsqliteJni bridge, (b) the migration
   coroutine chain never executes ALTERs even though the database opens.
+
+- CORRECTION (same day): the "title reads back as null" probe result was
+  a measurement error — the export nests title under task.title, and it
+  IS correct ("probe task" round-trips). TEXT column reads through the
+  JNI emulation work fine. The only real leaf is the migration chain:
+  user_version stays 98, no ALTERs ever execute, INSERTs fail.
+
+- RESOLVED — NOT A BUG (same day): the migration leaf was an artifact
+  of version confusion. The installed tasks.apk targets schema v98 —
+  MIGRATION_98_99 and the status column do not exist in its dex at all
+  (verified by byte scan). user_version=98 is the correct final state,
+  INSERTs never reference status, and the end-to-end chain is healthy:
+  DAO reads/writes including TEXT round-trip, backup export content,
+  and reactive invalidation flows firing (InvalidationTracker.createFlow
+  traces reach the database). The v97 experiment's duplicate-column
+  failures were self-inflicted by forcing user_version backwards on an
+  already-current schema. Remaining unverified: UI-driven task creation
+  (blocked by the deferred FAB tap leaf only).
