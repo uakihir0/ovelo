@@ -6839,15 +6839,25 @@ fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
 
 const B64: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
-fn b64_encode(data: &[u8]) -> String {
+/// `url_safe` swaps +/ for -_, `padding` controls the trailing `=`
+/// (android.util.Base64 URL_SAFE/NO_PADDING flags).
+fn b64_encode_flags(data: &[u8], url_safe: bool, padding: bool) -> String {
     let mut out = String::new();
     for chunk in data.chunks(3) {
         let n = chunk.iter().fold(0u32, |a, b| (a << 8) | *b as u32) << (8 * (3 - chunk.len()));
         let pad = 3 - chunk.len();
         for i in 0..4 {
             if i < 4 - pad {
-                out.push(B64[((n >> (18 - 6 * i)) & 63) as usize] as char);
-            } else {
+                let mut c = B64[((n >> (18 - 6 * i)) & 63) as usize] as char;
+                if url_safe {
+                    c = match c {
+                        '+' => '-',
+                        '/' => '_',
+                        x => x,
+                    };
+                }
+                out.push(c);
+            } else if padding {
                 out.push('=');
             }
         }
@@ -6908,7 +6918,17 @@ fn base64_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
                 },
                 _ => vec![],
             };
-            let enc = b64_encode(&data);
+            // android.util.Base64.encode(bytes, flags): bit0 NO_PADDING,
+            // bit3 URL_SAFE — trailing int arg when present.
+            let flags = args
+                .iter()
+                .filter_map(|v| match v {
+                    V::I32(i) => Some(*i),
+                    _ => None,
+                })
+                .next_back()
+                .unwrap_or(0);
+            let enc = b64_encode_flags(&data, flags & 8 != 0, flags & 1 == 0);
             if name == "encodeToByteArray" || name == "encode" {
                 let vs: Vec<V> = enc.bytes().map(|b| V::I32(b as i32)).collect();
                 Some(Some(arr(vm, "B", vs)))
@@ -6917,8 +6937,16 @@ fn base64_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
             }
         }
         "decode" => {
+            // Input is a String OR a byte[] (android.util.Base64.decode
+            // takes bytes); both decode through the lenient alphabet.
             let t = match args[0] {
-                V::Ref(h) => s(vm, h).unwrap_or_default(),
+                V::Ref(h) => match vm.heap.get(h) {
+                    Some(Obj::Array { data, .. }) => {
+                        let bytes: Vec<u8> = data.iter().map(|v| i32v(*v) as u8).collect();
+                        String::from_utf8_lossy(&bytes).into_owned()
+                    }
+                    _ => s(vm, h).unwrap_or_default(),
+                },
                 _ => String::new(),
             };
             let dec = b64_decode(&t);
