@@ -647,3 +647,35 @@ directly (filter `AndroidUiDispatcher` alone, look for the dispatch
 method itself — absence proves resolution never reaches the override);
 (b) if it does enter, trace where the accepted task goes — host
 `Handler.post`/`Choreographer` enqueue vs drop.
+
+## 2026-12-04 — launches fire, completions happen, resumption absent; dispatch override intact but unreached
+
+Compilation-proof probes (`OVELO_NO_AOT=1`, mtrace covers all execution):
+
+- `AbstractCoroutine.start` fires 89×/run, `onCompleted` 28×, `afterResume`
+  27× — coroutines DO launch and the synchronous ones DO complete. The
+  remaining ~60 suspend and are never heard from again.
+- `AndroidUiDispatcher.dispatch` override exists in classes.dex with real
+  code (direct dex parse: `dispatch(Lkotlin/coroutines/CoroutineContext;
+  Ljava/lang/Runnable;)V` at code_off 0x35f050, signature exactly matching
+  kotlinx) yet has zero entries all run — while `CoroutineDispatcher.dispatch`
+  (the declared signature at call sites) is invoked 181×. `OVELO_RSLVDBG`
+  shows zero resolution misses for `dispatch` — virtual resolution is not
+  failing.
+- Reconciled: resolution must be succeeding to *some* target (no miss), but
+  the concrete override never runs — consistent with the resolution cache
+  binding the call site to a wrong/inert target, OR with the main-dispatcher
+  dispatch genuinely never being invoked because coroutine starts use the
+  `startCoroutineCancellable` intrinsic path whose resumption is the part
+  that is broken (the dex contains `startCoroutineCancellable`,
+  `resumeWith`, `isDispatchNeeded`, `intercepted` strings — machinery present).
+- Since synchronous coroutines complete but nothing ever resumes, the
+  shortest remaining suspect chain is: interception produces a
+  `DispatchedContinuation` whose `resumeWith` is never entered (0 hits
+  despite 235 constructions) — i.e. whatever should call `resume`/`resumeWith`
+  on the intercepted continuation never does. The caller side of resumption
+  (the completing party) — not the dispatcher, not the trampoline — is now
+  the prime suspect. For pointer input that caller is compose's
+  `dispatchPointerEvent` continuation-resume branch: probe whether the
+  `isAwaiting`/`awaitingContinuation` fields of the pointer-input coroutine
+  impl are ever non-null when events arrive (field-level introspection).
