@@ -11188,7 +11188,22 @@ fn context_call(
             // Intent travels with the launch so the target's getIntent
             // sees the caller's extras/URI.
             if crate::dbg_flag("OVELO_ACTDBG") {
-                eprintln!("[actdbg] {name} fired args1={:?}", args.get(1));
+                let act = args
+                    .get(1)
+                    .copied()
+                    .and_then(|a| match a {
+                        V::Ref(ih2) if ih2 != 0 => pseudo_get(vm, ih2, P_ACTION),
+                        _ => None,
+                    })
+                    .and_then(|v| sv(vm, v));
+                let comp = args
+                    .get(1)
+                    .copied()
+                    .and_then(|a| match a {
+                        V::Ref(ih2) if ih2 != 0 => pseudo_get(vm, ih2, P_COMPONENT),
+                        _ => None,
+                    });
+                eprintln!("[actdbg] {name} fired action={act:?} comp={comp:?}");
             }
             if let Some(V::Ref(ih)) = args.get(1).copied() {
                 let action = pseudo_get(vm, ih, P_ACTION).and_then(|v| sv(vm, v));
