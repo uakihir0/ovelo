@@ -549,17 +549,114 @@ pub(crate) fn call(
     } else if class == "Ljava/util/concurrent/CountDownLatch;" {
         latch_call(vm, name, args)?
     } else if class == "Ljava/util/concurrent/Semaphore;" {
+        // A real counting semaphore: permit count lives in the object's
+        // P_DATA pseudo. The constant-answer stub (availablePermits==1,
+        // tryAcquire==true, acquire/release no-ops) made bounded-resource
+        // idioms — connection pools, bounded executors — completely
+        // inert: nothing ever blocked, nothing ever bounded.
+        let sem_count = |vm: &Vm, h: u32| -> i32 {
+            match pseudo_get(vm, h, P_DATA) {
+                Some(V::I32(n)) => n,
+                _ => 1,
+            }
+        };
+        let h = match args.first().copied() {
+            Some(V::Ref(h)) => h,
+            _ => 0,
+        };
         match name {
-            "acquire" | "release" | "tryAcquire" | "drainPermits" => {
-                if name == "tryAcquire" || name == "drainPermits" {
-                    Some(Some(V::I32(1)))
+            "<init>" => {
+                pseudo_set(vm, h, P_DATA, V::I32(i32v(args.get(1).copied().unwrap_or(V::I32(1)))));
+                None
+            }
+            "acquire" => {
+                let need = if args.len() > 1 {
+                    i32v(args[1])
                 } else {
-                    Some(None)
+                    1
+                };
+                loop {
+                    let cur = sem_count(vm, h);
+                    if cur >= need {
+                        pseudo_set(vm, h, P_DATA, V::I32(cur - need));
+                        break;
+                    }
+                    // Out of permits — park until a release wakes us,
+                    // mirroring the blocking-queue take machinery.
+                    let runnable = vm.cur_runnable;
+                    let can_suspend = runnable != 0 && vm.worker_yielders.contains_key(&runnable);
+                    if !can_suspend {
+                        // Non-suspendable context (main thread edge):
+                        // fall through rather than deadlock — same
+                        // lenient direction the queue take uses.
+                        break;
+                    }
+                    vm.queue_waiters.entry(h).or_default().push(runnable);
+                    vm.park_waiters.insert(runnable);
+                    if vm.cur_thread != 0 {
+                        vm.parked_thread_runnable.insert(vm.cur_thread, runnable);
+                    }
+                    if crate::jdk::suspend_worker_until(vm, u64::MAX) {
+                        if let Some(waiters) = vm.queue_waiters.get_mut(&h) {
+                            waiters.retain(|w| *w != runnable);
+                            if waiters.is_empty() {
+                                vm.queue_waiters.remove(&h);
+                            }
+                        }
+                        vm.park_waiters.remove(&runnable);
+                        vm.parked_thread_runnable.remove(&vm.cur_thread);
+                        vm.sleep_until.remove(&runnable);
+                    } else {
+                        break;
+                    }
+                }
+                None
+            }
+            "release" => {
+                let n = if args.len() > 1 {
+                    i32v(args[1])
+                } else {
+                    1
+                };
+                let cur = sem_count(vm, h);
+                pseudo_set(vm, h, P_DATA, V::I32(cur + n));
+                if let Some(waiters) = vm.queue_waiters.remove(&h) {
+                    for waiter in waiters {
+                        vm.wake_runnable(waiter);
+                    }
+                }
+                None
+            }
+            "tryAcquire" => {
+                let need = if args.len() > 2 {
+                    // tryAcquire(permits, timeout, unit) — the timeout
+                    // form still answers immediately when permits are
+                    // available; a contended wait is a rare edge.
+                    i32v(args[1])
+                } else if args.len() > 1 && matches!(args[1], V::I32(_) | V::I64(_)) {
+                    // tryAcquire(permits) — but careful: bare tryAcquire()
+                    // has no second arg at all.
+                    i32v(args[1])
+                } else {
+                    1
+                };
+                let cur = sem_count(vm, h);
+                if cur >= need {
+                    pseudo_set(vm, h, P_DATA, V::I32(cur - need));
+                    Some(V::I32(1))
+                } else {
+                    Some(V::I32(0))
                 }
             }
-            "availablePermits" => Some(Some(V::I32(1))),
-            _ => None,
+            "drainPermits" => {
+                let cur = sem_count(vm, h);
+                pseudo_set(vm, h, P_DATA, V::I32(0));
+                Some(V::I32(cur.max(0)))
+            }
+            "availablePermits" => Some(V::I32(sem_count(vm, h).max(0))),
+            _ => return Ok(None),
         }
+        .map(Some)
     } else if class == "Landroid/util/Pair;" || class == "Landroidx/core/util/Pair;" {
         pair_call(vm, name, args)?
     } else if class.starts_with("Landroid/util/Sparse")
@@ -6220,6 +6317,65 @@ mod park_drain_tests {
     // (or a constant wrong answer for disjoint): defensive-copy idioms
     // diverged, rotations never happened, bulk updates never applied,
     // and disjoint() always claimed overlap.
+    // Semaphore was fully inert: acquire/release no-ops, tryAcquire
+    // always true, availablePermits always 1 — bounded-resource idioms
+    // neither blocked nor bounded. Pin the counting semantics.
+    #[test]
+    fn semaphore_counts_permits() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ltest/T;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let sem = V::Ref(vm.alloc_host("Ljava/util/concurrent/Semaphore;", crate::value::HostState::Empty));
+        let call = |vm: &mut Vm, name: &str, args: &[V]| {
+            let mut a = vec![sem];
+            a.extend_from_slice(args);
+            crate::jdk::call(
+                vm,
+                "Ljava/util/concurrent/Semaphore;",
+                name,
+                "",
+                &a,
+            )
+        };
+        // ctor with 2 permits
+        let _ = call(&mut vm, "<init>", &[V::I32(2)]);
+        let avail = |vm: &mut Vm| match call(vm, "availablePermits", &[]) {
+            Ok(Some(Some(V::I32(i)))) => i,
+            _ => -1,
+        };
+        assert_eq!(avail(&mut vm), 2);
+        let try1 = |vm: &mut Vm| match call(vm, "tryAcquire", &[]) {
+            Ok(Some(Some(V::I32(i)))) => i,
+            _ => -1,
+        };
+        assert_eq!(try1(&mut vm), 1);
+        assert_eq!(try1(&mut vm), 1);
+        // exhausted — the constant-true stub would keep answering 1
+        assert_eq!(try1(&mut vm), 0);
+        assert_eq!(avail(&mut vm), 0);
+        // release restores
+        let _ = call(&mut vm, "release", &[]);
+        assert_eq!(avail(&mut vm), 1);
+        assert_eq!(try1(&mut vm), 1);
+        // drainPermits takes everything and reports the count —
+        // the count is 0 here (2 ctor - 2 acquired), so release twice
+        // first.
+        let _ = call(&mut vm, "release", &[]);
+        let _ = call(&mut vm, "release", &[]);
+        match call(&mut vm, "drainPermits", &[]) {
+            Ok(Some(Some(V::I32(i)))) => assert_eq!(i, 2),
+            _ => panic!("drainPermits returned unexpected shape"),
+        }
+        assert_eq!(avail(&mut vm), 0);
+    }
+
     #[test]
     fn collections_copy_rotate_replaceall_disjoint_act() {
         let (bytes, _ix) = build(&[C {
