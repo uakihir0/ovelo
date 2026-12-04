@@ -29,6 +29,7 @@ const PK_UNDERLINE: u32 = 0xFFFD_FF0F;
 const PK_STRIKETHRU: u32 = 0xFFFD_FF10;
 const PK_FAKEBOLD: u32 = 0xFFFD_FF11;
 const PK_ANTIALIAS: u32 = 0xFFFD_FF12;
+const PK_TYPEFACE: u32 = 0xFFFD_FF13;
 /// Paint → ColorFilter handle; ColorFilter → packed ARGB tint.
 const PK_CFILTER: u32 = 0xFFFD_FF06;
 const PK_CFCOLOR: u32 = 0xFFFD_FF07;
@@ -2493,7 +2494,6 @@ fn paint_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
         | "setLinearText"
         | "setDither"
         | "setFilterBitmap"
-        | "setTypeface"
         | "setMaskFilter"
         | "setPathEffect"
         | "setShader"
@@ -2538,6 +2538,10 @@ fn paint_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
             pseudo_set(vm, h, PK_ANTIALIAS, V::I32(i32v(arg(args, 1))));
             Some(None)
         }
+        "setTypeface" => {
+            pseudo_set(vm, h, PK_TYPEFACE, arg(args, 1));
+            Some(None)
+        }
         "setTextScaleX" => {
             pseudo_set(vm, h, PK_TSCALEX, V::F32(flt(arg(args, 1))));
             Some(None)
@@ -2579,7 +2583,7 @@ fn paint_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
         "isStrikeThruText" => Some(Some(pseudo_get(vm, h, PK_STRIKETHRU).unwrap_or(V::I32(0)))),
         "isFakeBoldText" => Some(Some(pseudo_get(vm, h, PK_FAKEBOLD).unwrap_or(V::I32(0)))),
         "isElegantTextHeight" => Some(Some(V::I32(0))),
-        "getTypeface" => Some(Some(V::Ref(0))),
+        "getTypeface" => Some(Some(pseudo_get(vm, h, PK_TYPEFACE).unwrap_or(V::Ref(0)))),
         "getStrokeMiter" => Some(Some(pseudo_get(vm, h, PK_MITER).unwrap_or(V::F32(4.0)))),
         "getShader" | "getMaskFilter" | "getPathEffect" | "getXfermode" => Some(Some(V::Ref(0))),
         "setBlendMode" => {
