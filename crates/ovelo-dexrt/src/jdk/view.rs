@@ -17105,6 +17105,11 @@ fn layout_dialog_root(vm: &mut Vm, dialog: u32, root: u32) {
     pseudo_set(vm, root, P_POPUP_ROOT, V::Ref(dialog));
     pseudo_set(vm, dialog, P_POPUP_ROOT, V::Ref(root));
     mark_layout_requested(vm, root);
+    if crate::dbg_flag("OVELO_FRAGDBG") {
+        let n = children(vm, parent).len();
+        let member = children(vm, parent).iter().any(|c| matches!(c, V::Ref(x) if *x == root));
+        eprintln!("[fragdbg]   dialog root h{root} attached into parent h{parent}: kids={n} member={member}");
+    }
 }
 
 fn embedded_picker_kind(vm: &Vm, h: u32) -> i32 {
