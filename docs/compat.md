@@ -599,3 +599,47 @@ further symptom-level work.
   the net for this class.
 - applyDimension unit scaling, getDimensionPixelSize rounding —
   recorded in the dimension section above.
+
+### 2026-12-04 boxed-integer interning + census split instrumentation
+
+- Heap census probing: tasks.org idle holds ~15.3k live `Integer` host
+  objects of which ~12.1k are DISTINCT values (hashcodes, colors, ids)
+  and ~2k were duplicate re-boxings of the same out-of-range value.
+  `boxed_integer` now interns out-of-range values in a HashMap — the
+  footprint is bounded by distinct-value count, and widening `==`
+  identity past the JVM-mandated range is unobservable to correct code
+  (same reasoning as the existing array-cache extension to 1024).
+- The census now prints the host/instance Integer split plus intern
+  table size. Instance-type Integers: zero — kotlin autoboxing always
+  routes through `valueOf`, never `new Integer`.
+- Remaining heap growth is dominated by guest-side kotlin churn
+  (Pair/IntRange/Iterator, ~5-13k objects each) — structural under GC
+  starvation, not runtime-collapsible: the objects are dex-allocated
+  with identity semantics. The GC/suspension redesign remains the only
+  real lever.
+
+### 2026-12-04 InputMethodManager shadowed-arm merge
+
+- clippy's `ifs_same_cond` exposed a live instance of the duplicate
+  dispatch arm class: InputMethodManager had TWO dispatch chains
+  1000 lines apart — the first no-op'd `showSoftInput`/`restartInput`/
+  `isActive` (constant false), making the second chain's real input-
+  connection implementations unreachable dead code. Merged into one
+  chain with the real implementations live: `showSoftInput` and
+  `restartInput` now offer input connections, `isActive` reports actual
+  connection state.
+- Regression evidence: the K-9 email-form navigation stall reproduces
+  identically on the pre-fix baseline build (two trials each) — the
+  documented bimodal nav-stall leaf, not a consequence of activating
+  the input-connection path.
+- Lesson reinforcement: lint warnings in this codebase keep resolving
+  to real bugs (shadowed arms, dead stores) — the warnings-zero push
+  is an audit mechanism, not hygiene.
+
+### 2026-12-04 lint class cleanup
+
+- Unified extern read/write/poll declarations on c_void (the
+  clashing_extern_declarations class) with boundary casts at the four
+  call sites; split_once, needless borrows/returns/casts, excessive
+  float precision, thread_local const init — all warning classes in
+  ovelo-dexrt cleared.

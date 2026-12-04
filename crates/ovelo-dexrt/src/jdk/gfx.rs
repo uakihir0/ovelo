@@ -1080,7 +1080,7 @@ pub(crate) fn rec(vm: &mut Vm, canvas: V, op: CanvasOp) {
     }
     if crate::dbg_flag("OVELO_OPSDBG") {
         let d = match &op {
-            CanvasOp::Text { text, paint, .. } => format!("T color={:08x} {:?}", paint.argb as u32, &text.chars().take(14).collect::<String>()),
+            CanvasOp::Text { text, paint, .. } => format!("T color={:08x} {:?}", paint.argb as u32, text.chars().take(14).collect::<String>()),
             CanvasOp::RoundRect { l, t, r, b, paint, .. } => format!("RR ({l:.0},{t:.0},{r:.0},{b:.0}) color={:08x} style={}", paint.argb as u32, paint.style),
             CanvasOp::Rect { l, t, r, b, paint } => format!("R ({l:.0},{t:.0},{r:.0},{b:.0}) color={:08x}", paint.argb as u32),
             CanvasOp::Color { argb, .. } => format!("C {argb:08x}"),
@@ -3510,7 +3510,7 @@ fn path_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 rxs = [rx; 4];
                 rys = [ry; 4];
             }
-            const K: f32 = 0.5522847498; // 4/3·tan(π/8) — circle quarter kappa
+            const K: f32 = 0.5522848; // 4/3·tan(π/8) — circle quarter kappa
             with_path(vm, h, |cmds| {
                 // corners: 0=tl 1=tr 2=br 3=bl; clockwise from top-left arc end.
                 let (cw, ch) = (r - l, b - t);

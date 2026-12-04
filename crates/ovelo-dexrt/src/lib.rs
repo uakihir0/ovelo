@@ -3626,7 +3626,7 @@ impl Vm {
         if crate::dbg_flag("OVELO_HEAPCENSUS") {
             use std::cell::RefCell;
             thread_local! {
-                static TICK: RefCell<usize> = RefCell::new(0);
+                static TICK: RefCell<usize> = const { RefCell::new(0) };
             }
             let fire = TICK.with(|t| {
                 let mut t = t.borrow_mut();
@@ -3640,7 +3640,7 @@ impl Vm {
                     let d = match o {
                         Obj::Host { desc, .. } => desc.clone(),
                         Obj::Instance { class_idx, .. } => self
-                            .type_desc_of(*class_idx as u64)
+                            .type_desc_of(*class_idx)
                             .unwrap_or_else(|_| "?".into()),
                         _ => continue,
                     };
@@ -3654,7 +3654,7 @@ impl Vm {
                     match o {
                         Obj::Host { desc, .. } if desc == "Ljava/lang/Integer;" => hostint += 1,
                         Obj::Instance { class_idx, .. } => {
-                            if self.type_desc_of(*class_idx as u64).map(|d| d == "Ljava/lang/Integer;").unwrap_or(false) { instint += 1; }
+                            if self.type_desc_of(*class_idx).map(|d| d == "Ljava/lang/Integer;").unwrap_or(false) { instint += 1; }
                         }
                         _ => {}
                     }

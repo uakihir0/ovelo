@@ -1346,10 +1346,35 @@ pub(crate) fn call(
         // advisory hints the runtime's keyboard injection does not need.
         match name {
             "updateSelection" | "updateExtractedText" | "updateCursor"
-            | "updateCursorAnchorInfo" | "notifyImeHidden" | "restartInput"
+            | "updateCursorAnchorInfo" | "notifyImeHidden"
             | "hideSoftInputFromWindow" | "hideSoftInputFromInputMethod"
-            | "showSoftInput" | "toggleSoftInput" | "hideStatusIcon" => Some(None),
-            "isActive" | "isFullscreenMode" => Some(Some(V::I32(0))),
+            | "toggleSoftInput" | "hideStatusIcon" | "showInputMethodPicker"
+            | "showInputMethodPickerFromSystem" => Some(None),
+            "showSoftInput" => {
+                let view = match args.get(1) {
+                    Some(V::Ref(h)) => *h,
+                    _ => 0,
+                };
+                Some(Some(V::I32(
+                    view::offer_input_connection(vm, view).map_err(crate::E::Vm)? as i32,
+                )))
+            }
+            "restartInput" => {
+                let view = match args.get(1) {
+                    Some(V::Ref(h)) => *h,
+                    _ => 0,
+                };
+                let _ = view::offer_input_connection(vm, view).map_err(crate::E::Vm)?;
+                Some(None)
+            }
+            "isActive" => {
+                let active = match args.get(1) {
+                    Some(V::Ref(h)) => view::has_input_connection(vm, *h),
+                    _ => false,
+                };
+                Some(Some(V::I32(active as i32)))
+            }
+            "isFullscreenMode" => Some(Some(V::I32(0))),
             _ => None,
         }
     } else if class == "Landroid/view/inputmethod/EditorInfo;" {
@@ -2408,39 +2433,6 @@ pub(crate) fn call(
                     HostState::List(vec![me]),
                 )))
             }
-            _ => None,
-        }
-    } else if class == "Landroid/view/inputmethod/InputMethodManager;" {
-        match name {
-            "showSoftInput" => {
-                let view = match args.get(1) {
-                    Some(V::Ref(h)) => *h,
-                    _ => 0,
-                };
-                Some(Some(V::I32(
-                    view::offer_input_connection(vm, view).map_err(crate::E::Vm)? as i32,
-                )))
-            }
-            "restartInput" => {
-                let view = match args.get(1) {
-                    Some(V::Ref(h)) => *h,
-                    _ => 0,
-                };
-                let _ = view::offer_input_connection(vm, view).map_err(crate::E::Vm)?;
-                Some(None)
-            }
-            "isActive" => {
-                let active = match args.get(1) {
-                    Some(V::Ref(h)) => view::has_input_connection(vm, *h),
-                    _ => false,
-                };
-                Some(Some(V::I32(active as i32)))
-            }
-            "hideSoftInputFromWindow"
-            | "hideSoftInputFromInputMethod"
-            | "toggleSoftInput"
-            | "showInputMethodPicker"
-            | "showInputMethodPickerFromSystem" => Some(None),
             _ => None,
         }
     } else if class.starts_with("Landroid/app/job/") || class.starts_with("Landroid/appwidget/") {
@@ -7996,7 +7988,7 @@ fn uri_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 // android.resource:// URIs; including the authority in
                 // the list shifted the count and failed image loads with
                 // "Unrecognized Uri format".
-                let after_scheme = text.splitn(2, "://").nth(1).unwrap_or(&text);
+                let after_scheme = text.split_once("://").map(|(_, x)| x).unwrap_or(&text);
                 let path = after_scheme
                     .split(['?', '#'])
                     .next()
