@@ -4172,7 +4172,22 @@ fn optional_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Opt
         }
         "ifPresent" | "ifPresentOrElse" | "or" | "flatMap" | "map" | "filter" => Some(args[0]),
         "stream" => Some(host(vm, "Ljava/util/stream/Stream;", HostState::Empty)),
-        "equals" => Some(V::I32(1)),
+        // Java Optional.equals: both empty, or both present with equal
+        // values — was a constant-1 lie.
+        "equals" => {
+            let slot = |v: V| match v {
+                V::Ref(h) if h != 0 => slot_of(vm, h).unwrap_or(V::Ref(0)),
+                x => x,
+            };
+            let a = slot(args[0]);
+            match args.get(1).copied() {
+                Some(v) => {
+                    let b = slot(v);
+                    Some(V::I32((is_null(a) && is_null(b) || value_eq(vm, a, b)) as i32))
+                }
+                None => Some(V::I32(0)),
+            }
+        }
         "getAsInt" | "getAsLong" | "getAsDouble" => Some(match args[0] {
             V::Ref(h) => slot_of(vm, h).unwrap_or(V::I32(0)),
             x => x,
