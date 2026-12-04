@@ -7786,15 +7786,35 @@ pub fn drive_dynamic_fragments(vm: &mut Vm, activity: u32) {
     }
     let manager = {
         let mut m = 0u32;
-        if let Ok(Some(V::Ref(x))) = vm.call_virtual(activity, "getSupportFragmentManager", &[]) {
-            m = x;
+        match vm.call_virtual(activity, "getSupportFragmentManager", &[]) {
+            Ok(Some(V::Ref(x))) if x != 0 => m = x,
+            other => {
+                if crate::dbg_flag("OVELO_FRAGDBG") {
+                    eprintln!("[fragdbg] dynscan: getSupportFragmentManager -> {other:?}");
+                }
+            }
         }
         if m == 0 {
             m = find_named_object(vm, activity, "FragmentManagerImpl").unwrap_or(0);
         }
+        if m == 0 {
+            // Obfuscated activities can hide the manager from both the
+            // virtual call and the field scan. The FragmentManager is
+            // effectively a per-activity singleton — scan the heap for
+            // any live FragmentManagerImpl-assignable object.
+            for h in vm.heap.live_handles() {
+                if vm.assignable_desc(&class_of(vm, V::Ref(h)), "Landroidx/fragment/app/FragmentManagerImpl;") {
+                    m = h;
+                    break;
+                }
+            }
+        }
         m
     };
     if manager == 0 {
+        if crate::dbg_flag("OVELO_FRAGDBG") {
+            eprintln!("[fragdbg] dynscan: no fragment manager for activity h{activity}");
+        }
         return;
     }
     // The added-fragments list lives inside the manager's fragment
@@ -7815,10 +7835,16 @@ pub fn drive_dynamic_fragments(vm: &mut Vm, activity: u32) {
         }
     }
     let fdesc = "Landroidx/fragment/app/Fragment;";
+    if crate::dbg_flag("OVELO_FRAGDBG") {
+        eprintln!("[fragdbg] dynscan: manager h{manager} lists={}", lists.len());
+    }
     for list in lists {
         let Some(entries) = list_ref(vm, list).cloned() else {
             continue;
         };
+        if crate::dbg_flag("OVELO_FRAGDBG") && !entries.is_empty() {
+            eprintln!("[fragdbg] dynscan: list h{list} entries={}", entries.len());
+        }
         for entry in entries {
             let V::Ref(frag) = entry else { continue };
             if frag == 0 || !vm.assignable_desc(&class_of(vm, V::Ref(frag)), fdesc) {
