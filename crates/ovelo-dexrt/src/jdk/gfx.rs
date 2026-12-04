@@ -4710,6 +4710,71 @@ fn node_tree_dump(vm: &mut Vm, node: u32, depth: usize, px: i64, py: i64) {
         "",
         indent = depth * 2
     );
+    // Walk the modifier chain (nodes.head -> child links) dumping each
+    // entity's class + kindSet + aggregateChildKindSet — the hit-test
+    // entity search depends on those bitmasks being correct.
+    if let Some(Obj::Instance { fields: nf, .. }) = vm.heap.get(node) {
+        if let Some((_, V::Ref(chain))) = nf
+            .iter()
+            .find(|(k, _)| vm.describe_field(**k).ends_with(".nodes"))
+        {
+            if let Some(Obj::Instance { fields: cf, .. }) = vm.heap.get(*chain) {
+                if let Some((_, V::Ref(head))) = cf
+                    .iter()
+                    .find(|(k, _)| vm.describe_field(**k).ends_with(".head"))
+                {
+                    let mut cur = *head;
+                    let mut chain_desc = String::new();
+                    for _ in 0..24 {
+                        if cur == 0 {
+                            break;
+                        }
+                        if let Some(Obj::Instance { fields: mf, .. }) = vm.heap.get(cur) {
+                            let mc = super::class_of(vm, V::Ref(cur));
+                            let mc_short = mc
+                                .rsplit('/')
+                                .next()
+                                .unwrap_or(&mc)
+                                .trim_end_matches(';');
+                            let mut ks = None;
+                            let mut ag = None;
+                            let mut next = 0u32;
+                            for (k, v) in mf.iter() {
+                                let nm = vm.describe_field(*k);
+                                if nm.ends_with(".kindSet") {
+                                    if let V::I32(x) = v {
+                                        ks = Some(*x);
+                                    }
+                                } else if nm.ends_with(".aggregateChildKindSet") {
+                                    if let V::I32(x) = v {
+                                        ag = Some(*x);
+                                    }
+                                } else if nm.ends_with(".child") {
+                                    if let V::Ref(c) = v {
+                                        next = *c;
+                                    }
+                                }
+                            }
+                            chain_desc.push_str(&format!(
+                                " {mc_short}(ks={ks:?},ag={ag:?})"
+                            ));
+                            if next == cur {
+                                break;
+                            }
+                            cur = next;
+                        } else {
+                            break;
+                        }
+                    }
+                    eprintln!(
+                        "[nodedump] {:indent$} chain:{chain_desc}",
+                        "",
+                        indent = depth * 2
+                    );
+                }
+            }
+        }
+    }
     let kids_vec: Vec<u32> = match vm.heap.get(arr) {
         Some(Obj::Array { data, .. }) => data
             .iter()
