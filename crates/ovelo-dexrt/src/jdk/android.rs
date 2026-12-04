@@ -16622,6 +16622,18 @@ pub(crate) fn drain_frag_tx(vm: &mut Vm) {
 #[cfg(test)]
 mod host_field_tests {
     use super::*;
+    unsafe fn libc_close(fd: i32) {
+        extern "C" {
+            #[link_name = "close"]
+            fn c_close(fd: i32) -> i32;
+        }
+        unsafe { c_close(fd) };
+    }
+
+    fn raw_fd_of(path: &std::path::Path) -> i32 {
+        use std::os::unix::io::IntoRawFd;
+        std::fs::File::open(path).unwrap().into_raw_fd()
+    }
     use ovelo_dex::testdex::*;
     use hashbrown::HashMap;
 
@@ -16734,6 +16746,91 @@ mod host_field_tests {
             _ => panic!("zero-timeout poll must answer 0 immediately"),
         }
         assert!(!vm.park_waiters.contains(&77));
+    }
+
+    // Os.lseek forwards to the host fd: positioning a real file succeeds,
+    // a bad fd answers -1 instead of the old stub zero (which silently
+    // corrupted every offset-based read).
+    #[test]
+    fn lseek_positions_real_fd_and_rejects_bad_fd() {
+        let (bytes, _ix) = build(&[
+            C {
+                ext: false,
+                class: "Landroid/system/Os;",
+                sup: None,
+                ifaces: &[],
+                sfields: &[],
+                ifields: &[],
+                methods: vec![],
+            },
+            C {
+                ext: false,
+                class: "Ljava/io/FileDescriptor;",
+                sup: None,
+                ifaces: &[],
+                sfields: &[],
+                ifields: &[],
+                methods: vec![],
+            },
+        ]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        // A real temp file carrying the payload we seek within.
+        let tmp = std::env::temp_dir().join(format!("ovelo-lseek-{}", std::process::id()));
+        std::fs::write(&tmp, b"0123456789abcdef").unwrap();
+        let fd = raw_fd_of(&tmp);
+        assert!(fd >= 0, "temp file must open");
+        let class_idx = vm.type_index_of("Ljava/io/FileDescriptor;").unwrap();
+        let fdo = vm.heap.alloc(Obj::Host {
+            class_idx: vm.canon(class_idx),
+            desc: "Ljava/io/FileDescriptor;".to_string(),
+            fields: HashMap::<u64, V>::new(),
+            state: HostState::Empty,
+        });
+        pseudo_set(&mut vm, fdo, P_META, V::I32(fd));
+        // SEEK_SET(0) to offset 5 reports the new position.
+        let r = call(
+            &mut vm,
+            "Landroid/system/Os;",
+            "lseek",
+            "(Ljava/io/FileDescriptor;JI)J",
+            &[V::Ref(fdo), V::I64(5), V::I32(0)],
+        );
+        match r {
+            Ok(Some(Some(V::I64(5)))) => {}
+            _ => panic!("lseek must report new position 5"),
+        }
+        // SEEK_END(2) from end lands at file length.
+        let r = call(
+            &mut vm,
+            "Landroid/system/Os;",
+            "lseek",
+            "(Ljava/io/FileDescriptor;JI)J",
+            &[V::Ref(fdo), V::I64(0), V::I32(2)],
+        );
+        match r {
+            Ok(Some(Some(V::I64(16)))) => {}
+            _ => panic!("seek-end must report 16"),
+        }
+        // A fd-less descriptor answers -1 rather than the corrupting stub 0.
+        let empty = vm.heap.alloc(Obj::Host {
+            class_idx: vm.canon(class_idx),
+            desc: "Ljava/io/FileDescriptor;".to_string(),
+            fields: HashMap::<u64, V>::new(),
+            state: HostState::Empty,
+        });
+        let r = call(
+            &mut vm,
+            "Landroid/system/Os;",
+            "lseek",
+            "(Ljava/io/FileDescriptor;JI)J",
+            &[V::Ref(empty), V::I64(5), V::I32(0)],
+        );
+        match r {
+            Ok(Some(Some(V::I64(-1)))) => {}
+            _ => panic!("bad fd must answer -1"),
+        }
+        unsafe { libc_close(fd) };
+        let _ = std::fs::remove_file(&tmp);
     }
 
     // getLayoutDirectionFromLocale: bidi RTL languages answer 1, everything
