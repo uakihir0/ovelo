@@ -4622,7 +4622,15 @@ fn decimal_format(pat: &str, v: f64) -> Option<String> {
         int_part.chars().filter(|c| *c == '0' || *c == '#').count()
             - int_part[..last].chars().filter(|c| *c == '0' || *c == '#').count()
     };
-    let mag = v.abs();
+    // `%`/`‰` in the pattern scale the value (percent/per-mille).
+    let scale = if suffix.contains('‰') || prefix.contains('‰') {
+        1000.0
+    } else if suffix.contains('%') || prefix.contains('%') {
+        100.0
+    } else {
+        1.0
+    };
+    let mag = v.abs() * scale;
     let mut text = format!("{mag:.max_frac$}");
     if let Some((i, f)) = text.split_once('.') {
         let mut f = f.to_string();
@@ -4835,14 +4843,33 @@ fn format_call(vm: &mut Vm, name: &str, args: &[V]) -> Result<Option<Option<V>>,
         "getDateInstance"
         | "getTimeInstance"
         | "getDateTimeInstance"
-        | "getInstance"
-        | "getNumberInstance"
-        | "getIntegerInstance"
-        | "getCurrencyInstance"
-        | "getPercentInstance" => Some(Some(host(
+        | "getInstance" => Some(Some(host(
             vm,
             "Ljava/text/SimpleDateFormat;",
             HostState::Empty,
+        ))),
+        // Number factories must yield DecimalFormat-backed instances with
+        // a real pattern — handing out a patternless SimpleDateFormat
+        // mis-rendered every counter/size/percent through the date path.
+        "getNumberInstance" => Some(Some(host(
+            vm,
+            "Ljava/text/DecimalFormat;",
+            HostState::StrBuf("#,##0.###".into()),
+        ))),
+        "getIntegerInstance" => Some(Some(host(
+            vm,
+            "Ljava/text/DecimalFormat;",
+            HostState::StrBuf("#,##0".into()),
+        ))),
+        "getCurrencyInstance" => Some(Some(host(
+            vm,
+            "Ljava/text/DecimalFormat;",
+            HostState::StrBuf("¤#,##0.00".into()),
+        ))),
+        "getPercentInstance" => Some(Some(host(
+            vm,
+            "Ljava/text/DecimalFormat;",
+            HostState::StrBuf("#,##0%".into()),
         ))),
         "getAvailableLocales" => Some(Some(arr(vm, "Ljava/util/Locale;", vec![]))),
         "getDecimalSeparator" => Some(Some(V::I32('.' as i32))),
