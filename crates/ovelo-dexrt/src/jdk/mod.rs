@@ -4415,20 +4415,77 @@ pub(crate) fn host_supers(d: &str) -> &'static [&'static str] {
         "Ljava/time/Clock;" => &[OBJ],
         "Ljava/time/Instant;" => &["Ljava/lang/Comparable;", "Ljava/io/Serializable;", OBJ],
         "Ljava/time/chrono/ChronoZonedDateTime;" => &[OBJ],
-        "Ljava/time/chrono/ChronoLocalDate;" => &[OBJ],
-        "Ljava/time/LocalDate;"
-        | "Ljava/time/LocalTime;"
-        | "Ljava/time/LocalDateTime;"
-        | "Ljava/time/OffsetDateTime;"
-        | "Ljava/time/OffsetTime;"
-        | "Ljava/time/Duration;"
-        | "Ljava/time/Period;"
-        | "Ljava/time/Year;"
-        | "Ljava/time/YearMonth;"
+        "Ljava/time/chrono/ChronoLocalDate;" => &[
+            "Ljava/time/temporal/Temporal;",
+            "Ljava/time/temporal/TemporalAdjuster;",
+            "Ljava/lang/Comparable;",
+            OBJ,
+        ],
+        "Ljava/time/Year;"
         | "Ljava/time/MonthDay;"
         | "Ljava/time/ZoneId;"
         | "Ljava/time/ZoneOffset;"
         | "Ljava/time/format/DateTimeFormatter;" => &[OBJ],
+        // Real java.time hierarchies — check-casts to the chrono/temporal
+        // interfaces are routine in kotlinx-datetime and app code.
+        "Ljava/time/temporal/Temporal;" => &[OBJ],
+        "Ljava/time/temporal/TemporalAdjuster;" => &[OBJ],
+        "Ljava/time/temporal/TemporalAmount;" => &[OBJ],
+        "Ljava/time/chrono/ChronoLocalDateTime;" => &[
+            "Ljava/time/temporal/Temporal;",
+            "Ljava/time/temporal/TemporalAdjuster;",
+            "Ljava/lang/Comparable;",
+            OBJ,
+        ],
+        "Ljava/time/LocalDate;" => &[
+            "Ljava/time/chrono/ChronoLocalDate;",
+            "Ljava/time/temporal/Temporal;",
+            "Ljava/time/temporal/TemporalAdjuster;",
+            "Ljava/lang/Comparable;",
+            "Ljava/io/Serializable;",
+            OBJ,
+        ],
+        "Ljava/time/LocalTime;" => &[
+            "Ljava/time/temporal/Temporal;",
+            "Ljava/time/temporal/TemporalAdjuster;",
+            "Ljava/lang/Comparable;",
+            "Ljava/io/Serializable;",
+            OBJ,
+        ],
+        "Ljava/time/LocalDateTime;" => &[
+            "Ljava/time/chrono/ChronoLocalDateTime;",
+            "Ljava/time/chrono/ChronoLocalDate;",
+            "Ljava/time/temporal/Temporal;",
+            "Ljava/time/temporal/TemporalAdjuster;",
+            "Ljava/io/Serializable;",
+            OBJ,
+        ],
+        "Ljava/time/YearMonth;" | "Ljava/time/OffsetTime;" => &[
+            "Ljava/time/temporal/Temporal;",
+            "Ljava/time/temporal/TemporalAdjuster;",
+            "Ljava/lang/Comparable;",
+            "Ljava/io/Serializable;",
+            OBJ,
+        ],
+        "Ljava/time/OffsetDateTime;" => &[
+            "Ljava/time/chrono/ChronoLocalDateTime;",
+            "Ljava/time/temporal/Temporal;",
+            "Ljava/time/temporal/TemporalAdjuster;",
+            "Ljava/lang/Comparable;",
+            "Ljava/io/Serializable;",
+            OBJ,
+        ],
+        "Ljava/time/Duration;" => &[
+            "Ljava/time/temporal/TemporalAmount;",
+            "Ljava/lang/Comparable;",
+            "Ljava/io/Serializable;",
+            OBJ,
+        ],
+        "Ljava/time/Period;" => &[
+            "Ljava/time/temporal/TemporalAmount;",
+            "Ljava/io/Serializable;",
+            OBJ,
+        ],
         "Ljava/net/Proxy$Type;" => &[
             "Ljava/lang/Enum;",
             "Ljava/lang/Comparable;",
