@@ -4225,6 +4225,37 @@ fn simple_format_impl(vm: &mut Vm, fmt: &str, args: &[V]) -> String {
                             None => raw,
                         }
                     }
+                    // Java `%g`: `precision` significant digits (default
+                    // 6), scientific when exp10 < -4 or >= precision,
+                    // trailing zeros stripped.
+                    ('g', _) => {
+                        let pr = prec.unwrap_or(6).max(1);
+                        if f == 0.0 || !f.is_finite() {
+                            format!("{f:.1}")
+                        } else {
+                            let exp = f.abs().log10().floor() as i32;
+                            let mut body = if exp < -4 || exp >= pr as i32 {
+                                let raw = format!("{:.*e}", pr - 1, f);
+                                match raw.split_once('e') {
+                                    Some((m, x)) => {
+                                        let xi: i32 = x.parse().unwrap_or(0);
+                                        let sign = if xi < 0 { '-' } else { '+' };
+                                        let m = m.trim_end_matches('0').trim_end_matches('.');
+                                        format!("{m}e{sign}{:02}", xi.abs())
+                                    }
+                                    None => raw,
+                                }
+                            } else {
+                                let decimals = (pr as i32 - 1 - exp).max(0) as usize;
+                                let d = format!("{f:.decimals$}");
+                                d.trim_end_matches('0').trim_end_matches('.').to_string()
+                            };
+                            if body == "-0" {
+                                body = "0".into();
+                            }
+                            body
+                        }
+                    }
                     _ => fmt_f64(f),
                 };
                 // bare width space-pads right-aligned, `0` flag zero-pads

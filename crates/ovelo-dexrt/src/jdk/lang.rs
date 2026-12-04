@@ -665,7 +665,10 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
                 }
             }
             "[B" => {
-                let bytes = match args.get(1).copied().unwrap_or(V::Ref(0)) {
+                // Overloads: ([B), ([BII), ([B charset), ([BII charset),
+                // ([B charsetName) — trailing String/Charset is the
+                // encoding, leading IIs are offset/length into the array.
+                let all: Vec<u8> = match args.get(1).copied().unwrap_or(V::Ref(0)) {
                     V::Ref(ah) => match vm.heap.get(ah) {
                         Some(Obj::Array { data, .. }) => {
                             data.iter().map(|v| i32v(*v) as u8).collect::<Vec<u8>>()
@@ -674,13 +677,36 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
                     },
                     _ => Vec::new(),
                 };
-                let cs = args
+                // Offset/length are the int args in positions 2,3 of the
+                // 3+/4-arg overloads ([BII...). Java throws
+                // StringIndexOutOfBoundsException for a bad range.
+                let ints: Vec<i32> = args[2..]
                     .iter()
-                    .skip(2)
+                    .filter_map(|v| match v {
+                        V::I32(i) => Some(*i),
+                        _ => None,
+                    })
+                    .collect();
+                let (off, len) = if p.len() >= 3 && ints.len() >= 2 {
+                    (ints[0], ints[1])
+                } else {
+                    (0, all.len() as i32)
+                };
+                if off < 0 || len < 0 || off as usize + len as usize > all.len() {
+                    return Err(vm.throw_builtin(
+                        "Ljava/lang/StringIndexOutOfBoundsException;",
+                        &format!("offset {off}, length {len}, array size {}", all.len()),
+                    ));
+                }
+                let bytes = &all[off as usize..(off + len) as usize];
+                // Charset may arrive as a charset-name String OR a Charset
+                // object (whose canonical name is its toString slot).
+                let cs = args[2..]
+                    .iter()
                     .rev()
                     .find_map(|v| sv(vm, *v))
                     .unwrap_or_else(|| "UTF-8".to_string());
-                charset_decode(&bytes, &cs)
+                charset_decode(bytes, &cs)
             }
             "Ljava/lang/String;" | "Ljava/lang/StringBuilder;" | "Ljava/lang/StringBuffer;" => {
                 sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))).unwrap_or_default()
