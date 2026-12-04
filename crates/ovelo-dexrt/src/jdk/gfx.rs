@@ -4540,6 +4540,14 @@ fn node_tree_dump(vm: &mut Vm, node: u32, depth: usize) {
         _ => (-1, 0),
     };
     let (mut mw, mut mh) = (None, None);
+    if depth == 0 {
+        // A null outer coordinator on the root means the tree under
+        // inspection is detached, not that measurement failed — attached
+        // nodes always have one. Probe attachment too so the two failure
+        // modes are distinguishable in the dump.
+        let att = vm.call_virtual_sig(node, "isAttached", &[], &[]);
+        eprintln!("[nodedump] root isAttached={att:?}");
+    }
     let coord_r = vm.call_virtual_sig(node, "getOuterCoordinator", &[], &[]);
     if depth == 0 {
         eprintln!(
