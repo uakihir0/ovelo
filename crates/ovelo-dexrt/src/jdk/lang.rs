@@ -1410,14 +1410,41 @@ fn boxed_call(
         // Object.equals/hashCode makes every autoboxed emission distinct
         // (kotlinx distinctUntilChanged/StateFlow then repeat forever).
         "equals" => {
-            let (a, b) = (
-                prim(vm, args[0]),
-                prim(vm, args.get(1).copied().unwrap_or(V::Ref(0))),
-            );
-            let same = if matches!(a, V::F32(_) | V::F64(_)) || matches!(b, V::F32(_) | V::F64(_)) {
-                f64v(a) == f64v(b)
+            // Boxed equality is class-strict: Integer(5) does not equal
+            // Long(5L) or Short((short)5). Floating comparison follows
+            // doubleToLongBits semantics — NaN equals NaN, +0.0 does not
+            // equal -0.0.
+            let other = args.get(1).copied().unwrap_or(V::Ref(0));
+            let host_desc = |v: V| -> Option<String> {
+                if let V::Ref(h) = v {
+                    if let Some(Obj::Host { desc, .. }) = vm.heap.get(h) {
+                        return Some(desc.clone());
+                    }
+                }
+                None
+            };
+            let (a, b) = (prim(vm, args[0]), prim(vm, other));
+            let numeric_kind = |v: &V| match v {
+                V::I32(_) | V::I64(_) => 0,
+                V::F32(_) => 1,
+                V::F64(_) => 2,
+                _ => 3,
+            };
+            let same = if numeric_kind(&a) != numeric_kind(&b) {
+                false
+            } else if matches!(a, V::F32(_) | V::F64(_)) {
+                let bits = |v: V| {
+                    let f = f64v(v);
+                    if f.is_nan() { f64::NAN.to_bits() } else { f.to_bits() }
+                };
+                bits(a) == bits(b)
             } else {
                 a == b
+            };
+            let same = same && match (host_desc(args[0]), host_desc(other)) {
+                (Some(x), Some(y)) => x == y,
+                // Non-host operands (raw slots) keep value comparison.
+                _ => true,
             };
             Some(Some(V::I32(same as i32)))
         }
