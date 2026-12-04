@@ -1633,3 +1633,7 @@ Inert stub — every scan saw empty input. Real whitespace tokenization over str
 ## SQLiteDatabase.needUpgrade (correctness)
 
 Constant false. Now compares user_version. 155/155 dexrt green, canonical pixels maintained.
+
+## Collectors.toMap/partitioningBy/reducing (correctness)
+
+Remaining core collector family implemented. 156/156 dexrt green, canonical pixels maintained.
