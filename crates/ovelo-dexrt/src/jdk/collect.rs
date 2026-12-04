@@ -3652,12 +3652,23 @@ fn arrays_static(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<O
                         }
                     };
                     if args.len() >= 4 {
-                        // fill(arr, fromIndex, toIndex, val)
-                        let (a, b, v) = (
-                            i32v(args[1]).max(0) as usize,
-                            (i32v(args[2]).max(0) as usize).min(data.len()),
-                            canon(args[3]),
-                        );
+                        // fill(arr, fromIndex, toIndex, val) — the range
+                        // contract throws rather than clamping.
+                        let (ai, bi) = (i32v(args[1]), i32v(args[2]));
+                        let dlen = data.len();
+                        if ai > bi {
+                            return Err(vm.throw_builtin(
+                                "Ljava/lang/IllegalArgumentException;",
+                                &format!("fill from {ai} > to {bi}"),
+                            ));
+                        }
+                        if ai < 0 || bi as usize > dlen {
+                            return Err(vm.throw_builtin(
+                                "Ljava/lang/ArrayIndexOutOfBoundsException;",
+                                &format!("fill from {ai}, to {bi}, length {dlen}"),
+                            ));
+                        }
+                        let (a, b, v) = (ai as usize, bi as usize, canon(args[3]));
                         for e in data.iter_mut().take(b).skip(a) {
                             *e = v;
                         }
