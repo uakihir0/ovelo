@@ -816,3 +816,7 @@ The decompiled sendMotionEvent shows convert→scan-loop→process as straight-l
 Next decisive instrument: instruction-level trace of `sendMotionEvent-8iAsVTc` execution (opcode-level, for that method only) comparing click1 vs click2 paths — reveals both the true bytecode structure and where the VM path diverges.
 
 Supporting decompile facts: PointerInputEventProcessor IS `androidx.compose.material.ripple.StateLayer` (R8-renamed); process() hit-tests per-change only for fresh-down gates; `shouldHitTest` returns unconditionally true for pointer input (NOT instanceof); HitPathTracker instance lives in `stateLayer.animatedAlpha` (R8 field reuse).
+
+## cont.261 — counter fragment save/restore: ruled out, documented (2026-12-04)
+
+Counter (org.billthefarmer.counter) increment leaf is fully resolved as a non-bug (#438): the widget increments on vertical swipe, not tap — verified end-to-end (0→1→2→3 with SharedPreferences persistence). The fragment-level `performRestore` wiring hypothesis is RULED OUT with evidence: zero save/restore traffic observed in any probe (no `onSaveInstanceState`/`performRestore`/`restoreSaveState` calls in traced runs), because the counter activity never undergoes lifecycle recreation in practice. Drawer content: the drawer layout inflates and measures correctly; remaining drawer visual items are legacy-view materialization matters tracked under the multi-activity/materialize line, not fragment machinery. No further work needed on counter input or state restoration.
