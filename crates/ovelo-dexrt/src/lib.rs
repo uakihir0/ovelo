@@ -6046,6 +6046,13 @@ impl Vm {
                     if oname.as_ref() == name.as_str()
                         && proto_sig(d, om.proto_idx as u32).unwrap_or_default() == sig.as_str()
                     {
+                        if std::env::var_os("OVELO_RSLVHIT").is_some()
+                            && name.as_str() == "dispatch"
+                        {
+                            let hit_desc = self.type_desc_of(cg).unwrap_or_else(|_| "?".into());
+                            let start_desc = self.type_desc_of(start_class).unwrap_or_else(|_| "?".into());
+                            eprintln!("[rslvhit] dispatch resolved: start={start_desc} hit={hit_desc} code_off={:#x}", m.code_off);
+                        }
                         return Ok(Loc {
                             class_idx: cg,
                             midx: gx(gd(cg), m.method_idx),
