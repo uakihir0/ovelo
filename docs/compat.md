@@ -1731,3 +1731,47 @@ unchanged, 166/166 dexrt tests green.
   pseudo field; lookup order is per-thread, then default, then the
   placeholder fallback (which still prevents the death report itself
   from NPE-masking the original exception).
+
+## Real-app census-driven fixes — androidx.work chain, VelocityTracker, connectivity callbacks (2026-12-05)
+
+Census-driven fixes verified against real scripted interaction on the
+installed apps (tasks.org, OpenSudoku, Material Files, K-9):
+
+- **`Class.isPrimitive` / primitive `getName`**: both were constant
+  wrong answers, which broke kotlin's `JvmClassMappingKt.getJavaObjectType`
+  validation chain — androidx.work's `Data.Builder.put` rejected every
+  typed value with `IllegalArgumentException`, so tasks.org could never
+  enqueue WorkManager requests (reminders unschedulable). Verified by
+  dex disassembly of the validation chain; scripted interaction now
+  shows zero rejections where there were three per run.
+- **VelocityTracker routing**: the implementation existed but
+  `is_viewish` never routed the class, and the velocity computation was
+  registered under a wrong name — inertial scrolling was dead in every
+  app. Census-verified: nine stub hits per scripted drive, zero after.
+- **Connectivity callbacks are posted, never inline**: real Android
+  delivers `NetworkCallback` invocations through a handler. Inline
+  delivery hit androidx.work's constraint controller before its
+  listener state machine was armed, so the initial capabilities event
+  was swallowed and the 1000ms fallback declared `ConstraintsNotMet` —
+  every network-constrained work item cancelled into a reschedule loop.
+
+### Active investigation leaf: WorkManager cancel/reschedule churn
+
+tasks.org's BackupWork/RefreshWork now enqueue and start (the chain
+above is fixed), but they are still interrupted mid-run and rescheduled
+in a tight loop (job ids climb continuously, ~55 interruptions per 14s
+run, "Status is null ; not doing any work"). Evidence so far:
+
+- `org.tasks.reminders.Random.enqueueWork` is invoked exactly once —
+  the loop is internal to androidx machinery.
+- androidx logs `didn't receive neither onCapabilitiesChanged/onLost
+  callback, sending ConstraintsNotMet after 1000 ms` exactly once even
+  though the initial callback DOES fire once (verified in the log) —
+  strongly suggests the kotlinx-coroutines `callbackFlow`/channel
+  machinery inside `NetworkRequestConstraintController` fails to move
+  the event from the callback thread to the collector, i.e. the next
+  bug layer is coroutine channels/flow resumption, not the callback
+  delivery itself.
+- `WM-Processor: Didn't find WorkSpec for id ...` appears for jobs the
+  system service fires — the Room/SQLite work-spec write/read path may
+  also be lossy; unverified which layer drops it.
