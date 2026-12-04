@@ -3288,12 +3288,22 @@ impl Vm {
     pub fn collect_garbage(&mut self, extra_roots: &mut dyn Iterator<Item = u32>) -> usize {
         if self.depth != 0 || !self.stack.is_empty() || self.draining {
             if crate::dbg_flag("OVELO_MEMDBG") {
+                static SEEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+                let n = SEEN.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                 eprintln!(
                     "[gc] BLOCKED depth={} stack={} draining={}",
                     self.depth,
                     self.stack.len(),
                     self.draining
                 );
+                if n < 2 {
+                    let chain: Vec<std::rc::Rc<str>> = self
+                        .stack
+                        .iter()
+                        .map(|g| self.describe_method(*g))
+                        .collect();
+                    eprintln!("[gc] chain: {chain:?}");
+                }
             }
             return 0;
         }
