@@ -2724,7 +2724,37 @@ fn universal(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &[V]) -> Rt<
             // enums compare by ordinal in `enum_call`. Dex-defined
             // enums (e.g. androidx `Lifecycle$State`) don't appear in
             // `host_supers`, so `desc_is_a` alone would steal them.
-            let c = collect::natural_cmp(vm, args[0], args[1]);
+            // Host-minted enum-likes (values/valueOf patterns such as
+            // Layout$Alignment) carry their ordinal in P_FLAGS and the
+            // constant name in P_DATA — comparing the NAME string
+            // inverts the enum order, so same-class pairs with ordinals
+            // on both sides compare by ordinal.
+            let ordinal_pair = match (args[0], args[1]) {
+                (V::Ref(x), V::Ref(y)) if x != y => {
+                    let same = class_of(vm, args[0]) == class_of(vm, args[1]);
+                    let ox = pseudo_get(vm, x, P_FLAGS);
+                    let oy = pseudo_get(vm, y, P_FLAGS);
+                    // Both sides must also carry the constant-name
+                    // string in P_DATA — enum-like minting stores the
+                    // name there, while streams/readers that reuse
+                    // P_FLAGS for state do not.
+                    let is_name = |v: Option<V>, vm: &crate::Vm| -> bool {
+                        matches!(v, Some(V::Ref(rh)) if rh != 0 && s(vm, rh).is_some())
+                    };
+                    let named = is_name(pseudo_get(vm, x, P_DATA), vm)
+                        && is_name(pseudo_get(vm, y, P_DATA), vm);
+                    if same && named {
+                        match (ox, oy) {
+                            (Some(a), Some(b)) => Some((i32v(a) - i32v(b)).signum()),
+                            _ => None,
+                        }
+                    } else {
+                        None
+                    }
+                }
+                _ => None,
+            };
+            let c = ordinal_pair.unwrap_or_else(|| collect::natural_cmp(vm, args[0], args[1]));
             Some(Some(V::I32(c)))
         }
         // ----- host-minted kotlinx Main dispatcher -----
