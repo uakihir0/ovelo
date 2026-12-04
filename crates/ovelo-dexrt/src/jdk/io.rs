@@ -9065,6 +9065,7 @@ mod regex_matcher_tests {
 // intentionally oversized and 8-aligned; only the leading layout
 // (bsize/blocks/bfree/bavail) is read, which is ABI-stable on macOS.
 
+#[allow(unsafe_code)]
 extern "C" {
     #[link_name = "statfs"]
     fn libc_statfs(path: *const std::ffi::c_char, buf: *mut u64) -> i32;
@@ -9073,6 +9074,7 @@ extern "C" {
 /// (free, total, available-to-unprivileged) bytes for the volume
 /// hosting `path`, walking up to the first existing ancestor since the
 /// file itself may not exist yet.
+#[allow(unsafe_code)]
 pub(crate) fn host_volume_stats(path: &std::path::Path) -> Option<(u64, u64, u64)> {
     let mut p = path.to_path_buf();
     loop {
