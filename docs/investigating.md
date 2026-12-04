@@ -391,3 +391,19 @@ content never gets correct node coordinates. ALL further input-claim
 work is blocked on the compose layout propagation fix — do not
 investigate input dispatch further until compose nodes carry real
 positions.
+
+## 2026-12-04 — compose node collapse PROVEN by origin-click navigation
+
+Decisive experiment on K-9's second screen: clicking the VISIBLE button
+position (x=176,y=234 dex) never claims; clicking near the window
+ORIGIN triggers navigation instead (the next screen loads). Compose
+layout nodes therefore collapse to origin/zero coordinates after
+navigation — hit areas pile at (0,0) while the host mirror draws them
+at correct visual positions. The input system is blameless: dex frames
+of post-navigation compose content are wrong. This also invalidates
+earlier "interactive navigation verified" compat claims — they could
+not have reflected real hit positions; compat.md corrected (K-9
+demoted to 🟡). The redrive/forcedrive flags do NOT restore positions.
+Fix direction: compose layout node coordinates must propagate into dex
+frames after recomposition/navigation — the single root behind
+flashlight's origin pile, K-9's dead buttons, and orgzly's mismeasure.
