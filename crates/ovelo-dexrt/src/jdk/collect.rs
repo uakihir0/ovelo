@@ -4287,7 +4287,77 @@ fn arrays_static(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<O
             };
             Some(Some(V::I32(idx)))
         }
-        "compare" | "mismatch" => Some(Some(V::I32(0))),
+        "compare" | "mismatch" => {
+            // Lexicographic array ordering per Java 9+ Arrays.compare /
+            // mismatch — the constant 0 answered "equal" for every pair,
+            // collapsing any array-keyed sort or lookup. Unsigned
+            // element semantics for byte/char/short arrays per the Java
+            // contract (compare treats bytes as unsigned).
+            let arr_data = |v: V, vm: &crate::Vm| -> (Vec<V>, bool) {
+                match v {
+                    V::Ref(h) => match vm.heap.get(h) {
+                        Some(Obj::Array { elem, data }) => {
+                            (data.clone(), matches!(elem.as_str(), "B" | "C" | "S"))
+                        }
+                        _ => (vec![], false),
+                    },
+                    _ => (vec![], false),
+                }
+            };
+            let (a, ua) = arr_data(args.first().copied().unwrap_or(V::Ref(0)), vm);
+            let (b, ub) = arr_data(args.get(1).copied().unwrap_or(V::Ref(0)), vm);
+            let unsigned = ua || ub;
+            let num = |v: &V| -> i64 {
+                match v {
+                    V::I32(x) => *x as i64,
+                    V::I64(x) => *x,
+                    _ => 0,
+                }
+            };
+            let n = a.len().min(b.len());
+            let mut at: Option<usize> = None;
+            let mut at_sign = 0i32;
+            for i in 0..n {
+                let (x, y) = (a[i], b[i]);
+                let c = if unsigned {
+                    match (num(&x) & 0xffff_ffff).cmp(&(num(&y) & 0xffff_ffff)) {
+                        std::cmp::Ordering::Less => -1,
+                        std::cmp::Ordering::Equal => 0,
+                        std::cmp::Ordering::Greater => 1,
+                    }
+                } else {
+                    match (x, y) {
+                        (V::I32(_), V::I32(_)) | (V::I64(_), V::I64(_))
+                        | (V::I32(_), V::I64(_)) | (V::I64(_), V::I32(_)) => {
+                            num(&x).cmp(&num(&y)) as i32
+                        }
+                        _ => natural_cmp(vm, x, y).signum(),
+                    }
+                };
+                if c != 0 {
+                    at = Some(i);
+                    at_sign = c;
+                    break;
+                }
+            }
+            let out = if name == "mismatch" {
+                match at {
+                    Some(i) => i as i32,
+                    None if a.len() != b.len() => n as i32,
+                    None => -1,
+                }
+            } else {
+                match at {
+                    Some(_) => at_sign,
+                    None => match a.len().cmp(&b.len()) {
+                        std::cmp::Ordering::Less => -1,
+                        std::cmp::Ordering::Equal => 0,
+                        std::cmp::Ordering::Greater => 1,
+                    },
+                }
+            };
+            Some(Some(V::I32(out)))
+        }
         "equals0" => Some(Some(V::I32(1))),
         "stream" => {
             let data = match args.first().copied().unwrap_or(V::Ref(0)) {
@@ -6433,6 +6503,48 @@ mod park_drain_tests {
     // Semaphore was fully inert: acquire/release no-ops, tryAcquire
     // always true, availablePermits always 1 — bounded-resource idioms
     // neither blocked nor bounded. Pin the counting semantics.
+    // Arrays.compare/mismatch answered constant 0 — every array-keyed
+    // ordering collapsed to "equal".
+    #[test]
+    fn arrays_compare_and_mismatch_are_lexicographic() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ltest/T;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let mk = |vm: &mut crate::Vm, vals: &[i32]| -> V {
+            crate::jdk::arr(
+                vm,
+                "I",
+                vals.iter().map(|x| V::I32(*x)).collect(),
+            )
+        };
+        let a = mk(&mut vm, &[1, 2]);
+        let b = mk(&mut vm, &[1, 3]);
+        let c = mk(&mut vm, &[1, 2]);
+        match crate::jdk::call(&mut vm, "Ljava/util/Arrays;", "compare", "([I[I)I", &[a, b]) {
+            Ok(Some(Some(V::I32(x)))) => assert!(x < 0, "compare [1,2] vs [1,3] must be negative, got {x}"),
+            _ => panic!("compare unresolved"),
+        }
+        match crate::jdk::call(&mut vm, "Ljava/util/Arrays;", "compare", "([I[I)I", &[a, c]) {
+            Ok(Some(Some(V::I32(0)))) => {}
+            _ => panic!("equal arrays must compare 0"),
+        }
+        match crate::jdk::call(&mut vm, "Ljava/util/Arrays;", "mismatch", "([I[I)I", &[a, b]) {
+            Ok(Some(Some(V::I32(1)))) => {}
+            _ => panic!("mismatch must be index 1"),
+        }
+        match crate::jdk::call(&mut vm, "Ljava/util/Arrays;", "mismatch", "([I[I)I", &[a, c]) {
+            Ok(Some(Some(V::I32(-1)))) => {}
+            _ => panic!("mismatch of equal arrays must be -1"),
+        }
+    }
+
     // Properties.store was a silent no-op — settings persistence round
     // trips came back empty.
     #[test]
