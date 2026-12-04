@@ -6607,6 +6607,35 @@ mod park_drain_tests {
     // Semaphore was fully inert: acquire/release no-ops, tryAcquire
     // always true, availablePermits always 1 — bounded-resource idioms
     // neither blocked nor bounded. Pin the counting semantics.
+    // Stream.of minted an empty stream — every element was dropped.
+    #[test]
+    fn stream_of_and_range_carry_elements() {
+        let (bytes, _ix) = build(&[C {
+            ext: false, class: "Ltest/T;", sup: None, ifaces: &[], sfields: &[], ifields: &[], methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let sc = "Ljava/util/stream/Stream;";
+        let x = crate::jdk::jstr(&mut vm, "x");
+        let y = crate::jdk::jstr(&mut vm, "y");
+        let arr = crate::jdk::arr(&mut vm, "Ljava/lang/Object;", vec![x, y]);
+        let st = match crate::jdk::call(&mut vm, sc, "of", "", &[arr]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("of unresolved"),
+        };
+        match crate::jdk::call(&mut vm, sc, "count", "", &[st]) {
+            Ok(Some(Some(V::I64(2)))) => {}
+            _ => panic!("of must carry 2 elements"),
+        }
+        // IntStream.range(1, 4) → 1,2,3
+        match crate::jdk::call(&mut vm, sc, "range", "", &[V::I32(1), V::I32(4)]) {
+            Ok(Some(Some(st))) => match crate::jdk::call(&mut vm, sc, "count", "", &[st]) {
+                Ok(Some(Some(V::I64(3)))) => {}
+                _ => panic!("range must yield 3"),
+            },
+            _ => panic!("range unresolved"),
+        }
+    }
+
     // Spliterator answered the stream object — cursors never advanced.
     #[test]
     fn spliterator_cursor_advances_and_sizes() {

@@ -656,8 +656,54 @@ pub(crate) fn call(
                         _ => Some(Some(args[0])),
                     }
                 }
-                "of" | "empty" | "concat" | "builder" | "generate" | "iterate" | "range"
-                | "rangeClosed" => Some(Some(host(
+                "of" | "empty" | "concat" | "range" | "rangeClosed" => {
+                    // Empty-minted streams dropped every element —
+                    // Stream.of(1,2,3) yielded nothing and concat/range
+                    // produced empty pipelines. Static args carry no
+                    // receiver.
+                    let items: Vec<V> = match name {
+                        "empty" => vec![],
+                        "of" => {
+                            // of(T...) arrives as a single array; of(t)
+                            // as the bare element.
+                            match args.first().copied() {
+                                Some(V::Ref(ah)) if args.len() == 1 => {
+                                    match vm.heap.get(ah) {
+                                        Some(Obj::Array { data, .. }) => data.clone(),
+                                        _ => vec![V::Ref(ah)],
+                                    }
+                                }
+                                _ => args.to_vec(),
+                            }
+                        }
+                        "concat" => {
+                            let mut out = stream_items(vm, args.first().copied().unwrap_or(V::Ref(0)));
+                            out.extend(stream_items(vm, args.get(1).copied().unwrap_or(V::Ref(0))));
+                            out
+                        }
+                        _ => {
+                            // range/rangeClosed(start, end)
+                            let lo = i64num(args.first().copied().unwrap_or(V::I64(0)));
+                            let mut hi = i64num(args.get(1).copied().unwrap_or(V::I64(0)));
+                            if name == "rangeClosed" {
+                                hi += 1;
+                            }
+                            let mut out = Vec::new();
+                            let mut x = lo;
+                            while x < hi && out.len() < 1_000_000 {
+                                out.push(V::I32(x as i32));
+                                x += 1;
+                            }
+                            out
+                        }
+                    };
+                    Some(Some(host(
+                        vm,
+                        "Ljava/util/stream/Stream;",
+                        HostState::List(items),
+                    )))
+                }
+                "builder" | "generate" | "iterate" => Some(Some(host(
                     vm,
                     "Ljava/util/stream/Stream;",
                     HostState::Empty,
