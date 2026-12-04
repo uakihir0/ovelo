@@ -2972,10 +2972,23 @@ pub(crate) fn call(
                         vm.call_virtual_rt(ph, "query", &provider_args)?
                     };
                     Some(Some(out.unwrap_or(V::Ref(0))))
-                } else if uri.starts_with("content://media/") {
-                    Some(Some(db::media_cursor(vm, &uri, &projection)))
-                } else if uri.contains("externalstorage.documents") {
-                    Some(Some(db::saf_cursor(vm, &uri, &projection)))
+                } else if uri.starts_with("content://media/") || uri.contains("externalstorage.documents") {
+                    let cursor = if uri.starts_with("content://media/") {
+                        db::media_cursor(vm, &uri, &projection)
+                    } else {
+                        db::saf_cursor(vm, &uri, &projection)
+                    };
+                    // Stamp the original query so `requery` can refresh.
+                    if let V::Ref(ch) = cursor {
+                        if ch != 0 {
+                            let uv = crate::jdk::jstr(vm, &uri);
+                            crate::jdk::pseudo_set(vm, ch, db::P_CUR_QURI, uv);
+                            let pv: Vec<V> = projection.iter().map(|c| crate::jdk::jstr(vm, c)).collect();
+                            let pa = crate::jdk::arr(vm, "Ljava/lang/String;", pv);
+                            crate::jdk::pseudo_set(vm, ch, db::P_CUR_QPROJ, pa);
+                        }
+                    }
+                    Some(Some(cursor))
                 } else {
                     Some(Some(host(
                         vm,
@@ -3276,6 +3289,46 @@ pub(crate) fn call(
                     "Ljava/io/FileOutputStream;",
                     HostState::Empty,
                 )))
+            }
+            "registerContentObserver" => {
+                let uri = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+                let descendants = i32v(args.get(2).copied().unwrap_or(V::I32(0))) != 0;
+                let obs = match args.get(3).copied() {
+                    Some(V::Ref(h)) if h != 0 => h,
+                    _ => 0,
+                };
+                if obs != 0 {
+                    vm.content_observers.push((uri, obs, descendants));
+                }
+                Some(None)
+            }
+            "unregisterContentObserver" => {
+                if let Some(&V::Ref(oh)) = args.get(1) {
+                    vm.content_observers.retain(|(_, o, _)| *o != oh);
+                }
+                Some(None)
+            }
+            "notifyChange" => {
+                let uri = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+                // notifyChange(uri, observer) — a null observer means the
+                // change is not self-initiated.
+                let self_change = !matches!(args.get(2).copied(), Some(V::Ref(0)) | None);
+                let targets: Vec<u32> = vm
+                    .content_observers
+                    .iter()
+                    .filter(|(u, _, desc)| {
+                        u.is_empty()
+                            || uri == *u
+                            || (*desc && uri.starts_with(u.as_str()))
+                            || uri.starts_with(&format!("{u}/"))
+                    })
+                    .map(|(_, o, _)| *o)
+                    .collect();
+                for oh in targets {
+                    let sc = V::I32(self_change as i32);
+                    let _ = vm.call_virtual(oh, "onChange", &[sc]);
+                }
+                Some(None)
             }
             "isSyncActive"
             | "getSyncAutomatically"

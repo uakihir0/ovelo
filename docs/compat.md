@@ -1019,3 +1019,13 @@ of minting per frame — strictly zero recurring allocation where used)
 plus 88/88 unit tests, clippy clean, and canonical pixel sweep on
 tasks.org/sudoku/MF. tasks.org does not use SurfaceView so its census is
 unaffected by design.
+
+## Salvaged PR #161 units (2026-12-04, main 8da76392)
+
+- **FileInputStream throws for missing files** — `<init>(String)` previously fell back to an empty byte stream when the file was absent; now throws `java.io.FileNotFoundException` with the path and OS error, matching Android. Regression: `file_input_stream_throws_for_missing_file` (89th test).
+- **URLConnection non-GET bodies** — `setRequestMethod` (uppercased), `setRequestProperty`/`addRequestProperty` (case-insensitive readback through `getRequestProperty`), and `getOutputStream` (stable `ByteArrayOutputStream` accumulating the request body) are now honored; `ensure_urlconn_response` issues the real verb with the captured headers and body through `http::blocking_request` instead of always GETting. Regression: `urlconnection_request_method_props_and_output_body` (90th test).
+- Both units verified: 90/90 tests green, clippy `-D warnings` clean, canonical pixels (tasks.org efd489ab, sudoku 3e5505db) unchanged.
+
+## ServerSocket scoping (next salvage unit)
+
+Client `java.net.Socket` is mature (eager/lazy connect, TLS, timeouts, shared state). `ServerSocket` is entirely absent. Implementation sketch: host `std::net::TcpListener` behind a shared-state acceptor — spawn a host accept thread pushing accepted streams into a mutexed queue; guest `accept()` pops, parking the coroutine through the existing suspend machinery when empty and honoring `soTimeout` with `SocketTimeoutException`. `bind`/`close`/`getLocalPort`/`getInetAddress` are mechanical. Accepted sockets must wrap the same `HostState::Socket` shared state as client sockets so streams work uniformly.

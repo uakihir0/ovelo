@@ -655,6 +655,8 @@ pub(crate) fn call(
         inet_address_call(vm, name, args)
     } else if class == "Ljava/net/InetSocketAddress;" {
         inet_socket_address_call(vm, name, args)
+    } else if class == "Ljava/net/ServerSocket;" || desc_is_a(class, "Ljava/net/ServerSocket;") {
+        server_socket_call(vm, name, args)?
     } else if class == "Ljava/net/Socket;" || class == "Ljavax/net/ssl/SSLSocket;" {
         socket_call(vm, class, name, args)?
     } else if class == "Ljavax/net/SocketFactory;" || class == "Ljavax/net/ssl/SSLSocketFactory;" {
@@ -735,14 +737,41 @@ pub(crate) fn call(
         }
     } else if class == "Ljava/net/URLConnection;" || desc_is_a(class, "Ljava/net/URLConnection;") {
         match name {
+            "setRequestMethod" => {
+                let this = h_of(args.first().copied().unwrap_or(V::Ref(0)));
+                let m = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+                let mv = jstr(vm, &m.to_uppercase());
+                pseudo_set(vm, this, P_URLCONN_METHOD, mv);
+                Some(None)
+            }
+            "setRequestProperty" | "addRequestProperty" => {
+                let this = h_of(args.first().copied().unwrap_or(V::Ref(0)));
+                let k = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+                let v = sv(vm, args.get(2).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+                let kv = jstr(vm, &format!("{k}\u{1}{v}"));
+                let cur = match pseudo_get(vm, this, P_URLCONN_PROPS) {
+                    Some(V::Ref(list)) if list != 0 => list,
+                    _ => {
+                        let lv = host(vm, "Ljava/util/ArrayList;", HostState::List(Vec::new()));
+                        pseudo_set(vm, this, P_URLCONN_PROPS, lv);
+                        h_of(lv)
+                    }
+                };
+                if let Some(Obj::Host {
+                    state: HostState::List(items),
+                    ..
+                }) = vm.heap.get_mut(cur)
+                {
+                    items.push(kv);
+                }
+                Some(None)
+            }
             "connect"
             | "disconnect"
-            | "setRequestProperty"
             | "setDoInput"
             | "setDoOutput"
             | "setConnectTimeout"
             | "setReadTimeout"
-            | "setRequestMethod"
             | "setChunkedStreamingMode"
             | "setFixedLengthStreamingMode"
             | "setInstanceFollowRedirects" => Some(None),
@@ -784,7 +813,33 @@ pub(crate) fn call(
                     None => V::Ref(0),
                 }))
             }
-            "getRequestProperty" => Some(Some(V::Ref(0))),
+            "getRequestProperty" => {
+                let this = match args.first() {
+                    Some(V::Ref(h)) => *h,
+                    _ => 0,
+                };
+                let want = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+                let mut found = V::Ref(0);
+                if let Some(V::Ref(list)) = pseudo_get(vm, this, P_URLCONN_PROPS) {
+                    if let Some(Obj::Host {
+                        state: HostState::List(items),
+                        ..
+                    }) = vm.heap().get(list)
+                    {
+                        for item in items.clone() {
+                            if let Some(raw) = sv(vm, item) {
+                                if let Some((k, v)) = raw.split_once('\u{1}') {
+                                    if k.eq_ignore_ascii_case(&want) {
+                                        found = jstr(vm, v);
+                                        break;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                Some(Some(found))
+            }
             "getURL" => {
                 let this = match args.first() {
                     Some(V::Ref(h)) => *h,
@@ -823,7 +878,25 @@ pub(crate) fn call(
                 });
                 Some(Some(stream))
             }
-            "getOutputStream" => Some(Some(host(vm, "Ljava/io/OutputStream;", HostState::Empty))),
+            "getOutputStream" => {
+                let this = match args.first() {
+                    Some(V::Ref(h)) => *h,
+                    _ => 0,
+                };
+                let stream = match pseudo_get(vm, this, P_URLCONN_OUT) {
+                    Some(V::Ref(s)) if s != 0 => V::Ref(s),
+                    _ => {
+                        let s = host(
+                            vm,
+                            "Ljava/io/ByteArrayOutputStream;",
+                            HostState::Bytes(std::rc::Rc::new(Vec::new()), 0),
+                        );
+                        pseudo_set(vm, this, P_URLCONN_OUT, s);
+                        s
+                    }
+                };
+                Some(Some(stream))
+            }
             "getHeaderFields" => {
                 let this = match args.first() {
                     Some(V::Ref(h)) => *h,
@@ -869,6 +942,9 @@ const P_URLCONN_CODE: u32 = u32::MAX - 1011;
 const P_URLCONN_MESSAGE: u32 = u32::MAX - 1012;
 const P_URLCONN_STREAM: u32 = u32::MAX - 1013;
 const P_URLCONN_HEADERS: u32 = u32::MAX - 1014;
+const P_URLCONN_METHOD: u32 = u32::MAX - 1015;
+const P_URLCONN_PROPS: u32 = u32::MAX - 1016;
+const P_URLCONN_OUT: u32 = u32::MAX - 1017;
 
 fn urlconn_url(vm: &Vm, h: u32) -> String {
     match vm.heap().get(h) {
@@ -890,7 +966,39 @@ fn ensure_urlconn_response(vm: &mut Vm, h: u32) {
         pseudo_set(vm, h, P_URLCONN_CODE, V::I32(0));
         return;
     }
-    let result = super::http::blocking_get_full(&url);
+    let method = pseudo_get(vm, h, P_URLCONN_METHOD)
+        .and_then(|v| sv(vm, v))
+        .unwrap_or_else(|| "GET".into());
+    let mut headers: Vec<(String, String)> = Vec::new();
+    if let Some(V::Ref(list)) = pseudo_get(vm, h, P_URLCONN_PROPS) {
+        if let Some(Obj::Host {
+            state: HostState::List(items),
+            ..
+        }) = vm.heap().get(list)
+        {
+            for item in items.clone() {
+                if let Some(raw) = sv(vm, item) {
+                    if let Some((k, v)) = raw.split_once('\u{1}') {
+                        headers.push((k.to_string(), v.to_string()));
+                    }
+                }
+            }
+        }
+    }
+    if headers.is_empty() {
+        headers.push(("Accept".into(), "*/*".into()));
+    }
+    let body = match pseudo_get(vm, h, P_URLCONN_OUT) {
+        Some(V::Ref(s)) if s != 0 => match vm.heap().get(s) {
+            Some(Obj::Host {
+                state: HostState::Bytes(d, _),
+                ..
+            }) => (**d).clone(),
+            _ => Vec::new(),
+        },
+        _ => Vec::new(),
+    };
+    let result = super::http::blocking_request(&method, &url, headers, body);
     let (code, message, headers, body) = match result {
         Ok(resp) => (resp.code as i32, resp.message, resp.headers, resp.body),
         Err(_) => (0, String::new(), Vec::new(), Vec::new()),
@@ -9089,6 +9197,250 @@ fn inflater_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     })
 }
 
+fn server_socket_shared() -> HostState {
+    HostState::ServerSocket(std::rc::Rc::new(std::cell::RefCell::new(
+        crate::value::ServerSocketState {
+            accepted: std::sync::Arc::new(std::sync::Mutex::new(std::collections::VecDeque::new())),
+            closed: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
+            ..Default::default()
+        },
+    )))
+}
+
+/// Bind `this` server socket to `port` on all interfaces and spawn the
+/// host acceptor thread. Port 0 picks an ephemeral port.
+fn server_socket_bind(vm: &mut Vm, this: u32, port: u16) -> Result<(), crate::E> {
+    let listener = match std::net::TcpListener::bind(("0.0.0.0", port)) {
+        Ok(l) => l,
+        Err(e) => {
+            return Err(vm.throw_builtin("Ljava/net/BindException;", &format!("bind failed: {e}")));
+        }
+    };
+    let local_port = listener.local_addr().map(|a| a.port()).unwrap_or(port);
+    let acceptor = match listener.try_clone() {
+        Ok(l) => l,
+        Err(e) => {
+            return Err(vm.throw_builtin("Ljava/io/IOException;", &format!("acceptor clone: {e}")));
+        }
+    };
+    let (queue, flag) = match vm.heap.get(this) {
+        Some(Obj::Host {
+            state: HostState::ServerSocket(state),
+            ..
+        }) => (state.borrow().accepted.clone(), state.borrow().closed.clone()),
+        _ => {
+            return Err(vm.throw_builtin("Ljava/io/IOException;", "not a server socket"));
+        }
+    };
+    // Nonblocking accept loop — a blocking accept would never observe
+    // the close flag, so the port would stay bound after close().
+    let _ = acceptor.set_nonblocking(true);
+    std::thread::spawn(move || {
+        use std::sync::atomic::Ordering as O;
+        while !flag.load(O::Relaxed) {
+            match acceptor.accept() {
+                Ok((stream, _)) => {
+                    let _ = stream.set_nodelay(true);
+                    // BSD/macOS accepted sockets inherit nonblocking —
+                    // the client-socket read path expects blocking IO.
+                    let _ = stream.set_nonblocking(false);
+                    queue.lock().unwrap().push_back(stream);
+                }
+                Err(_) => {
+                    if flag.load(O::Relaxed) {
+                        break;
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(5));
+                }
+            }
+        }
+        // The original listener never lives anywhere — the acceptor's
+        // clone IS the listening socket; dropping it here closes the port.
+        drop(listener);
+    });
+    if let Some(Obj::Host {
+        state: HostState::ServerSocket(state),
+        ..
+    }) = vm.heap.get(this)
+    {
+        let mut st = state.borrow_mut();
+        st.local_port = local_port;
+        st.bound = true;
+    }
+    Ok(())
+}
+
+fn server_socket_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+    Ok(match name {
+        "<init>" => {
+            if let V::Ref(this) = args.first().copied().unwrap_or(V::Ref(0)) {
+                let mut fresh = false;
+                if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(this) {
+                    if !matches!(state, HostState::ServerSocket(_)) {
+                        *state = server_socket_shared();
+                        fresh = true;
+                    }
+                }
+                let _ = fresh;
+                // ServerSocket(port) constructors bind eagerly — scan the
+                // int args like the client Socket ctor does.
+                let port = args[1..]
+                    .iter()
+                    .filter_map(|a| match a {
+                        V::I32(p) if *p >= 0 && *p <= u16::MAX as i32 => Some(*p as u16),
+                        _ => None,
+                    })
+                    .next();
+                if let Some(port) = port {
+                    server_socket_bind(vm, this, port)?;
+                }
+            }
+            Some(None)
+        }
+        "bind" => {
+            let this = h_of(args.first().copied().unwrap_or(V::Ref(0)));
+            let port = args
+                .get(1)
+                .copied()
+                .and_then(|a| inet_host_port(vm, a).map(|(_, p)| p))
+                .unwrap_or(0);
+            server_socket_bind(vm, this, port)?;
+            Some(None)
+        }
+        "accept" => {
+            let this = h_of(args.first().copied().unwrap_or(V::Ref(0)));
+            let (queue, timeout) = match vm.heap.get(this) {
+                Some(Obj::Host {
+                    state: HostState::ServerSocket(state),
+                    ..
+                }) => {
+                    let st = state.borrow();
+                    (st.accepted.clone(), st.accept_timeout_ms)
+                }
+                _ => {
+                    return Err(vm.throw_builtin("Ljava/io/IOException;", "socket is closed"));
+                }
+            };
+            let deadline = if timeout > 0 {
+                Some(std::time::Instant::now() + std::time::Duration::from_millis(timeout))
+            } else {
+                None
+            };
+            loop {
+                let next = queue.lock().unwrap().pop_front();
+                if let Some(stream) = next {
+                    let accepted = host(vm, "Ljava/net/Socket;", socket_shared());
+                    if let Some(Obj::Host {
+                        state: HostState::Socket(shared),
+                        ..
+                    }) = vm.heap.get(h_of(accepted))
+                    {
+                        let mut st = shared.borrow_mut();
+                        st.plain = Some(stream);
+                        st.is_tls = false;
+                    }
+                    return Ok(Some(Some(accepted)));
+                }
+                if let Some(d) = deadline {
+                    if std::time::Instant::now() >= d {
+                        return Err(vm.throw_builtin(
+                            "Ljava/net/SocketTimeoutException;",
+                            "accept timed out",
+                        ));
+                    }
+                }
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+        }
+        "close" => {
+            let this = h_of(args.first().copied().unwrap_or(V::Ref(0)));
+            if let Some(Obj::Host {
+                state: HostState::ServerSocket(state),
+                ..
+            }) = vm.heap.get(this)
+            {
+                let mut st = state.borrow_mut();
+                st.closed.store(true, std::sync::atomic::Ordering::Relaxed);
+                st.is_closed = true;
+            }
+            Some(None)
+        }
+        "isClosed" => {
+            let this = h_of(args.first().copied().unwrap_or(V::Ref(0)));
+            let c = match vm.heap.get(this) {
+                Some(Obj::Host {
+                    state: HostState::ServerSocket(state),
+                    ..
+                }) => state.borrow().is_closed as i32,
+                _ => 0,
+            };
+            Some(Some(V::I32(c)))
+        }
+        "isBound" => {
+            let this = h_of(args.first().copied().unwrap_or(V::Ref(0)));
+            let b = match vm.heap.get(this) {
+                Some(Obj::Host {
+                    state: HostState::ServerSocket(state),
+                    ..
+                }) => state.borrow().bound as i32,
+                _ => 0,
+            };
+            Some(Some(V::I32(b)))
+        }
+        "getLocalPort" => {
+            let this = h_of(args.first().copied().unwrap_or(V::Ref(0)));
+            let p = match vm.heap.get(this) {
+                Some(Obj::Host {
+                    state: HostState::ServerSocket(state),
+                    ..
+                }) => {
+                    let st = state.borrow();
+                    if st.bound {
+                        st.local_port as i32
+                    } else {
+                        -1
+                    }
+                }
+                _ => -1,
+            };
+            Some(Some(V::I32(p)))
+        }
+        "getInetAddress" => Some(Some(host(
+            vm,
+            "Ljava/net/InetAddress;",
+            HostState::StrBuf("0.0.0.0".into()),
+        ))),
+        "setSoTimeout" => {
+            let this = h_of(args.first().copied().unwrap_or(V::Ref(0)));
+            let ms = args.get(1).map(|v| i64v(*v).max(0) as u64).unwrap_or(0);
+            if let Some(Obj::Host {
+                state: HostState::ServerSocket(state),
+                ..
+            }) = vm.heap.get(this)
+            {
+                state.borrow_mut().accept_timeout_ms = ms;
+            }
+            Some(None)
+        }
+        "getSoTimeout" => {
+            let this = h_of(args.first().copied().unwrap_or(V::Ref(0)));
+            let ms = match vm.heap.get(this) {
+                Some(Obj::Host {
+                    state: HostState::ServerSocket(state),
+                    ..
+                }) => state.borrow().accept_timeout_ms as i32,
+                _ => 0,
+            };
+            Some(Some(V::I32(ms)))
+        }
+        "setReuseAddress" | "setReceiveBufferSize" | "setPerformancePreferences" => Some(None),
+        "getReuseAddress" => Some(Some(V::I32(0))),
+        "getReceiveBufferSize" => Some(Some(V::I32(64 * 1024))),
+        "toString" => Some(Some(jstr(vm, "ServerSocket"))),
+        _ => None,
+    })
+}
+
 fn socket_shared() -> HostState {
     HostState::Socket(std::rc::Rc::new(std::cell::RefCell::new(
         SocketState::default(),
@@ -9810,6 +10162,100 @@ mod regex_matcher_tests {
         let present = vm.heap.intern_str(guest);
         let r2 = call(&mut vm, "Ljava/io/FileInputStream;", "<init>", "(Ljava/lang/String;)V", &[V::Ref(sh2), V::Ref(present)]);
         assert!(r2.is_ok(), "existing file must open");
+    }
+
+    #[test]
+    fn urlconnection_request_method_props_and_output_body() {
+        let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(DexFile::open(bytes).unwrap()).ok().unwrap();
+        let conn = vm.alloc_host("Ljava/net/HttpURLConnection;", HostState::StrBuf("https://example.invalid/api".into()));
+        // method is stored uppercased
+        let m = jstr(&mut vm, "post");
+        call(&mut vm, "Ljava/net/HttpURLConnection;", "setRequestMethod", "(Ljava/lang/String;)V", &[V::Ref(conn), m]).ok().unwrap();
+        let stored = pseudo_get(&vm, conn, P_URLCONN_METHOD).and_then(|v| sv(&vm, v)).unwrap();
+        assert_eq!(stored, "POST");
+        // request properties round-trip case-insensitively
+        let k = jstr(&mut vm, "Content-Type");
+        let v = jstr(&mut vm, "application/json");
+        call(&mut vm, "Ljava/net/HttpURLConnection;", "setRequestProperty", "(Ljava/lang/String;Ljava/lang/String;)V", &[V::Ref(conn), k, v]).ok().unwrap();
+        let wk = jstr(&mut vm, "content-type");
+        let got = call(&mut vm, "Ljava/net/HttpURLConnection;", "getRequestProperty", "(Ljava/lang/String;)Ljava/lang/String;", &[V::Ref(conn), wk]).ok().unwrap();
+        let got = got.flatten().and_then(|v| sv(&vm, v)).unwrap_or_default();
+        assert_eq!(got, "application/json");
+        // output stream is stable and accumulates the request body
+        let s1 = call(&mut vm, "Ljava/net/HttpURLConnection;", "getOutputStream", "()Ljava/io/OutputStream;", &[V::Ref(conn)]).ok().unwrap().flatten();
+        let s2 = call(&mut vm, "Ljava/net/HttpURLConnection;", "getOutputStream", "()Ljava/io/OutputStream;", &[V::Ref(conn)]).ok().unwrap().flatten();
+        assert_eq!(s1, s2);
+        let Some(V::Ref(sh)) = s1 else { panic!("no stream") };
+        let payload = arr(&mut vm, "B", b"hello".iter().map(|b| V::I32(*b as i8 as i32)).collect());
+        stream_call(&mut vm, "write", &[V::Ref(sh), payload]).ok().unwrap();
+        let body = match vm.heap().get(sh) {
+            Some(Obj::Host { state: HostState::Bytes(d, _), .. }) => (**d).clone(),
+            _ => panic!("stream not byte-backed"),
+        };
+        assert_eq!(body, b"hello");
+    }
+
+    fn test_dex_vm() -> crate::Vm {
+        let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        Vm::new(DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn server_socket_accept_connect_close_and_bind_conflict() {
+        let mut vm = test_dex_vm();
+        vm.granted_permissions.insert("android.permission.INTERNET".into());
+        // bind ephemeral port
+        let srv = vm.alloc_host("Ljava/net/ServerSocket;", HostState::Empty);
+        call(&mut vm, "Ljava/net/ServerSocket;", "<init>", "(I)V", &[V::Ref(srv), V::I32(0)]).ok().unwrap();
+        let port = match call(&mut vm, "Ljava/net/ServerSocket;", "getLocalPort", "()I", &[V::Ref(srv)]).ok().unwrap().flatten() {
+            Some(V::I32(p)) if p > 0 => p,
+            other => panic!("no local port: {other:?}"),
+        };
+        // bound state
+        let b = call(&mut vm, "Ljava/net/ServerSocket;", "isBound", "()Z", &[V::Ref(srv)]).ok().unwrap().flatten();
+        assert!(matches!(b, Some(V::I32(1))), "must report bound");
+        // client connects over real loopback TCP
+        let cli = vm.alloc_host("Ljava/net/Socket;", HostState::Empty);
+        let hn = vm.heap.intern_str("127.0.0.1");
+        call(&mut vm, "Ljava/net/Socket;", "<init>", "(Ljava/lang/String;I)V", &[V::Ref(cli), V::Ref(hn), V::I32(port)]).ok().unwrap();
+        // accept returns a connected socket
+        let accepted = call(&mut vm, "Ljava/net/ServerSocket;", "accept", "()Ljava/net/Socket;", &[V::Ref(srv)]).ok().unwrap().flatten();
+        let Some(V::Ref(acc)) = accepted else { panic!("accept returned nothing") };
+        assert!(acc != 0);
+        assert!(matches!(
+            vm.heap().get(acc),
+            Some(Obj::Host { state: HostState::Socket(_), .. })
+        ), "accepted socket must share the Socket state");
+        // bind conflict on the same port throws
+        let srv2 = vm.alloc_host("Ljava/net/ServerSocket;", HostState::Empty);
+        let r = call(&mut vm, "Ljava/net/ServerSocket;", "<init>", "(I)V", &[V::Ref(srv2), V::I32(port)]);
+        assert!(r.is_err(), "bind conflict must throw");
+        // close reports closed and a rebind on a fresh socket succeeds
+        call(&mut vm, "Ljava/net/ServerSocket;", "close", "()V", &[V::Ref(srv)]).ok().unwrap();
+        let c = call(&mut vm, "Ljava/net/ServerSocket;", "isClosed", "()Z", &[V::Ref(srv)]).ok().unwrap().flatten();
+        assert!(matches!(c, Some(V::I32(1))), "must report closed");
+        // acceptor thread needs a moment to observe the close flag and drop the listener
+        std::thread::sleep(std::time::Duration::from_millis(150));
+        let srv3 = vm.alloc_host("Ljava/net/ServerSocket;", HostState::Empty);
+        let r3 = call(&mut vm, "Ljava/net/ServerSocket;", "<init>", "(I)V", &[V::Ref(srv3), V::I32(port)]);
+        assert!(r3.is_ok(), "rebind after close must succeed");
     }
 
     #[test]
