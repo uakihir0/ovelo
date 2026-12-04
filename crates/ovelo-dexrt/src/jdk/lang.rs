@@ -1653,10 +1653,13 @@ fn boxed_call(
         }
         "decode" => {
             let t = sv(vm, args[0]).unwrap_or_default();
-            let t = t.trim();
+            let t = t.as_str();
+            // Java accepts an optional sign but never whitespace, and
+            // throws NumberFormatException on malformed input rather
+            // than defaulting to zero.
             let (neg, s) = match t.strip_prefix('-') {
                 Some(x) => (true, x),
-                None => (false, t),
+                None => (false, t.strip_prefix('+').unwrap_or(t)),
             };
             let (radix, s) = if let Some(x) = s.strip_prefix("0x").or_else(|| s.strip_prefix("0X"))
             {
@@ -1668,7 +1671,16 @@ fn boxed_call(
             } else {
                 (10, s)
             };
-            let v = i64::from_str_radix(s, radix).unwrap_or(0) * if neg { -1 } else { 1 };
+            let v = match i64::from_str_radix(s, radix) {
+                Ok(v) => v * if neg { -1 } else { 1 },
+                Err(_) => {
+                    let e = vm.throw_builtin(
+                        "Ljava/lang/NumberFormatException;",
+                        &format!("For input string: \"{t}\""),
+                    );
+                    return Err(e);
+                }
+            };
             Some(Some(host(
                 vm,
                 class,
