@@ -17685,7 +17685,7 @@ const P_LOADER_STARTED: u32 = u32::MAX - 1037;
 const P_LOADER_CONTEXT: u32 = u32::MAX - 1038;
 const P_NOTIF_IMPORTANCE: u32 = u32::MAX - 939;
 const P_IMMERSIVE: u32 = u32::MAX - 940;
-const P_AB_DISPLAYOPTS: u32 = u32::MAX - 941;
+pub(crate) const P_AB_DISPLAYOPTS: u32 = u32::MAX - 941;
 const P_AB_NAVMODE: u32 = u32::MAX - 942;
 
 pub(crate) fn ensure_legacy_fragment_manager(vm: &mut Vm, activity: u32) -> u32 {

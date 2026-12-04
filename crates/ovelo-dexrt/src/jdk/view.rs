@@ -185,7 +185,6 @@ const P_AB_SUBTITLE_VIEW: u32 = u32::MAX - 951;
 const P_AB_NAV_VIEW: u32 = u32::MAX - 952;
 const P_NAV_LISTENER: u32 = u32::MAX - 953;
 const P_NAV_ICON: u32 = u32::MAX - 954;
-const P_AB_DISPLAYOPTS_LEGACY: u32 = u32::MAX - 941;
 const P_POPUP_MENU_OWNER: u32 = u32::MAX - 955;
 const P_POPUP_ANCHOR: u32 = u32::MAX - 956;
 /// Pseudo key: marks a view as part of the actionbar tab strip, and on
@@ -16148,7 +16147,7 @@ fn ensure_legacy_action_chrome(vm: &mut Vm, activity: u32, ab: u32, bar_width: i
     let home_up = vm.heap.live_handles().into_iter().any(|h| {
         class_of(vm, V::Ref(h)) == "Landroid/app/ActionBar;"
             && pseudo_get(vm, h, P_ACTIONBAR_ACTIVITY) == Some(V::Ref(activity))
-            && pseudo_get(vm, h, P_AB_DISPLAYOPTS_LEGACY).map(i32v).unwrap_or(0) & 4 != 0
+            && pseudo_get(vm, h, super::android::P_AB_DISPLAYOPTS).map(i32v).unwrap_or(0) & 4 != 0
     });
     let show_nav = nav_icon.is_some() || home_up;
     if !show_nav {
@@ -16180,9 +16179,14 @@ fn ensure_legacy_action_chrome(vm: &mut Vm, activity: u32, ab: u32, bar_width: i
             pseudo_set(vm, nav, P_TEXT_DISPLAY, arrow);
             pseudo_set(vm, nav, P_TCOLOR, V::I32(0xffff_ffffu32 as i32));
             pseudo_set(vm, nav, P_TSIZE, V::F32(22.0));
-            let item = vm.alloc_host("Lcom/android/internal/view/menu/MenuItemImpl;", HostState::Empty);
-            pseudo_set(vm, item, P_MENU_ID, V::I32(16908332));
-            pseudo_set(vm, nav, P_MENU_ITEM_OBJ, V::Ref(item));
+            let item = menu_item_new(
+                vm,
+                "Lcom/android/internal/view/menu/MenuItemImpl;",
+                HostState::Empty,
+                0,
+                16908332,
+            );
+            pseudo_set(vm, nav, P_MENU_ITEM_OBJ, item);
         }
         if let Some(listener) = pseudo_get(vm, ab, P_NAV_LISTENER) {
             pseudo_set(vm, nav, P_LISTENER, listener);
