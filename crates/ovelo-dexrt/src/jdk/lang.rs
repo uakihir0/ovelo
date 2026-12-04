@@ -1433,22 +1433,25 @@ fn boxed_call(
             let p = params(sig);
             if p.first() == Some(&"Ljava/lang/String;") {
                 let t = sv(vm, args[0]).unwrap_or_default();
+                // Integral valueOf delegates to the parse methods, which
+                // admit no surrounding whitespace — trimming here would
+                // accept input the contract rejects. The floating types
+                // do trim per their parse contract, and Boolean is
+                // case-insensitive.
                 let parsed: Result<V, ()> = match class {
-                    "Ljava/lang/Integer;" => t.trim().parse::<i32>().map(V::I32).map_err(|_| ()),
-                    "Ljava/lang/Long;" => t.trim().parse::<i64>().map(V::I64).map_err(|_| ()),
+                    "Ljava/lang/Integer;" => t.parse::<i32>().map(V::I32).map_err(|_| ()),
+                    "Ljava/lang/Long;" => t.parse::<i64>().map(V::I64).map_err(|_| ()),
                     "Ljava/lang/Short;" => t
-                        .trim()
                         .parse::<i16>()
                         .map(|i| V::I32(i as i32))
                         .map_err(|_| ()),
                     "Ljava/lang/Byte;" => t
-                        .trim()
                         .parse::<i8>()
                         .map(|i| V::I32(i as i32))
                         .map_err(|_| ()),
                     "Ljava/lang/Double;" => t.trim().parse::<f64>().map(V::F64).map_err(|_| ()),
                     "Ljava/lang/Float;" => t.trim().parse::<f32>().map(V::F32).map_err(|_| ()),
-                    "Ljava/lang/Boolean;" => Ok(V::I32((t == "true") as i32)),
+                    "Ljava/lang/Boolean;" => Ok(V::I32(t.eq_ignore_ascii_case("true") as i32)),
                     _ => Err(()),
                 };
                 match parsed {
