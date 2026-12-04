@@ -3415,6 +3415,79 @@ fn path_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             });
             Some(None)
         }
+        // addRoundRect(RectF, radii[8], Direction) — compose rounds every
+        // card/sheet corner through this. Radii are per-corner x/y pairs
+        // starting top-left, clockwise; the (RectF, rx, ry, Direction)
+        // overload broadcasts one radius pair. Direction is ignored —
+        // filling is winding-insensitive for a convex contour.
+        "addRoundRect" => {
+            let (l, t, r, b) = match arg(args, 1) {
+                V::Ref(rf) if rf != 0 => super::rectf_edges(vm, rf),
+                _ => (0.0, 0.0, 0.0, 0.0),
+            };
+            let radii: Vec<(f32, f32)> = match arg(args, 2) {
+                // radii-array overload: args[2] is the float[]
+                V::Ref(ah) if ah != 0 => match vm.heap.get(ah) {
+                    Some(Obj::Array { data, .. }) => {
+                        let vals: Vec<f32> = data.iter().map(|v| flt(*v)).collect();
+                        if vals.len() >= 8 {
+                            (0..4).map(|i| (vals[i * 2], vals[i * 2 + 1])).collect()
+                        } else {
+                            vec![(flt(arg(args, 2)), flt(arg(args, 3))); 4]
+                        }
+                    }
+                    _ => vec![(0.0, 0.0); 4],
+                },
+                // (RectF, rx, ry, Direction) overload: scalar radii
+                _ => vec![(flt(arg(args, 2)), flt(arg(args, 3))); 4],
+            };
+            with_path(vm, h, |cmds| {
+                let k = 0.552_284_8_f32;
+                let (rx0, ry0) = radii[0]; // top-left
+                let (rx1, ry1) = radii[1]; // top-right
+                let (rx2, ry2) = radii[2]; // bottom-right
+                let (rx3, ry3) = radii[3]; // bottom-left
+                cmds.push(PathCmd::MoveTo { x: l + rx0, y: t });
+                cmds.push(PathCmd::LineTo { x: r - rx1, y: t });
+                cmds.push(PathCmd::CubicTo {
+                    cx1: r - rx1 + k * rx1,
+                    cy1: t,
+                    cx2: r,
+                    cy2: t + ry1 - k * ry1,
+                    x: r,
+                    y: t + ry1,
+                });
+                cmds.push(PathCmd::LineTo { x: r, y: b - ry2 });
+                cmds.push(PathCmd::CubicTo {
+                    cx1: r,
+                    cy1: b - ry2 + k * ry2,
+                    cx2: r - rx2 + k * rx2,
+                    cy2: b,
+                    x: r - rx2,
+                    y: b,
+                });
+                cmds.push(PathCmd::LineTo { x: l + rx3, y: b });
+                cmds.push(PathCmd::CubicTo {
+                    cx1: l + rx3 - k * rx3,
+                    cy1: b,
+                    cx2: l,
+                    cy2: b - ry3 + k * ry3,
+                    x: l,
+                    y: b - ry3,
+                });
+                cmds.push(PathCmd::LineTo { x: l, y: t + ry0 });
+                cmds.push(PathCmd::CubicTo {
+                    cx1: l,
+                    cy1: t + ry0 - k * ry0,
+                    cx2: l + rx0 - k * rx0,
+                    cy2: t,
+                    x: l + rx0,
+                    y: t,
+                });
+                cmds.push(PathCmd::Close);
+            });
+            Some(None)
+        }
         _ => return Ok(None),
     })
 }
