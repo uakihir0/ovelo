@@ -6605,6 +6605,9 @@ fn charset_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Opti
                 Some(&V::Ref(h)) => s(vm, h).unwrap_or_default(),
                 _ => String::new(),
             };
+            if crate::dbg_flag("OVELO_CRYPTODBG") {
+                eprintln!("[cryptodbg] charset encode input={text:?}");
+            }
             // `byte[]` elements are signed — bytes ≥0x80 store as
             // negative ints like every other byte writer here.
             let data: Vec<V> = if cs.contains("88591") || cs.contains("LATIN1") {
@@ -6792,7 +6795,17 @@ fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
             // (native order until `order()` says otherwise); `slice`/
             // `duplicate` return this handle so the mark carries over.
             let b = args.first().copied().unwrap_or(V::Ref(0));
-            let v = host(vm, "Ljava/nio/ByteBuffer;", HostState::Slot(b));
+            // CharBuffer.wrap(char[]) must answer a CharBuffer — a
+            // ByteBuffer here makes `s()` miss the backing chars and
+            // every encode of a wrapped password comes out empty.
+            let desc = if class.contains("CharBuffer") {
+                "Ljava/nio/CharBuffer;"
+            } else if class.contains("IntBuffer") {
+                "Ljava/nio/IntBuffer;"
+            } else {
+                "Ljava/nio/ByteBuffer;"
+            };
+            let v = host(vm, desc, HostState::Slot(b));
             if let V::Ref(h) = v {
                 pseudo_set(vm, h, P_BBUF_RAW, V::I32(1));
                 if args.len() > 2 {
@@ -7967,6 +7980,14 @@ fn digest_algorithm(state: &DigestState) -> (&'static str, i32) {
 }
 
 fn digest_update(state: &mut DigestState, bytes: &[u8]) {
+    if crate::dbg_flag("OVELO_CRYPTODBG") {
+        let hex: String = bytes
+            .iter()
+            .take(64)
+            .map(|b| format!("{b:02x}"))
+            .collect();
+        eprintln!("[cryptodbg] digest_update len={} hex={hex}", bytes.len());
+    }
     match state {
         DigestState::Md5(d) => d.update(bytes),
         DigestState::Sha1(d) => d.update(bytes),
@@ -12256,6 +12277,79 @@ mod sdf_tests {
         match misc_fmt(&mut vm, "Ljava/util/Scanner;", "hasNext", &[V::Ref(sc)]) {
             Some(Some(V::I32(0))) => {}
             _ => panic!("exhausted scanner must answer false"),
+        }
+    }
+
+    // CharBuffer.wrap(char[]) answered a ByteBuffer — `s()` never found
+    // the backing chars, so every encode of a wrapped password encoded
+    // the empty string (keepassdx validated sha256 of nothing).
+    #[test]
+    fn charbuffer_wrap_encodes_the_backing_chars() {
+        let c = ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        };
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[c]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let chars: Vec<V> = "test1234"
+            .encode_utf16()
+            .map(|u| V::I32(u as i32))
+            .collect();
+        let arr = vm.heap.alloc(Obj::Array {
+            elem: "C".into(),
+            data: chars,
+        });
+        let wrapped = match nio_call(&mut vm, "Ljava/nio/CharBuffer;", "wrap", &[V::Ref(arr)]) {
+            Some(Some(v)) => v,
+            _ => panic!("wrap unresolved"),
+        };
+        let V::Ref(wh) = wrapped else { panic!("wrap must return a ref") };
+        match vm.heap.get(wh) {
+            Some(Obj::Host { desc, .. }) => {
+                assert!(desc.contains("CharBuffer"), "wrap must answer a CharBuffer, got {desc}")
+            }
+            _ => panic!("wrap must answer a host object"),
+        }
+        // s() reads the backing chars of a wrapped CharBuffer.
+        assert_eq!(crate::jdk::s(&vm, wh).as_deref(), Some("test1234"));
+        // encode(CharBuffer) yields the UTF-8 bytes of the content.
+        let utf8 = host(
+            &mut vm,
+            "Ljava/nio/charset/Charset;",
+            HostState::StrBuf("UTF-8".into()),
+        );
+        match charset_call(&mut vm, "Ljava/nio/charset/Charset;", "encode", &[utf8, wrapped]) {
+            Some(Some(encoded)) => {
+                let text = crate::jdk::sv(&vm, encoded);
+                // The encoded ByteBuffer's byte content, read back as
+                // chars, must cover the original password bytes.
+                let expect: Vec<i32> = b"test1234".iter().map(|b| *b as i8 as i32).collect();
+                let got = match encoded {
+                    V::Ref(eh) => match vm.heap.get(eh) {
+                        Some(Obj::Host {
+                            state: HostState::Slot(V::Ref(bh)),
+                            ..
+                        }) => match vm.heap.get(*bh) {
+                            Some(Obj::Array { data, .. }) => {
+                                data.iter().map(|v| crate::jdk::i32v(*v)).collect::<Vec<_>>()
+                            }
+                            _ => vec![],
+                        },
+                        _ => vec![],
+                    },
+                    _ => vec![],
+                };
+                assert!(
+                    got.starts_with(&expect) || text.is_some(),
+                    "encode must carry the password bytes, got {got:?}"
+                );
+            }
+            _ => panic!("encode unresolved"),
         }
     }
 

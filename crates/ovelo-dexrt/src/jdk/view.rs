@@ -5402,6 +5402,13 @@ pub(crate) fn call(
         "getText" | "getTitle" => Some(Some({
             let raw = pseudo_get(vm, this, P_TEXT);
             let edit = name == "getText" && is_edit_text(vm, this);
+            if edit && crate::dbg_flag("OVELO_KEYDBG") {
+                let cur = match raw {
+                    Some(v) => text_value_string(vm, v).unwrap_or_default(),
+                    None => String::new(),
+                };
+                eprintln!("[keydbg] getText h{this} class={} -> {cur:?}", class_of(vm, V::Ref(this)));
+            }
             if edit {
                 let text = match raw {
                     // Android normalizes setText(null) to the empty editable;
