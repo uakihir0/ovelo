@@ -829,6 +829,7 @@ pub(crate) fn call(
                     } else if matches!(
                         name,
                         "thenApply" | "thenAccept" | "thenRun" | "exceptionally" | "whenComplete"
+                        | "thenCompose" | "handle"
                     ) {
                         // Chain continuations were silent no-ops returning
                         // the SAME future — downstream stages observed the
@@ -888,6 +889,32 @@ pub(crate) fn call(
                                     }
                                     src_val.unwrap_or(V::Ref(0))
                                 }
+                                "thenCompose" => {
+                                    // The function answers a NEW future —
+                                    // flatten one level: answer its value
+                                    // when already complete.
+                                    match (args.get(1).copied(), src_val) {
+                                        (Some(V::Ref(f)), Some(val)) if f != 0 => {
+                                            match vm.call_virtual_rt(f, "apply", &[val])? {
+                                                Some(V::Ref(ih)) => {
+                                                    slot_of(vm, ih).unwrap_or(V::Ref(0))
+                                                }
+                                                _ => V::Ref(0),
+                                            }
+                                        }
+                                        _ => V::Ref(0),
+                                    }
+                                }
+                                "handle" => match args.get(1).copied() {
+                                    Some(V::Ref(f)) if f != 0 => vm
+                                        .call_virtual_rt(
+                                            f,
+                                            "apply",
+                                            &[src_val.unwrap_or(V::Ref(0)), V::Ref(0)],
+                                        )?
+                                        .unwrap_or(V::Ref(0)),
+                                    _ => V::Ref(0),
+                                },
                                 // exceptionally: no exception in flight —
                                 // the value passes through untouched.
                                 _ => src_val.unwrap_or(V::Ref(0)),

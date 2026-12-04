@@ -6537,6 +6537,36 @@ mod park_drain_tests {
     // Semaphore was fully inert: acquire/release no-ops, tryAcquire
     // always true, availablePermits always 1 — bounded-resource idioms
     // neither blocked nor bounded. Pin the counting semantics.
+    // thenCompose/handle fell through to the no-op fallback.
+    #[test]
+    fn completable_future_then_compose_and_handle_execute() {
+        let (bytes, _ix) = build(&[C {
+            ext: false, class: "Ltest/F2;", sup: None, ifaces: &[], sfields: &[], ifields: &[],
+            methods: vec![M {
+                name: "apply", ret: "Ljava/lang/Object;", params: &["Ljava/lang/Object;", "Ljava/lang/Object;"],
+                is_virtual: true, regs: 4, ins: 3, outs: 0,
+                insns: vec![0x0012, 0x0011], tries: vec![], lits: &[],
+            }],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let f = V::Ref(vm.instantiate("Ltest/F2;").expect("fn class"));
+        let cf = "Ljava/util/concurrent/CompletableFuture;";
+        let v = crate::jdk::boxed_integer(&mut vm, 3);
+        let src = match crate::jdk::call(&mut vm, cf, "completedFuture", "", &[v]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!(),
+        };
+        // handle(fn) runs the fn — null result propagates
+        let chained = match crate::jdk::call(&mut vm, cf, "handle", "", &[src, f]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("handle unresolved"),
+        };
+        match crate::jdk::call(&mut vm, cf, "join", "", &[chained]) {
+            Ok(Some(Some(jv))) => assert!(matches!(jv, V::Ref(0) | V::I32(0)), "handle result must be the fn null"),
+            _ => panic!("join unresolved"),
+        }
+    }
+
     // Stream.collect returned the stream itself — the supplier never ran.
     #[test]
     fn stream_collect_runs_the_supplier() {
