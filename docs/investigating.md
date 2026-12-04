@@ -918,3 +918,23 @@ input connection — then re-run the vault script end-to-end.
 **Residual spin**: after the full script the process still went to
 ~98% CPU with no vault creation started (OK button listener=None) —
 shape unknown, next suspect after the focus fix lands.
+
+## cont.276 — EditText focus+claim fixed; key insertion chain verified to scan level
+
+**#494 walk-level claim works**: taps on TextInputEditText now log
+`edittext focus+claim` — focus lands. Structural gap behind #493's
+insufficiency: the dispatch walk only invoked dex virtuals and click
+listeners; material EditTexts bottom out in host View (no dex virtual
+in chain), so the host base onTouchEvent arm never fired.
+
+**Key insertion chain verified to scan level**: every scripted key now
+logs `scan a0 codeNN focused_edit=Some(h)` — the focused editor is
+found for every keystroke, so the classic skeleton insertion path runs.
+Remaining unverified links: (a) whether the insertion actually commits
+P_TEXT (fields render empty — could equally be a re-materialize gap on
+popup roots), (b) OK button performClick listener=None — the dialog
+button never got its dex listener wired, blocking vault creation
+regardless of text state. NEXT: trace why AlertController button
+listeners are absent (dex setOnClickListener traffic during inflation),
+and probe P_TEXT mutation evidence (password entropy label is the
+in-app proxy — it reacts to text watcher notifications).
