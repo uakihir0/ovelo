@@ -9527,6 +9527,9 @@ fn job_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
             Some(Some(args[0]))
         }
         ("Landroid/app/job/JobInfo$Builder;", "setMinimumLatency") => {
+            if crate::dbg_flag("OVELO_JOBDBG") {
+                eprintln!("[job] setMinimumLatency {:?}", args.get(1));
+            }
             pseudo_set(vm, this, P_META, args.get(1).copied().unwrap_or(V::I64(0)));
             Some(Some(args[0]))
         }
