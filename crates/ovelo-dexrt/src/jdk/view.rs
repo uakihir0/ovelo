@@ -18727,8 +18727,19 @@ fn layout_dialog_root(vm: &mut Vm, dialog: u32, root: u32) {
     } else {
         (wh * 3 / 5).clamp(160, 460).min(wh)
     };
-    let spec_w = (0x8000_0000u32 as i32) | max_width;
-    let spec_h = (0x8000_0000u32 as i32) | max_height;
+    // Full-window compose content anchors its sheet positions to child
+    // sizes measured inside the first composition pass — an AT_MOST probe
+    // that degenerates to zero poisons those anchors permanently, so the
+    // slide-up animation completes instantly against a zero-height sheet.
+    // Real dialog windows measure exactly at window size from the start.
+    let (spec_w, spec_h) = if fullwindow {
+        (0x4000_0000i32 | max_width, 0x4000_0000i32 | max_height)
+    } else {
+        (
+            (0x8000_0000u32 as i32) | max_width,
+            (0x8000_0000u32 as i32) | max_height,
+        )
+    };
     let _ = vm.call_virtual(root, "measure", &[V::I32(spec_w), V::I32(spec_h)]);
     let measured_w = pint(vm, root, P_MEAS_W) & 0x00ff_ffff;
     let measured_h = pint(vm, root, P_MEAS_H) & 0x00ff_ffff;
