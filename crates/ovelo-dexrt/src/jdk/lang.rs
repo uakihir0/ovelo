@@ -661,14 +661,21 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Option<Option<
     }
     let t = sv(vm, args[0]).unwrap_or_default();
     let r: Option<V> = match name {
-        "length" => Some(V::I32(t.encode_utf16().count() as i32)),
+        "length" => Some(V::I32(if t.is_ascii() {
+            // Vectorized byte-length fast path — the dominant case.
+            // Non-ASCII falls back to counting UTF-16 code units.
+            t.len() as i32
+        } else {
+            t.encode_utf16().count() as i32
+        })),
         "isEmpty" => Some(V::I32(t.is_empty() as i32)),
         "charAt" => {
-            let r = t
-                .chars()
-                .nth(i32v(args[1]) as usize)
-                .map(|c| c as i32)
-                .unwrap_or(0);
+            let ci = i32v(args[1]) as usize;
+            let r = if t.is_ascii() {
+                t.as_bytes().get(ci).map(|&b| b as i32).unwrap_or(0)
+            } else {
+                t.chars().nth(ci).map(|c| c as i32).unwrap_or(0)
+            };
             if std::env::var("OVELO_STRDBG").is_ok() && t.len() < 40 {
                 eprintln!(
                     "[strdbg] charAt({t:?}, {}) -> {r} '{}'",
@@ -695,13 +702,18 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Option<Option<
         }
         "indexOf" => {
             // `from` is a char index: convert to a byte offset — slicing
-            // at a non-boundary would panic on non-ASCII text.
+            // at a non-boundary would panic on non-ASCII text. ASCII
+            // strings skip both conversions: byte index == char index.
             let from = args.get(2).map(|v| i32v(*v) as usize).unwrap_or(0);
-            let start = t
-                .char_indices()
-                .nth(from)
-                .map(|(i, _)| i)
-                .unwrap_or(t.len());
+            let ascii = t.is_ascii();
+            let start = if ascii {
+                from.min(t.len())
+            } else {
+                t.char_indices()
+                    .nth(from)
+                    .map(|(i, _)| i)
+                    .unwrap_or(t.len())
+            };
             let idx = match args[1] {
                 V::I32(ch) => t[start..].find(char::from_u32(ch as u32).unwrap_or('\0')),
                 _ => {
@@ -710,8 +722,14 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Option<Option<
                 }
             };
             Some(V::I32(
-                idx.map(|i| (from + t[start..start + i].chars().count()) as i32)
-                    .unwrap_or(-1),
+                idx.map(|i| {
+                    (from + if ascii {
+                        i
+                    } else {
+                        t[start..start + i].chars().count()
+                    }) as i32
+                })
+                .unwrap_or(-1),
             ))
         }
         "lastIndexOf" => {
@@ -790,15 +808,26 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Option<Option<
         }
         "substring" | "subSequence" => {
             let b = i32v(args[1]) as usize;
-            let e = if args.len() > 2 {
-                i32v(args[2]) as usize
+            let total = if t.is_ascii() {
+                t.len()
             } else {
                 t.chars().count()
             };
-            if b == 0 && e == t.chars().count() {
+            let e = if args.len() > 2 {
+                i32v(args[2]) as usize
+            } else {
+                total
+            };
+            if b == 0 && e == total {
                 Some(args[0])
             } else {
-                let sub: String = t.chars().skip(b).take(e.saturating_sub(b)).collect();
+                let sub: String = if t.is_ascii() {
+                    let end = e.min(t.len());
+                    let start = b.min(end);
+                    t[start..end].to_string()
+                } else {
+                    t.chars().skip(b).take(e.saturating_sub(b)).collect()
+                };
                 if std::env::var("OVELO_STRDBG").is_ok() && t.len() < 40 {
                     eprintln!("[strdbg] substring({t:?}, {b}, {e}) -> {sub:?}");
                 }
