@@ -6537,6 +6537,103 @@ mod park_drain_tests {
     // Semaphore was fully inert: acquire/release no-ops, tryAcquire
     // always true, availablePermits always 1 — bounded-resource idioms
     // neither blocked nor bounded. Pin the counting semantics.
+    // Stream.reduce only folded the single-element case — multi-element
+    // pipelines returned the stream itself.
+    #[test]
+    fn stream_reduce_folds_through_the_accumulator() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ltest/BinOp;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "apply",
+                ret: "Ljava/lang/Object;",
+                params: &["Ljava/lang/Object;", "Ljava/lang/Object;"],
+                is_virtual: true,
+                regs: 4,
+                ins: 3,
+                outs: 0,
+                // constant-null accumulator: const/4 v0,#0; return-object v0
+                insns: vec![0x0012, 0x0011],
+                tries: vec![],
+                lits: &[],
+            }],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let op = V::Ref(vm.instantiate("Ltest/BinOp;").expect("operator class"));
+        let mk_stream = |vm: &mut crate::Vm, n: usize| -> V {
+            let items: Vec<V> = (0..n).map(|k| crate::jdk::boxed_integer(vm, k as i32)).collect();
+            crate::jdk::host(vm, "Ljava/util/stream/Stream;", crate::value::HostState::List(items))
+        };
+        // seeded reduce over two items must invoke the accumulator — the
+        // constant-null operator yields null, which the pass-through
+        // implementation never produced (it returned the stream itself).
+        let st = mk_stream(&mut vm, 2);
+        let seed = crate::jdk::boxed_integer(&mut vm, 99);
+        match crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/Stream;",
+            "reduce",
+            "(Ljava/lang/Object;Ljava/util/function/BinaryOperator;)Ljava/lang/Object;",
+            &[st, seed, op],
+        ) {
+            Ok(Some(Some(V::Ref(0)))) | Ok(Some(Some(V::I32(0)))) => {}
+            _ => panic!("seeded reduce must reach the accumulator"),
+        }
+        // unseeded single-element reduce wraps the element in Optional.
+        let st = mk_stream(&mut vm, 1);
+        let op2 = V::Ref(0);
+        match crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/Stream;",
+            "reduce",
+            "(Ljava/util/function/BinaryOperator;)Ljava/util/Optional;",
+            &[st, op2],
+        ) {
+            Ok(Some(Some(v))) => {
+                let inner = match v {
+                    V::Ref(h) => match vm.heap.get(h) {
+                        Some(crate::value::Obj::Host {
+                            state: crate::value::HostState::Slot(x),
+                            ..
+                        }) => *x,
+                        _ => V::Ref(0),
+                    },
+                    _ => V::Ref(0),
+                };
+                assert!(matches!(inner, V::Ref(r) if r != 0), "unseeded reduce must wrap the element");
+            }
+            _ => panic!("unseeded reduce unresolved"),
+        }
+        // empty unseeded reduce is an empty Optional.
+        let st = mk_stream(&mut vm, 0);
+        match crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/Stream;",
+            "reduce",
+            "(Ljava/util/function/BinaryOperator;)Ljava/util/Optional;",
+            &[st, V::Ref(0)],
+        ) {
+            Ok(Some(Some(v))) => {
+                let inner = match v {
+                    V::Ref(h) => match vm.heap.get(h) {
+                        Some(crate::value::Obj::Host {
+                            state: crate::value::HostState::Slot(x),
+                            ..
+                        }) => *x,
+                        _ => V::Ref(1),
+                    },
+                    _ => V::Ref(1),
+                };
+                assert!(matches!(inner, V::Ref(0)), "empty reduce must be empty Optional");
+            }
+            _ => panic!("empty reduce unresolved"),
+        }
+    }
+
     // Stream.sorted/distinct passed items through untouched; min/max
     // answered with the first element.
     #[test]

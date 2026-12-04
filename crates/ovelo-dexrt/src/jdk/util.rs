@@ -584,9 +584,40 @@ pub(crate) fn call(
                                 }
                                 let v = best.unwrap_or(V::Ref(0));
                                 Some(Some(host(vm, "Ljava/util/Optional;", HostState::Slot(v))))
-                            } else if name == "reduce" && items.len() == 1 {
-                                Some(Some(items[0]))
+                            } else if name == "reduce" {
+                                // Only the single-element case folded
+                                // correctly — multi-element pipelines
+                                // returned the stream itself. Real fold:
+                                // reduce(identity, accumulator) seeds with
+                                // identity; reduce(accumulator) seeds with
+                                // the first element and wraps in Optional.
+                                let (mut acc, rest, seeded) = if args.len() >= 3 {
+                                    (args[1], items.as_slice(), true)
+                                } else {
+                                    match items.split_first() {
+                                        Some((first, tail)) => (*first, tail, false),
+                                        None => {
+                                            // Empty without identity →
+                                            // empty Optional.
+                                            let v = host(vm, "Ljava/util/Optional;", HostState::Slot(V::Ref(0)));
+                                            return Ok(Some(Some(v)));
+                                        }
+                                    }
+                                };
+                                if let Some(V::Ref(f)) = args.get(if args.len() >= 3 { 2 } else { 1 }).copied() {
+                                    for item in rest.iter().copied() {
+                                        if let Some(next) = vm.call_virtual_rt(f, "apply", &[acc, item])? {
+                                            acc = next;
+                                        }
+                                    }
+                                }
+                                if seeded {
+                                    Some(Some(acc))
+                                } else {
+                                    Some(Some(host(vm, "Ljava/util/Optional;", HostState::Slot(acc))))
+                                }
                             } else {
+                                // collect/spliterator — head fallback.
                                 Some(Some(args[0]))
                             }
                         }
