@@ -11194,6 +11194,14 @@ fn context_call(
                 let g = perm_arg(vm, args)
                     .map(|p| vm.granted_permissions.contains(&p))
                     .unwrap_or(true);
+                if std::env::var("OVELO_PERMDBG").is_ok() {
+                    eprintln!(
+                        "[permdbg] checkSelf {} arg={:?} granted={}",
+                        name,
+                        perm_arg(vm, args),
+                        g
+                    );
+                }
                 Some(Some(V::I32(if g { 0 } else { -1 })))
             } else if matches!(name, "stopService") {
                 Some(Some(V::I32(1)))
@@ -11256,6 +11264,9 @@ fn context_call(
             Some(Some(i.unwrap_or_else(|| launcher_intent(vm))))
         }
         "requestPermissions" => {
+            if std::env::var("OVELO_PERMDA").is_ok() || std::env::var("OVELO_PERMDBG").is_ok() {
+                eprintln!("[permdbg] requestPermissions fired");
+            }
             // (String[] perms, int requestCode): model "user grants
             // everything asked" — dangerous permissions join the
             // granted set — then deliver onRequestPermissionsResult
@@ -11280,11 +11291,16 @@ fn context_call(
             });
             if let V::Ref(this) = args.first().copied().unwrap_or(V::Ref(0)) {
                 if this != 0 {
-                    let _ = vm.call_virtual(
+                    let r = vm.call_virtual(
                         this,
                         "onRequestPermissionsResult",
                         &[V::I32(code), perms_v, V::Ref(results)],
                     );
+                    if std::env::var("OVELO_PERMDA").is_ok()
+                        || std::env::var("OVELO_PERMDBG").is_ok()
+                    {
+                        eprintln!("[permdbg] onRequestPermissionsResult result: {}", r.is_ok());
+                    }
                 }
             }
             Some(None)
@@ -11558,11 +11574,15 @@ fn context_call(
                     }
                 }
             }
-            if hit == 0 && crate::dbg_flag("OVELO_VIEWDBG") {
-                eprintln!(
-                    "[viewdbg] actFindViewById {id:#x} miss roots={:?}",
-                    vm.view_roots
-                );
+            if crate::dbg_flag("OVELO_VIEWDBG") {
+                if hit == 0 {
+                    eprintln!(
+                        "[viewdbg] actFindViewById {id:#x} miss roots={:?}",
+                        vm.view_roots
+                    );
+                } else if id == 0x7f090140 {
+                    eprintln!("[viewdbg] actFindViewById {id:#x} HIT h{hit}");
+                }
             }
             Some(Some(V::Ref(hit)))
         }

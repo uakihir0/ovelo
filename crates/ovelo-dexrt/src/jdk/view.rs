@@ -3922,6 +3922,14 @@ pub(crate) fn call(
                     .unwrap_or(V::I32(1)),
             ))
         }
+        "getAdapter" if class.contains("ViewPager") => {
+            // ViewPager is not an AdapterView — dex resolves the field —
+            // but log the call so guard behavior is observable.
+            if crate::dbg_flag("OVELO_VIEWDBG") {
+                eprintln!("[viewdbg] pager getAdapter h{this} {class} (dex fallback)");
+            }
+            None
+        }
         "getAdapter"
             if class.contains("AdapterView")
                 || class.contains("ListView")
@@ -6628,6 +6636,18 @@ pub(crate) fn call(
                         i32v(args.get(2).copied().unwrap_or(V::I32(0))),
                     );
                 }
+                if children(vm, this).is_empty() && is_viewpager_family(vm, this) {
+                    populate_pager_host(vm, this);
+                } else if crate::dbg_flag("OVELO_VIEWDBG")
+                    && class_of(vm, V::Ref(this)).contains("MyViewPager")
+                {
+                    eprintln!(
+                        "[viewdbg] pager hook skip h{this} kids={} fam={} cls={}",
+                        children(vm, this).len(),
+                        is_viewpager_family(vm, this),
+                        class_of(vm, V::Ref(this))
+                    );
+                }
                 // ActionMenuView's overflow accounting depends on a
                 // large slice of View/LinearLayout machinery. When that
                 // dex path collapses every action item to zero, fall
@@ -7076,6 +7096,16 @@ pub(crate) fn call(
         }
         "requestLayout" | "forceLayout" => {
             mark_layout_requested(vm, this);
+            // androidx ViewPager.setAdapter ends in requestLayout after
+            // swapping the adapter — on a laid-out pager AOSP populates
+            // synchronously inside setAdapter itself, so fragments exist
+            // before the data load that follows in the same call stack.
+            // The dex populate path attaches late (next measure), which
+            // loses the startup delivery race; close it by populating
+            // here, at the exact point real Android would.
+            if children(vm, this).is_empty() && is_viewpager_family(vm, this) {
+                populate_pager_host(vm, this);
+            }
             Some(None)
         }
         "setWidth" => {
@@ -10889,6 +10919,86 @@ fn view_text_size(vm: &mut Vm, this: u32) -> f32 {
 /// reports 0 under UNSPECIFIED (e.g. RecyclerView's wrap-content
 /// fill) — Framework containers must report their content extent
 /// there or every ancestor's measured height collapses to padding.
+/// Walk the superclass chain looking for the bundled androidx
+/// ViewPager package — obfuscated or not, the package path survives
+/// (Landroidx/viewpager/widget/<anything>;). Used to supplement the
+/// pager population when the fragile dex addView chain silently
+/// drops page attachments.
+pub(crate) fn is_viewpager_family(vm: &Vm, h: u32) -> bool {
+    let mut desc = class_of(vm, V::Ref(h));
+    for _ in 0..12 {
+        if desc.starts_with("Landroidx/viewpager/widget/") {
+            return true;
+        }
+        match vm.super_desc(&desc) {
+            Some(s) if s != desc => desc = s,
+            _ => return false,
+        }
+    }
+    false
+}
+
+/// Host-driven ViewPager population: the dex androidx populate()
+/// chain runs (proven) but pages never reach the host tree — the
+/// obfuscated addView/LayoutParams chain drops them silently. Drive
+/// the adapter directly: instantiateItem attaches each page through
+/// fossify's own `container.addView(view)` — which DOES hit the host
+/// addView arm when invoked with the pager as the container arg.
+pub(crate) fn populate_pager_host(vm: &mut Vm, h: u32) {
+    let ad = match vm.call_virtual_rt(h, "getAdapter", &[]) {
+        Ok(Some(V::Ref(ad))) if ad != 0 => ad,
+        _ => return,
+    };
+    if crate::dbg_flag("OVELO_VIEWDBG") {
+        eprintln!("[viewdbg] populate_pager_host h{h} adapter={ad}");
+    }
+    let n = match vm.call_virtual(ad, "getCount", &[]) {
+        Ok(Some(V::I32(n))) => n.clamp(0, 8),
+        other => {
+            if crate::dbg_flag("OVELO_VIEWDBG") {
+                eprintln!(
+                    "[viewdbg] populate getCount odd: {:?}",
+                    other.map(|o| o.map(|v| format!("{v:?}")))
+                );
+            }
+            0
+        }
+    };
+    if crate::dbg_flag("OVELO_VIEWDBG") {
+        eprintln!("[viewdbg] populate getCount n={n}");
+    }
+    if n == 0 {
+        return;
+    }
+    let cur = match vm.call_virtual(h, "getCurrentItem", &[]) {
+        Ok(Some(V::I32(i))) => i.clamp(0, n - 1),
+        _ => 0,
+    };
+    let mut items: Vec<V> = Vec::new();
+    for i in 0..n {
+        match vm.call_virtual(ad, "instantiateItem", &[V::Ref(h), V::I32(i)]) {
+            Ok(v) => items.push(v.unwrap_or(V::I32(0))),
+            Err(e) => {
+                items.push(V::I32(0));
+                if crate::dbg_flag("OVELO_VIEWDBG") {
+                    eprintln!("[viewdbg] pager instantiateItem {i} err {e:?}");
+                }
+            }
+        }
+    }
+    if let Some(item) = items.get(cur as usize).copied() {
+        let _ = vm.call_virtual(ad, "setPrimaryItem", &[V::Ref(h), V::I32(cur), item]);
+    }
+    if crate::dbg_flag("OVELO_VIEWDBG") {
+        eprintln!("[viewdbg] populate_pager_host h{h} count={n} cur={cur}");
+    }
+    // Page attachment is a layout-significant change: fossify chains
+    // its data load to the pager's OnGlobalLayout, so firing the tree's
+    // listeners re-delivers data that arrived before the fragments
+    // existed (the fast-db startup race).
+    fire_global_layout(vm, h);
+}
+
 fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
     // Start/end padding resolves to physical left/right in LTR layouts;
     // XML that only uses paddingStart/End otherwise measures a padded
@@ -15386,6 +15496,19 @@ pub(crate) fn attach_at(
         pseudo_set(vm, parent, P_IS_GROUP, V::I32(1));
         if is_view_animator(vm, parent) {
             view_animator_sync(vm, parent);
+        }
+        // Dex-side ViewPager population attaches fragments through this
+        // path long after the first data delivery attempt — fossify's
+        // startup race: contacts load faster than the pager's re-measure
+        // and findViewById null-skips the drop. Fragment attachment is
+        // layout-significant, so firing the tree's OnGlobalLayout chain
+        // (which is exactly where fossify chains refreshContacts) makes
+        // the next delivery land on live fragments.
+        if is_viewpager_family(vm, parent) {
+            if crate::dbg_flag("OVELO_VIEWDBG") {
+                eprintln!("[viewdbg] pager-attach fire h{parent}");
+            }
+            fire_global_layout(vm, parent);
         }
     }
     if let V::Ref(ch) = child {
