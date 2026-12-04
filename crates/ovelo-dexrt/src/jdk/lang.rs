@@ -2632,8 +2632,76 @@ fn math_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
         "IEEEremainder" => V::F64(f64v(args[0]) % f64v(args[1])),
         "copySign" => V::F64(f64v(args[0]).copysign(f64v(args[1]))),
         "scalb" => V::F64(f64v(args[0]) * 2f64.powi(i32v(args[1]))),
-        "ulp" | "nextAfter" | "nextUp" | "nextDown" => V::F64(f64v(args[0])),
-        "getExponent" => V::I32(0),
+        "ulp" => {
+            // Distance to the next representable value — exponent of
+            // the magnitude minus 52 (double) or 23 (float) bits.
+            match args[0] {
+                V::F32(f) => {
+                    if f.is_nan() || f.is_infinite() {
+                        V::F32(f)
+                    } else {
+                        let e = if f == 0.0 {
+                            -149
+                        } else {
+                            f.abs().log2().floor() as i32 - 23
+                        };
+                        V::F32(2f32.powi(e.max(-149)))
+                    }
+                }
+                _ => {
+                    let f = f64v(args[0]);
+                    if f.is_nan() || f.is_infinite() {
+                        V::F64(f)
+                    } else {
+                        let e = if f == 0.0 {
+                            -1074
+                        } else {
+                            f.abs().log2().floor() as i32 - 52
+                        };
+                        V::F64(2f64.powi(e.max(-1074)))
+                    }
+                }
+            }
+        }
+        "nextUp" | "nextDown" | "nextAfter" => {
+            // Bit-twiddle step toward the target (nextAfter) or ±inf.
+            let f = f64v(args[0]);
+            let toward = if name == "nextAfter" {
+                f64v(args[1])
+            } else if name == "nextUp" {
+                f64::INFINITY
+            } else {
+                f64::NEG_INFINITY
+            };
+            V::F64(if f.is_nan() || toward.is_nan() {
+                f64::NAN
+            } else if f == toward {
+                f
+            } else {
+                let up = toward > f;
+                let bits = f.to_bits();
+                let step = if f == 0.0 {
+                    1u64
+                } else if (bits as i64) >= 0 {
+                    if up { bits + 1 } else { bits - 1 }
+                } else if up {
+                    bits - 1
+                } else {
+                    bits + 1
+                };
+                f64::from_bits(step)
+            })
+        }
+        "getExponent" => {
+            let f = f64v(args[0]);
+            V::I32(if f.is_nan() || f.is_infinite() {
+                1024 // Java: Double.MAX_EXPONENT + 1
+            } else if f == 0.0 {
+                -1023 // Double.MIN_EXPONENT - 1
+            } else {
+                ((f.to_bits() >> 52) & 0x7ff) as i32 - 1023
+            })
+        }
         _ => return Ok(None),
     };
     Ok(Some(Some(r)))
