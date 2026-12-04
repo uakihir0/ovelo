@@ -1861,17 +1861,29 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
     // (`findViewById(android.R.id.content).setBackgroundColor`). The
     // host materializer mounts that frame's child rather than the frame,
     // so carry the frame's explicit color onto its direct content root.
-    let bg_color = bg_color.or_else(|| {
-        let parent = match pseudo_get(vm, h, P_PARENT) {
-            Some(V::Ref(p)) => p,
-            _ => 0,
-        };
-        if parent != 0 && view_id(vm, parent) == ANDROID_ID_CONTENT {
-            pseudo_get(vm, parent, P_BGCOLOR).and_then(|v| color_v(vm, v))
-        } else {
-            None
-        }
-    });
+    let bg_color = bg_color
+        .or_else(|| {
+            let parent = match pseudo_get(vm, h, P_PARENT) {
+                Some(V::Ref(p)) => p,
+                _ => 0,
+            };
+            if parent != 0 && view_id(vm, parent) == ANDROID_ID_CONTENT {
+                pseudo_get(vm, parent, P_BGCOLOR).and_then(|v| color_v(vm, v))
+            } else {
+                None
+            }
+        })
+        // AOSP applies the theme's android:windowBackground (0x01010054) to
+        // the decor view — without it dark-themed apps render their correct
+        // white text on the host window's default white (felicity). Views
+        // with no explicit background inherit that window canvas.
+        .or_else(|| {
+            crate::theme_color_for(vm, effective_theme, 0x0101_0054)
+                .map(|c| c as i32)
+                .or_else(|| {
+                    crate::theme_color_apk_for(vm, effective_theme, 0x0101_0054).map(|c| c as i32)
+                })
+        });
     let lp_obj = match pseudo_get(vm, h, P_LP) {
         Some(V::Ref(lp)) if lp != 0 => Some(lp),
         _ => None,
