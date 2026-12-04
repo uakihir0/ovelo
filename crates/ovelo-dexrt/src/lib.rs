@@ -4659,8 +4659,19 @@ impl Vm {
     /// nodes the proper layout machinery already framed.
     pub fn sweep_popup_frames(&mut self) {
         let roots = self.view_roots.clone();
+        let mut changed = false;
         for r in roots {
-            jdk::view::ensure_subtree_frames(self, r);
+            if jdk::view::ensure_subtree_frames(self, r) {
+                changed = true;
+            }
+        }
+        // frame_set is gen-silent: without this bump the materializer's
+        // short-circuit never re-scans after the sweep fills frames, and
+        // the dialog only appears several seconds later when some
+        // unrelated mutation happens to bump the gens (the multi-second
+        // render delay of cont.273).
+        if changed {
+            self.draw_gen = self.draw_gen.wrapping_add(1);
         }
     }
 

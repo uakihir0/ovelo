@@ -17657,7 +17657,8 @@ fn dialog_root_for_view(vm: &Vm, view: u32) -> Option<(u32, u32)> {
 /// container whose children are ALL frameless gets one group_layout_fallback
 /// pass; containers with even one framed child are left untouched so
 /// correct dex layout is never disturbed. Recurses the whole subtree.
-pub(crate) fn ensure_subtree_frames(vm: &mut Vm, h: u32) {
+pub(crate) fn ensure_subtree_frames(vm: &mut Vm, h: u32) -> bool {
+    let mut changed = false;
     let l = pint(vm, h, P_LEFT);
     let t = pint(vm, h, P_TOP);
     let r = pint(vm, h, P_RIGHT);
@@ -17672,7 +17673,22 @@ pub(crate) fn ensure_subtree_frames(vm: &mut Vm, h: u32) {
             }
         });
         if !any_framed && kids.len() > 1 {
+            let before: Vec<(u32, i32)> = kids
+                .iter()
+                .filter_map(|c| {
+                    if let V::Ref(ch) = c {
+                        Some((*ch, pint(vm, *ch, P_RIGHT)))
+                    } else {
+                        None
+                    }
+                })
+                .collect();
             group_layout_fallback(vm, h, l, t, r, b);
+            for (ch, oldr) in before {
+                if pint(vm, ch, P_RIGHT) != oldr {
+                    changed = true;
+                }
+            }
         }
         if !any_framed && kids.len() == 1 {
             // Single-child nested containers (the common dialog chain:
@@ -17686,7 +17702,9 @@ pub(crate) fn ensure_subtree_frames(vm: &mut Vm, h: u32) {
                 {
                     let cw = (pint(vm, *ch, P_MEAS_W) & 0x00FF_FFFF).min(r - l);
                     let chh = (pint(vm, *ch, P_MEAS_H) & 0x00FF_FFFF).min(b - t);
-                    frame_set(vm, *ch, 0, 0, if cw > 0 { cw } else { r - l }, if chh > 0 { chh } else { b - t });
+                    if frame_set(vm, *ch, 0, 0, if cw > 0 { cw } else { r - l }, if chh > 0 { chh } else { b - t }) {
+                        changed = true;
+                    }
                 }
             }
         }
@@ -17697,10 +17715,13 @@ pub(crate) fn ensure_subtree_frames(vm: &mut Vm, h: u32) {
                 && !view_is_gone(vm, ch)
                 && pseudo_get(vm, ch, P_POPUP_ROOT).is_none()
             {
-                ensure_subtree_frames(vm, ch);
+                if ensure_subtree_frames(vm, ch) {
+                    changed = true;
+                }
             }
         }
     }
+    changed
 }
 
 fn layout_dialog_root(vm: &mut Vm, dialog: u32, root: u32) {
