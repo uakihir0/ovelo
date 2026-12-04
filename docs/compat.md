@@ -1597,3 +1597,7 @@ No-op fallback returned the source future. Now real chaining with one-level flat
 ## CompletableFuture combinators (correctness)
 
 allOf/anyOf/failedFuture minted never-completing futures. Now complete from input state. 146/146 dexrt green, canonical pixels maintained.
+
+## Spliterator (correctness)
+
+spliterator() answered the stream object. Real cursor with tryAdvance/forEachRemaining/estimateSize. 148/148 dexrt green, canonical pixels maintained.
