@@ -910,3 +910,26 @@ Verification: OVELO_MEMDBG freed-count nonzero, heap plateau idle,
 4-app canonical pixel sweep, 86/86 tests, plus a targeted regression test
 that suspends a coroutine holding a unique object, forces a collect, and
 resumes — the object must survive.
+
+### GC unblocked: conservative coroutine-stack scanning (2026-12-04, 8b9a55d6)
+Implementation of the fix spec above. Suspended worker-coroutine frames are
+Rust recursion state inside corosensei stack memory — invisible to exact
+rooting — so the collector now scans each suspended coroutine's stack
+conservatively (Boehm-style: any aligned word whose low or high 32 bits are
+a live handle is a root; false positives pin garbage harmlessly, handles are
+slot index + 1 so the valid range is 1..=len). Coroutine stacks are a
+custom `GcScanStack` (Vec-backed, zero-filled, lazily committed — reading
+never-executed regions is safe) whose range is registered per runnable and
+dropped when the coroutine completes. The `depth`/`stack` gate was removed
+(they count suspended frames, which is exactly what starved GC); the
+`draining` gate stays — the sole callsite is the main loop between
+activations, where no host Rust locals hold refs.
+
+Before/after (tasks.org, OVELO_MEMDBG=1, ~23s):
+- before: collect BLOCKED 1701/1701 frames, heap 104k → 174k and climbing,
+  zero objects ever freed
+- after: 0 blocked, first collection freed **78,889 objects (75% of the
+  heap)**, heap flat at 104,903 across 1,642 frames — growth stopped
+Regression test `gc_conservative_coroutine_stack_scan_roots_handles` pins
+both halves of the scan invariant (embedded handle survives; without the
+range the object collects). 87/87 tests, clippy clean.
