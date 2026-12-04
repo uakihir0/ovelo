@@ -5149,6 +5149,9 @@ fn uuid_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
                 (args.first(), args.get(1), args.get(2))
             {
                 let bits = (i64v(*msb), i64v(*lsb));
+                if crate::dbg_flag("OVELO_UUIDDBG") {
+                    eprintln!("[uuuid] <init> {:#x}/{:#x}", bits.0, bits.1);
+                }
                 if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(*h) {
                     *state = HostState::Uuid {
                         msb: bits.0,
@@ -5173,6 +5176,9 @@ fn uuid_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
                 Some(V::Ref(h)) if *h != 0 => uuid_bits(vm, *h),
                 _ => None,
             };
+            if crate::dbg_flag("OVELO_UUIDDBG") {
+                eprintln!("[uuuid] equals a={a:?} b={b:?}");
+            }
             Some(Some(V::I32((a.is_some() && a == b) as i32)))
         }
         "hashCode" => {
@@ -5208,6 +5214,9 @@ fn uuid_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
         "fromString" => {
             let text = args.first().and_then(|v| sv(vm, *v)).unwrap_or_default();
             let (msb, lsb) = parse_uuid_text(&text).unwrap_or((0, 0));
+            if crate::dbg_flag("OVELO_UUIDDBG") {
+                eprintln!("[uuuid] fromString({text:?}) -> {msb:#x}/{lsb:#x}");
+            }
             Some(Some(uuid_obj(vm, msb, lsb)))
         }
         "nameUUIDFromBytes" => {
@@ -8703,5 +8712,47 @@ mod park_drain_tests {
                 other.is_ok()
             ),
         }
+    }
+}
+
+
+#[cfg(test)]
+mod tests {
+    use ovelo_dex::testdex::*;
+
+    use super::*;
+    use crate::V;
+
+    fn mkvm() -> Vm {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn uuid_content_equality_through_full_dispatch() {
+        let mut vm = mkvm();
+        let a = uuid_obj(&mut vm, 0x31c1f2e6bf714350u64 as i64, 0xbe5805216afc5affu64 as i64);
+        let b = uuid_obj(&mut vm, 0x31c1f2e6bf714350u64 as i64, 0xbe5805216afc5affu64 as i64);
+        let c = uuid_obj(&mut vm, 0, 1);
+        // Full dispatch path — the universal identity fallback must not
+        // shadow the module implementation (the KDBX cipher-UUID bug).
+        let eq = crate::jdk::call(&mut vm, "Ljava/util/UUID;", "equals", "(Ljava/lang/Object;)Z", &[a, b])
+            .ok()
+            .flatten()
+            .flatten();
+        assert!(matches!(eq, Some(V::I32(1))), "equal-bits UUIDs must compare equal, got {eq:?}");
+        let ne = crate::jdk::call(&mut vm, "Ljava/util/UUID;", "equals", "(Ljava/lang/Object;)Z", &[a, c])
+            .ok()
+            .flatten()
+            .flatten();
+        assert!(matches!(ne, Some(V::I32(0))), "different-bits UUIDs must compare unequal, got {ne:?}");
     }
 }

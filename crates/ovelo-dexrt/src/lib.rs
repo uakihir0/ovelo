@@ -6875,30 +6875,36 @@ impl Vm {
                 let sig = self.proto_sig_of(midx)?;
                 // JDK/framework builtins cover real behavior for the
                 // common java.* / android.* surface.
-                if let Some(r) = jdk::call(self, &class, &name, &sig, args)? {
-                    return Ok(r);
-                }
-                // Interface dispatch names the interface ref
-                // (Appendable.append) while the implementation is
-                // registered under the receiver's concrete class
-                // (StringBuilder.append). Retry `jdk::call` against the
-                // receiver's runtime descriptor before stubbing.
-                if has_receiver {
-                    if let Some(&V::Ref(h)) = args.first() {
-                        let rc = match self.heap.get(h) {
+                // Virtual-dispatch order: the receiver's runtime class
+                // implementation wins over the declared ref's class — for
+                // host objects the resolution walk has no dex defs, and the
+                // ref often names a supertype (`a.equals(b)` inside kotlin's
+                // `Intrinsics.areEqual` is `Object.equals`; the receiver is
+                // a `UUID`). Declared-first let universal Object identity
+                // answer `equals` before the receiver retry ran, so content
+                // equality never fired (keepassdx cipher-UUID compare).
+                let recv_class = if has_receiver {
+                    match args.first() {
+                        Some(&V::Ref(h)) => match self.heap.get(h) {
                             Some(Obj::Host { desc, .. }) => Some(desc.clone()),
                             Some(Obj::Instance { class_idx, .. }) => {
                                 self.type_desc_of(*class_idx).ok()
                             }
                             Some(Obj::Str(_)) => Some("Ljava/lang/String;".to_string()),
                             _ => None,
-                        };
-                        if let Some(rc) = rc.filter(|c| *c != class) {
-                            if let Some(r) = jdk::call(self, &rc, &name, &sig, args)? {
-                                return Ok(r);
-                            }
-                        }
+                        },
+                        _ => None,
                     }
+                } else {
+                    None
+                };
+                if let Some(rc) = recv_class.as_ref().filter(|c| **c != class) {
+                    if let Some(r) = jdk::call(self, rc, &name, &sig, args)? {
+                        return Ok(r);
+                    }
+                }
+                if let Some(r) = jdk::call(self, &class, &name, &sig, args)? {
+                    return Ok(r);
                 }
                 // DEX call sites often name an app subclass while the
                 // implementation is a framework method inherited from its
