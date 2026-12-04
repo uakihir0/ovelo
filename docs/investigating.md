@@ -542,3 +542,21 @@ Fix-direction consequence: instrumentation should correlate the exact
 enqueue→execute latency distribution for post-suspension dispatches
 versus launch-time ones, and inspect the quiescence/wake logic for a
 lost-wakeup window rather than assuming a missing mechanism.
+
+## 2026-12-04 — level-2 stall is compose-internal hit dispatch, not the suspension leaf
+
+INPUTDBG/TOUCHDBG discrimination run on K-9: the post-navigation click
+reaches the app fully — down/move/up all hit `AndroidComposeView` at the
+correct dex coordinates and dex `dispatchTouchEvent` fires — yet compose
+never claims the event (`claimed=false`) at either the rendered button
+position (180,234) or the window origin (20,5). The host input pipeline
+and the hit-test preference logic are therefore both exonerated
+post-navigation; the failure is inside compose's own pointer-input hit
+path. Since the second screen renders correctly while hit-testing finds
+nothing anywhere, the draw-layer tree and the layout-node position tree
+are disconnected post-navigation: recomposition produces draw output but
+the node coordinates the hit path consults are absent or wrong. Note the
+nodedump instrumentation itself is suspect — `getOuterCoordinator` probe
+returned null even for the root on tasks.org, so the accessor name may
+be wrong (K-9 is unobfuscated, so once fixed the position tree can be
+read directly for the exact divergence).
