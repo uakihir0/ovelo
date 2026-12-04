@@ -285,10 +285,10 @@ fn json_boolish(v: Option<JsonValue>) -> bool {
     }
 }
 
-fn jsonreader_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
+fn jsonreader_call(vm: &mut Vm, name: &str, args: &[V]) -> Result<Option<Option<V>>, crate::E> {
     let this = match args.first().copied() {
         Some(V::Ref(h)) => h,
-        _ => return Some(None),
+        _ => return Ok(Some(None)),
     };
     if name == "<init>" {
         let chars = match args.get(1).copied() {
@@ -318,14 +318,14 @@ fn jsonreader_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
                 }
             }
         }
-        return Some(None);
+        return Ok(Some(None));
     }
     let mut st = match vm.heap.get(this) {
         Some(Obj::Host {
             state: HostState::JsonReader(st),
             ..
         }) => st.as_ref().clone(),
-        _ => return Some(None),
+        _ => return Ok(Some(None)),
     };
     let out = match name {
         "beginObject" => {
@@ -377,21 +377,48 @@ fn jsonreader_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
             Some(JsonValue::Bool(b)) => jstr(vm, if b { "true" } else { "false" }),
             _ => V::Ref(0),
         }),
-        "nextDouble" => Some(V::F64(match json_take(&mut st) {
-            Some(JsonValue::Num(n)) => n,
-            Some(JsonValue::Str(s)) => s.parse().unwrap_or(0.0),
-            _ => 0.0,
-        })),
-        "nextLong" => Some(V::I64(match json_take(&mut st) {
-            Some(JsonValue::Num(n)) => n as i64,
-            Some(JsonValue::Str(s)) => s.parse().unwrap_or(0),
-            _ => 0,
-        })),
-        "nextInt" => Some(V::I32(match json_take(&mut st) {
-            Some(JsonValue::Num(n)) => n as i32,
-            Some(JsonValue::Str(s)) => s.parse().unwrap_or(0),
-            _ => 0,
-        })),
+        "nextDouble" => {
+            let v = match json_take(&mut st) {
+                Some(JsonValue::Num(n)) => Some(n),
+                Some(JsonValue::Str(s)) => s.trim().parse().ok(),
+                _ => None,
+            };
+            match v {
+                Some(n) => Some(V::F64(n)),
+                None => return Err(vm.throw_builtin(
+                    "Ljava/lang/NumberFormatException;",
+                    "not a double",
+                )),
+            }
+        }
+        "nextLong" => {
+            let v = match json_take(&mut st) {
+                Some(JsonValue::Num(n)) => Some(n as i64),
+                Some(JsonValue::Str(s)) => s.trim().parse().ok(),
+                _ => None,
+            };
+            match v {
+                Some(n) => Some(V::I64(n)),
+                None => return Err(vm.throw_builtin(
+                    "Ljava/lang/NumberFormatException;",
+                    "not a long",
+                )),
+            }
+        }
+        "nextInt" => {
+            let v = match json_take(&mut st) {
+                Some(JsonValue::Num(n)) => Some(n as i32),
+                Some(JsonValue::Str(s)) => s.trim().parse().ok(),
+                _ => None,
+            };
+            match v {
+                Some(n) => Some(V::I32(n)),
+                None => return Err(vm.throw_builtin(
+                    "Ljava/lang/NumberFormatException;",
+                    "not an int",
+                )),
+            }
+        }
         "nextBoolean" => Some(V::I32(json_boolish(json_take(&mut st)) as i32)),
         "nextNull" | "skipValue" => {
             let _ = json_take(&mut st);
@@ -399,7 +426,7 @@ fn jsonreader_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
         }
         "peek" => {
             let tok = json_peek(&st).0;
-            return Some(Some(lang::enum_const(vm, "Landroid/util/JsonToken;", &tok)));
+            return Ok(Some(Some(lang::enum_const(vm, "Landroid/util/JsonToken;", &tok))));
         }
         "close" => {
             st.stack.clear();
@@ -412,7 +439,7 @@ fn jsonreader_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
     if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(this) {
         *state = HostState::JsonReader(Box::new(st));
     }
-    Some(out)
+    Ok(Some(out))
 }
 
 fn mint_package_info(vm: &mut Vm, pkg: &str) -> V {
@@ -2008,7 +2035,7 @@ pub(crate) fn call(
             _ => None,
         }
     } else if class == "Landroid/util/JsonReader;" {
-        jsonreader_call(vm, name, args)
+        jsonreader_call(vm, name, args)?
     } else if class == "Landroid/os/StatFs;" {
         // Real host volume statistics keyed off the probed path — the
         // fixed constants made free == total == 4GiB everywhere (Material
@@ -13974,14 +14001,22 @@ fn graphics_call(
                 _ => None,
             };
             let t = raw.trim_start_matches('#');
-            let v = named.unwrap_or_else(|| {
-                let parsed = u32::from_str_radix(t, 16).unwrap_or(0xFF000000);
-                if t.len() == 6 {
-                    parsed | 0xFF000000
-                } else {
-                    parsed
+            let v = match named {
+                Some(c) => c,
+                None => {
+                    let valid_len = t.len() == 6 || t.len() == 8;
+                    match u32::from_str_radix(t, 16).ok().filter(|_| valid_len) {
+                        Some(parsed) if t.len() == 6 => parsed | 0xFF000000,
+                        Some(parsed) => parsed,
+                        None => {
+                            return Err(vm.throw_builtin(
+                                "Ljava/lang/IllegalArgumentException;",
+                                &format!("Unknown color: {raw}"),
+                            ));
+                        }
+                    }
                 }
-            });
+            };
             Some(Some(V::I32(v as i32)))
         }
         ("Landroid/graphics/Color;", "HSVToColor") => {

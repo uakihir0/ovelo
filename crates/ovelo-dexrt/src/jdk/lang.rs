@@ -1328,17 +1328,31 @@ fn boxed_call(
             let v = match arg {
                 V::Ref(h) => match sv(vm, arg) {
                     Some(t) if class != "Ljava/lang/Character;" => {
-                        let t = t.trim();
-                        match class {
-                            "Ljava/lang/Long;" => t.parse::<i64>().map(V::I64).unwrap_or(V::I64(0)),
+                        // String-arg constructors throw NumberFormatException
+                        // on malformed input — parseInt/Long admit no
+                        // whitespace while parseDouble/Float strip it per
+                        // the Java spec.
+                        let parsed: Result<V, ()> = match class {
+                            "Ljava/lang/Long;" => {
+                                t.parse::<i64>().map(V::I64).map_err(|_| ())
+                            }
                             "Ljava/lang/Double;" => {
-                                t.parse::<f64>().map(V::F64).unwrap_or(V::F64(0.0))
+                                t.trim().parse::<f64>().map(V::F64).map_err(|_| ())
                             }
                             "Ljava/lang/Float;" => {
-                                t.parse::<f32>().map(V::F32).unwrap_or(V::F32(0.0))
+                                t.trim().parse::<f32>().map(V::F32).map_err(|_| ())
                             }
-                            "Ljava/lang/Boolean;" => V::I32((t == "true") as i32),
-                            _ => t.parse::<i32>().map(V::I32).unwrap_or(V::I32(0)),
+                            "Ljava/lang/Boolean;" => Ok(V::I32((t == "true") as i32)),
+                            _ => t.parse::<i32>().map(V::I32).map_err(|_| ()),
+                        };
+                        match parsed {
+                            Ok(v) => v,
+                            Err(()) => {
+                                return Err(vm.throw_builtin(
+                                    "Ljava/lang/NumberFormatException;",
+                                    &format!("For input string: \"{t}\""),
+                                ));
+                            }
                         }
                     }
                     _ => V::Ref(h),

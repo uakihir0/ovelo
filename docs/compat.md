@@ -643,3 +643,19 @@ further symptom-level work.
   call sites; split_once, needless borrows/returns/casts, excessive
   float precision, thread_local const init — all warning classes in
   ovelo-dexrt cleared.
+
+### 2026-12-04 silent-swallow audit: JsonReader / parseColor / number ctors
+
+- `android.util.JsonReader` nextInt/nextLong/nextDouble: unparseable
+  string tokens now throw NumberFormatException instead of coercing to
+  zero (the jsonreader dispatch gained an error channel for this).
+- `Color.parseColor`: malformed hex (bad digits or width other than
+  6/8) throws IllegalArgumentException instead of returning opaque
+  black — silent black made broken color state invisible.
+- Number `<init>(String)` constructors: malformed input throws
+  NumberFormatException; Integer/Long admit no leading whitespace
+  (parseInt semantics) while Float/Double strip it per the Java spec.
+  Boolean never throws, matching the platform.
+- tasks.org 93383147 / sudoku 3e5505db pixel-stable; idle profile now
+  shows the main thread fully event-parked (mach_msg2_trap dominated,
+  zero busy CPU in the sample) — the idle-performance frontier.
