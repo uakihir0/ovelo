@@ -1435,9 +1435,20 @@ fn strbuf(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<V>
                             // buffer and bounds the view (nanojson
                             // `JsonTokener.consumeTokenSemiString`).
                             let slice: &[V] = if p.len() == 3 {
-                                let off = i32v(args[2]).max(0) as usize;
-                                let n = i32v(args[3]).max(0) as usize;
-                                &data[off.min(data.len())..(off + n).min(data.len())]
+                                let off = i32v(args[2]);
+                                let n = i32v(args[3]);
+                                // Java throws for an invalid range —
+                                // clamping silently emitted the wrong text.
+                                if off < 0 || n < 0 || off as usize + n as usize > data.len() {
+                                    return Err(vm.throw_builtin(
+                                        "Ljava/lang/StringIndexOutOfBoundsException;",
+                                        &format!(
+                                            "offset {off}, length {n}, array size {}",
+                                            data.len()
+                                        ),
+                                    ));
+                                }
+                                &data[off as usize..(off + n) as usize]
                             } else {
                                 data
                             };
