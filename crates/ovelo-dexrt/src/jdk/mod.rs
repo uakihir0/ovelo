@@ -4541,6 +4541,12 @@ pub(crate) fn host_supers(d: &str) -> &'static [&'static str] {
             "Ljava/io/InputStream;",
             OBJ,
         ],
+        "Ljava/util/zip/GZIPInputStream;" => &[
+            "Ljava/util/zip/InflaterInputStream;",
+            "Ljava/io/FilterInputStream;",
+            "Ljava/io/InputStream;",
+            OBJ,
+        ],
         "Ljava/io/FilterOutputStream;" => &["Ljava/io/OutputStream;", OBJ],
         "Ljavax/crypto/CipherOutputStream;" => &["Ljava/io/FilterOutputStream;", "Ljava/io/OutputStream;", OBJ],
         "Ljavax/crypto/CipherInputStream;" => &["Ljava/io/FilterInputStream;", "Ljava/io/InputStream;", OBJ],
