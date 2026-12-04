@@ -1023,3 +1023,19 @@ Letters count label, numbered anagram rows (green/yellow) — no startup
 race observed in this run, compat entry 🟢 stands confirmed. Tuner
 renders hamburger, Equal Temperament dropdown, scope/strobe areas and
 the bottom slider — 🟢 stands.
+
+## cont.283 — insertion write-path VERIFIED; vault chain mechanically complete
+
+kp16 with the post-mutation print: `[keydbg] insert h12654 text="t"`,
+`"te"`, `"tes"`… — the password field P_TEXT accumulates
+character-by-character with routed=true (setText routing live), and
+the confirm field h13657 receives its own 8 characters — 16 inserts,
+perfect field separation. The ENTIRE input pipeline is now verified
+end-to-end: tap → hit → focus+claim → key scan → focused_edit →
+insertion write → watcher notification. Also closed: the
+Drawable/StateListAnimator jumpToCurrentState family is already
+implemented (cont.274 census — does not appear in the true
+final-fallback census). REMAINING for vault creation: post-OK
+validation/creation outcome — the dex onClick completes but no
+subsequent activity is observed (validation failure silent vs
+creation work invisible — still open).
