@@ -834,3 +834,18 @@ further symptom-level work.
   both-empty-or-equal-values (same constant-1 lie class).
 - String.format %a emits Java hexadecimal floating point 0x1.xp±d;
   %e/%g width handling and zero-flag sign placement match Java.
+- Format numeric flags: `-` left-aligns within the width, `+`/space
+  force a sign, zero padding follows the sign — applied uniformly to
+  %d/%x/%o and the float conversions (was right-align-only, flags
+  silently dropped).
+- Boolean.hashCode is 1231/1237 in instance dispatch and in hash_of
+  (the bare slot made it 1/0 — Boolean keys collided with Integer
+  keys 1/0 in every HashMap).
+- String.split strips trailing empty fields only when a match
+  occurred: empty input keeps [""] (JDK fast path) while an
+  all-delimiter input strips down to an empty array; negative limit
+  keeps trailing empties.
+- Map.equals compares mappings key-by-key; Optional.equals is
+  both-empty-or-equal-values; collection hashCodes roll per-element
+  (List), sum key^value (Map) or roll array elements — replacing the
+  len/len*31/constant-1 placeholders.
