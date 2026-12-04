@@ -1696,7 +1696,21 @@ fn sqlite_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             Some(None)
         }
         "getAttachedDbs" | "getSyncedTables" => Some(Some(V::Ref(0))),
-        "needUpgrade" => Some(Some(V::I32(0))),
+        "needUpgrade" => {
+            // Constant false meant direct needUpgrade probes never saw a
+            // pending migration. Compares the stored user_version with
+            // the argument per contract.
+            let want = i64v(args.get(1).copied().unwrap_or(V::I32(0)));
+            let cur: i64 = match conn_of(vm, this) {
+                Ok(db) => db
+                    .borrow()
+                    .conn
+                    .query_row("PRAGMA user_version", [], |r| r.get(0))
+                    .unwrap_or(0),
+                Err(_) => 0,
+            };
+            Some(Some(V::I32((cur < want) as i32)))
+        }
         "findEditTable" => Some(Some(
             first_string(vm, args)
                 .map(|s| jstr(vm, &s))
@@ -2594,4 +2608,30 @@ mod tests {
         }
         let _ = std::fs::remove_dir_all(&root);
     }
+    // needUpgrade answered constant false.
+    #[test]
+    fn need_upgrade_compares_versions() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Landroid/database/sqlite/SQLiteDatabase;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let h = vm.alloc_instance_raw("Landroid/database/sqlite/SQLiteDatabase;").unwrap();
+        // No connection: current version reads as 0, so a positive target
+        // must answer true — the constant-false stub never did.
+        match sqlite_call(&mut vm, "needUpgrade", &[V::Ref(h), V::I32(2)]) {
+            Ok(Some(Some(V::I32(1)))) => {}
+            _ => panic!("needUpgrade(2) at version 0 must be true"),
+        }
+        match sqlite_call(&mut vm, "needUpgrade", &[V::Ref(h), V::I32(0)]) {
+            Ok(Some(Some(V::I32(0)))) => {}
+            _ => panic!("needUpgrade(0) at version 0 must be false"),
+        }
+    }
+
 }
