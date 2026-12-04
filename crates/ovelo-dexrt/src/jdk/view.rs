@@ -6191,6 +6191,31 @@ pub(crate) fn call(
                     return Err(e);
                 }
                 grid_child_width_fixup(vm, this);
+                // ConstraintLayout's dex solver can collapse 0dp text
+                // children when a wrap-content compound control has no
+                // usable intrinsic widget width. Keep the parent's inner
+                // width as a conservative fallback: long text is already
+                // ellipsized by the view, while zero width makes the row
+                // completely unreadable (Fossify Clock alarm rows).
+                if class_of(vm, V::Ref(this)).contains("ConstraintLayout") {
+                    let inner_w = (r - l).max(0);
+                    for child in children(vm, this) {
+                        let V::Ref(ch) = child else { continue };
+                        let cd = class_of(vm, V::Ref(ch));
+                        if !cd.contains("TextView") && !vm.extends_named(&cd, "TextView") {
+                            continue;
+                        }
+                        let (cl, ct, cr, cb) = (
+                            pint(vm, ch, P_LEFT),
+                            pint(vm, ch, P_TOP),
+                            pint(vm, ch, P_RIGHT),
+                            pint(vm, ch, P_BOTTOM),
+                        );
+                        if cr == cl && cb > ct && inner_w > 0 {
+                            frame_set(vm, ch, cl, ct, cl + inner_w, cb);
+                        }
+                    }
+                }
                 // AOSP clears PFLAG_LAYOUT_REQUESTED once the view is laid out.
                 pseudo_set(vm, this, P_LAYOUT_REQ, V::I32(0));
             } else {
@@ -18884,6 +18909,59 @@ mod tests {
         let V::Ref(hc) = c else { panic!() };
         let eq2 = crate::jdk::collect::collections_eq(&mut vm, ha, hc, 0).ok().flatten();
         assert_eq!(eq2, Some(false));
+    }
+
+    // Zero-width text readability (PR #161 salvage): a ConstraintLayout
+    // whose dex solver collapses a 0dp text child to zero width keeps the
+    // parent's inner width as a conservative fallback — the row stays
+    // readable (ellipsized) instead of invisible.
+    #[test]
+    fn constraint_layout_zero_width_text_child_expands() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ltest/ConstraintLayout;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "onLayout",
+                ret: "V",
+                params: &["Z", "I", "I", "I", "I"],
+                is_virtual: true,
+                regs: 6,
+                ins: 6,
+                outs: 0,
+                insns: vec![0x000e], // return-void
+                tries: vec![],
+                lits: &[],
+            }],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let parent = vm.alloc_instance_raw("Ltest/ConstraintLayout;").unwrap();
+        let child = vm.alloc_host("Landroid/widget/TextView;", HostState::Empty);
+        // collapsed by the solver: zero width, nonzero height
+        for (key, v) in [
+            (P_LEFT, 10),
+            (P_TOP, 10),
+            (P_RIGHT, 10),
+            (P_BOTTOM, 50),
+        ] {
+            pseudo_set(&mut vm, child, key, V::I32(v));
+        }
+        attach(&mut vm, parent, V::Ref(child));
+
+        let _ = call(
+            &mut vm,
+            "Ltest/ConstraintLayout;",
+            "layout",
+            "(IIII)V",
+            &[V::Ref(parent), V::I32(0), V::I32(0), V::I32(400), V::I32(300)],
+        );
+        let w = pint(&vm, child, P_RIGHT) - pint(&vm, child, P_LEFT);
+        assert_eq!(w, 400, "collapsed text child must expand to the inner width");
+        // height untouched
+        assert_eq!(pint(&vm, child, P_BOTTOM) - pint(&vm, child, P_TOP), 40);
     }
 
     // Legacy preference toggle rows (PR #161 salvage): a tap on a
