@@ -905,6 +905,7 @@ fn jtime_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
             let p = formatter_pattern(vm, args[0]);
             Some(Some(jstr(vm, &p)))
         }
+        ("Ljava/time/YearMonth;", _) => yearmonth_call(vm, name, args)?,
         ("Ljava/time/LocalDate;", _) => localdate_call(vm, name, args)?,
         ("Ljava/time/LocalTime;", _) => localtime_call(vm, name, args)?,
         ("Ljava/time/LocalDateTime;", _) => localdatetime_call(vm, name, args)?,
@@ -1090,6 +1091,97 @@ fn dim(y: i64, m: i64) -> i64 {
         30,
         31,
     ][(m - 1).clamp(0, 11) as usize]
+}
+
+/// java.time.YearMonth — host state is epoch-millis of the month's
+/// first day (UTC), mirroring the LocalDate representation.
+fn yearmonth_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+    let ym_host = |vm: &mut Vm, y: i64, mo: i64| {
+        host(
+            vm,
+            "Ljava/time/YearMonth;",
+            HostState::Millis(days_from_civil(y, mo, 1) * 86_400_000),
+        )
+    };
+    if matches!(name, "now" | "of" | "parse") {
+        return Ok(match name {
+            "now" => {
+                let (y, mo, ..) = ms_fields(now_ms());
+                Some(Some(ym_host(vm, y, mo)))
+            }
+            "of" => {
+                let y = i64v(args.first().copied().unwrap_or(V::I32(1970)));
+                let mo = match args.get(1) {
+                    Some(V::Ref(h)) => month_of(vm, V::Ref(*h)) as i64,
+                    _ => i64v(args.get(1).copied().unwrap_or(V::I32(1))),
+                };
+                Some(Some(ym_host(vm, y, mo)))
+            }
+            _ => {
+                // parse "yyyy-MM"
+                let t = sv(vm, args.first().copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+                let mut it = t.split('-');
+                let y = it
+                    .next()
+                    .and_then(|x| x.parse::<i64>().ok())
+                    .unwrap_or(1970);
+                let mo = it.next().and_then(|x| x.parse::<i64>().ok()).unwrap_or(1);
+                Some(Some(ym_host(vm, y, mo)))
+            }
+        });
+    }
+    let ms = millis_of(vm, args[0]);
+    let (y, mo, ..) = ms_fields(ms);
+    Ok(match name {
+        "getYear" => Some(Some(V::I32(y as i32))),
+        "getMonth" => Some(Some(month_obj(vm, mo))),
+        "getMonthValue" => Some(Some(V::I32(mo as i32))),
+        "lengthOfMonth" => Some(Some(V::I32(dim(y, mo) as i32))),
+        "lengthOfYear" => Some(Some(V::I32(
+            if y % 4 == 0 && (y % 100 != 0 || y % 400 == 0) {
+                366
+            } else {
+                365
+            },
+        ))),
+        "isLeapYear" => Some(Some(V::I32(
+            (y % 4 == 0 && (y % 100 != 0 || y % 400 == 0)) as i32,
+        ))),
+        "plusMonths" | "minusMonths" | "plusYears" | "minusYears" => {
+            let s = if name.starts_with("plus") { 1 } else { -1 };
+            let f = if name.contains("Years") { 12 } else { 1 };
+            let n = s * f * i64v(args.get(1).copied().unwrap_or(V::I64(0)));
+            let total = (y * 12 + mo - 1) + n;
+            let (ny, nm0) = (total.div_euclid(12), total.rem_euclid(12));
+            Some(Some(ym_host(vm, ny, nm0 + 1)))
+        }
+        "atDay" => {
+            let d = i64v(args.get(1).copied().unwrap_or(V::I32(1))).min(dim(y, mo));
+            Some(Some(host(
+                vm,
+                "Ljava/time/LocalDate;",
+                HostState::Millis(days_from_civil(y, mo, d) * 86_400_000),
+            )))
+        }
+        "atEndOfMonth" => Some(Some(host(
+            vm,
+            "Ljava/time/LocalDate;",
+            HostState::Millis(days_from_civil(y, mo, dim(y, mo)) * 86_400_000),
+        ))),
+        "isBefore" | "isAfter" => {
+            let other = millis_of(vm, args.get(1).copied().unwrap_or(V::I64(0)));
+            Some(Some(V::I32(
+                (if name == "isBefore" {
+                    ms < other
+                } else {
+                    ms > other
+                }) as i32,
+            )))
+        }
+        "toString" => Some(Some(jstr(vm, &format!("{y:04}-{mo:02}")))),
+        "hashCode" => Some(Some(V::I32((y as i32) ^ (mo as i32) << 6))),
+        _ => None,
+    })
 }
 
 fn localdate_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
