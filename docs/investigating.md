@@ -800,3 +800,19 @@ diverges from the tree nodedump walks, or the descent stops at the
 navigation-transition layer boundary. Next: compare hit-test recursion
 depth against tree depth per node identity; inspect layer inverse-transform
 handling in the hit path.
+
+## cont.258 — K-9 level-2 click: divergence isolated inside sendMotionEvent (2026-12-04)
+
+Single-run multi-probe evidence (retdbg, #462) — for the post-navigation click's DOWN event:
+- `MotionEventAdapter.convertToPointerInputEvent$ui` returns non-null Ref
+- `isInBounds` evaluates and returns true
+- ZERO exceptions — neither athrow nor VM-generated (vm-throw instrumentation)
+- yet `StateLayer.process-BIzXfog` is NEVER invoked (it does fire for the a2/a1 events of the same click, and for all pre-navigation events)
+
+The decompiled sendMotionEvent shows convert→scan-loop→process as straight-line code with no branch that can skip process when convert is non-null. Since no exception escapes either, the divergence is one of:
+1. jadx flattened a real bytecode conditional (the down-scan loop outcome or position state gates process in real bytecode) — needs ground-truth bytecode reading
+2. a VM control-flow misexecution on the scan-loop break path (the a0 path breaks out of the scan loop early; a2 iterates fully — different paths)
+
+Next decisive instrument: instruction-level trace of `sendMotionEvent-8iAsVTc` execution (opcode-level, for that method only) comparing click1 vs click2 paths — reveals both the true bytecode structure and where the VM path diverges.
+
+Supporting decompile facts: PointerInputEventProcessor IS `androidx.compose.material.ripple.StateLayer` (R8-renamed); process() hit-tests per-change only for fresh-down gates; `shouldHitTest` returns unconditionally true for pointer input (NOT instanceof); HitPathTracker instance lives in `stateLayer.animatedAlpha` (R8 field reuse).
