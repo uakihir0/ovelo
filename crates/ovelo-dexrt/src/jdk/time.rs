@@ -79,6 +79,11 @@ pub(crate) fn host_tz_offset_ms(at_ms: i64) -> i64 {
 }
 
 /// Host zone display name at the given instant (e.g. "JST").
+pub(crate) fn host_tz_id_pub(at_ms: i64) -> String {
+    host_tz_id(at_ms)
+}
+
+/// Host zone display name at the given instant (e.g. "JST").
 fn host_tz_id(at_ms: i64) -> String {
     unsafe {
         let secs: libc::time_t = at_ms.div_euclid(1000);

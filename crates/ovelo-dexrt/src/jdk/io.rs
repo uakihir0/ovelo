@@ -4656,13 +4656,25 @@ fn simple_format_impl(vm: &mut Vm, fmt: &str, args: &[V]) -> String {
             't' | 'T' => {
                 // Java date/time conversions: the suffix letter selects
                 // the field. The argument is epoch millis (Long); Date
-                // objects resolve through their host slot. Modeled in
-                // UTC, matching the runtime's zone convention.
+                // objects resolve through their millis state. Wall time
+                // renders in the host zone per Java's default-zone
+                // contract — the UTC model shifted every timestamp.
                 let suffix = chars.next().unwrap_or('s');
-                let ms = i64v(match v {
-                    V::Ref(h) => slot_of(vm, h).unwrap_or(v),
-                    _ => v,
-                });
+                let raw = match v {
+                    V::Ref(h) => match vm.heap.get(h) {
+                        Some(Obj::Host {
+                            state: HostState::Millis(m),
+                            ..
+                        }) => Some(*m),
+                        _ => slot_of(vm, h).map(i64v),
+                    },
+                    V::I64(l) => Some(l),
+                    V::I32(i) => Some(i64::from(i)),
+                    _ => None,
+                };
+                let ms0 = raw.unwrap_or(0);
+                let off = crate::jdk::time::host_tz_offset_ms(ms0);
+                let ms = ms0 + off;
                 let (y, mo, d, h, mi, s, milli) = crate::jdk::time::ms_fields(ms);
                 match suffix {
                     'Y' => format!("{y:04}"),
@@ -4694,7 +4706,42 @@ fn simple_format_impl(vm: &mut Vm, fmt: &str, args: &[V]) -> String {
                     }
                     'D' => format!("{mo:02}/{d:02}/{:02}", y.rem_euclid(100)),
                     'F' => format!("{y:04}-{mo:02}-{d:02}"),
-                    's' => format!("{}", ms.div_euclid(1000)),
+                    's' => format!("{}", ms0.div_euclid(1000)),
+                    'A' | 'a' => {
+                        const DNAMES: [&str; 7] = [
+                            "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday",
+                            "Saturday",
+                        ];
+                        let dow = ((ms.div_euclid(86_400_000) + 4).rem_euclid(7)) as usize;
+                        if suffix == 'A' {
+                            DNAMES[dow].to_string()
+                        } else {
+                            DNAMES[dow][..3].to_string()
+                        }
+                    }
+                    'B' | 'b' | 'h' => {
+                        const MNAMES: [&str; 12] = [
+                            "January", "February", "March", "April", "May", "June", "July",
+                            "August", "September", "October", "November", "December",
+                        ];
+                        if suffix == 'B' {
+                            MNAMES[(mo - 1) as usize].to_string()
+                        } else {
+                            MNAMES[(mo - 1) as usize][..3].to_string()
+                        }
+                    }
+                    'j' => {
+                        let doy = ms.div_euclid(86_400_000)
+                            - crate::jdk::time::days_from_civil(y, 1, 1)
+                            + 1;
+                        format!("{doy:03}")
+                    }
+                    'z' => {
+                        let total = off / 60_000;
+                        let sign = if total < 0 { '-' } else { '+' };
+                        format!("{sign}{:02}{:02}", total.abs() / 60, total.abs() % 60)
+                    }
+                    'Z' => crate::jdk::time::host_tz_id_pub(ms0),
                     _ => String::new(),
                 }
             }
@@ -10792,6 +10839,38 @@ mod format_tests {
         assert_eq!(posf, "10.81 GB free of 122.51 GB");
     }
 
+    // %t date/time conversions consumed no sub-letter and fell to the
+    // string default — log timestamps (%tF %<tT) printed raw millis.
+    #[test]
+    fn format_t_conversions_render_wall_time() {
+        let c = ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        };
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[c]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        // %tF/%tT structure is host-zone independent in shape; wall-time
+        // correctness is pinned against the host offset's own math.
+        let out = simple_format(&mut vm, "%tF %<tT", &[V::I64(0)]);
+        let off = crate::jdk::time::host_tz_offset_ms(0);
+        let wall = off; // epoch 0 + host offset
+        let (y, mo, d, hh, mi, ss, _) = crate::jdk::time::ms_fields(wall);
+        let expect = format!(
+            "{y:04}-{mo:02}-{d:02} {hh:02}:{mi:02}:{ss:02}"
+        );
+        assert_eq!(out, expect, "%tF %<tT must render the host-zone wall time");
+        // %tH alone, and the millis conversion.
+        let h = simple_format(&mut vm, "%tH", &[V::I64(0)]);
+        assert_eq!(h, format!("{hh:02}"));
+        let l = simple_format(&mut vm, "%tL", &[V::I64(1234)]);
+        assert_eq!(l, "234");
+    }
+
     // Width semantics: bare width space-pads right-aligned, zero flag
     // zero-pads — `%5d` is "   42", `%05d` is "00042".
     #[test]
@@ -10822,24 +10901,32 @@ mod format_tests {
             simple_format(&mut vm, "%8.2f", &[V::F64(1.25)]),
             "    1.25"
         );
-        // date/time conversions — epoch millis in UTC
+        // date/time conversions — epoch millis rendered in the host
+        // zone (Java default-zone contract); expectations derive from
+        // the host offset's own math so they hold in every zone.
         // Java consumes one argument per conversion — `%<` reuses the
         // previous one; apps pass the millis for each field group.
+        let ms0 = 1_700_000_000_000i64;
+        let wall = ms0 + crate::jdk::time::host_tz_offset_ms(ms0);
+        let (wy, wmo, wd, wh, wmi, ws, _) = crate::jdk::time::ms_fields(wall);
+        let expect = format!("{wy:04}-{wmo:02}-{wd:02} {wh:02}:{wmi:02}:{ws:02}");
         assert_eq!(
             simple_format(
                 &mut vm,
                 "%tF %tT",
-                &[V::I64(1_700_000_000_000), V::I64(1_700_000_000_000)]
+                &[V::I64(ms0), V::I64(ms0)]
             ),
-            "2023-11-14 22:13:20"
+            expect
         );
+        let wall0 = crate::jdk::time::host_tz_offset_ms(0);
+        let (ey, emo, ed, ..) = crate::jdk::time::ms_fields(wall0);
         assert_eq!(
             simple_format(&mut vm, "%tY/%tm/%td", &[V::I64(0)]),
-            "1970/01/01"
+            format!("{ey:04}/{emo:02}/{ed:02}")
         );
         assert_eq!(
-            simple_format(&mut vm, "%tF %<tT", &[V::I64(1_700_000_000_000)]),
-            "2023-11-14 22:13:20"
+            simple_format(&mut vm, "%tF %<tT", &[V::I64(ms0)]),
+            expect
         );
         assert_eq!(simple_format(&mut vm, "%d", &[V::I32(42)]), "42");
     }
