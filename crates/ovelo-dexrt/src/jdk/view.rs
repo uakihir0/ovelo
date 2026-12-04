@@ -2777,17 +2777,6 @@ fn expandable_set_expanded(vm: &mut Vm, view: u32, groups: &[i32]) {
     pseudo_set(vm, view, P_EXPANDABLE_EXPANDED, list);
 }
 
-fn attach_expandable_row(vm: &mut Vm, view: u32, row_h: u32) {
-    // Programmatically constructed ExpandableListViews are host-backed.
-    // Route row insertion through addView so the UI bridge adopts and
-    // materializes the dex row; use direct dex attachment only as a
-    // fallback when the host path did not run.
-    let _ = vm.call_virtual(view, "addView", &[V::Ref(row_h)]);
-    if vm.view_parent_of(row_h) != Some(view) {
-        attach_at(vm, view, V::Ref(row_h), None, false, None);
-    }
-}
-
 fn refresh_expandable_adapter_view(vm: &mut Vm, view: u32, adapter: u32, row_list: u32) {
     let group_count = vm
         .call_virtual(adapter, "getGroupCount", &[])
@@ -2823,7 +2812,7 @@ fn refresh_expandable_adapter_view(vm: &mut Vm, view: u32, adapter: u32, row_lis
                 pseudo_set(vm, row_h, P_EXPANDABLE_CHILD_POS, V::I32(0));
                 pseudo_set(vm, row_h, P_CLICKABLE, V::I32(1));
                 vm.view_roots.retain(|r| *r != row_h);
-                attach_expandable_row(vm, view, row_h);
+                attach_at(vm, view, V::Ref(row_h), None, false, None);
                 if let Some(Obj::Host {
                     state: HostState::List(items),
                     ..
@@ -2845,6 +2834,9 @@ fn refresh_expandable_adapter_view(vm: &mut Vm, view: u32, adapter: u32, row_lis
             .map(i32v)
             .unwrap_or(0)
             .clamp(0, 80);
+        if crate::dbg_flag("ADAPTERDBG") {
+            eprintln!("[adapter] expandable group{group} children={child_count}");
+        }
         for child in 0..child_count {
             if rows_made >= 120 {
                 break 'groups;
@@ -2860,6 +2852,9 @@ fn refresh_expandable_adapter_view(vm: &mut Vm, view: u32, adapter: u32, row_lis
                     V::Ref(view),
                 ],
             );
+            if crate::dbg_flag("ADAPTERDBG") {
+                eprintln!("[adapter] expandable child{group}.{child}={row:?}");
+            }
             if let Ok(Some(V::Ref(row_h))) = row {
                 if row_h != 0 {
                     pseudo_set(vm, row_h, P_ADAPTER_ROW_PARENT, V::Ref(view));
@@ -2868,7 +2863,7 @@ fn refresh_expandable_adapter_view(vm: &mut Vm, view: u32, adapter: u32, row_lis
                     pseudo_set(vm, row_h, P_EXPANDABLE_CHILD_POS, V::I32(child + 1));
                     pseudo_set(vm, row_h, P_CLICKABLE, V::I32(1));
                     vm.view_roots.retain(|r| *r != row_h);
-                    attach_expandable_row(vm, view, row_h);
+                    attach_at(vm, view, V::Ref(row_h), None, false, None);
                     if let Some(Obj::Host {
                         state: HostState::List(items),
                         ..
@@ -6278,7 +6273,16 @@ pub(crate) fn call(
             // before first layout (legacy apps do this in onCreate); refresh
             // when the adapter count observed at measure time changes.
             if pseudo_get(vm, this, P_ADAPTERVIEW_ADAPTER).is_some() {
+                let view_desc = class_of(vm, V::Ref(this));
+                let expandable = view_desc.contains("ExpandableListView")
+                    || vm.assignable_desc(&view_desc, "Landroid/widget/ExpandableListView;");
                 let count = match pseudo_get(vm, this, P_ADAPTERVIEW_ADAPTER) {
+                    Some(V::Ref(adapter)) if adapter != 0 && expandable => vm
+                        .call_virtual(adapter, "getGroupCount", &[])
+                        .ok()
+                        .flatten()
+                        .map(i32v)
+                        .unwrap_or(0),
                     Some(V::Ref(adapter)) if adapter != 0 => vm
                         .call_virtual(adapter, "getCount", &[])
                         .ok()

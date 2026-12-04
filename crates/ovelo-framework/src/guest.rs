@@ -2019,9 +2019,6 @@ impl GuestUi {
     /// tree (`dex_views`) and bridged `new` views (`views`).
     fn pump_gl_frames(&mut self, vm: &mut Vm) {
         self.pump_captured.clear();
-        if !self.gl_active && self.gl_probe_gen == vm.view_gen {
-            return;
-        }
         let mut any_active = false;
         let mut captured_now = HashSet::new();
         // Push host-computed bounds back onto the dex view objects:
@@ -2100,6 +2097,12 @@ impl GuestUi {
             vm.view_set_frame(h, l - pl, t - pt, l - pl + s.w, t - pt + s.h);
         }
         self.drain_pending_layout_params();
+        // GL probing is the expensive optional part below. Frame and
+        // background synchronization above must run even when probing is
+        // idle — adapter rows depend on it for hit-testable bounds.
+        if !self.gl_active && self.gl_probe_gen == vm.view_gen {
+            return;
+        }
         if dbg_flag("OVELO_DRAWDBG") {
             eprintln!(
                 "[gldbg] pump views={:?} dex_views={:?}",
