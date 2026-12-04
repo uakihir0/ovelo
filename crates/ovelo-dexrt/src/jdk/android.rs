@@ -3741,6 +3741,23 @@ pub(crate) fn call(
             // stubbed the reader spun forever (98k+ iterations) and the
             // listing never completed. poll-before-read keeps the shared
             // runtime thread from blocking on an empty pipe.
+            // Real fd positioning — asset/file readers seek through
+            // this; a stub zero corrupts offset-based reads.
+            "lseek" => {
+                let fd = os_fd_of(vm, args.first().copied());
+                // Static method: args are (fd, offset, whence).
+                let off = match args.get(1).copied() {
+                    Some(V::I64(o)) => o,
+                    Some(v) => i32v(v) as i64,
+                    None => 0,
+                };
+                let whence = args.get(2).copied().map(i32v).unwrap_or(0);
+                if fd < 0 {
+                    return Ok(Some(Some(V::I64(-1))));
+                }
+                let pos = unsafe { libc_lseek(fd, off, whence) };
+                Some(Some(V::I64(pos)))
+            }
             "read" => {
                 let fd = os_fd_of(vm, args.first().copied());
                 let (bufh, off, len) = (
@@ -12673,6 +12690,8 @@ extern "C" {
     fn read(fd: i32, buf: *mut u8, n: usize) -> isize;
     fn write(fd: i32, buf: *const u8, n: usize) -> isize;
     fn close(fd: i32) -> i32;
+    #[link_name = "lseek"]
+    fn libc_lseek(fd: i32, offset: i64, whence: i32) -> i64;
 }
 
 #[repr(C)]
