@@ -4523,9 +4523,14 @@ pub(crate) fn call(
             "getMediaStoreVolumeName" => Some(Some(jstr(vm, "external_primary"))),
             _ => Some(None),
         }
-    } else if desc_is_a(class, "Landroid/os/AsyncTask;") {
+    } else if desc_is_a(class, "Landroid/os/AsyncTask;")
+        || vm.assignable_desc(class, "Landroid/os/AsyncTask;")
+    {
         match name {
             "execute" | "executeOnExecutor" => {
+                if crate::dbg_flag("OVELO_ASYNCDDBG") {
+                    eprintln!("[asyncdbg] execute class={class} args={}", args.len());
+                }
                 let this = match args.first() {
                     Some(V::Ref(h)) if *h != 0 => *h,
                     _ => return Ok(Some(Some(args[0]))),
