@@ -365,6 +365,10 @@ pub const P_TSIZE: u32 = 0xFFFD_FFE2;
 pub const P_BGCOLOR: u32 = 0xFFFD_FFE1;
 /// Live `setBackgroundResource` res id — resolved by `color_v`.
 pub const P_BGRES: u32 = 0xFFFD_FFE0;
+/// View background tint (setBackgroundTintList) — packed ARGB from the
+/// list's resting color. Material/fossify widgets recolor themselves
+/// programmatically through this rather than the background drawable.
+pub const P_BGTINT: u32 = 0xFFFD_FFDF;
 /// Live object passed to `setBackground` — gradient/color drawables
 /// contribute their current color to the host-rendered background.
 pub const P_BACKGROUND_DRAWABLE: u32 = u32::MAX - 914;
@@ -1835,26 +1839,33 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
                 },
                 _ => None,
             };
-            drawable_color.or_else(|| match pseudo_get(vm, h, P_BGRES) {
-                Some(v) => color_v(vm, v),
-                None => attr_find(vm, h, "background")
-                    .and_then(|v| color_v(vm, v))
-                    .or_else(|| match attr_find(vm, h, "style") {
-                        Some(V::I32(style)) if style > 0 => {
-                            style_attr_color(vm, style as u32, 0x0101_00d4).or_else(|| {
-                                vm.apk_res
-                                    .as_ref()
-                                    .and_then(|r| r.attr_id_named("backgroundTint"))
-                                    .and_then(|attr| style_attr_color(vm, style as u32, attr))
-                            })
-                        }
-                        _ => None,
-                    })
-                    .or_else(|| {
-                        themed_widget_style(vm, &desc)
-                            .and_then(|style| style_attr_color(vm, style, 0x0101_00d4))
-                    }),
-            })
+            // A programmatic tint (fossify/material `setColors` →
+            // setBackgroundTintList) recolors the background mask — its
+            // color is what the user sees, so it outranks the drawable's
+            // intrinsic fill (usually a white/transparent ripple mask).
+            pseudo_get(vm, h, P_BGTINT)
+                .and_then(|v| color_v(vm, v))
+                .or(drawable_color)
+                .or_else(|| match pseudo_get(vm, h, P_BGRES) {
+                    Some(v) => color_v(vm, v),
+                    None => attr_find(vm, h, "background")
+                        .and_then(|v| color_v(vm, v))
+                        .or_else(|| match attr_find(vm, h, "style") {
+                            Some(V::I32(style)) if style > 0 => {
+                                style_attr_color(vm, style as u32, 0x0101_00d4).or_else(|| {
+                                    vm.apk_res
+                                        .as_ref()
+                                        .and_then(|r| r.attr_id_named("backgroundTint"))
+                                        .and_then(|attr| style_attr_color(vm, style as u32, attr))
+                                })
+                            }
+                            _ => None,
+                        })
+                        .or_else(|| {
+                            themed_widget_style(vm, &desc)
+                                .and_then(|style| style_attr_color(vm, style, 0x0101_00d4))
+                        }),
+                })
         }
     };
     // Some legacy apps recolor the framework content frame itself
@@ -7191,6 +7202,27 @@ pub(crate) fn call(
             pseudo_set(vm, this, P_BGRES, args.get(1).cloned().unwrap_or(V::I32(0)));
             pseudo_remove(vm, this, P_BACKGROUND_DRAWABLE);
             pseudo_remove(vm, this, P_BGCOLOR);
+            Some(None)
+        }
+        "setBackgroundTintList" => {
+            // The tint recolors the (often shape/ripple) background rather
+            // than replacing it — record the resting color so the render
+            // chain can use it when the drawable itself has no intrinsic
+            // color resolution.
+            let color = match args.get(1) {
+                Some(V::Ref(ch)) if *ch != 0 => {
+                    crate::jdk::android::color_state_list_resting_color(vm, *ch)
+                }
+                _ => None,
+            };
+            if crate::dbg_flag("OVELO_TINTDBG") {
+                eprintln!("[tintdbg] setBackgroundTintList h{this} color={color:?}");
+            }
+            match color {
+                Some(c) => pseudo_set(vm, this, P_BGTINT, c),
+                None => pseudo_remove(vm, this, P_BGTINT),
+            }
+            bump_invalid_seq(vm, this);
             Some(None)
         }
         "requestFocus" => {

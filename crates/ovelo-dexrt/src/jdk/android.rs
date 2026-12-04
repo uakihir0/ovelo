@@ -14593,7 +14593,8 @@ fn graphics_call(
             | "getIntrinsicHeight" | "invalidateSelf" | "setAlpha" | "setColorFilter"
             | "getOpacity" | "setVisible" | "isVisible" | "getCallback" | "setCallback"
             | "setColor" | "setCornerRadius" | "setCornerRadii" | "setStroke" | "setShape"
-            | "setSize" | "setOrientation" | "setColors" | "setGradientType" | "setUseLevel",
+            | "setSize" | "setOrientation" | "setColors" | "setGradientType" | "setUseLevel"
+            | "setTint" | "setTintList",
         ) if c.ends_with("Drawable;")
             || vm.assignable_desc(c, "Landroid/graphics/drawable/Drawable;") =>
         {
@@ -14644,6 +14645,24 @@ fn graphics_call(
                 }
                 "mutate" => Some(Some(V::Ref(h))),
                 "setColor" => {
+                    let color = match args.get(1).copied().unwrap_or(V::I32(0)) {
+                        V::Ref(csl) if csl != 0 => {
+                            color_state_list_resting_color(vm, csl).unwrap_or(V::Ref(csl))
+                        }
+                        v => v,
+                    };
+                    pseudo_set(vm, h, P_DRAW_COLOR, color);
+                    invalidate_drawable(vm, h)?;
+                    Some(None)
+                }
+                "setTint" | "setTintList" => {
+                    // Material widgets (FAB, chips) tint a white/transparent
+                    // mask shape — the visible fill becomes the tint color,
+                    // so model it as the draw color. setTint takes a packed
+                    // int; setTintList a ColorStateList.
+                    if crate::dbg_flag("OVELO_TINTDBG") {
+                        eprintln!("[tintdbg] drawable {name} h{h} a1={:?}", args.get(1));
+                    }
                     let color = match args.get(1).copied().unwrap_or(V::I32(0)) {
                         V::Ref(csl) if csl != 0 => {
                             color_state_list_resting_color(vm, csl).unwrap_or(V::Ref(csl))
