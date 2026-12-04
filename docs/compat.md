@@ -1279,3 +1279,22 @@ rounding, percent scaling and currency fraction digits per the
 DecimalFormat contract. date/time types remain raw substitution
 (documented TODO). Regression test pins grouping/rounding/percent.
 115/115 dexrt green, canonical pixels maintained.
+
+## Startup/idle CPU profile baseline (measurement)
+
+macOS `sample` profiling of the release binary on tasks.org, recorded
+as the reference baseline for future perf work:
+
+- **Idle**: 97.5% of main-thread samples sit in `mach_msg2_trap`
+  (event-loop wait) — the post-CPU-fix event-driven idle is holding;
+  frame work is ~1% of samples. No idle hot spot exists.
+- **Startup** (first 6s, process CPU-saturated): ~97% of samples are
+  the dex interpreter itself (`Vm::exec`/`invoke_inner`/`step`) —
+  startup time IS interpretation volume of app+framework class init.
+  Measurable secondary costs inside that: `DexFile::string` ~2%
+  (the interned-Rc `string_rc` exists but `string()` copies through
+  it; bulk first-time resolution during boot), Vec reserve/grow ~2.3%
+  (per-invoke frame/register allocation), `write_str` formatting ~1%.
+  None individually material; the structural lever would be interpreter
+  speed or AOT, not micro-optimization. `dbg_flag` is already
+  pointer-cached (the getenv samples are not from it).
