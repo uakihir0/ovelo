@@ -2334,6 +2334,17 @@ pub(crate) fn class_of(vm: &Vm, v: V) -> String {
     }
 }
 
+/// Whether a class descriptor names the compose view host. Exact match
+/// on `AndroidComposeView` covers unobfuscated apps; R8-renamed classes
+/// keep their package in practice (orgzly: `Landroidx/compose/ui/platform/j;`
+/// style), so the widened package match keeps compose integration working
+/// for obfuscated apps. Within that package the compose view host is the
+/// only view-like ancestor hit-test walks encounter, so over-matching is
+/// not a practical risk. See investigating.md cont.265.
+pub(crate) fn is_compose_view_desc(desc: &str) -> bool {
+    desc.contains("AndroidComposeView") || desc.contains("androidx/compose/ui/platform/")
+}
+
 // ---------------------------------------------------------------------
 // dispatch
 
