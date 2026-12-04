@@ -74,6 +74,22 @@ pub(crate) fn blocking_get_full(url: &str) -> std::result::Result<HttpResp, Stri
     })
 }
 
+/// Full-method request for `HttpURLConnection` — arbitrary verb,
+/// request properties and an optional body.
+pub(crate) fn blocking_request(
+    method: &str,
+    url: &str,
+    headers: Vec<(String, String)>,
+    body: Vec<u8>,
+) -> std::result::Result<HttpResp, String> {
+    do_fetch(HttpSpec {
+        method: method.into(),
+        url: url.into(),
+        headers,
+        body,
+    })
+}
+
 fn do_fetch(spec: HttpSpec) -> std::result::Result<HttpResp, String> {
     let a = agent();
     // Build through `http::Request` so arbitrary methods (DELETE with a

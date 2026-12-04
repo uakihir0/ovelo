@@ -735,14 +735,41 @@ pub(crate) fn call(
         }
     } else if class == "Ljava/net/URLConnection;" || desc_is_a(class, "Ljava/net/URLConnection;") {
         match name {
+            "setRequestMethod" => {
+                let this = h_of(args.first().copied().unwrap_or(V::Ref(0)));
+                let m = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+                let mv = jstr(vm, &m.to_uppercase());
+                pseudo_set(vm, this, P_URLCONN_METHOD, mv);
+                Some(None)
+            }
+            "setRequestProperty" | "addRequestProperty" => {
+                let this = h_of(args.first().copied().unwrap_or(V::Ref(0)));
+                let k = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+                let v = sv(vm, args.get(2).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+                let kv = jstr(vm, &format!("{k}\u{1}{v}"));
+                let cur = match pseudo_get(vm, this, P_URLCONN_PROPS) {
+                    Some(V::Ref(list)) if list != 0 => list,
+                    _ => {
+                        let lv = host(vm, "Ljava/util/ArrayList;", HostState::List(Vec::new()));
+                        pseudo_set(vm, this, P_URLCONN_PROPS, lv);
+                        h_of(lv)
+                    }
+                };
+                if let Some(Obj::Host {
+                    state: HostState::List(items),
+                    ..
+                }) = vm.heap.get_mut(cur)
+                {
+                    items.push(kv);
+                }
+                Some(None)
+            }
             "connect"
             | "disconnect"
-            | "setRequestProperty"
             | "setDoInput"
             | "setDoOutput"
             | "setConnectTimeout"
             | "setReadTimeout"
-            | "setRequestMethod"
             | "setChunkedStreamingMode"
             | "setFixedLengthStreamingMode"
             | "setInstanceFollowRedirects" => Some(None),
@@ -784,7 +811,33 @@ pub(crate) fn call(
                     None => V::Ref(0),
                 }))
             }
-            "getRequestProperty" => Some(Some(V::Ref(0))),
+            "getRequestProperty" => {
+                let this = match args.first() {
+                    Some(V::Ref(h)) => *h,
+                    _ => 0,
+                };
+                let want = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+                let mut found = V::Ref(0);
+                if let Some(V::Ref(list)) = pseudo_get(vm, this, P_URLCONN_PROPS) {
+                    if let Some(Obj::Host {
+                        state: HostState::List(items),
+                        ..
+                    }) = vm.heap().get(list)
+                    {
+                        for item in items.clone() {
+                            if let Some(raw) = sv(vm, item) {
+                                if let Some((k, v)) = raw.split_once('\u{1}') {
+                                    if k.eq_ignore_ascii_case(&want) {
+                                        found = jstr(vm, v);
+                                        break;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                Some(Some(found))
+            }
             "getURL" => {
                 let this = match args.first() {
                     Some(V::Ref(h)) => *h,
@@ -823,7 +876,25 @@ pub(crate) fn call(
                 });
                 Some(Some(stream))
             }
-            "getOutputStream" => Some(Some(host(vm, "Ljava/io/OutputStream;", HostState::Empty))),
+            "getOutputStream" => {
+                let this = match args.first() {
+                    Some(V::Ref(h)) => *h,
+                    _ => 0,
+                };
+                let stream = match pseudo_get(vm, this, P_URLCONN_OUT) {
+                    Some(V::Ref(s)) if s != 0 => V::Ref(s),
+                    _ => {
+                        let s = host(
+                            vm,
+                            "Ljava/io/ByteArrayOutputStream;",
+                            HostState::Bytes(std::rc::Rc::new(Vec::new()), 0),
+                        );
+                        pseudo_set(vm, this, P_URLCONN_OUT, s);
+                        s
+                    }
+                };
+                Some(Some(stream))
+            }
             "getHeaderFields" => {
                 let this = match args.first() {
                     Some(V::Ref(h)) => *h,
@@ -869,6 +940,9 @@ const P_URLCONN_CODE: u32 = u32::MAX - 1011;
 const P_URLCONN_MESSAGE: u32 = u32::MAX - 1012;
 const P_URLCONN_STREAM: u32 = u32::MAX - 1013;
 const P_URLCONN_HEADERS: u32 = u32::MAX - 1014;
+const P_URLCONN_METHOD: u32 = u32::MAX - 1015;
+const P_URLCONN_PROPS: u32 = u32::MAX - 1016;
+const P_URLCONN_OUT: u32 = u32::MAX - 1017;
 
 fn urlconn_url(vm: &Vm, h: u32) -> String {
     match vm.heap().get(h) {
@@ -890,7 +964,39 @@ fn ensure_urlconn_response(vm: &mut Vm, h: u32) {
         pseudo_set(vm, h, P_URLCONN_CODE, V::I32(0));
         return;
     }
-    let result = super::http::blocking_get_full(&url);
+    let method = pseudo_get(vm, h, P_URLCONN_METHOD)
+        .and_then(|v| sv(vm, v))
+        .unwrap_or_else(|| "GET".into());
+    let mut headers: Vec<(String, String)> = Vec::new();
+    if let Some(V::Ref(list)) = pseudo_get(vm, h, P_URLCONN_PROPS) {
+        if let Some(Obj::Host {
+            state: HostState::List(items),
+            ..
+        }) = vm.heap().get(list)
+        {
+            for item in items.clone() {
+                if let Some(raw) = sv(vm, item) {
+                    if let Some((k, v)) = raw.split_once('\u{1}') {
+                        headers.push((k.to_string(), v.to_string()));
+                    }
+                }
+            }
+        }
+    }
+    if headers.is_empty() {
+        headers.push(("Accept".into(), "*/*".into()));
+    }
+    let body = match pseudo_get(vm, h, P_URLCONN_OUT) {
+        Some(V::Ref(s)) if s != 0 => match vm.heap().get(s) {
+            Some(Obj::Host {
+                state: HostState::Bytes(d, _),
+                ..
+            }) => (**d).clone(),
+            _ => Vec::new(),
+        },
+        _ => Vec::new(),
+    };
+    let result = super::http::blocking_request(&method, &url, headers, body);
     let (code, message, headers, body) = match result {
         Ok(resp) => (resp.code as i32, resp.message, resp.headers, resp.body),
         Err(_) => (0, String::new(), Vec::new(), Vec::new()),
@@ -9810,6 +9916,46 @@ mod regex_matcher_tests {
         let present = vm.heap.intern_str(guest);
         let r2 = call(&mut vm, "Ljava/io/FileInputStream;", "<init>", "(Ljava/lang/String;)V", &[V::Ref(sh2), V::Ref(present)]);
         assert!(r2.is_ok(), "existing file must open");
+    }
+
+    #[test]
+    fn urlconnection_request_method_props_and_output_body() {
+        let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(DexFile::open(bytes).unwrap()).ok().unwrap();
+        let conn = vm.alloc_host("Ljava/net/HttpURLConnection;", HostState::StrBuf("https://example.invalid/api".into()));
+        // method is stored uppercased
+        let m = jstr(&mut vm, "post");
+        call(&mut vm, "Ljava/net/HttpURLConnection;", "setRequestMethod", "(Ljava/lang/String;)V", &[V::Ref(conn), m]).ok().unwrap();
+        let stored = pseudo_get(&vm, conn, P_URLCONN_METHOD).and_then(|v| sv(&vm, v)).unwrap();
+        assert_eq!(stored, "POST");
+        // request properties round-trip case-insensitively
+        let k = jstr(&mut vm, "Content-Type");
+        let v = jstr(&mut vm, "application/json");
+        call(&mut vm, "Ljava/net/HttpURLConnection;", "setRequestProperty", "(Ljava/lang/String;Ljava/lang/String;)V", &[V::Ref(conn), k, v]).ok().unwrap();
+        let wk = jstr(&mut vm, "content-type");
+        let got = call(&mut vm, "Ljava/net/HttpURLConnection;", "getRequestProperty", "(Ljava/lang/String;)Ljava/lang/String;", &[V::Ref(conn), wk]).ok().unwrap();
+        let got = got.flatten().and_then(|v| sv(&vm, v)).unwrap_or_default();
+        assert_eq!(got, "application/json");
+        // output stream is stable and accumulates the request body
+        let s1 = call(&mut vm, "Ljava/net/HttpURLConnection;", "getOutputStream", "()Ljava/io/OutputStream;", &[V::Ref(conn)]).ok().unwrap().flatten();
+        let s2 = call(&mut vm, "Ljava/net/HttpURLConnection;", "getOutputStream", "()Ljava/io/OutputStream;", &[V::Ref(conn)]).ok().unwrap().flatten();
+        assert_eq!(s1, s2);
+        let Some(V::Ref(sh)) = s1 else { panic!("no stream") };
+        let payload = arr(&mut vm, "B", b"hello".iter().map(|b| V::I32(*b as i8 as i32)).collect());
+        stream_call(&mut vm, "write", &[V::Ref(sh), payload]).ok().unwrap();
+        let body = match vm.heap().get(sh) {
+            Some(Obj::Host { state: HostState::Bytes(d, _), .. }) => (**d).clone(),
+            _ => panic!("stream not byte-backed"),
+        };
+        assert_eq!(body, b"hello");
     }
 
     #[test]
