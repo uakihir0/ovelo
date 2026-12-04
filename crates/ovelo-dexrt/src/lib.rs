@@ -962,6 +962,8 @@ pub struct Vm {
     /// Manifest `<meta-data>` entries: (owner, name, value) — owner is
     /// the qualified activity name or "" for application-scoped entries.
     pub manifest_meta_data: Vec<(String, String, ovelo_apk::manifest::Value)>,
+    /// `JobService.enqueueWork` queues keyed by service class descriptor.
+    pub job_work: HashMap<String, std::collections::VecDeque<u32>>,
 }
 
 /// Permissions Android grants automatically at install time
@@ -1515,6 +1517,7 @@ impl Vm {
             granted_permissions: hashbrown::HashSet::new(),
             content_observers: Vec::new(),
             manifest_meta_data: Vec::new(),
+            job_work: HashMap::new(),
         };
         // Android creates the app-private sandbox before any application
         // code runs. Do the same independent of which Context wrapper the

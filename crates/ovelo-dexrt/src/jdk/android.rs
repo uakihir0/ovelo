@@ -9320,6 +9320,59 @@ fn job_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
             )))
         }
         ("Landroid/app/job/JobService;", "jobFinished") => Some(None),
+        ("Landroid/app/job/JobService;", "enqueueWork") => {
+            // enqueueWork(service, intent) — static helper; queue the
+            // intent under the service's class so dequeueWork during
+            // onStartJob hands items back in FIFO order.
+            let svc = args.first().copied().unwrap_or(V::Ref(0));
+            let intent = args.get(1).copied().unwrap_or(V::Ref(0));
+            let key = match svc {
+                V::Ref(h) if h != 0 => component_class_key(vm, svc)
+                    .or_else(|| vm.class_descriptor_of(h))
+                    .or_else(|| match vm.heap.get(h) {
+                        Some(Obj::Host { desc, .. }) => Some(desc.clone()),
+                        _ => None,
+                    })
+                    .unwrap_or_default(),
+                _ => String::new(),
+            };
+            if let V::Ref(ih) = intent {
+                if ih != 0 {
+                    vm.job_work.entry(key).or_default().push_back(ih);
+                }
+            }
+            Some(None)
+        }
+        ("Landroid/app/job/JobParameters;", "dequeueWork") => {
+            // Pop the next queued intent for the owning service and wrap
+            // it in a JobWorkItem. The parameters object carries the
+            // service key in P_TARGET (stamped by the job dispatch).
+            let key = match args.first().copied().unwrap_or(V::Ref(0)) {
+                V::Ref(h) if h != 0 => pseudo_get(vm, h, P_TARGET)
+                    .and_then(|v| sv(vm, v))
+                    .unwrap_or_default(),
+                _ => String::new(),
+            };
+            let next = vm
+                .job_work
+                .get_mut(&key)
+                .and_then(|q| q.pop_front());
+            match next {
+                Some(intent) => {
+                    let item = host(vm, "Landroid/app/job/JobWorkItem;", HostState::Empty);
+                    if let V::Ref(ih) = item {
+                        pseudo_set(vm, ih, P_DATA, V::Ref(intent));
+                    }
+                    Some(Some(item))
+                }
+                None => Some(Some(V::Ref(0))),
+            }
+        }
+        ("Landroid/app/job/JobParameters;", "completeWork") => Some(None),
+        ("Landroid/app/job/JobWorkItem;", "getIntent") => Some(Some(match args.first().copied() {
+            Some(V::Ref(h)) if h != 0 => pseudo_get(vm, h, P_DATA).unwrap_or(V::Ref(0)),
+            _ => V::Ref(0),
+        })),
         _ => None,
     })
 }
@@ -9382,6 +9435,9 @@ pub(crate) fn drain_jobs(vm: &mut Vm) {
             HostState::Map(Vec::new()),
         );
         copy_job_fields(vm, jh, ph);
+        // Stamp the service key so dequeueWork finds its FIFO queue.
+        let key = jstr(vm, &desc);
+        pseudo_set(vm, ph, P_TARGET, key);
         vm.last_job_runs.insert(desc.clone(), now_ms());
         let _ = vm.call_virtual(sh, "onStartJob", &[V::Ref(ph)]);
     }
@@ -17028,6 +17084,72 @@ mod host_field_tests {
     }
     use ovelo_dex::testdex::*;
     use hashbrown::HashMap;
+
+    #[test]
+    fn job_work_enqueue_dequeues_fifo_and_wraps_intent() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let svc = vm.alloc_host("Ltest/WorkService;", HostState::Empty);
+        let i1 = vm.alloc_host("Landroid/content/Intent;", HostState::Empty);
+        let i2 = vm.alloc_host("Landroid/content/Intent;", HostState::Empty);
+        for intent in [i1, i2] {
+            crate::jdk::call(
+                &mut vm,
+                "Landroid/app/job/JobService;",
+                "enqueueWork",
+                "(Landroid/app/job/JobService;Landroid/content/Intent;)V",
+                &[V::Ref(svc), V::Ref(intent)],
+            ).ok();
+        }
+        let key = crate::jdk::jstr(&mut vm, "Ltest/WorkService;");
+        let params = vm.alloc_host("Landroid/app/job/JobParameters;", HostState::Empty);
+        pseudo_set(&mut vm, params, P_TARGET, key);
+        // FIFO order preserved and intents wrapped in JobWorkItem
+        for expect in [i1, i2] {
+            let r = crate::jdk::call(
+                &mut vm,
+                "Landroid/app/job/JobParameters;",
+                "dequeueWork",
+                "()Landroid/app/job/JobWorkItem;",
+                &[V::Ref(params)],
+            );
+            let Some(V::Ref(item)) = r.ok().flatten().flatten() else {
+                panic!("dequeueWork returned nothing")
+            };
+            assert!(item != 0);
+            let got = crate::jdk::call(
+                &mut vm,
+                "Landroid/app/job/JobWorkItem;",
+                "getIntent",
+                "()Landroid/content/Intent;",
+                &[V::Ref(item)],
+            );
+            match got.ok().flatten().flatten() {
+                Some(V::Ref(g)) if g == expect => {}
+                _ => panic!("JobWorkItem intent mismatch"),
+            }
+        }
+        // queue drains to null
+        let r = crate::jdk::call(
+            &mut vm,
+            "Landroid/app/job/JobParameters;",
+            "dequeueWork",
+            "()Landroid/app/job/JobWorkItem;",
+            &[V::Ref(params)],
+        );
+        match r.ok().flatten().flatten() {
+            Some(V::Ref(0)) => {}
+            _ => panic!("drained queue must yield null"),
+        }
+    }
 
     #[test]
     fn content_provider_mutation_routing_reaches_guest_provider() {
