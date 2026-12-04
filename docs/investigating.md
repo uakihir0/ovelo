@@ -1196,3 +1196,21 @@ in the post-OK window — a NullPointerException/UninitializedProperty
 right after the checkbox reads is the signature of (a); no throw at
 all points to (b) or to validateAndApprove actually running and being
 mtrace-invisible.
+
+## cont.292 — TRACE_THROW probe: no validation exceptions; hypothesis (a) NPE eliminated
+
+kp19 vault-script + TRACE_THROW: the only post-boot throws are (1)
+JobCancellationException in PasswordEntropy coroutines — normal
+structured-concurrency cancellation (each keystroke cancels the
+previous entropy job), (2) emoji font-provider RuntimeException and
+sqlite callback noise — both irrelevant. NO NullPointerException or
+UninitializedPropertyAccessException anywhere near the validation
+window — hypothesis (a) eliminated: the viewmodel getter does not NPE.
+Remaining: (b) the validateAndApprove virtual resolution itself fails
+silently as E::Vm (invisible to TRACE_THROW since it is not a dex
+throwable — check with OVELO_VMTHROW/vmerr instrumentation in the
+post-OK window), or the method DOES invoke and fails deeper inside the
+viewmodel coroutine chain. ALSO NOTED: vmerr `onCreatePanelMenu
+unresolved` — the activity panel-menu dex resolution leaf still
+present (cont.274 census item — Activity panel-menu hooks were the #2
+true-stub hit); worth fixing as a standalone census item.
