@@ -1090,3 +1090,14 @@ materialfiles 416a119b).
 
 Remaining #161 inventory: legacy actionbar tabs, coordinator scrolling
 layouts, document-picker MIME type filtering.
+
+## Document picker MIME type filtering (main pending)
+
+The SAF picker now reads the intent's `setType` pattern and passes the
+matching macOS UTI to the open panel's `of type` filter (`image/*` →
+`public.image`, `application/pdf` → `com.adobe.pdf`, `audio/*`,
+`video/*`, `text/*`); unknown or `*/*` patterns leave the panel
+unfiltered. Verified: 103/103 dexrt tests green incl.
+`mime_to_uti_maps_common_patterns`; canonical pixels unchanged. That
+completes the small picker inventory item; remaining #161 salvage:
+legacy actionbar tabs, coordinator scrolling layouts.
