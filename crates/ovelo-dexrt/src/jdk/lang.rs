@@ -1318,10 +1318,30 @@ fn prim(vm: &Vm, v: V) -> V {
 }
 
 fn compare_prims(a: V, b: V) -> std::cmp::Ordering {
+    use std::cmp::Ordering::*;
     if matches!(a, V::F32(_) | V::F64(_)) || matches!(b, V::F32(_) | V::F64(_)) {
-        f64v(a)
-            .partial_cmp(&f64v(b))
-            .unwrap_or(std::cmp::Ordering::Greater)
+        // Java floating compareTo: NaN is the greatest value and equals
+        // itself, and -0.0 is less than +0.0 — neither falls out of the
+        // IEEE partial order.
+        let (x, y) = (f64v(a), f64v(b));
+        match (x.is_nan(), y.is_nan()) {
+            (true, true) => Equal,
+            (true, false) => Greater,
+            (false, true) => Less,
+            _ => {
+                if x == y {
+                    if x == 0.0 && x.is_sign_negative() != y.is_sign_negative() {
+                        if x.is_sign_negative() { Less } else { Greater }
+                    } else {
+                        Equal
+                    }
+                } else if x < y {
+                    Less
+                } else {
+                    Greater
+                }
+            }
+        }
     } else if matches!(a, V::I64(_)) || matches!(b, V::I64(_)) {
         i64v(a).cmp(&i64v(b))
     } else {
