@@ -1132,3 +1132,11 @@ validateAndApprove is a VIEWMODEL call — its outcome travels by
 LiveData/coroutine back to the fragment, so even a passing validation
 needs the coroutine continuation to fire confirmMainCredential (line
 607) — tying the final leaf back to coroutine-resumption health.
+
+## cont.288 addendum — findViewById structurally sound
+
+P_VIEW_ID is assigned during dex inflation from the XML android:id
+attr (view.rs ~12419) and setId has a host arm; find_in_tree compares
+view_id correctly. Verification point (a) is therefore structurally
+implemented — if validation reads empty passwords the cause is more
+likely the getText path (b) or coroutine continuation (c).
