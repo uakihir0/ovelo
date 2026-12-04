@@ -688,3 +688,19 @@ further symptom-level work.
   (mach_msg2_trap/workq dominate, zero ovelo frames in the top rows) —
   the residual is choreographer frame cadence, not spin.
 - Regression test pins the boolean paint round-trips (69/69).
+
+### 2026-12-04 guard-lie audit: Calendar/SQLite/Collator + SimpleDateFormat parse contract
+- `Calendar` lenient/firstDayOfWeek/minimalDaysInFirstWeek round-trip
+  through pseudo-slots (defaults lenient=true, fdow=Sunday, minimal=1).
+- `SQLiteDatabase` maximumSize/pageSize/writeAheadLogging round-trip.
+- `Collator` strength/decomposition round-trip; `compare` honors
+  PRIMARY as case-insensitive ordinal comparison (TERTIARY default
+  restored — the constant-zero getter previously reported PRIMARY for
+  every collator, making strength-based sort guards lie).
+- `SimpleDateFormat.parse` now throws `ParseException` when the input
+  does not match the pattern instead of silently falling back to the
+  lenient generic parse; `setLenient(false)` enables range validation
+  (day-of-month, hour, minute, second). The ParsePosition overload
+  reports failure as a null return per contract.
+- Regression tests pin the Collator round-trip and PRIMARY/TERTIARY
+  compare semantics (72/72).
