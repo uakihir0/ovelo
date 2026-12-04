@@ -2274,8 +2274,10 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
         .is_some_and(|o| *o == 0 || *o == 6 || *o == 8);
     let mut presenter = ovelo_host::Presenter::new();
     let (pw, ph) = if landscape { (1280, 720) } else { (720, 1280) };
-    let ss = ovelo_host::SS;
-    let sid = presenter.attach(3, pw * ss, ph * ss)?;
+    // The window's first resize (in `resumed`) immediately re-sizes the
+    // surface to physical×SS — attaching at the unscaled guess keeps the
+    // boot-time measure consistent with the converged size.
+    let sid = presenter.attach(3, pw, ph)?;
     let win = ovelo_host::HostWindow::new(&disp(&rec.app.package), sid, presenter, landscape);
     // Fallback demo tree when the Activity wasn't dispatched (e.g. class
     // missing): proves the render+tap path without a guest.
