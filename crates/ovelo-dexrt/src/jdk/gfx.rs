@@ -1776,7 +1776,53 @@ fn canvas_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
             }
             Some(None)
         }
-        // No-op or non-recordable transforms: clipPath/drawVertices/drawPatch.
+        // clipPath approximates the contour with its bounding box —
+        // exact for the rect/roundrect clips compose issues everywhere,
+        // slightly permissive at rounded corners. The clip stack is
+        // rect-based, so path-precise clipping is not representable.
+        "clipPath" => {
+            if let (V::Ref(h), V::Ref(ph)) = (this, arg(args, 1)) {
+                if ph != 0 {
+                    if let Some((cmds, _)) = path_clone(vm, ph) {
+                        let mut pts: Vec<(f32, f32)> = Vec::new();
+                        for c in &cmds {
+                            match *c {
+                                PathCmd::MoveTo { x, y } | PathCmd::LineTo { x, y } => {
+                                    pts.push((x, y))
+                                }
+                                PathCmd::QuadTo { cx, cy, x, y } => {
+                                    pts.push((cx, cy));
+                                    pts.push((x, y));
+                                }
+                                PathCmd::CubicTo {
+                                    cx1,
+                                    cy1,
+                                    cx2,
+                                    cy2,
+                                    x,
+                                    y,
+                                } => {
+                                    pts.push((cx1, cy1));
+                                    pts.push((cx2, cy2));
+                                    pts.push((x, y));
+                                }
+                                PathCmd::Close => {}
+                            }
+                        }
+                        if !pts.is_empty() {
+                            let l = pts.iter().map(|p| p.0).fold(f32::INFINITY, f32::min);
+                            let t = pts.iter().map(|p| p.1).fold(f32::INFINITY, f32::min);
+                            let r = pts.iter().map(|p| p.0).fold(f32::NEG_INFINITY, f32::max);
+                            let b = pts.iter().map(|p| p.1).fold(f32::NEG_INFINITY, f32::max);
+                            canvas_clip_intersect(vm, h, l, t, r, b);
+                            rec(vm, this, CanvasOp::ClipRect { l, t, r, b });
+                        }
+                    }
+                }
+            }
+            Some(Some(V::I32(1)))
+        }
+        // No-op or non-recordable transforms: drawVertices/drawPatch.
         _ => None,
     })
 }
