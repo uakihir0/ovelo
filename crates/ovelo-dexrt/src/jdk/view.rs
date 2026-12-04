@@ -14137,6 +14137,9 @@ pub(crate) fn dispatch_key(
         .iter()
         .rev()
         .find_map(|r| focused_edit_text(vm, *r, 0));
+    if crate::dbg_flag("OVELO_KEYDBG") {
+        eprintln!("[keydbg] scan a{action} code{keycode} focused_edit={focused_edit:?}");
+    }
     if let Some(view) = focused_edit {
         if action == 1 && keycode == 66 {
             if crate::dbg_flag("OVELO_KEYDBG") {
