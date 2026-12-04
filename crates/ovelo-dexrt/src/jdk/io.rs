@@ -3880,8 +3880,16 @@ fn simple_format_impl(vm: &mut Vm, fmt: &str, args: &[V]) -> String {
                 }
             }
         }
+        // `%<` reuses the previous conversion's argument — log timestamp
+        // patterns (`%tF %<tT`) rely on it.
+        let reuse = width_spec.starts_with('<');
+        if reuse {
+            width_spec = &width_spec[1..];
+        }
         let (v, consumed) = if let Some(ai) = arg_i {
             (args.get(ai).copied().unwrap_or(V::Ref(0)), false)
+        } else if reuse && i > 0 {
+            (args.get(i - 1).copied().unwrap_or(V::Ref(0)), false)
         } else {
             (args.get(i).copied().unwrap_or(V::Ref(0)), true)
         };
@@ -4072,8 +4080,49 @@ fn simple_format_impl(vm: &mut Vm, fmt: &str, args: &[V]) -> String {
                 }
             }
             't' | 'T' => {
-                chars.next(); // eat date suffix char
-                "0".to_string()
+                // Java date/time conversions: the suffix letter selects
+                // the field. The argument is epoch millis (Long); Date
+                // objects resolve through their host slot. Modeled in
+                // UTC, matching the runtime's zone convention.
+                let suffix = chars.next().unwrap_or('s');
+                let ms = i64v(match v {
+                    V::Ref(h) => slot_of(vm, h).unwrap_or(v),
+                    _ => v,
+                });
+                let (y, mo, d, h, mi, s, milli) = crate::jdk::time::ms_fields(ms);
+                match suffix {
+                    'Y' => format!("{y:04}"),
+                    'y' => format!("{:02}", y.rem_euclid(100)),
+                    'm' => format!("{mo:02}"),
+                    'd' => format!("{d:02}"),
+                    'e' => format!("{d}"),
+                    'H' => format!("{h:02}"),
+                    'M' => format!("{mi:02}"),
+                    'S' => format!("{s:02}"),
+                    'L' => format!("{milli:03}"),
+                    'N' => format!("{:09}", milli * 1_000_000),
+                    'p' => if h < 12 { "am".into() } else { "pm".into() },
+                    'I' => {
+                        let h12 = if h % 12 == 0 { 12 } else { h % 12 };
+                        format!("{h12:02}")
+                    }
+                    'k' => format!("{h}"),
+                    'l' => {
+                        let h12 = if h % 12 == 0 { 12 } else { h % 12 };
+                        format!("{h12}")
+                    }
+                    'R' => format!("{h:02}:{mi:02}"),
+                    'T' => format!("{h:02}:{mi:02}:{s:02}"),
+                    'r' => {
+                        let h12 = if h % 12 == 0 { 12 } else { h % 12 };
+                        let ap = if h < 12 { "AM" } else { "PM" };
+                        format!("{h12:02}:{mi:02}:{s:02} {ap}")
+                    }
+                    'D' => format!("{mo:02}/{d:02}/{:02}", y.rem_euclid(100)),
+                    'F' => format!("{y:04}-{mo:02}-{d:02}"),
+                    's' => format!("{}", ms.div_euclid(1000)),
+                    _ => String::new(),
+                }
             }
             _ => v_to_s(vm, v),
         };
@@ -9349,6 +9398,25 @@ mod format_tests {
         assert_eq!(
             simple_format(&mut vm, "%8.2f", &[V::F64(3.14159)]),
             "    3.14"
+        );
+        // date/time conversions — epoch millis in UTC
+        // Java consumes one argument per conversion — `%<` reuses the
+        // previous one; apps pass the millis for each field group.
+        assert_eq!(
+            simple_format(
+                &mut vm,
+                "%tF %tT",
+                &[V::I64(1_700_000_000_000), V::I64(1_700_000_000_000)]
+            ),
+            "2023-11-14 22:13:20"
+        );
+        assert_eq!(
+            simple_format(&mut vm, "%tY/%tm/%td", &[V::I64(0)]),
+            "1970/01/01"
+        );
+        assert_eq!(
+            simple_format(&mut vm, "%tF %<tT", &[V::I64(1_700_000_000_000)]),
+            "2023-11-14 22:13:20"
         );
         assert_eq!(simple_format(&mut vm, "%d", &[V::I32(42)]), "42");
     }
