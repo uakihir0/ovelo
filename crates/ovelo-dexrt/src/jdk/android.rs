@@ -10433,6 +10433,29 @@ fn network_call(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &[V]) -> 
                 .collect();
             Some(Some(arr(vm, "I", vals)))
         }
+        ("Landroid/net/NetworkRequest;", "canBeSatisfiedBy") => {
+            // AOSP: the offered capabilities satisfy the request when
+            // every required capability bit is present and, where the
+            // request constrains transports, at least one transport
+            // overlaps. androidx.work's SharedNetworkCallback gates ALL
+            // network-constrained work on this — unimplemented, it
+            // answered false for everything and ConstraintsNotMet
+            // cancelled tasks.org's BackupWork/RefreshWork into an
+            // endless reschedule loop.
+            let bits_of = |vm: &crate::Vm, v: V, key: u32, fallback: i32| match v {
+                V::Ref(h) if h != 0 => pseudo_get(vm, h, key).map(i32v).unwrap_or(fallback),
+                _ => fallback,
+            };
+            let req = args.first().copied().unwrap_or(V::Ref(0));
+            let caps = args.get(1).copied().unwrap_or(V::Ref(0));
+            let req_caps = bits_of(vm, req, P_NET_CAPS, 0);
+            let req_transports = bits_of(vm, req, P_NET_TRANSPORTS, 0);
+            let off_caps = bits_of(vm, caps, P_NET_CAPS, (1 << 11) | (1 << 12) | (1 << 16));
+            let off_transports = bits_of(vm, caps, P_NET_TRANSPORTS, 1 << 1);
+            let satisfied = (req_caps & !off_caps) == 0
+                && (req_transports == 0 || (req_transports & off_transports) != 0);
+            Some(Some(V::I32(satisfied as i32)))
+        }
         ("Landroid/net/NetworkRequest;", "getNetworkCapabilities") => {
             let caps = host(vm, "Landroid/net/NetworkCapabilities;", HostState::Empty);
             if let (Some(&V::Ref(req)), V::Ref(caps_h)) = (args.first(), caps) {
@@ -17904,6 +17927,62 @@ mod host_field_tests {
     fn raw_fd_of(path: &std::path::Path) -> i32 {
         use std::os::unix::io::IntoRawFd;
         std::fs::File::open(path).unwrap().into_raw_fd()
+    }
+
+    // NetworkRequest.canBeSatisfiedBy: unimplemented, it answered false
+    // for everything — androidx.work's SharedNetworkCallback gates all
+    // network-constrained work on it, so ConstraintsNotMet cancelled
+    // tasks.org's BackupWork/RefreshWork into a reschedule loop.
+    #[test]
+    fn network_request_can_be_satisfied_by_capability_bits() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Landroid/view/View;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let req = vm.alloc_host("Landroid/net/NetworkRequest;", HostState::Empty);
+        // require INTERNET (12) like androidx.work's constraint controller
+        pseudo_set(&mut vm, req, P_NET_CAPS, V::I32(1 << 12));
+        let offered = vm.alloc_host("Landroid/net/NetworkCapabilities;", HostState::Empty);
+        // no pseudo bits: falls back to the host default (INTERNET+VALIDATED)
+        let satisfied = network_call(
+            &mut vm,
+            "Landroid/net/NetworkRequest;",
+            "canBeSatisfiedBy",
+            "(Landroid/net/NetworkCapabilities;)Z",
+            &[V::Ref(req), V::Ref(offered)],
+        );
+        assert!(
+            matches!(satisfied, Some(Some(V::I32(1)))),
+            "INTERNET requirement must be satisfied by the host network"
+        );
+        // a requirement the host lacks (MMS=0) must not be satisfied
+        pseudo_set(&mut vm, req, P_NET_CAPS, V::I32(1));
+        let unsatisfied = network_call(
+            &mut vm,
+            "Landroid/net/NetworkRequest;",
+            "canBeSatisfiedBy",
+            "(Landroid/net/NetworkCapabilities;)Z",
+            &[V::Ref(req), V::Ref(offered)],
+        );
+        assert!(matches!(unsatisfied, Some(Some(V::I32(0)))));
+        // transport constraint: request wifi-only, offered cellular-only fails
+        pseudo_set(&mut vm, req, P_NET_CAPS, V::I32(0));
+        pseudo_set(&mut vm, req, P_NET_TRANSPORTS, V::I32(1 << 1));
+        pseudo_set(&mut vm, offered, P_NET_TRANSPORTS, V::I32(1));
+        let transport_miss = network_call(
+            &mut vm,
+            "Landroid/net/NetworkRequest;",
+            "canBeSatisfiedBy",
+            "(Landroid/net/NetworkCapabilities;)Z",
+            &[V::Ref(req), V::Ref(offered)],
+        );
+        assert!(matches!(transport_miss, Some(Some(V::I32(0)))));
     }
 
     // Connectivity callbacks must never be delivered inline inside

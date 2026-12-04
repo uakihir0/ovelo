@@ -917,6 +917,14 @@ fn dispatch_task(vm: &mut Vm, r: u32) -> std::result::Result<Option<V>, ovelo_er
         let caps = pseudo_get(vm, r, P_NETCB_CAPS).unwrap_or(V::Ref(0));
         let _ = vm.call_virtual(cb, "onAvailable", &[network]);
         let _ = vm.call_virtual(cb, "onCapabilitiesChanged", &[network, caps]);
+        // Real Android completes the initial callback state with
+        // onBlockedStatusChanged — androidx.work's SharedNetworkCallback
+        // refuses to dispatch ANY constraint state while isBlocked is
+        // still null ("Not dispatching constraint state yet"), so the
+        // 1000ms fallback synthesized ConstraintsNotMet and every
+        // network-constrained work item churned in a cancel/reschedule
+        // loop. The host is never metered/blocked: always false.
+        let _ = vm.call_virtual(cb, "onBlockedStatusChanged", &[network, V::I32(0)]);
         return Ok(None);
     }
     if let Some(V::Ref(target)) = pseudo_get(vm, r, P_FUTURE_TARGET) {
