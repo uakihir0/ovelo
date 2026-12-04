@@ -1234,7 +1234,7 @@ fn yearmonth_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
             HostState::Millis(days_from_civil(y, mo, 1) * 86_400_000),
         )
     };
-    if matches!(name, "now" | "of" | "parse") {
+    if matches!(name, "now" | "of" | "parse" | "from") {
         return Ok(match name {
             "now" => {
                 let (y, mo, ..) = ms_fields(now_ms());
@@ -1246,6 +1246,13 @@ fn yearmonth_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
                     Some(V::Ref(h)) => month_of(vm, V::Ref(*h)) as i64,
                     _ => i64v(args.get(1).copied().unwrap_or(V::I32(1))),
                 };
+                Some(Some(ym_host(vm, y, mo)))
+            }
+            "from" => {
+                // from(TemporalAccessor) — the common cases are other
+                // java.time host objects carrying epoch millis.
+                let ms = millis_of(vm, args.first().copied().unwrap_or(V::Ref(0)));
+                let (y, mo, ..) = ms_fields(ms);
                 Some(Some(ym_host(vm, y, mo)))
             }
             _ => {

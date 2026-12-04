@@ -2296,6 +2296,18 @@ fn paint_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
         }
         "getTypeface" => Some(Some(V::Ref(0))),
         "getStrokeMiter" => Some(Some(V::F32(1.0))),
+        // Android defaults: BUTT cap / MITER join. Compose reads these
+        // while configuring stroke drawing — nulls crash the pass.
+        "getStrokeCap" => Some(Some(crate::jdk::lang::enum_const(
+            vm,
+            "Landroid/graphics/Paint$Cap;",
+            "BUTT",
+        ))),
+        "getStrokeJoin" => Some(Some(crate::jdk::lang::enum_const(
+            vm,
+            "Landroid/graphics/Paint$Join;",
+            "MITER",
+        ))),
         "getShader" | "getMaskFilter" | "getPathEffect" | "getXfermode" => Some(Some(V::Ref(0))),
         "setBlendMode" => {
             pseudo_set(vm, h, PK_BLEND, arg(args, 1));

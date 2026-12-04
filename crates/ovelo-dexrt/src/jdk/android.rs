@@ -7894,6 +7894,18 @@ fn textutils_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
             Some(Some(V::I32(eq as i32)))
         }
         "replace" | "formatSimple" => Some(args.first().copied()),
+        "getLayoutDirectionFromLocale" => {
+            // RTL for Arabic/Hebrew/Persian/Urdu-script locales, else LTR.
+            let loc = sv(vm, args.first().copied().unwrap_or(V::Ref(0)))
+                .unwrap_or_default()
+                .to_lowercase();
+            let rtl = loc.starts_with("ar")
+                || loc.starts_with("he")
+                || loc.starts_with("iw")
+                || loc.starts_with("fa")
+                || loc.starts_with("ur");
+            Some(Some(V::I32(rtl as i32)))
+        }
         "expandTemplate" => {
             // AOSP semantics: scan for '^' — '^^' collapses to one
             // caret, '^N' (digit 1-9) substitutes the vararg values[N-1].
