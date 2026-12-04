@@ -1233,3 +1233,25 @@ setOnClickListener sets P_LISTENER, and the click dispatch checks
 custom listeners BEFORE the synthetic dialog-button branch. Tests
 160/160. Verification probe running; earlier probes show full input
 chain healthy — this was the last missing link by static analysis.
+
+## cont.294 — onShow fix landed but rewiring does not engage (kp21)
+
+kp21 with the fix in the binary: the OK click STILL falls through to
+the synthetic-button path (`dialog-button which-1 listener=16463` —
+the scanned empty lambda) with no custom-listener precedence — the
+onShow rewiring never landed a P_LISTENER on the button. Unverified
+links in priority order: (1) does the dex `setOnShowListener` call even
+reach the new host arm — androidx AlertDialog inherits through
+AppCompatDialog/ComponentDialog and the registration may dispatch to a
+different class key than the android/app/Dialog match arm; (2) does
+the invocation site actually execute — the insert anchored at the
+button-building tail of the show path, verify that path runs for
+content-bearing dialogs and not only the synthetic fallback; (3) does
+`getButton(-1)` return the SAME host object the click walk hits — if
+the panel rebuilds buttons per layout pass, the rewired object is
+detached and replaced by a fresh unwired one (P_LISTENER lost across
+rebuilds — the scan-and-rebuild runs on every dialog_show/layout);
+(4) does the onShow lambda itself throw before rewiring (silent
+`let _`). NEXT PROBE: FRAGDBG+TOUCHDBG plus a targeted eprintln in the
+setOnShowListener arm and at the onShow invocation — one run settles
+(1)/(2)/(4) directly.
