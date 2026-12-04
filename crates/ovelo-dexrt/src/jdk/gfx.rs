@@ -5214,6 +5214,50 @@ mod tests {
         }
     }
 
+    // Regression test for the guard-lie batch: boolean paint properties
+    // must round-trip — constant getters made compose's configurePaint
+    // `!=` guards lie in both directions (writes skipped or redundant).
+    #[test]
+    fn boolean_paint_properties_round_trip() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Landroid/graphics/Paint;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let h = vm.alloc_instance_raw("Landroid/graphics/Paint;").unwrap();
+        for (setter, getter) in [
+            ("setDither", "isDither"),
+            ("setFilterBitmap", "isFilterBitmap"),
+            ("setLinearText", "isLinearText"),
+            ("setSubpixelText", "isSubpixelText"),
+            ("setElegantTextHeight", "isElegantTextHeight"),
+        ] {
+            // Android default is false for all five.
+            let before = call(&mut vm, "Landroid/graphics/Paint;", getter, "()Z", &[V::Ref(h)]);
+            match before {
+                Ok(Some(Some(V::I32(0)))) => {}
+                other => panic!("{getter} default not false"),
+            }
+            call(&mut vm, "Landroid/graphics/Paint;", setter, "(Z)V", &[V::Ref(h), V::I32(1)]).ok();
+            let after = call(&mut vm, "Landroid/graphics/Paint;", getter, "()Z", &[V::Ref(h)]);
+            match after {
+                Ok(Some(Some(V::I32(1)))) => {}
+                other => panic!("{getter} did not round-trip true"),
+            }
+            call(&mut vm, "Landroid/graphics/Paint;", setter, "(Z)V", &[V::Ref(h), V::I32(0)]).ok();
+            let off = call(&mut vm, "Landroid/graphics/Paint;", getter, "()Z", &[V::Ref(h)]);
+            match off {
+                Ok(Some(Some(V::I32(0)))) => {}
+                other => panic!("{getter} did not round-trip false"),
+            }
+        }
+    }
+
     #[test]
     fn stroke_cap_join_round_trip() {
         let (bytes, _ix) = build(&[C {
