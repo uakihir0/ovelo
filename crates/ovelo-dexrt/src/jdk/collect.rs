@@ -3908,7 +3908,32 @@ fn objects_static(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
         }
         "isNull" => Some(Some(V::I32(is_null(args[0]) as i32))),
         "nonNull" => Some(Some(V::I32((!is_null(args[0])) as i32))),
-        "checkIndex" | "checkFromIndexSize" | "checkFromToIndex" => Some(Some(V::I32(0))),
+        "checkIndex" | "checkFromIndexSize" | "checkFromToIndex" => {
+            // Objects.check* throw IndexOutOfBoundsException out of range —
+            // kotlin's stdlib bounds checks route through these, so
+            // returning 0 unconditionally disabled every one of them.
+            let (bad, ret) = match name {
+                "checkIndex" => {
+                    let (i, len) = (i32v(args[0]), i32v(args[1]));
+                    (i < 0 || i >= len, args[0])
+                }
+                "checkFromIndexSize" => {
+                    let (f, sz, len) = (i32v(args[0]), i32v(args[1]), i32v(args[2]));
+                    (f < 0 || sz < 0 || (f as i64) + (sz as i64) > len as i64, args[0])
+                }
+                _ => {
+                    let (f, t, len) = (i32v(args[0]), i32v(args[1]), i32v(args[2]));
+                    (f < 0 || t < f || t > len, args[0])
+                }
+            };
+            if bad {
+                return Err(vm.throw_builtin(
+                    "Ljava/lang/IndexOutOfBoundsException;",
+                    &format!("{name} out of range"),
+                ));
+            }
+            Some(Some(ret))
+        }
         "compare" => Some(Some(V::I32(natural_cmp(vm, args[0], args[1])))),
         _ => None,
     })
