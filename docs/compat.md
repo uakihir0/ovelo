@@ -1571,3 +1571,9 @@ sorted/distinct were pass-throughs and min/max answered with the first
 element — stream pipelines silently emitted encounter order. Now stable
 comparator-aware sort, first-occurrence dedupe, true extremes.
 141/141 dexrt green, canonical pixels maintained.
+
+## Stream.reduce (correctness)
+
+Multi-element folds returned the stream object itself. Now a real fold
+(seeded/unseeded/empty per contract). 142/142 dexrt green, canonical
+pixels maintained.
