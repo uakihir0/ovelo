@@ -679,14 +679,23 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
         })),
         "isEmpty" => Some(V::I32(t.is_empty() as i32)),
         "charAt" => {
-            // TODO(strict): the throw regressed OpenSudoku to a blank
-            // window (compat.md) — indexing-basis investigation needed
-            // before re-enabling. Legacy lenient NUL fallback retained.
-            let ci = i32v(args[1]) as usize;
+            // Java indexes UTF-16 code units — non-BMP text like the
+            // puzzle-menu emoji yields surrogate halves, and the bound
+            // is the UTF-16 length (matching `length`). Scalar indexing
+            // made valid indexes throw (OpenSudoku blank window).
+            let cii = i32v(args[1]);
+            let u16len = t.encode_utf16().count();
+            if cii < 0 || cii as usize >= u16len {
+                return Err(vm.throw_builtin(
+                    "Ljava/lang/StringIndexOutOfBoundsException;",
+                    &format!("index {cii}, length {u16len}"),
+                ));
+            }
+            let ci = cii as usize;
             let r = if t.is_ascii() {
-                t.as_bytes().get(ci).map(|&b| b as i32).unwrap_or(0)
+                t.as_bytes()[ci] as i32
             } else {
-                t.chars().nth(ci).map(|c| c as i32).unwrap_or(0)
+                t.encode_utf16().nth(ci).map(|u| u as i32).unwrap_or(0)
             };
             if std::env::var("OVELO_STRDBG").is_ok() && t.len() < 40 {
                 eprintln!(
