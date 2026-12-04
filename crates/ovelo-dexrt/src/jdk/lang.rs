@@ -1750,13 +1750,18 @@ fn boxed_call(
         "signum" => Some(Some(V::I32(i32v(args[0]).signum()))),
         "compare" | "compareUnsigned" => {
             let c = if name == "compareUnsigned" {
-                (i32v(args[0]) as u32).cmp(&(i32v(args[1]) as u32))
+                // Width follows the receiver class — Long.compareUnsigned
+                // compares u64s, narrowing to u32 corrupts large values.
+                if class == "Ljava/lang/Long;" {
+                    (i64v(args[0]) as u64).cmp(&(i64v(args[1]) as u64))
+                } else {
+                    (i32v(args[0]) as u32).cmp(&(i32v(args[1]) as u32))
+                }
+            } else if matches!(args[0], V::F64(_) | V::F32(_)) {
+                // Same NaN/±0 ordering contract as the virtual compareTo.
+                compare_prims(args[0], args[1])
             } else if matches!(args[0], V::I64(_)) {
                 i64v(args[0]).cmp(&i64v(args[1]))
-            } else if matches!(args[0], V::F64(_) | V::F32(_)) {
-                f64v(args[0])
-                    .partial_cmp(&f64v(args[1]))
-                    .unwrap_or(std::cmp::Ordering::Equal)
             } else {
                 i32v(args[0]).cmp(&i32v(args[1]))
             };
