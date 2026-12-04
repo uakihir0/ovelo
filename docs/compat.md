@@ -1589,3 +1589,7 @@ canonical pixels maintained.
 ## Stream.collect (correctness)
 
 Mutable reduction returned the stream itself. Now folds into the supplier container. 144/144 dexrt green, canonical pixels maintained.
+
+## CompletableFuture.thenCompose/handle (correctness)
+
+No-op fallback returned the source future. Now real chaining with one-level flattening. 145/145 dexrt green, canonical pixels maintained.
