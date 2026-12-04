@@ -3688,6 +3688,13 @@ fn rx_expand_replacement(t: &[char], m: &[Option<usize>], rep: &str) -> String {
     let rep_chars: Vec<char> = rep.chars().collect();
     let mut i = 0;
     while i < rep_chars.len() {
+        // Backslash escapes the next character literally — Java's
+        // replacement-language quoting, produced by quoteReplacement.
+        if rep_chars[i] == '\\' && i + 1 < rep_chars.len() {
+            out.push(rep_chars[i + 1]);
+            i += 2;
+            continue;
+        }
         if rep_chars[i] == '$' && i + 1 < rep_chars.len() {
             if rep_chars[i + 1] == '{' {
                 if let Some(close) = rep_chars[i + 2..].iter().position(|c| *c == '}') {
@@ -3928,7 +3935,25 @@ fn matcher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             };
             Some(Some(jstr(vm, &out)))
         }
-        "quoteReplacement" => Some(args.first().copied()),
+        // quoteReplacement escapes the two metacharacters of the
+        // replacement language — `\` and `$` — so the expansion
+        // treats the input literally. Was a pass-through: any
+        // replacement containing either corrupted the output.
+        "quoteReplacement" => {
+            let lit = args
+                .first()
+                .copied()
+                .and_then(|v| sv(vm, v))
+                .unwrap_or_default();
+            let mut q = String::with_capacity(lit.len() + 4);
+            for c in lit.chars() {
+                if c == '\\' || c == '$' {
+                    q.push('\\');
+                }
+                q.push(c);
+            }
+            Some(Some(jstr(vm, &q)))
+        }
         "reset" => {
             pseudo_set(vm, h, P_RX_APPEND_POS, V::I32(0));
             Some(Some(args[0]))
