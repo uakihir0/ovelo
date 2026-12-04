@@ -1621,3 +1621,7 @@ Classification into key-bucketed list maps. 152/152 dexrt green, canonical pixel
 ## NumberFormat.parseObject (correctness)
 
 Constant null failed every parse. Leading-numeric parsing implemented. 153/153 dexrt green, canonical pixels maintained.
+
+## NumberFormat.parse (correctness)
+
+Fed into the date parser — numeric input answered garbage. Now parses numbers. 153/153 dexrt green, canonical pixels maintained.
