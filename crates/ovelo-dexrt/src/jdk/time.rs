@@ -1491,3 +1491,45 @@ fn localdatetime_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V
         _ => None,
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ovelo_dex::testdex::*;
+
+    #[test]
+    fn calendar_lenient_and_first_day_round_trip() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ljava/util/Calendar;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let h = vm.alloc_instance_raw("Ljava/util/Calendar;").unwrap();
+        for (setter, getter, default) in [
+            ("setLenient", "isLenient", 1),
+            ("setFirstDayOfWeek", "getFirstDayOfWeek", 1),
+            ("setMinimalDaysInFirstWeek", "getMinimalDaysInFirstWeek", 1),
+        ] {
+            let sig_g = format!("(){{Z,I}}");
+            let gsig = if getter == "isLenient" { "()Z" } else { "()I" };
+            let before = call(&mut vm, "Ljava/util/Calendar;", getter, gsig, &[V::Ref(h)]);
+            match before {
+                Ok(Some(Some(V::I32(x)))) if x == default => {}
+                other => panic!("{getter} default mismatch: got"),
+            }
+            let (ssig, sval) = if setter == "setLenient" { ("(Z)V", 0) } else { ("(I)V", 4) };
+            call(&mut vm, "Ljava/util/Calendar;", setter, ssig, &[V::Ref(h), V::I32(sval)]).ok();
+            let after = call(&mut vm, "Ljava/util/Calendar;", getter, gsig, &[V::Ref(h)]);
+            let want = if getter == "isLenient" { 0 } else { 4 };
+            match after {
+                Ok(Some(Some(V::I32(x)))) if x == want => {}
+                other => panic!("{getter} did not round-trip"),
+            }
+        }
+    }
+}
