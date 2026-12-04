@@ -3146,9 +3146,11 @@ pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, frame: u32, win_w: i32,
             vm.release_view_posts_after_layout();
         }
         ovelo_dexrt::fire_pre_draw(vm, root);
-        if drove {
-            ovelo_dexrt::fire_global_layout(vm, root);
-        }
+        // Fire OnGlobalLayoutListener whenever the pass ran, not only when
+        // a root re-drove layout: data loads that leave the tree clean (no
+        // view mutations, just content) still need the listener chain —
+        // fossify's MonthViewWrapper populates its grid from there.
+        ovelo_dexrt::fire_global_layout(vm, root);
         vm.layout_gen_done.set(vm.view_gen);
     }
     if std::env::var_os("OVELO_RVDBG").is_some() {
