@@ -758,10 +758,17 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
             let start = if ascii {
                 from.min(t.len())
             } else {
-                t.char_indices()
-                    .nth(from)
-                    .map(|(i, _)| i)
-                    .unwrap_or(t.len())
+                // `from` is a UTF-16 unit index — walk scalars counting units.
+                let mut units = 0usize;
+                let mut byte = t.len();
+                for (bi, c) in t.char_indices() {
+                    if units >= from {
+                        byte = bi;
+                        break;
+                    }
+                    units += c.len_utf16();
+                }
+                byte
             };
             let idx = match args[1] {
                 V::I32(ch) => t[start..].find(char::from_u32(ch as u32).unwrap_or('\0')),
@@ -772,10 +779,12 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
             };
             Some(V::I32(
                 idx.map(|i| {
-                    (from + if ascii {
-                        i
+                    // Reported indexes are UTF-16 code units, matching
+                    // length/charAt/substring.
+                    (if ascii {
+                        from + i
                     } else {
-                        t[start..start + i].chars().count()
+                        t[..start + i].encode_utf16().count()
                     }) as i32
                 })
                 .unwrap_or(-1),
