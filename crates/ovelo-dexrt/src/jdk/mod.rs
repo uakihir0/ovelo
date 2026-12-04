@@ -3216,6 +3216,18 @@ pub(crate) fn sfield(vm: &mut Vm, owner: &str, name: &str, ftype: &str) -> Optio
         ("Ljava/lang/Float;", "NaN") => V::F32(f32::NAN),
         ("Ljava/lang/Float;", "SIZE") => V::I32(32),
         ("Ljava/lang/Float;", "BYTES") => V::I32(4),
+        ("Ljava/math/BigInteger;", "ZERO") => {
+            return Some(host(vm, owner, HostState::List(vec![V::I32(0)])));
+        }
+        ("Ljava/math/BigInteger;", "ONE") => {
+            return Some(host(vm, owner, HostState::List(vec![V::I32(1), V::I32(1)])));
+        }
+        ("Ljava/math/BigInteger;", "TWO") => {
+            return Some(host(vm, owner, HostState::List(vec![V::I32(1), V::I32(2)])));
+        }
+        ("Ljava/math/BigInteger;", "TEN") => {
+            return Some(host(vm, owner, HostState::List(vec![V::I32(1), V::I32(10)])));
+        }
         ("Ljava/math/BigDecimal;", "ZERO") => {
             return Some(host(vm, owner, HostState::Slot(V::F64(0.0))));
         }
