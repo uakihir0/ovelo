@@ -1605,3 +1605,7 @@ spliterator() answered the stream object. Real cursor with tryAdvance/forEachRem
 ## Stream.of/concat/range (correctness)
 
 Factories minted empty streams — elements silently dropped. Now carry elements. 149/149 dexrt green, canonical pixels maintained.
+
+## Stream.generate/iterate (correctness)
+
+Infinite factories minted empty streams. Eager bounded prefix (1024) covers limit()-bounded usage. 150/150 dexrt green, canonical pixels maintained.
