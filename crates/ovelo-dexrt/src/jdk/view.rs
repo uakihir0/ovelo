@@ -12372,6 +12372,9 @@ pub(crate) fn set_text_value(vm: &mut Vm, this: u32, value: V) {
     };
     let text_v = jdynstr(vm, &text);
     pseudo_set(vm, this, P_TEXT_DISPLAY, text_v);
+    if crate::dbg_flag("OVELO_TEXTDBG") {
+        eprintln!("[textdbg] setText h{this} {} = {text:?}", vm.dbg_class_of(this));
+    }
     mark_layout_requested(vm, this);
     if let Some((dialog, root)) = dialog_root_for_view(vm, this) {
         layout_dialog_root(vm, dialog, root);
