@@ -5298,7 +5298,12 @@ fn reflect_call(
                 Some(Some(new_array_dims(vm, &comp, &dims)))
             }
             "getLength" => {
-                let n = match args.get(1) {
+                // Static method: args are receiverless — the array is
+                // args[0], not args[1]. Reading args[1] always answered
+                // 0, silently collapsing every reflection-driven array
+                // scan (token-template engines like counter's
+                // last-changed substitution never matched their tokens).
+                let n = match args.first() {
                     Some(V::Ref(a)) => match vm.heap.get(*a) {
                         Some(Obj::Array { data, .. }) => data.len() as i32,
                         _ => 0,
@@ -5309,7 +5314,7 @@ fn reflect_call(
             }
             "get" | "getInt" | "getLong" | "getBoolean" | "getByte" | "getShort" | "getChar"
             | "getFloat" | "getDouble" => {
-                let v = match (args.get(1), args.get(2)) {
+                let v = match (args.first(), args.get(1)) {
                     (Some(V::Ref(a)), Some(i)) => match vm.heap.get(*a) {
                         Some(Obj::Array { data, .. }) => {
                             data.get(i32v(*i) as usize).copied().unwrap_or(V::Ref(0))
@@ -5322,7 +5327,7 @@ fn reflect_call(
             }
             "set" | "setInt" | "setLong" | "setBoolean" | "setByte" | "setShort" | "setChar"
             | "setFloat" | "setDouble" => {
-                if let (Some(V::Ref(a)), Some(i), Some(v)) = (args.get(1), args.get(2), args.get(3))
+                if let (Some(V::Ref(a)), Some(i), Some(v)) = (args.first(), args.get(1), args.get(2))
                 {
                     let (a, i, v) = (*a, i32v(*i) as usize, *v);
                     if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(a) {
@@ -6145,6 +6150,65 @@ mod strbuf_utf16_tests {
                 assert_eq!(sv(&vm, V::Ref(r)).as_deref(), Some("aXYb"));
             }
             _ => panic!("toString failed"),
+        }
+    }
+// Regression for the reflect.Array receiverless-static off-by-one:
+    // getLength/get/set read args[1..] as if a receiver padded the front,
+    // but dex invoke-static passes receiverless args — getLength always
+    // answered 0, silently collapsing reflection-driven array scans
+    // (counter's token-template substitution never matched, leaving the
+    // raw "{timestamp}" placeholder on screen).
+    #[test]
+    fn reflect_array_statics_use_receiverless_args() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let arr = vm.heap.alloc(Obj::Array {
+            elem: "I".to_string(),
+            data: vec![V::I32(10), V::I32(20), V::I32(30)],
+        });
+        let r = call(
+            &mut vm,
+            "Ljava/lang/reflect/Array;",
+            "getLength",
+            "(Ljava/lang/Object;)I",
+            &[V::Ref(arr)],
+        );
+        match r {
+            Ok(Some(Some(V::I32(3)))) => {}
+            _ => panic!("getLength must read args[0]"),
+        }
+        let g = call(
+            &mut vm,
+            "Ljava/lang/reflect/Array;",
+            "get",
+            "(Ljava/lang/Object;I)Ljava/lang/Object;",
+            &[V::Ref(arr), V::I32(1)],
+        );
+        match g {
+            Ok(Some(Some(V::I32(20)))) => {}
+            _ => panic!("get must index the real array"),
+        }
+        call(
+            &mut vm,
+            "Ljava/lang/reflect/Array;",
+            "setInt",
+            "(Ljava/lang/Object;II)V",
+            &[V::Ref(arr), V::I32(0), V::I32(99)],
+        )
+        .ok();
+        match vm.heap.get(arr) {
+            Some(Obj::Array { data, .. }) => {
+                assert!(matches!(data[0], V::I32(99)), "set must write args[2] into the array");
+            }
+            _ => panic!("array lost"),
         }
     }
 }
