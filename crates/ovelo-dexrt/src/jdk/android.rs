@@ -12344,7 +12344,17 @@ fn resources_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
                 .and_then(|r| r.dimen(res_id()))
                 .unwrap_or(0.0),
         ))),
-        "getDimensionPixelSize" | "getDimensionPixelOffset" => Some(Some(V::I32(
+        // Java rounds for PixelSize ((int)(f + 0.5f)) but truncates
+        // for PixelOffset — padding/etc sized with rounding land one
+        // pixel off when both truncate.
+        "getDimensionPixelSize" => Some(Some(V::I32(
+            vm.apk_res
+                .as_ref()
+                .and_then(|r| r.dimen(res_id()))
+                .map(|f| (f + 0.5) as i32)
+                .unwrap_or(0),
+        ))),
+        "getDimensionPixelOffset" => Some(Some(V::I32(
             vm.apk_res
                 .as_ref()
                 .and_then(|r| r.dimen(res_id()))
