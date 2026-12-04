@@ -1497,3 +1497,11 @@ maintained.
 getHours/getMinutes/etc. read UTC where the contract reads local-zone
 wall time. Now consistent with the rest of the zone-aware surface.
 131/131 dexrt green, canonical pixels maintained.
+
+## DateFormat zone letters (correctness)
+
+z/Z/X pattern letters rendered literal UTC/Z regardless of the
+formatter zone — zone-carrying timestamps contradicted their own wall
+fields. The offset now flows through clock_pattern_zoned: RFC-822
+±HHMM for Z, ISO variants for X/x, GMT±HH:MM for z. 131/131 dexrt
+green, canonical pixels maintained.
