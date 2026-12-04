@@ -768,3 +768,11 @@ further symptom-level work.
   code-unit based. Methods still scalar-indexed (substring, indexOf
   char conversions, codePointAt/Before) are consistent for BMP text
   but diverge on non-BMP input — future audit vein.
+
+### 2026-12-04 UTF-16 indexing sweep complete
+- substring/subSequence, indexOf, lastIndexOf now index UTF-16 code
+  units consistently with length/charAt/codePointAt/codePointBefore.
+  The whole string-index surface shares one basis; indexes splitting
+  surrogate pairs clamp to pair boundaries (Java's unpaired-surrogate
+  results are unrepresentable in the UTF-8 backing). Pixel-stable,
+  78/78.
