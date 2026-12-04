@@ -1653,3 +1653,52 @@ comparator modes natively, and all sort/binarySearch/min/max call
 sites use it. Remaining exposure: internal (non-guest) virtual calls
 on host objects other than comparators — guest invoke sites already
 fall back through `call_virtual`.
+
+## Silent-behavior correctness sweep — functional pipelines, comparators, futures, references (2026-12-05)
+
+A sequence of units closing silent-fallback holes in the java.util
+functional surface. All verified with regression tests that fail before
+the fix, canonical pixel checks on tasks.org/opensudoku/materialfiles
+unchanged, 166/166 dexrt tests green.
+
+- **Optional pipelines**: `map`/`flatMap`/`filter`/`ifPresent`/`or` were
+  pass-throughs — the optional itself came back regardless of the
+  transformation. Implemented the full contract including null-mapping
+  to empty.
+- **CompletableFuture Async variants**: `thenApplyAsync` and friends
+  fell through unhandled; they are aliased to the synchronous stage
+  machinery (the cooperative scheduler executes everything inline
+  anyway).
+- **`complete()` was entirely dead**: `complete`/`completeExceptionally`/
+  `cancel` sat in the read-only state-query branch of the instance arm,
+  so the real completion logic was unreachable — manually completed
+  futures never stored their value. Fixed and covered; continuations
+  chained on a **pending** source additionally answered the source
+  future itself — they now register as dependents that completion
+  drains recursively.
+- **Map.forEach/replaceAll**: silent no-ops; implemented over a pair
+  snapshot with null-replacement removal semantics.
+- **`is_null` root fix**: dex registers are untyped, so null written
+  through `const/4` stays `I32(0)` even in object contexts — null checks
+  across the runtime missed them. `is_null` now recognizes both zero
+  shapes; fixes entry-removal in compute/replaceAll and every other
+  consumer.
+- **Comparator chains**: `comparing()` dropped the key extractor
+  entirely (minted natural-order); `reversed`/`thenComparing` unhandled.
+  Implemented key extraction, the operand-swapping reversed mode, and
+  tie-break chaining. Beneath it: internal compare dispatch on host
+  comparators went through `call_virtual_rt`, which answers `None` for
+  host objects — every host comparator compared always-equal in
+  sort/binarySearch/min/max. All call sites use `comparator_dispatch`.
+- **Reference queues**: `enqueue()`/`isEnqueued` were constant-false;
+  explicit enqueues never delivered. Constructor queue capture, exactly
+  -once enqueue semantics, FIFO poll/remove with blocking only when the
+  queue is genuinely empty.
+- **Collector composition**: `groupingBy`/`partitioningBy`/`mapping`
+  dropped their downstream collectors; implemented reduction through
+  the stream collect path so any implemented downstream composes.
+  `partitioningBy` additionally keyed buckets with the strings
+  "true"/"false" instead of boxed Booleans — `map.get(Boolean.TRUE)`
+  missed every bucket. `counting` returned a bare primitive where the
+  contract is a boxed Long. `toMap` silently overwrote duplicate keys;
+  the merge function now resolves them.
