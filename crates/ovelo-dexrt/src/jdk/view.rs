@@ -2637,6 +2637,7 @@ const P_EXPANDABLE_GROUP_POS: u32 = u32::MAX - 1170;
 const P_EXPANDABLE_CHILD_POS: u32 = u32::MAX - 1171;
 const P_EXPANDABLE_EXPANDED: u32 = u32::MAX - 1172;
 const P_SEARCH_QUERY_LISTENER: u32 = u32::MAX - 1173;
+const P_ADAPTERVIEW_ITEM_LONG_LISTENER: u32 = u32::MAX - 1174;
 /// AdapterView.OnItemSelectedListener registered via setOnItemSelectedListener.
 const P_ITEM_SELECTED_LISTENER: u32 = u32::MAX - 1031;
 /// Synthetic legacy-preference row state: the preference key string and
@@ -5827,6 +5828,11 @@ pub(crate) fn call(
         "setOnItemClickListener" => {
             let listener = args.get(1).copied().unwrap_or(V::Ref(0));
             pseudo_set(vm, this, P_ADAPTERVIEW_ITEM_LISTENER, listener);
+            Some(None)
+        }
+        "setOnItemLongClickListener" => {
+            let listener = args.get(1).copied().unwrap_or(V::Ref(0));
+            pseudo_set(vm, this, P_ADAPTERVIEW_ITEM_LONG_LISTENER, listener);
             Some(None)
         }
         "setOnItemSelectedListener" => {
@@ -13826,6 +13832,46 @@ pub(crate) fn dispatch_touch(
                         if matches!(lr, Ok(Some(rv)) if i32v(rv) != 0) {
                             vm.touch_gesture_long_fired = true;
                             return Ok(true);
+                        }
+                    }
+                }
+                if let Some(V::Ref(parent)) = pseudo_get(vm, v, P_ADAPTER_ROW_PARENT) {
+                    if parent != 0 {
+                        if let Some(V::Ref(listener)) =
+                            pseudo_get(vm, parent, P_ADAPTERVIEW_ITEM_LONG_LISTENER)
+                        {
+                            if listener != 0 {
+                                let pos = match pseudo_get(vm, v, P_ADAPTER_ROW_POS) {
+                                    Some(pos) => i32v(pos),
+                                    None => 0,
+                                };
+                                let header_count = pint(vm, parent, P_ADAPTERVIEW_HEADERS);
+                                let adapter_pos = (pos - header_count).max(0);
+                                let item_id = match pseudo_get(vm, parent, P_ADAPTERVIEW_ADAPTER) {
+                                    Some(V::Ref(adapter)) if adapter != 0 => vm
+                                        .call_virtual(adapter, "getItemId", &[V::I32(adapter_pos)])
+                                        .ok()
+                                        .flatten()
+                                        .map(i64v)
+                                        .unwrap_or(adapter_pos as i64),
+                                    _ => adapter_pos as i64,
+                                };
+                                let lr = vm.call_virtual(
+                                    listener,
+                                    "onItemLongClick",
+                                    &[
+                                        V::Ref(parent),
+                                        V::Ref(v),
+                                        V::I32(pos),
+                                        V::I64(item_id),
+                                    ],
+                                );
+                                vm.touch_gesture_long_attempted = true;
+                                if matches!(lr, Ok(Some(rv)) if i32v(rv) != 0) {
+                                    vm.touch_gesture_long_fired = true;
+                                    return Ok(true);
+                                }
+                            }
                         }
                     }
                 }

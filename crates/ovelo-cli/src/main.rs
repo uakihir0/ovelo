@@ -2372,8 +2372,8 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
     let mut webview_pending_callbacks = std::collections::VecDeque::new();
     // Scripted input injection (OVELO_INPUT_SCRIPT): deterministic
     // verification driving that bypasses macOS event delivery entirely.
-    // Lines: `<ms> tap <x> <y>` / `<ms> type <text>` / `<ms> key
-    // <keycode|back>` / `<ms> swipe <x1> <y1> <x2> <y2>` — ms is
+    // Lines: `<ms> tap <x> <y>` / `<ms> hold <x> <y>` / `<ms> type
+    // <text>` / `<ms> key <keycode|back>` / `<ms> swipe <x1> <y1> <x2> <y2>` — ms is
     // relative to the previous command,
     // coordinates are logical surface pixels. Expanded to a timeline of
     // primitive events before the loop starts.
@@ -2403,6 +2403,12 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                         let (x, y) = (parts[2].parse().unwrap_or(0), parts[3].parse().unwrap_or(0));
                         script_events.push((t, 0, x, y, 0, 0));
                         script_events.push((t + 90, 0, x, y, 1, 0));
+                    }
+                    "hold" if parts.len() >= 4 => {
+                        let (x, y) = (parts[2].parse().unwrap_or(0), parts[3].parse().unwrap_or(0));
+                        script_events.push((t, 0, x, y, 0, 0));
+                        script_events.push((t + 700, 0, x, y, 1, 0));
+                        t += 760;
                     }
                     "type" if parts.len() >= 3 => {
                         let text = parts[2..].join(" ");
