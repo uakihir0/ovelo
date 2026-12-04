@@ -1425,3 +1425,13 @@ and notifyObservers delivers update(observable, arg) through virtual
 dispatch only when changed, clearing the flag per contract. Regression
 test pins the lifecycle. 122/122 dexrt green, canonical pixels
 maintained.
+
+## IntentFilter action/category state (correctness)
+
+The filter kept only the first action (multi-action receiver filters
+silently dropped the rest) and matchAction/hasAction/hasCategory
+answered constant true while the counts answered constant 0 — receiver
+resolution both lost registrations and matched everything. Actions and
+categories are now deduplicated host lists with real membership tests
+and counts; the first action stays in the legacy slot for getAction.
+123/123 dexrt green, canonical pixels maintained.
