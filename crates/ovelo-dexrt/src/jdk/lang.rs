@@ -333,7 +333,7 @@ pub(crate) fn call(
     } else if desc_is_a(class, "Ljava/lang/Number;") || class == "Ljava/lang/Comparable;" {
         number_call(vm, name, args)
     } else if class == "Ljava/lang/Math;" || class == "Ljava/lang/StrictMath;" {
-        math_call(name, args)
+        math_call(vm, name, args)?
     } else if class == "Ljava/lang/System;" {
         system_call(vm, name, sig, args)?
     } else if class == "Ljava/lang/Runtime;" {
@@ -2485,7 +2485,7 @@ fn number_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
 // ---------------------------------------------------------------------
 // Math
 
-fn math_call(name: &str, args: &[V]) -> Option<Option<V>> {
+fn math_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     let r: V = match name {
         "abs" => match args[0] {
             V::I64(i) => V::I64(i.wrapping_abs()),
@@ -2575,24 +2575,29 @@ fn math_call(name: &str, args: &[V]) -> Option<Option<V>> {
             V::F32(f) => V::F32(f.signum()),
             _ => V::F64(f64v(args[0]).signum()),
         },
-        "floorDiv" | "floorMod" => match args[0] {
-            V::I64(a) => {
-                let b = i64v(args[1]).max(1);
-                if name == "floorDiv" {
-                    V::I64(a.div_euclid(b))
-                } else {
-                    V::I64(a.rem_euclid(b))
-                }
+        "floorDiv" | "floorMod" => {
+            // Java semantics: floorDiv rounds toward negative infinity
+            // (Euclidean div is only equivalent for a positive divisor),
+            // floorMod takes the divisor's sign, and a zero divisor
+            // throws ArithmeticException. The old clamp `.max(1)` both
+            // swallowed the throw and corrupted every negative divisor.
+            let wide = matches!(args[0], V::I64(_));
+            let (a, b) = (i64v(args[0]), i64v(args[1]));
+            if b == 0 {
+                return Err(vm.throw_builtin(
+                    "Ljava/lang/ArithmeticException;",
+                    "/ by zero",
+                ));
             }
-            _ => {
-                let (a, b) = (i32v(args[0]), i32v(args[1]).max(1));
-                if name == "floorDiv" {
-                    V::I32(a.div_euclid(b))
-                } else {
-                    V::I32(a.rem_euclid(b))
-                }
+            let q = a.wrapping_div(b);
+            let r = a.wrapping_rem(b);
+            let fd = if r != 0 && ((r < 0) != (b < 0)) { q - 1 } else { q };
+            let v = if name == "floorDiv" { fd } else { a.wrapping_sub(fd.wrapping_mul(b)) };
+            match wide {
+                true => V::I64(v),
+                false => V::I32(v as i32),
             }
-        },
+        }
         "addExact" | "subtractExact" | "multiplyExact" | "negateExact" | "incrementExact"
         | "decrementExact" | "toIntExact" => {
             let wide = matches!(args[0], V::I64(_));
@@ -2629,9 +2634,9 @@ fn math_call(name: &str, args: &[V]) -> Option<Option<V>> {
         "scalb" => V::F64(f64v(args[0]) * 2f64.powi(i32v(args[1]))),
         "ulp" | "nextAfter" | "nextUp" | "nextDown" => V::F64(f64v(args[0])),
         "getExponent" => V::I32(0),
-        _ => return None,
+        _ => return Ok(None),
     };
-    Some(Some(r))
+    Ok(Some(Some(r)))
 }
 
 // ---------------------------------------------------------------------
