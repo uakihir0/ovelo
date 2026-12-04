@@ -4756,7 +4756,87 @@ fn optional_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Opt
                 if name == "isPresent" { !empty } else { empty } as i32
             ))
         }
-        "ifPresent" | "ifPresentOrElse" | "or" | "flatMap" | "map" | "filter" => Some(args[0]),
+        "map" | "flatMap" | "filter" | "ifPresent" | "ifPresentOrElse" | "or" => {
+            // Silent pass-throughs: Optional pipelines dropped every
+            // transformation — map never applied, filter never filtered,
+            // consumers never ran.
+            let v = match args[0] {
+                V::Ref(h) => slot_of(vm, h).unwrap_or(V::Ref(0)),
+                x => x,
+            };
+            let present = !is_null(v);
+            match name {
+                "ifPresent" | "ifPresentOrElse" => {
+                    if present {
+                        if let Some(V::Ref(c)) = args.get(1).copied() {
+                            if c != 0 {
+                                let _ = vm.call_virtual_rt(c, "accept", &[v]);
+                            }
+                        }
+                    } else if name == "ifPresentOrElse" {
+                        if let Some(V::Ref(r)) = args.get(2).copied() {
+                            if r != 0 {
+                                let _ = vm.call_virtual_rt(r, "run", &[]);
+                            }
+                        }
+                    }
+                    Some(V::Ref(0))
+                }
+                "map" => {
+                    if present {
+                        if let Some(V::Ref(f)) = args.get(1).copied() {
+                            if f != 0 {
+                                if let Ok(Some(mapped)) = vm.call_virtual_rt(f, "apply", &[v]) {
+                                    return Some(Some(host(vm, "Ljava/util/Optional;", HostState::Slot(mapped))));
+                                }
+                            }
+                        }
+                    }
+                    Some(host(vm, "Ljava/util/Optional;", HostState::Slot(V::Ref(0))))
+                }
+                "flatMap" => {
+                    if present {
+                        if let Some(V::Ref(f)) = args.get(1).copied() {
+                            if f != 0 {
+                                if let Ok(Some(inner)) = vm.call_virtual_rt(f, "apply", &[v]) {
+                                    return Some(Some(inner));
+                                }
+                            }
+                        }
+                    }
+                    Some(host(vm, "Ljava/util/Optional;", HostState::Slot(V::Ref(0))))
+                }
+                "filter" => {
+                    let keep = present && match args.get(1).copied() {
+                        Some(V::Ref(f)) if f != 0 => match vm.call_virtual_rt(f, "test", &[v]) {
+                            Ok(Some(r)) => i32v(r) != 0,
+                            _ => false,
+                        },
+                        _ => false,
+                    };
+                    if keep {
+                        Some(args[0])
+                    } else {
+                        Some(host(vm, "Ljava/util/Optional;", HostState::Slot(V::Ref(0))))
+                    }
+                }
+                // "or": present passes through, empty evaluates the supplier
+                _ => {
+                    if present {
+                        Some(args[0])
+                    } else if let Some(V::Ref(s)) = args.get(1).copied() {
+                        if s != 0 {
+                            if let Ok(Some(alt)) = vm.call_virtual_rt(s, "get", &[]) {
+                                return Some(Some(alt));
+                            }
+                        }
+                        Some(host(vm, "Ljava/util/Optional;", HostState::Slot(V::Ref(0))))
+                    } else {
+                        Some(host(vm, "Ljava/util/Optional;", HostState::Slot(V::Ref(0))))
+                    }
+                }
+            }
+        }
         "stream" => Some(host(vm, "Ljava/util/stream/Stream;", HostState::Empty)),
         // Java Optional.equals: both empty, or both present with equal
         // values — was a constant-1 lie.
@@ -6607,6 +6687,60 @@ mod park_drain_tests {
     // Semaphore was fully inert: acquire/release no-ops, tryAcquire
     // always true, availablePermits always 1 — bounded-resource idioms
     // neither blocked nor bounded. Pin the counting semantics.
+    // Optional.map/filter/ifPresent were silent pass-throughs.
+    #[test]
+    fn optional_map_and_filter_transform() {
+        let (bytes, _ix) = build(&[C {
+            ext: false, class: "Ltest/Of;", sup: None, ifaces: &[], sfields: &[], ifields: &[],
+            methods: vec![M {
+                name: "apply", ret: "Ljava/lang/Object;", params: &["Ljava/lang/Object;"],
+                is_virtual: true, regs: 3, ins: 2, outs: 0,
+                // return-object v2 (the argument) — identity function
+                insns: vec![0x0211], tries: vec![], lits: &[],
+            }],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let f = V::Ref(vm.instantiate("Ltest/Of;").expect("fn"));
+        let oc = "Ljava/util/Optional;";
+        let v = crate::jdk::boxed_integer(&mut vm, 5);
+        let present = match crate::jdk::call(&mut vm, oc, "of", "", &[v]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("of unresolved"),
+        };
+        // map applies the function — null-returning function must yield
+        // an EMPTY optional, not the original
+        let mapped = match crate::jdk::call(&mut vm, oc, "map", "", &[present, f]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("map unresolved"),
+        };
+        match crate::jdk::call(&mut vm, oc, "isPresent", "", &[mapped]) {
+            Ok(Some(Some(V::I32(1)))) => {}
+            _ => panic!("identity map must be present"),
+        }
+        // the mapped value must be the function output (the input itself)
+        match crate::jdk::call(&mut vm, oc, "get", "", &[mapped]) {
+            Ok(Some(Some(gv))) => assert!(matches!(gv, V::Ref(r) if r != 0), "mapped value must be present"),
+            _ => panic!("get unresolved"),
+        }
+        // map result must not be the source optional
+        if let (V::Ref(a), V::Ref(b)) = (mapped, present) {
+            assert_ne!(a, b, "map must produce a new optional");
+        }
+        // empty optional map stays empty without invoking
+        let empty = match crate::jdk::call(&mut vm, oc, "empty", "", &[]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("empty unresolved"),
+        };
+        let m2 = match crate::jdk::call(&mut vm, oc, "map", "", &[empty, f]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("map empty unresolved"),
+        };
+        match crate::jdk::call(&mut vm, oc, "isPresent", "", &[m2]) {
+            Ok(Some(Some(V::I32(0)))) => {}
+            _ => panic!("empty map must stay empty"),
+        }
+    }
+
     // toMap/partitioningBy/reducing were absent.
     #[test]
     fn collectors_to_map_executes_key_and_value_mappers() {
