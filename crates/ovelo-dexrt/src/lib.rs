@@ -964,6 +964,11 @@ pub struct Vm {
     pub manifest_meta_data: Vec<(String, String, ovelo_apk::manifest::Value)>,
     /// `JobService.enqueueWork` queues keyed by service class descriptor.
     pub job_work: HashMap<String, std::collections::VecDeque<u32>>,
+    /// Document-picker automation hook: when set, the SAF pick
+    /// (`GET_CONTENT`/`OPEN_DOCUMENT`/`PICK`) completes with this file
+    /// instead of presenting the host panel — used by tests and scripted
+    /// drives (`OVELO_PICKER_FILE` seeds it at pick time).
+    pub picker_file_override: Option<std::path::PathBuf>,
 }
 
 /// Permissions Android grants automatically at install time
@@ -1518,6 +1523,7 @@ impl Vm {
             content_observers: Vec::new(),
             manifest_meta_data: Vec::new(),
             job_work: HashMap::new(),
+            picker_file_override: None,
         };
         // Android creates the app-private sandbox before any application
         // code runs. Do the same independent of which Context wrapper the

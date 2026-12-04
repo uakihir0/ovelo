@@ -8735,6 +8735,65 @@ fn host_open_ext_allowed(ext: &str) -> bool {
     )
 }
 
+/// Present the host document picker and return the chosen file as a
+/// `content://com.android.externalstorage.documents` URI backed by a
+/// copy inside the emulated shared-storage tree, or `None` when the user
+/// cancels. macOS has no system SAF picker, so the choice comes from the
+/// automation override (`Vm::picker_file_override`, then the
+/// `OVELO_PICKER_FILE` environment variable) or a native open panel
+/// driven through `osascript` — an out-of-process panel needs no
+/// runloop integration, and blocking the caller matches the Android
+/// contract where the picking app is backgrounded while the user
+/// chooses.
+fn host_pick_document(vm: &mut Vm) -> Option<String> {
+    let path = if let Some(p) = vm.picker_file_override.clone() {
+        Some(p)
+    } else if let Ok(p) = std::env::var("OVELO_PICKER_FILE") {
+        let p = p.trim();
+        (!p.is_empty()).then(|| std::path::PathBuf::from(p))
+    } else {
+        let out = std::process::Command::new("osascript")
+            .arg("-e")
+            .arg("POSIX path of (choose file with prompt \"Choose a file\")")
+            .stdin(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .output()
+            .ok()?;
+        if !out.status.success() {
+            // Non-zero exit is the user cancelling the panel.
+            return None;
+        }
+        let s = String::from_utf8_lossy(&out.stdout);
+        let p = s.trim();
+        (!p.is_empty()).then(|| std::path::PathBuf::from(p))
+    }?;
+    if !path.is_file() {
+        return None;
+    }
+    let bytes = std::fs::read(&path).ok()?;
+    let leaf = path
+        .file_name()
+        .map(|n| n.to_string_lossy().replace('/', "_"))
+        .unwrap_or_else(|| "picked".into());
+    let mut digest = 0xcbf29ce484222325u64;
+    for b in bytes.iter().chain(bytes.len().to_le_bytes().iter()) {
+        digest = (digest ^ u64::from(*b)).wrapping_mul(0x100000001b3);
+    }
+    let name = format!("{digest:016x}-{leaf}");
+    let dir = vm.external_root.join(".ovelo-picked");
+    if std::fs::create_dir_all(&dir).is_err() {
+        return None;
+    }
+    if std::fs::write(dir.join(&name), bytes).is_err() {
+        return None;
+    }
+    let doc_id = format!("primary:.ovelo-picked/{name}");
+    Some(format!(
+        "content://com.android.externalstorage.documents/document/{}",
+        db::pct_enc(&doc_id)
+    ))
+}
+
 fn host_open_file_intent(vm: &mut Vm, intent: u32) -> bool {
     let Some(uri_v) = pseudo_get(vm, intent, P_DATA) else {
         return false;
@@ -10864,6 +10923,45 @@ fn context_call(
                             caller,
                             "onActivityResult",
                             &[V::I32(request), V::I32(-1), data],
+                        );
+                    }
+                    return Ok(Some(Some(V::I32(0))));
+                }
+                if name == "startActivityForResult"
+                    && matches!(
+                        action.as_deref(),
+                        Some(
+                            "android.intent.action.OPEN_DOCUMENT"
+                                | "android.intent.action.GET_CONTENT"
+                                | "android.intent.action.PICK"
+                        )
+                    )
+                {
+                    // SAF document pick. The chosen file is copied into
+                    // the emulated shared-storage tree and delivered as a
+                    // DocumentsProvider URI — the same backing the rest of
+                    // the runtime's SAF surface serves. A cancelled panel
+                    // still delivers RESULT_CANCELED: apps wait on the
+                    // callback to continue their flow, and silence leaves
+                    // them stuck exactly like a dropped listener.
+                    let request = args.get(2).map(|v| i32v(*v)).unwrap_or(-1);
+                    let (code, data) = match host_pick_document(vm) {
+                        Some(uri) => {
+                            let uh = host(vm, "Landroid/net/Uri;", HostState::StrBuf(uri));
+                            let data =
+                                host(vm, "Landroid/content/Intent;", HostState::Map(vec![]));
+                            if let V::Ref(dh) = data {
+                                pseudo_set(vm, dh, P_DATA, uh);
+                            }
+                            (-1, data)
+                        }
+                        None => (0, V::Ref(0)),
+                    };
+                    if let (V::Ref(caller), true) = (args[0], request >= 0) {
+                        let _ = vm.call_virtual(
+                            caller,
+                            "onActivityResult",
+                            &[V::I32(request), V::I32(code), data],
                         );
                     }
                     return Ok(Some(Some(V::I32(0))));
@@ -17084,6 +17182,86 @@ mod host_field_tests {
     }
     use ovelo_dex::testdex::*;
     use hashbrown::HashMap;
+
+    // SAF document pick (PR #161 salvage): startActivityForResult with
+    // GET_CONTENT must run the host picker and deliver onActivityResult
+    // with RESULT_OK and a DocumentsProvider URI backed by a byte-for-byte
+    // copy inside the emulated shared-storage tree — previously the pick
+    // was a silent no-op and the callback never fired. The dex activity
+    // records resultCode into `result` (iput field@0) and the data intent
+    // into `data` (iput field@1).
+    #[test]
+    fn document_picker_delivers_result_uri_with_copied_bytes() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ltest/PickActivity;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[("I", "result"), ("Landroid/content/Intent;", "data")],
+            methods: vec![M {
+                name: "onActivityResult",
+                ret: "V",
+                params: &["I", "I", "Landroid/content/Intent;"],
+                is_virtual: true,
+                regs: 4,
+                ins: 4,
+                outs: 0,
+                insns: vec![0x0259, 0x0000, 0x0359, 0x0001, 0x000e],
+                tries: vec![],
+                lits: &[],
+            }],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let payload = b"picker-payload-0123456789";
+        let src = std::env::temp_dir().join(format!("ovelo-pick-test-{}", std::process::id()));
+        std::fs::write(&src, payload).unwrap();
+        vm.picker_file_override = Some(src.clone());
+
+        let caller = vm.alloc_instance_raw("Ltest/PickActivity;").unwrap();
+        let intent = vm.alloc_host("Landroid/content/Intent;", HostState::Empty);
+        let action = crate::jdk::jstr(&mut vm, "android.intent.action.GET_CONTENT");
+        pseudo_set(&mut vm, intent, P_ACTION, action);
+        let _ = crate::jdk::call(
+            &mut vm,
+            "Landroid/app/Activity;",
+            "startActivityForResult",
+            "(Landroid/content/Intent;I)V",
+            &[V::Ref(caller), V::Ref(intent), V::I32(42)],
+        );
+
+        let key = |name: &str, ty: &str| {
+            vm.field_keys_named(name, ty)
+                .first()
+                .map(|(_, g)| *g)
+                .expect("field key")
+        };
+        let result_key = key("result", "I");
+        let data_key = key("data", "Landroid/content/Intent;");
+        let Some(Obj::Instance { fields, .. }) = vm.heap.get(caller) else {
+            panic!("caller is not a dex instance")
+        };
+        assert_eq!(
+            fields.get(&result_key),
+            Some(&V::I32(-1)),
+            "a completed pick must deliver RESULT_OK"
+        );
+        let Some(V::Ref(data)) = fields.get(&data_key).copied() else {
+            panic!("data intent missing")
+        };
+        assert_ne!(data, 0);
+        let uri = pseudo_get(&vm, data, P_DATA).and_then(|v| crate::jdk::sv(&vm, v));
+        let uri = uri.expect("result intent must carry a uri");
+        assert!(
+            uri.starts_with("content://com.android.externalstorage.documents/document/"),
+            "unexpected uri {uri}"
+        );
+        // The copy inside the emulated tree is byte-for-byte the picked file.
+        let (_, rel) = db::saf_doc_rel(&uri);
+        let copied = io::fspath(&vm, &format!("/sdcard/{rel}"));
+        assert_eq!(std::fs::read(&copied).ok().as_deref(), Some(&payload[..]));
+        let _ = std::fs::remove_file(&src);
+    }
 
     #[test]
     fn job_work_enqueue_dequeues_fifo_and_wraps_intent() {
