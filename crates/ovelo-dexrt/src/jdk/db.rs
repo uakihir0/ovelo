@@ -2020,6 +2020,9 @@ fn cursor_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 .get(col_arg as usize)
                 .cloned()
                 .unwrap_or_default();
+            if crate::dbg_flag("OVELO_COLDBG") {
+                eprintln!("[coldbg] h{h} getColumnName idx={col_arg} -> {nm:?}");
+            }
             Some(Some(jstr(vm, &nm)))
         }
         "getColumnNames" => {
