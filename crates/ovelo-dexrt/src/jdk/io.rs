@@ -3982,11 +3982,48 @@ fn simple_format_impl(vm: &mut Vm, fmt: &str, args: &[V]) -> String {
                     .rsplit('.')
                     .next()
                     .and_then(|s| s.parse::<usize>().ok());
-                match (conv, prec) {
+                let t = match (conv, prec) {
                     ('f', Some(p)) => format!("{f:.p$}"),
                     ('f', None) => format!("{f:.6}"),
                     ('e', _) => format!("{f:e}"),
                     _ => fmt_f64(f),
+                };
+                // bare width space-pads right-aligned, `0` flag zero-pads
+                // (`%8.2f` / `%08.2f`) — columnar numeric output relies on it
+                let spec_body = width_spec.split('.').next().unwrap_or("");
+                let sb = spec_body.as_bytes();
+                let mut fi = 0;
+                let mut zero = false;
+                while fi < sb.len() {
+                    match sb[fi] {
+                        b'-' | b'+' | b' ' | b',' | b'(' => fi += 1,
+                        b'0' if fi + 1 < sb.len() && sb[fi + 1].is_ascii_digit() => {
+                            zero = true;
+                            fi += 1;
+                        }
+                        _ => break,
+                    }
+                }
+                let width: usize = spec_body[fi..]
+                    .chars()
+                    .take_while(|c| c.is_ascii_digit())
+                    .collect::<String>()
+                    .parse()
+                    .unwrap_or(0);
+                if width > t.len() {
+                    let pad = width - t.len();
+                    if zero {
+                        // sign must lead the zero padding
+                        if let Some(rest) = t.strip_prefix('-') {
+                            format!("-{}{rest}", "0".repeat(pad))
+                        } else {
+                            format!("{}{t}", "0".repeat(pad))
+                        }
+                    } else {
+                        format!("{}{t}", " ".repeat(pad))
+                    }
+                } else {
+                    t
                 }
             }
             'c' => char::from_u32(i32v(v) as u32)
@@ -9309,6 +9346,10 @@ mod format_tests {
             "|0    |"
         );
         assert_eq!(simple_format(&mut vm, "%05d", &[V::I32(42)]), "00042");
+        assert_eq!(
+            simple_format(&mut vm, "%8.2f", &[V::F64(3.14159)]),
+            "    3.14"
+        );
         assert_eq!(simple_format(&mut vm, "%d", &[V::I32(42)]), "42");
     }
 }
