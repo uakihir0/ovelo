@@ -469,3 +469,20 @@ saved state in a simple run. Counter's real defect remains the
 click-conversion leaf documented earlier (OnTouchListener fires, dex
 listener internals never reach setText) — a dex-execution problem
 inside the listener body or its callees, not lifecycle delivery.
+
+
+## 2026-12-04 — counter "click-conversion leaf" resolved: never a bug
+
+jadx decompilation of the counter fragment (`cd.java`, listener inner
+class `ad`) settles months of investigation: incrementing on the counter
+frame is a **vertical swipe** interaction (`Math.abs(y) > 48dp` on
+ACTION_UP delta), not a tap — a plain click doing nothing is correct
+behavior. Verified live: a swipe-up increments 0→1 with the display
+updating. The input pipeline (down/move/up delivery, coordinate
+rewriting, listener dispatch) works end-to-end for gestures. Every
+intermediate fact found along the way was accurate but none was a
+defect: the listener genuinely executes in dex, returns true, and the
+increment chain runs — the premise that taps should increment was the
+only error. Side discovery: the "Last changed at {timestamp}" label
+renders its raw placeholder, pointing at a string-format argument
+substitution gap in resources.
