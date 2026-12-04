@@ -1523,3 +1523,11 @@ timestamps ("Wed, 02 Oct 2002 13:00:00 GMT") failed entirely. The
 weekday text is consumed per contract; regression test parses a full
 weekday+text-month+zone timestamp to its instant. 133/133 dexrt
 green, canonical pixels maintained.
+
+## String.format %t conversions zone-aware (correctness)
+
+The %t implementation was UTC-modeled, contradicting the zone-aware
+runtime — log timestamps shifted by the zone offset. Wall time now
+renders in the host zone, Date objects resolve through millis state,
+%s stays true-epoch, and the weekday/month/day-of-year/zone letters
+are covered. 134/134 dexrt green, canonical pixels maintained.
