@@ -1493,20 +1493,44 @@ fn boxed_call(
                 .parse()
                 .unwrap_or(f64::NAN),
         ))),
-        "parseFloat" => Some(Some(V::F32(
-            sv(vm, args[0])
-                .unwrap_or_default()
-                .trim()
-                .parse()
-                .unwrap_or(f32::NAN),
-        ))),
+        "parseFloat" => {
+            // Java permits surrounding whitespace in floating-point
+            // input but throws NumberFormatException on malformed
+            // input — silently returning NaN flips input-validation
+            // branches that expect the throw.
+            let t = sv(vm, args[0]).unwrap_or_default();
+            match t.trim().parse::<f32>() {
+                Ok(f) => Some(Some(V::F32(f))),
+                Err(_) => {
+                    let e = vm.throw_builtin(
+                        "Ljava/lang/NumberFormatException;",
+                        &format!("For input string: \"{t}\""),
+                    );
+                    return Err(e);
+                }
+            }
+        }
         "parseUnsignedInt" | "parseUnsignedLong" => {
             let t = sv(vm, args[0]).unwrap_or_default();
-            Some(Some(if name == "parseUnsignedLong" {
-                V::I64(t.trim().parse::<u64>().unwrap_or(0) as i64)
+            let parsed = if name == "parseUnsignedLong" {
+                t.parse::<u64>().ok().map(|v| v as i64)
             } else {
-                V::I32(t.trim().parse::<u32>().unwrap_or(0) as i32)
-            }))
+                t.parse::<u32>().ok().map(|v| v as i32 as i64)
+            };
+            match parsed {
+                Some(v) => Some(Some(if name == "parseUnsignedLong" {
+                    V::I64(v)
+                } else {
+                    V::I32(v as i32)
+                })),
+                None => {
+                    let e = vm.throw_builtin(
+                        "Ljava/lang/NumberFormatException;",
+                        &format!("For input string: \"{t}\""),
+                    );
+                    return Err(e);
+                }
+            }
         }
         "numberOfLeadingZeros" => Some(Some(V::I32(if class == "Ljava/lang/Long;" {
             i64v(args[0]).leading_zeros() as i32
