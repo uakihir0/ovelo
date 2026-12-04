@@ -8261,7 +8261,7 @@ fn uri_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             Some(Some(V::I32(match name {
                 "equals" => (!other.is_empty() && text == other) as i32,
                 "hashCode" => text
-                    .chars()
+                    .encode_utf16()
                     .fold(0i32, |h, c| h.wrapping_mul(31).wrapping_add(c as i32)),
                 _ => match text.cmp(&other) {
                     std::cmp::Ordering::Less => -1,
