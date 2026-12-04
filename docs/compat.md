@@ -1269,3 +1269,13 @@ comparators (including the `(int, Comparator)` form) are stored and
 consulted rather than dropped. Regression test pins natural ordering
 and comparator-driven ordering. 114/114 dexrt green, canonical pixels
 maintained.
+
+## MessageFormat typed number substitution (correctness)
+
+`{N,number}` and its styles substituted the raw argument — grouped
+output like `1,234` rendered as `1234`, percents never scaled, integers
+never rounded. Typed placeholders now apply grouping, half-even integer
+rounding, percent scaling and currency fraction digits per the
+DecimalFormat contract. date/time types remain raw substitution
+(documented TODO). Regression test pins grouping/rounding/percent.
+115/115 dexrt green, canonical pixels maintained.
