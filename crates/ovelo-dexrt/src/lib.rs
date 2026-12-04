@@ -4719,7 +4719,7 @@ impl Vm {
     }
 
     /// `Lcls;.name` for a field ref — error details identify the field.
-    fn describe_field(&self, fidx: GIdx) -> String {
+    pub(crate) fn describe_field(&self, fidx: GIdx) -> String {
         let fmt = || -> Result<String> {
             let d = self.dex_of(fidx).ok_or_else(|| err("dexrt.field.id"))?;
             let f = d.field(gl(fidx))?;

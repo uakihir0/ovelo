@@ -4555,6 +4555,23 @@ fn node_tree_dump(vm: &mut Vm, node: u32, depth: usize) {
             eprintln!("[nodedump] resolve isAttached={res:?} getOuterCoordinator={res2:?}");
         }
         eprintln!("[nodedump] root isAttached={att:?}");
+        // R8 inlines small accessors away even in unobfuscated dexes, so
+        // method-driven introspection misses measurement state. Dump the
+        // instance field map with values — survivor field names reveal
+        // where coordinates and measured sizes actually live.
+        if let Some(Obj::Instance { fields, .. }) = vm.heap.get(node) {
+            // Keys are canonical global field indexes; values are what
+            // matters here — coordinate/measured-size-like i32 pairs are
+            // visible even without resolving names, since R8 strips the
+            // accessor methods that would otherwise read them.
+            let mut entries: Vec<(u64, V)> = fields.iter().map(|(k, v)| (*k, *v)).collect();
+            entries.sort_by_key(|(k, _)| *k);
+            eprintln!("[nodedump] root fields count={}", entries.len());
+            for (k, v) in entries.iter().take(48) {
+                let nm = vm.describe_field(*k);
+                eprintln!("[nodedump]   {nm} = {v:?}");
+            }
+        }
     }
     let coord_r = vm.call_virtual_sig(node, "getOuterCoordinator", &[], &[]);
     if depth == 0 {
