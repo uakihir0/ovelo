@@ -2579,6 +2579,7 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                 // their progress as a layout change re-ran the recursive
                 // interpreter measure pass on every tick.
                 if vm.view_gen != vm.layout_gen_done.get()
+                    || vm.scroll_animation_active()
                     || dex_frame.is_multiple_of(600)
                     || (std::env::var_os("OVELO_RVDBG").is_some() && dex_frame.is_multiple_of(120))
                 {

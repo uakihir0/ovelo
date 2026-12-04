@@ -9721,7 +9721,14 @@ fn measure_child(
     // preserve its essential measurement contract or the content root is
     // measured full-height and its bottom-constrained controls land below
     // the window (Music Player's tab bar did exactly that).
+    // AndroidX may already have reduced the offered spec before calling
+    // measureChildWithMargins; subtract the bar only when the offer still
+    // spans the parent's own incoming measure height. Otherwise the
+    // reduction is applied twice and bottom-aligned content becomes
+    // unreachable (Fossify Clock's tabs sat one app-bar height low).
     if lp_h == -1 && vm.extends_named(&class_of(vm, V::Ref(parent)), "CoordinatorLayout") {
+        let parent_measure_h = pint(vm, parent, P_MEAS_H) & 0x00FF_FFFF;
+        let offered_h = spec_size(Some(V::I32(ph)));
         let mut prior_bar_h = 0;
         for sibling in children(vm, parent) {
             let V::Ref(sh) = sibling else { continue };
@@ -9741,7 +9748,7 @@ fn measure_child(
                 prior_bar_h = prior_bar_h.max(mh);
             }
         }
-        if prior_bar_h > 0 {
+        if prior_bar_h > 0 && offered_h >= parent_measure_h {
             h_used = h_used.max(prior_bar_h);
         }
     }
