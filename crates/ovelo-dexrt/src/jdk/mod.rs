@@ -2128,6 +2128,34 @@ pub(crate) fn map_pairs_of(vm: &Vm, h: u32) -> Vec<(V, V)> {
 }
 
 fn map_key_eq(vm: &mut Vm, a: V, b: V) -> bool {
+    // Strings compare by content across representations — a canonical
+    // Obj::Str key and a host/dex-instance key with the same text are
+    // the same key in java, regardless of how either hashes.
+    if let (V::Ref(ah), V::Ref(bh)) = (a, b) {
+        if ah != 0 && bh != 0 {
+            if let (Some(ta), Some(tb)) = (s(vm, ah), s(vm, bh)) {
+                let a_stry = matches!(
+                    vm.heap.get(ah),
+                    Some(Obj::Str(_))
+                        | Some(Obj::Host {
+                            state: HostState::StrBuf(_),
+                            ..
+                        })
+                );
+                let b_stry = matches!(
+                    vm.heap.get(bh),
+                    Some(Obj::Str(_))
+                        | Some(Obj::Host {
+                            state: HostState::StrBuf(_),
+                            ..
+                        })
+                );
+                if a_stry && b_stry {
+                    return ta == tb;
+                }
+            }
+        }
+    }
     collect::elem_eq(vm, a, b).unwrap_or_else(|_| value_eq(vm, a, b))
 }
 
@@ -2178,10 +2206,31 @@ fn key_hash(vm: &mut Vm, k: V) -> Option<i32> {
             }
             let hashed = match vm.call_virtual_rt(h, "hashCode", &[]) {
                 Ok(Some(v)) => Some(i32v(v)),
-                _ => match collect::hash_of_pub(vm, k) {
-                    V::I32(i) => Some(i),
-                    _ => None,
-                },
+                _ => {
+                    // A java/lang/String held as a dex Instance (rather
+                    // than the canonical Obj::Str) has no dex hashCode
+                    // override and the host one cannot see its content —
+                    // the fallback identity hash then breaks the map
+                    // pre-filter: equal keys hash differently and the
+                    // scan skips them (the counter "timestamp" leaf —
+                    // lookup hash 4525/5639/29485 vs content 55126294
+                    // while eq was true). Content-hash whenever the
+                    // string extraction succeeds.
+                    match s(vm, h) {
+                        Some(t) if matches!(
+                            vm.heap.get(h),
+                            Some(Obj::Instance { .. }) | Some(Obj::Host { .. })
+                        ) =>
+                        {
+                            Some(t.encode_utf16()
+                                .fold(0i32, |a, c| a.wrapping_mul(31).wrapping_add(c as i32)))
+                        }
+                        _ => match collect::hash_of_pub(vm, k) {
+                            V::I32(i) => Some(i),
+                            _ => None,
+                        },
+                    }
+                }
             };
             if let Some(v) = hashed {
                 vm.key_hashes.insert(h, v);
@@ -2197,6 +2246,9 @@ fn key_hash(vm: &mut Vm, k: V) -> Option<i32> {
 fn map_key_pos(vm: &mut Vm, h: u32, k: V) -> Option<usize> {
     let pairs = map_pairs_for_lookup(vm, h);
     let kh = key_hash(vm, k);
+    let dbg_ts = std::env::var_os("OVELO_MAPDBG").is_some()
+        && matches!(k, V::Ref(kh2) if matches!(vm.heap.get(kh2), Some(Obj::Str(s)) if s == "timestamp")
+            || matches!(vm.heap.get(kh2), Some(Obj::Instance{..}) | Some(Obj::Host{..}) if s(vm, kh2).as_deref() == Some("timestamp")));
     for (i, (ek, _)) in pairs.into_iter().enumerate() {
         // Identity always compares equal — and short-circuits before
         // any hashing or structural walk.
@@ -2204,7 +2256,26 @@ fn map_key_pos(vm: &mut Vm, h: u32, k: V) -> Option<usize> {
         if identical {
             return Some(i);
         }
-        if let (Some(want), Some(got)) = (kh, key_hash(vm, ek)) {
+        let ekh = key_hash(vm, ek);
+        if dbg_ts {
+            let krep = if let V::Ref(kh3) = k {
+                match vm.heap.get(kh3) {
+                    Some(Obj::Str(_)) => "Str",
+                    Some(Obj::Instance { .. }) => "Instance",
+                    Some(Obj::Host { .. }) => "Host",
+                    Some(Obj::Array{..}) => "Array",
+                    _ => "other",
+                }
+            } else {
+                "prim"
+            };
+            let kstr = if let V::Ref(kh3) = k { s(vm, kh3) } else { None };
+            eprintln!(
+                "[mapdbg] pos i={i} ek={ek:?} khash={kh:?} ekhash={ekh:?} eq={} krep={krep} kstr={kstr:?}",
+                map_key_eq(vm, ek, k)
+            );
+        }
+        if let (Some(want), Some(got)) = (kh, ekh) {
             if want != got {
                 continue;
             }
@@ -5462,5 +5533,48 @@ mod tests {
         let x = boxed_integer(&mut vm, 5000);
         let y = boxed_integer(&mut vm, 5001);
         assert_ne!(x, y, "distinct values never share identity");
+    }
+
+    // The counter "timestamp" leaf: a dex-created string key held in a
+    // non-canonical representation (host StrBuf or dex Instance) has no
+    // dex hashCode override the host can resolve, and fell back to an
+    // identity hash — the map pre-filter then skipped equal keys and
+    // every lookup missed. Keyed hashes must be content-based for every
+    // string representation.
+    #[test]
+    fn map_string_keys_hash_by_content_across_representations() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ljava/lang/String;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let canonical = crate::jdk::jstr(&mut vm, "timestamp");
+        let host_key = host(
+            &mut vm,
+            "Ljava/lang/String;",
+            HostState::StrBuf("timestamp".into()),
+        );
+        let kh_a = key_hash(&mut vm, canonical);
+        let kh_b = key_hash(&mut vm, host_key);
+        assert_eq!(kh_a, kh_b, "equal strings hash equal in any representation");
+
+        // End-to-end: a map seeded with a canonical string key must
+        // answer a lookup keyed by the host representation.
+        let m = host(&mut vm, "Ljava/util/HashMap;", HostState::Map(vec![]));
+        let mh = match m {
+            V::Ref(h) => h,
+            _ => panic!("map ref"),
+        };
+        map_put(&mut vm, mh, canonical, V::I32(7));
+        assert_eq!(
+            map_get(&mut vm, mh, host_key),
+            Some(V::I32(7)),
+            "host-representation key finds canonical-key entry"
+        );
     }
 }
