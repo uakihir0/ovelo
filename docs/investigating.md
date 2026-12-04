@@ -1015,3 +1015,11 @@ completion path dead — undetermined). The minutes-long dex inflation
 blocking the main thread remains the top performance bug: script
 events fire minutes late (though in order), making interactive use
 impossible and verification glacial.
+
+## cont.282 — crossword + Tuner re-verified
+
+Both billthefarmer apps re-run fresh: crossword renders toolbar icons,
+Letters count label, numbered anagram rows (green/yellow) — no startup
+race observed in this run, compat entry 🟢 stands confirmed. Tuner
+renders hamburger, Equal Temperament dropdown, scope/strobe areas and
+the bottom slider — 🟢 stands.
