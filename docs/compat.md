@@ -1243,3 +1243,18 @@ searches). All three now thread the comparator through the same
 test pins the behavior with a constant-comparator dex class whose
 results diverge observably from natural ordering. 112/112 dexrt green,
 canonical pixels maintained.
+
+## TreeMap key-ordered iteration + comparator constructors (correctness)
+
+Two gaps in the sorted-map surface, one affecting every TreeMap user:
+`keySet`/`entrySet`/`values` iterated raw insertion order regardless of
+key ordering, so any app reading a TreeMap for its sort (priority
+views, ordered serialization, sorted settings keys) saw arbitrary
+order. Views now materialize in key order for TreeMap receivers. And
+`TreeMap(Comparator)` dropped its comparator entirely — natural
+ordering was used and `comparator()` returned null — so custom-ordered
+maps (case-insensitive keys, reverse ordering) silently mis-sorted. The
+constructor stores it, ordering/navigation consult it through the same
+compare dispatch as `Collections.sort`, and `comparator()` round-trips.
+Regression test pins both behaviors. 113/113 dexrt green, canonical
+pixels maintained.
