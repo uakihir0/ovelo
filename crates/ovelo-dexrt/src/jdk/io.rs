@@ -3737,10 +3737,31 @@ fn pattern_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
     match name {
         "compile" => {
             let pat = sv(vm, args[0]).unwrap_or_default();
+            // compile(regex, flags) silently dropped the flags —
+            // CASE_INSENSITIVE matching never happened. Translate the
+            // bitmask to inline regex flags so every downstream matcher
+            // picks them up through the stored pattern string.
+            let flags = args.get(1).map(|v| i32v(*v)).unwrap_or(0);
+            let mut prefix = String::new();
+            if flags != 0 {
+                let mut chars = String::new();
+                if flags & 2 != 0 {
+                    chars.push('i'); // CASE_INSENSITIVE
+                }
+                if flags & 32 != 0 {
+                    chars.push('s'); // DOTALL
+                }
+                if flags & 8 != 0 {
+                    chars.push('m'); // MULTILINE
+                }
+                if !chars.is_empty() {
+                    prefix = format!("(?{chars})");
+                }
+            }
             Some(Some(host(
                 vm,
                 "Ljava/util/regex/Pattern;",
-                HostState::Regex(pat),
+                HostState::Regex(format!("{prefix}{pat}")),
             )))
         }
         "matches" => {
@@ -10782,6 +10803,55 @@ mod regex_matcher_tests {
             .unwrap();
         assert_eq!(i32v(found2), 0);
         assert!(matcher_call(&mut vm, "usePattern", &[m_obj, V::Ref(0)]).is_err());
+    }
+
+    // Regression: Pattern.compile(regex, flags) silently dropped the
+    // flags — CASE_INSENSITIVE matching never happened, so case-folded
+    // searches (protocol keywords, extension filters) missed matches.
+    #[test]
+    fn compile_case_insensitive_flag_applies() {
+        let c = ovelo_dex::testdex::C {
+            ext: false,
+            class: "LDummy;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        };
+        let (bytes, _) = ovelo_dex::testdex::build(&[c]);
+        let mut vm = Vm::new(DexFile::open(bytes).unwrap()).unwrap();
+        // CASE_INSENSITIVE = 2.
+        let pat = jstr(&mut vm, "hello");
+        let pat_obj = pattern_call(&mut vm, "compile", &[pat, V::I32(2)]).unwrap().unwrap();
+        let text = jstr(&mut vm, "say HELLO world");
+        let m_obj = pattern_call(&mut vm, "matcher", &[pat_obj, text]).unwrap().unwrap();
+        let found = matcher_call(&mut vm, "find", &[m_obj, V::I32(0)])
+            .ok()
+            .flatten()
+            .flatten()
+            .unwrap();
+        assert_eq!(i32v(found), 1, "case-insensitive compile must match HELLO");
+        // Control: the same pattern compiled without flags must not match.
+        let pat2 = jstr(&mut vm, "hello");
+        let strict = pattern_call(&mut vm, "compile", &[pat2]).unwrap().unwrap();
+        let m2 = pattern_call(&mut vm, "matcher", &[strict, text]).unwrap().unwrap();
+        let found2 = matcher_call(&mut vm, "find", &[m2, V::I32(0)])
+            .ok()
+            .flatten()
+            .flatten()
+            .unwrap();
+        assert_eq!(i32v(found2), 0, "case-sensitive compile must not match HELLO");
+        // In-pattern inline flag form must work the same way.
+        let pat3 = jstr(&mut vm, "(?i)hello");
+        let inl = pattern_call(&mut vm, "compile", &[pat3]).unwrap().unwrap();
+        let m3 = pattern_call(&mut vm, "matcher", &[inl, text]).unwrap().unwrap();
+        let found3 = matcher_call(&mut vm, "find", &[m3, V::I32(0)])
+            .ok()
+            .flatten()
+            .flatten()
+            .unwrap();
+        assert_eq!(i32v(found3), 1, "inline (?i) must match HELLO");
     }
 }
 

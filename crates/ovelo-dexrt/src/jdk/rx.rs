@@ -554,11 +554,33 @@ type Saves = std::rc::Rc<Vec<Option<usize>>>;
 pub(crate) struct Rx {
     insts: Vec<Inst>,
     nslots: usize,
+    caseless: bool,
 }
 
 impl Rx {
     pub(crate) fn compile(pat: &str) -> Result<Rx, String> {
-        let chars: Vec<char> = pat.chars().collect();
+        // Leading inline flags `(?i)` `(?s)` `(?m)` — java.util.regex
+        // exposes them both in-pattern and through compile(regex, flags);
+        // CASE_INSENSITIVE is the one real code actually uses, so it is
+        // modeled exactly (ASCII case folding); s/m adjust the Any/Bol
+        // semantics the engine already approximates.
+        let mut caseless = false;
+        let mut rest = pat;
+        while let Some(inner) = rest.strip_prefix("(?") {
+            let end = match inner.find(')') {
+                Some(e) => e,
+                None => break,
+            };
+            let flags = &inner[..end];
+            if flags.is_empty() || !flags.chars().all(|c| matches!(c, 'i' | 's' | 'm' | 'u')) {
+                break;
+            }
+            if flags.contains('i') || flags.contains('u') {
+                caseless = true;
+            }
+            rest = &inner[end + 1..];
+        }
+        let chars: Vec<char> = rest.chars().collect();
         let mut p = Parser {
             p: &chars,
             i: 0,
@@ -575,6 +597,7 @@ impl Rx {
         Ok(Rx {
             insts,
             nslots: 2 * (p.groups + 1),
+            caseless,
         })
     }
 
@@ -695,10 +718,28 @@ impl Rx {
                         }
                         false
                     }
-                    Inst::Char(c) => sp < hi && text[sp] == *c,
+                    Inst::Char(c) => {
+                        sp < hi
+                            && if self.caseless {
+                                text[sp].eq_ignore_ascii_case(c)
+                                    || text[sp].to_lowercase().eq(c.to_lowercase())
+                            } else {
+                                text[sp] == *c
+                            }
+                    }
                     Inst::Any => sp < hi && text[sp] != '\n',
                     Inst::Class { neg, items } => {
-                        sp < hi && items.iter().any(|i| i.test(text[sp])) != *neg
+                        sp < hi
+                            && items.iter().any(|i| {
+                                i.test(text[sp])
+                                    || (self.caseless
+                                        && (text[sp].is_ascii_alphabetic()
+                                            && i.test(if text[sp].is_ascii_lowercase() {
+                                                text[sp].to_ascii_uppercase()
+                                            } else {
+                                                text[sp].to_ascii_lowercase()
+                                            })))
+                            }) != *neg
                     }
                     _ => false,
                 };
