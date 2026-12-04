@@ -7132,10 +7132,70 @@ fn misc_fmt(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
         return match name {
             "format" => {
                 let pat = sv(vm, args[0]).unwrap_or_default();
-                let mut out = pat;
-                for (i, v) in args[1..].iter().enumerate() {
-                    let t = v_to_s(vm, *v);
-                    out = out.replace(&format!("{{{i}}}"), &t);
+                // Varargs arrive as one Object[] — unwrap it; bare
+                // multiple args are taken positionally.
+                let rest = &args[1..];
+                let flat: Vec<V> = if rest.len() == 1 {
+                    match rest[0] {
+                        V::Ref(h) if h != 0 => match vm.heap.get(h) {
+                            Some(Obj::Array { data, .. }) => data.clone(),
+                            _ => rest.to_vec(),
+                        },
+                        _ => rest.to_vec(),
+                    }
+                } else {
+                    rest.to_vec()
+                };
+                // Scan once: `{N}`, `{N,number}`, `{N,number,#,##0}` all
+                // substitute the element at N (type/style formatting
+                // TODO); `''` collapses to a literal apostrophe and a
+                // quoted `{` is not a placeholder.
+                let chars: Vec<char> = pat.chars().collect();
+                let mut out = String::new();
+                let mut i = 0;
+                while i < chars.len() {
+                    let c = chars[i];
+                    if c == '\'' {
+                        if chars.get(i + 1) == Some(&'\'') {
+                            out.push('\'');
+                            i += 2;
+                            continue;
+                        }
+                        // quoted run until closing '
+                        i += 1;
+                        while i < chars.len() && chars[i] != '\'' {
+                            out.push(chars[i]);
+                            i += 1;
+                        }
+                        i += 1;
+                        continue;
+                    }
+                    if c == '{' {
+                        let mut j = i + 1;
+                        let mut idx = String::new();
+                        while j < chars.len() && chars[j].is_ascii_digit() {
+                            idx.push(chars[j]);
+                            j += 1;
+                        }
+                        if !idx.is_empty() {
+                            while j < chars.len() && chars[j] != '}' {
+                                j += 1;
+                            }
+                            if j < chars.len() {
+                                let n: usize = idx.parse().unwrap_or(usize::MAX);
+                                if let Some(v) = flat.get(n) {
+                                    out.push_str(&v_to_s(vm, *v));
+                                } else {
+                                    // unreplaced placeholder survives verbatim
+                                    out.push_str(&chars[i..=j].iter().collect::<String>());
+                                }
+                                i = j + 1;
+                                continue;
+                            }
+                        }
+                    }
+                    out.push(c);
+                    i += 1;
                 }
                 Some(jstr(vm, &out))
             }
