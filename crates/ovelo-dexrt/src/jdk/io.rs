@@ -7977,13 +7977,18 @@ fn digest_update(state: &mut DigestState, bytes: &[u8]) {
 }
 
 fn digest_finish(state: &mut DigestState) -> Vec<u8> {
-    match state {
+    let out = match state {
         DigestState::Md5(d) => d.finalize_reset().to_vec(),
         DigestState::Sha1(d) => d.finalize_reset().to_vec(),
         DigestState::Sha256(d) => d.finalize_reset().to_vec(),
         DigestState::Sha384(d) => d.finalize_reset().to_vec(),
         DigestState::Sha512(d) => d.finalize_reset().to_vec(),
+    };
+    if crate::dbg_flag("OVELO_CRYPTODBG") {
+        let hex: String = out.iter().map(|b| format!("{b:02x}")).collect();
+        eprintln!("[cryptodbg] digest_finish -> {hex}");
     }
+    out
 }
 
 fn array_len(vm: &Vm, array: V) -> usize {
