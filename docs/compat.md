@@ -1063,3 +1063,9 @@ Remaining #161 inventory: notification actions (no host notification surface —
 - **Capacitor local web assets** — capacitor apps load their UI from `https://localhost`, which fell through every webview request handler. The bridge origin now resolves to the extracted asset tree (preferring the configured `public/` webDir) through the loopback asset server, preserving WebCrypto's potentially-trustworthy origin and relative module imports. Strictly additive over the previous None. Verified by construction + canonical pixels; end-to-end verification against a real capacitor APK is deferred — no capacitor sample is installed locally (procedure: install any capacitor-built APK, confirm the webview renders the app UI instead of a blank panel).
 
 Remaining #161 inventory: notification action pending intents + foreground service notification rendering (no host notification surface — deprioritized), legacy actionbar tabs, coordinator scrolling layouts, zero-width text readability, document-picker MIME type filtering.
+
+## Salvaged PR #161 units, batch 7 (2026-12-04, main c18cfee0)
+
+- **Zero-width text readability** — ConstraintLayout's dex solver can collapse 0dp text children when a wrap-content compound control has no usable intrinsic widget width, making rows completely unreadable (Fossify Clock alarm rows). After the guest onLayout pass, a zero-width nonzero-height direct text child of a ConstraintLayout expands to the parent's inner width — long text is already ellipsized by the view, so the conservative fallback only ever helps. Regression: `constraint_layout_zero_width_text_child_expands` (101st test). Verified: 101/101 tests green, clippy clean, canonical pixels unchanged.
+
+Remaining #161 inventory: notification action pending intents + foreground service notification rendering (in-window overlay, large — music-player lifetime semantics included), legacy actionbar tabs, coordinator scrolling layouts, document-picker MIME type filtering.
