@@ -13123,7 +13123,7 @@ pub(crate) fn dispatch_touch(
                     for hit in hits.iter().copied() {
                         let mut cur_pref = hit;
                         for _ in 0..32 {
-                            if class_of(vm, V::Ref(cur_pref)).contains("AndroidComposeView") {
+                            if crate::jdk::is_compose_view_desc(&class_of(vm, V::Ref(cur_pref))) {
                                 break;
                             }
                             let interactive = interactive_view(vm, cur_pref);
@@ -13150,7 +13150,7 @@ pub(crate) fn dispatch_touch(
                 let mut composed = v;
                 let mut cur = v;
                 for _ in 0..32 {
-                    if class_of(vm, V::Ref(cur)).contains("AndroidComposeView") {
+                    if crate::jdk::is_compose_view_desc(&class_of(vm, V::Ref(cur))) {
                         composed = cur;
                         break;
                     }

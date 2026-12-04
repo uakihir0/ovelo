@@ -2747,7 +2747,7 @@ pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, frame: u32, win_w: i32,
         // invalidation chain into the owner is broken in early-boot passes
         // (zero-content measure consumes the dirty flags), so force-drive
         // the measure while the owner still has a zero frame.
-        let compose_owner_zero = info.desc.contains("AndroidComposeView")
+        let compose_owner_zero = (info.desc.contains("AndroidComposeView") || info.desc.contains("androidx/compose/ui/platform/"))
             && info.frame.map(|f| f.2 - f.0 == 0 || f.3 - f.1 == 0).unwrap_or(true);
         if drive.layout && (!parent_is_dex && needs_layout || (compose_owner_zero && std::env::var_os("OVELO_COMPOSE_REDRIVE").is_some())) {
             *drove = true;
@@ -2781,7 +2781,7 @@ pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, frame: u32, win_w: i32,
             // up. Force the root subtree dirty before driving measure while
             // the view still has no frame — once measurement succeeds the
             // zero-frame scan stops re-entering this path.
-            if std::env::var_os("OVELO_COMPOSE_FORCEDRIVE").is_some() && info.desc.contains("AndroidComposeView") && info.frame.map(|f| f.2 - f.0 == 0 || f.3 - f.1 == 0).unwrap_or(true) {
+            if std::env::var_os("OVELO_COMPOSE_FORCEDRIVE").is_some() && (info.desc.contains("AndroidComposeView") || info.desc.contains("androidx/compose/ui/platform/")) && info.frame.map(|f| f.2 - f.0 == 0 || f.3 - f.1 == 0).unwrap_or(true) {
                 if let Some(V::Ref(root)) = vm.get_object_field(
                     h,
                     "Landroidx/compose/ui/platform/AndroidComposeView;",
