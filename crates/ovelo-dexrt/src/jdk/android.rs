@@ -17288,4 +17288,51 @@ mod host_field_tests {
             );
         }
     }
+    // Regression test for the TextUtils anchor-substitution fix (#439):
+    // expandTemplate/replace must substitute ^1..^9 positionally with
+    // ^^ escaping — a pass-through left raw anchors in app text — and
+    // regionMatches must compare UTF-16 regions rather than whole
+    // strings, or template scanners never match their delimiters.
+    #[test]
+    fn textutils_expand_template_and_region_matches() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Landroid/text/TextUtils;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let tmpl = crate::jdk::jstr(&mut vm, "a^1b^2c^^d");
+        let v1 = crate::jdk::jstr(&mut vm, "X");
+        let v2 = crate::jdk::jstr(&mut vm, "YZ");
+        let vals = arr(&mut vm, STRING, vec![v1, v2]);
+        let r = call(
+            &mut vm,
+            "Landroid/text/TextUtils;",
+            "expandTemplate",
+            "(Ljava/lang/CharSequence;[Ljava/lang/CharSequence;)Ljava/lang/CharSequence;",
+            &[tmpl, vals],
+        );
+        match r {
+            Ok(Some(Some(v))) => assert_eq!(sv(&mut vm, v).as_deref(), Some("aXbYZc^d")),
+            _ => panic!("expandTemplate must substitute anchors"),
+        }
+        // regionMatches: "xxabc" at offset 2 len 3 matches "abc" at 0.
+        let a = crate::jdk::jstr(&mut vm, "xxabc");
+        let b = crate::jdk::jstr(&mut vm, "abc");
+        let r = call(
+            &mut vm,
+            "Landroid/text/TextUtils;",
+            "regionMatches",
+            "(Ljava/lang/CharSequence;ILjava/lang/CharSequence;II)Z",
+            &[a, V::I32(2), V::I32(0), b, V::I32(0), V::I32(3)],
+        );
+        match r {
+            Ok(Some(Some(V::I32(1)))) => {}
+            _ => panic!("regionMatches region compare must match"),
+        }
+    }
 }
