@@ -8,6 +8,9 @@ const P_COLLECTOR_KIND: u32 = u32::MAX - 1062;
 const P_COLLECTOR_ARG: u32 = u32::MAX - 1063;
 const P_COLLECTOR_ARG2: u32 = u32::MAX - 1065;
 const P_COLLECTOR_ARG3: u32 = u32::MAX - 1071;
+const P_FUTURE_DEPS: u32 = u32::MAX - 1072;
+const P_DEP_KIND: u32 = u32::MAX - 1073;
+const P_DEP_FN: u32 = u32::MAX - 1074;
 
 const P_TIMER_TARGET: u32 = u32::MAX - 827;
 const P_TIMER_PERIOD: u32 = u32::MAX - 828;
@@ -29,6 +32,112 @@ fn stream_items(vm: &Vm, v: V) -> Vec<V> {
 
 fn stream_obj(vm: &mut Vm, items: Vec<V>) -> V {
     host(vm, "Ljava/util/stream/Stream;", HostState::List(items))
+}
+
+/// Execute one CompletableFuture continuation stage against a source
+/// value. Mirrors the stage contract of the synchronous chaining arm.
+fn exec_cf_stage(vm: &mut Vm, name: &str, f: V, src_val: Option<V>) -> Rt<V> {
+    Ok(match name {
+        "thenApply" => match (f, src_val) {
+            (V::Ref(fh), Some(val)) if fh != 0 => vm
+                .call_virtual_rt(fh, "apply", &[val])?
+                .unwrap_or(V::Ref(0)),
+            _ => V::Ref(0),
+        },
+        "thenAccept" => {
+            if let (V::Ref(c), Some(val)) = (f, src_val) {
+                if c != 0 {
+                    let _ = vm.call_virtual_rt(c, "accept", &[val])?;
+                }
+            }
+            V::Ref(0)
+        }
+        "thenRun" => {
+            if let V::Ref(r) = f {
+                if r != 0 {
+                    let _ = vm.call_virtual_rt(r, "run", &[])?;
+                }
+            }
+            V::Ref(0)
+        }
+        "whenComplete" => {
+            if let V::Ref(c) = f {
+                if c != 0 {
+                    let _ = vm.call_virtual_rt(
+                        c,
+                        "accept",
+                        &[src_val.unwrap_or(V::Ref(0)), V::Ref(0)],
+                    )?;
+                }
+            }
+            src_val.unwrap_or(V::Ref(0))
+        }
+        "thenCompose" => match (f, src_val) {
+            (V::Ref(fh), Some(val)) if fh != 0 => {
+                match vm.call_virtual_rt(fh, "apply", &[val])? {
+                    Some(V::Ref(ih)) => slot_of(vm, ih).unwrap_or(V::Ref(0)),
+                    _ => V::Ref(0),
+                }
+            }
+            _ => V::Ref(0),
+        },
+        "handle" => match f {
+            V::Ref(fh) if fh != 0 => vm
+                .call_virtual_rt(
+                    fh,
+                    "apply",
+                    &[src_val.unwrap_or(V::Ref(0)), V::Ref(0)],
+                )?
+                .unwrap_or(V::Ref(0)),
+            _ => V::Ref(0),
+        },
+        // exceptionally without an exception in flight: pass through.
+        _ => src_val.unwrap_or(V::Ref(0)),
+    })
+}
+
+/// Drain the deferred continuations registered on a just-completed
+/// future: execute each stage against the completed value and complete
+/// the dependent (recursively waking ITS dependents).
+fn drain_cf_dependents(vm: &mut Vm, h: u32) -> Rt<()> {
+    let deps = match pseudo_get(vm, h, P_FUTURE_DEPS) {
+        Some(V::Ref(lh)) if lh != 0 => match vm.heap.get(lh) {
+            Some(Obj::Host {
+                state: HostState::List(l),
+                ..
+            }) => l.clone(),
+            _ => vec![],
+        },
+        _ => vec![],
+    };
+    if deps.is_empty() {
+        return Ok(());
+    }
+    // Detach first — stages may register new dependents on this future's
+    // dependents, and re-entrancy must not re-run the drained batch.
+    if let Some(V::Ref(lh)) = pseudo_get(vm, h, P_FUTURE_DEPS) {
+        if let Some(Obj::Host {
+            state: HostState::List(l),
+            ..
+        }) = vm.heap.get_mut(lh)
+        {
+            l.clear();
+        }
+    }
+    let src_val = slot_of(vm, h);
+    for dep in deps {
+        let V::Ref(dh) = dep else { continue };
+        let kind = pseudo_get(vm, dh, P_DEP_KIND).and_then(|v| sv(vm, v)).unwrap_or_default();
+        let f = pseudo_get(vm, dh, P_DEP_FN).unwrap_or(V::Ref(0));
+        if kind.is_empty() {
+            continue;
+        }
+        let result = exec_cf_stage(vm, &kind, f, src_val)?;
+        slot_put(vm, dh, result);
+        pseudo_set(vm, dh, P_FUTURE_DONE, V::I32(1));
+        drain_cf_dependents(vm, dh)?;
+    }
+    Ok(())
 }
 
 /// groupingBy/partitioningBy downstream reduction: replace each bucket
@@ -1239,14 +1348,13 @@ pub(crate) fn call(
                     // counterparts — they previously fell through
                     // unhandled, answering null for every Async chain.
                     let name = name.strip_suffix("Async").unwrap_or(name);
+                    // complete/completeExceptionally/cancel must NOT be in
+                    // this list — they were, which made the real completion
+                    // logic below dead code: complete() answered constant-0
+                    // and never stored the value.
                     if matches!(
                         name,
-                        "isDone"
-                            | "isCompletedExceptionally"
-                            | "isCancelled"
-                            | "complete"
-                            | "completeExceptionally"
-                            | "cancel"
+                        "isDone" | "isCompletedExceptionally" | "isCancelled"
                     ) {
                         let done = args.first().and_then(|v| match v {
                             V::Ref(h) => pseudo_get(vm, *h, P_FUTURE_DONE),
@@ -1265,6 +1373,36 @@ pub(crate) fn call(
                             if !already {
                                 slot_put(vm, *h, args.get(1).copied().unwrap_or(V::Ref(0)));
                                 pseudo_set(vm, *h, P_FUTURE_DONE, V::I32(1));
+                                // Deferred continuations registered while
+                                // pending fire now.
+                                drain_cf_dependents(vm, *h)?;
+                            }
+                            return Ok(Some(Some(V::I32((!already) as i32))));
+                        }
+                        Some(Some(V::I32(0)))
+                    } else if name == "completeExceptionally" {
+                        // Store the throwable in P_DATA — exceptionally()
+                        // recovers from it — and mark done so chained
+                        // exception handlers fire.
+                        if let Some(V::Ref(h)) = args.first() {
+                            let already = matches!(pseudo_get(vm, *h, P_FUTURE_DONE), Some(V::I32(1)));
+                            if !already {
+                                pseudo_set(vm, *h, P_DATA, args.get(1).copied().unwrap_or(V::Ref(0)));
+                                pseudo_set(vm, *h, P_FUTURE_DONE, V::I32(1));
+                                drain_cf_dependents(vm, *h)?;
+                            }
+                            return Ok(Some(Some(V::I32((!already) as i32))));
+                        }
+                        Some(Some(V::I32(0)))
+                    } else if name == "cancel" {
+                        // Cancellation completes the future — isCancelled
+                        // reads the cancel marker.
+                        if let Some(V::Ref(h)) = args.first() {
+                            let already = matches!(pseudo_get(vm, *h, P_FUTURE_DONE), Some(V::I32(1)));
+                            if !already {
+                                pseudo_set(vm, *h, P_FUTURE_DONE, V::I32(1));
+                                let cm = jstr(vm, "cancelled");
+                                pseudo_set(vm, *h, P_DATA, cm);
                             }
                             return Ok(Some(Some(V::I32((!already) as i32))));
                         }
@@ -1449,7 +1587,44 @@ pub(crate) fn call(
                             }
                             Some(Some(fut))
                         } else {
-                            Some(Some(args[0]))
+                            // Pending source — was answered with the SOURCE
+                            // future itself: downstream stages observed the
+                            // untransformed upstream value. Register the
+                            // stage as a dependent; complete() drains it.
+                            let fut = host(
+                                vm,
+                                "Ljava/util/concurrent/CompletableFuture;",
+                                HostState::Empty,
+                            );
+                            if let (V::Ref(sh), V::Ref(dh)) = (args.first().copied().unwrap_or(V::Ref(0)), fut) {
+                                if sh != 0 {
+                                    let kn = jstr(vm, name);
+                                    pseudo_set(vm, dh, P_DEP_KIND, kn);
+                                    // Explicitly pending — unset isDone
+                                    // defaults to completed.
+                                    pseudo_set(vm, dh, P_FUTURE_DONE, V::I32(0));
+                                    if let Some(f) = args.get(1).copied() {
+                                        pseudo_set(vm, dh, P_DEP_FN, f);
+                                    }
+                                    let list = match pseudo_get(vm, sh, P_FUTURE_DEPS) {
+                                        Some(V::Ref(lh)) if lh != 0 => lh,
+                                        _ => {
+                                            let lv = host(vm, "Ljava/util/ArrayList;", HostState::List(vec![]));
+                                            let V::Ref(lh) = lv else { unreachable!() };
+                                            pseudo_set(vm, sh, P_FUTURE_DEPS, lv);
+                                            lh
+                                        }
+                                    };
+                                    if let Some(Obj::Host {
+                                        state: HostState::List(l),
+                                        ..
+                                    }) = vm.heap.get_mut(list)
+                                    {
+                                        l.push(fut);
+                                    }
+                                }
+                            }
+                            Some(Some(fut))
                         }
                     } else {
                         Some(Some(args[0]))

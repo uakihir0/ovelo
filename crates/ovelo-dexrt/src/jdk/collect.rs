@@ -6989,6 +6989,58 @@ mod park_drain_tests {
         }
     }
 
+    // Continuations chained on a PENDING future answered the source
+    // future itself — downstream stages observed the untransformed
+    // upstream value. Now the stage registers as a dependent and fires
+    // when complete() drains.
+    #[test]
+    fn completable_future_pending_continuation_fires_on_complete() {
+        let (bytes, _ix) = build(&[C {
+            ext: false, class: "Ltest/Pf;", sup: None, ifaces: &[], sfields: &[], ifields: &[],
+            methods: vec![M {
+                name: "apply", ret: "Ljava/lang/Object;", params: &["Ljava/lang/Object;"],
+                is_virtual: true, regs: 3, ins: 2, outs: 0,
+                // null-returning function
+                insns: vec![0x0012, 0x0011], tries: vec![], lits: &[],
+            }],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let f = V::Ref(vm.instantiate("Ltest/Pf;").expect("fn"));
+        let cf = "Ljava/util/concurrent/CompletableFuture;";
+        let pending = crate::jdk::host(&mut vm, cf, crate::jdk::HostState::Empty);
+        // chain on the pending future — must be a NEW pending future
+        let chained = match crate::jdk::call(&mut vm, cf, "thenApply", "", &[pending, f]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("thenApply unresolved"),
+        };
+        if let (V::Ref(a), V::Ref(b)) = (chained, pending) {
+            assert_ne!(a, b, "chained must not be the source future");
+        }
+        match crate::jdk::call(&mut vm, cf, "isDone", "", &[chained]) {
+            Ok(Some(Some(V::I32(0)))) => {}
+            _ => panic!("chained must be pending before completion"),
+        }
+        // complete the source — the deferred stage fires
+        let v = crate::jdk::boxed_integer(&mut vm, 9);
+        match crate::jdk::call(&mut vm, cf, "complete", "", &[pending, v]) {
+            Ok(_) => {}
+            Err(_) => panic!("complete threw"),
+        }
+        // the chain is now complete with the FUNCTION's result (null),
+        // not the source value 9
+        match crate::jdk::call(&mut vm, cf, "isDone", "", &[chained]) {
+            Ok(Some(Some(V::I32(1)))) => {}
+            _ => panic!("chained must complete when the source completes"),
+        }
+        match crate::jdk::call(&mut vm, cf, "join", "", &[chained]) {
+            Ok(Some(Some(jv))) => assert!(
+                matches!(jv, V::Ref(0) | V::I32(0)),
+                "chained join must be the function's null result, not the source value"
+            ),
+            _ => panic!("join unresolved"),
+        }
+    }
+
     // toMap duplicate keys silently overwrote — the merge function
     // never ran.
     #[test]
