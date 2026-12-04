@@ -2527,9 +2527,11 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                 if pop_finished_activity(vm, this) {
                     ui2.borrow_mut().invalidate_dex_tree();
                     println!("activity finished — restoring previous");
-                } else {
+                } else if !vm.has_started_services() {
                     // Finishing the root activity terminates an Android
-                    // application; there is no prior activity to restore.
+                    // application unless a started/foreground service is
+                    // keeping the process alive (music players rely on
+                    // exactly that notification-only lifetime).
                     w.request_exit();
                 }
             }

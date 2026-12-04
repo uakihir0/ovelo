@@ -5125,8 +5125,40 @@ pub(crate) fn call(
         || class == "Landroid/app/NotificationManagerCompat;"
     {
         match name {
-            // notify/cancel are presentation-only — succeed silently.
-            "cancel" | "cancelAll" | "notify" => Some(None),
+            "notify" => {
+                let id = args
+                    .iter()
+                    .skip(1)
+                    .filter_map(|v| match v {
+                        V::I32(i) => Some(*i),
+                        _ => None,
+                    })
+                    .next()
+                    .unwrap_or(0);
+                if let Some(V::Ref(nh)) = args.last().copied() {
+                    if nh != 0 {
+                        view::notification_show(vm, nh, id);
+                    }
+                }
+                Some(None)
+            }
+            "cancel" => {
+                let id = args
+                    .iter()
+                    .skip(1)
+                    .filter_map(|v| match v {
+                        V::I32(i) => Some(*i),
+                        _ => None,
+                    })
+                    .next()
+                    .unwrap_or(0);
+                view::notification_cancel(vm, id);
+                Some(None)
+            }
+            "cancelAll" => {
+                view::notification_cancel(vm, -1);
+                Some(None)
+            }
             "areNotificationsEnabled" => Some(Some(V::I32(1))),
             // Android never returns null here — an empty list when no
             // channels exist. Tusky iterates the result unconditionally
@@ -7589,12 +7621,46 @@ fn notification_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option
             }
             Some(Some(args[0]))
         }
+        "setContentTitle" | "setContentText" | "setSubText" => {
+            let notification = notification_target(vm, args[0]);
+            if let V::Ref(nh) = notification {
+                let key = match name {
+                    "setContentTitle" => view::P_NOTIF_TITLE,
+                    "setContentText" => view::P_NOTIF_TEXT,
+                    _ => view::P_NOTIF_TITLE,
+                };
+                if let Some(v) = args.get(1).copied() {
+                    pseudo_set(vm, nh, key, v);
+                }
+            }
+            Some(Some(args[0]))
+        }
+        "addAction" => {
+            let notification = notification_target(vm, args[0]);
+            if let V::Ref(nh) = notification {
+                let list = match pseudo_get(vm, nh, view::P_NOTIF_ACTIONS) {
+                    Some(V::Ref(h)) if h != 0 => V::Ref(h),
+                    _ => {
+                        let h = host(vm, "Ljava/util/ArrayList;", HostState::List(vec![]));
+                        pseudo_set(vm, nh, view::P_NOTIF_ACTIONS, h);
+                        h
+                    }
+                };
+                if let (V::Ref(lh), Some(title)) = (list, args.get(2).copied()) {
+                    if let Some(Obj::Host {
+                        state: HostState::List(items),
+                        ..
+                    }) = vm.heap.get_mut(lh)
+                    {
+                        items.push(title);
+                    }
+                }
+            }
+            Some(Some(args[0]))
+        }
         "setMediaSession"
         | "setShowActionsInCompactView"
         | "setStyle"
-        | "setContentTitle"
-        | "setContentText"
-        | "setSubText"
         | "setContentInfo"
         | "setTicker"
         | "setSmallIcon"
@@ -7630,7 +7696,6 @@ fn notification_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option
         | "setNumber"
         | "setBadgeIconType"
         | "setProgress"
-        | "addAction"
         | "extend" => Some(Some(args[0])),
         _ => None,
     }
@@ -11112,6 +11177,15 @@ fn context_call(
                 Some(sh)
             })();
             Some(Some(if svc.is_some() { component } else { V::Ref(0) }))
+        }
+        "startForeground" => {
+            let id = args.get(1).map(|v| i32v(*v)).unwrap_or(0);
+            if let Some(V::Ref(nh)) = args.get(2).copied() {
+                if nh != 0 {
+                    view::notification_show(vm, nh, id);
+                }
+            }
+            Some(None)
         }
         "stopSelf" | "stopSelfResult" => {
             // AOSP: stopSelf marks the service stopped — without

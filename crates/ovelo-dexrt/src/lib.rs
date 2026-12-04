@@ -1549,6 +1549,12 @@ impl Vm {
         }
     }
 
+    /// Whether any foreground/started service is still keeping the
+    /// application process alive after its last activity finishes.
+    pub fn has_started_services(&self) -> bool {
+        !self.service_started.is_empty()
+    }
+
     /// Merge another DEX (classes2.dex, …) into the shared index space.
     /// A class defined in a later dex resolves from invokes in earlier
     /// ones — same semantics as ART's unified class path.

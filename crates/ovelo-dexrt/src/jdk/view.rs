@@ -2629,6 +2629,12 @@ const P_ITEM_SELECTED_LISTENER: u32 = u32::MAX - 1031;
 /// the row's ON/OFF state label view.
 pub(crate) const P_PREFERENCE_KEY: u32 = u32::MAX - 1032;
 pub(crate) const P_PREFERENCE_STATE_VIEW: u32 = u32::MAX - 1033;
+/// Notification content captured from Notification$Builder and the
+/// synthetic status-bar-style overlay generated for it.
+pub(crate) const P_NOTIF_TITLE: u32 = u32::MAX - 1035;
+pub(crate) const P_NOTIF_TEXT: u32 = u32::MAX - 1036;
+pub(crate) const P_NOTIF_ACTIONS: u32 = u32::MAX - 1037;
+pub(crate) const P_NOTIF_ID: u32 = u32::MAX - 1038;
 pub(crate) const P_LP_WIDTH: u32 = u32::MAX - 813;
 pub(crate) const P_LP_HEIGHT: u32 = u32::MAX - 814;
 const P_LP_WEIGHT: u32 = u32::MAX - 815;
@@ -16882,6 +16888,136 @@ fn spinner_dropdown_show(vm: &mut Vm, spinner: u32) {
     }
 }
 
+/// Render a posted notification as a persistent top overlay. Android media
+/// apps often expose their entire foreground-service UI only through a
+/// notification, so silently accepting `notify` makes a working service
+/// look completely dead on desktop.
+pub(crate) fn notification_show(vm: &mut Vm, notification: u32, id: i32) {
+    if let Some(V::Ref(old)) = pseudo_get(vm, notification, P_POPUP_ROOT) {
+        if old != 0 {
+            notification_detach(vm, old);
+        }
+    }
+    let title = pseudo_get(vm, notification, P_NOTIF_TITLE)
+        .and_then(|v| text_value_string(vm, v))
+        .unwrap_or_default();
+    let body = pseudo_get(vm, notification, P_NOTIF_TEXT)
+        .and_then(|v| text_value_string(vm, v))
+        .unwrap_or_default();
+    let actions: Vec<String> = match pseudo_get(vm, notification, P_NOTIF_ACTIONS) {
+        Some(V::Ref(list)) if list != 0 => match vm.heap.get(list) {
+            Some(Obj::Host {
+                state: HostState::List(items),
+                ..
+            }) => items
+                .iter()
+                .filter_map(|v| text_value_string(vm, *v))
+                .collect(),
+            _ => Vec::new(),
+        },
+        _ => Vec::new(),
+    };
+    if title.is_empty() && body.is_empty() && actions.is_empty() {
+        return;
+    }
+    // Service-only processes (a music player whose launcher finishes after
+    // starting the foreground service) have no activity content at all.
+    // The notification root still has to become an independent popup root:
+    // otherwise the only UI Android exposes for that process is invisible.
+    let parent = activity_content(vm, vm.cur_activity).unwrap_or(0);
+
+    let root = vm.alloc_host("Landroid/widget/LinearLayout;", HostState::Empty);
+    pseudo_set(vm, root, P_IS_VIEW, V::I32(1));
+    pseudo_set(vm, root, P_IS_GROUP, V::I32(1));
+    pseudo_set(vm, root, P_ORIENTATION, V::I32(1));
+    // Keep the independent root transparent. In a service-only process it
+    // may become the primary materialized root and be stretched to the
+    // window; the visible notification chrome belongs to the child panel.
+    pseudo_set(vm, root, P_BGCOLOR, V::I32(0));
+
+    let (ww, _) = vm.window_size;
+    let width = (ww - 12).max(120);
+    let panel = vm.alloc_host("Landroid/widget/LinearLayout;", HostState::Empty);
+    pseudo_set(vm, panel, P_IS_VIEW, V::I32(1));
+    pseudo_set(vm, panel, P_IS_GROUP, V::I32(1));
+    pseudo_set(vm, panel, P_ORIENTATION, V::I32(1));
+    pseudo_set(vm, panel, P_BGCOLOR, V::I32(0xee20_2020u32 as i32));
+    for (key, pad) in [(P_PAD_L, 12), (P_PAD_T, 8), (P_PAD_R, 12), (P_PAD_B, 8)] {
+        pseudo_set(vm, panel, key, V::I32(pad));
+    }
+    attach_at(vm, root, V::Ref(panel), None, false, None);
+    let mut y = 8;
+    let mut add_label = |vm: &mut Vm, text: &str, size: f32, color: i32, height: i32| {
+        if text.is_empty() {
+            return;
+        }
+        let label = vm.alloc_host("Landroid/widget/TextView;", HostState::Empty);
+        pseudo_set(vm, label, P_IS_VIEW, V::I32(1));
+        let text_obj = jstr(vm, text);
+        pseudo_set(vm, label, P_TEXT, text_obj);
+        pseudo_set(vm, label, P_TSIZE, V::F32(size));
+        pseudo_set(vm, label, P_TCOLOR, V::I32(color));
+        frame_set(vm, label, 12, y, width - 12, y + height);
+        attach_at(vm, panel, V::Ref(label), None, false, None);
+        y += height + 2;
+    };
+    add_label(vm, &title, 15.0, 0xffff_ffffu32 as i32, 22);
+    add_label(vm, &body, 13.0, 0xffcc_ccccu32 as i32, 20);
+    if !actions.is_empty() {
+        add_label(vm, &actions.join("    "), 13.0, 0xff8a_d0ffu32 as i32, 22);
+    }
+    let height = (y + 8).clamp(48, 120);
+    frame_set(vm, panel, 6, 20, 6 + width, 20 + height);
+    let (pl, pt) = if parent != 0 {
+        (pint(vm, parent, P_LEFT), pint(vm, parent, P_TOP))
+    } else {
+        (0, 0)
+    };
+    frame_set(vm, root, 6 - pl, 20 - pt, 6 - pl + width, 20 - pt + height);
+    if parent != 0 {
+        attach_at(vm, parent, V::Ref(root), None, false, None);
+    }
+    vm.view_roots.retain(|r| *r != root);
+    vm.view_roots.push(root);
+    pseudo_set(vm, root, P_POPUP_ROOT, V::Ref(notification));
+    pseudo_set(vm, notification, P_POPUP_ROOT, V::Ref(root));
+    pseudo_set(vm, notification, P_NOTIF_ID, V::I32(id));
+    mark_layout_requested(vm, root);
+}
+
+fn notification_detach(vm: &mut Vm, root: u32) {
+    if let Some(V::Ref(parent)) = pseudo_get(vm, root, P_PARENT) {
+        if parent != 0 {
+            detach(vm, parent, V::Ref(root), false);
+        }
+    }
+    vm.view_roots.retain(|r| *r != root);
+    if let Some(V::Ref(n)) = pseudo_get(vm, root, P_POPUP_ROOT) {
+        if n != 0 {
+            pseudo_set(vm, n, P_POPUP_ROOT, V::Ref(0));
+        }
+    }
+}
+
+/// Cancel all overlays whose notification id matches. Scanning the small
+/// live heap here avoids a second manager-side registry for a rarely used
+/// API.
+pub(crate) fn notification_cancel(vm: &mut Vm, id: i32) {
+    let hits: Vec<u32> = vm
+        .heap
+        .live_handles()
+        .into_iter()
+        .filter(|h| id == -1 || matches!(pseudo_get(vm, *h, P_NOTIF_ID), Some(v) if i32v(v) == id))
+        .collect();
+    for n in hits {
+        if let Some(V::Ref(root)) = pseudo_get(vm, n, P_POPUP_ROOT) {
+            if root != 0 {
+                notification_detach(vm, root);
+            }
+        }
+    }
+}
+
 fn ov_popup_show(vm: &mut Vm, a: &[V]) -> ovelo_error::Result<Option<V>> {
     if let Some(V::Ref(popup)) = a.first().copied() {
         list_popup_show(vm, popup);
@@ -18909,6 +19045,52 @@ mod tests {
         let V::Ref(hc) = c else { panic!() };
         let eq2 = crate::jdk::collect::collections_eq(&mut vm, ha, hc, 0).ok().flatten();
         assert_eq!(eq2, Some(false));
+    }
+
+    // Foreground-service notifications (PR #161 salvage): a posted
+    // notification materializes as a top overlay carrying the builder's
+    // title/text/action rows, and cancel detaches it — silently dropping
+    // notify makes a working media service look completely dead.
+    #[test]
+    fn notification_show_renders_overlay_and_cancel_detaches() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Landroid/view/View;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let notif = vm.alloc_host("Landroid/app/Notification;", HostState::Empty);
+        let title = crate::jdk::jstr(&mut vm, "Now Playing");
+        pseudo_set(&mut vm, notif, P_NOTIF_TITLE, title);
+        let body = crate::jdk::jstr(&mut vm, "Some Track");
+        pseudo_set(&mut vm, notif, P_NOTIF_TEXT, body);
+
+        notification_show(&mut vm, notif, 7);
+        let root = match pseudo_get(&vm, notif, P_POPUP_ROOT) {
+            Some(V::Ref(r)) if r != 0 => r,
+            other => panic!("no overlay root: {other:?}"),
+        };
+        assert!(vm.view_roots.contains(&root), "overlay must be a view root");
+        // title text materialized somewhere in the overlay subtree
+        let mut found = false;
+        for h in vm.heap.live_handles() {
+            if let Some(v) = pseudo_get(&vm, h, P_TEXT) {
+                if crate::jdk::sv(&vm, v).as_deref() == Some("Now Playing") {
+                    found = true;
+                }
+            }
+        }
+        assert!(found, "overlay must carry the title text");
+
+        notification_cancel(&mut vm, 7);
+        assert!(
+            !vm.view_roots.contains(&root),
+            "cancel must detach the overlay"
+        );
     }
 
     // Zero-width text readability (PR #161 salvage): a ConstraintLayout
