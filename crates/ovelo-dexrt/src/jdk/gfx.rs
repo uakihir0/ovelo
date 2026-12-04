@@ -4571,6 +4571,47 @@ fn node_tree_dump(vm: &mut Vm, node: u32, depth: usize) {
                 let nm = vm.describe_field(*k);
                 eprintln!("[nodedump]   {nm} = {v:?}");
             }
+            // Measurement state does not live on the node — it is inside
+            // layoutDelegate.measurePassDelegate (measured sizes and the
+            // placement position the hit-test path consults). Drill one
+            // level so the dump shows whether measurement happened.
+            if let Some((_, V::Ref(ld))) = entries
+                .iter()
+                .find(|(k, _)| vm.describe_field(*k).ends_with(".layoutDelegate"))
+            {
+                let ld = *ld;
+                if let Some(Obj::Instance { fields: lf, .. }) = vm.heap.get(ld) {
+                    let mut le: Vec<(u64, V)> = lf.iter().map(|(k, v)| (*k, *v)).collect();
+                    le.sort_by_key(|(k, _)| *k);
+                    for (k, v) in le.iter().take(24) {
+                        let nm = vm.describe_field(*k);
+                        eprintln!("[nodedump]   layoutDelegate.{nm} = {v:?}");
+                        if nm.ends_with(".measurePassDelegate") {
+                            if let V::Ref(mp) = v {
+                                if let Some(Obj::Instance { fields: mf, .. }) =
+                                    vm.heap.get(*mp)
+                                {
+                                    let mut me: Vec<(u64, V)> =
+                                        mf.iter().map(|(k, v)| (*k, *v)).collect();
+                                    me.sort_by_key(|(k, _)| *k);
+                                    for (k, v) in me.iter().take(32) {
+                                        let nm = vm.describe_field(*k);
+                                        if nm.contains("easured")
+                                            || nm.contains("width")
+                                            || nm.contains("height")
+                                            || nm.contains("osition")
+                                        {
+                                            eprintln!(
+                                                "[nodedump]   measurePassDelegate.{nm} = {v:?}"
+                                            );
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
     let coord_r = vm.call_virtual_sig(node, "getOuterCoordinator", &[], &[]);
