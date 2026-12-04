@@ -1369,3 +1369,11 @@ top leaves are the interpreter loop itself (`step`/`exec`),
 and `DexFile::string_rc` interning (~58 samples, inherent decode
 cost). This closes the string-op perf line on evidence: no further
 material micro-optimization remains in this family.
+
+## java_string_cmp ASCII fast path (perf)
+
+The shared UTF-16-correct string comparison (compareTo, sorted-map key
+ordering, natural sorting) allocated two unit vectors per comparison.
+ASCII byte order is identical to UTF-16 unit order, so ASCII now
+compares the byte slices directly; non-ASCII keeps the exact semantics.
+115/115 dexrt green, canonical pixels maintained.
