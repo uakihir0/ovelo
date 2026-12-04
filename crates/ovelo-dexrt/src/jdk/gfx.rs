@@ -122,9 +122,20 @@ pub(crate) fn paint_state(vm: &Vm, v: V) -> PaintState {
     // shader). Degrade gracefully to transparent instead: the underlying
     // scene already carries the base background, so dropping the shader
     // layer is the closest visual approximation available.
-    let has_shader = matches!(pseudo_get(vm, h, PK_SHADER), Some(V::Ref(s)) if s != 0);
+    // Scope the transparent degradation to AGSL RuntimeShader paints:
+    // their effects are decorative layers (chompass AmbientWax) where
+    // showing the scene beneath is the closest approximation. Gradient
+    // shaders keep the legacy base-color behavior — dropping them to
+    // transparent would erase buttons/bars whose only paint is the
+    // gradient (felicity's player bar), a worse regression.
+    let has_runtime_shader = match pseudo_get(vm, h, PK_SHADER) {
+        Some(V::Ref(s)) if s != 0 => {
+            super::class_of(vm, V::Ref(s)) == "Landroid/graphics/RuntimeShader;"
+        }
+        _ => false,
+    };
     PaintState {
-        argb: if has_shader {
+        argb: if has_runtime_shader {
             0
         } else {
             gi(PK_COLOR, 0xFF00_0000u32 as i32)
