@@ -1593,3 +1593,7 @@ Mutable reduction returned the stream itself. Now folds into the supplier contai
 ## CompletableFuture.thenCompose/handle (correctness)
 
 No-op fallback returned the source future. Now real chaining with one-level flattening. 145/145 dexrt green, canonical pixels maintained.
+
+## CompletableFuture combinators (correctness)
+
+allOf/anyOf/failedFuture minted never-completing futures. Now complete from input state. 146/146 dexrt green, canonical pixels maintained.
