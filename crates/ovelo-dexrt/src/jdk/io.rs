@@ -10733,6 +10733,25 @@ fn socket_factory_call(
 }
 
 #[cfg(test)]
+mod crypto_tests {
+    #[test]
+    fn aes_cbc_roundtrip_pkcs7() {
+        let key = vec![7u8; 32];
+        let iv = vec![3u8; 16];
+        let data = b"kdbx vault payload bytes!!".to_vec();
+        let ct = super::aes_cbc_crypt(&key, &iv, &data, true).expect("encrypt");
+        assert_ne!(ct, data);
+        assert_eq!(ct.len() % 16, 0);
+        let pt = super::aes_cbc_crypt(&key, &iv, &ct, false).expect("decrypt");
+        assert_eq!(pt, data);
+        let key128 = vec![1u8; 16];
+        let ct128 = super::aes_cbc_crypt(&key128, &iv, &data, true).expect("encrypt128");
+        let pt128 = super::aes_cbc_crypt(&key128, &iv, &ct128, false).expect("decrypt128");
+        assert_eq!(pt128, data);
+    }
+}
+
+#[cfg(test)]
 mod regex_matcher_tests {
     use super::*;
     // Regression for the void-arm collapse bug class: in dispatchers whose
