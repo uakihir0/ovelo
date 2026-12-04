@@ -14095,12 +14095,9 @@ pub(crate) fn dispatch_touch(
                                             return Ok(true);
                                         }
                                         let act = vm.cur_activity;
-                                        if let Err(e) =
-                                            vm.call_virtual(act, "onOptionsItemSelected", &[item])
-                                        {
-                                            if crate::dbg_flag("OVELO_TOUCHDBG") {
-                                                eprintln!("[touchdbg] onOptionsItemSelected error: {e}");
-                                            }
+                                        let r = vm.call_virtual(act, "onOptionsItemSelected", &[item]);
+                                        if crate::dbg_flag("OVELO_TOUCHDBG") {
+                                            eprintln!("[touchdbg] onOptionsItemSelected -> {r:?}");
                                         }
                                     }
                                 }
@@ -16032,14 +16029,18 @@ fn ensure_legacy_action_chrome(vm: &mut Vm, activity: u32, ab: u32, bar_width: i
         text_x = 54;
     }
 
+    let mut text_right = text_x;
     let title = legacy_activity_title(vm, activity);
     if !title.is_empty() {
         let tv = legacy_chrome_text_view(vm, P_AB_TITLE_VIEW, ab, 18.0, 0xffff_ffffu32 as i32);
         let text = jstr(vm, &title);
         pseudo_set(vm, tv, P_TEXT, text);
         pseudo_set(vm, tv, P_TEXT_DISPLAY, text);
-        frame_set(vm, tv, text_x, 5, bar_width - 120, 29);
+        let width = (gfx::measure_text(&title, 18.0).ceil() as i32 + 8).max(24);
+        let right = (text_x + width).min(bar_width - 120);
+        frame_set(vm, tv, text_x, 5, right, 29);
         pseudo_set(vm, tv, P_LAYOUT_DONE, V::I32(1));
+        text_right = text_right.max(right);
     }
 
     // Tab strip: when the activity's ActionBar carries tabs, render one
@@ -16112,8 +16113,11 @@ fn ensure_legacy_action_chrome(vm: &mut Vm, activity: u32, ab: u32, bar_width: i
         let text = jstr(vm, &subtitle);
         pseudo_set(vm, tv, P_TEXT, text);
         pseudo_set(vm, tv, P_TEXT_DISPLAY, text);
-        frame_set(vm, tv, text_x, 29, bar_width - 120, 50);
+        let width = (gfx::measure_text(&subtitle, 12.0).ceil() as i32 + 8).max(24);
+        let right = (text_x + width).min(bar_width - 120);
+        frame_set(vm, tv, text_x, 29, right, 50);
         pseudo_set(vm, tv, P_LAYOUT_DONE, V::I32(1));
+        text_right = text_right.max(right);
     }
 
     let custom = match pseudo_get(vm, activity, P_ACTIVITY_ACTION_BAR) {
@@ -16132,8 +16136,17 @@ fn ensure_legacy_action_chrome(vm: &mut Vm, activity: u32, ab: u32, bar_width: i
             if pseudo_get(vm, cv, P_TCOLOR).is_none() && attr_find(vm, cv, "textColor").is_none() {
                 pseudo_set(vm, cv, P_TCOLOR, V::I32(0xffff_ffffu32 as i32));
             }
-            let width = 110;
-            let x = ((bar_width - width) / 2).max(text_x + 70);
+            // ActionBar.LayoutParams(WRAP_CONTENT, WRAP_CONTENT) starts
+            // after the measured title/subtitle block rather than floating
+            // in the center over both. Query the custom view's own natural
+            // width when measurement succeeds, falling back to the compact
+            // width the collapsed legacy SearchView normally occupies.
+            let spec_w = (0x8000_0000u32 as i32) | (bar_width / 2).max(1);
+            let spec_h = (0x8000_0000u32 as i32) | 42;
+            let _ = vm.call_virtual(cv, "measure", &[V::I32(spec_w), V::I32(spec_h)]);
+            let measured = pint(vm, cv, P_MEAS_W) & 0x00ff_ffff;
+            let width = if measured > 0 { measured.clamp(48, 180) } else { 110 };
+            let x = (text_right + 12).max(text_x + 70).min((bar_width - width - 128).max(text_x));
             frame_set(vm, cv, x, 7, x + width, 49);
             pseudo_set(vm, cv, P_LAYOUT_DONE, V::I32(1));
         }
