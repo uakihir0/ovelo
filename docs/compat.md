@@ -1312,3 +1312,16 @@ itself, with `lang::string_call` (java.lang.String host ops) the
 largest single leaf at ~1.5% and the `dbg_flag` thread-local access
 machinery at ~0.6%. No further micro-optimization is worthwhile on this
 evidence; interpreter-level work would be a major item.
+
+## charAt ASCII fast path (perf)
+
+`String.charAt` ran an unconditional `encode_utf16().count()` before
+its ASCII byte-index fast path — O(len) per call even for pure-ASCII
+text, so guest code scanning a string character-by-character (lexers,
+protocol parsers, template engines) degenerated to O(n²). ASCII now
+resolves length and indexing without either encode pass; non-ASCII
+keeps the UTF-16-unit semantics. Microbenchmark of the exact mechanism
+(200-char ASCII string, 200k calls): 17.6ms → 22µs. Real-world impact
+is bounded by guest string-scan volume, which the startup profile shows
+is the largest single leaf cost family (`lang::string_call` ~1.5%).
+115/115 dexrt green, canonical pixels maintained.
