@@ -1430,3 +1430,11 @@ host-initiated paths and harmless.
 - kp43 log evidence: `[jni] loaded lib/arm64-v8a/libargon2.so exports=58 onload=Some(...)` — keepassdx uses `NativeArgon2KeyTransformer.nTransformKey` JNI into the bundled native lib (plus libaes.so, 72 exports). Both load successfully in ovelo. The cont.312 "Argon2-in-interpreter performance wall" assessment was WRONG for keepassdx — the KDF runs at native speed.
 - The observed 100%-CPU-no-log-growth stall after 105,987 BigInteger ops is therefore NOT Argon2. mathdbg itself (105k eprintln calls) severely distorted the probe. kp44 long probe running without mathdbg to find the true post-EC-math behavior: either completion, or a dex-native boundary stall to identify.
 - Lesson reinforced: verify the implementation technology (native vs dex) before attributing performance walls — `grep -rn Native /tmp/jx-*/sources` and `unzip -l apk | grep .so` are cheap.
+
+## cont.314 — valueOf static-arg bug (#533): THE EC non-convergence root cause
+
+- kp44 analysis + unit tests decisive: `BigInteger.valueOf` is static (mathdbg production evidence `argc=1 args=[I64(1)]`) but the arm read `args.get(1)` — receiver-shifted indexing for a virtual call. Every valueOf(n) produced ZERO. BouncyCastle ECConstants ONE/TWO/THREE/FOUR/EIGHT — all dead zero. Modular reduction constants corrupt → EC point math spun non-converging at 100% CPU after 105k+ correct-looking ops.
+- Explains the earlier mystery fully: validation compareTo results looked correct because curve coefficients are direct constructions independent of ECConstants; the loop spun because reduction primitives depended on the zeroed constants.
+- Fix + five arithmetic tests merged as #533 (180/180 green): cross-limb borrows, negative signs, exact division, shift roundtrips, exact secp192r1 calculateResidue shape — the tests fail before the fix.
+- Audit note: static-vs-virtual arg indexing is a bug CLASS — host arms reading args[1]+ on static methods silently zero. Worth a systematic grep audit of static factory arms across jdk/*.rs.
+- kp45 probe (all of #531/#532/#533) running — first run where correct EC constants, correct compareTo, and interface clinit all hold simultaneously.
