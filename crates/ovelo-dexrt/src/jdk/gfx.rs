@@ -1470,17 +1470,54 @@ fn canvas_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
                     flt(arg(args, 4)),
                 )
             };
-            rec(
-                vm,
-                this,
-                CanvasOp::Oval {
-                    l,
-                    t,
-                    r,
-                    b,
-                    paint: p,
-                },
-            );
+            if name == "drawArc" {
+                // (oval|l,t,r,b, startAngle, sweepAngle, useCenter, paint)
+                let rect_form = rect_edges_of(vm, arg(args, 1)).is_some();
+                let (si, ui) = if rect_form { (2, 4) } else { (5, 7) };
+                let start = flt(arg(args, si));
+                let sweep = flt(arg(args, si + 1));
+                let use_center = i32v(arg(args, ui)) != 0;
+                if sweep.abs() >= 360.0 {
+                    rec(
+                        vm,
+                        this,
+                        CanvasOp::Oval {
+                            l,
+                            t,
+                            r,
+                            b,
+                            paint: p,
+                        },
+                    );
+                } else {
+                    rec(
+                        vm,
+                        this,
+                        CanvasOp::Arc {
+                            l,
+                            t,
+                            r,
+                            b,
+                            start,
+                            sweep,
+                            use_center,
+                            paint: p,
+                        },
+                    );
+                }
+            } else {
+                rec(
+                    vm,
+                    this,
+                    CanvasOp::Oval {
+                        l,
+                        t,
+                        r,
+                        b,
+                        paint: p,
+                    },
+                );
+            }
             Some(None)
         }
         "drawCircle" => {

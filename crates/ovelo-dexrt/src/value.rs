@@ -508,6 +508,27 @@ pub enum CanvasOp {
         /// Paint at call time.
         paint: PaintState,
     },
+    /// `drawArc` — a partial oval sweep. `start`/`sweep` are degrees
+    /// clockwise from 3 o'clock (AOSP canvas convention); `use_center`
+    /// closes the arc through the center (pie) instead of the chord.
+    Arc {
+        /// Left edge.
+        l: f32,
+        /// Top edge.
+        t: f32,
+        /// Right edge.
+        r: f32,
+        /// Bottom edge.
+        b: f32,
+        /// Start angle degrees.
+        start: f32,
+        /// Sweep degrees.
+        sweep: f32,
+        /// Pie vs chord.
+        use_center: bool,
+        /// Paint at call time.
+        paint: PaintState,
+    },
     /// `drawCircle`.
     Circle {
         /// Center x.

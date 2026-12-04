@@ -1129,6 +1129,25 @@ fn replay_guest_ops(c: &mut Canvas, ops: &[ovelo_dexrt::CanvasOp]) {
                     stroke_or_fill(c, r, p, rad);
                 }
             }
+            O::Arc {
+                l,
+                t,
+                r,
+                b,
+                start,
+                sweep,
+                use_center: _,
+                paint: p,
+            } => {
+                let (l, t, r, b) = affine_rect(mat, *l, *t, *r, *b);
+                let r = Rect::new(l as i32, t as i32, (r - l) as i32, (b - t) as i32);
+                let w = if p.style == 1 {
+                    p.stroke_w.max(1.0)
+                } else {
+                    0.0
+                };
+                c.draw_arc(r, *start, *sweep, w, paint(p));
+            }
             O::Circle {
                 cx,
                 cy,
