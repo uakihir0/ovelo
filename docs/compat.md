@@ -1405,3 +1405,12 @@ through the blocking-queue waiter machinery when exhausted and release
 wakes waiters; tryAcquire/drainPermits/availablePermits answer from the
 actual count. Regression test pins the lifecycle. 117/117 dexrt green,
 canonical pixels maintained.
+
+## StringJoiner constructor state (correctness)
+
+The joiner hardcoded a `", "` delimiter regardless of the constructor
+argument and `toString` dropped prefix/suffix entirely — non-comma
+joiners produced wrong output and bracketed joiners lost their
+brackets. Constructor state now lives on the object; add/merge/toString
+honor it per contract. Regression test pins the bracketed-pipe joiner.
+118/118 dexrt green, canonical pixels maintained.
