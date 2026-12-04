@@ -407,3 +407,20 @@ demoted to 🟡). The redrive/forcedrive flags do NOT restore positions.
 Fix direction: compose layout node coordinates must propagate into dex
 frames after recomposition/navigation — the single root behind
 flashlight's origin pile, K-9's dead buttons, and orgzly's mismeasure.
+
+## 2026-12-04 — dialog interaction is blocked by the forced measure pass starving the event loop
+
+Post-#425 the KeePassDX dialog RENDERS, but button interaction (Cancel)
+never even reaches the input pipeline: INPUTDBG shows zero touch events
+for clicks made while the dialog is up. The cause is the forced
+measure/layout pass inside `layout_dialog_root`: the dialog's
+ConstraintLayout tree re-measures children repeatedly through dex
+interpretation (hundreds of thousands of measure operations), occupying
+the single cooperative main thread for tens of seconds — host input
+events simply never pump during it. Vault-button evidence: `a0`
+(down) unclaimed yet `a1` (up) claimed and performClick fires — input
+delivery is racy under load. Fix direction: cap or incrementalize the
+forced dialog measure (measure once at final size instead of the
+measure→layout→remeasure chain), or make ConstraintLayout's dex solver
+converge — a single measure pass in real Android is O(children), here
+it is quadratic-plus through re-entrant dex interpretation.
