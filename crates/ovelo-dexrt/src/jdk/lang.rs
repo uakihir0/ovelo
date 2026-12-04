@@ -706,20 +706,48 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
             }
             Some(V::I32(r))
         }
-        "codePointAt" => Some(V::I32(
-            t.chars()
-                .nth(i32v(args[1]) as usize)
-                .map(|c| c as u32 as i32)
-                .unwrap_or(0),
-        )),
+        "codePointAt" => {
+            // UTF-16 unit indexing with surrogate-pair combination,
+            // matching charAt/length — and out-of-range throws.
+            let idx = i32v(args[1]);
+            let units: Vec<u16> = t.encode_utf16().collect();
+            if idx < 0 || idx as usize >= units.len() {
+                return Err(vm.throw_builtin(
+                    "Ljava/lang/IndexOutOfBoundsException;",
+                    &format!("index {idx}, length {}", units.len()),
+                ));
+            }
+            let u = units[idx as usize];
+            let cp = if (0xD800..0xDC00).contains(&u)
+                && units.get(idx as usize + 1).is_some_and(|l| (0xDC00..0xE000).contains(l))
+            {
+                let l = units[idx as usize + 1] as u32;
+                0x10000 + (((u as u32) - 0xD800) << 10) + (l - 0xDC00)
+            } else {
+                u as u32
+            };
+            Some(V::I32(cp as i32))
+        }
         "codePointBefore" => {
-            let i = i32v(args[1]) as usize;
-            Some(V::I32(
-                t.chars()
-                    .nth(i.saturating_sub(1))
-                    .map(|c| c as u32 as i32)
-                    .unwrap_or(0),
-            ))
+            let i = i32v(args[1]);
+            let units: Vec<u16> = t.encode_utf16().collect();
+            if i <= 0 || i as usize > units.len() {
+                return Err(vm.throw_builtin(
+                    "Ljava/lang/IndexOutOfBoundsException;",
+                    &format!("index {i}, length {}", units.len()),
+                ));
+            }
+            let u = units[i as usize - 1];
+            let cp = if (0xDC00..0xE000).contains(&u)
+                && i >= 2
+                && (0xD800..0xDC00).contains(&units[i as usize - 2])
+            {
+                let h = units[i as usize - 2] as u32;
+                0x10000 + ((h - 0xD800) << 10) + ((u as u32) - 0xDC00)
+            } else {
+                u as u32
+            };
+            Some(V::I32(cp as i32))
         }
         "indexOf" => {
             // `from` is a char index: convert to a byte offset — slicing
