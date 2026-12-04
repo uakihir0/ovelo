@@ -960,3 +960,17 @@ MAPDBG probe (targeted map get/put key tracing) on counter:
 - Side evidence: timezone lookups (PST/UTC/America_Los_Angeles, all
   hit=true) prove the formatting pipeline itself executes — the dex
   datetime library is alive; only the substitution lookup is severed.
+
+## cont.278 — counter null leaf ROOTED AND FIXED (#497)
+
+Full chain: substitution scan → ln.apply → map.get("timestamp") ran but
+missed (hit=false) with eq=true. Deep probe: lookup key hash was
+identity garbage (4525/5639/29485) vs content 55126294 — key_hash fell
+back to identity for host/dex-instance string representations with no
+resolvable dex hashCode, and the pre-filter skipped the equal entry.
+Fix: content-hash whenever string extraction succeeds +
+representation-independent string equality in map_key_eq. Regression
+test included (142/142). Visually verified: "Last changed at
+2026-12-04 06:13:53". Cross-cutting: every dex string-keyed map
+lookup with dex-created keys was potentially corrupt — any
+template/config/i18n lookup in any app benefits.
