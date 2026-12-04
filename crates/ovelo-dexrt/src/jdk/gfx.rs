@@ -2289,6 +2289,67 @@ fn paint_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
             }
             Some(Some(V::I32(count)))
         }
+        // Compose's text layout measures width primarily through
+        // getTextRunAdvance (char[]/String + start/end/context/rtl/offset
+        // overloads) rather than measureText — without it compose text
+        // nodes measure zero width and the layout collapses vertically.
+        "getTextRunAdvance" | "getRunAdvance" => {
+            let size = match pseudo_get(vm, h, PK_TSIZE) {
+                Some(V::F32(f)) => f,
+                Some(v) => f64v(v) as f32,
+                None => 12.0,
+            };
+            let text = sv(vm, arg(args, 1)).unwrap_or_default();
+            // The measured span is (start..offset): start at args[2],
+            // offset is the trailing int before any boolean. For the
+            // common compose usage the whole string is measured; fall
+            // back to full length when ints are absent.
+            let ints: Vec<i32> = args
+                .iter()
+                .filter_map(|a| match a {
+                    V::I32(i) => Some(*i),
+                    _ => None,
+                })
+                .collect();
+            let start = ints.first().copied().unwrap_or(0).max(0) as usize;
+            let offset = ints
+                .last()
+                .copied()
+                .map(|o| o.max(0) as usize)
+                .unwrap_or_else(|| text.chars().count());
+            let span: String = text
+                .chars()
+                .skip(start)
+                .take(offset.saturating_sub(start))
+                .collect();
+            let w = measure_text(&span, size);
+            if crate::dbg_flag("OVELO_TEXTMEAS") {
+                eprintln!(
+                    "[textmeas] getTextRunAdvance len={} start={start} off={offset} w={w}",
+                    span.chars().count()
+                );
+            }
+            Some(Some(V::F32(w)))
+        }
+        "getTextWidths" => {
+            // Fill the trailing float[] with per-char advances.
+            let size = match pseudo_get(vm, h, PK_TSIZE) {
+                Some(V::F32(f)) => f,
+                Some(v) => f64v(v) as f32,
+                None => 12.0,
+            };
+            let text = sv(vm, arg(args, 1)).unwrap_or_default();
+            let n = text.chars().count() as i32;
+            if let Some(V::Ref(mh)) = args.last() {
+                if *mh != 0 {
+                    for (i, ch) in text.chars().enumerate() {
+                        let w = measure_text(&ch.to_string(), size);
+                        let _ = vm.aput(*mh, i as i32, V::F32(w));
+                    }
+                }
+            }
+            Some(Some(V::I32(n)))
+        }
         "getTextBounds" => {
             let text = sv(vm, arg(args, 1)).unwrap_or_default();
             let size = match pseudo_get(vm, h, PK_TSIZE) {
