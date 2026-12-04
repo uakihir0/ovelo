@@ -6,6 +6,7 @@ use crate::value::{HostState, Obj, V};
 
 const P_COLLECTOR_KIND: u32 = u32::MAX - 1062;
 const P_COLLECTOR_ARG: u32 = u32::MAX - 1063;
+const P_COLLECTOR_ARG2: u32 = u32::MAX - 1065;
 
 const P_TIMER_TARGET: u32 = u32::MAX - 827;
 const P_TIMER_PERIOD: u32 = u32::MAX - 828;
@@ -394,7 +395,8 @@ pub(crate) fn call(
                     }
                 }
                 "toList" | "toSet" | "toUnmodifiableList" | "toUnmodifiableSet" | "joining"
-                | "counting" | "mapping" | "toCollection" | "groupingBy"
+                | "counting" | "mapping" | "toCollection" | "groupingBy" | "partitioningBy"
+                | "toMap" | "reducing"
                     if class == "Ljava/util/stream/Collectors;" =>
                 {
                     // Static factories: mint a collector host recording
@@ -416,9 +418,19 @@ pub(crate) fn call(
                                 .unwrap_or_default();
                             let sv2 = jstr(vm, &sep);
                             pseudo_set(vm, ch, P_COLLECTOR_ARG, sv2);
-                        } else if matches!(name, "mapping" | "groupingBy") {
+                        } else if matches!(name, "mapping" | "groupingBy" | "partitioningBy") {
                             if let Some(f) = args.first().copied() {
                                 pseudo_set(vm, ch, P_COLLECTOR_ARG, f);
+                            }
+                        } else if name == "toMap" {
+                            // toMap(keyMapper, valueMapper) — two slots.
+                            if let Some(f) = args.first().copied() {
+                                pseudo_set(vm, ch, P_COLLECTOR_ARG, f);
+                            }
+                            if let Some(f) = args.get(1).copied() {
+                                let kn = jstr(vm, "toMap");
+                                pseudo_set(vm, ch, P_COLLECTOR_KIND, kn);
+                                pseudo_set(vm, ch, P_COLLECTOR_ARG2, f);
                             }
                         }
                     }
@@ -718,6 +730,103 @@ pub(crate) fn call(
                                             "Ljava/util/ArrayList;",
                                             HostState::List(out),
                                         )))
+                                    }
+                                    "toMap" | "partitioningBy" | "reducing" => {
+                                        let map = host(
+                                            vm,
+                                            "Ljava/util/HashMap;",
+                                            HostState::Map(vec![]),
+                                        );
+                                        let mut reduce_acc: Option<V> = None;
+                                        let arg2 = match coll {
+                                            Some(V::Ref(ch)) => pseudo_get(vm, ch, P_COLLECTOR_ARG2),
+                                            _ => None,
+                                        };
+                                        for it in items.iter().copied() {
+                                            if kind == "reducing" {
+                                                // reducing(identity?, op)
+                                                reduce_acc = Some(match reduce_acc {
+                                                    None => it,
+                                                    Some(acc) => {
+                                                        match arg.or(arg2) {
+                                                            Some(V::Ref(f)) if f != 0 => vm
+                                                                .call_virtual_rt(f, "apply", &[acc, it])?
+                                                                .unwrap_or(acc),
+                                                            _ => acc,
+                                                        }
+                                                    }
+                                                });
+                                                continue;
+                                            }
+                                            let key = match kind.as_str() {
+                                                "toMap" => match arg {
+                                                    Some(V::Ref(f)) if f != 0 => vm
+                                                        .call_virtual_rt(f, "apply", &[it])?
+                                                        .unwrap_or(V::Ref(0)),
+                                                    _ => V::Ref(0),
+                                                },
+                                                _ => {
+                                                    // partitioningBy: predicate → "true"/"false" keys
+                                                    match arg {
+                                                        Some(V::Ref(f)) if f != 0 => {
+                                                            let r = vm
+                                                                .call_virtual_rt(f, "test", &[it])?
+                                                                .map(|v| i32v(v) != 0)
+                                                                .unwrap_or(false);
+                                                            jstr(vm, if r { "true" } else { "false" })
+                                                        }
+                                                        _ => V::Ref(0),
+                                                    }
+                                                }
+                                            };
+                                            let val = if kind == "toMap" {
+                                                match arg2 {
+                                                    Some(V::Ref(f)) if f != 0 => vm
+                                                        .call_virtual_rt(f, "apply", &[it])?
+                                                        .unwrap_or(it),
+                                                    _ => it,
+                                                }
+                                            } else {
+                                                it
+                                            };
+                                            if kind == "toMap" {
+                                                if let V::Ref(mh) = map {
+                                                    map_put(vm, mh, key, val);
+                                                }
+                                            } else {
+                                                // partitioningBy: bucket lists
+                                                let existing = match map {
+                                                    V::Ref(mh) => map_get(vm, mh, key),
+                                                    _ => None,
+                                                };
+                                                match existing {
+                                                    Some(V::Ref(bh)) => {
+                                                        if let Some(Obj::Host {
+                                                            state: HostState::List(l),
+                                                            ..
+                                                        }) = vm.heap.get_mut(bh)
+                                                        {
+                                                            l.push(val);
+                                                        }
+                                                    }
+                                                    _ => {
+                                                        let bucket = host(
+                                                            vm,
+                                                            "Ljava/util/ArrayList;",
+                                                            HostState::List(vec![val]),
+                                                        );
+                                                        if let V::Ref(mh) = map {
+                                                            map_put(vm, mh, key, bucket);
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        if kind == "reducing" {
+                                            Some(Some(reduce_acc.unwrap_or(V::Ref(0))))
+                                        } else {
+                                            Some(Some(map))
+                                        }
                                     }
                                     "groupingBy" => {
                                         // Classify each item; keys map to
