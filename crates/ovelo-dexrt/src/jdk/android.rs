@@ -4982,20 +4982,36 @@ pub(crate) fn call(
         || class == "Landroid/app/NotificationChannelGroup;"
     {
         match name {
-            "<init>"
-            | "setDescription"
+            "<init>" => {
+                // (id, name, importance) — the constructor's importance is
+                // the initial value getImportance must read back.
+                if let (Some(v), V::Ref(this)) = (args.get(3).copied(), args[0]) {
+                    pseudo_set(vm, this, P_NOTIF_IMPORTANCE, V::I32(i32v(v)));
+                }
+                Some(None)
+            }
+            "setImportance" => {
+                let v = args.get(1).copied().map(i32v).unwrap_or(3);
+                if let V::Ref(this) = args[0] {
+                    pseudo_set(vm, this, P_NOTIF_IMPORTANCE, V::I32(v));
+                }
+                Some(None)
+            }
+            "setDescription"
             | "setVibrationPattern"
             | "enableVibration"
             | "setSound"
             | "setLightColor"
             | "enableLights"
             | "setLockscreenVisibility"
-            | "setImportance"
             | "setName"
             | "setBypassDnd"
             | "setShowBadge" => Some(None),
             "getId" | "getName" | "getDescription" => Some(Some(jstr(vm, ""))),
-            "getImportance" => Some(Some(V::I32(3))),
+            "getImportance" => Some(Some(match args[0] {
+                V::Ref(this) => pseudo_get(vm, this, P_NOTIF_IMPORTANCE).unwrap_or(V::I32(3)),
+                _ => V::I32(3),
+            })),
             _ => Some(Some(V::Ref(0))),
         }
     } else if class == "Landroid/app/NotificationManager;"
@@ -11340,6 +11356,17 @@ fn context_call(
             };
             Some(Some(fm))
         }
+        "setImmersive" => {
+            let v = args.get(1).copied().map(i32v).unwrap_or(0);
+            if let V::Ref(h) = args[0] {
+                pseudo_set(vm, h, P_IMMERSIVE, V::I32((v != 0) as i32));
+            }
+            Some(None)
+        }
+        "isImmersive" => Some(Some(match args[0] {
+            V::Ref(h) => pseudo_get(vm, h, P_IMMERSIVE).unwrap_or(V::I32(0)),
+            _ => V::I32(0),
+        })),
         "getWindowManager"
         | "getLoaderManager"
         | "getMediaController"
@@ -16213,6 +16240,10 @@ pub(crate) const P_FRAG_TX_FM: u32 = u32::MAX - 935;
 pub(crate) const P_FRAG_OP: u32 = u32::MAX - 936;
 pub(crate) const P_FRAG_PARENTV: u32 = u32::MAX - 937;
 pub(crate) const P_FRAG_DIALOG: u32 = u32::MAX - 938;
+const P_NOTIF_IMPORTANCE: u32 = u32::MAX - 939;
+const P_IMMERSIVE: u32 = u32::MAX - 940;
+const P_AB_DISPLAYOPTS: u32 = u32::MAX - 941;
+const P_AB_NAVMODE: u32 = u32::MAX - 942;
 
 fn frag_entries(vm: &Vm, fm: u32) -> Vec<u32> {
     match vm.heap.get(fm) {
