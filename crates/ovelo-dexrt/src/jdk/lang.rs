@@ -568,11 +568,20 @@ pub(crate) fn hashcode(vm: &mut Vm, args: &[V]) -> V {
 }
 
 fn v_hash(v: V) -> V {
+    // floatToIntBits/doubleToLongBits canonicalize every NaN bit
+    // pattern to one value — the hash of distinct input NaNs must match
+    // or HashMap lookups of boxed-NaN keys break the equals contract.
     match v {
         V::I32(i) => V::I32(i),
         V::I64(i) => V::I32((i ^ (i >> 32)) as i32),
-        V::F32(f) => V::I32(f.to_bits() as i32),
-        V::F64(f) => V::I32((f.to_bits() ^ (f.to_bits() >> 32)) as i32),
+        V::F32(f) => {
+            let bits = if f.is_nan() { f32::NAN.to_bits() } else { f.to_bits() };
+            V::I32(bits as i32)
+        }
+        V::F64(f) => {
+            let bits = if f.is_nan() { f64::NAN.to_bits() } else { f.to_bits() };
+            V::I32((bits ^ (bits >> 32)) as i32)
+        }
         _ => V::I32(0),
     }
 }
