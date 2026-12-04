@@ -4358,7 +4358,41 @@ fn arrays_static(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<O
             };
             Some(Some(V::I32(out)))
         }
-        "equals0" => Some(Some(V::I32(1))),
+        "equals0" => {
+            // Constant true made every slice-equality probe answer
+            // "equal" — range-copy comparisons and array equality
+            // helpers misbehaved silently. Element-wise comparison.
+            let data_of = |v: V, vm: &crate::Vm| -> Option<Vec<V>> {
+                match v {
+                    V::Ref(h) => match vm.heap.get(h) {
+                        Some(Obj::Array { data, .. }) => Some(data.clone()),
+                        _ => None,
+                    },
+                    _ => None,
+                }
+            };
+            let a = data_of(args.first().copied().unwrap_or(V::Ref(0)), vm);
+            let b = data_of(args.get(1).copied().unwrap_or(V::Ref(0)), vm);
+            let eq = match (a, b) {
+                (Some(a), Some(b)) if a.len() == b.len() => {
+                    let mut same = true;
+                    for i in 0..a.len() {
+                        let (x, y) = (a[i], b[i]);
+                        let c = match (x, y) {
+                            (V::I32(_), V::I32(_)) | (V::I64(_), V::I64(_)) => x != y,
+                            _ => natural_cmp(vm, x, y) != 0,
+                        };
+                        if c {
+                            same = false;
+                            break;
+                        }
+                    }
+                    same
+                }
+                _ => false,
+            };
+            Some(Some(V::I32(eq as i32)))
+        }
         "stream" => {
             let data = match args.first().copied().unwrap_or(V::Ref(0)) {
                 V::Ref(h) => match vm.heap.get(h) {
@@ -6503,6 +6537,41 @@ mod park_drain_tests {
     // Semaphore was fully inert: acquire/release no-ops, tryAcquire
     // always true, availablePermits always 1 — bounded-resource idioms
     // neither blocked nor bounded. Pin the counting semantics.
+    // Arrays.equals0 answered constant true — slice equality always
+    // "equal".
+    #[test]
+    fn arrays_equals0_compares_elements() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ltest/T;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let mk = |vm: &mut crate::Vm, vals: &[i32]| -> V {
+            crate::jdk::arr(vm, "I", vals.iter().map(|x| V::I32(*x)).collect())
+        };
+        let a = mk(&mut vm, &[1, 2, 3]);
+        let b = mk(&mut vm, &[1, 2, 3]);
+        let c = mk(&mut vm, &[1, 9, 3]);
+        let d = mk(&mut vm, &[1, 2]);
+        match crate::jdk::call(&mut vm, "Ljava/util/Arrays;", "equals0", "([I[I)Z", &[a, b]) {
+            Ok(Some(Some(V::I32(1)))) => {}
+            _ => panic!("equal arrays must be true"),
+        }
+        match crate::jdk::call(&mut vm, "Ljava/util/Arrays;", "equals0", "([I[I)Z", &[a, c]) {
+            Ok(Some(Some(V::I32(0)))) => {}
+            _ => panic!("differing arrays must be false"),
+        }
+        match crate::jdk::call(&mut vm, "Ljava/util/Arrays;", "equals0", "([I[I)Z", &[a, d]) {
+            Ok(Some(Some(V::I32(0)))) => {}
+            _ => panic!("different lengths must be false"),
+        }
+    }
+
     // Arrays.compare/mismatch answered constant 0 — every array-keyed
     // ordering collapsed to "equal".
     #[test]
