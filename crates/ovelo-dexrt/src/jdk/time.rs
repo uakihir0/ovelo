@@ -588,7 +588,9 @@ fn format_time_pattern(pattern: &str, ms: i64) -> String {
                 out.push_str(&format!("{hh:0width$}", width = n.max(1)));
             }
             'E' => {
-                let dow = (ms.div_euclid(86_400_000) + 3).rem_euclid(7);
+                // ms=0 was a Thursday: index straight into the
+                // Thursday-first table — no offset.
+                let dow = ms.div_euclid(86_400_000).rem_euclid(7);
                 out.push_str(["Thu", "Fri", "Sat", "Sun", "Mon", "Tue", "Wed"][dow as usize]);
             }
             _ => out.extend(std::iter::repeat_n(c, n)),
