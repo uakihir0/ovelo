@@ -444,6 +444,10 @@ pub struct Vm {
     pub(crate) touch_gesture_long_attempted: bool,
     pub(crate) touch_gesture_long_fired: bool,
     pub(crate) touch_gesture_long_canceled: bool,
+    pub(crate) touch_gesture_down_x: i32,
+    pub(crate) touch_gesture_down_y: i32,
+    pub(crate) touch_gesture_scrolling: bool,
+    pub(crate) touch_gesture_scroller: u32,
     /// Held DPAD directions used as a desktop tilt input for sensor games.
     pub(crate) sensor_key_mask: u32,
     /// Interned host enum constants, keyed (desc, ordinal) — so
@@ -1401,6 +1405,10 @@ impl Vm {
             touch_gesture_long_attempted: false,
             touch_gesture_long_fired: false,
             touch_gesture_long_canceled: false,
+            touch_gesture_down_x: 0,
+            touch_gesture_down_y: 0,
+            touch_gesture_scrolling: false,
+            touch_gesture_scroller: 0,
             sensor_key_mask: 0,
             enum_cache: HashMap::new(),
             enum_name_cache: HashMap::new(),

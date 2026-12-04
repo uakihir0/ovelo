@@ -13255,6 +13255,127 @@ pub(crate) fn dispatch_scroll(
     Ok(None)
 }
 
+/// Nearest vertically/horizontally scrollable ancestor for a touch drag.
+/// Framework ListView/ScrollView touch handling is host-backed in this
+/// runtime, so without this fallback pointer drags only generate move
+/// events and never displace adapter content.
+fn touch_drag_scrollable(vm: &Vm, target: u32, vertical: bool) -> Option<u32> {
+    let mut cur = target;
+    for _ in 0..40 {
+        if cur == 0 {
+            break;
+        }
+        let desc = class_of(vm, V::Ref(cur));
+        let scrollable_kind = if vertical {
+            desc.contains("ListView")
+                || desc.contains("GridView")
+                || desc.contains("ScrollView")
+                || desc.contains("RecyclerView")
+                || vm.assignable_desc(&desc, "Landroid/widget/AbsListView;")
+        } else {
+            desc.contains("HorizontalScrollView")
+                || desc.contains("RecyclerView")
+                || desc.contains("ViewPager")
+        };
+        if scrollable_kind {
+            let viewport_w = (pint(vm, cur, P_RIGHT) - pint(vm, cur, P_LEFT)).max(0);
+            let viewport_h = (pint(vm, cur, P_BOTTOM) - pint(vm, cur, P_TOP)).max(0);
+            let mut content_right = 0;
+            let mut content_bottom = 0;
+            for child in children(vm, cur) {
+                if let V::Ref(ch) = child {
+                    if ch != 0 {
+                        content_right = content_right.max(pint(vm, ch, P_RIGHT));
+                        content_bottom = content_bottom.max(pint(vm, ch, P_BOTTOM));
+                    }
+                }
+            }
+            let (_, _, pr, pb) = view_padding(vm, cur);
+            let scroll_range = if vertical {
+                content_bottom + pb - viewport_h
+            } else {
+                content_right + pr - viewport_w
+            };
+            if scroll_range > 0 {
+                return Some(cur);
+            }
+        }
+        cur = match pseudo_get(vm, cur, P_PARENT) {
+            Some(V::Ref(p)) if p != 0 && p != cur => p,
+            _ => break,
+        };
+    }
+    None
+}
+
+/// Scroll the nearest scrollable ancestor during ACTION_MOVE. Returns
+/// true once the gesture has crossed Android's small touch-slop threshold
+/// and become a scroll gesture; the paired UP is then consumed rather
+/// than becoming a row click.
+fn dispatch_touch_drag_scroll(vm: &mut Vm, target: u32, x: i32, y: i32) -> bool {
+    let prev_x = vm.touch_gesture_x;
+    let prev_y = vm.touch_gesture_y;
+    let total_dx = x - vm.touch_gesture_down_x;
+    let total_dy = y - vm.touch_gesture_down_y;
+    let vertical = total_dy.abs() >= total_dx.abs();
+    if !vm.touch_gesture_scrolling && total_dx.abs().max(total_dy.abs()) < 12 {
+        return false;
+    }
+    // The first scroll move includes the slop distance already travelled
+    // since DOWN; later moves are incremental. Charging only the final
+    // increment would eat the first touch-slop-sized chunk of every drag.
+    let (step_dx, step_dy) = if vm.touch_gesture_scrolling {
+        (x - prev_x, y - prev_y)
+    } else {
+        (total_dx, total_dy)
+    };
+    let scroller = if vm.touch_gesture_scrolling && vm.touch_gesture_scroller != 0 {
+        vm.touch_gesture_scroller
+    } else {
+        let Some(h) = touch_drag_scrollable(vm, target, vertical) else {
+            return false;
+        };
+        h
+    };
+    let viewport_w = (pint(vm, scroller, P_RIGHT) - pint(vm, scroller, P_LEFT)).max(0);
+    let viewport_h = (pint(vm, scroller, P_BOTTOM) - pint(vm, scroller, P_TOP)).max(0);
+    let mut content_right = 0;
+    let mut content_bottom = 0;
+    for child in children(vm, scroller) {
+        if let V::Ref(ch) = child {
+            if ch != 0 {
+                content_right = content_right.max(pint(vm, ch, P_RIGHT));
+                content_bottom = content_bottom.max(pint(vm, ch, P_BOTTOM));
+            }
+        }
+    }
+    let (_, _, pr, pb) = view_padding(vm, scroller);
+    let max_x = (content_right + pr - viewport_w).max(0);
+    let max_y = (content_bottom + pb - viewport_h).max(0);
+    let old_x = pint(vm, scroller, P_SCROLL_X);
+    let old_y = pint(vm, scroller, P_SCROLL_Y);
+    let (new_x, new_y) = if vertical {
+        (old_x, (old_y - step_dy).clamp(0, max_y))
+    } else {
+        ((old_x - step_dx).clamp(0, max_x), old_y)
+    };
+    if new_x == old_x && new_y == old_y && !vm.touch_gesture_scrolling {
+        return false;
+    }
+    pseudo_set(vm, scroller, P_SCROLL_X, V::I32(new_x));
+    pseudo_set(vm, scroller, P_SCROLL_Y, V::I32(new_y));
+    bump_invalid_seq(vm, scroller);
+    vm.touch_gesture_scrolling = true;
+    vm.touch_gesture_scroller = scroller;
+    vm.touch_gesture_long_canceled = true;
+    vm.touch_gesture_x = x;
+    vm.touch_gesture_y = y;
+    if crate::dbg_flag("SCROLLDBG") {
+        eprintln!("[scrolldbg] drag h{scroller} scroll={new_x},{new_y} step={step_dx},{step_dy}");
+    }
+    true
+}
+
 /// Fire an elapsed long press while the pointer remains down. The event
 /// loop calls this on its frame beat because Android posts the long-press
 /// check as a timer rather than waiting for ACTION_UP.
@@ -13800,6 +13921,16 @@ pub(crate) fn dispatch_touch(
             return Ok(true);
         }
     }
+    if action == 2 && dispatch_touch_drag_scroll(vm, target, x, y) {
+        return Ok(true);
+    }
+    if action == 1 && vm.touch_gesture_scrolling {
+        vm.touch_gesture_scrolling = false;
+        vm.touch_gesture_scroller = 0;
+        vm.touch_gesture_target = 0;
+        vm.touch_gesture_down_time = -1;
+        return Ok(true);
+    }
     let V::Ref(evt) = host(vm, "Landroid/view/MotionEvent;", HostState::Empty) else {
         return Ok(false);
     };
@@ -13808,6 +13939,10 @@ pub(crate) fn dispatch_touch(
     if action == 0 {
         vm.touch_gesture_down_time = now;
         vm.touch_gesture_target = target;
+        vm.touch_gesture_down_x = x;
+        vm.touch_gesture_down_y = y;
+        vm.touch_gesture_scrolling = false;
+        vm.touch_gesture_scroller = 0;
     }
     let down_time = if vm.touch_gesture_down_time >= 0 {
         vm.touch_gesture_down_time
@@ -19682,6 +19817,33 @@ mod tests {
         if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(arr) {
             data.push(V::Ref(child));
         }
+    }
+
+    #[test]
+    fn drag_scrolls_listview_and_consumes_release() {
+        let mut vm = test_vm();
+        let list = vm.alloc_host("Landroid/widget/ListView;", HostState::Empty);
+        pseudo_set(&mut vm, list, P_IS_VIEW, V::I32(1));
+        pseudo_set(&mut vm, list, P_LEFT, V::I32(0));
+        pseudo_set(&mut vm, list, P_TOP, V::I32(0));
+        pseudo_set(&mut vm, list, P_RIGHT, V::I32(100));
+        pseudo_set(&mut vm, list, P_BOTTOM, V::I32(100));
+        let row = bare_view(&mut vm);
+        pseudo_set(&mut vm, row, P_CLICKABLE, V::I32(1));
+        pseudo_set(&mut vm, row, P_LEFT, V::I32(0));
+        pseudo_set(&mut vm, row, P_TOP, V::I32(0));
+        pseudo_set(&mut vm, row, P_RIGHT, V::I32(100));
+        pseudo_set(&mut vm, row, P_BOTTOM, V::I32(300));
+        pseudo_set(&mut vm, row, P_PARENT, V::Ref(list));
+        add_child(&mut vm, list, row);
+        vm.view_roots.push(list);
+
+        let _ = dispatch_touch(&mut vm, 50, 50, 0).unwrap();
+        assert!(dispatch_touch(&mut vm, 50, 20, 2).unwrap());
+        assert_eq!(pint(&vm, list, P_SCROLL_Y), 30);
+        assert!(dispatch_touch(&mut vm, 50, 20, 1).unwrap());
+        assert!(!vm.touch_gesture_scrolling);
+        assert_eq!(vm.touch_gesture_target, 0);
     }
 
     // Regression for the VelocityTracker implementation: real sample
