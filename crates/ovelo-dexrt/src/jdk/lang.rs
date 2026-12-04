@@ -1444,7 +1444,7 @@ fn boxed_call(
         "parseInt" => {
             let t = sv(vm, args[0]).unwrap_or_default();
             let radix = args.get(1).map(|v| i32v(*v) as u32).unwrap_or(10);
-            match i32::from_str_radix(t.trim(), radix) {
+            match i32::from_str_radix(&t, radix) {
                 Ok(i) => Some(Some(V::I32(i))),
                 Err(_) => {
                     let e = vm.throw_builtin(
@@ -1458,7 +1458,7 @@ fn boxed_call(
         "parseLong" => {
             let t = sv(vm, args[0]).unwrap_or_default();
             let radix = args.get(1).map(|v| i32v(*v) as u32).unwrap_or(10);
-            match i64::from_str_radix(t.trim(), radix) {
+            match i64::from_str_radix(&t, radix) {
                 Ok(i) => Some(Some(V::I64(i))),
                 Err(_) => {
                     let e = vm.throw_builtin(
@@ -5018,5 +5018,24 @@ mod park_tests {
                 other.is_ok()
             ),
         }
+    }
+}
+
+
+// Java parse semantics: leading/trailing whitespace is NOT trimmed —
+// `Integer.parseInt(" 12")` throws NumberFormatException on Android,
+// and apps rely on the exact contract for input validation.
+#[cfg(test)]
+mod parse_strictness_tests {
+    #[test]
+    fn rust_radix_parse_matches_java_whitespace_rejection() {
+        // the runtime delegates to from_str_radix without trimming —
+        // pin the exact behaviors the guest contract depends on
+        assert!(i32::from_str_radix(" 12", 10).is_err());
+        assert!(i32::from_str_radix("12 ", 10).is_err());
+        assert!(i32::from_str_radix("+12", 10).is_ok());
+        assert!(i32::from_str_radix("-12", 10).is_ok());
+        assert!(i32::from_str_radix("", 10).is_err());
+        assert_eq!(i32::from_str_radix("ff", 16).unwrap(), 255);
     }
 }
