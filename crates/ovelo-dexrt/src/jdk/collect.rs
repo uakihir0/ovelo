@@ -399,6 +399,7 @@ const MAP_CLASSES: &[&str] = &[
 const ITER_CLASSES: &[&str] = &[
     "Ljava/util/Iterator;",
     "Ljava/util/ListIterator;",
+    "Ljava/util/Spliterator;",
     "Ljava/util/Enumeration;",
     "Ljava/util/Map$Entry;",
     "Ljava/util/AbstractMap$SimpleEntry;",
@@ -3340,6 +3341,75 @@ fn iter_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             pseudo_set(vm, h, P_DATA, args.get(2).copied().unwrap_or(V::Ref(0)));
             Some(None)
         }
+        "tryAdvance" => {
+            // Spliterator cursor: deliver the next item to the consumer
+            // action, answering whether one remained.
+            let next_item = match vm.heap.get_mut(h) {
+                Some(Obj::Host {
+                    state: HostState::Iter(items, pos),
+                    ..
+                }) => {
+                    let len = items.len();
+                    if *pos < len {
+                        let v = items[*pos];
+                        *pos += 1;
+                        Some(v)
+                    } else {
+                        None
+                    }
+                }
+                _ => None,
+            };
+            match next_item {
+                Some(item) => {
+                    if let Some(V::Ref(act)) = args.get(1).copied() {
+                        if act != 0 {
+                            let _ = vm.call_virtual_rt(act, "accept", &[item])?;
+                        }
+                    }
+                    Some(Some(V::I32(1)))
+                }
+                None => Some(Some(V::I32(0))),
+            }
+        }
+        "forEachRemaining" => {
+            if let Some(V::Ref(act)) = args.get(1).copied() {
+                loop {
+                    let next_item = match vm.heap.get_mut(h) {
+                        Some(Obj::Host {
+                            state: HostState::Iter(items, pos),
+                            ..
+                        }) => {
+                            if *pos < items.len() {
+                                let v = items[*pos];
+                                *pos += 1;
+                                Some(v)
+                            } else {
+                                None
+                            }
+                        }
+                        _ => None,
+                    };
+                    match next_item {
+                        Some(item) if act != 0 => {
+                            let _ = vm.call_virtual_rt(act, "accept", &[item])?;
+                        }
+                        _ => break,
+                    }
+                }
+            }
+            Some(None)
+        }
+        "estimateSize" | "getExactSizeIfKnown" => {
+            let n = match vm.heap.get(h) {
+                Some(Obj::Host {
+                    state: HostState::Iter(items, pos),
+                    ..
+                }) => (items.len() - *pos) as i64,
+                _ => 0,
+            };
+            Some(Some(V::I64(n)))
+        }
         "hasNext" | "hasMoreElements" => {
             let desc = matches!(pseudo_get(vm, h, P_ITER_DESC), Some(V::I32(1)));
             let n = match vm.heap.get(h) {
@@ -3596,7 +3666,7 @@ fn iter_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             pseudo_set(vm, h, P_ITER_LAST, V::I32(-1));
             Some(None)
         }
-        "set" | "add" | "forEachRemaining" => Some(None),
+        "set" | "add" => Some(None),
         "getKey" => Some(Some(
             slot_of(vm, h)
                 .or_else(|| pseudo_get(vm, h, P_COMPONENT))
@@ -6537,6 +6607,35 @@ mod park_drain_tests {
     // Semaphore was fully inert: acquire/release no-ops, tryAcquire
     // always true, availablePermits always 1 — bounded-resource idioms
     // neither blocked nor bounded. Pin the counting semantics.
+    // Spliterator answered the stream object — cursors never advanced.
+    #[test]
+    fn spliterator_cursor_advances_and_sizes() {
+        let (bytes, _ix) = build(&[C {
+            ext: false, class: "Ltest/T;", sup: None, ifaces: &[], sfields: &[], ifields: &[], methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let items: Vec<V> = (0..3).map(|k| crate::jdk::boxed_integer(&mut vm, k)).collect();
+        let st = crate::jdk::host(&mut vm, "Ljava/util/stream/Stream;", crate::value::HostState::List(items));
+        let sp = match crate::jdk::call(&mut vm, "Ljava/util/stream/Stream;", "spliterator", "", &[st]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("spliterator unresolved"),
+        };
+        let size = |vm: &mut crate::Vm| match crate::jdk::call(vm, "Ljava/util/Spliterator;", "estimateSize", "", &[sp]) {
+            Ok(Some(Some(V::I64(n)))) => n,
+            _ => -1,
+        };
+        assert_eq!(size(&mut vm), 3);
+        let adv = |vm: &mut crate::Vm| match crate::jdk::call(vm, "Ljava/util/Spliterator;", "tryAdvance", "", &[sp, V::Ref(0)]) {
+            Ok(Some(Some(V::I32(x)))) => x,
+            _ => -1,
+        };
+        assert_eq!(adv(&mut vm), 1);
+        assert_eq!(adv(&mut vm), 1);
+        assert_eq!(size(&mut vm), 1);
+        assert_eq!(adv(&mut vm), 1);
+        assert_eq!(adv(&mut vm), 0, "exhausted cursor must answer false");
+    }
+
     // allOf/anyOf minted never-completing futures.
     #[test]
     fn completable_future_allof_anyof_combine() {

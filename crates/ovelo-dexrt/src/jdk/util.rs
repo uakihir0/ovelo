@@ -640,8 +640,16 @@ pub(crate) fn call(
                                 } else {
                                     Some(Some(args[0]))
                                 }
+                            } else if name == "spliterator" {
+                                // Head fallback answered the STREAM —
+                                // tryAdvance/forEachRemaining on it hit
+                                // nothing. Real cursor over the items.
+                                Some(Some(host(
+                                    vm,
+                                    "Ljava/util/Spliterator;",
+                                    HostState::Iter(std::rc::Rc::new(items), 0),
+                                )))
                             } else {
-                                // spliterator — head fallback.
                                 Some(Some(args[0]))
                             }
                         }
