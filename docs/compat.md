@@ -1162,3 +1162,21 @@ through detach; this runtime unregisters, so attach re-runs the add
 path — the observable end state matches). Verified: 106/106 dexrt tests
 green incl. `fragment_detach_attach_ops_round_trip`; canonical pixels
 unchanged.
+
+## GC trigger keyed to occupied slots (main pending)
+
+`heap.len()` is a never-shrinking high-water mark and freed slots are
+recycled without growing it, so the old len-keyed `gc_mark` let garbage
+accumulate proportional to the worst churn peak: once len plateaued at
+55,882 with the mark ratcheted to 83,823, collection effectively stopped
+firing. The trigger now uses `occupied()` (live + uncollected garbage,
+which grows exactly at the allocation rate) against 1.5x the post-collect
+footprint. Measured on tasks.org: before — no natural collections after
+the plateau; after — 4 collections in 1500 idle frames freeing 6k-88k
+garbage objects each, marks tracking the live footprint (25k→69k across
+app phases) rather than the 104k startup peak. Scan cost unchanged
+(2.7-5.5ms). Verified: 109/109 dexrt tests green incl.
+`gc_mark_tracks_occupied_not_highwater_len`; canonical pixels unchanged
+(tasks.org efd489ab, opensudoku 3e5505db). Note: post-collect occupied
+(20-45k) runs well above the census-verified live set (~6.5k), evidence
+of conservative-scan false-positive pinning — a candidate future unit.
