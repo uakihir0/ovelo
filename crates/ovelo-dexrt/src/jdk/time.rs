@@ -152,6 +152,18 @@ pub(crate) fn parse_date(t: &str) -> i64 {
     days_from_civil(y, mo, d) * 86_400_000 + h * 3_600_000 + mi * 60_000 + s * 1000
 }
 
+/// Howard Hinnant days-from-civil: proleptic Gregorian y/m/d → days
+/// since 1970-01-01.
+fn civil_to_days(y: i64, m: i64, d: i64) -> i64 {
+    let y = if m <= 2 { y - 1 } else { y };
+    let era = if y >= 0 { y } else { y - 399 } / 400;
+    let yoe = y - era * 400;
+    let mp = (m + 9) % 12;
+    let doy = (153 * mp + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    era * 146097 + doe - 719468
+}
+
 fn millis_of(vm: &Vm, v: V) -> i64 {
     match v {
         V::Ref(h) => match vm.heap.get(h) {
@@ -159,7 +171,39 @@ fn millis_of(vm: &Vm, v: V) -> i64 {
                 state: HostState::Millis(m),
                 ..
             }) => *m,
-            _ => 0,
+            _ => {
+                // Dex-instantiated date objects (java.time factories that
+                // ran in dex, kotlinx.datetime wrappers) carry calendar
+                // fields rather than host millis — read them structurally
+                // so formatting still lands on the right day.
+                let field = |owner: &str, name: &str| match vm.get_object_field(h, owner, name) {
+                    Some(V::I32(i)) => Some(i as i64),
+                    _ => None,
+                };
+                let ymd = field("Ljava/time/LocalDate;", "year")
+                    .zip(field("Ljava/time/LocalDate;", "month"))
+                    .zip(field("Ljava/time/LocalDate;", "day"))
+                    .map(|((y, mo), d)| (y, mo, d))
+                    .or_else(|| {
+                        field("Lkotlinx/datetime/LocalDate;", "year")
+                            .zip(field("Lkotlinx/datetime/LocalDate;", "monthNumber"))
+                            .zip(field("Lkotlinx/datetime/LocalDate;", "dayOfMonth"))
+                            .map(|((y, mo), d)| (y, mo, d))
+                    });
+                match ymd {
+                    Some((y, mo, d)) if y != 0 => civil_to_days(y, mo, d) * 86_400_000,
+                    _ => {
+                        if std::env::var_os("OVELO_TIMEDBG").is_some() {
+                            let desc = match vm.heap.get(h) {
+                                Some(o) => format!("{o:?}"),
+                                None => "missing".into(),
+                            };
+                            eprintln!("[timedbg] millis_of miss: {}", &desc[..desc.len().min(160)]);
+                        }
+                        0
+                    }
+                }
+            }
         },
         V::I32(i) => i as i64,
         V::I64(i) => i,
@@ -600,7 +644,36 @@ fn format_time_pattern(pattern: &str, ms: i64) -> String {
 }
 
 fn format_temporal(vm: &Vm, fmt: V, temporal: V) -> String {
-    format_time_pattern(&formatter_pattern(vm, fmt), millis_of(vm, temporal))
+    let pat = formatter_pattern(vm, fmt);
+    // A DayOfWeek temporal formatted with an E-only pattern prints that
+    // day's own name — real java.time reads the DOW field straight off
+    // the temporal rather than going through epoch millis.
+    if let V::Ref(h) = temporal {
+        if let Some(Obj::Host {
+            desc,
+            state: HostState::StrBuf(nm),
+            ..
+        }) = vm.heap.get(h)
+        {
+            if desc.contains("DayOfWeek") && !pat.is_empty() && pat.chars().all(|c| c == 'E') {
+                let cap = {
+                    let mut c = nm.chars();
+                    match c.next() {
+                        Some(f) => {
+                            f.to_uppercase().collect::<String>() + &c.as_str().to_lowercase()
+                        }
+                        None => String::new(),
+                    }
+                };
+                return if pat.len() >= 4 {
+                    cap
+                } else {
+                    cap.chars().take(3).collect()
+                };
+            }
+        }
+    }
+    format_time_pattern(&pat, millis_of(vm, temporal))
 }
 
 fn zoneddatetime_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
