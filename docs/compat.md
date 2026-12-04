@@ -1515,3 +1515,11 @@ texts carrying their own zone offset were double-corrected by the
 formatter zone. Letter fields scan first, RFC-822 Z is handled, and
 the formatter zone applies only to zone-less text. 132/132 dexrt
 green, canonical pixels maintained.
+
+## RFC-822 weekday parsing (correctness)
+
+The E pattern letter fell into the numeric scan — RFC-822/RSS
+timestamps ("Wed, 02 Oct 2002 13:00:00 GMT") failed entirely. The
+weekday text is consumed per contract; regression test parses a full
+weekday+text-month+zone timestamp to its instant. 133/133 dexrt
+green, canonical pixels maintained.
