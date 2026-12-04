@@ -1564,3 +1564,10 @@ canonical pixels maintained.
 Constant true made every slice-equality probe answer "equal". Now
 element-wise with length check. 140/140 dexrt green, canonical pixels
 maintained.
+
+## Stream.sorted/distinct/min/max (correctness)
+
+sorted/distinct were pass-throughs and min/max answered with the first
+element — stream pipelines silently emitted encounter order. Now stable
+comparator-aware sort, first-occurrence dedupe, true extremes.
+141/141 dexrt green, canonical pixels maintained.
