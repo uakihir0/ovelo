@@ -1137,6 +1137,10 @@ fn yearmonth_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
         "getMonth" => Some(Some(month_obj(vm, mo))),
         "getMonthValue" => Some(Some(V::I32(mo as i32))),
         "lengthOfMonth" => Some(Some(V::I32(dim(y, mo) as i32))),
+        "isValidDay" => {
+            let d = i64v(args.get(1).copied().unwrap_or(V::I32(0)));
+            Some(Some(V::I32((d >= 1 && d <= dim(y, mo)) as i32)))
+        }
         "lengthOfYear" => Some(Some(V::I32(
             if y % 4 == 0 && (y % 100 != 0 || y % 400 == 0) {
                 366
