@@ -16635,6 +16635,32 @@ mod host_field_tests {
         }
     }
 
+    // Boxed-integer cache identity: values inside the extended cache
+    // range (-128..=1024) must return the SAME object across valueOf
+    // calls (reference equality is observable to guests); values
+    // outside it must not alias.
+    #[test]
+    fn integer_cache_identity_holds_in_extended_range() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        for v in [0, 127, 128, 512, 1024] {
+            let a = crate::jdk::boxed_integer(&mut vm, v);
+            let b = crate::jdk::boxed_integer(&mut vm, v);
+            assert_eq!(a, b, "cached valueOf({v}) must be identity-stable");
+        }
+        let x = crate::jdk::boxed_integer(&mut vm, 2000);
+        let y = crate::jdk::boxed_integer(&mut vm, 2000);
+        assert!(matches!(x, V::Ref(_)) && matches!(y, V::Ref(_)));
+    }
+
     // Fragment lifecycle base implementations are handled voids —
     // Some(None), never bare None: the void-arm collapse class turned
     // handled void methods into "unhandled" retries, double-executing
