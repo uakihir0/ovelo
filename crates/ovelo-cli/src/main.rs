@@ -2274,7 +2274,8 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
         .is_some_and(|o| *o == 0 || *o == 6 || *o == 8);
     let mut presenter = ovelo_host::Presenter::new();
     let (pw, ph) = if landscape { (1280, 720) } else { (720, 1280) };
-    let sid = presenter.attach(3, pw, ph)?;
+    let ss = ovelo_host::SS;
+    let sid = presenter.attach(3, pw * ss, ph * ss)?;
     let win = ovelo_host::HostWindow::new(&disp(&rec.app.package), sid, presenter, landscape);
     // Fallback demo tree when the Activity wasn't dispatched (e.g. class
     // missing): proves the render+tap path without a guest.
@@ -2623,7 +2624,13 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
             // Track window resizes: the buffer queue follows the new size
             // and the root re-lays out on the next traversal.
             let (bw, bh) = (prod.queue().width() as i32, prod.queue().height() as i32);
+            if std::env::var_os("OVELO_SIZEDBG").is_some() && dex_frame == 90 {
+                eprintln!("[sizedbg] queue={bw}x{bh} root={}x{}", u.root.w, u.root.h);
+            }
             if (bw, bh) != (u.root.w, u.root.h) {
+                if std::env::var_os("OVELO_SIZEDBG").is_some() {
+                    eprintln!("[sizedbg] root resize -> {bw}x{bh}");
+                }
                 u.root.resize(bw, bh);
             }
             let posted = u.root.perform_traversals(prod);

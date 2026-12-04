@@ -13629,17 +13629,67 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
         ("Landroid/content/res/TypedArray;", "recycle") => Some(None),
         ("Landroid/content/res/TypedArray;", "extractThemeAttrs") => Some(Some(V::Ref(0))),
         ("Landroid/content/res/TypedArray;", "getChangingConfigurations") => Some(Some(V::I32(0))),
+        ("Landroid/util/TypedValue;", "applyDimension") => {
+            // (unit, value, metrics) — scale by the metrics density per
+            // AOSP TypedValue: dp×density, sp×scaledDensity, pt/in/mm off
+            // xdpi. The metrics object's fields read back our stubbed
+            // xhdpi constants, so constants here stay consistent.
+            let unit = i32v(args.first().copied().unwrap_or(V::I32(0)));
+            let value = f64v(args.get(1).copied().unwrap_or(V::F32(0.0))) as f32;
+            let scaled = match unit {
+                1 => value * 2.0,          // COMPLEX_UNIT_DIP — xhdpi
+                2 => value * 2.0,          // COMPLEX_UNIT_SP
+                3 => value * 320.0 / 72.0, // COMPLEX_UNIT_PT
+                4 => value * 320.0,        // COMPLEX_UNIT_IN
+                5 => value * 320.0 / 25.4, // COMPLEX_UNIT_MM
+                _ => value,                // COMPLEX_UNIT_PX
+            };
+            Some(Some(V::F32(scaled)))
+        }
         (
             "Landroid/util/TypedValue;",
-            "applyDimension"
-            | "complexToDimension"
-            | "complexToDimensionPixelSize"
-            | "complexToDimensionPixelOffset"
-            | "complexToFloat"
-            | "complexToFraction",
-        ) => Some(Some(V::F32(
-            f64v(args.get(1).copied().unwrap_or(V::F32(0.0))) as f32,
-        ))),
+            "complexToDimension" | "complexToDimensionPixelSize" | "complexToDimensionPixelOffset",
+        ) => {
+            // (complexInt, metrics): unpack mantissa/radix/unit per AOSP,
+            // scale by density, pixel variants round/floor to whole px.
+            let data = i32v(args.first().copied().unwrap_or(V::I32(0)));
+            let mantissa = (data >> 8) as f32; // sign-extended 24-bit via i32 shift
+            let radix = ((data >> 4) & 0x3) as usize;
+            let mult = [1.0f32, 1.0 / 128.0, 1.0 / 32768.0, 1.0 / 8388608.0][radix];
+            let unit = data & 0xf;
+            let value = mantissa * mult;
+            let scaled = match unit {
+                1 | 2 => value * 2.0,
+                3 => value * 320.0 / 72.0,
+                4 => value * 320.0,
+                5 => value * 320.0 / 25.4,
+                _ => value,
+            };
+            let out = if name == "complexToDimensionPixelSize" {
+                scaled.round()
+            } else if name == "complexToDimensionPixelOffset" {
+                scaled.trunc()
+            } else {
+                scaled
+            };
+            Some(Some(V::F32(out)))
+        }
+        ("Landroid/util/TypedValue;", "complexToFloat") => {
+            let data = i32v(args.first().copied().unwrap_or(V::I32(0)));
+            let mantissa = (data >> 8) as f32;
+            let radix = ((data >> 4) & 0x3) as usize;
+            let mult = [1.0f32, 1.0 / 128.0, 1.0 / 32768.0, 1.0 / 8388608.0][radix];
+            Some(Some(V::F32(mantissa * mult)))
+        }
+        ("Landroid/util/TypedValue;", "complexToFraction") => {
+            // (data, base, pbase): fraction units scale of the base.
+            let data = i32v(args.first().copied().unwrap_or(V::I32(0)));
+            let mantissa = (data >> 8) as f32;
+            let radix = ((data >> 4) & 0x3) as usize;
+            let mult = [1.0f32, 1.0 / 128.0, 1.0 / 32768.0, 1.0 / 8388608.0][radix];
+            let base = f64v(args.get(1).copied().unwrap_or(V::F32(0.0))) as f32;
+            Some(Some(V::F32(mantissa * mult * base)))
+        }
         ("Landroid/content/res/ColorStateList;", "<init>") => {
             // ColorStateList(int[][] states, int[] colors): the default
             // color is the first color entry. Keep it in the object slot
