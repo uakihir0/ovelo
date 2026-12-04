@@ -5908,6 +5908,14 @@ impl Vm {
 
     /// Allocate a builtin throwable.
     pub(crate) fn throw_builtin(&mut self, descriptor: &str, detail: &str) -> E {
+        if crate::dbg_flag("OVELO_THROWDBG") {
+            let site = if self.stack.is_empty() {
+                "<no frame>".to_string()
+            } else {
+                self.throw_site_desc()
+            };
+            eprintln!("[throwdbg] vm-throw {descriptor} ({detail}) at {site}");
+        }
         let h = self.heap.alloc(Obj::Throwable {
             descriptor: descriptor.to_string(),
             detail: detail.to_string(),
@@ -9468,7 +9476,26 @@ impl Vm {
             }
             // ---- returns ----
             0x0e => return Ok(Out::Return(None)),
-            0x0f..=0x11 => return Ok(Out::Return(Some(r(0)?))),
+            0x0f..=0x11 => {
+                let rv = r(0)?;
+                if crate::dbg_flag("OVELO_RETDBG") {
+                    thread_local! {
+                        static FLT: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+                    }
+                    let md = self.describe_method(fr.loc.midx);
+                    let hit = FLT.with(|f| {
+                        let mut fm = f.borrow_mut();
+                        if fm.is_none() {
+                            *fm = Some(std::env::var("OVELO_RETDBG").unwrap_or_default());
+                        }
+                        fm.as_ref().is_some_and(|s| s.split(',').any(|p| md.contains(p.trim())))
+                    });
+                    if hit {
+                        eprintln!("[retdbg] {md} -> {rv:?}");
+                    }
+                }
+                return Ok(Out::Return(Some(rv)));
+            }
             // ---- consts ----
             0x12..=0x14 => set!(regs[0], V::I32(ins.lit.unwrap_or(0) as i32)),
             0x15 => set!(regs[0], V::I32((ins.lit.unwrap_or(0) << 16) as i32)),
