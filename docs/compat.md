@@ -823,3 +823,14 @@ further symptom-level work.
   missing_docs (63 probe files), unused test bindings, must-use and
   mechanical lints — fixed tree-wide; CI is reproducible locally as
   build + test + clippy --workspace --all-targets -D warnings.
+- Collection hash contracts: List/Set hashCode rolls 31*h + element per
+  element from 1 (was len*31); Map hashCode sums key^value hashes (was
+  the entry count); Arrays.hashCode/deepHashCode roll per element (was
+  constant 1). hash_of recurses into host lists/maps/arrays with a
+  depth cap of 8 so HashMap keys that are collections hash consistently
+  with equals.
+- Map.equals compares mappings key-by-key with element equality (was
+  constant 1 — every pair of maps compared equal); Optional.equals is
+  both-empty-or-equal-values (same constant-1 lie class).
+- String.format %a emits Java hexadecimal floating point 0x1.xp±d;
+  %e/%g width handling and zero-flag sign placement match Java.
