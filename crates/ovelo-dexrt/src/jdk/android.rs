@@ -17335,7 +17335,20 @@ fn fragment_tx_commit(vm: &mut Vm, tx: u32) {
                 }
                 fragment_attach(vm, fm, frag, container, tag);
             }
-            3 => fragment_detach(vm, fm, frag),
+            3 | 5 => fragment_detach(vm, fm, frag),
+            4 => {
+                // AOSP attach re-creates the view of a still-registered
+                // fragment. This runtime's detach unregisters, so attach
+                // re-runs the full add path against the container the
+                // original add recorded — the observable end state (view
+                // back in the container, fragment reachable through the
+                // manager) matches either way.
+                let container = crate::jdk::pseudo_get(vm, frag, P_FRAG_CONTAINER)
+                    .map(i32v)
+                    .unwrap_or(0);
+                let tag = crate::jdk::pseudo_get(vm, frag, P_FRAG_TAG).unwrap_or(V::Ref(0));
+                fragment_attach(vm, fm, frag, container, tag);
+            }
             _ => {}
         }
     }
@@ -17471,6 +17484,34 @@ fn fragment_tx_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
         return None;
     };
     match name {
+        "attach" | "detach" => {
+            // AOSP detach tears down the fragment's view but keeps it
+            // registered with the manager; attach re-creates the view in
+            // the container the original add used. Legacy tab listeners
+            // swap content almost exclusively through this pair.
+            let kind = if name == "attach" { 4 } else { 5 };
+            let frag = args[1..]
+                .iter()
+                .filter_map(|a| match a {
+                    V::Ref(h) if *h != 0 => Some(*h),
+                    _ => None,
+                })
+                .next()
+                .unwrap_or(0);
+            if frag != 0 {
+                let op =
+                    vm.alloc_host("Landroid/app/FragmentTransaction;", HostState::Slot(V::Ref(frag)));
+                crate::jdk::pseudo_set(vm, op, P_FRAG_OP, V::I32(kind));
+                if let Some(Obj::Host {
+                    state: HostState::List(l),
+                    ..
+                }) = vm.heap.get_mut(tx)
+                {
+                    l.push(V::Ref(op));
+                }
+            }
+            Some(Some(args[0]))
+        }
         "add" | "replace" | "remove" => {
             // Overloads: add(int, Fragment[, String]) / add(Fragment, String)
             // / replace(...) / remove(Fragment). Pick the pieces out of the
@@ -17546,7 +17587,7 @@ fn fragment_tx_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
         // Fluent configuration calls all hand the transaction back.
         "addToBackStack" | "disallowAddToBackStack" | "setTransition" | "setTransitionStyle"
         | "setCustomAnimations" | "setBreadCrumbTitle" | "setBreadCrumbShortTitle"
-        | "setBreadCrumbText" | "hide" | "show" | "detach" | "attach" | "setPrimaryNavigationFragment"
+        | "setBreadCrumbText" | "hide" | "show" | "setPrimaryNavigationFragment"
         | "setReorderingAllowed" => Some(Some(args[0])),
         "isEmpty" => Some(Some(V::I32(0))),
         _ => None,
@@ -17700,6 +17741,83 @@ mod host_field_tests {
 
     // Legacy PreferenceFragment: addPreferencesFromResource captures the
     // XML res id for the materialization fallback.
+    // Fragment attach/detach ops (PR #161 finish): detach unregisters
+    // the fragment and attach re-adds it against the recorded container,
+    // so a tab listener's detach/attach swap round-trips through the
+    // fragment manager instead of vanishing.
+    #[test]
+    fn fragment_detach_attach_ops_round_trip() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Landroid/view/View;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let activity = vm.alloc_host("Landroid/app/Activity;", HostState::Empty);
+        let fm = vm.alloc_host("Landroid/app/FragmentManager;", HostState::List(vec![]));
+        pseudo_set(&mut vm, fm, P_FRAG_ACTIVITY, V::Ref(activity));
+        let frag = vm.alloc_host("Landroid/app/Fragment;", HostState::Empty);
+
+        // add + commit: fragment registered with its container recorded.
+        let tx = vm.alloc_host("Landroid/app/FragmentTransaction;", HostState::List(vec![]));
+        pseudo_set(&mut vm, tx, P_FRAG_TX_FM, V::Ref(fm));
+        let op = vm.alloc_host("Landroid/app/FragmentTransaction;", HostState::Slot(V::Ref(frag)));
+        pseudo_set(&mut vm, op, P_FRAG_OP, V::I32(1));
+        pseudo_set(&mut vm, op, P_FRAG_CONTAINER, V::I32(16_908_290));
+        if let Some(Obj::Host {
+            state: HostState::List(l),
+            ..
+        }) = vm.heap.get_mut(tx)
+        {
+            l.push(V::Ref(op));
+        }
+        fragment_tx_commit(&mut vm, tx);
+        assert!(
+            frag_entries(&vm, fm).contains(&frag),
+            "add must register the fragment"
+        );
+
+        // detach op (kind 5): unregisters.
+        let tx2 = vm.alloc_host("Landroid/app/FragmentTransaction;", HostState::List(vec![]));
+        pseudo_set(&mut vm, tx2, P_FRAG_TX_FM, V::Ref(fm));
+        let op = vm.alloc_host("Landroid/app/FragmentTransaction;", HostState::Slot(V::Ref(frag)));
+        pseudo_set(&mut vm, op, P_FRAG_OP, V::I32(5));
+        if let Some(Obj::Host {
+            state: HostState::List(l),
+            ..
+        }) = vm.heap.get_mut(tx2)
+        {
+            l.push(V::Ref(op));
+        }
+        fragment_tx_commit(&mut vm, tx2);
+        assert!(
+            !frag_entries(&vm, fm).contains(&frag),
+            "detach must unregister the fragment"
+        );
+
+        // attach op (kind 4): re-registers against the recorded container.
+        let tx3 = vm.alloc_host("Landroid/app/FragmentTransaction;", HostState::List(vec![]));
+        pseudo_set(&mut vm, tx3, P_FRAG_TX_FM, V::Ref(fm));
+        let op = vm.alloc_host("Landroid/app/FragmentTransaction;", HostState::Slot(V::Ref(frag)));
+        pseudo_set(&mut vm, op, P_FRAG_OP, V::I32(4));
+        if let Some(Obj::Host {
+            state: HostState::List(l),
+            ..
+        }) = vm.heap.get_mut(tx3)
+        {
+            l.push(V::Ref(op));
+        }
+        fragment_tx_commit(&mut vm, tx3);
+        assert!(
+            frag_entries(&vm, fm).contains(&frag),
+            "attach must re-register the fragment"
+        );
+    }
+
     // Legacy actionbar tabs (PR #161 salvage): addTab auto-selects the
     // first tab firing onTabSelected, and selectTab fires onTabUnselected
     // on the old tab plus onTabSelected on the new one — previously the
