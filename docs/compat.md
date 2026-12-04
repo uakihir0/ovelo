@@ -933,3 +933,20 @@ Before/after (tasks.org, OVELO_MEMDBG=1, ~23s):
 Regression test `gc_conservative_coroutine_stack_scan_roots_handles` pins
 both halves of the scan invariant (embedded handle survives; without the
 range the object collects). 87/87 tests, clippy clean.
+
+### Post-GC heap census analysis (2026-12-04)
+Census after the GC fix (tasks.org idle, ~20s): total heap grows ~70/sec
+between collections (normal — gc_mark ratchets 1.5x, so garbage accumulates
+until the next trigger; `Landroid/graphics/Canvas;` climbing 1k→1.8k is
+per-frame draw temporaries awaiting collection, not yet evidence of a leak).
+Integer count stable at 15.1k (12.1k interned). Known conservative-scan
+cost: any integer-valued word in a suspended frame whose value is a valid
+handle pins that slot — loop counters/lengths/hashes in suspended frames
+retain a random object each. Bounded per distinct value, and low handles
+recycle into reuse, so the damage is capped — but exact rooting (intrusive
+frame registration, making frames enumerable without scanning) is the
+eventual correct design. Quantifying false-positive retention requires a
+post-collect census comparison; deferred until retention proves materially
+large. A post-collect baseline measurement is the next census unit:
+capture census immediately after a forced collection and diff against the
+pre-collect census to separate live retention from pending garbage.
