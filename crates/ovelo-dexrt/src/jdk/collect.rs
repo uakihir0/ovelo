@@ -3478,6 +3478,37 @@ fn iter_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             }
             Some(None)
         }
+        "trySplit" => {
+            // Split the remaining cursor in half, yielding the front as
+            // a fresh spliterator — the contract parallel stream
+            // pipelines and `forEachRemaining` batching rely on. An
+            // empty or singleton remainder cannot split and answers
+            // null per the spec.
+            let half = match vm.heap.get_mut(h) {
+                Some(Obj::Host {
+                    state: HostState::Iter(items, pos),
+                    ..
+                }) if items.len() - *pos > 1 => {
+                    let n = (items.len() - *pos) / 2;
+                    let front: Vec<V> = items[*pos..*pos + n].to_vec();
+                    *pos += n;
+                    Some(front)
+                }
+                _ => None,
+            };
+            match half {
+                Some(front) => {
+                    let sp = host(vm, "Ljava/util/Spliterator;", HostState::Iter(std::rc::Rc::new(front), 0));
+                    Some(Some(sp))
+                }
+                None => Some(Some(V::Ref(0))),
+            }
+        }
+        "characteristics" => {
+            // List/iter-backed spliterators are ORDERED | SIZED; the
+            // exact-size ones additionally report SUBSIZED.
+            Some(Some(V::I32(0x10 | 0x40)))
+        }
         "estimateSize" | "getExactSizeIfKnown" => {
             let n = match vm.heap.get(h) {
                 Some(Obj::Host {
@@ -7516,6 +7547,55 @@ mod park_drain_tests {
     }
 
     // Spliterator answered the stream object — cursors never advanced.
+    #[test]
+    fn spliterator_try_split_halves_and_shrinks() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Landroid/view/View;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let sp = crate::jdk::host(
+            &mut vm,
+            "Ljava/util/Spliterator;",
+            crate::value::HostState::Iter(std::rc::Rc::new(vec![V::I32(1), V::I32(2), V::I32(3), V::I32(4)]), 0),
+        );
+        let V::Ref(sp_h) = sp else { panic!("host spliterator") };
+        let split = match crate::jdk::call(&mut vm, "Ljava/util/Spliterator;", "trySplit", "", &[sp]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("trySplit unresolved"),
+        };
+        let V::Ref(front) = split else { panic!("split must produce a spliterator") };
+        assert!(front != 0);
+        // The original cursor advanced past the split-off front half.
+        if let Some(crate::value::Obj::Host { state: crate::value::HostState::Iter(_, pos), .. }) = vm.heap.get(sp_h) {
+            assert_eq!(*pos, 2, "front half moved to the split spliterator");
+        } else {
+            panic!("spliterator state missing");
+        }
+        let size = match crate::jdk::call(&mut vm, "Ljava/util/Spliterator;", "estimateSize", "", &[split]) {
+            Ok(Some(Some(V::I64(n)))) => n,
+            Ok(Some(Some(V::I32(n)))) => n as i64,
+            _ => panic!("estimateSize unresolved"),
+        };
+        assert_eq!(size, 2);
+        let chars = match crate::jdk::call(&mut vm, "Ljava/util/Spliterator;", "characteristics", "", &[split]) {
+            Ok(Some(Some(V::I32(c)))) => c,
+            _ => panic!("characteristics unresolved"),
+        };
+        assert!(chars & 0x10 != 0, "ORDERED must be reported");
+        // A singleton remainder cannot split — null per the contract.
+        let one = crate::jdk::host(&mut vm, "Ljava/util/Spliterator;", crate::value::HostState::Iter(std::rc::Rc::new(vec![V::I32(9)]), 0));
+        match crate::jdk::call(&mut vm, "Ljava/util/Spliterator;", "trySplit", "", &[one]) {
+            Ok(Some(Some(V::Ref(0)))) => {}
+            _ => panic!("singleton split must answer null"),
+        }
+    }
+
     #[test]
     fn spliterator_cursor_advances_and_sizes() {
         let (bytes, _ix) = build(&[C {
