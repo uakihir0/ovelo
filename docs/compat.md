@@ -458,3 +458,26 @@ boundary — would address the deadlock, the memory growth, and unblock
 UPDATE 265 wakeup delivery in one stroke. This is the strongest
 evidence yet for prioritizing the suspension-unwind redesign over any
 further symptom-level work.
+
+### 2026-12-04 allocation identity + format/storage correctness batch
+
+- **Boxed-primitive identity caches**: Byte (full domain), Short and
+  Long (-128..=127), Character (0..=127) now satisfy the JVM-mandated
+  `valueOf` reference equality; integer cache extended past spec to
+  -128..=1024 (measured: Integer objects 41.7k → 28.6k, -31%, at
+  tasks.org idle census). Allocation-rate reduction is the only memory
+  lever under GC starvation. Regression tests pin identity.
+- **Format correctness**: `%,d` grouping (thousands separators —
+  file sizes/counters across Android UIs); width semantics fixed —
+  bare width space-pads right-aligned, `0` flag zero-pads (`%5d` was
+  wrongly "00042"-style). Positional `%1$s` verified working in the
+  wild (MF volume subtitle).
+- **Real volume statistics**: `Os.statfs`/StatFs/File space getters now
+  read the host filesystem via statfs(2) instead of uniform 4GiB
+  constants — verified exact match with the host volume (10.81 GB free
+  of 122.51 GB vs df 11Gi/123Gi). The constructor captures the probe
+  path; restat re-reads.
+- **getAnimatedValue boxed**: returns a boxed Float object as the
+  Object-typed signature requires — the raw-scalar version broke
+  virtual dispatch for RecyclerView item-animator alpha reads;
+  shadowed duplicate arm removed (compiler-warning-driven).
