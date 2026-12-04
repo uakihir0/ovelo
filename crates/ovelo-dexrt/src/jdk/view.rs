@@ -96,7 +96,7 @@ pub(crate) const P_IMAGE: u32 = u32::MAX - 27;
 const P_IMAGE_PLACEHOLDER: u32 = u32::MAX - 30;
 /// Internal popup state: root view attached over the activity and the
 /// ListPopupWindow/row position carried by synthetic row listeners.
-const P_POPUP_ROOT: u32 = u32::MAX - 31;
+pub(crate) const P_POPUP_ROOT: u32 = u32::MAX - 31;
 const P_POPUP_OWNER: u32 = u32::MAX - 32;
 const P_POPUP_POS: u32 = u32::MAX - 33;
 /// Marker: fragment whose lifecycle the host already drove — the
@@ -136,7 +136,7 @@ pub(crate) const P_DIALOG_SHOW_LISTENER: u32 = u32::MAX - 828;
 /// Toast duration flag (`LENGTH_SHORT`/`LENGTH_LONG`).
 const P_DURATION: u32 = u32::MAX - 36;
 /// Synthetic AlertDialog panel wrapping custom content.
-const P_DIALOG_PANEL: u32 = u32::MAX - 35;
+pub(crate) const P_DIALOG_PANEL: u32 = u32::MAX - 35;
 /// Pseudo key: a view's lazily-minted `Menu` (Toolbar.getMenu() etc.) /
 /// the menuish marker on the Menu itself (`I32(1)`).
 const P_MENU: u32 = 0xFFFD_FFF8;
@@ -17448,8 +17448,27 @@ fn link_alert_controller_buttons(
 pub(crate) fn dialog_button_ref(vm: &Vm, dialog: u32, which: i32) -> u32 {
     let panel = match pseudo_get(vm, dialog, P_DIALOG_PANEL) {
         Some(V::Ref(p)) if p != 0 => p,
-        _ => return 0,
+        _ => {
+            if crate::dbg_flag("OVELO_FRAGDBG") {
+                eprintln!("[fragdbg] dialog_button_ref h{dialog} which{which}: NO PANEL");
+            }
+            return 0;
+        }
     };
+    if crate::dbg_flag("OVELO_FRAGDBG") {
+        let kids: Vec<String> = children(vm, panel)
+            .iter()
+            .filter_map(|c| match c {
+                V::Ref(h) if *h != 0 => Some(format!(
+                    "h{}:w{:?}",
+                    h,
+                    pseudo_get(vm, *h, P_DIALOG_BUTTON_WHICH).map(i32v)
+                )),
+                _ => None,
+            })
+            .collect();
+        eprintln!("[fragdbg] dialog_button_ref h{dialog} which{which} panel h{panel} kids={kids:?}");
+    }
     children(vm, panel)
         .into_iter()
         .find_map(|v| match v {

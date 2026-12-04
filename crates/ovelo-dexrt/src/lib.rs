@@ -2772,6 +2772,24 @@ impl Vm {
             }
             return Err(errd("dexrt.bad_this", name.to_string()));
         };
+        // Host-materialized dialogs: androidx AlertDialog carries a real
+        // dex getButton override, but on a host-allocated dialog the dex
+        // constructor never ran — the AlertController field chain is null
+        // and the dex override answers null, killing every validation
+        // rewiring (keepassdx onShow). The host synthesis owns the panel
+        // buttons, so the host lookup must win for these objects.
+        if name == "getButton" {
+            if let Some(Obj::Host { .. }) = self.heap.get(this) {
+                if jdk::pseudo_get(self, this, jdk::view::P_DIALOG_PANEL).is_some()
+                    || jdk::pseudo_get(self, this, jdk::view::P_POPUP_ROOT).is_some()
+                {
+                    let which = args.first().map(|v| jdk::i32v(*v)).unwrap_or(0);
+                    return Ok(Some(V::Ref(jdk::view::dialog_button_ref(
+                        self, this, which,
+                    ))));
+                }
+            }
+        }
         // J/D params occupy two dex registers; arity must match
         // `find_method_by_name`'s slot count or a wide-arg dex override
         // (`Choreographer$FrameCallback.doFrame(J)V`) silently misses
