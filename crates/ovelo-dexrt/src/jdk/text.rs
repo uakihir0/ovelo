@@ -53,7 +53,21 @@ pub(crate) fn call(
                 "compare" => {
                     let a = args.get(1).copied().and_then(|v| sv(vm, v)).unwrap_or_default();
                     let b = args.get(2).copied().and_then(|v| sv(vm, v)).unwrap_or_default();
-                    Some(Some(V::I32(match a.cmp(&b) {
+                    // Strength PRIMARY(0) approximates base-letter
+                    // equality: case-insensitive ordinal comparison.
+                    // Stronger levels are ordinal — exact at TERTIARY.
+                    let strength = match args.first().copied() {
+                        Some(V::Ref(h)) => pseudo_get(vm, h, u32::MAX - 974)
+                            .map(i32v)
+                            .unwrap_or(2),
+                        _ => 2,
+                    };
+                    let ord = if strength == 0 {
+                        a.to_lowercase().cmp(&b.to_lowercase())
+                    } else {
+                        a.cmp(&b)
+                    };
+                    Some(Some(V::I32(match ord {
                         std::cmp::Ordering::Less => -1,
                         std::cmp::Ordering::Equal => 0,
                         std::cmp::Ordering::Greater => 1,
@@ -67,8 +81,27 @@ pub(crate) fn call(
                         HostState::StrBuf(a),
                     )))
                 }
-                "setStrength" | "setDecomposition" => Some(None),
-                "getStrength" | "getDecomposition" => Some(Some(V::I32(0))),
+                "setStrength" => {
+                    if let Some(V::Ref(h)) = args.first().copied() {
+                        pseudo_set(vm, h, u32::MAX - 974, args.get(1).copied().unwrap_or(V::I32(2)));
+                    }
+                    Some(None)
+                }
+                "setDecomposition" => {
+                    if let Some(V::Ref(h)) = args.first().copied() {
+                        pseudo_set(vm, h, u32::MAX - 975, args.get(1).copied().unwrap_or(V::I32(0)));
+                    }
+                    Some(None)
+                }
+                // Defaults: TERTIARY strength (2), CANONICAL decomposition (0).
+                "getStrength" => Some(Some(match args.first().copied() {
+                    Some(V::Ref(h)) => pseudo_get(vm, h, u32::MAX - 974).unwrap_or(V::I32(2)),
+                    _ => V::I32(2),
+                })),
+                "getDecomposition" => Some(Some(match args.first().copied() {
+                    Some(V::Ref(h)) => pseudo_get(vm, h, u32::MAX - 975).unwrap_or(V::I32(0)),
+                    _ => V::I32(0),
+                })),
                 _ => None,
             };
             Ok(r)
