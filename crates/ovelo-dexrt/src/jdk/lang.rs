@@ -591,24 +591,41 @@ fn java_str_hash(t: &str) -> i32 {
         .fold(0i32, |h, c| h.wrapping_mul(31).wrapping_add(c as i32))
 }
 
-fn copy_get_chars(vm: &mut Vm, t: &str, args: &[V]) {
-    let (sb, se, db) = (
-        i32v(args.get(1).copied().unwrap_or(V::I32(0))).max(0) as usize,
-        i32v(args.get(2).copied().unwrap_or(V::I32(0))).max(0) as usize,
-        i32v(args.get(4).copied().unwrap_or(V::I32(0))).max(0) as usize,
+fn copy_get_chars(vm: &mut Vm, t: &str, args: &[V]) -> Rt<()> {
+    let (sbi, sei, dbi) = (
+        i32v(args.get(1).copied().unwrap_or(V::I32(0))),
+        i32v(args.get(2).copied().unwrap_or(V::I32(0))),
+        i32v(args.get(4).copied().unwrap_or(V::I32(0))),
     );
-    let V::Ref(ah) = args.get(3).copied().unwrap_or(V::Ref(0)) else {
-        return;
-    };
     let units: Vec<u16> = t.encode_utf16().collect();
-    if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(ah) {
-        for (i, u) in units.iter().enumerate().take(se).skip(sb) {
-            let at = db + i.saturating_sub(sb);
-            if at < data.len() {
-                data[at] = V::I32(*u as i32);
+    let ulen = units.len();
+    let arr_len = match args.get(3).copied() {
+        Some(V::Ref(ah)) => match vm.heap.get(ah) {
+            Some(Obj::Array { data, .. }) => data.len(),
+            _ => 0,
+        },
+        _ => 0,
+    };
+    // IndexOutOfBoundsException per contract — silent clamping hid
+    // guest bugs (silent-swallow class).
+    if sbi < 0 || sei < sbi || sei as usize > ulen || dbi < 0 || dbi + (sei - sbi) > arr_len as i32 {
+        return Err(vm.throw_builtin(
+            "Ljava/lang/IndexOutOfBoundsException;",
+            &format!("srcBegin {sbi}, srcEnd {sei}, length {ulen}, dstBegin {dbi}, dst.length {arr_len}"),
+        ));
+    }
+    let (sb, se, db) = (sbi as usize, sei as usize, dbi as usize);
+    if let Some(V::Ref(ah)) = args.get(3).copied() {
+        if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(ah) {
+            for (i, u) in units.iter().enumerate().take(se).skip(sb) {
+                let at = db + i.saturating_sub(sb);
+                if at < data.len() {
+                    data[at] = V::I32(*u as i32);
+                }
             }
         }
     }
+    Ok(())
 }
 
 // ---------------------------------------------------------------------
@@ -1021,7 +1038,7 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
             Some(arr(vm, "C", cs))
         }
         "getChars" => {
-            copy_get_chars(vm, &t, args);
+            copy_get_chars(vm, &t, args)?;
             // The copy already happened — the bare `None` this arm used to
             // return meant "unhandled", so the dispatch fell through to the
             // stub fallback after doing the work. Any placeholder marks it
@@ -1464,7 +1481,7 @@ fn strbuf(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<V>
             Some(Some(args[0]))
         }
         "getChars" => {
-            copy_get_chars(vm, &s(vm, h).unwrap_or_default(), args);
+            copy_get_chars(vm, &s(vm, h).unwrap_or_default(), args)?;
             Some(None)
         }
         _ => None,
