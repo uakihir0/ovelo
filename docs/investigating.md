@@ -679,3 +679,26 @@ Compilation-proof probes (`OVELO_NO_AOT=1`, mtrace covers all execution):
   `dispatchPointerEvent` continuation-resume branch: probe whether the
   `isAwaiting`/`awaitingContinuation` fields of the pointer-input coroutine
   impl are ever non-null when events arrive (field-level introspection).
+
+## 2026-12-04 — CORRECTION: mtrace blind spot invalidates "dispatch never executes"
+
+`OVELO_RSLVHIT` instrumentation (PRs #455/#456) exposed that the mtrace
+hook logs the invoke instruction's *declared* method (pre-resolution), so
+virtual overrides never appear under their own class. The earlier entries'
+"AndroidUiDispatcher.dispatch never executes" was an artifact: direct
+measurement shows **223 dispatch invocations per run, 34 resolving to
+`AndroidUiDispatcher` with the correct override** — invocation, resolution
+and (presumably) execution of the dispatch pipeline are intact end-to-end.
+
+Corrected leaf position: flow coroutines demonstrably suspend and resume
+(10+ re-entries of one invokeSuspend in a single run), so the coroutine
+state-machine machinery works. Executor-backed dispatchers demonstrably
+work (CoroutineScheduler workers drain). The failure is specific to the
+**main-dispatcher (AndroidUiDispatcher) path**: trampoline fires
+(performTrampolineDispatch 13×/run), yet coroutines dispatched to it never
+resume. Monitors are deliberate no-ops in the VM (sound if truly
+single-threaded); remaining suspects: the handoff between dispatch-time
+queue insertion and trampoline-time queue consumption, or silent
+mis-execution inside the trampoline's task loop. Negative mtrace evidence
+for virtually-dispatched overrides is void throughout earlier entries;
+positive evidence stands.
