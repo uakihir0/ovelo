@@ -8960,6 +8960,9 @@ fn job_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
         ("Landroid/app/job/JobInfo;", "getId") => {
             Some(Some(pseudo_get(vm, this, P_FLAGS).unwrap_or(V::I32(0))))
         }
+        ("Landroid/app/job/JobInfo;", "getService") => {
+            Some(Some(pseudo_get(vm, this, P_COMPONENT).unwrap_or(V::Ref(0))))
+        }
         ("Landroid/app/job/JobParameters;", "getExtras") => {
             Some(Some(pseudo_get(vm, this, P_DATA).unwrap_or(V::Ref(0))))
         }
