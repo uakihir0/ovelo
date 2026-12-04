@@ -1445,3 +1445,7 @@ host-initiated paths and harmless.
 - The `BigInteger(int numBits, Random)` constructor was silently producing ZERO because its (int, ref) shape is identical to sign-magnitude (int, byte[]) — args[2] read as array always yielded empty mag. F2m quadratic-equation solver needs random field elements; zero cascaded into wrong-typed elements and killed X962 binary-curve init inside the BC provider clinit.
 - COMPLETE CHAIN across sessions: input pipeline → focus chain → dialog validation wiring (getButton interception) → service super-call resolution → key hierarchy → AES-CBC cipher streams → BC provider collections dispatch → BigInteger arithmetic → interface statics → compareTo shadow → valueOf static args → random constructor. Each layer peeled with probe-verified evidence.
 - Retrospective lesson: three of the final four bugs were HOST ARM argument-convention bugs invisible without production-shape evidence (mathdbg argc). The static-vs-virtual indexing audit remains open as a bug class.
+
+## cont.316 — static-arg audit follow-up (#535)
+
+- Systematic scan of static factory arms across jdk/*.rs for receiver-shifted indexing: one real hit — `Cipher.getInstance` read the transformation at args[1]; static dispatch delivers it at args[0], so every request silently defaulted to AES-CBC parsing. Invisible because AES-CBC is the only implemented transform; fixed before it could mask algorithm/mode regressions. Other candidates were false positives (virtual receivers, multi-arg statics correctly indexed).
