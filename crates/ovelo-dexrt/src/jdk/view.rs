@@ -17032,6 +17032,9 @@ fn layout_dialog_root(vm: &mut Vm, dialog: u32, root: u32) {
     };
     let any_buttons = pint(vm, root, P_DIALOG_HAS_BUTTONS) != 0;
     let parent = activity_content(vm, vm.cur_activity).unwrap_or(0);
+    if crate::dbg_flag("OVELO_FRAGDBG") {
+        eprintln!("[fragdbg]   layout_dialog_root h{dialog} root h{root} parent h{parent}");
+    }
     if parent == 0 {
         return;
     }
@@ -17053,6 +17056,9 @@ fn layout_dialog_root(vm: &mut Vm, dialog: u32, root: u32) {
     } else {
         max_height
     };
+    if crate::dbg_flag("OVELO_FRAGDBG") {
+        eprintln!("[fragdbg]   dialog measured {measured_w}x{measured_h} -> {width}x{height}");
+    }
     let spec_w = 0x4000_0000i32 | width;
     let spec_h = 0x4000_0000i32 | height;
     let _ = vm.call_virtual(root, "measure", &[V::I32(spec_w), V::I32(spec_h)]);
