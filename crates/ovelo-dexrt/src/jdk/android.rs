@@ -9334,6 +9334,21 @@ fn host_open_file_intent(vm: &mut Vm, intent: u32) -> bool {
         .unwrap_or(false)
 }
 
+fn component_name_for(vm: &mut Vm, pkg: Option<String>, cls: Option<String>) -> V {
+    let cn = host(vm, "Landroid/content/ComponentName;", HostState::Empty);
+    if let V::Ref(ch) = cn {
+        if let Some(pkg) = pkg.filter(|p| !p.is_empty()) {
+            let pv = jstr(vm, &pkg);
+            pseudo_set(vm, ch, P_COMPONENT, pv);
+        }
+        if let Some(cls) = cls.filter(|c| !c.is_empty()) {
+            let cv = jstr(vm, &cls);
+            pseudo_set(vm, ch, P_DATA, cv);
+        }
+    }
+    cn
+}
+
 fn intent_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     let V::Ref(h) = args.first().copied().unwrap_or(V::Ref(0)) else {
         return Ok(None);
@@ -9415,9 +9430,24 @@ fn intent_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
         // configuration noise, not a missing feature.
         "setExtrasClassLoader" => Some(None),
         "setClass" | "setClassName" => {
-            // (Context|package, Class|name): the target is the second
-            // arg, not the context in args[1].
-            pseudo_set(vm, h, P_COMPONENT, args.get(2).copied().unwrap_or(args[1]));
+            // Both overloads identify a ComponentName: the first argument
+            // supplies the package (directly as a String, or indirectly as
+            // a Context) and the second supplies the class/name. Keeping
+            // only the bare class string loses the package, which makes
+            // cross-package exported-activity launches unresolvable.
+            let pkg = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0)))
+                .or_else(|| vm.guest_package.clone());
+            let cls = match args.get(2).copied().unwrap_or(V::Ref(0)) {
+                V::Ref(ch) if ch != 0 => sv(vm, V::Ref(ch)).or_else(|| {
+                    class_desc_of(vm, ch).map(|d| dotted(&d))
+                }),
+                _ => None,
+            };
+            if crate::dbg_flag("OVELO_INTENTDBG") {
+                eprintln!("[intentdbg] {name} h{h} pkg={pkg:?} cls={cls:?}");
+            }
+            let component = component_name_for(vm, pkg, cls);
+            pseudo_set(vm, h, P_COMPONENT, component);
             Some(Some(args[0]))
         }
         "getComponent" => Some(Some(pseudo_get(vm, h, P_COMPONENT).unwrap_or(V::Ref(0)))),
@@ -11503,6 +11533,12 @@ fn context_call(
                 }
                 if desc.is_none() {
                     desc = resolve_implicit_activity(vm, ih);
+                }
+                if crate::dbg_flag("OVELO_INTENTDBG") {
+                    eprintln!(
+                        "[intentdbg] {name} intent=h{ih} desc={desc:?} target_package={target_package:?} component={:?}",
+                        pseudo_get(vm, ih, P_COMPONENT)
+                    );
                 }
                 if let Some(d) = desc {
                     let request = match name {
@@ -18622,6 +18658,34 @@ fn fragment_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
             Some(None)
         }
         "setRetainInstance" | "setUserVisibleHint" => Some(None),
+        "startActivity" | "startActivityForResult" => {
+            // Legacy Fragment.startActivity is not a no-op base method:
+            // it forwards through the host Context/Activity. Detail
+            // inspectors use this path for exported component launch
+            // buttons, so dropping it makes enabled buttons look dead.
+            let act = crate::jdk::pseudo_get(vm, frag, P_FRAG_ACTIVITY).unwrap_or(V::Ref(0));
+            if crate::dbg_flag("OVELO_INTENTDBG") {
+                eprintln!("[intentdbg] fragment {name} frag={frag} act={act:?} args={args:?}");
+            }
+            match act {
+                V::Ref(h) if h != 0 => {
+                    // call_virtual supplies the receiver itself; the
+                    // low-level fragment compatibility args still carry
+                    // the fragment in slot 0, so forward only the real
+                    // method parameters. Duplicating the receiver makes
+                    // Context.startActivity read the Activity as its
+                    // Intent and silently drop the launch.
+                    let forwarded: Vec<V> = args.iter().skip(1).copied().collect();
+                    let out = vm
+                        .call_virtual(h, name, &forwarded)
+                        .ok()
+                        .flatten()
+                        .unwrap_or(V::I32(0));
+                    Some(Some(out))
+                }
+                _ => Some(None),
+            }
+        }
         "getLoaderManager" => {
             let act = crate::jdk::pseudo_get(vm, frag, P_FRAG_ACTIVITY).unwrap_or(V::Ref(0));
             match act {
@@ -19102,6 +19166,102 @@ mod host_field_tests {
         let copied = io::fspath(&vm, &format!("/sdcard/{rel}"));
         assert_eq!(std::fs::read(&copied).ok().as_deref(), Some(&payload[..]));
         let _ = std::fs::remove_file(&src);
+    }
+
+    #[test]
+    fn intent_set_class_name_preserves_component_package() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let intent = vm.alloc_host("Landroid/content/Intent;", HostState::Empty);
+        let pkg = crate::jdk::jstr(&mut vm, "org.fdroid.fdroid");
+        let class = crate::jdk::jstr(&mut vm, "org.fdroid.fdroid.nearby.SwapWorkflowActivity");
+        let r = crate::jdk::call(
+            &mut vm,
+            "Landroid/content/Intent;",
+            "setClassName",
+            "(Ljava/lang/String;Ljava/lang/String;)Landroid/content/Intent;",
+            &[V::Ref(intent), pkg, class],
+        );
+        assert!(matches!(r, Ok(Some(Some(V::Ref(h)))) if h == intent));
+        let Some(V::Ref(component)) = crate::jdk::pseudo_get(&vm, intent, P_COMPONENT) else {
+            panic!("setClassName did not store a component")
+        };
+        let pkg_v = crate::jdk::pseudo_get(&vm, component, P_COMPONENT)
+            .and_then(|v| crate::jdk::sv(&vm, v));
+        let class_v = crate::jdk::pseudo_get(&vm, component, P_DATA)
+            .and_then(|v| crate::jdk::sv(&vm, v));
+        assert_eq!(pkg_v.as_deref(), Some("org.fdroid.fdroid"));
+        assert_eq!(
+            class_v.as_deref(),
+            Some("org.fdroid.fdroid.nearby.SwapWorkflowActivity")
+        );
+        let flags = crate::jdk::call(
+            &mut vm,
+            "Landroid/content/Intent;",
+            "setFlags",
+            "(I)Landroid/content/Intent;",
+            &[V::Ref(intent), V::I32(0x1000_0000)],
+        );
+        assert!(matches!(flags, Ok(Some(Some(V::Ref(h)))) if h == intent));
+        assert!(
+            crate::jdk::pseudo_get(&vm, intent, P_COMPONENT).is_some(),
+            "setFlags must not discard the component"
+        );
+    }
+
+    #[test]
+    fn fragment_start_activity_forwards_intent_to_host_activity() {
+        let (bytes, _ix) = build(&[
+            C {
+                ext: false,
+                class: "Ltest/HostActivity;",
+                sup: Some("Landroid/app/Activity;"),
+                ifaces: &[],
+                sfields: &[],
+                ifields: &[],
+                methods: vec![],
+            },
+            C {
+                ext: false,
+                class: "Ltest/TargetActivity;",
+                sup: Some("Landroid/app/Activity;"),
+                ifaces: &[],
+                sfields: &[],
+                ifields: &[],
+                methods: vec![],
+            },
+        ]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let activity = vm.alloc_instance_raw("Ltest/HostActivity;").unwrap();
+        let frag = vm.alloc_host("Landroid/app/Fragment;", HostState::Empty);
+        pseudo_set(&mut vm, frag, P_FRAG_ACTIVITY, V::Ref(activity));
+        let intent = vm.alloc_host("Landroid/content/Intent;", HostState::Empty);
+        let pkg = crate::jdk::jstr(&mut vm, "test");
+        let class = crate::jdk::jstr(&mut vm, "test.TargetActivity");
+        let r = crate::jdk::call(
+            &mut vm,
+            "Landroid/content/Intent;",
+            "setClassName",
+            "(Ljava/lang/String;Ljava/lang/String;)Landroid/content/Intent;",
+            &[V::Ref(intent), pkg, class],
+        );
+        assert!(r.is_ok());
+
+        let out = fragment_call(&mut vm, "startActivity", &[V::Ref(frag), V::Ref(intent)]);
+        assert!(out.is_some());
+        let Some((desc, _, target_package)) = vm.pending_activity.as_ref() else {
+            panic!("fragment startActivity did not queue an activity launch")
+        };
+        assert_eq!(desc, "Ltest/TargetActivity;");
+        assert_eq!(target_package.as_deref(), Some("test"));
     }
 
     #[test]

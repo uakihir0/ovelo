@@ -6163,7 +6163,15 @@ pub(crate) fn call(
             let mut fired = match pseudo_get(vm, this, P_LISTENER) {
                 // OnClickListener.onClick returns void: a normal dex
                 // completion is `Ok(None)`, not a missing invocation.
-                Some(V::Ref(l)) if l != 0 => vm.call_virtual(l, "onClick", &[V::Ref(this)]).is_ok(),
+                Some(V::Ref(l)) if l != 0 => match vm.call_virtual(l, "onClick", &[V::Ref(this)]) {
+                    Ok(_) => true,
+                    Err(e) => {
+                        if crate::dbg_flag("OVELO_TOUCHDBG") {
+                            eprintln!("[touchdbg] listener onClick error: {e:?}");
+                        }
+                        false
+                    }
+                },
                 _ => false,
             };
             // `android:onClick="method"` in layout XML: AOSP's

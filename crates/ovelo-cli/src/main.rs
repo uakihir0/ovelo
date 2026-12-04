@@ -1344,12 +1344,19 @@ fn drain_pending_activity(
                             .filter(|(pkg, act)| *pkg != manifest.package && *act == target);
                         let first = matches.next().map(|(pkg, _)| pkg.clone());
                         (first.is_some() && matches.next().is_none()).then_some(first?)
+                    })
+                    .or_else(|| {
+                        target_package
+                            .as_deref()
+                            .filter(|pkg| vm.installed_apk_paths.contains_key(*pkg))
+                            .map(str::to_string)
                     });
                 if let Some(pkg) = external {
                     match std::env::current_exe().map(|exe| {
                         std::process::Command::new(exe)
                             .arg("run")
                             .arg(&pkg)
+                            .env("OVELO_LAUNCH_ACTIVITY", &target)
                             .stdin(std::process::Stdio::null())
                             .stdout(std::process::Stdio::null())
                             .stderr(std::process::Stdio::null())
@@ -1865,10 +1872,12 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
         )
         .with_detail(bad.join(", ")));
     }
-    let launcher = info
-        .manifest
-        .launcher_activity
-        .clone()
+    let requested = std::env::var("OVELO_LAUNCH_ACTIVITY")
+        .ok()
+        .filter(|activity| !activity.is_empty());
+    let launcher = requested
+        .filter(|activity| info.manifest.activities.contains(activity))
+        .or_else(|| info.manifest.launcher_activity.clone())
         .or_else(|| info.manifest.activities.first().cloned())
         .unwrap_or_default();
     println!("ready   {}", disp(&rec.app.package));
