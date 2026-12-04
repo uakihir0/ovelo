@@ -42,8 +42,38 @@ pub(crate) fn call(
             "removeProvider" => Some(None),
             "getProviders" => Some(Some(arr(vm, "Ljava/security/Provider;", Vec::new()))),
             "getProvider" => Some(Some(V::Ref(0))),
-            "getProperty" => Some(Some(V::Ref(0))),
-            "setProperty" => Some(None),
+            "setProperty" => {
+                if let (Some(V::Ref(this)), Some(k), Some(v)) =
+                    (args.first().copied(), args.get(1).copied(), args.get(2).copied())
+                {
+                    let kh = sv(vm, k).map(|n| {
+                        let mut h: u64 = 0xcbf29ce484222325;
+                        for b in n.bytes() {
+                            h ^= b as u64;
+                            h = h.wrapping_mul(0x100000001b3);
+                        }
+                        h
+                    });
+                    if let Some(kh) = kh {
+                        pseudo_set(vm, this, kh, v);
+                    }
+                }
+                Some(None)
+            }
+            "getProperty" => Some(Some(match (args.first().copied(), args.get(1).copied()) {
+                (Some(V::Ref(this)), Some(k)) => {
+                    let kh = sv(vm, k).map(|n| {
+                        let mut h: u64 = 0xcbf29ce484222325;
+                        for b in n.bytes() {
+                            h ^= b as u64;
+                            h = h.wrapping_mul(0x100000001b3);
+                        }
+                        h
+                    });
+                    kh.and_then(|kh| pseudo_get(vm, this, kh)).unwrap_or(V::Ref(0))
+                }
+                _ => V::Ref(0),
+            })),
             _ => None,
         }
     } else if class == "Ljava/security/MessageDigest;" {

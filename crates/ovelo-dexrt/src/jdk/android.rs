@@ -5273,7 +5273,16 @@ pub(crate) fn call(
                     Some(None)
                 }
             }
-            "setInterpolator" => Some(None),
+            "setInterpolator" => {
+                if let (Some(v), V::Ref(this)) = (args.get(1).copied(), args[0]) {
+                    pseudo_set(vm, this, u32::MAX - 976, v);
+                }
+                Some(None)
+            }
+            "getInterpolator" => Some(Some(match args[0] {
+                V::Ref(this) => pseudo_get(vm, this, u32::MAX - 976).unwrap_or(V::Ref(0)),
+                _ => V::Ref(0),
+            })),
             // StateListAnimator state pairs: animations are driven to
             // their end state regardless of the state trigger, so
             // recording the pair is a handled no-op here.
@@ -5384,7 +5393,7 @@ pub(crate) fn call(
             ))),
             "getStartDelay" => Some(Some(V::I64(0))),
             "getRepeatMode" | "getRepeatCount" => Some(Some(V::I32(0))),
-            "getInterpolator" => Some(Some(V::Ref(0))),
+            // getInterpolator round-trips above.
             "jumpToCurrentState" => Some(None),
             "getDuration" => Some(Some(V::I64(300))),
             "play" | "playTogether" | "playSequentially" => Some(Some(args[0])),

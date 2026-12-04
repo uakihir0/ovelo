@@ -1978,7 +1978,7 @@ fn cursor_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             V::Ref(rh) if s(vm, rh).is_some() => 3,
             _ => 4,
         }))),
-        "getExtras" | "getNotificationUri" | "respond" => Some(Some(V::Ref(0))),
+        "respond" => Some(Some(V::Ref(0))),
         "requery" => Some(Some(V::I32(0))),
         "getWantsAllOnMoveCalls" => Some(Some(V::I32(0))),
         "copyStringToBuffer"
@@ -1988,8 +1988,27 @@ fn cursor_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
         | "unregisterContentObserver"
         | "registerDataSetObserver"
         | "unregisterDataSetObserver"
-        | "setNotificationUri"
-        | "setExtras" => Some(None),
+ => Some(None),
+        "setNotificationUri" => {
+            if let (Some(v), V::Ref(this)) = (args.get(1).copied(), args.first().copied().unwrap_or(V::I32(0))) {
+                pseudo_set(vm, this, u32::MAX - 977, v);
+            }
+            Some(None)
+        }
+        "setExtras" => {
+            if let (Some(v), V::Ref(this)) = (args.get(1).copied(), args.first().copied().unwrap_or(V::I32(0))) {
+                pseudo_set(vm, this, u32::MAX - 978, v);
+            }
+            Some(None)
+        }
+        "getNotificationUri" => Some(Some(match args.first().copied() {
+            Some(V::Ref(this)) => pseudo_get(vm, this, u32::MAX - 977).unwrap_or(V::Ref(0)),
+            _ => V::Ref(0),
+        })),
+        "getExtras" => Some(Some(match args.first().copied() {
+            Some(V::Ref(this)) => pseudo_get(vm, this, u32::MAX - 978).unwrap_or(V::Ref(0)),
+            _ => V::Ref(0),
+        })),
         _ => None,
     })
 }

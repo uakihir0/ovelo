@@ -4332,8 +4332,36 @@ pub(crate) fn call(
         "getContext" if class == INFLATER || is_marked(vm, this) => Some(Some(
             pseudo_get(vm, this, P_CONTEXT).unwrap_or_else(|| stub_ctx(vm)),
         )),
-        "getFactory" | "getFactory2" | "getFilter" => Some(Some(V::Ref(0))),
-        "setFactory" | "setFactory2" | "setFilter" => Some(None),
+        "setFactory" => {
+            if let (Some(v), V::Ref(this)) = (args.get(1).copied(), args[0]) {
+                pseudo_set(vm, this, u32::MAX - 980, v);
+            }
+            Some(None)
+        }
+        "setFactory2" => {
+            if let (Some(v), V::Ref(this)) = (args.get(1).copied(), args[0]) {
+                pseudo_set(vm, this, u32::MAX - 981, v);
+            }
+            Some(None)
+        }
+        "setFilter" => {
+            if let (Some(v), V::Ref(this)) = (args.get(1).copied(), args[0]) {
+                pseudo_set(vm, this, u32::MAX - 982, v);
+            }
+            Some(None)
+        }
+        "getFactory" => Some(Some(match args[0] {
+            V::Ref(this) => pseudo_get(vm, this, u32::MAX - 980).unwrap_or(V::Ref(0)),
+            _ => V::Ref(0),
+        })),
+        "getFactory2" => Some(Some(match args[0] {
+            V::Ref(this) => pseudo_get(vm, this, u32::MAX - 981).unwrap_or(V::Ref(0)),
+            _ => V::Ref(0),
+        })),
+        "getFilter" => Some(Some(match args[0] {
+            V::Ref(this) => pseudo_get(vm, this, u32::MAX - 982).unwrap_or(V::Ref(0)),
+            _ => V::Ref(0),
+        })),
 
         // ---------- tree ----------
         "findViewById" | "requireViewById" => {
