@@ -1486,8 +1486,16 @@ fn boxed_call(
         }
         "parseInt" => {
             let t = sv(vm, args[0]).unwrap_or_default();
-            let radix = args.get(1).map(|v| i32v(*v) as u32).unwrap_or(10);
-            match i32::from_str_radix(&t, radix) {
+            let radix = args.get(1).map(|v| i32v(*v)).unwrap_or(10);
+            // Radix outside 2..=36 throws NumberFormatException — Rust's
+            // from_str_radix would panic instead.
+            if !(2..=36).contains(&radix) {
+                return Err(vm.throw_builtin(
+                    "Ljava/lang/NumberFormatException;",
+                    &format!("radix {radix} out of range"),
+                ));
+            }
+            match i32::from_str_radix(&t, radix as u32) {
                 Ok(i) => Some(Some(V::I32(i))),
                 Err(_) => {
                     let e = vm.throw_builtin(
@@ -1500,8 +1508,14 @@ fn boxed_call(
         }
         "parseLong" => {
             let t = sv(vm, args[0]).unwrap_or_default();
-            let radix = args.get(1).map(|v| i32v(*v) as u32).unwrap_or(10);
-            match i64::from_str_radix(&t, radix) {
+            let radix = args.get(1).map(|v| i32v(*v)).unwrap_or(10);
+            if !(2..=36).contains(&radix) {
+                return Err(vm.throw_builtin(
+                    "Ljava/lang/NumberFormatException;",
+                    &format!("radix {radix} out of range"),
+                ));
+            }
+            match i64::from_str_radix(&t, radix as u32) {
                 Ok(i) => Some(Some(V::I64(i))),
                 Err(_) => {
                     let e = vm.throw_builtin(
@@ -1512,20 +1526,46 @@ fn boxed_call(
                 }
             }
         }
-        "parseShort" => Some(Some(V::I32(
-            sv(vm, args[0])
-                .unwrap_or_default()
-                .trim()
-                .parse::<i16>()
-                .unwrap_or(0) as i32,
-        ))),
-        "parseByte" => Some(Some(V::I32(
-            sv(vm, args[0])
-                .unwrap_or_default()
-                .trim()
-                .parse::<i8>()
-                .unwrap_or(0) as i32,
-        ))),
+        "parseShort" => {
+            let t = sv(vm, args[0]).unwrap_or_default();
+            // No whitespace trimming — parseShort admits no padding,
+            // and malformed input throws rather than yielding 0.
+            let radix = args.get(1).map(|v| i32v(*v)).unwrap_or(10);
+            if !(2..=36).contains(&radix) {
+                return Err(vm.throw_builtin(
+                    "Ljava/lang/NumberFormatException;",
+                    &format!("radix {radix} out of range"),
+                ));
+            }
+            match i16::from_str_radix(&t, radix as u32) {
+                Ok(v) => Some(Some(V::I32(v as i32))),
+                Err(_) => {
+                    return Err(vm.throw_builtin(
+                        "Ljava/lang/NumberFormatException;",
+                        &format!("For input string: \"{t}\""),
+                    ))
+                }
+            }
+        }
+        "parseByte" => {
+            let t = sv(vm, args[0]).unwrap_or_default();
+            let radix = args.get(1).map(|v| i32v(*v)).unwrap_or(10);
+            if !(2..=36).contains(&radix) {
+                return Err(vm.throw_builtin(
+                    "Ljava/lang/NumberFormatException;",
+                    &format!("radix {radix} out of range"),
+                ));
+            }
+            match i8::from_str_radix(&t, radix as u32) {
+                Ok(v) => Some(Some(V::I32(v as i32))),
+                Err(_) => {
+                    return Err(vm.throw_builtin(
+                        "Ljava/lang/NumberFormatException;",
+                        &format!("For input string: \"{t}\""),
+                    ))
+                }
+            }
+        }
         "parseBoolean" => Some(Some(V::I32(
             // case-insensitive per the Java contract — "TRUE"/"True"
             // parse true, everything else false
