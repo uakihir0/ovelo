@@ -5332,3 +5332,35 @@ fn jul_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
     }
     None
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ovelo_dex::testdex::*;
+
+    // Boxed-integer interning: the JVM-mandated cache range is
+    // -128..=127, the array fast path extends to 1024, and out-of-range
+    // values intern through the HashMap — identity must be consistent
+    // for every repeated boxing while distinct values stay distinct.
+    #[test]
+    fn boxed_integer_interning_identity() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ljava/lang/Integer;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        for value in [0, 5, 127, 1024, 5000, -200, i32::MAX, i32::MIN + 1] {
+            let a = boxed_integer(&mut vm, value);
+            let b = boxed_integer(&mut vm, value);
+            assert_eq!(a, b, "value {value} must box to one identity");
+        }
+        let x = boxed_integer(&mut vm, 5000);
+        let y = boxed_integer(&mut vm, 5001);
+        assert_ne!(x, y, "distinct values never share identity");
+    }
+}
