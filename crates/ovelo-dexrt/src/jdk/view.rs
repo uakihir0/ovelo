@@ -1876,8 +1876,19 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
         // AOSP applies the theme's android:windowBackground (0x01010054) to
         // the decor view — without it dark-themed apps render their correct
         // white text on the host window's default white (felicity). Views
-        // with no explicit background inherit that window canvas.
+        // with no explicit background inherit that window canvas. Dialog and
+        // popup windows are the exception: their window is transparent so
+        // the activity behind stays visible — painting the window canvas
+        // there covers the screen in an opaque sheet (the compose bottom
+        // sheet drew its scrim over white instead of over the dimmed
+        // activity).
         .or_else(|| {
+            if pseudo_get(vm, h, P_POPUP_ROOT).is_some()
+                || pint(vm, h, P_DIALOG_FULLWINDOW) != 0
+                || pseudo_get(vm, h, P_DIALOG_CONTENT).is_some()
+            {
+                return None;
+            }
             crate::theme_color_for(vm, effective_theme, 0x0101_0054)
                 .map(|c| c as i32)
                 .or_else(|| {
