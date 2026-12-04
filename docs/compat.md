@@ -784,7 +784,9 @@ further symptom-level work.
   No re-investigation per the freeze.
 - MF listing leaf: the fragment-state-machine/host-container entry
   with fix requirements is recorded in the Material Files table row;
-  invariant unchanged.
+  invariant unchanged. Interactive re-verification this session:
+  chrome renders (Internal storage breadcrumb, FAB, toolbar) while
+  the listing stays empty — exactly the recorded leaf, no new signal.
 - The park/drain invariant is recorded verbatim at the UPDATE 265
   entry: 'any binary-layout change perturbs the latent park/drain
   race; no unpark variant mergeable until it is fixed'.
