@@ -17753,7 +17753,21 @@ pub(crate) fn alert_builder_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<
             Some(Some(V::Ref(this)))
         }
         "create" | "show" => {
-            let dialog = vm.alloc_host("Landroid/app/AlertDialog;", HostState::Empty);
+            // Mirror the builder's framework: an appcompat builder produces
+            // an androidx.appcompat.app.AlertDialog instance. Dex code
+            // check-casts the dialog to the framework class it built with
+            // (keepassdx's onShow validation wiring) — a framework/android
+            // mismatch makes the cast throw and silently kills the wiring.
+            let builder_desc = class_of(vm, V::Ref(match args.first() {
+                Some(V::Ref(h)) => *h,
+                _ => 0,
+            }));
+            let dialog_class = if builder_desc.contains("appcompat") {
+                "Landroidx/appcompat/app/AlertDialog;"
+            } else {
+                "Landroid/app/AlertDialog;"
+            };
+            let dialog = vm.alloc_host(dialog_class, HostState::Empty);
             dialog_window(vm, dialog);
             let ctx = pseudo_get(vm, this, P_CONTEXT).unwrap_or(V::Ref(0));
             set_dialog_ctx(vm, dialog, ctx);
@@ -18506,8 +18520,14 @@ pub(crate) fn dialog_show(vm: &mut Vm, dialog: u32) {
     // (keepassdx replaces the positive click in onShow — without this
     // the vault-creation validation never engages).
     if let Some(V::Ref(l)) = pseudo_get(vm, dialog, P_DIALOG_SHOW_LISTENER) {
+        if crate::dbg_flag("OVELO_FRAGDBG") {
+            eprintln!("[fragdbg] firing onShow listener={l}");
+        }
         if l != 0 {
-            let _ = vm.call_virtual(l, "onShow", &[V::Ref(dialog)]);
+            let r = vm.call_virtual(l, "onShow", &[V::Ref(dialog)]);
+            if crate::dbg_flag("OVELO_FRAGDBG") {
+                eprintln!("[fragdbg] onShow result={}", r.is_ok());
+            }
         }
     }
 }

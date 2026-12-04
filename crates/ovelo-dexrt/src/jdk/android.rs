@@ -9410,6 +9410,9 @@ fn dialog_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             None
         }
         "setOnShowListener" => {
+            if crate::dbg_flag("OVELO_FRAGDBG") {
+                eprintln!("[fragdbg] setOnShowListener arm hit");
+            }
             if let Some(V::Ref(this)) = args.first().copied() {
                 crate::jdk::pseudo_set(
                     vm,
