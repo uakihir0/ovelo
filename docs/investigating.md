@@ -1326,3 +1326,22 @@ minimal AlertController object graph at dialog creation so dex field
 reads resolve — architecturally cleaner, more work; (c) fix the root —
 make dex installContent/setupButtons survive so the real wiring runs —
 deepest, benefits everything. Recommend (a) now + track (c).
+
+## cont.299 — getButton host-precedence fix insufficient as placed (needs dex-invoke-path interception)
+
+The call_virtual interception (host dialog → host button lookup) is
+correct but only covers HOST-initiated calls — the onShow lambda's
+getButton is a dex invoke-virtual executed inside the interpreter,
+which resolves the androidx dex override directly and never passes
+through call_virtual. The fix as placed will not cure the NPE. The
+correct interception point is the interpreter's virtual-dispatch layer:
+when the receiver is a host-materialized dialog (P_DIALOG_PANEL or
+P_POPUP_ROOT present) and the resolved method chain bottoms out in
+androidx/appcompat AlertDialog.getButton, the host synthesis lookup
+must win. NEXT WINDOW: find the interpreter invoke-virtual dispatch
+(virtual table resolution in lib.rs ~6235ff) and gate the dex override
+for host dialog receivers — or alternatively inject a minimal
+AlertController object graph at dialog creation so the dex field reads
+resolve to the synthesized buttons (option (b), architecturally
+cleaner). The call_virtual interception is kept: it is correct for
+host-initiated paths and harmless.

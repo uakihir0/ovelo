@@ -96,7 +96,7 @@ pub(crate) const P_IMAGE: u32 = u32::MAX - 27;
 const P_IMAGE_PLACEHOLDER: u32 = u32::MAX - 30;
 /// Internal popup state: root view attached over the activity and the
 /// ListPopupWindow/row position carried by synthetic row listeners.
-const P_POPUP_ROOT: u32 = u32::MAX - 31;
+pub(crate) const P_POPUP_ROOT: u32 = u32::MAX - 31;
 const P_POPUP_OWNER: u32 = u32::MAX - 32;
 const P_POPUP_POS: u32 = u32::MAX - 33;
 /// Marker: fragment whose lifecycle the host already drove — the
@@ -136,7 +136,7 @@ pub(crate) const P_DIALOG_SHOW_LISTENER: u32 = u32::MAX - 828;
 /// Toast duration flag (`LENGTH_SHORT`/`LENGTH_LONG`).
 const P_DURATION: u32 = u32::MAX - 36;
 /// Synthetic AlertDialog panel wrapping custom content.
-const P_DIALOG_PANEL: u32 = u32::MAX - 35;
+pub(crate) const P_DIALOG_PANEL: u32 = u32::MAX - 35;
 /// Pseudo key: a view's lazily-minted `Menu` (Toolbar.getMenu() etc.) /
 /// the menuish marker on the Menu itself (`I32(1)`).
 const P_MENU: u32 = 0xFFFD_FFF8;
