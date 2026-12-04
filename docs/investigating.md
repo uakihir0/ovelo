@@ -424,3 +424,17 @@ forced dialog measure (measure once at final size instead of the
 measure→layout→remeasure chain), or make ConstraintLayout's dex solver
 converge — a single measure pass in real Android is O(children), here
 it is quadratic-plus through re-entrant dex interpretation.
+
+## 2026-12-04 — dialog measure starvation is JIT compilation, not measure cost
+
+`sample` profile of the stall window after the dialog-show click: the
+main threads are mostly idle-waiting, and the hot frames are
+`cranelift_codegen_shared` (slice iter, hashbrown RawTable find, str
+next_code_point) — the dex JIT compiling cold methods, not dex
+interpretation or measure logic (`exec_frame`/`invoke`/`step` are only
+~11 of ~2000 samples). The tens-of-seconds stall is first-invocation
+compilation of the dialog tree's measure/layout methods. Implications:
+(a) the cost is per-boot, not per-measure — the second dialog should
+appear fast; (b) interaction starvation during the first pass is real
+but transient; (c) the fix direction is ahead-of-time or cached
+compilation coverage (the aot module) rather than measure-pass capping.
