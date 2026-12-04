@@ -3640,6 +3640,7 @@ impl Vm {
                 (r, on_main)
             };
             self.sched_prefer_worker = on_main;
+            let steps_before = self.total_steps;
             let out = if on_main {
                 jdk::run_on_main(self, r)
             } else {
@@ -3652,7 +3653,10 @@ impl Vm {
                     .and_then(|ci| self.type_desc_of(ci).ok())
                     .unwrap_or_default();
                 match &out {
-                    Ok(_) => eprintln!("[drain] ran h={r} {cls} main={on_main}"),
+                    Ok(_) => eprintln!(
+                        "[drain] ran h={r} {cls} main={on_main} steps={}",
+                        self.total_steps - steps_before
+                    ),
                     Err(e) => {
                         eprintln!("[drain] h={r} {cls} main={on_main} err={:?}", e)
                     }
