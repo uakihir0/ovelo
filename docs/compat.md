@@ -509,3 +509,19 @@ further symptom-level work.
   collected); total 109k vs 131k pre-batch. This growth rate is the
   measurable cost of GC starvation and is only fixable with the
   suspension-unwind redesign — recorded, not re-attempted here.
+
+### 2026-12-04 format completion + first profile-driven optimization
+
+- **String.format completion**: `%s`/`%f` width and precision
+  (right-align space-pad, `0`-flag zero-pad with sign leading, `%-`
+  left-align, `%.N` truncation), date/time conversions `%tY/%tm/%td/
+  %tH/%tM/%tS/%tL/%tp/%tI/%tR/%tT/%tr/%tD/%tF` modeled in UTC (the
+  runtime's zone convention), and the `%<` argument-reuse flag used
+  by log timestamp patterns. All forms pinned by regression tests;
+  tasks.org remains pixel-identical to the healthy baseline.
+- **Profile-driven optimization — `find_method_by_sig` memoized**:
+  sampling showed layout/draw walks re-querying the same method
+  signatures every frame, allocating a fresh String per method in
+  the class for name comparison. Dex tables are immutable after
+  load, so answers are now memoized in a Rust-side cache (no guest
+  heap cost). Idle CPU 4.0%→3.2%, render pixel-identical, 66/66.
