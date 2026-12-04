@@ -2388,7 +2388,7 @@ fn cursor_adapter_new_row(vm: &mut Vm, adapter: u32, parent: u32) -> u32 {
         pseudo_set(vm, row, P_CONTEXT, V::Ref(c));
     }
     let one = cursor_adapter_text_view(vm, 16_908_308, 18.0);
-    let two = cursor_adapter_text_view(vm, 16_908_309, 14.0);
+    let two = cursor_adapter_text_view(vm, 16_908_309, 28.0);
     attach_at(vm, row, V::Ref(one), None, false, None);
     attach_at(vm, row, V::Ref(two), None, false, None);
     row
@@ -5837,10 +5837,12 @@ pub(crate) fn call(
             } else {
                 2
             };
+            // TypedValue units: 0=px raw, 1=dp, 2=sp — xhdpi density 2.0
+            // (supersampled surface; see ovelo_host::SS).
             let scale = match unit {
                 0 => 1.0,
-                1 | 2 => 1.0,
-                _ => 1.0,
+                1 | 2 => 2.0,
+                _ => 2.0,
             };
             pseudo_set(vm, this, P_TSIZE, V::F32(size * scale));
             mark_layout_requested(vm, this);
@@ -10751,9 +10753,9 @@ fn view_text_size(vm: &mut Vm, this: u32) -> f32 {
             // Framework textAppearanceLarge/Medium/Small attrs. Legacy XML
             // commonly references them as theme attrs rather than concrete
             // styles, and the framework style table is host-side.
-            Some(V::I32(0x0101_0040)) => Some(22.0),
-            Some(V::I32(0x0101_0041)) => Some(18.0),
-            Some(V::I32(0x0101_0042)) => Some(14.0),
+            Some(V::I32(0x0101_0040)) => Some(44.0),
+            Some(V::I32(0x0101_0041)) => Some(36.0),
+            Some(V::I32(0x0101_0042)) => Some(28.0),
             Some(V::I32(id)) if id > 0 => vm
                 .apk_res
                 .as_ref()
@@ -10762,7 +10764,7 @@ fn view_text_size(vm: &mut Vm, this: u32) -> f32 {
             _ => None,
         }
     })
-    .unwrap_or(16.0)
+    .unwrap_or(32.0)
     .abs()
     .max(1.0)
 }
@@ -16222,7 +16224,7 @@ fn show_context_menu_popup(vm: &mut Vm, menu: u32, x: i32, y: i32) {
         pseudo_set(vm, row, P_POPUP_OWNER, V::Ref(menu));
         pseudo_set(vm, row, P_CLICKABLE, V::I32(1));
         pseudo_set(vm, row, P_TCOLOR, V::I32(0xffff_ffffu32 as i32));
-        pseudo_set(vm, row, P_TSIZE, V::F32(14.0));
+        pseudo_set(vm, row, P_TSIZE, V::F32(28.0));
         pseudo_set(vm, row, P_BGCOLOR, V::I32(0xff30_3030u32 as i32));
         let text = jstr(vm, &title);
         pseudo_set(vm, row, P_TEXT, text);
@@ -16332,7 +16334,7 @@ fn toggle_menu_popup(vm: &mut Vm, menu: u32, decor: u32, only_overflow: bool) {
         pseudo_set(vm, row, P_TEXT, text);
         pseudo_set(vm, row, P_TEXT_DISPLAY, text);
         pseudo_set(vm, row, P_TCOLOR, V::I32(0xffff_ffffu32 as i32));
-        pseudo_set(vm, row, P_TSIZE, V::F32(14.0));
+        pseudo_set(vm, row, P_TSIZE, V::F32(28.0));
         pseudo_set(vm, row, P_BGCOLOR, V::I32(0xff30_3030u32 as i32));
         frame_set(
             vm,
@@ -16773,7 +16775,7 @@ fn popup_menu_show(vm: &mut Vm, popup: u32) {
         pseudo_set(vm, row, P_TEXT, text);
         pseudo_set(vm, row, P_TEXT_DISPLAY, text);
         pseudo_set(vm, row, P_TCOLOR, V::I32(0xffff_ffffu32 as i32));
-        pseudo_set(vm, row, P_TSIZE, V::F32(14.0));
+        pseudo_set(vm, row, P_TSIZE, V::F32(28.0));
         pseudo_set(vm, row, P_BGCOLOR, V::I32(0xff30_3030u32 as i32));
         frame_set(
             vm,
