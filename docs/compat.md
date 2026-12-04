@@ -1921,3 +1921,11 @@ contains real exported JSON.
   for: database migration (tasks.status column), task listing, task
   creation, and real backup export content. Note libsqliteJni.so is
   emulation-loaded — main-database SQL does not appear in SQLDBG.
+
+- PROBE RESULT (same day): inserting a task row directly into the
+  modern Room database and re-running the backup shows the row IS read
+  (export count=1) — DAO reads work through the JNI-emulated sqlite.
+  But the title reads back as null: TEXT column values are lost in the
+  read path while row structure survives. Two separate leaves: (a) TEXT
+  column reads through the libsqliteJni bridge, (b) the migration
+  coroutine chain never executes ALTERs even though the database opens.
