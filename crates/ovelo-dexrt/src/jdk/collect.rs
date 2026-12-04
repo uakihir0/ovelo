@@ -454,12 +454,6 @@ fn is_map(class: &str) -> bool {
     has_kind(class, MAP_CLASSES)
 }
 
-fn is_iter(class: &str) -> bool {
-    has_kind(class, ITER_CLASSES)
-        || class.contains("$")
-            && (class.starts_with("Ljava/util/") || class.starts_with("Landroid/util/"))
-}
-
 /// Whether `class` or one of its dex/host superclasses is a `target`.
 /// `desc_is_a` alone only sees the exact host table entry, so a dex
 /// `class MySet extends TreeSet` otherwise behaves like a list.

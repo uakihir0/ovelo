@@ -10351,17 +10351,23 @@ fn network_call(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &[V]) -> 
                     if cb != 0 {
                         let network = active_network(vm, args[0]);
                         let caps = host(vm, "Landroid/net/NetworkCapabilities;", HostState::Empty);
-                        if handler_form {
-                            let task = host(vm, "Ljava/lang/Runnable;", HostState::Empty);
-                            if let V::Ref(task_h) = task {
-                                pseudo_set(vm, task_h, crate::jdk::P_NETCB_CALLBACK, V::Ref(cb));
-                                pseudo_set(vm, task_h, crate::jdk::P_NETCB_NETWORK, network);
-                                pseudo_set(vm, task_h, crate::jdk::P_NETCB_CAPS, caps);
-                                vm.enqueue_runnable(task_h, true);
-                            }
-                        } else {
-                            let _ = vm.call_virtual(cb, "onAvailable", &[network]);
-                            let _ = vm.call_virtual(cb, "onCapabilitiesChanged", &[network, caps]);
+                        // Real connectivity callbacks are always posted
+                        // to a handler — never delivered inline inside
+                        // registerNetworkCallback. androidx.work's
+                        // NetworkRequestConstraintController arms its
+                        // listener state machine AFTER register returns;
+                        // inline delivery hit the callback before that
+                        // state existed, the initial capabilities event
+                        // was swallowed, and the 1000ms fallback declared
+                        // ConstraintsNotMet — cancelling every
+                        // network-constrained work item in a reschedule
+                        // loop (tasks.org BackupWork/RefreshWork).
+                        let task = host(vm, "Ljava/lang/Runnable;", HostState::Empty);
+                        if let V::Ref(task_h) = task {
+                            pseudo_set(vm, task_h, crate::jdk::P_NETCB_CALLBACK, V::Ref(cb));
+                            pseudo_set(vm, task_h, crate::jdk::P_NETCB_NETWORK, network);
+                            pseudo_set(vm, task_h, crate::jdk::P_NETCB_CAPS, caps);
+                            vm.enqueue_runnable(task_h, true);
                         }
                     }
                 }
@@ -17898,6 +17904,47 @@ mod host_field_tests {
     fn raw_fd_of(path: &std::path::Path) -> i32 {
         use std::os::unix::io::IntoRawFd;
         std::fs::File::open(path).unwrap().into_raw_fd()
+    }
+
+    // Connectivity callbacks must never be delivered inline inside
+    // registerNetworkCallback: androidx.work's constraint controller
+    // arms its listener state after register returns, so inline delivery
+    // is swallowed and the 1000ms fallback declares ConstraintsNotMet.
+    #[test]
+    fn network_callback_delivery_is_async() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Landroid/view/View;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let cm = vm.alloc_host("Landroid/net/ConnectivityManager;", HostState::Empty);
+        let cb = vm.alloc_host(
+            "Landroid/net/ConnectivityManager$NetworkCallback;",
+            HostState::Empty,
+        );
+        let queued_before = vm.pending_runnables.len();
+        network_call(
+            &mut vm,
+            "Landroid/net/ConnectivityManager;",
+            "registerDefaultNetworkCallback",
+            "(Landroid/net/ConnectivityManager$NetworkCallback;)V",
+            &[V::Ref(cm), V::Ref(cb)],
+        );
+        assert!(
+            vm.pending_runnables.len() > queued_before,
+            "the initial callback must be posted, never delivered inline"
+        );
+        let (r, _) = *vm.pending_runnables.back().unwrap();
+        assert_eq!(
+            pseudo_get(&vm, r, crate::jdk::P_NETCB_CALLBACK),
+            Some(V::Ref(cb))
+        );
+        assert!(pseudo_get(&vm, r, crate::jdk::P_NETCB_CAPS).is_some());
     }
     use ovelo_dex::testdex::*;
     use hashbrown::HashMap;
