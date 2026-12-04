@@ -12600,6 +12600,18 @@ fn pm_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 let pkg = vm.guest_package.clone().unwrap_or_default();
                 Some(Some(jstr(vm, &pkg)))
             }
+            "getResourcesForActivity" | "getResourcesForApplication" => {
+                let pkg = args.iter().skip(1).find_map(|a| sv(vm, *a)).unwrap_or_default();
+                let known = pkg == "android"
+                    || pkg.starts_with("com.android.")
+                    || vm.installed_apk_paths.contains_key(&pkg)
+                    || vm.guest_package.as_deref() == Some(pkg.as_str());
+                if known {
+                    Some(Some(host(vm, "Landroid/content/res/Resources;", HostState::Empty)))
+                } else {
+                    Some(Some(V::Ref(0)))
+                }
+            }
             "getInstallerPackageName"
             | "getDrawable"
             | "getActivityIcon"
@@ -12609,8 +12621,6 @@ fn pm_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             | "getPermissionGroupInfo"
             | "getPermissionInfo"
             | "getPackageArchiveInfo"
-            | "getResourcesForActivity"
-            | "getResourcesForApplication"
             | "getText"
             | "getXml"
             | "getSystemSharedLibraryNames"
