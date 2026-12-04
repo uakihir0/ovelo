@@ -1585,3 +1585,7 @@ returning the same future; complete() did not store. Eager factory
 execution, real completion, chained stage propagation. Async deferral
 for pending sources is a documented follow-up. 143/143 dexrt green,
 canonical pixels maintained.
+
+## Stream.collect (correctness)
+
+Mutable reduction returned the stream itself. Now folds into the supplier container. 144/144 dexrt green, canonical pixels maintained.
