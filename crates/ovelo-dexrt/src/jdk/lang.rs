@@ -1790,9 +1790,20 @@ fn boxed_call(
                 V::I32(if div { (a / b) as i32 } else { (a % b) as i32 })
             }))
         }
-        "toHexString" => Some(Some(jstr(vm, &format!("{:x}", i64v(args[0]))))),
-        "toOctalString" => Some(Some(jstr(vm, &format!("{:o}", i64v(args[0]))))),
-        "toBinaryString" => Some(Some(jstr(vm, &format!("{:b}", i64v(args[0]))))),
+        // toXxxString render the value as unsigned — Java's
+        // Integer.toHexString(-1) is "ffffffff", not "-1".
+        "toHexString" | "toOctalString" | "toBinaryString" => {
+            let wide = class == "Ljava/lang/Long;";
+            let v = i64v(args[0]);
+            let (v32, v64) = (v as u32 as u64, v as u64);
+            let u = if wide { v64 } else { v32 };
+            let t = match name {
+                "toHexString" => format!("{u:x}"),
+                "toOctalString" => format!("{u:o}"),
+                _ => format!("{u:b}"),
+            };
+            Some(Some(jstr(vm, &t)))
+        }
         "toUnsignedString" => Some(Some(jstr(vm, &format!("{}", i32v(args[0]) as u32)))),
         "toString" if args.len() == 1 => {
             let p = params(sig);
@@ -1891,11 +1902,22 @@ fn boxed_call(
             };
             Some(Some(V::I32(r as i32)))
         }
-        "doubleToLongBits" | "doubleToRawLongBits" => {
+        "doubleToLongBits" => {
+            // Non-raw canonicalizes NaN bit patterns; raw preserves them.
+            let f = f64v(args[0]);
+            let bits = if f.is_nan() { f64::NAN.to_bits() } else { f.to_bits() };
+            Some(Some(V::I64(bits as i64)))
+        }
+        "doubleToRawLongBits" => {
             Some(Some(V::I64(f64v(args[0]).to_bits() as i64)))
         }
         "longBitsToDouble" => Some(Some(V::F64(f64::from_bits(i64v(args[0]) as u64)))),
-        "floatToIntBits" | "floatToRawIntBits" => {
+        "floatToIntBits" => {
+            let f = f64v(args[0]) as f32;
+            let bits = if f.is_nan() { f32::NAN.to_bits() } else { f.to_bits() };
+            Some(Some(V::I32(bits as i32)))
+        }
+        "floatToRawIntBits" => {
             Some(Some(V::I32((f64v(args[0]) as f32).to_bits() as i32)))
         }
         "intBitsToFloat" => Some(Some(V::F32(f32::from_bits(i32v(args[0]) as u32)))),
