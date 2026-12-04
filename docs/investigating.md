@@ -938,3 +938,25 @@ regardless of text state. NEXT: trace why AlertController button
 listeners are absent (dex setOnClickListener traffic during inflation),
 and probe P_TEXT mutation evidence (password entropy label is the
 in-app proxy — it reacts to text watcher notifications).
+
+## cont.277 — counter "null" leaf: resolution never reaches the map
+
+MAPDBG probe (targeted map get/put key tracing) on counter:
+- `put "timestamp"` fires on every reformat — the substitution input
+  map IS built correctly with the formatted value.
+- ZERO `get` operations ever touch the timestamp-carrying map — even
+  with an unconditional print probe. The resolver never queries it.
+- Yet the screen shows the token REPLACED by literal "null" — so the
+  dex scan does run its resolution branch (`Objects.toString(apply(e),
+  null)` in b40) and gets null out.
+- Synthesis: `ln.apply` (dex) does `map.get((String) obj)` through
+  INVOKEINTERFACE on java/util/Map — if interface dispatch of Map.get
+  on a host-backed HashMap fails silently (E::Vm-class failure), the
+  exception is swallowed by the catch in the scan (NPE/IllegalArgument
+  /SecurityException → null) and the output becomes literal "null".
+  NEXT PROBE: OVELO_MTRACE=defpackage/ln (and /mn) during a counter
+  re-increment — if apply frames never appear, interface-invoke
+  resolution of jdk interface methods on host implementors is the leaf.
+- Side evidence: timezone lookups (PST/UTC/America_Los_Angeles, all
+  hit=true) prove the formatting pipeline itself executes — the dex
+  datetime library is alive; only the substitution lookup is severed.
