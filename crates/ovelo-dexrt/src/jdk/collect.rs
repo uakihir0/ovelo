@@ -6607,6 +6607,37 @@ mod park_drain_tests {
     // Semaphore was fully inert: acquire/release no-ops, tryAcquire
     // always true, availablePermits always 1 — bounded-resource idioms
     // neither blocked nor bounded. Pin the counting semantics.
+    // groupingBy was entirely absent.
+    #[test]
+    fn collectors_grouping_by_produces_a_map() {
+        let (bytes, _ix) = build(&[C {
+            ext: false, class: "Ltest/Cf;", sup: None, ifaces: &[], sfields: &[], ifields: &[],
+            methods: vec![M {
+                name: "apply", ret: "Ljava/lang/Object;", params: &["Ljava/lang/Object;"],
+                is_virtual: true, regs: 3, ins: 2, outs: 0,
+                insns: vec![0x0012, 0x0011], tries: vec![], lits: &[],
+            }],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let cf = V::Ref(vm.instantiate("Ltest/Cf;").expect("classifier"));
+        let sc = "Ljava/util/stream/Stream;";
+        let items: Vec<V> = (0..3).map(|k| crate::jdk::boxed_integer(&mut vm, k)).collect();
+        let st = crate::jdk::host(&mut vm, sc, crate::value::HostState::List(items));
+        let coll = match crate::jdk::call(&mut vm, "Ljava/util/stream/Collectors;", "groupingBy", "", &[cf]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("groupingBy unresolved"),
+        };
+        match crate::jdk::call(&mut vm, sc, "collect", "", &[st, coll]) {
+            Ok(Some(Some(out))) => {
+                // must NOT be the stream itself — a real map answer
+                if let (V::Ref(a), V::Ref(b)) = (out, st) {
+                    assert_ne!(a, b, "groupingBy must produce a fresh map");
+                }
+            }
+            _ => panic!("collect unresolved"),
+        }
+    }
+
     // collect(Collector) answered the stream itself.
     #[test]
     fn stream_collect_with_collectors_executes() {

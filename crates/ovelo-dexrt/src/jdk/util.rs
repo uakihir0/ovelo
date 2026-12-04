@@ -394,7 +394,7 @@ pub(crate) fn call(
                     }
                 }
                 "toList" | "toSet" | "toUnmodifiableList" | "toUnmodifiableSet" | "joining"
-                | "counting" | "mapping" | "toCollection"
+                | "counting" | "mapping" | "toCollection" | "groupingBy"
                     if class == "Ljava/util/stream/Collectors;" =>
                 {
                     // Static factories: mint a collector host recording
@@ -416,7 +416,7 @@ pub(crate) fn call(
                                 .unwrap_or_default();
                             let sv2 = jstr(vm, &sep);
                             pseudo_set(vm, ch, P_COLLECTOR_ARG, sv2);
-                        } else if name == "mapping" {
+                        } else if matches!(name, "mapping" | "groupingBy") {
                             if let Some(f) = args.first().copied() {
                                 pseudo_set(vm, ch, P_COLLECTOR_ARG, f);
                             }
@@ -718,6 +718,59 @@ pub(crate) fn call(
                                             "Ljava/util/ArrayList;",
                                             HostState::List(out),
                                         )))
+                                    }
+                                    "groupingBy" => {
+                                        // Classify each item; keys map to
+                                        // item lists in encounter order.
+                                        let map = host(
+                                            vm,
+                                            "Ljava/util/HashMap;",
+                                            HostState::Map(vec![]),
+                                        );
+                                        if let Some(V::Ref(f)) = arg {
+                                            for it in items {
+                                                if let Some(key) =
+                                                    vm.call_virtual_rt(f, "apply", &[it])?
+                                                {
+                                                    // append to the key's
+                                                    // bucket, creating it
+                                                    let existing = match map {
+                                                        V::Ref(mh) => map_get(vm, mh, key),
+                                                        _ => None,
+                                                    };
+                                                    match existing {
+                                                        Some(V::Ref(bh))
+                                                            if matches!(
+                                                                vm.heap.get(bh),
+                                                                Some(Obj::Host {
+                                                                    state: HostState::List(..),
+                                                                    ..
+                                                                })
+                                                            ) =>
+                                                        {
+                                                            if let Some(Obj::Host {
+                                                                state: HostState::List(l),
+                                                                ..
+                                                            }) = vm.heap.get_mut(bh)
+                                                            {
+                                                                l.push(it);
+                                                            }
+                                                        }
+                                                        _ => {
+                                                            let bucket = host(
+                                                                vm,
+                                                                "Ljava/util/ArrayList;",
+                                                                HostState::List(vec![it]),
+                                                            );
+                                                            if let V::Ref(mh) = map {
+                                                                map_put(vm, mh, key, bucket);
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        Some(Some(map))
                                     }
                                     _ => Some(Some(args[0])),
                                 }
