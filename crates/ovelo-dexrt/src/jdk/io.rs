@@ -4755,6 +4755,20 @@ fn parse_date_pattern_lenient(pat: &str, text: &str, lenient: bool) -> Option<(i
             }
             return None;
         }
+        if c == 'E' {
+            // Day-of-week text: java parse ignores the value but must
+            // consume the letters — RFC-822/RSS timestamps lead with
+            // "Wed, " and fell into the numeric scan, failing outright.
+            let start = ti;
+            while ti < t.len() && t[ti].is_ascii_alphabetic() {
+                ti += 1;
+            }
+            if ti == start {
+                return None;
+            }
+            pi += n;
+            continue;
+        }
         if matches!(c, 'X' | 'x' | 'z' | 'Z') {
             let rest: String = t[ti..].iter().collect();
             if rest.starts_with('Z')
@@ -11115,6 +11129,75 @@ mod sdf_tests {
                 _ => panic!("parse must produce a Date"),
             },
             _ => panic!("parse with Z offset must succeed"),
+        }
+    }
+
+    // RFC-822 timestamps lead with a weekday ("Wed, 02 Oct 2002 ...")
+    // — the E letter fell into the numeric scan and the whole parse
+    // failed. It is consumed and ignored per contract now.
+    #[test]
+    fn parse_rfc822_weekday_and_text_month() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ljava/text/SimpleDateFormat;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let fmt = host(
+            &mut vm,
+            "Ljava/text/SimpleDateFormat;",
+            crate::value::HostState::Empty,
+        );
+        let pat = jstr(&mut vm, "EEE, dd MMM yyyy HH:mm Z");
+        let _ = call(
+            &mut vm,
+            "Ljava/text/SimpleDateFormat;",
+            "applyPattern",
+            "",
+            &[fmt, pat],
+        );
+        // Pin the formatter zone; the text carries +0000 so the instant
+        // is zone-independent: 1970-01-01 12:00 UTC = 43_200_000.
+        let zid = jstr(&mut vm, "GMT+05:00");
+        let zone = match crate::jdk::call(
+            &mut vm,
+            "Ljava/util/TimeZone;",
+            "getTimeZone",
+            "",
+            &[zid],
+        ) {
+            Ok(Some(Some(z))) => z,
+            _ => panic!("getTimeZone unresolved"),
+        };
+        let _ = call(
+            &mut vm,
+            "Ljava/text/SimpleDateFormat;",
+            "setTimeZone",
+            "",
+            &[fmt, zone],
+        );
+        let text = jstr(&mut vm, "Thu, 01 Jan 1970 12:00 +0000");
+        match call(
+            &mut vm,
+            "Ljava/text/SimpleDateFormat;",
+            "parse",
+            "",
+            &[fmt, text],
+        ) {
+            Ok(Some(Some(V::Ref(dh)))) => match vm.heap.get(dh) {
+                Some(Obj::Host {
+                    state: crate::value::HostState::Millis(ms),
+                    ..
+                }) => {
+                    assert_eq!(*ms, 43_200_000, "RFC-822 timestamp must parse to the instant");
+                }
+                _ => panic!("parse must produce a Date"),
+            },
+            _ => panic!("RFC-822 weekday+month parse must succeed"),
         }
     }
 
