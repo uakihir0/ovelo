@@ -1449,3 +1449,9 @@ host-initiated paths and harmless.
 ## cont.316 — static-arg audit follow-up (#535)
 
 - Systematic scan of static factory arms across jdk/*.rs for receiver-shifted indexing: one real hit — `Cipher.getInstance` read the transformation at args[1]; static dispatch delivers it at args[0], so every request silently defaulted to AES-CBC parsing. Invisible because AES-CBC is the only implemented transform; fixed before it could mask algorithm/mode regressions. Other candidates were false positives (virtual receivers, multi-arg statics correctly indexed).
+
+## cont.317 — SQLite hierarchy fix (#536), vault-open path unblocked
+
+- kp46 post-creation evidence: the app progressed past vault creation into database open; every Room query died at `check-cast SQLiteQuery -> SQLiteProgram` in `FrameworkSQLiteDatabase$query$cursorFactory$1` (4 throws). Real AOSP hierarchy: SQLiteQuery/SQLiteStatement extend SQLiteProgram extends SQLiteClosable; the host table had all four flat. Fixed in host_supers.
+- kp47 verification probe (post-fix): zero SQLiteQuery check-cast throws where kp46 had 4.
+- Note: keepassdx package id is `com.kunzisoft.keepass.libre` (not .free).
