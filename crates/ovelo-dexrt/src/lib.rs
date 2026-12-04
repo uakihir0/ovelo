@@ -7277,6 +7277,14 @@ impl Vm {
                         }
                     }
                 }
+                if std::env::var_os("OVELO_RSLVHIT").is_some() {
+                    if let Ok(ms) = self.method_sig(rl.midx) {
+                        if ms.1 == "dispatch" {
+                            let hit = self.type_desc_of(rl.class_idx).unwrap_or_else(|_| "?".into());
+                            eprintln!("[rslvhit] dispatch INVOKE resolved={hit}");
+                        }
+                    }
+                }
                 rl
             }
             InvokeKind::Super { caller_class } => {
