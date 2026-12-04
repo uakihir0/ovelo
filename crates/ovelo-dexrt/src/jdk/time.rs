@@ -1,4 +1,5 @@
 //! java.util.Date/Calendar/TimeZone + java.time subset via civil math.
+#![allow(unsafe_code)]
 
 use super::*;
 use crate::value::{HostState, V};
@@ -52,6 +53,104 @@ fn civil_from_days(z: i64) -> (i64, i64, i64) {
     let d = doy - (153 * mp + 2) / 5 + 1;
     let m = if mp < 10 { mp + 3 } else { mp - 9 };
     (if m <= 2 { y + 1 } else { y }, m, d)
+}
+
+/// Pseudo key on a Calendar/DateFormat: the TimeZone object ref set
+/// through setTimeZone (absent means the host default zone).
+pub(crate) const P_TZ: u32 = u32::MAX - 1060;
+/// Pseudo key on a TimeZone object: marks the host-zone object whose
+/// offset is resolved live through libc localtime (DST-correct).
+const P_TZ_HOST: u32 = u32::MAX - 1061;
+
+/// Host timezone offset in milliseconds at the given epoch instant,
+/// resolved through libc localtime — correct for the host zone
+/// including DST, where the previous hardcoded UTC made every
+/// zone-aware rendering nine hours off for JST users.
+pub(crate) fn host_tz_offset_ms(at_ms: i64) -> i64 {
+    // macOS is the only target; localtime_r is thread-safe per POSIX.
+    unsafe {
+        let secs: libc::time_t = at_ms.div_euclid(1000);
+        let mut tm: libc::tm = std::mem::zeroed();
+        if libc::localtime_r(&secs, &mut tm).is_null() {
+            return 0;
+        }
+        tm.tm_gmtoff * 1000
+    }
+}
+
+/// Host zone display name at the given instant (e.g. "JST").
+fn host_tz_id(at_ms: i64) -> String {
+    unsafe {
+        let secs: libc::time_t = at_ms.div_euclid(1000);
+        let mut tm: libc::tm = std::mem::zeroed();
+        if libc::localtime_r(&secs, &mut tm).is_null() {
+            return "UTC".into();
+        }
+        if tm.tm_zone.is_null() {
+            return "UTC".into();
+        }
+        std::ffi::CStr::from_ptr(tm.tm_zone).to_string_lossy().into_owned()
+    }
+}
+
+/// Offset of a TimeZone object in milliseconds at the given instant.
+/// The host-zone object resolves live; GMT±HH:MM ids are fixed; UTC
+/// and unknown ids are zero.
+pub(crate) fn zone_offset_ms(vm: &Vm, zone_h: u32, at_ms: i64) -> i64 {
+    if pseudo_get(vm, zone_h, P_TZ_HOST).is_some() {
+        return host_tz_offset_ms(at_ms);
+    }
+    if let Some(Obj::Host {
+        state: HostState::StrBuf(id),
+        ..
+    }) = vm.heap.get(zone_h)
+    {
+        if let Some(off) = parse_gmt_id(id) {
+            return off;
+        }
+    }
+    0
+}
+
+/// Parse "GMT+09:00"/"GMT-5"/"UTC" style ids to fixed millisecond
+/// offsets; UTC/GMT plain are zero.
+fn parse_gmt_id(id: &str) -> Option<i64> {
+    let body = id.strip_prefix("GMT").or_else(|| id.strip_prefix("UTC"))?;
+    if body.is_empty() {
+        return Some(0);
+    }
+    let (sign, rest) = match body.as_bytes().first() {
+        Some(b'+') => (1i64, &body[1..]),
+        Some(b'-') => (-1i64, &body[1..]),
+        _ => return None,
+    };
+    let (hh, mm) = match rest.split_once(':') {
+        Some((h, m)) => (h.parse::<i64>().ok()?, m.parse::<i64>().ok()?),
+        None => (rest.parse::<i64>().ok()?, 0),
+    };
+    Some(sign * (hh * 3_600_000 + mm * 60_000))
+}
+
+/// Effective zone offset for a Calendar/DateFormat at an instant: the
+/// zone stored through setTimeZone, or the host default zone per the
+/// Java contract (previously hardcoded UTC everywhere).
+pub(crate) fn tz_offset_for(vm: &Vm, obj_h: u32, at_ms: i64) -> i64 {
+    if let Some(V::Ref(z)) = pseudo_get(vm, obj_h, P_TZ) {
+        if z != 0 {
+            return zone_offset_ms(vm, z, at_ms);
+        }
+    }
+    host_tz_offset_ms(at_ms)
+}
+
+/// Allocate the host-default TimeZone object.
+pub(crate) fn host_zone(vm: &mut Vm) -> V {
+    let id = host_tz_id(now_ms());
+    let z = host(vm, "Ljava/util/TimeZone;", HostState::StrBuf(id));
+    if let V::Ref(zh) = z {
+        pseudo_set(vm, zh, P_TZ_HOST, V::I32(1));
+    }
+    z
 }
 
 pub(crate) fn ms_fields(ms: i64) -> (i64, i64, i64, i64, i64, i64, i64) {
@@ -292,11 +391,31 @@ fn cal_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
             let numeric_args = args
                 .get(1)
                 .is_some_and(|v| matches!(v, V::I32(_) | V::I64(_)));
+            // Object-arg overloads may carry a TimeZone — store it so
+            // field extraction resolves against it.
+            if !numeric_args {
+                for a in &args[1..] {
+                    if let V::Ref(zh) = a {
+                        if *zh != 0 {
+                            if let Some(Obj::Host { desc, .. }) = vm.heap.get(*zh) {
+                                if desc_is_a(desc, "Ljava/util/TimeZone;") {
+                                    pseudo_set(vm, h, P_TZ, *a);
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
             let v = if numeric_args {
-                days_from_civil(g(1), g(2) + 1, g(3)) * 86_400_000
+                // Constructor civil fields are LOCAL wall time in the
+                // calendar's zone — composing them as UTC shifted every
+                // constructed calendar by the zone offset.
+                let wall = days_from_civil(g(1), g(2) + 1, g(3)) * 86_400_000
                     + g(4) * 3_600_000
                     + g(5) * 60_000
-                    + g(6) * 1000
+                    + g(6) * 1000;
+                wall - tz_offset_for(vm, h, wall)
             } else {
                 now_ms()
             };
@@ -319,7 +438,10 @@ fn cal_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
             Some(None)
         }
         "get" => {
-            let (y, mo, d, hh, mi, s, msec) = ms_fields(ms);
+            // Fields are wall time in the calendar's zone, not UTC.
+            let off = tz_offset_for(vm, h, ms);
+            let wms = ms + off;
+            let (y, mo, d, hh, mi, s, msec) = ms_fields(wms);
             let f = i32v(args[1]);
             Some(Some(V::I32(match f {
                 1 => y as i32,                                                          // YEAR
@@ -327,8 +449,8 @@ fn cal_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
                 3 => 0,        // WEEK_OF_YEAR (approx)
                 4 => 0,        // WEEK_OF_MONTH
                 5 => d as i32, // DATE / DAY_OF_MONTH
-                6 => (ms.div_euclid(86_400_000) - days_from_civil(y, 1, 1) + 1) as i32, // DAY_OF_YEAR
-                7 => ((ms.div_euclid(86_400_000) + 4).rem_euclid(7) + 1) as i32, // DAY_OF_WEEK (Sun=1)
+                6 => (wms.div_euclid(86_400_000) - days_from_civil(y, 1, 1) + 1) as i32, // DAY_OF_YEAR
+                7 => ((wms.div_euclid(86_400_000) + 4).rem_euclid(7) + 1) as i32, // DAY_OF_WEEK (Sun=1)
                 8 => ((d - 1) / 7 + 1) as i32, // DAY_OF_WEEK_IN_MONTH
                 9 => (hh >= 12) as i32,        // AM_PM
                 10 => (hh % 12) as i32,        // HOUR
@@ -336,7 +458,7 @@ fn cal_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
                 12 => mi as i32,               // MINUTE
                 13 => s as i32,                // SECOND
                 14 => msec as i32,             // MILLISECOND
-                15 => 0,                       // ZONE_OFFSET
+                15 => off as i32,              // ZONE_OFFSET
                 16 => 0,                       // DST_OFFSET
                 _ => 0,
             })))
@@ -347,7 +469,8 @@ fn cal_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
                 // set(field, value)
                 let f = i32v(args[1]);
                 let v = i64v(args[2]);
-                let (y, mo, d, hh, mi, s, msec) = ms_fields(ms);
+                let off = tz_offset_for(vm, h, ms);
+                let (y, mo, d, hh, mi, s, msec) = ms_fields(ms + off);
                 let (mut y2, mut mo2, mut d2, mut h2, mut mi2, mut s2, mut ms2) =
                     (y, mo, d, hh, mi, s, msec);
                 match f {
@@ -362,22 +485,17 @@ fn cal_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
                     14 => ms2 = v,
                     _ => {}
                 }
-                set_millis(
-                    vm,
-                    h,
-                    days_from_civil(y2, mo2, d2) * 86_400_000
-                        + h2 * 3_600_000
-                        + mi2 * 60_000
-                        + s2 * 1000
-                        + ms2,
-                );
+                let wall = days_from_civil(y2, mo2, d2) * 86_400_000
+                    + h2 * 3_600_000
+                    + mi2 * 60_000
+                    + s2 * 1000
+                    + ms2;
+                set_millis(vm, h, wall - tz_offset_for(vm, h, wall));
             } else if p.len() == 4 {
-                // set(y, m, d)
-                set_millis(
-                    vm,
-                    h,
-                    days_from_civil(i64v(args[1]), i64v(args[2]) + 1, i64v(args[3])) * 86_400_000,
-                );
+                // set(y, m, d) — local wall time in the calendar's zone.
+                let wall =
+                    days_from_civil(i64v(args[1]), i64v(args[2]) + 1, i64v(args[3])) * 86_400_000;
+                set_millis(vm, h, wall - tz_offset_for(vm, h, wall));
             } else {
                 // set(y,m,d,h,mi[,s]) — read through get() so a short
                 // overload can never index past the arg list.
@@ -437,12 +555,20 @@ fn cal_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
             "Ljava/util/GregorianCalendar;",
             HostState::Millis(ms),
         ))),
-        "getTimeZone" => Some(Some(host(
-            vm,
-            "Ljava/util/TimeZone;",
-            HostState::StrBuf("UTC".into()),
-        ))),
-        "setTimeZone" | "setWeekDate" => Some(None),
+        "getTimeZone" => Some(Some(match args.first() {
+            Some(V::Ref(h)) => match pseudo_get(vm, *h, P_TZ) {
+                Some(z) => z,
+                None => host_zone(vm),
+            },
+            _ => V::Ref(0),
+        })),
+        "setTimeZone" => {
+            if let (Some(V::Ref(h)), Some(z)) = (args.first().copied(), args.get(1).copied()) {
+                pseudo_set(vm, h, P_TZ, z);
+            }
+            Some(None)
+        }
+        "setWeekDate" => Some(None),
         "setLenient" => {
             pseudo_set(vm, h, P_LENIENT, V::I32(i32v(args.get(1).copied().unwrap_or(V::I32(1)))));
             Some(None)
@@ -488,11 +614,27 @@ fn cal_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
 
 fn timezone_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
     match name {
-        "getDefault" | "getTimeZone" => Some(Some(host(
-            vm,
-            "Ljava/util/TimeZone;",
-            HostState::StrBuf("UTC".into()),
-        ))),
+        "getDefault" => Some(Some(host_zone(vm))),
+        "getTimeZone" => {
+            // TimeZone.getTimeZone(id): resolve GMT±HH:MM fixed ids and
+            // the host zone's own id; unknown ids fall back to GMT per
+            // the Java contract (previously everything was UTC).
+            let id = args
+                .first()
+                .and_then(|v| sv(vm, *v))
+                .unwrap_or_else(|| "UTC".into());
+            if parse_gmt_id(&id).is_some() {
+                Some(Some(host(vm, "Ljava/util/TimeZone;", HostState::StrBuf(id))))
+            } else if id == host_tz_id(now_ms()) {
+                Some(Some(host_zone(vm)))
+            } else {
+                Some(Some(host(
+                    vm,
+                    "Ljava/util/TimeZone;",
+                    HostState::StrBuf("GMT".into()),
+                )))
+            }
+        }
         "getID" | "getDisplayName" | "toString" => {
             let t = s(
                 vm,
@@ -504,9 +646,20 @@ fn timezone_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
             .unwrap_or_else(|| "UTC".into());
             Some(Some(jstr(vm, &t)))
         }
-        "getOffset" | "getRawOffset" | "getDSTSavings" | "observeDaylightTime" => {
-            Some(Some(V::I32(0)))
+        "getOffset" | "getRawOffset" => {
+            // Real zone offsets: the constant-zero answer made every
+            // zone-aware computation (Calendar fields, SimpleDateFormat)
+            // render UTC regardless of the user's actual zone.
+            let (zh, at) = match args.first() {
+                Some(V::Ref(h)) => (
+                    *h,
+                    args.get(1).copied().map(i64v).unwrap_or_else(now_ms),
+                ),
+                _ => (0, now_ms()),
+            };
+            Some(Some(V::I32(zone_offset_ms(vm, zh, at) as i32)))
         }
+        "getDSTSavings" | "observeDaylightTime" => Some(Some(V::I32(0))),
         "inDaylightTime" | "useDaylightTime" => Some(Some(V::I32(0))),
         "setID" | "setRawOffset" | "setDefault" => Some(None),
         "getAvailableIDs" => {
