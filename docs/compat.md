@@ -564,3 +564,13 @@ further symptom-level work.
   green. tasks.org and sudoku remain pixel-identical to their
   baselines (materialkolor computes HCT in guest Kotlin, not through
   these APIs).
+
+### 2026-12-04 Paint state round-trips
+
+- Paint flags/textSkewX/letterSpacing/underline/strikeThru/fakeBold/
+  antiAlias now store on the host object and read back — the constant
+  getters made compose's `configurePaint` `!=` guards lie (the
+  documented phantom-fill failure class: guards comparing current vs
+  new state either always or never fire). setAntiAlias/setFakeBoldText
+  arms added (previously fell to unhandled). tasks.org remains
+  pixel-stable.
