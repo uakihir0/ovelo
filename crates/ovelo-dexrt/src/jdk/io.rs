@@ -4296,10 +4296,6 @@ fn simple_format_impl(vm: &mut Vm, fmt: &str, args: &[V]) -> String {
     out
 }
 
-fn parse_date_pattern(pat: &str, text: &str) -> Option<i64> {
-    parse_date_pattern_lenient(pat, text, true)
-}
-
 fn parse_date_pattern_lenient(pat: &str, text: &str, lenient: bool) -> Option<i64> {
     let p: Vec<char> = pat.chars().collect();
     let t: Vec<char> = text.trim().chars().collect();
