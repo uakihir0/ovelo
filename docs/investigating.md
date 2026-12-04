@@ -609,3 +609,41 @@ coroutine having registered as awaiting when it suspended — so either
 Next probe: trace whether `suspendCancellableCoroutine`/`interceptor`
 machinery executes when a compose handler reaches its suspension point —
 i.e. does the coroutine ever become awaitable at all.
+
+## 2026-12-04 — dispatch trampoline runs; the break is between dispatch and coroutine bodies
+
+mtrace on K-9 with filter `Dispatcher` (note: the log records the invoke
+instruction's *declared* signature, so `CoroutineDispatcher.dispatch` hits
+mean virtual dispatch was invoked, not that the abstract body ran):
+
+- `CoroutineDispatcher.isDispatchNeeded` 211, `.dispatch` 181 — dispatch
+  decisions and invocations happen continuously.
+- `AndroidUiDispatcher.nextTask` 96, `access$performTrampolineDispatch` 13,
+  `dispatchCallback$1.doFrame` 7 — the compose trampoline DOES execute and
+  frame callbacks fire throughout the run (line-spanning, incl. post-click).
+- Yet handler coroutine bodies barely run: `awaitPointerEventScope` 1 hit
+  per run, `PointerEventHandlerCoroutine` methods ~5 total, and (from the
+  `CancellableContinuation` probe) `resumeWith` 3 per run, startup only.
+- No exceptions/errors in the drain log — coroutine bodies are not
+  observed crashing; they simply never execute far enough to register
+  as awaiting.
+
+Reconciled picture: the mechanical pipeline (choreographer, frame
+callbacks, trampoline, dispatch invocation) is intact. The break sits in
+one of two remaining places:
+1. the dispatched runnable executes but the coroutine body dies or
+   mis-runs before reaching its first suspension registration — suspect:
+   silent incomplete execution inside the dex VM (e.g. an unimplemented
+   intrinsic or method resolving to a no-op host fallback that returns
+   null/void where the state machine expects a value), or
+2. the concrete `dispatch` override never actually runs the task it
+   accepts — 181 dispatches vs only ~7-13 trampoline executions is a
+   suspicious asymmetry worth quantifying (possible batching, but a
+   dropped-task bug in the trampoline-to-host-handler bridge is equally
+   consistent).
+
+Next probes: (a) count `AndroidUiDispatcher.dispatch` override entries
+directly (filter `AndroidUiDispatcher` alone, look for the dispatch
+method itself — absence proves resolution never reaches the override);
+(b) if it does enter, trace where the accepted task goes — host
+`Handler.post`/`Choreographer` enqueue vs drop.
