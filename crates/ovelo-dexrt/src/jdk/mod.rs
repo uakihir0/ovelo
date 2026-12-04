@@ -3762,6 +3762,9 @@ pub(crate) fn ifield(vm: &Vm, h: u32, owner: &str, name: &str) -> Option<V> {
         ),
         ("Landroid/content/pm/ApplicationInfo;", "flags") => Some(V::I32(0)),
         ("Landroid/content/pm/ApplicationInfo;", "enabled") => Some(V::I32(1)),
+        ("Landroid/content/pm/ApplicationInfo;", "uid") => Some(
+            pseudo_get(vm, h, crate::jdk::android::P_APP_UID).unwrap_or(V::I32(0)),
+        ),
         ("Landroid/content/pm/ApplicationInfo;", "icon") => Some(
             pseudo_get(vm, h, P_APP_ICON_RES).unwrap_or(V::I32(0)),
         ),

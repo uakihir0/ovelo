@@ -16787,6 +16787,14 @@ fn app_info_for_package(vm: &mut Vm, pkg: &str) -> V {
     let pkg_v = jstr(vm, pkg);
     pseudo_set(vm, h, P_COMPONENT, pkg_v);
     pseudo_set(vm, h, P_PROCESS, pkg_v);
+    // Android assigns every installed package a nonzero kernel-style
+    // application uid. Persisting real uids is outside the install
+    // store, but a deterministic nonzero value keeps legacy package
+    // inspectors truthful instead of rendering root-like `uid0`.
+    let uid_hash = pkg
+        .bytes()
+        .fold(0u32, |acc, b| acc.wrapping_mul(31).wrapping_add(u32::from(b)));
+    pseudo_set(vm, h, P_APP_UID, V::I32(10_000 + (uid_hash % 90_000) as i32));
     pseudo_set(vm, h, P_DATA, data);
     pseudo_set(vm, h, P_META, src);
     pseudo_set(vm, h, P_FLAGS, libs);
@@ -16844,6 +16852,7 @@ fn app_info(vm: &mut Vm) -> V {
 /// Pseudo key for the manifest `<meta-data>` Bundle attached to
 /// ApplicationInfo/ActivityInfo host objects.
 pub(crate) const P_METABUNDLE: u32 = u32::MAX - 1020;
+pub(crate) const P_APP_UID: u32 = u32::MAX - 1175;
 
 /// Build a Bundle of the manifest `<meta-data>` entries belonging to
 /// `owner` ("" selects application-scoped entries).

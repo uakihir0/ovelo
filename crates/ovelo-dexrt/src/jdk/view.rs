@@ -7640,7 +7640,10 @@ pub(crate) fn clock_pattern_zoned(pat: &str, ms: i64, off_ms: i64) -> String {
                     y.to_string()
                 }
             }
-            'M' => match n {
+            // Java distinguishes context-sensitive month names (M)
+            // from standalone month names (L); English renders both
+            // the same, and Applications Info uses `LLL` in detail dates.
+            'M' | 'L' => match n {
                 1 | 2 => num(mo),
                 3 => MONTHS[(mo - 1) as usize][..3].to_string(),
                 _ => MONTHS[(mo - 1) as usize].to_string(),
