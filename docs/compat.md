@@ -1101,3 +1101,25 @@ unfiltered. Verified: 103/103 dexrt tests green incl.
 `mime_to_uti_maps_common_patterns`; canonical pixels unchanged. That
 completes the small picker inventory item; remaining #161 salvage:
 legacy actionbar tabs, coordinator scrolling layouts.
+
+## Legacy actionbar tabs execute (main pending)
+
+PR #161 salvage. `ActionBar.newTab`/`addTab`/`selectTab`/
+`setSelectedNavigationItem` used to be silent no-ops returning null tabs,
+which aborted tabbed legacy activities during onCreate. Tab objects now
+keep their text/icon/tag/content-description/listener, the first added
+tab auto-selects, and selection drives the real TabListener lifecycle —
+onTabUnselected on the outgoing tab, onTabSelected (or onTabReselected)
+on the incoming one — with a live FragmentTransaction committing against
+the activity's fragment manager, so listener-recorded replace/attach
+swaps actually materialize. `Fragment.instantiate` resolves dex fragment
+classes by name. Verified: 104/104 dexrt tests green incl.
+`actionbar_tab_selection_fires_listener_lifecycle` (dex-bytecode
+listener recording the selection sequence); canonical pixels unchanged
+(tasks.org efd489ab, opensudoku 3e5505db, materialfiles 88808a9d). Tab
+strip chrome is not yet rendered in the actionbar decor — listeners fire
+and content swaps commit, but the strip itself is invisible; rendering
+it is the remaining piece.
+
+Remaining #161 inventory: coordinator scrolling layouts, actionbar tab
+strip rendering.
