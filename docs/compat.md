@@ -1637,3 +1637,19 @@ Constant false. Now compares user_version. 155/155 dexrt green, canonical pixels
 ## Collectors.toMap/partitioningBy/reducing (correctness)
 
 Remaining core collector family implemented. 156/156 dexrt green, canonical pixels maintained.
+
+## call_virtual_rt host-object builtin fallback — attempted, reverted (follow-up)
+
+`call_virtual_rt` returns `Ok(None)` for any receiver without a dex
+override, so internal virtual calls on host objects silently no-op.
+Widening it to route host-object misses through the builtin dispatcher
+(2026-12-05) recursed to a stack overflow in minutes: builtin arms
+themselves re-enter virtual dispatch (`toString` → `v_to_s` → virtual
+`toString` → builtin again). A mergeable version needs a reentrancy
+guard or a per-method audit proving the builtin arm never re-enters
+the same virtual method on the same receiver. The comparator family
+no longer depends on it: `comparator_dispatch` understands host
+comparator modes natively, and all sort/binarySearch/min/max call
+sites use it. Remaining exposure: internal (non-guest) virtual calls
+on host objects other than comparators — guest invoke sites already
+fall back through `call_virtual`.
