@@ -853,10 +853,89 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
         }
         "startsWith" => {
             let n = sv(vm, args[1]).unwrap_or_default();
-            let off = args.get(2).map(|v| i32v(*v) as usize).unwrap_or(0);
-            Some(V::I32(
-                t.get(off..).is_some_and(|s| s.starts_with(&n)) as i32
-            ))
+            // toffset is in UTF-16 units — convert to a byte offset.
+            let offu = args.get(2).map(|v| i32v(*v)).unwrap_or(0);
+            let hit = if offu < 0 {
+                false
+            } else {
+                let byte = utf16_byte(&t, offu as usize);
+                t.get(byte..).is_some_and(|s| s.starts_with(&n))
+            };
+            Some(V::I32(hit as i32))
+        }
+        "codePointCount" => {
+            let units: Vec<u16> = t.encode_utf16().collect();
+            let (a, b) = (i32v(args[1]), i32v(args[2]));
+            if a < 0 || b < a || b as usize > units.len() {
+                return Err(vm.throw_builtin(
+                    "Ljava/lang/IndexOutOfBoundsException;",
+                    &format!("beginIndex {a}, endIndex {b}, length {}", units.len()),
+                ));
+            }
+            let mut count = 0i32;
+            let mut i = a as usize;
+            while i < b as usize {
+                let u = units[i];
+                count += 1;
+                i += if (0xD800..0xDC00).contains(&u)
+                    && i + 1 < b as usize
+                    && (0xDC00..0xE000).contains(&units[i + 1])
+                {
+                    2
+                } else {
+                    1
+                };
+            }
+            Some(V::I32(count))
+        }
+        "offsetByCodePoints" => {
+            let units: Vec<u16> = t.encode_utf16().collect();
+            let (idx, cnt) = (i32v(args[1]), i32v(args[2]));
+            if idx < 0 || idx as usize > units.len() {
+                return Err(vm.throw_builtin(
+                    "Ljava/lang/IndexOutOfBoundsException;",
+                    &format!("index {idx}, length {}", units.len()),
+                ));
+            }
+            let mut i = idx as usize;
+            if cnt >= 0 {
+                for _ in 0..cnt {
+                    if i >= units.len() {
+                        return Err(vm.throw_builtin(
+                            "Ljava/lang/IndexOutOfBoundsException;",
+                            "offsetByCodePoints past end",
+                        ));
+                    }
+                    let u = units[i];
+                    i += if (0xD800..0xDC00).contains(&u)
+                        && i + 1 < units.len()
+                        && (0xDC00..0xE000).contains(&units[i + 1])
+                    {
+                        2
+                    } else {
+                        1
+                    };
+                }
+            } else {
+                for _ in 0..(-cnt) {
+                    if i == 0 {
+                        return Err(vm.throw_builtin(
+                            "Ljava/lang/IndexOutOfBoundsException;",
+                            "offsetByCodePoints before start",
+                        ));
+                    }
+                    let prev = units[i - 1];
+                    i -= if (0xDC00..0xE000).contains(&prev)
+                        && i >= 2
+                        && (0xD800..0xDC00).contains(&units[i - 2])
+                    {
+                        2
+                    } else {
+                        1
+                    };
+                }
+            }
+            Some(V::I32(i as i32))
         }
         "endsWith" => Some(V::I32(
             t.ends_with(&sv(vm, args[1]).unwrap_or_default()) as i32
