@@ -14287,6 +14287,9 @@ pub(crate) fn dispatch_key(
                     );
                 }
                 notify_text_changed_watchers(vm, view, new_v, start, removed, added);
+                if crate::dbg_flag("OVELO_KEYDBG") {
+                    eprintln!("[keydbg] insert h{view} text={text:?} routed={}", routed.is_some());
+                }
                 return Ok(true);
             }
         }
