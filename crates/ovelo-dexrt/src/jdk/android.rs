@@ -9409,6 +9409,17 @@ fn dialog_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             }
             None
         }
+        "setOnShowListener" => {
+            if let Some(V::Ref(this)) = args.first().copied() {
+                crate::jdk::pseudo_set(
+                    vm,
+                    this,
+                    view::P_DIALOG_SHOW_LISTENER,
+                    args.get(1).copied().unwrap_or(V::Ref(0)),
+                );
+            }
+            None
+        }
         "setCancelable" => {
             if let Some(V::Ref(this)) = args.first().copied() {
                 view::set_dialog_cancelable(vm, this, args.get(1).copied().unwrap_or(V::I32(1)));
@@ -9430,7 +9441,6 @@ fn dialog_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
         | "setCanceledOnTouchOutside"
         | "setOnCancelListener"
         | "setOnDismissListener"
-        | "setOnShowListener"
         | "setOnKeyListener"
         | "setOwnerActivity"
         | "setFeatureDrawableResource"

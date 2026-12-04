@@ -132,6 +132,7 @@ const P_PICKER_THIRD_VIEW: u32 = u32::MAX - 838;
 const P_PICKER_VIEW: u32 = u32::MAX - 839;
 /// Dialog cancelable flag (`setCancelable(false)` stores 0).
 const P_DIALOG_CANCELABLE: u32 = u32::MAX - 34;
+pub(crate) const P_DIALOG_SHOW_LISTENER: u32 = u32::MAX - 828;
 /// Toast duration flag (`LENGTH_SHORT`/`LENGTH_LONG`).
 const P_DURATION: u32 = u32::MAX - 36;
 /// Synthetic AlertDialog panel wrapping custom content.
@@ -18500,6 +18501,15 @@ pub(crate) fn dialog_show(vm: &mut Vm, dialog: u32) {
     pseudo_set(vm, root, P_DIALOG_HAS_BUTTONS, V::I32(any_buttons as i32));
     pseudo_set(vm, root, P_DIALOG_CONTENT, V::Ref(content));
     layout_dialog_root(vm, dialog, root);
+    // AOSP Dialog.show() fires the registered OnShowListener after the
+    // window is up. Apps use it to re-wire panel buttons for validation
+    // (keepassdx replaces the positive click in onShow — without this
+    // the vault-creation validation never engages).
+    if let Some(V::Ref(l)) = pseudo_get(vm, dialog, P_DIALOG_SHOW_LISTENER) {
+        if l != 0 {
+            let _ = vm.call_virtual(l, "onShow", &[V::Ref(dialog)]);
+        }
+    }
 }
 
 /// Remove the overlay attached by `dialog_show`.

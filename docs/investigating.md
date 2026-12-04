@@ -1214,3 +1214,22 @@ viewmodel coroutine chain. ALSO NOTED: vmerr `onCreatePanelMenu
 unresolved` — the activity panel-menu dex resolution leaf still
 present (cont.274 census item — Activity panel-menu hooks were the #2
 true-stub hit); worth fixing as a standalone census item.
+
+## cont.293 — ROOT CAUSE FIXED: setOnShowListener was a no-op
+
+jadx: the positive-button DialogInterface listener (lambda$6) is an
+EMPTY placeholder — the real validation wiring happens in the ON-SHOW
+listener (lambda$14): `alertDialog.getButton(-1).setOnClickListener(...)`
+replacing the click with validateAndApprove/assignCredential logic (the
+classic AlertDialog validation pattern). The host had setOnShowListener
+in the no-op list — the listener neither stored nor fired, so the
+validation wiring never engaged and clicks fell through to the empty
+lambda (explaining "onClick result=true" with zero effect: the empty
+lambda trivially completes). FIX implemented: P_DIALOG_SHOW_LISTENER
+stored by a real host arm + dialog_show fires `onShow` after
+materialization, mirroring AOSP. The downstream chain is already
+correct: getButton→dialog_button_ref finds synthetic buttons, dex
+setOnClickListener sets P_LISTENER, and the click dispatch checks
+custom listeners BEFORE the synthetic dialog-button branch. Tests
+160/160. Verification probe running; earlier probes show full input
+chain healthy — this was the last missing link by static analysis.
