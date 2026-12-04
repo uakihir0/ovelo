@@ -1537,3 +1537,9 @@ are covered. 134/134 dexrt green, canonical pixels maintained.
 Answered constant 0 without draining. Cancelled tasks are now dropped
 from the timer queue and counted per contract. 135/135 dexrt green,
 canonical pixels maintained.
+
+## Properties.store (correctness)
+
+store() was a silent no-op — settings persistence round trips came back
+empty. Now writes key=value lines (ISO-8859-1) per contract; round-trips
+through load. 136/136 dexrt green, canonical pixels maintained.
