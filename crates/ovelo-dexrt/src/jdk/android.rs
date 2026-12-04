@@ -11195,7 +11195,6 @@ fn context_call(
         | "setEnterSharedElementCallback"
         | "setExitSharedElementCallback"
         | "setFinishOnTouchOutside"
-        | "setImmersive"
         | "setInheritShowWhenLocked"
         | "setLocusContext"
         | "setPictureInPictureParams"
@@ -11393,7 +11392,6 @@ fn context_call(
         | "isInMultiWindowMode"
         | "isInPictureInPictureMode"
         | "isChild"
-        | "isImmersive"
         | "isLaunchedFromBubble"
         | "isLocalVoiceInteractionSupported"
         | "hasWindowFocus"
@@ -11591,13 +11589,49 @@ fn context_call(
         // Legacy ActionBar chrome is host-rendered; most configuration
         // calls are compatibility no-ops, but they must not look like
         // unimplemented framework methods to legacy activities.
-        "setDisplayHomeAsUpEnabled"
-        | "setDisplayShowHomeEnabled"
-        | "setDisplayUseLogoEnabled"
-        | "setDisplayShowTitleEnabled"
-        | "setDisplayShowCustomEnabled"
-        | "setDisplayOptions"
-        | "setHomeButtonEnabled"
+        // ActionBar display options round-trip as a bit field — the
+        // individual toggles flip DISPLAY_* bits inside it and
+        // setDisplayOptions(flags, mask) applies the masked form.
+        "setDisplayOptions" => {
+            if let V::Ref(this) = args[0] {
+                let cur = pseudo_get(vm, this, P_AB_DISPLAYOPTS).map(i32v).unwrap_or(0);
+                let flags = i32v(args.get(1).copied().unwrap_or(V::I32(0)));
+                let next = if args.len() > 2 {
+                    let mask = i32v(args[2]);
+                    (cur & !mask) | (flags & mask)
+                } else {
+                    flags
+                };
+                pseudo_set(vm, this, P_AB_DISPLAYOPTS, V::I32(next));
+            }
+            Some(None)
+        }
+        "setDisplayHomeAsUpEnabled" | "setDisplayShowHomeEnabled"
+        | "setDisplayUseLogoEnabled" | "setDisplayShowTitleEnabled"
+        | "setDisplayShowCustomEnabled" => {
+            if let V::Ref(this) = args[0] {
+                let bit = match name {
+                    "setDisplayUseLogoEnabled" => 1,
+                    "setDisplayShowHomeEnabled" => 2,
+                    "setDisplayHomeAsUpEnabled" => 4,
+                    "setDisplayShowTitleEnabled" => 8,
+                    _ => 16,
+                };
+                let on = i32v(args.get(1).copied().unwrap_or(V::I32(0))) != 0;
+                let cur = pseudo_get(vm, this, P_AB_DISPLAYOPTS).map(i32v).unwrap_or(0);
+                let next = if on { cur | bit } else { cur & !bit };
+                pseudo_set(vm, this, P_AB_DISPLAYOPTS, V::I32(next));
+            }
+            Some(None)
+        }
+        "setNavigationMode" => {
+            if let V::Ref(this) = args[0] {
+                let v = i32v(args.get(1).copied().unwrap_or(V::I32(0)));
+                pseudo_set(vm, this, P_AB_NAVMODE, V::I32(v));
+            }
+            Some(None)
+        }
+        "setHomeButtonEnabled"
         | "setHomeAsUpIndicator"
         | "setHomeActionContentDescription"
         | "setIcon"
@@ -11605,7 +11639,6 @@ fn context_call(
         | "setBackgroundDrawable"
         | "setStackedBackgroundDrawable"
         | "setSplitBackgroundDrawable"
-        | "setNavigationMode"
         | "setSelectedNavigationItem"
         | "setListNavigationCallbacks"
         | "selectTab"
@@ -11618,11 +11651,17 @@ fn context_call(
         | "hide" => Some(None),
         "isShowing" | "isTitleTruncated" | "isShowingOverflowMenu" => Some(Some(V::I32(0))),
         "getHeight"
-        | "getNavigationMode"
         | "getSelectedNavigationIndex"
         | "getNavigationItemCount"
-        | "getTabCount"
-        | "getDisplayOptions" => Some(Some(V::I32(0))),
+        | "getTabCount" => Some(Some(V::I32(0))),
+        "getDisplayOptions" => Some(Some(match args[0] {
+            V::Ref(this) => pseudo_get(vm, this, P_AB_DISPLAYOPTS).unwrap_or(V::I32(0)),
+            _ => V::I32(0),
+        })),
+        "getNavigationMode" => Some(Some(match args[0] {
+            V::Ref(this) => pseudo_get(vm, this, P_AB_NAVMODE).unwrap_or(V::I32(0)),
+            _ => V::I32(0),
+        })),
         "newTab" | "getThemedContext" | "getTabAt" => Some(Some(V::Ref(0))),
         "onCreate"
         | "onStart"
