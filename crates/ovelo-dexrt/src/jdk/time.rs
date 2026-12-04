@@ -815,7 +815,7 @@ fn zoneddatetime_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V
             "now" => Some(Some(host(
                 vm,
                 "Ljava/time/ZonedDateTime;",
-                HostState::Millis(now_ms()),
+                HostState::Millis(now_ms() + host_tz_offset_ms(now_ms())),
             ))),
             "ofInstant" => Some(Some(host(
                 vm,
@@ -1188,6 +1188,43 @@ fn jtime_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
                     },
                     _ => Some(Some(host(vm, class, HostState::Empty))),
                 }
+            } else if name == "systemDefault" {
+                // systemDefault is the host zone: carry the live offset
+                // in the millis model so ofInstant chains land on the
+                // right wall time (previously UTC — dates near midnight
+                // and every local rendering were off by the zone).
+                Some(Some(host(
+                    vm,
+                    class,
+                    HostState::Millis(host_tz_offset_ms(now_ms())),
+                )))
+            } else if name == "of" || name == "ofPattern" {
+                // ZoneId.of("GMT+09:00"/"UTC"/"+09:00") — resolve fixed
+                // offset ids into the millis model.
+                let id = args
+                    .first()
+                    .and_then(|v| sv(vm, *v))
+                    .unwrap_or_default();
+                let body = id.strip_prefix("GMT").or_else(|| id.strip_prefix("UTC"));
+                let fixed = match body {
+                    Some("") => Some(0),
+                    Some(b) => parse_gmt_id(&format!("GMT{b}")),
+                    None if id.starts_with('+') || id.starts_with('-') => {
+                        parse_gmt_id(&format!("GMT{id}"))
+                    }
+                    None => None,
+                };
+                match fixed {
+                    Some(off) => Some(Some(host(vm, class, HostState::Millis(off)))),
+                    // Named zones resolve to the host zone when they
+                    // match it, else UTC — documented approximation.
+                    None if id == host_tz_id(now_ms()) => Some(Some(host(
+                        vm,
+                        class,
+                        HostState::Millis(host_tz_offset_ms(now_ms())),
+                    ))),
+                    None => Some(Some(host(vm, class, HostState::Millis(0)))),
+                }
             } else {
                 Some(Some(host(vm, class, HostState::Empty)))
             }
@@ -1325,11 +1362,17 @@ fn localdate_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
         "now" | "ofInstant" | "of" | "ofEpochDay" | "ofYearDay" | "parse"
     ) {
         return Ok(match name {
-            "now" => Some(Some(host(
-                vm,
-                "Ljava/time/LocalDate;",
-                HostState::Millis(ldate_days(now_ms()) * 86_400_000),
-            ))),
+            "now" => {
+                // now() is in the system default zone — the raw UTC
+                // instant gave yesterday's date for half of every day
+                // in east-of-Greenwich zones.
+                let wall = now_ms() + host_tz_offset_ms(now_ms());
+                Some(Some(host(
+                    vm,
+                    "Ljava/time/LocalDate;",
+                    HostState::Millis(ldate_days(wall) * 86_400_000),
+                )))
+            }
             "ofInstant" => {
                 // ofInstant(Instant, ZoneId) — apply the zone offset so
                 // dates near midnight land on the right day.
@@ -1494,11 +1537,14 @@ fn localtime_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
         "now" | "of" | "ofSecondOfDay" | "ofNanoOfDay" | "parse"
     ) {
         return Ok(match name {
-            "now" => Some(Some(host(
-                vm,
-                "Ljava/time/LocalTime;",
-                HostState::Millis(now_ms().rem_euclid(86_400_000)),
-            ))),
+            "now" => {
+                let wall = now_ms() + host_tz_offset_ms(now_ms());
+                Some(Some(host(
+                    vm,
+                    "Ljava/time/LocalTime;",
+                    HostState::Millis(wall.rem_euclid(86_400_000)),
+                )))
+            }
             "of" | "ofSecondOfDay" | "ofNanoOfDay" => {
                 let ms = match name {
                     "of" => {
@@ -1564,7 +1610,7 @@ fn localdatetime_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V
             "now" => Some(Some(host(
                 vm,
                 "Ljava/time/LocalDateTime;",
-                HostState::Millis(now_ms()),
+                HostState::Millis(now_ms() + host_tz_offset_ms(now_ms())),
             ))),
             "ofInstant" => {
                 // ofInstant(Instant, ZoneId) — apply the zone offset like
@@ -1713,6 +1759,85 @@ fn localdatetime_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V
 mod tests {
     use super::*;
     use ovelo_dex::testdex::*;
+
+    // java.time's now() factories used the raw UTC instant — in
+    // east-of-Greenwich zones LocalDate.now() yielded yesterday for
+    // hours every day — and ZoneId.systemDefault carried zero offset,
+    // so ofInstant chains never localized. now() uses host-zone wall
+    // time and ZoneId resolves fixed-offset ids into the millis model.
+    #[test]
+    fn java_time_now_and_zones_are_host_zone_aware() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ltest/T;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        // ZoneId.of("GMT+05:00") must carry a +5h offset — deterministic.
+        let zid = jstr(&mut vm, "GMT+05:00");
+        let zone = match crate::jdk::call(&mut vm, "Ljava/time/ZoneId;", "of", "", &[zid]) {
+            Ok(Some(Some(z))) => z,
+            _ => panic!("ZoneId.of unresolved"),
+        };
+        // ofInstant(epoch 0, GMT+5) wall time is 1970-01-01T05:00.
+        let inst = host(&mut vm, "Ljava/time/Instant;", HostState::Millis(0));
+        match crate::jdk::call(
+            &mut vm,
+            "Ljava/time/LocalDateTime;",
+            "ofInstant",
+            "",
+            &[inst, zone],
+        ) {
+            Ok(Some(Some(ldt))) => {
+                let h = match crate::jdk::call(
+                    &mut vm,
+                    "Ljava/time/LocalDateTime;",
+                    "getHour",
+                    "",
+                    &[ldt],
+                ) {
+                    Ok(Some(Some(V::I32(h)))) => h,
+                    _ => panic!("getHour unresolved"),
+                };
+                assert_eq!(h, 5, "ofInstant must apply the zone offset");
+            }
+            _ => panic!("ofInstant unresolved"),
+        }
+        // now() consistency: LocalDateTime.now must agree with
+        // ofInstant(Instant.now, systemDefault) on the date, whatever
+        // the host zone is.
+        let now_inst = match crate::jdk::call(&mut vm, "Ljava/time/Instant;", "now", "", &[]) {
+            Ok(Some(Some(i))) => i,
+            _ => panic!("Instant.now unresolved"),
+        };
+        let sysz = match crate::jdk::call(&mut vm, "Ljava/time/ZoneId;", "systemDefault", "", &[]) {
+            Ok(Some(Some(z))) => z,
+            _ => panic!("systemDefault unresolved"),
+        };
+        let via_chain = match crate::jdk::call(
+            &mut vm,
+            "Ljava/time/LocalDateTime;",
+            "ofInstant",
+            "",
+            &[now_inst, sysz],
+        ) {
+            Ok(Some(Some(v))) => millis_of(&vm, v),
+            _ => panic!("ofInstant chain unresolved"),
+        };
+        let direct = match crate::jdk::call(&mut vm, "Ljava/time/LocalDateTime;", "now", "", &[]) {
+            Ok(Some(Some(v))) => millis_of(&vm, v),
+            _ => panic!("LocalDateTime.now unresolved"),
+        };
+        // Within a minute of each other (they're sampled moments apart)
+        // and crucially on the same wall-time scale — a UTC-modeled
+        // now() diverges by the full zone offset.
+        let diff = (via_chain - direct).abs();
+        assert!(diff < 60_000, "now() must use the same wall time as the systemDefault chain, diff {diff}");
+    }
 
     // Calendar.add decomposed dates in raw UTC ms (off-by-one-day near
     // midnight in every non-zero zone) and roll was a complete no-op —
