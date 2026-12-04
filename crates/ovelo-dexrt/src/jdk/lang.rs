@@ -1125,7 +1125,16 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
             }
         }
         "isBlank" => Some(V::I32(t.trim().is_empty() as i32)),
-        "repeat" => Some(jdynstr(vm, &t.repeat(i32v(args[1]).max(0) as usize))),
+        "repeat" => {
+            let n = i32v(args[1]);
+            if n < 0 {
+                return Err(vm.throw_builtin(
+                    "Ljava/lang/IllegalArgumentException;",
+                    &format!("count is negative: {n}"),
+                ));
+            }
+            Some(jdynstr(vm, &t.repeat(n as usize)))
+        }
         "getBytes" => {
             let cs = args
                 .get(1)
