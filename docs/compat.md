@@ -1383,3 +1383,14 @@ compares the byte slices directly; non-ASCII keeps the exact semantics.
 Byte-wise ASCII folding without either fold allocation — closes the
 string comparison family sweep. 115/115 dexrt green, canonical pixels
 maintained.
+
+## Collections bulk operations (correctness)
+
+Four silent no-ops in the bulk-operations family: `copy` never copied
+(defensive-copy idioms diverged), `rotate` never rotated,
+`replaceAll` never applied its operator (bulk normalize/trim idioms
+silently unapplied), and `disjoint` always answered false — not
+disjoint — sending dedup guards down the wrong branch. All four are
+implemented per contract (including the copy size check and rotate
+mod-normalization). Regression test pins each behavior end-to-end.
+116/116 dexrt green, canonical pixels maintained.
