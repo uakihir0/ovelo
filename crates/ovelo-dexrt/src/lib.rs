@@ -2088,12 +2088,27 @@ impl Vm {
     /// integer/branch methods first; everything else keeps running on
     /// the interpreter). Returns how many methods were compiled.
     pub fn enable_aot(&mut self) -> usize {
-        let Some(mut aot) = Aot::new() else {
+        let Some(aot) = Aot::new() else {
             return 0;
         };
+        self.aot = Some(aot);
+        self.compile_aot_defined()
+    }
+
+    /// Eagerly compile every int-typed method currently defined.
+    /// Lazy dispatch compiles on first use regardless; this batch is a
+    /// warmup for callers that want the cost paid up front.
+    pub fn compile_aot_defined(&mut self) -> usize {
+        if self.aot.is_none() {
+            return 0;
+        }
+        let before = self.aot.as_ref().map_or(0, |a| a.len());
         let mids: Vec<GIdx> = self.defined.keys().copied().collect();
         for midx in mids {
             if !self.sig_int_typed(midx) {
+                if let Some(aot) = self.aot.as_mut() {
+                    aot.mark_attempted(midx);
+                }
                 continue;
             }
             let em = &self.defined[&midx].1;
@@ -2104,11 +2119,11 @@ impl Vm {
             else {
                 continue;
             };
-            aot.compile(midx, &code);
+            if let Some(aot) = self.aot.as_mut() {
+                aot.compile(midx, &code);
+            }
         }
-        let n = aot.len();
-        self.aot = Some(aot);
-        n
+        self.aot.as_ref().map_or(0, |a| a.len()) - before
     }
 
     /// How many methods were AOT-compiled (`enable_aot` return).
@@ -7451,6 +7466,29 @@ impl Vm {
                 return self
                     .stub_placeholder(loc.midx, &ret_desc, &name, &class, &args)
                     .map(void_resolved);
+            }
+            if self.aot.is_some() {
+                // Lazy compilation: methods become defined long after
+                // startup (lazy class loading), so an eager boot-time
+                // batch can never cover them — and compiling thousands
+                // of never-executed methods dominates boot. Compile on
+                // first dispatch instead; rejects are cached inside
+                // `Aot` so each method is attempted at most once.
+                if !self.aot.as_ref().is_some_and(|a| a.attempted(loc.midx)) {
+                    let eligible = self.sig_int_typed(loc.midx);
+                    if eligible {
+                        let code = self
+                            .dex_of(loc.midx)
+                            .and_then(|d| d.code_item(loc.em.code_off).ok().flatten());
+                        if let Some(code) = code {
+                            if let Some(aot) = self.aot.as_mut() {
+                                aot.compile(loc.midx, &code);
+                            }
+                        }
+                    } else if let Some(aot) = self.aot.as_mut() {
+                        aot.mark_attempted(loc.midx);
+                    }
+                }
             }
             if let Some(f) = self.aot.as_ref().and_then(|a| a.get(loc.midx)) {
                 return self
