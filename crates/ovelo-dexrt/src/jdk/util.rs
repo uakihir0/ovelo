@@ -490,11 +490,99 @@ pub(crate) fn call(
                             HostState::Iter(std::rc::Rc::new(items), 0),
                         ))),
                         "isParallel" => Some(Some(V::I32(0))),
-                        "close" | "onClose" | "sequential" | "parallel" | "unordered"
-                        | "sorted" | "distinct" => Some(Some(args[0])),
+                        "close" | "onClose" | "sequential" | "parallel" | "unordered" => {
+                            Some(Some(args[0]))
+                        }
+                        "sorted" => {
+                            // Pass-through emitted UNSORTED items —
+                            // every .sorted() pipeline silently kept
+                            // encounter order. Sort stably, consulting
+                            // the comparator argument when present.
+                            let mut out = items;
+                            let cmp = args.get(1).copied();
+                            match cmp {
+                                Some(V::Ref(ch)) if ch != 0 => {
+                                    let mut err = None;
+                                    out.sort_by(|x, y| {
+                                        if err.is_some() {
+                                            return std::cmp::Ordering::Equal;
+                                        }
+                                        match vm.call_virtual_rt(ch, "compare", &[*x, *y]) {
+                                            Ok(Some(v)) => {
+                                                let s = i64num(v).signum();
+                                                match s.cmp(&0) {
+                                                    std::cmp::Ordering::Less => std::cmp::Ordering::Less,
+                                                    std::cmp::Ordering::Equal => std::cmp::Ordering::Equal,
+                                                    std::cmp::Ordering::Greater => std::cmp::Ordering::Greater,
+                                                }
+                                            }
+                                            _ => {
+                                                err = Some(());
+                                                std::cmp::Ordering::Equal
+                                            }
+                                        }
+                                    });
+                                }
+                                _ => {
+                                    out.sort_by(|x, y| {
+                                        match collect::natural_cmp(vm, *x, *y).cmp(&0) {
+                                            std::cmp::Ordering::Less => std::cmp::Ordering::Less,
+                                            std::cmp::Ordering::Equal => std::cmp::Ordering::Equal,
+                                            std::cmp::Ordering::Greater => std::cmp::Ordering::Greater,
+                                        }
+                                    });
+                                }
+                            }
+                            Some(Some(stream_obj(vm, out)))
+                        }
+                        "distinct" => {
+                            // Pass-through never deduplicated. Equality
+                            // follows natural_cmp for orderables and
+                            // handle identity otherwise.
+                            let mut out: Vec<V> = Vec::new();
+                            'items: for item in items {
+                                for kept in out.iter().copied() {
+                                    let same = match (kept, item) {
+                                        (V::Ref(a), V::Ref(b)) => {
+                                            a == b || collect::natural_cmp(vm, kept, item) == 0
+                                        }
+                                        _ => kept == item,
+                                    };
+                                    if same {
+                                        continue 'items;
+                                    }
+                                }
+                                out.push(item);
+                            }
+                            Some(Some(stream_obj(vm, out)))
+                        }
                         "min" | "max" | "reduce" | "collect" | "spliterator" => {
                             if matches!(name, "min" | "max") {
-                                let v = items.first().copied().unwrap_or(V::Ref(0));
+                                // First-element fallback returned the
+                                // head regardless of ordering — min/max
+                                // pipelines answered with whatever
+                                // arrived first.
+                                let cmp = args.get(1).copied();
+                                let mut best: Option<V> = None;
+                                for item in items.iter().copied() {
+                                    best = Some(match best {
+                                        None => item,
+                                        Some(cur) => {
+                                            let c = match cmp {
+                                                Some(V::Ref(ch)) if ch != 0 => {
+                                                    match vm.call_virtual_rt(ch, "compare", &[cur, item])? {
+                                                        Some(v) => i64num(v).signum() as i32,
+                                                        None => 0,
+                                                    }
+                                                }
+                                                _ => collect::natural_cmp(vm, cur, item),
+                                            };
+                                            let take_new = if name == "min" { c > 0 } else { c < 0 };
+                                            if take_new { item } else { cur }
+                                        }
+                                    });
+                                }
+                                let v = best.unwrap_or(V::Ref(0));
                                 Some(Some(host(vm, "Ljava/util/Optional;", HostState::Slot(v))))
                             } else if name == "reduce" && items.len() == 1 {
                                 Some(Some(items[0]))

@@ -6537,6 +6537,92 @@ mod park_drain_tests {
     // Semaphore was fully inert: acquire/release no-ops, tryAcquire
     // always true, availablePermits always 1 — bounded-resource idioms
     // neither blocked nor bounded. Pin the counting semantics.
+    // Stream.sorted/distinct passed items through untouched; min/max
+    // answered with the first element.
+    #[test]
+    fn stream_sorted_distinct_min_max_are_real() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ltest/T;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let mk_stream = |vm: &mut crate::Vm, words: &[&str]| -> V {
+            let items: Vec<V> = words.iter().map(|w| crate::jdk::jstr(vm, w)).collect();
+            crate::jdk::host(vm, "Ljava/util/stream/Stream;", crate::value::HostState::List(items))
+        };
+        let to_list = |vm: &mut crate::Vm, st: V| -> Vec<String> {
+            match crate::jdk::call(vm, "Ljava/util/stream/Stream;", "toList", "()Ljava/util/List;", &[st]) {
+                Ok(Some(Some(V::Ref(h)))) => match vm.heap.get(h) {
+                    Some(crate::value::Obj::Host {
+                        state: crate::value::HostState::List(items),
+                        ..
+                    }) => items
+                        .clone()
+                        .iter()
+                        .filter_map(|v| crate::jdk::sv(vm, *v))
+                        .collect(),
+                    _ => panic!("toList not a list"),
+                },
+                _ => panic!("toList unresolved"),
+            }
+        };
+        // sorted orders naturally
+        let st = mk_stream(&mut vm, &["banana", "apple", "cherry"]);
+        let sorted = match crate::jdk::call(&mut vm, "Ljava/util/stream/Stream;", "sorted", "()Ljava/util/stream/Stream;", &[st]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("sorted unresolved"),
+        };
+        assert_eq!(to_list(&mut vm, sorted), vec!["apple", "banana", "cherry"]);
+        // distinct dedupes
+        let st = mk_stream(&mut vm, &["a", "b", "a", "c", "b"]);
+        let distinct = match crate::jdk::call(&mut vm, "Ljava/util/stream/Stream;", "distinct", "()Ljava/util/stream/Stream;", &[st]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("distinct unresolved"),
+        };
+        assert_eq!(to_list(&mut vm, distinct), vec!["a", "b", "c"]);
+        // min/max pick the extremes, not the head
+        let st = mk_stream(&mut vm, &["banana", "apple", "cherry"]);
+        match crate::jdk::call(&mut vm, "Ljava/util/stream/Stream;", "min", "(Ljava/util/Comparator;)Ljava/util/Optional;", &[st, V::Ref(0)]) {
+            Ok(Some(Some(v))) => {
+                assert_eq!(crate::jdk::sv(&vm, v).as_deref(), None::<&str>, "min is an Optional slot");
+                let inner = match v {
+                    V::Ref(h) => match vm.heap.get(h) {
+                        Some(crate::value::Obj::Host {
+                            state: crate::value::HostState::Slot(x),
+                            ..
+                        }) => crate::jdk::sv(&vm, *x),
+                        _ => None,
+                    },
+                    _ => None,
+                };
+                assert_eq!(inner.as_deref(), Some("apple"), "min must be apple");
+            }
+            _ => panic!("min unresolved"),
+        }
+        let st = mk_stream(&mut vm, &["banana", "apple", "cherry"]);
+        match crate::jdk::call(&mut vm, "Ljava/util/stream/Stream;", "max", "(Ljava/util/Comparator;)Ljava/util/Optional;", &[st, V::Ref(0)]) {
+            Ok(Some(Some(v))) => {
+                let inner = match v {
+                    V::Ref(h) => match vm.heap.get(h) {
+                        Some(crate::value::Obj::Host {
+                            state: crate::value::HostState::Slot(x),
+                            ..
+                        }) => crate::jdk::sv(&vm, *x),
+                        _ => None,
+                    },
+                    _ => None,
+                };
+                assert_eq!(inner.as_deref(), Some("cherry"), "max must be cherry");
+            }
+            _ => panic!("max unresolved"),
+        }
+    }
+
     // Arrays.equals0 answered constant true — slice equality always
     // "equal".
     #[test]
