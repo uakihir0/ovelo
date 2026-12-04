@@ -471,7 +471,13 @@ fn fire_vto(vm: &mut Vm, root: u32, fire_pre: bool, fire_layout: bool) {
         .vto_listeners
         .iter()
         .filter(|(obs, _)| match pseudo_get(vm, **obs, P_TARGET) {
-            Some(V::Ref(v)) => attached(vm, v, root),
+            // AOSP's global-layout fire is a traversal artifact: a view's
+            // listeners only ever observe a state where that view was
+            // measured. Fragmented host-driven passes otherwise fire a
+            // one-shot listener before its host view's first measure —
+            // fossify's contacts chain consumes itself and delivers data
+            // before the pager has populated its fragments.
+            Some(V::Ref(v)) => attached(vm, v, root) && (pint(vm, v, P_MEAS_W) & 0x00FF_FFFF) != 0,
             _ => false,
         })
         .flat_map(|(_, ls)| ls.iter().copied())

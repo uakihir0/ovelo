@@ -2941,6 +2941,16 @@ fn abs_origin(vm: &Vm, views: &HashMap<u32, Rc<RefCell<GuestView>>>, mut cur: u3
 /// against: a hardcoded size lays out the content wider than the
 /// buffer and clips the right/bottom columns offscreen.
 pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, frame: u32, win_w: i32, win_h: i32) {
+    if std::env::var("OVELO_VIEWDBG").is_ok() {
+        static SEEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let n = SEEN.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        if n < 12 {
+            eprintln!(
+                "[viewdbg] layout-pass#{n} frame={frame} view_gen={}",
+                vm.view_gen
+            );
+        }
+    }
     // The caller already gates this pass on view-tree mutations (plus a
     // slow catch-all). Suppressing the first mutated traversal until a
     // later frame can leave a freshly attached content root permanently
