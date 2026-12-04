@@ -2400,7 +2400,16 @@ impl GuestUi {
                 v.raw_custom_ops_size = size;
             }
             v.custom_ops = if ops.is_empty() {
-                None
+                // Only a fresh capture may clear the ops — a skipped
+                // capture (invalid size, cache miss this pass) is not
+                // proof the view now draws nothing, and wiping the
+                // recorded frame blanks custom-drawn views that only
+                // recapture on invalidate.
+                if recaptured {
+                    None
+                } else {
+                    v.custom_ops.take()
+                }
             } else {
                 Some(Rc::new(ops))
             };
@@ -2544,7 +2553,31 @@ impl GuestUi {
         if (web_text && !matches!(&*g, GuestView::Text(_)))
             || (!web_text && info.is_group && !matches!(&*g, GuestView::Group(_)))
         {
+            // Rebuilding swaps in a fresh widget state — carry the
+            // captured draw ops over or the already-recorded onDraw
+            // output vanishes with the old instance (fossify's
+            // MonthView pages blanked exactly this way).
+            let saved = {
+                let v = g.view();
+                (
+                    v.custom_ops.clone(),
+                    v.raw_custom_ops.clone(),
+                    v.raw_custom_ops_seq,
+                    v.raw_custom_ops_size,
+                    v.raw_custom_ops_display_gen,
+                )
+            };
             *g = make_dex_view(vm, &info, &fonts);
+            let v = g.view_mut();
+            if v.custom_ops.is_none() {
+                v.custom_ops = saved.0;
+            }
+            if v.raw_custom_ops.is_none() {
+                v.raw_custom_ops = saved.1;
+                v.raw_custom_ops_seq = saved.2;
+                v.raw_custom_ops_size = saved.3;
+                v.raw_custom_ops_display_gen = saved.4;
+            }
         }
         // `g` borrows the view object while `self.materialize_dex`
         // recurses into children — different cells, no aliasing.
@@ -2564,7 +2597,11 @@ impl GuestUi {
             v.raw_custom_ops_size = (ow, oh);
             v.raw_custom_ops_display_gen = dl_gen;
             v.custom_ops = if ops.is_empty() {
-                None
+                if recaptured {
+                    None
+                } else {
+                    v.custom_ops.take()
+                }
             } else {
                 Some(Rc::new(ops))
             };

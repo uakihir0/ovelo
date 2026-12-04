@@ -25,6 +25,9 @@ pub trait Drawable {
     fn is_dirty(&self) -> bool;
     /// Measured size (post-`measure`).
     fn measured(&self) -> Size;
+    fn has_custom_ops(&self) -> bool {
+        false
+    }
     /// Laid-out origin.
     fn origin(&self) -> (i32, i32);
     /// Requested layout params (for the parent's `for_child` spec).
@@ -272,6 +275,9 @@ impl Drawable for View {
     fn origin(&self) -> (i32, i32) {
         (self.left, self.top)
     }
+    fn has_custom_ops(&self) -> bool {
+        self.custom_ops.is_some()
+    }
     fn lp(&self) -> (Length, Length) {
         (self.lp_w, self.lp_h)
     }
@@ -357,6 +363,12 @@ impl Drawable for ViewGroup {
                 c.translate(-self.scroll_x, -self.scroll_y);
                 let (cl, ct) = ch.origin();
                 let cs = ch.measured();
+                if dbg_flag("OVELO_CLIPDBG") {
+                    let has_ops = ch.has_custom_ops();
+                    if has_ops || cs.w > 700 {
+                        eprintln!("[clipdbg]   child at {cl},{ct} {cs:?} ops={has_ops}");
+                    }
+                }
                 // Child bounds scroll with the child content. Clipping
                 // before applying that translation keeps the clip in the
                 // unscrolled coordinate space and makes a fully scrolled
@@ -392,6 +404,9 @@ impl Drawable for ViewGroup {
     }
     fn origin(&self) -> (i32, i32) {
         (self.view.left, self.view.top)
+    }
+    fn has_custom_ops(&self) -> bool {
+        self.view.custom_ops.is_some()
     }
     fn lp(&self) -> (Length, Length) {
         (self.view.lp_w, self.view.lp_h)
@@ -734,6 +749,9 @@ impl Drawable for TextView {
     fn origin(&self) -> (i32, i32) {
         (self.view.left, self.view.top)
     }
+    fn has_custom_ops(&self) -> bool {
+        self.view.custom_ops.is_some()
+    }
     fn lp(&self) -> (Length, Length) {
         (self.view.lp_w, self.view.lp_h)
     }
@@ -865,6 +883,9 @@ impl Drawable for Button {
     }
     fn origin(&self) -> (i32, i32) {
         self.tv.origin()
+    }
+    fn has_custom_ops(&self) -> bool {
+        self.tv.view.custom_ops.is_some()
     }
     fn lp(&self) -> (Length, Length) {
         self.tv.lp()
