@@ -5844,6 +5844,10 @@ fn nio_write_bytes(vm: &mut Vm, this: u32, pos: usize, bytes: &[u8]) {
         _ => None,
     };
     if let Some(bh) = backing {
+        if crate::dbg_flag("OVELO_NIODBG") {
+            let hex: String = bytes.iter().take(24).map(|b| format!("{b:02x}")).collect();
+            eprintln!("[niowrite] backing h{bh} at={at} len={} {hex}", bytes.len());
+        }
         if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(bh) {
             for (i, x) in bytes.iter().enumerate() {
                 if let Some(slot) = data.get_mut(at + i) {
