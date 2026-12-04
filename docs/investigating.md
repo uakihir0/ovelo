@@ -332,3 +332,45 @@ Two productive audit classes, both verified with multiple instances:
   (byte index == char index) and vectorized. Preserve the fallback —
   the UTF-16/scalar mismatch for non-BMP text is a separate,
   pre-existing correctness question.
+
+## 2026-12-04 — input pipeline: two distinct leaves (counter increment, K-9 deep navigation)
+
+Evidence gathered with OVELO_INPUTDBG/TOUCHDBG/VIEWDBG after the #425
+overlay-compositing fix:
+
+**Counter increment no-op**: touch hit-testing works end-to-end —
+`touch x y a0/a1/a2 claimed=true`, the hit view h4688 (FrameLayout)
+carries an `OnTouchListener` that IS invoked on every action
+(`[touchdbg] h4688 OnTouchListener.onTouch l4718`). Yet `setText` is
+never called on any view and the count stays 0. The failure is INSIDE
+the dex listener logic or its callees, not in hit-testing or click
+conversion. The visible "0" text lives in a different TextView than the
+one hit. Suspects: (a) MotionEvent fields the listener inspects (action
+encoding, event time, tool type) not populated as the app expects;
+(b) the increment path gated on state that never initializes (fragment
+lifecycle delivery — see Material Files leaf); (c) listener delegates
+to performClick machinery that the base-ote path never reaches because
+the listener consumed the event first.
+
+**K-9 deep navigation**: welcome → "Add Account" navigation renders and
+works (claimed=true), but on the SECOND screen touches are
+`claimed=false` — hit-testing itself fails after compose navigation.
+Same family as the flashlight zero-layout finding: compose content
+swaps don't rebuild dex frames for hit-testing even though the mirror
+re-materializes (the screen visually updates!).
+
+These are TWO INDEPENDENT defects: click-conversion/gesture logic
+(counter) vs hit-test tree staleness after content swap (K-9).
+
+## 2026-12-04 — dialog/popup compositing: RESOLVED (#425)
+
+Dex dialogs never composited because nothing drew popup roots: they
+attach into the dex activity tree (layout/hit-test correct) but the
+inline materialize walk was the only intended draw path and it never
+painted them. Fixed by materializing popup roots as overlay layers in
+all modes (previously only guest_content_set) and skipping them in the
+inline walk. Verified: KeePassDX master-key dialog renders fully.
+Investigation pitfall: with OVELO_VIEWDBG the forced dialog
+measure/layout pass LOOKS infinite (hundreds of thousands of measure
+lines) but completes in seconds without the logging overhead — don't
+mistake log volume for a hang.
