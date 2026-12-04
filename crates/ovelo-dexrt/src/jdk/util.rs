@@ -616,8 +616,32 @@ pub(crate) fn call(
                                 } else {
                                     Some(Some(host(vm, "Ljava/util/Optional;", HostState::Slot(acc))))
                                 }
+                            } else if name == "collect" && args.len() >= 4 {
+                                // Mutable reduction collect(supplier,
+                                // accumulator, combiner) returned the
+                                // stream itself — the container never
+                                // materialized. Real fold into the
+                                // supplier's container.
+                                if let Some(V::Ref(sup)) = args.get(1).copied() {
+                                    if let Some(container) = vm.call_virtual_rt(sup, "get", &[])? {
+                                        if let Some(V::Ref(acc)) = args.get(2).copied() {
+                                            for item in items.iter().copied() {
+                                                let _ = vm.call_virtual_rt(
+                                                    acc,
+                                                    "accept",
+                                                    &[container, item],
+                                                )?;
+                                            }
+                                        }
+                                        Some(Some(container))
+                                    } else {
+                                        Some(Some(args[0]))
+                                    }
+                                } else {
+                                    Some(Some(args[0]))
+                                }
                             } else {
-                                // collect/spliterator — head fallback.
+                                // spliterator — head fallback.
                                 Some(Some(args[0]))
                             }
                         }

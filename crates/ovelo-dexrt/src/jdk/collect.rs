@@ -6537,6 +6537,62 @@ mod park_drain_tests {
     // Semaphore was fully inert: acquire/release no-ops, tryAcquire
     // always true, availablePermits always 1 — bounded-resource idioms
     // neither blocked nor bounded. Pin the counting semantics.
+    // Stream.collect returned the stream itself — the supplier never ran.
+    #[test]
+    fn stream_collect_runs_the_supplier() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ltest/Sup;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![
+                M {
+                    name: "get",
+                    ret: "Ljava/lang/Object;",
+                    params: &[],
+                    is_virtual: true,
+                    regs: 2,
+                    ins: 1,
+                    outs: 0,
+                    insns: vec![0x0012, 0x0011],
+                    tries: vec![],
+                    lits: &[],
+                },
+                M {
+                    name: "accept",
+                    ret: "V",
+                    params: &["Ljava/lang/Object;", "Ljava/lang/Object;"],
+                    is_virtual: true,
+                    regs: 4,
+                    ins: 3,
+                    outs: 0,
+                    insns: vec![0x000e],
+                    tries: vec![],
+                    lits: &[],
+                },
+            ],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let sup = V::Ref(vm.instantiate("Ltest/Sup;").expect("supplier class"));
+        let items: Vec<V> = (0..2).map(|k| crate::jdk::boxed_integer(&mut vm, k)).collect();
+        let st = crate::jdk::host(&mut vm, "Ljava/util/stream/Stream;", crate::value::HostState::List(items));
+        // collect with a null-returning supplier must yield null —
+        // before the fix it yielded the stream object itself.
+        match crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/Stream;",
+            "collect",
+            "(Ljava/util/function/Supplier;Ljava/util/function/BiConsumer;Ljava/util/function/BiConsumer;)Ljava/lang/Object;",
+            &[st, sup, sup, sup],
+        ) {
+            Ok(Some(Some(V::Ref(0)))) | Ok(Some(Some(V::I32(0)))) => {}
+            Ok(Some(Some(V::Ref(_)))) => panic!("collect returned non-null — supplier never ran"),
+            _ => panic!("collect unresolved"),
+        }
+    }
+
     // CompletableFuture chains were silent no-ops — continuations never
     // ran and downstream stages observed the upstream future itself.
     #[test]
