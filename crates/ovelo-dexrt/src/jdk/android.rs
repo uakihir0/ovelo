@@ -13673,16 +13673,16 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
         ("Landroid/util/TypedValue;", "applyDimension") => {
             // (unit, value, metrics) — scale by the metrics density per
             // AOSP TypedValue: dp×density, sp×scaledDensity, pt/in/mm off
-            // xdpi. The metrics object's fields read back our stubbed
-            // xhdpi constants, so constants here stay consistent.
+            // xdpi. The metrics object's fields read back the real 4x
+            // density (640dpi) constants, so constants here stay consistent.
             let unit = i32v(args.first().copied().unwrap_or(V::I32(0)));
             let value = f64v(args.get(1).copied().unwrap_or(V::F32(0.0))) as f32;
             let scaled = match unit {
-                1 => value * 2.0,          // COMPLEX_UNIT_DIP — xhdpi
-                2 => value * 2.0,          // COMPLEX_UNIT_SP
-                3 => value * 320.0 / 72.0, // COMPLEX_UNIT_PT
-                4 => value * 320.0,        // COMPLEX_UNIT_IN
-                5 => value * 320.0 / 25.4, // COMPLEX_UNIT_MM
+                1 => value * 4.0,          // COMPLEX_UNIT_DIP
+                2 => value * 4.0,          // COMPLEX_UNIT_SP
+                3 => value * 640.0 / 72.0, // COMPLEX_UNIT_PT
+                4 => value * 640.0,        // COMPLEX_UNIT_IN
+                5 => value * 640.0 / 25.4, // COMPLEX_UNIT_MM
                 _ => value,                // COMPLEX_UNIT_PX
             };
             Some(Some(V::F32(scaled)))
@@ -13700,10 +13700,10 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
             let unit = data & 0xf;
             let value = mantissa * mult;
             let scaled = match unit {
-                1 | 2 => value * 2.0,
-                3 => value * 320.0 / 72.0,
-                4 => value * 320.0,
-                5 => value * 320.0 / 25.4,
+                1 | 2 => value * 4.0,
+                3 => value * 640.0 / 72.0,
+                4 => value * 640.0,
+                5 => value * 640.0 / 25.4,
                 _ => value,
             };
             let out = if name == "complexToDimensionPixelSize" {
