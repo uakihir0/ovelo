@@ -361,6 +361,8 @@ const P_EDIT_SELECT_ALL: u32 = u32::MAX - 904;
 const P_INPUT_CONN: u32 = u32::MAX - 68;
 const P_FOCUSED: u32 = u32::MAX - 69;
 const P_FOCUSABLE: u32 = u32::MAX - 902;
+const P_ENABLED: u32 = u32::MAX - 903;
+const P_FOCUSABLE_TOUCH: u32 = u32::MAX - 904;
 const P_ME_X: u32 = u32::MAX - 46;
 const P_ME_Y: u32 = u32::MAX - 47;
 const P_ME_DOWN_TIME: u32 = u32::MAX - 60;
@@ -5676,12 +5678,14 @@ pub(crate) fn call(
         }
         "isShown"
         | "hasWindowFocus"
-        | "isEnabled"
-        | "isFocusable"
-        | "isFocusableInTouchMode"
         | "isFocusableOnScreen"
         | "hasFocusable"
         | "isImportantForAccessibility" => Some(Some(V::I32(1))),
+        "isEnabled" => Some(Some(pseudo_get(vm, this, P_ENABLED).unwrap_or(V::I32(1)))),
+        "isFocusable" => Some(Some(pseudo_get(vm, this, P_FOCUSABLE).unwrap_or(V::I32(1)))),
+        "isFocusableInTouchMode" => {
+            Some(Some(pseudo_get(vm, this, P_FOCUSABLE_TOUCH).unwrap_or(V::I32(1))))
+        }
         "isClickable" => Some(Some(V::I32(pint(vm, this, P_CLICKABLE)))),
         "isAttachedToWindow" => Some(Some(V::I32(pint(vm, this, P_ATTACHED)))),
         "isFocused" => Some(Some(V::I32(pint(vm, this, P_FOCUSED)))),
@@ -6745,6 +6749,16 @@ pub(crate) fn call(
             pseudo_set(vm, this, P_FOCUSABLE, V::I32((v != 0) as i32));
             Some(None)
         }
+        "setEnabled" => {
+            let v = args.get(1).copied().map(i32v).unwrap_or(1);
+            pseudo_set(vm, this, P_ENABLED, V::I32((v != 0) as i32));
+            Some(None)
+        }
+        "setFocusableInTouchMode" => {
+            let v = args.get(1).copied().map(i32v).unwrap_or(0);
+            pseudo_set(vm, this, P_FOCUSABLE_TOUCH, V::I32((v != 0) as i32));
+            Some(None)
+        }
         "setElevation"
         | "setShowDividers"
         | "setTranslationZ"
@@ -6754,9 +6768,7 @@ pub(crate) fn call(
         | "setSelected"
         | "setActivated"
         | "setPressed"
-        | "setEnabled"
         | "setLongClickable"
-        | "setFocusableInTouchMode"
         | "setWillNotDraw"
         | "setDescendantFocusability"
         | "setClipToPadding"

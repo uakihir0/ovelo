@@ -659,3 +659,18 @@ further symptom-level work.
 - tasks.org 93383147 / sudoku 3e5505db pixel-stable; idle profile now
   shows the main thread fully event-parked (mach_msg2_trap dominated,
   zero busy CPU in the sample) — the idle-performance frontier.
+
+### 2026-12-04 guard-lie audit: paint booleans + view focusable/enabled
+
+- Systematic scan for setter-no-op/getter-constant pairs (the
+  phantom-fill failure class) surfaced: Paint setDither/setFilterBitmap/
+  setLinearText/setSubpixelText/setElegantTextHeight no-op'd while the
+  getters returned constant 1/0 — all five now round-trip through
+  pseudo slots with correct Android defaults (false).
+- View: setFocusable already stored P_FOCUSABLE (the focus logic read
+  it) but isFocusable returned constant 1 — a half-wired lie. setEnabled
+  and setFocusableInTouchMode were no-ops. All three getters now read
+  their slots; unset views keep the legacy constant-1 default so the
+  focus behavior of never-configured views is unchanged.
+- tasks.org renders at the original canonical md5 efd489ab; sudoku
+  3e5505db stable.

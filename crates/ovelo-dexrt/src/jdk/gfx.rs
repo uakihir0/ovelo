@@ -33,6 +33,11 @@ const PK_SHADER: u32 = 0xFFFD_FF14;
 const PK_MASKFILTER: u32 = 0xFFFD_FF15;
 const PK_PATHEFFECT: u32 = 0xFFFD_FF16;
 const PK_XFERMODE: u32 = 0xFFFD_FF17;
+const PK_DITHER: u32 = 0xFFFD_FF18;
+const PK_FILTERBITMAP: u32 = 0xFFFD_FF19;
+const PK_LINEARTEXT: u32 = 0xFFFD_FF1A;
+const PK_SUBPIXEL: u32 = 0xFFFD_FF1B;
+const PK_ELEGANT: u32 = 0xFFFD_FF1C;
 /// Paint → ColorFilter handle; ColorFilter → packed ARGB tint.
 const PK_CFILTER: u32 = 0xFFFD_FF06;
 const PK_CFCOLOR: u32 = 0xFFFD_FF07;
@@ -2492,13 +2497,8 @@ fn paint_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
         }
         // Mutators we accept but don't model: typeface, AA, filters,
         // effects, flags, spacing, skew, cap/join, hinting, variants.
-        "setSubpixelText"
-        | "setLinearText"
-        | "setDither"
-        | "setFilterBitmap"
-        | "setShadowLayer"
+        "setShadowLayer"
         | "setHinting"
-        | "setElegantTextHeight"
         | "setFontFeatureSettings"
         | "setFontVariationSettings"
         | "clearShadowLayer"
@@ -2508,6 +2508,26 @@ fn paint_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
         // Scalar/boolean paint state round-trips — compose configurePaint
         // guards compare with `!=`, and constant getters made them lie
         // (the documented phantom-fill failure class).
+        "setDither" => {
+            pseudo_set(vm, h, PK_DITHER, V::I32(i32v(arg(args, 1))));
+            Some(None)
+        }
+        "setFilterBitmap" => {
+            pseudo_set(vm, h, PK_FILTERBITMAP, V::I32(i32v(arg(args, 1))));
+            Some(None)
+        }
+        "setLinearText" => {
+            pseudo_set(vm, h, PK_LINEARTEXT, V::I32(i32v(arg(args, 1))));
+            Some(None)
+        }
+        "setSubpixelText" => {
+            pseudo_set(vm, h, PK_SUBPIXEL, V::I32(i32v(arg(args, 1))));
+            Some(None)
+        }
+        "setElegantTextHeight" => {
+            pseudo_set(vm, h, PK_ELEGANT, V::I32(i32v(arg(args, 1))));
+            Some(None)
+        }
         "setFlags" => {
             pseudo_set(vm, h, PK_FLAGS, V::I32(i32v(arg(args, 1))));
             Some(None)
@@ -2586,13 +2606,20 @@ fn paint_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
         "getTextSkewX" => Some(Some(pseudo_get(vm, h, PK_TSKEWX).unwrap_or(V::F32(0.0)))),
         "getLetterSpacing" => Some(Some(pseudo_get(vm, h, PK_LETTER).unwrap_or(V::F32(0.0)))),
         "isAntiAlias" => Some(Some(pseudo_get(vm, h, PK_ANTIALIAS).unwrap_or(V::I32(1)))),
-        "isDither" | "isFilterBitmap" | "isLinearText" | "isSubpixelText" => {
-            Some(Some(V::I32(1)))
+        "isDither" => Some(Some(pseudo_get(vm, h, PK_DITHER).unwrap_or(V::I32(0)))),
+        "isFilterBitmap" => {
+            Some(Some(pseudo_get(vm, h, PK_FILTERBITMAP).unwrap_or(V::I32(0))))
+        }
+        "isLinearText" => {
+            Some(Some(pseudo_get(vm, h, PK_LINEARTEXT).unwrap_or(V::I32(0))))
+        }
+        "isSubpixelText" => {
+            Some(Some(pseudo_get(vm, h, PK_SUBPIXEL).unwrap_or(V::I32(0))))
         }
         "isUnderlineText" => Some(Some(pseudo_get(vm, h, PK_UNDERLINE).unwrap_or(V::I32(0)))),
         "isStrikeThruText" => Some(Some(pseudo_get(vm, h, PK_STRIKETHRU).unwrap_or(V::I32(0)))),
         "isFakeBoldText" => Some(Some(pseudo_get(vm, h, PK_BOLD).unwrap_or(V::I32(0)))),
-        "isElegantTextHeight" => Some(Some(V::I32(0))),
+        "isElegantTextHeight" => Some(Some(pseudo_get(vm, h, PK_ELEGANT).unwrap_or(V::I32(0)))),
         "getTypeface" => Some(Some(pseudo_get(vm, h, PK_TYPEFACE).unwrap_or(V::Ref(0)))),
         "getStrokeMiter" => Some(Some(pseudo_get(vm, h, PK_MITER).unwrap_or(V::F32(4.0)))),
         "getShader" => Some(Some(pseudo_get(vm, h, PK_SHADER).unwrap_or(V::Ref(0)))),
