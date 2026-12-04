@@ -3657,7 +3657,43 @@ impl Vm {
         }
         roots.extend(scan_roots);
         roots.extend(extra_roots);
+        // OVELO_GCFREED: profile the churn — which classes the sweep is
+        // about to reclaim. Diffing live handles across the collect is
+        // the only way to see the garbage mix; live censuses can't
+        // distinguish allocation hot spots from retained state.
+        let pre: Option<std::collections::HashMap<u32, String>> =
+            if crate::dbg_flag("OVELO_GCFREED") {
+                let mut m = std::collections::HashMap::new();
+                for h in self.heap.live_handles() {
+                    let d = match self.heap.get(h) {
+                        Some(Obj::Host { desc, .. }) => desc.clone(),
+                        Some(Obj::Instance { class_idx, .. }) => self
+                            .type_desc_of(*class_idx)
+                            .unwrap_or_else(|_| "?".into()),
+                        Some(Obj::Array { .. }) => "[array]".into(),
+                        Some(Obj::Str(_)) => "[str]".into(),
+                        _ => continue,
+                    };
+                    m.insert(h, d);
+                }
+                Some(m)
+            } else {
+                None
+            };
         let freed = self.heap.collect(roots);
+        if let Some(pre) = pre {
+            let mut counts: std::collections::HashMap<String, usize> =
+                std::collections::HashMap::new();
+            for (h, d) in pre {
+                if self.heap.get(h).is_none() {
+                    *counts.entry(d).or_insert(0) += 1;
+                }
+            }
+            let mut v: Vec<_> = counts.into_iter().collect();
+            v.sort_by_key(|(_, c)| std::cmp::Reverse(*c));
+            v.truncate(12);
+            eprintln!("[gcfreed] freed={freed} top: {v:?}");
+        }
         // Evict bookkeeping for objects this collect just reclaimed —
         // keeps the maps bounded and stops dead entries pointing at
         // recycled handles.
