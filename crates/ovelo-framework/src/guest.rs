@@ -2010,19 +2010,15 @@ impl GuestUi {
             if overlay_root == root {
                 continue;
             }
-            let mut cur = vm.dex_parent(overlay_root);
-            let mut inside_content = false;
-            for _ in 0..64 {
-                let h = cur;
-                if h == 0 {
-                    break;
-                }
-                if h == root {
-                    inside_content = true;
-                    break;
-                }
-                cur = vm.dex_parent(h);
-            }
+            // Ancestor-chain checks produce false positives for dialog
+            // content measured while attached beneath the activity's
+            // compose view: compose surfaces never bridge their dex
+            // children, so such roots are inside the tree only nominally
+            // and never actually render. The materialization walk of the
+            // content root is complete at this point, so membership in
+            // `dex_live` is the ground truth for "will already draw".
+            let inside_content = self.dex_live.contains(&overlay_root)
+                && std::env::var("OVELO_OVERLAY_FORCE").is_err();
             if inside_content {
                 if std::env::var("OVELO_POPDBG").is_ok() {
                     eprintln!("[popdbg] overlay h{overlay_root} skipped: inside content");
