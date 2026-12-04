@@ -53,6 +53,7 @@ const P_HOLDER: u32 = u32::MAX - 46;
 const P_HOLDER_CBS: u32 = u32::MAX - 47;
 /// Bitmap backing a software SurfaceHolder between lock/unlock posts.
 const P_HOLDER_BITMAP: u32 = u32::MAX - 50;
+const P_HOLDER_CANVAS: u32 = u32::MAX - 51;
 // Marker keys are pub(crate): `is_instance` consults them so inflated
 // views pass `instanceof View`/`ViewGroup` checks.
 pub(crate) const P_IS_VIEW: u32 = u32::MAX - 14;
@@ -4872,8 +4873,20 @@ pub(crate) fn call(
                         b
                     }
                 };
-                let V::Ref(canvas) = host(vm, "Landroid/graphics/Canvas;", HostState::Empty) else {
-                    return Ok(Some(Some(V::Ref(0))));
+                // Reuse the canvas across lockCanvas calls — Android
+                // does not guarantee a fresh one per lock, and minting
+                // a host object per frame is pure churn for
+                // surface-drawn apps (games/animations lock every frame).
+                let canvas = match pseudo_get(vm, this, P_HOLDER_CANVAS) {
+                    Some(V::Ref(c)) if c != 0 => c,
+                    _ => {
+                        let V::Ref(c) = host(vm, "Landroid/graphics/Canvas;", HostState::Empty)
+                        else {
+                            return Ok(Some(Some(V::Ref(0))));
+                        };
+                        pseudo_set(vm, this, P_HOLDER_CANVAS, V::Ref(c));
+                        c
+                    }
                 };
                 if crate::dbg_flag("OVELO_DRAWDBG") {
                     eprintln!(
