@@ -6537,6 +6537,43 @@ mod park_drain_tests {
     // Semaphore was fully inert: acquire/release no-ops, tryAcquire
     // always true, availablePermits always 1 — bounded-resource idioms
     // neither blocked nor bounded. Pin the counting semantics.
+    // allOf/anyOf minted never-completing futures.
+    #[test]
+    fn completable_future_allof_anyof_combine() {
+        let (bytes, _ix) = build(&[C {
+            ext: false, class: "Ltest/T;", sup: None, ifaces: &[], sfields: &[], ifields: &[], methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let cf = "Ljava/util/concurrent/CompletableFuture;";
+        let mk = |vm: &mut crate::Vm, k: i32| -> V {
+            let v = crate::jdk::boxed_integer(vm, k);
+            match crate::jdk::call(vm, cf, "completedFuture", "", &[v]) {
+                Ok(Some(Some(x))) => x,
+                _ => panic!(),
+            }
+        };
+        let a = mk(&mut vm, 1);
+        let b = mk(&mut vm, 2);
+        let arr = crate::jdk::arr(&mut vm, "Ljava/util/concurrent/CompletableFuture;", vec![a, b]);
+        let all = match crate::jdk::call(&mut vm, cf, "allOf", "", &[arr]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("allOf unresolved"),
+        };
+        match crate::jdk::call(&mut vm, cf, "isDone", "", &[all]) {
+            Ok(Some(Some(V::I32(1)))) => {}
+            _ => panic!("allOf over completed inputs must be done"),
+        }
+        let arr2 = crate::jdk::arr(&mut vm, "Ljava/util/concurrent/CompletableFuture;", vec![a, b]);
+        let any = match crate::jdk::call(&mut vm, cf, "anyOf", "", &[arr2]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("anyOf unresolved"),
+        };
+        match crate::jdk::call(&mut vm, cf, "join", "", &[any]) {
+            Ok(Some(Some(jv))) => assert!(matches!(jv, V::Ref(r) if r != 0), "anyOf join must yield a value"),
+            _ => panic!("anyOf join unresolved"),
+        }
+    }
+
     // thenCompose/handle fell through to the no-op fallback.
     #[test]
     fn completable_future_then_compose_and_handle_execute() {

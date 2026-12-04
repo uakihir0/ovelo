@@ -691,11 +691,54 @@ pub(crate) fn call(
                     }
                     Some(Some(fut))
                 }
-                "allOf" | "anyOf" | "failedFuture" => Some(Some(host(
-                    vm,
-                    "Ljava/util/concurrent/CompletableFuture;",
-                    HostState::Empty,
-                ))),
+                "allOf" | "anyOf" | "failedFuture" => {
+                    // Empty futures never completed — joins on combinator
+                    // results observed the future itself. Static args
+                    // carry no receiver: allOf/anyOf take the array in
+                    // args[0], failedFuture the throwable.
+                    let fut = host(
+                        vm,
+                        "Ljava/util/concurrent/CompletableFuture;",
+                        HostState::Empty,
+                    );
+                    if let V::Ref(fh) = fut {
+                        let (mut done, mut val) = (false, V::Ref(0));
+                        if name == "failedFuture" {
+                            // Completes exceptionally — track the failure
+                            // in P_DATA so exceptionally() can recover.
+                            pseudo_set(vm, fh, P_DATA, args.first().copied().unwrap_or(V::Ref(0)));
+                            done = true;
+                        } else if let Some(V::Ref(arr_h)) = args.first().copied() {
+                            let members = match vm.heap.get(arr_h) {
+                                Some(Obj::Array { data, .. }) => data.clone(),
+                                _ => vec![],
+                            };
+                            let states: Vec<(bool, V)> = members
+                                .iter()
+                                .map(|m| match m {
+                                    V::Ref(mh) => (
+                                        matches!(pseudo_get(vm, *mh, P_FUTURE_DONE), Some(V::I32(1))),
+                                        slot_of(vm, *mh).unwrap_or(V::Ref(0)),
+                                    ),
+                                    _ => (false, V::Ref(0)),
+                                })
+                                .collect();
+                            if name == "allOf" && states.iter().all(|(d, _)| *d) {
+                                done = true;
+                            } else if name == "anyOf" {
+                                if let Some((_, v)) = states.iter().find(|(d, _)| *d) {
+                                    done = true;
+                                    val = *v;
+                                }
+                            }
+                        }
+                        if done {
+                            slot_put(vm, fh, val);
+                            pseudo_set(vm, fh, P_FUTURE_DONE, V::I32(1));
+                        }
+                    }
+                    Some(Some(fut))
+                }
                 "get"
                 | "join"
                 | "getNow"
