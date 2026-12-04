@@ -3287,6 +3287,14 @@ impl Vm {
     /// bound-view tables) that the VM cannot see itself.
     pub fn collect_garbage(&mut self, extra_roots: &mut dyn Iterator<Item = u32>) -> usize {
         if self.depth != 0 || !self.stack.is_empty() || self.draining {
+            if crate::dbg_flag("OVELO_MEMDBG") {
+                eprintln!(
+                    "[gc] BLOCKED depth={} stack={} draining={}",
+                    self.depth,
+                    self.stack.len(),
+                    self.draining
+                );
+            }
             return 0;
         }
         let mut roots: Vec<u32> = Vec::new();

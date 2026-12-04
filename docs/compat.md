@@ -329,11 +329,16 @@ wrong for circular clips.
   `Iterator` 5.3k, `CombinedContext` 2.8k. The integer cache covers
   -128..127 through the main boxing path; most observed Integers are
   large-value keys/ids from compose internals, not cache misses.
-- Objects grow ~30/minute at idle with no collection — there is no GC;
-  accumulation is bounded in practice by workload steadiness (measured
-  RSS growth 2.7MB/2min over long idle runs). A garbage collector is
-  the structural fix and is out of scope for incremental work; recorded
-  here as the standing memory-footprint item.
+- CORRECTION (same day): a stop-the-world mark-sweep GC exists and
+  runs when `heap.len() >= gc_mark` (then re-marked at len x 1.5),
+  gated to between-dex-activations — the 131k idle objects are
+  post-GC survivors, i.e. mostly genuinely live or conservatively
+  rooted, not uncollected garbage. Idle growth ~30/minute is slow
+  enough that GC essentially never re-triggers at idle. The large RSS
+  footprint is therefore not explainable by guest-heap garbage and
+  must live outside the guest heap (dex bytecode arenas, string data,
+  wgpu/render resources) — the open memory question is RSS composition,
+  not collection.
 - K-9 navigation flake final word: re-run endpoint bisect with the
   corrected build command shows BOTH the pre-merge-batch commit and
   HEAD navigate successfully — the earlier all-fail streak was the
@@ -396,3 +401,31 @@ The MF fragment-state-machine/host-container leaf and its fix
 requirements stand as recorded in the app table above (dex fragment
 state machine never dispatches lifecycle; fix requires offset-level
 tracing or host-layer interception of androidx fragment transactions).
+
+### 2026-12-04 GC starvation — the real memory-footprint mechanism
+
+Direct measurement (OVELO_MEMDBG, tasks.org): the heap reaches 201k
+objects against a gc_mark of 65,536 — three times the collection
+threshold — yet ZERO collections ever run, because every collection
+attempt is blocked: `[gc] BLOCKED depth=10..11 stack=10..11` across
+all 1,895 frame-tick attempts in a 22s run, depth never reaching 0.
+
+Root cause: the interpreter is Rust-recursive — in-flight dex frames
+live in Rust stack locals, so `collect_garbage` correctly refuses to
+scan while `depth != 0`. But the workload never unwinds: the entire
+app lifetime executes inside a persistent dex activation chain (the
+frame tick itself runs nested 10-11 levels deep), so the
+between-activations window the GC requires NEVER occurs after
+startup. Heap growth is therefore unbounded during active use — this,
+not missing collection policy, is the 1.9GB RSS mechanism.
+
+What a fix requires (design options, all multi-session):
+(a) heap-allocate interpreter frames with VM-visible linkage (e.g.
+Rc-shared register files) so in-flight frames can be scanned as roots
+— correct but touches the hottest path (register access);
+(b) continuation-passing interpreter that unwinds the Rust stack at
+suspension points — full rewrite;
+(c) forced unwind-to-safe-point — breaks semantics.
+A nursery/pinned-generation variant is NOT sound here: in-flight
+frames can hold the only reference to objects of any age.
+Instrumentation: the `[gc] BLOCKED` diag is under OVELO_MEMDBG.
