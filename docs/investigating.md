@@ -505,3 +505,20 @@ matching by signature-shape plus call-site context. Evidence chain:
 counter hamburger hit → performClick fires (`La60` listener) → dex
 toggle executes → nothing visible because the settle shim's trigger
 never fires.
+
+## 2026-12-04 — K-9 first-level navigation now works; second level stalls at the suspension leaf
+
+Interactive verification (post overlay/composition fixes): K-9 welcome
+screen renders fully and clicking "Get started" navigates to the "Add
+Account" screen — K-9 icon + title, "Add an email account" filled
+button, "Sign in with Thundermail" outlined button, all correctly
+composed and positioned. This contradicts the earlier belief that even
+the first navigation was broken (#428's demotion evidence predates the
+overlay fixes). The boundary is now exact: FIRST navigation completes
+(synchronous state-driven recomposition works), but clicking "Add an
+email account" never advances even with repeated clicks and long waits —
+matching the precisely-bounded leaf documented in compat.md: continuations
+that suspend are never re-dispatched, so any navigation depending on a
+suspending coroutine stalls. The K-9 welcome→add-account transition is
+the cheapest live reproducer of the working-vs-stalling boundary: level
+1 = works, level 2 = suspension leaf.
