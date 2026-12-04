@@ -820,11 +820,16 @@ fn format_temporal(vm: &Vm, fmt: V, temporal: V) -> String {
 fn zoneddatetime_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     if matches!(name, "now" | "ofInstant" | "parse") {
         return Ok(match name {
-            "now" => Some(Some(host(
-                vm,
-                "Ljava/time/ZonedDateTime;",
-                HostState::Millis(now_ms() + host_tz_offset_ms(now_ms())),
-            ))),
+            "now" => {
+                if std::env::var("OVELO_TIMEDBG").is_ok() {
+                    eprintln!("[time] ZonedDateTime.now");
+                }
+                Some(Some(host(
+                    vm,
+                    "Ljava/time/ZonedDateTime;",
+                    HostState::Millis(now_ms() + host_tz_offset_ms(now_ms())),
+                )))
+            }
             "ofInstant" => Some(Some(host(
                 vm,
                 "Ljava/time/ZonedDateTime;",
@@ -1398,6 +1403,14 @@ fn localdate_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
                 )))
             }
             "of" => {
+                if std::env::var("OVELO_TIMEDBG").is_ok() {
+                    eprintln!(
+                        "[time] LocalDate.of y={} m={:?} d={}",
+                        i64v(args.first().copied().unwrap_or(V::I32(1970))),
+                        args.get(1),
+                        i64v(args.get(2).copied().unwrap_or(V::I32(1)))
+                    );
+                }
                 // of(year, month|Month, day) — month may be the enum.
                 let mv = match args.get(1) {
                     Some(V::Ref(h)) => month_of(vm, V::Ref(*h)) as i64,
