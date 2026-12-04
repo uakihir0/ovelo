@@ -8330,6 +8330,29 @@ fn uri_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     )
     .unwrap_or_default();
     Ok(match name {
+        // Content equality — Uri is a value type in every contract that
+        // matters (SAF persisted-permission comparisons, intent matching,
+        // map keys). Identity equality made two parses of the same string
+        // unequal, which keepassdx surfaces as "access revoked" when the
+        // grant list can never contain the database URI it was granted
+        // for.
+        "equals" => {
+            let other = args.get(1).copied().unwrap_or(V::Ref(0));
+            let other_text = match other {
+                V::Ref(h) if h != 0 => s(vm, h),
+                _ => None,
+            };
+            Some(Some(V::I32(
+                (!text.is_empty() && Some(&text) == other_text.as_ref()) as i32,
+            )))
+        }
+        "hashCode" => {
+            let mut h: i32 = 0;
+            for c in text.chars() {
+                h = h.wrapping_mul(31).wrapping_add(c as i32);
+            }
+            Some(Some(V::I32(h)))
+        }
         "parse" => Some(Some(host(
             vm,
             "Landroid/net/Uri;",
