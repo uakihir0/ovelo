@@ -241,6 +241,8 @@ const P_ITER_LASTV: u32 = u32::MAX - 53;
 // the backing map, not just the detached entry object.
 const P_ENTRY_MAP: u32 = u32::MAX - 916;
 const P_TREE_COMPARATOR: u32 = u32::MAX - 940;
+const P_JOINER_PREFIX: u32 = u32::MAX - 995;
+const P_JOINER_SUFFIX: u32 = u32::MAX - 996;
 
 /// Copy-on-write collections iterate the array as of iterator
 /// creation — never the live list (Java spec: the snapshot does not
@@ -518,22 +520,99 @@ pub(crate) fn call(
     } else if class == "Ljava/util/BitSet;" {
         bitset_call(vm, name, sig, args)
     } else if class == "Ljava/util/StringJoiner;" {
+        // Real joiner state: the constructor's delimiter/prefix/suffix
+        // live in pseudo fields — the hardcoded ", " delimiter produced
+        // wrong output for every non-comma joiner, and toString dropped
+        // prefix/suffix entirely.
+        let h = match args.first().copied() {
+            Some(V::Ref(h)) => h,
+            _ => 0,
+        };
         match name {
+            "<init>" => {
+                let delim = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0)))
+                    .unwrap_or_else(|| ",".into());
+                let dv = jstr(vm, &delim);
+                pseudo_set(vm, h, P_DATA, dv);
+                if args.len() > 2 {
+                    let pre = sv(vm, args.get(2).copied().unwrap_or(V::Ref(0)))
+                        .unwrap_or_default();
+                    let pv = jstr(vm, &pre);
+                    pseudo_set(vm, h, P_JOINER_PREFIX, pv);
+                }
+                if args.len() > 3 {
+                    let suf = sv(vm, args.get(3).copied().unwrap_or(V::Ref(0)))
+                        .unwrap_or_default();
+                    let svv = jstr(vm, &suf);
+                    pseudo_set(vm, h, P_JOINER_SUFFIX, svv);
+                }
+                Some(None)
+            }
             "add" => {
-                let h = match args[0] {
-                    V::Ref(h) => h,
-                    _ => 0,
-                };
-                let add = sv(vm, args[1]).unwrap_or_default();
+                let add = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+                let delim = pseudo_get(vm, h, P_DATA)
+                    .and_then(|v| sv(vm, v))
+                    .unwrap_or_else(|| ",".into());
                 if let Some(Obj::Host {
                     state: HostState::StrBuf(b),
                     ..
                 }) = vm.heap.get_mut(h)
                 {
                     if !b.is_empty() {
-                        b.push_str(", ");
+                        b.push_str(&delim);
                     }
                     b.push_str(&add);
+                }
+                Some(Some(args[0]))
+            }
+            "toString" => {
+                let body = match vm.heap.get(h) {
+                    Some(Obj::Host {
+                        state: HostState::StrBuf(b),
+                        ..
+                    }) => b.clone(),
+                    _ => String::new(),
+                };
+                let pre = pseudo_get(vm, h, P_JOINER_PREFIX)
+                    .and_then(|v| sv(vm, v))
+                    .unwrap_or_default();
+                let suf = pseudo_get(vm, h, P_JOINER_SUFFIX)
+                    .and_then(|v| sv(vm, v))
+                    .unwrap_or_default();
+                // Empty joiner: prefix+suffix only when both are set
+                // (Java contract: emptyValue defaults to prefix+suffix).
+                let out = if body.is_empty() && (pre.is_empty() && suf.is_empty()) {
+                    body
+                } else {
+                    format!("{pre}{body}{suf}")
+                };
+                Some(Some(jstr(vm, &out)))
+            }
+            "merge" => {
+                let other = match args.get(1).copied() {
+                    Some(V::Ref(oh)) if oh != 0 => match vm.heap.get(oh) {
+                        Some(Obj::Host {
+                            state: HostState::StrBuf(b),
+                            ..
+                        }) => b.clone(),
+                        _ => String::new(),
+                    },
+                    _ => String::new(),
+                };
+                if !other.is_empty() {
+                    let delim = pseudo_get(vm, h, P_DATA)
+                        .and_then(|v| sv(vm, v))
+                        .unwrap_or_else(|| ",".into());
+                    if let Some(Obj::Host {
+                        state: HostState::StrBuf(b),
+                        ..
+                    }) = vm.heap.get_mut(h)
+                    {
+                        if !b.is_empty() {
+                            b.push_str(&delim);
+                        }
+                        b.push_str(&other);
+                    }
                 }
                 Some(Some(args[0]))
             }
@@ -6320,6 +6399,46 @@ mod park_drain_tests {
     // Semaphore was fully inert: acquire/release no-ops, tryAcquire
     // always true, availablePermits always 1 — bounded-resource idioms
     // neither blocked nor bounded. Pin the counting semantics.
+    // StringJoiner hardcoded a ", " delimiter and dropped
+    // prefix/suffix: joiners built with any other delimiter produced
+    // wrong output, and bracketed joiners lost their brackets.
+    #[test]
+    fn string_joiner_honors_delimiter_prefix_suffix() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ltest/T;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let joiner = V::Ref(vm.alloc_host(
+            "Ljava/util/StringJoiner;",
+            crate::value::HostState::StrBuf(String::new()),
+        ));
+        let call = |vm: &mut Vm, name: &str, args: &[V]| {
+            let mut a = vec![joiner];
+            a.extend_from_slice(args);
+            crate::jdk::call(vm, "Ljava/util/StringJoiner;", name, "", &a)
+        };
+        let js = |vm: &mut Vm, t: &str| crate::jdk::jstr(vm, t);
+        // StringJoiner("|", "[", "]")
+        let d = js(&mut vm, "|");
+        let pre = js(&mut vm, "[");
+        let suf = js(&mut vm, "]");
+        let _ = call(&mut vm, "<init>", &[d, pre, suf]);
+        let x = js(&mut vm, "a");
+        let y = js(&mut vm, "b");
+        let _ = call(&mut vm, "add", &[x]);
+        let _ = call(&mut vm, "add", &[y]);
+        match call(&mut vm, "toString", &[]) {
+            Ok(Some(Some(out))) => assert_eq!(crate::jdk::sv(&vm, out).as_deref(), Some("[a|b]")),
+            _ => panic!("toString unresolved"),
+        }
+    }
+
     #[test]
     fn semaphore_counts_permits() {
         let (bytes, _ix) = build(&[C {
