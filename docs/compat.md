@@ -1543,3 +1543,10 @@ canonical pixels maintained.
 store() was a silent no-op — settings persistence round trips came back
 empty. Now writes key=value lines (ISO-8859-1) per contract; round-trips
 through load. 136/136 dexrt green, canonical pixels maintained.
+
+## Arrays.compare/mismatch (correctness)
+
+Constant 0 collapsed every array-keyed ordering to "equal". Now
+lexicographic per Java 9+ contract (unsigned for byte/char/short
+elements); mismatch returns first differing index. 137/137 dexrt
+green, canonical pixels maintained.
