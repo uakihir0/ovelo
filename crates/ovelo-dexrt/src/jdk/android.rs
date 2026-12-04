@@ -14072,10 +14072,14 @@ fn handler_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             }
             if crate::dbg_flag("OVELO_POSTDBG") {
                 eprintln!(
-                    "[postdbg] {name} argc={} a0ref={} a1ref={}",
+                    "[postdbg] {name} argc={} a0ref={} a1ref={} cls={}",
                     args.len(),
                     matches!(args.first(), Some(V::Ref(_))),
-                    matches!(args.get(1), Some(V::Ref(_)))
+                    matches!(args.get(1), Some(V::Ref(_))),
+                    match args.get(1) {
+                        Some(V::Ref(r)) => crate::jdk::class_of(vm, V::Ref(*r)),
+                        _ => String::new(),
+                    }
                 );
             }
             if let Some(r) = args

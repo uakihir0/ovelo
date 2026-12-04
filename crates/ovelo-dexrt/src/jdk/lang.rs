@@ -4344,6 +4344,9 @@ fn reflect_call(
                     let obj = args.get(1).copied().unwrap_or(V::Ref(0));
                     let raw = args.get(2).copied().unwrap_or(V::Ref(0));
                     let v = vm.coerce_field_value(fid as crate::GIdx, raw);
+                    if crate::dbg_flag("OVELO_SETDBG") {
+                        eprintln!("[setdbg] {owner}.{member} fid={fid} obj={obj:?}");
+                    }
                     if let V::Ref(oh) = obj {
                         if let Some(f) = fields_mut(vm, oh) {
                             f.insert(fid, v);
