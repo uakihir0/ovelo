@@ -1702,3 +1702,21 @@ unchanged, 166/166 dexrt tests green.
   missed every bucket. `counting` returned a bare primitive where the
   contract is a boxed Long. `toMap` silently overwrote duplicate keys;
   the merge function now resolves them.
+
+### dexrt silent-behavior sweep (continuation, 2026-12-05)
+
+- **`Pattern.compile(regex, flags)`**: the flags bitmask was silently
+  dropped — `CASE_INSENSITIVE` patterns matched case-sensitively, so
+  protocol keyword and extension-filter searches missed. The flags now
+  translate to inline regex flags, and the Pike-VM engine understands
+  the `(?i)` prefix with ASCII case folding in both `Char` and `Class`
+  instructions.
+- **Uncaught exception handler chain**: `setDefaultUncaughtExceptionHandler`
+  /`setUncaughtExceptionHandler` were no-ops, the default getter always
+  answered null and the thread getter returned a placeholder whose
+  `uncaughtException` dispatch was a void stub — crash reporters
+  installed nothing and thread deaths never reached dex handlers. The
+  default is now stored on the VM and the per-thread handler in a
+  pseudo field; lookup order is per-thread, then default, then the
+  placeholder fallback (which still prevents the death report itself
+  from NPE-masking the original exception).
