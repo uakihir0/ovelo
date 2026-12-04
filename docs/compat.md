@@ -481,3 +481,21 @@ further symptom-level work.
   Object-typed signature requires — the raw-scalar version broke
   virtual dispatch for RecyclerView item-animator alpha reads;
   shadowed duplicate arm removed (compiler-warning-driven).
+
+### 2026-12-04 formatter verdict + idle census follow-up
+
+- **Formatter proven correct in the live app**: MF renders `%,…` in
+  the volume subtitle in some runs, but OVELO_FMTDBG shows the exact
+  format call producing "10.73 GB free of 122.51 GB" correctly —
+  `%1$s free of %2$s` with real statfs values. The raw-template
+  display is a binding-update staleness instance of the frozen
+  recomposition/fragment leaf, not a formatting defect. Positional
+  grouping (`%1$,d`) and positional float precision (`%1$.2f`) forms
+  are pinned by regression tests.
+- **Idle heap census after the cache batch** (tasks.org): Integer
+  stable at 28,582 across snapshots — the cache holds. Heap still
+  grows ~200 objects per idle-second from animation-loop churn
+  (transient iterators/pairs accumulate since nothing is ever
+  collected); total 109k vs 131k pre-batch. This growth rate is the
+  measurable cost of GC starvation and is only fixable with the
+  suspension-unwind redesign — recorded, not re-attempted here.
