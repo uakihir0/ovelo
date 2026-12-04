@@ -1231,3 +1231,15 @@ optimization; GC work is closed unless a workload shows otherwise.
 Verified: 111/111 dexrt tests green incl.
 `gc_scan_cache_invalidates_on_resume_generation` (stale-cache reuse and
 post-resume re-rooting both pinned); canonical pixels unchanged.
+
+## Collections comparator overloads (correctness)
+
+`Collections.binarySearch(List, key, comparator)`, `min(c, cmp)` and
+`max(c, cmp)` silently used natural ordering even when a Comparator was
+passed — wrong insertion encodings and wrong winners on custom-ordered
+collections (e.g. priority queues copied into lists, reverse-order
+searches). All three now thread the comparator through the same
+`call_virtual compare` path `Collections.sort` already used. Regression
+test pins the behavior with a constant-comparator dex class whose
+results diverge observably from natural ordering. 112/112 dexrt green,
+canonical pixels maintained.
