@@ -4432,8 +4432,22 @@ fn parse_date_pattern_lenient(pat: &str, text: &str, lenient: bool) -> Option<i6
         }
         pi += n;
     }
-    let ranges_ok = (1..=12).contains(&mo)
-        && (lenient || ((1..=31).contains(&d) && (0..=23).contains(&h) && (0..=59).contains(&mi) && (0..=59).contains(&sec)));
+    // Lenient mode rolls out-of-range fields over per java.util.Calendar
+    // semantics: the civil-day formula is linear in the day argument (so
+    // day 45 flows into the next month on its own), but the month must
+    // be normalized into 1..=12 first, carrying into the year. Strict
+    // mode validates every field range instead.
+    let (y, mo, ranges_ok) = if lenient {
+        let m0 = mo - 1;
+        (y + m0.div_euclid(12), m0.rem_euclid(12) + 1, true)
+    } else {
+        let ok = (1..=12).contains(&mo)
+            && (1..=31).contains(&d)
+            && (0..=23).contains(&h)
+            && (0..=59).contains(&mi)
+            && (0..=59).contains(&sec);
+        (y, mo, ok)
+    };
     ranges_ok.then(|| {
         if h12 {
             h %= 12;
@@ -9699,5 +9713,70 @@ mod format_tests {
             "2023-11-14 22:13:20"
         );
         assert_eq!(simple_format(&mut vm, "%d", &[V::I32(42)]), "42");
+    }
+}
+
+#[cfg(test)]
+mod sdf_tests {
+    use super::*;
+    use ovelo_dex::testdex::*;
+
+    fn vm_with_sdf() -> (Vm, u32) {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ljava/text/SimpleDateFormat;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let h = match host(&mut vm, "Ljava/text/SimpleDateFormat;", HostState::StrBuf("yyyy-MM-dd".into())) {
+            V::Ref(h) => h,
+            _ => panic!(),
+        };
+        (vm, h)
+    }
+
+    #[test]
+    fn parse_throws_on_pattern_mismatch() {
+        let (mut vm, h) = vm_with_sdf();
+        let bad = jstr(&mut vm, "not a date");
+        let r = format_call(&mut vm, "parse", &[V::Ref(h), bad]);
+        assert!(r.is_err(), "1-arg parse must throw ParseException on mismatch");
+        // ParsePosition overload reports null instead of throwing.
+        let r2 = format_call(&mut vm, "parse", &[V::Ref(h), bad, V::Ref(0)]);
+        match r2 {
+            Ok(Some(Some(V::Ref(0)))) => {}
+            _ => panic!("ParsePosition overload must yield null on failure"),
+        }
+    }
+
+    #[test]
+    fn parse_valid_date_succeeds() {
+        let (mut vm, h) = vm_with_sdf();
+        let good = jstr(&mut vm, "2024-01-15");
+        let r = format_call(&mut vm, "parse", &[V::Ref(h), good]);
+        match r {
+            Ok(Some(Some(V::Ref(x)))) if x != 0 => {}
+            _ => panic!("valid date must parse"),
+        }
+    }
+
+    #[test]
+    fn strict_lenient_false_rejects_out_of_range() {
+        let (mut vm, h) = vm_with_sdf();
+        pseudo_set(&mut vm, h, P_LENIENT, V::I32(0));
+        let bad = jstr(&mut vm, "2024-13-45");
+        let r = format_call(&mut vm, "parse", &[V::Ref(h), bad]);
+        assert!(r.is_err(), "strict parse must reject month 13 day 45");
+        // lenient (default) accepts and rolls over
+        pseudo_set(&mut vm, h, P_LENIENT, V::I32(1));
+        let r2 = format_call(&mut vm, "parse", &[V::Ref(h), bad]);
+        match r2 {
+            Ok(Some(Some(V::Ref(x)))) if x != 0 => {}
+            _ => panic!("lenient parse must roll over out-of-range fields"),
+        }
     }
 }
