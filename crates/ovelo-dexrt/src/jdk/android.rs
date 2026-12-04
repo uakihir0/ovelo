@@ -17082,7 +17082,7 @@ mod host_field_tests {
         );
         match r {
             Ok(Some(Some(v))) if v == uri => {}
-            other => panic!("insert did not route to provider"),
+            _ => panic!("insert did not route to provider"),
         }
         // delete routes and returns the provider's count
         let r = crate::jdk::call(
@@ -17094,7 +17094,7 @@ mod host_field_tests {
         );
         match r {
             Ok(Some(Some(V::I32(1)))) => {}
-            other => panic!("delete did not route to provider"),
+            _ => panic!("delete did not route to provider"),
         }
         // unregistered authority falls back without crashing
         let other_uri = jstr(&mut vm, "content://unknown.auth/x");
@@ -17107,7 +17107,7 @@ mod host_field_tests {
         );
         match r {
             Ok(Some(Some(V::I32(0)))) => {}
-            other => panic!("unregistered authority must yield 0"),
+            _ => panic!("unregistered authority must yield 0"),
         }
     }
 
