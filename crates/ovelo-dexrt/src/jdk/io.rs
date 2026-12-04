@@ -3908,11 +3908,33 @@ fn simple_format_impl(vm: &mut Vm, fmt: &str, args: &[V]) -> String {
                     (1u64 << bits) - 1
                 };
                 let u = (n as u64) & mask;
-                match conv {
+                let digits = match conv {
                     'x' => format!("{u:0width$x}"),
                     'X' => format!("{u:0width$X}"),
                     'o' => format!("{u:0width$o}"),
                     _ => format!("{n:0width$}"),
+                };
+                // `%,d` grouping: comma-separated thousands — file sizes
+                // and counters across Android UIs use it. Applied only to
+                // decimal output; hex/octal grouping is not a Java form.
+                if width_spec.contains(',') && conv == 'd' {
+                    let neg = digits.starts_with('-');
+                    let body = digits.trim_start_matches('-');
+                    let mut grouped = String::new();
+                    for (k, ch) in body.chars().enumerate() {
+                        let remaining = body.len() - k;
+                        if k > 0 && remaining % 3 == 0 && ch.is_ascii_digit() {
+                            grouped.push(',');
+                        }
+                        grouped.push(ch);
+                    }
+                    if neg {
+                        format!("-{grouped}")
+                    } else {
+                        grouped
+                    }
+                } else {
+                    digits
                 }
             }
             'f' | 'e' | 'g' | 'a' => {
@@ -9115,5 +9137,34 @@ mod datainput_tests {
             }
             _ => panic!("group must answer the matched text"),
         }
+    }
+}
+
+#[cfg(test)]
+mod format_tests {
+    use super::*;
+
+    // `%,d` grouping: thousands separators in decimal output — file
+    // sizes and counters across Android UIs use it; without the flag
+    // support the comma was silently dropped from width parsing.
+    #[test]
+    fn format_grouping_flag_separates_thousands() {
+        let c = ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        };
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[c]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let out = simple_format(&mut vm, "%,d bytes", &[V::I32(1234567)]);
+        assert_eq!(out, "1,234,567 bytes");
+        let small = simple_format(&mut vm, "%,d", &[V::I32(123)]);
+        assert_eq!(small, "123");
+        let plain = simple_format(&mut vm, "%d", &[V::I32(1234567)]);
+        assert_eq!(plain, "1234567");
     }
 }
