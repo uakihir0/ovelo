@@ -96,6 +96,7 @@ const P_IMAGE_PLACEHOLDER: u32 = u32::MAX - 30;
 /// Internal popup state: root view attached over the activity and the
 /// ListPopupWindow/row position carried by synthetic row listeners.
 const P_POPUP_ROOT: u32 = u32::MAX - 31;
+const P_DIALOG_FULLWINDOW: u32 = u32::MAX - 32;
 const P_POPUP_OWNER: u32 = u32::MAX - 32;
 const P_POPUP_POS: u32 = u32::MAX - 33;
 /// Overflow popup whose rows were compressed to fit the available height.
@@ -18613,6 +18614,10 @@ fn dialog_root_for_view(vm: &Vm, view: u32) -> Option<(u32, u32)> {
     None
 }
 
+pub(crate) fn layout_dialog_root_pub(vm: &mut Vm, dialog: u32, root: u32) {
+    layout_dialog_root(vm, dialog, root);
+}
+
 fn layout_dialog_root(vm: &mut Vm, dialog: u32, root: u32) {
     if std::env::var("OVELO_POPDBG").is_ok() {
         eprintln!("[popdbg] layout_dialog_root dialog={dialog} root={root}");
@@ -18639,8 +18644,17 @@ fn layout_dialog_root(vm: &mut Vm, dialog: u32, root: u32) {
     vm.view_roots.retain(|r| *r != root);
     vm.view_roots.push(root);
     let (ww, wh) = vm.window_size;
-    let max_width = (ww - 32).clamp(240, 680).min(ww);
-    let max_height = (wh * 3 / 5).clamp(160, 460).min(wh);
+    let fullwindow = pint(vm, root, P_DIALOG_FULLWINDOW) != 0;
+    let max_width = if fullwindow {
+        ww
+    } else {
+        (ww - 32).clamp(240, 680).min(ww)
+    };
+    let max_height = if fullwindow {
+        wh
+    } else {
+        (wh * 3 / 5).clamp(160, 460).min(wh)
+    };
     let spec_w = (0x8000_0000u32 as i32) | max_width;
     let spec_h = (0x8000_0000u32 as i32) | max_height;
     let _ = vm.call_virtual(root, "measure", &[V::I32(spec_w), V::I32(spec_h)]);
@@ -18690,8 +18704,11 @@ fn layout_dialog_root(vm: &mut Vm, dialog: u32, root: u32) {
     if std::env::var("OVELO_POPDBG").is_ok() {
         eprintln!("[popdbg] dialog layout ww={ww} wh={wh} measured_w={measured_w} measured_h={measured_h} width={width} height={height}");
     }
-    let x = ((ww - width) / 2).max(0);
-    let y = ((wh - height) / 2).max(0);
+    let (x, y) = if fullwindow {
+        (0, 0)
+    } else {
+        (((ww - width) / 2).max(0), ((wh - height) / 2).max(0))
+    };
     let pl = pint(vm, parent, P_LEFT);
     let pt = pint(vm, parent, P_TOP);
     frame_set(vm, root, x - pl, y - pt, x - pl + width, y - pt + height);
@@ -19044,27 +19061,43 @@ pub(crate) fn dialog_show(vm: &mut Vm, dialog: u32) {
     // execute that decor construction, so give the content its opaque
     // panel explicitly; otherwise transparent list rows draw directly
     // over the activity behind them.
-    let root = match pseudo_get(vm, dialog, P_DIALOG_PANEL) {
-        Some(V::Ref(p)) if p != 0 => p,
-        _ => {
-            let p = vm.alloc_host("Landroid/widget/LinearLayout;", HostState::Empty);
-            pseudo_set(vm, p, P_IS_VIEW, V::I32(1));
-            pseudo_set(vm, p, P_IS_GROUP, V::I32(1));
-            pseudo_set(vm, p, P_ORIENTATION, V::I32(1));
-            pseudo_set(vm, p, P_PAD_L, V::I32(if has_app_content { 4 } else { 20 }));
-            pseudo_set(vm, p, P_PAD_T, V::I32(12));
-            pseudo_set(vm, p, P_PAD_R, V::I32(if has_app_content { 4 } else { 20 }));
-            pseudo_set(vm, p, P_PAD_B, V::I32(8));
-            let bg = crate::theme_color_apk(vm, 0x0101_0054)
-                .or_else(|| crate::theme_color_named(vm, "colorSurface"))
-                .or_else(|| crate::theme_color_named(vm, "colorBackground"))
-                .or_else(|| crate::theme_color(vm, 0x0101_0054))
-                .unwrap_or(0xffff_ffffu32) as i32;
-            pseudo_set(vm, p, P_BGCOLOR, V::I32(bg));
-            pseudo_set(vm, dialog, P_DIALOG_PANEL, V::Ref(p));
-            p
+    // Compose dialog content is a self-composing dex view that draws its
+    // own scrim, positioning and surface: wrapping it in the legacy panel
+    // squeezes it into a centered box it was never laid out for. Hand
+    // such content the full window instead, as the real dialog window
+    // would.
+    let direct = !matches!(vm.heap.get(content), Some(crate::value::Obj::Host { .. }));
+    let root = if direct {
+        content
+    } else {
+        match pseudo_get(vm, dialog, P_DIALOG_PANEL) {
+            Some(V::Ref(p)) if p != 0 => p,
+            _ => {
+                let p = vm.alloc_host("Landroid/widget/LinearLayout;", HostState::Empty);
+                pseudo_set(vm, p, P_IS_VIEW, V::I32(1));
+                pseudo_set(vm, p, P_IS_GROUP, V::I32(1));
+                pseudo_set(vm, p, P_ORIENTATION, V::I32(1));
+                pseudo_set(vm, p, P_PAD_L, V::I32(if has_app_content { 4 } else { 20 }));
+                pseudo_set(vm, p, P_PAD_T, V::I32(12));
+                pseudo_set(vm, p, P_PAD_R, V::I32(if has_app_content { 4 } else { 20 }));
+                pseudo_set(vm, p, P_PAD_B, V::I32(8));
+                let bg = crate::theme_color_apk(vm, 0x0101_0054)
+                    .or_else(|| crate::theme_color_named(vm, "colorSurface"))
+                    .or_else(|| crate::theme_color_named(vm, "colorBackground"))
+                    .or_else(|| crate::theme_color(vm, 0x0101_0054))
+                    .unwrap_or(0xffff_ffffu32) as i32;
+                pseudo_set(vm, p, P_BGCOLOR, V::I32(bg));
+                pseudo_set(vm, dialog, P_DIALOG_PANEL, V::Ref(p));
+                p
+            }
         }
     };
+    if direct {
+        pseudo_set(vm, root, P_DIALOG_FULLWINDOW, V::I32(1));
+        if !vm.fullwindow_dialogs.iter().any(|(_, r)| *r == root) {
+            vm.fullwindow_dialogs.push((dialog, root));
+        }
+    }
     if let Some(V::Ref(old_title)) = pseudo_get(vm, dialog, P_DIALOG_TITLE_VIEW) {
         if old_title != 0 {
             detach(vm, root, V::Ref(old_title), false);
@@ -19210,6 +19243,7 @@ pub(crate) fn dialog_show(vm: &mut Vm, dialog: u32) {
 
 /// Remove the overlay attached by `dialog_show`.
 pub(crate) fn dialog_dismiss(vm: &mut Vm, dialog: u32) {
+    vm.fullwindow_dialogs.retain(|(d, _)| *d != dialog);
     let Some(V::Ref(root)) = pseudo_get(vm, dialog, P_POPUP_ROOT) else {
         return;
     };

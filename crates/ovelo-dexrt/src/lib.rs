@@ -375,6 +375,10 @@ pub struct Vm {
     /// Root of the tree that owns each activity's content frame —
     /// appcompat's real decor when it built one dex-side.
     pub(crate) decor_roots: HashMap<u32, u32>,
+    /// Shown full-window dialog (dialog, root) pairs — compose dialogs
+    /// need re-layout once their asynchronous composition settles.
+    pub(crate) fullwindow_dialogs: Vec<(u32, u32)>,
+    pub(crate) fullwindow_dialog_tick: u32,
     /// The frame `setContentView` attaches into, per window owner —
     /// the frame that last wore `android.R.id.content`. AppCompat's
     /// ensureSubDecor calls `frameworkFrame.setId(NO_ID)` before it
@@ -1290,6 +1294,8 @@ impl Vm {
             cur_activity: 0,
             content_views: HashMap::new(),
             decor_roots: HashMap::new(),
+            fullwindow_dialogs: Vec::new(),
+            fullwindow_dialog_tick: 0,
             content_frames: HashMap::new(),
             window_size: (720, 1280),
             touch_gesture_down_time: -1,
@@ -4016,6 +4022,16 @@ impl Vm {
         );
         for v in views {
             self.view_set_frame(v, 0, 0, w, h);
+        }
+        // Compose dialog content composes asynchronously after show();
+        // the show-time measure cannot see real sizes, so re-layout
+        // these windows periodically as composition settles.
+        self.fullwindow_dialog_tick = self.fullwindow_dialog_tick.wrapping_add(1);
+        if self.fullwindow_dialog_tick % 15 == 0 {
+            let pairs = self.fullwindow_dialogs.clone();
+            for (dialog, root) in pairs {
+                jdk::view::layout_dialog_root_pub(self, dialog, root);
+            }
         }
     }
 
