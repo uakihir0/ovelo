@@ -959,6 +959,9 @@ pub struct Vm {
     /// ContentResolver-registered content observers:
     /// (uri, observer handle, notify-for-descendants).
     pub content_observers: Vec<(String, u32, bool)>,
+    /// Manifest `<meta-data>` entries: (owner, name, value) — owner is
+    /// the qualified activity name or "" for application-scoped entries.
+    pub manifest_meta_data: Vec<(String, String, ovelo_apk::manifest::Value)>,
 }
 
 /// Permissions Android grants automatically at install time
@@ -1511,6 +1514,7 @@ impl Vm {
             class_mirrors: HashMap::new(),
             granted_permissions: hashbrown::HashSet::new(),
             content_observers: Vec::new(),
+            manifest_meta_data: Vec::new(),
         };
         // Android creates the app-private sandbox before any application
         // code runs. Do the same independent of which Context wrapper the

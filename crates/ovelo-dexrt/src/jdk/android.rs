@@ -10338,7 +10338,30 @@ fn context_call(
                 })
                 .unwrap_or(args[0]),
         )),
-        "getApplicationInfo" | "getActivityInfo" => Some(Some(app_info(vm))),
+        "getApplicationInfo" => Some(Some(app_info(vm))),
+        "getActivityInfo" => {
+            // Per-component ActivityInfo: name/packageName plus the
+            // activity-scoped manifest <meta-data> bundle.
+            let h = match host(vm, "Landroid/content/pm/ActivityInfo;", HostState::Empty) {
+                V::Ref(h) => h,
+                _ => unreachable!(),
+            };
+            let pkg = vm.guest_package.clone().unwrap_or_else(|| "app".into());
+            let pkg_v = jstr(vm, &pkg);
+            pseudo_set(vm, h, P_COMPONENT, pkg_v);
+            let dotted = component_class_key(vm, args.get(1).copied().unwrap_or(V::Ref(0)))
+                .map(|d| {
+                    d.trim_start_matches('L')
+                        .trim_end_matches(';')
+                        .replace('/', ".")
+                })
+                .unwrap_or_default();
+            let name_v = jstr(vm, &dotted);
+            pseudo_set(vm, h, P_DATA, name_v);
+            let bundle = meta_bundle(vm, &dotted);
+            pseudo_set(vm, h, P_METABUNDLE, bundle);
+            Some(Some(V::Ref(h)))
+        }
         "getContentResolver" => Some(Some(host(
             vm,
             "Landroid/content/ContentResolver;",
@@ -15954,7 +15977,38 @@ fn app_info(vm: &mut Vm) -> V {
         let cv = jstr(vm, &cls);
         pseudo_set(vm, h, crate::jdk::P_APPCLASS, cv);
     }
+    let bundle = meta_bundle(vm, "");
+    pseudo_set(vm, h, P_METABUNDLE, bundle);
     V::Ref(h)
+}
+
+/// Pseudo key for the manifest `<meta-data>` Bundle attached to
+/// ApplicationInfo/ActivityInfo host objects.
+pub(crate) const P_METABUNDLE: u32 = u32::MAX - 1020;
+
+/// Build a Bundle of the manifest `<meta-data>` entries belonging to
+/// `owner` ("" selects application-scoped entries).
+pub(crate) fn meta_bundle(vm: &mut Vm, owner: &str) -> V {
+    use ovelo_apk::manifest::Value as MV;
+    let mut entries: Vec<(V, V)> = Vec::new();
+    let owned: Vec<(String, MV)> = vm
+        .manifest_meta_data
+        .iter()
+        .filter(|(o, _, _)| o == owner)
+        .map(|(_, n, v)| (n.clone(), v.clone()))
+        .collect();
+    for (name, value) in owned {
+        let key = jstr(vm, &name);
+        let v = match value {
+            MV::Str(s) => jstr(vm, &s),
+            MV::Int(i) => V::I32(i as i32),
+            MV::Bool(b) => V::I32(b as i32),
+            MV::Reference(r) => V::I32(r as i32),
+            _ => continue,
+        };
+        entries.push((key, v));
+    }
+    host(vm, "Landroid/os/Bundle;", HostState::Map(entries))
 }
 
 /// `SharedPreferences` host object interned per file name — Android
@@ -16926,6 +16980,56 @@ mod host_field_tests {
     }
     use ovelo_dex::testdex::*;
     use hashbrown::HashMap;
+
+    #[test]
+    fn manifest_meta_data_bundle_per_owner() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        use ovelo_apk::manifest::Value as MV;
+        vm.manifest_meta_data = vec![
+            (String::new(), "app.key".into(), MV::Str("secret".into())),
+            (String::new(), "app.flag".into(), MV::Bool(true)),
+            ("com.test.app.MainActivity".into(), "act.key".into(), MV::Int(42)),
+        ];
+        // application bundle carries only application-scoped entries
+        let app = meta_bundle(&mut vm, "");
+        let entries = match app {
+            V::Ref(h) => match vm.heap.get(h) {
+                Some(Obj::Host { state: HostState::Map(e), .. }) => e.clone(),
+                _ => panic!("app bundle not a map"),
+            },
+            _ => panic!("app bundle not a ref"),
+        };
+        assert_eq!(entries.len(), 2, "application entries only: {entries:?}");
+        let lookup = |entries: &[(V, V)], vm: &Vm, want: &str| -> Option<V> {
+            entries.iter().find(|(k, _)| sv(vm, *k).as_deref() == Some(want)).map(|(_, v)| *v)
+        };
+        assert!(matches!(lookup(&entries, &vm, "app.key"), Some(V::Ref(_))));
+        assert!(matches!(lookup(&entries, &vm, "app.flag"), Some(V::I32(1))));
+        // activity bundle carries only that activity's entries
+        let act = meta_bundle(&mut vm, "com.test.app.MainActivity");
+        let entries = match act {
+            V::Ref(h) => match vm.heap.get(h) {
+                Some(Obj::Host { state: HostState::Map(e), .. }) => e.clone(),
+                _ => panic!("act bundle not a map"),
+            },
+            _ => panic!("act bundle not a ref"),
+        };
+        assert_eq!(entries.len(), 1);
+        assert!(matches!(lookup(&entries, &vm, "act.key"), Some(V::I32(42))));
+        // app_info carries the application bundle on its pseudo
+        let info = app_info(&mut vm);
+        let V::Ref(ih) = info else { panic!("no app info") };
+        assert!(pseudo_get(&vm, ih, P_METABUNDLE).is_some(), "app_info must carry metaData bundle");
+    }
 
     // Regression test for the parseColor strictness fix: malformed hex
     // threw away the error and returned opaque black, making broken

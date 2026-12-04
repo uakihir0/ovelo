@@ -2108,6 +2108,7 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                 // normal-level; the rest stay denied until the app
                 // calls requestPermissions.
                 v.grant_manifest_permissions(&info.manifest.permissions);
+                v.manifest_meta_data = info.manifest.meta_data.clone();
                 if std::env::var_os("OVELO_NO_AOT").is_none() {
                     v.enable_aot();
                 }
