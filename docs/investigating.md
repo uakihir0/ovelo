@@ -1140,3 +1140,20 @@ attr (view.rs ~12419) and setId has a host arm; find_in_tree compares
 view_id correctly. Verification point (a) is therefore structurally
 implemented — if validation reads empty passwords the cause is more
 likely the getText path (b) or coroutine continuation (c).
+
+## cont.289 — getText path structurally sound; prime suspect converges to coroutine continuation
+
+getText (view.rs ~5400) reads P_TEXT — the same pseudo the insertion
+writes — and every call re-syncs the cached SpannableStringBuilder
+StrBuf from current P_TEXT, so there is no editable-staleness leaf.
+Verification points (a) findViewById and (b) getText are both
+structurally sound. The validation-failure leaf therefore converges on
+(c): validateAndApprove's outcome must travel back through
+LiveData/coroutine to confirmMainCredential — the same
+coroutine-resumption health question behind the orgzly navigation leaf
+(#473). UNIFYING HYPOTHESIS: dex coroutine continuations that should
+fire on the main dispatcher after a ViewModel/suspend computation are
+the single remaining leaf for BOTH apps' post-interaction silence.
+NEXT PROBE: mtrace the coroutine machinery (kotlinx/coroutines +
+keepass viewmodel classes) in the post-OK window — does
+confirmMainCredential or the viewmodel scope ever execute?
