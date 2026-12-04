@@ -903,14 +903,21 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
                 )
             };
             let n = sv(vm, args[other_idx]).unwrap_or_default();
-            let a: Vec<char> = t.chars().skip(to).take(len).collect();
-            let b: Vec<char> = n.chars().skip(oo).take(len).collect();
-            let eq = if ic {
-                a.iter()
-                    .flat_map(|c| c.to_lowercase())
-                    .eq(b.iter().flat_map(|c| c.to_lowercase()))
-            } else {
-                a == b
+            // Offsets and len are UTF-16 code units — compare on the
+            // encoded units (BMP case folding per unit, like Java's
+            // char-level comparison).
+            let au: Vec<u16> = t.encode_utf16().collect();
+            let bu: Vec<u16> = n.encode_utf16().collect();
+            let in_range = to.checked_add(len).is_some_and(|e| e <= au.len())
+                && oo.checked_add(len).is_some_and(|e| e <= bu.len());
+            let eq = in_range && {
+                let a = &au[to..to + len];
+                let b = &bu[oo..oo + len];
+                if ic {
+                    a.iter().map(|u| u16_lower(*u)).eq(b.iter().map(|u| u16_lower(*u)))
+                } else {
+                    a == b
+                }
             };
             Some(V::I32(eq as i32))
         }
@@ -1160,6 +1167,13 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
 /// Indexes past the end clamp to the end; an index splitting a
 /// surrogate pair clamps to the pair boundary (unpaired surrogates
 /// are unrepresentable in the UTF-8 backing).
+fn u16_lower(u: u16) -> u16 {
+    char::from_u32(u as u32)
+        .and_then(|c| c.to_lowercase().next())
+        .map(|c| if c.len_utf16() == 1 { c as u16 } else { u })
+        .unwrap_or(u)
+}
+
 fn utf16_byte(t: &str, uidx: usize) -> usize {
     if t.is_ascii() {
         return uidx.min(t.len());
