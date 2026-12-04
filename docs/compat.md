@@ -1069,3 +1069,24 @@ Remaining #161 inventory: notification action pending intents + foreground servi
 - **Zero-width text readability** — ConstraintLayout's dex solver can collapse 0dp text children when a wrap-content compound control has no usable intrinsic widget width, making rows completely unreadable (Fossify Clock alarm rows). After the guest onLayout pass, a zero-width nonzero-height direct text child of a ConstraintLayout expands to the parent's inner width — long text is already ellipsized by the view, so the conservative fallback only ever helps. Regression: `constraint_layout_zero_width_text_child_expands` (101st test). Verified: 101/101 tests green, clippy clean, canonical pixels unchanged.
 
 Remaining #161 inventory: notification action pending intents + foreground service notification rendering (in-window overlay, large — music-player lifetime semantics included), legacy actionbar tabs, coordinator scrolling layouts, document-picker MIME type filtering.
+
+## Foreground service notifications as in-window overlays (main 997d69f1)
+
+PR #161 salvage. `NotificationManager.notify`/`cancel`/`cancelAll` and
+`Service.startForeground` used to succeed silently; Android media apps
+expose their entire foreground-service UI through the notification, so a
+working service looked completely dead. Now `Notification$Builder`
+`setContentTitle`/`setContentText`/`addAction` store the content on the
+built Notification, and posting materializes a dark top overlay panel
+(title 15sp, body 13sp, action titles joined in one row) as an
+independent view root; cancel detaches by id. When the root activity of
+a service-only process finishes, the process stays alive while a started
+service lives (`has_started_services` gates the CLI exit) and the
+notification root becomes the primary composited layer through the
+popup-roots fallback in the refresh path. Verified: 102/102 dexrt tests
+green incl. `notification_show_renders_overlay_and_cancel_detaches`;
+canonical pixels unchanged (tasks.org 93383147, opensudoku 3e5505db,
+materialfiles 416a119b).
+
+Remaining #161 inventory: legacy actionbar tabs, coordinator scrolling
+layouts, document-picker MIME type filtering.
