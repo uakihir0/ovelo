@@ -17657,6 +17657,20 @@ fn dialog_root_for_view(vm: &Vm, view: u32) -> Option<(u32, u32)> {
 /// container whose children are ALL frameless gets one group_layout_fallback
 /// pass; containers with even one framed child are left untouched so
 /// correct dex layout is never disturbed. Recurses the whole subtree.
+/// Test support: build a framed parent + measured-but-unframed single
+/// child pair (the exact shape the sweep rescues). pub(crate) for the
+/// sweep gen-signaling test in lib.rs.
+#[cfg(test)]
+pub(crate) fn build_unframed_pair(vm: &mut Vm, parent: u32, child: u32) {
+    let arr = children_arr(vm, parent).unwrap();
+    if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(arr) {
+        data.push(V::Ref(child));
+    }
+    frame_set(vm, parent, 0, 0, 288, 384);
+    pseudo_set(vm, child, P_MEAS_W, V::I32(200));
+    pseudo_set(vm, child, P_MEAS_H, V::I32(100));
+}
+
 pub(crate) fn ensure_subtree_frames(vm: &mut Vm, h: u32) -> bool {
     let mut changed = false;
     let l = pint(vm, h, P_LEFT);
@@ -18910,6 +18924,78 @@ pub(crate) fn testutil_push_child(vm: &mut Vm, parent: u32, child: u32) {
 mod tests {
     use super::*;
     use ovelo_dex::testdex::*;
+
+    // Regression test for the popup frame sweep gen-signaling fix (#485):
+    // the sweep must frame a never-laid-out single child from its measured
+    // dimensions, report the change exactly once, and idempotently no-op
+    // afterwards — the gen bump depends on this precise change reporting
+    // (a false positive would spin re-materialize forever; a false
+    // negative reintroduces the multi-second dialog render delay).
+    fn bare_view(vm: &mut Vm) -> u32 {
+        vm.alloc_instance_raw("Landroid/view/View;").unwrap()
+    }
+
+    fn test_vm() -> Vm {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Landroid/view/View;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    fn add_child(vm: &mut Vm, parent: u32, child: u32) {
+        let arr = children_arr(vm, parent).unwrap();
+        if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(arr) {
+            data.push(V::Ref(child));
+        }
+    }
+
+    #[test]
+    fn ensure_subtree_frames_reports_change_exactly_once() {
+        let mut vm = test_vm();
+        let parent = bare_view(&mut vm);
+        let child = bare_view(&mut vm);
+        add_child(&mut vm, parent, child);
+        frame_set(&mut vm, parent, 0, 0, 288, 384);
+        pseudo_set(&mut vm, child, P_MEAS_W, V::I32(200));
+        pseudo_set(&mut vm, child, P_MEAS_H, V::I32(100));
+
+        assert!(
+            ensure_subtree_frames(&mut vm, parent),
+            "first sweep must report the frame assignment"
+        );
+        assert_eq!(pint(&vm, child, P_RIGHT) - pint(&vm, child, P_LEFT), 200);
+        assert_eq!(
+            pint(&vm, child, P_BOTTOM) - pint(&vm, child, P_TOP),
+            100
+        );
+        assert!(
+            !ensure_subtree_frames(&mut vm, parent),
+            "second sweep must be a silent no-op — frames already correct"
+        );
+    }
+
+    #[test]
+    fn ensure_subtree_frames_never_overwrites_laid_out_frames() {
+        let mut vm = test_vm();
+        let parent = bare_view(&mut vm);
+        let child = bare_view(&mut vm);
+        add_child(&mut vm, parent, child);
+        frame_set(&mut vm, parent, 0, 0, 288, 384);
+        // The dex layout machinery framed the child properly first.
+        frame_set(&mut vm, child, 10, 20, 110, 70);
+        assert!(
+            !ensure_subtree_frames(&mut vm, parent),
+            "framed child must be left untouched and unreported"
+        );
+        assert_eq!(pint(&vm, child, P_LEFT), 10);
+        assert_eq!(pint(&vm, child, P_TOP), 20);
+    }
 
     // Regression test for the attach-before-measure ordering fix (#263):
     // a view whose window-attach callback is still drain-queued must have
