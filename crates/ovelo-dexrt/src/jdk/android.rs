@@ -13535,6 +13535,20 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
             // Resolve selectors to their resting/default color in the
             // object slot; importantly a real 0x00000000 color remains
             // Some(0), distinguishable from an absent attribute.
+            if crate::dbg_flag("OVELO_FABDBG") {
+                if let Some((h, i)) = ta_index(vm, args) {
+                    let attrs = view::ta_attrs(vm, h);
+                    if attrs
+                        .get(i)
+                        .map(|a| (*a as u32) == 0x7f040053)
+                        .unwrap_or(false)
+                    {
+                        let raw = view::ta_lookup(vm, h, i);
+                        let tc = typed_array_color(vm, h, i as i32);
+                        eprintln!("[fabdbg] getColorStateList backgroundTint idx={i} h={h} ta_lookup={raw:?} typed_color={tc:?}");
+                    }
+                }
+            }
             let csl = match ta_index(vm, args) {
                 Some((h, i)) => {
                     if let Some(color) = typed_array_color(vm, h, i as i32) {

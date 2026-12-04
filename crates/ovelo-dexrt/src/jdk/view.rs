@@ -9435,6 +9435,26 @@ pub(crate) fn typed_array(vm: &mut Vm, args: &[V]) -> V {
     if let Some(&r) = ints_after.get(1) {
         pseudo_set(vm, h, P_TA_DEF_RES, V::I32(r as i32));
     }
+    if crate::dbg_flag("OVELO_FABDBG") {
+        // Log styleables that include a backgroundTint-ish attr so the
+        // FAB constructor's resolution inputs are visible.
+        let attrs: Vec<i64> = match vm.heap.get(arr_h) {
+            Some(Obj::Array { data, .. }) => data.iter().map(|v| i64v(*v)).collect(),
+            _ => vec![],
+        };
+        if attrs
+            .iter()
+            .any(|a| (*a as u32) == 0x7f040053 || (*a as u32) == 0x0101_0471)
+        {
+            eprintln!(
+                "[fabdbg] typedarray h={h} attrs_len={} defattr={:?} defres={:?} style={:?} ints_before={ints_before:?} ints_after={ints_after:?}",
+                attrs.len(),
+                ints_after.first(),
+                ints_after.get(1),
+                ints_before.first(),
+            );
+        }
+    }
     V::Ref(h)
 }
 
