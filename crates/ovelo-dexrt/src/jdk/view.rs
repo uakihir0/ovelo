@@ -15440,6 +15440,7 @@ fn popup_menu_show(vm: &mut Vm, popup: u32) {
 /// null there — the old stub behaviour — NPEs the whole setup path.
 pub(crate) fn popup_window_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
     const P_POPUP_CV: u32 = u32::MAX - 961;
+    const P_POPUP_SHOWING: u32 = u32::MAX - 962;
     let this = match args.first() {
         Some(V::Ref(h)) => *h,
         _ => 0,
@@ -15470,11 +15471,25 @@ pub(crate) fn popup_window_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<O
         "getContentView" => Some(Some(
             pseudo_get(vm, this, P_POPUP_CV).unwrap_or(V::Ref(0)),
         )),
-        "isShowing" => Some(Some(V::I32(0))),
-        // Display/dismiss/configuration calls are accepted as no-ops:
-        // without them the generic stub noise hides real problems, and
-        // none of them have guest-visible state worth modelling yet.
-        "showAtLocation" | "showAsDropDown" | "dismiss" | "update"
+        // showing state round-trips per the platform contract even
+        // though presentation is host-driven — guests poll isShowing to
+        // toggle dropdowns and a constant-false lie double-opens them.
+        "isShowing" => Some(Some(
+            pseudo_get(vm, this, P_POPUP_SHOWING).unwrap_or(V::I32(0)),
+        )),
+        "showAtLocation" | "showAsDropDown" => {
+            if this != 0 {
+                pseudo_set(vm, this, P_POPUP_SHOWING, V::I32(1));
+            }
+            Some(None)
+        }
+        "dismiss" => {
+            if this != 0 {
+                pseudo_set(vm, this, P_POPUP_SHOWING, V::I32(0));
+            }
+            Some(None)
+        }
+        "update"
         | "setOutsideTouchable" | "setFocusable" | "setElevation" | "setInputMethodMode"
         | "setWidth" | "setHeight" | "setBackgroundDrawable" | "setTouchable"
         | "setAnimationStyle" | "setClippingEnabled" | "setSplitTouchEnabled"
