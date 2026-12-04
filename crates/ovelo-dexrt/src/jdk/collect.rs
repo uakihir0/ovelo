@@ -6399,6 +6399,50 @@ mod park_drain_tests {
     // Semaphore was fully inert: acquire/release no-ops, tryAcquire
     // always true, availablePermits always 1 — bounded-resource idioms
     // neither blocked nor bounded. Pin the counting semantics.
+    // Timer.purge answered constant 0 — cancellation backpressure was
+    // invisible and the queue never drained.
+    #[test]
+    fn timer_purge_drops_cancelled_and_counts() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ltest/T;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let timer = crate::jdk::host(&mut vm, "Ljava/util/Timer;", crate::value::HostState::Empty);
+        let list = crate::jdk::host(&mut vm, "Ljava/util/ArrayList;", crate::value::HostState::List(vec![]));
+        let V::Ref(timer_h) = timer else { panic!() };
+        let V::Ref(list_h) = list else { panic!() };
+        crate::jdk::pseudo_set(&mut vm, timer_h, crate::jdk::P_DATA, V::Ref(list_h));
+        // Two wrappers: one cancelled, one live.
+        let w1 = crate::jdk::host(&mut vm, "Ljava/util/TimerTask;", crate::value::HostState::Empty);
+        let w2 = crate::jdk::host(&mut vm, "Ljava/util/TimerTask;", crate::value::HostState::Empty);
+        if let V::Ref(w1h) = w1 {
+            crate::jdk::pseudo_set(&mut vm, w1h, u32::MAX - 829, V::I32(1)); // P_TIMER_CANCELLED
+        }
+        if let Some(crate::value::Obj::Host {
+            state: crate::value::HostState::List(items),
+            ..
+        }) = vm.heap.get_mut(list_h)
+        {
+            items.push(w1);
+            items.push(w2);
+        }
+        match crate::jdk::call(&mut vm, "Ljava/util/Timer;", "purge", "", &[timer]) {
+            Ok(Some(Some(V::I32(1)))) => {}
+            _ => panic!("purge must count the cancelled task"),
+        }
+        // Second purge finds nothing new.
+        match crate::jdk::call(&mut vm, "Ljava/util/Timer;", "purge", "", &[timer]) {
+            Ok(Some(Some(V::I32(0)))) => {}
+            _ => panic!("purge must be empty the second time"),
+        }
+    }
+
     // java.util.Observable was an inert stub: addObserver/notifyObservers
     // did nothing, so every observer-mediated update silently never
     // fired. The observer list, changed flag and delivery contract are
