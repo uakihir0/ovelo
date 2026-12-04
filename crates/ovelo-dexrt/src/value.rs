@@ -240,6 +240,22 @@ pub enum HostState {
         /// Buffered input bytes.
         data: Vec<u8>,
     },
+    /// A `javax.crypto.Cipher`: parsed transformation plus key/iv inputs.
+    /// `buffer` accumulates `update` input; `doFinal` applies padding.
+    Cipher {
+        /// Transformation string as declared (`AES/CBC/PKCS5Padding`).
+        algorithm: String,
+        /// CBC mode (vs ECB) — whether the IV chains blocks.
+        mode_cbc: bool,
+        /// Key bytes from `init`.
+        key: Vec<u8>,
+        /// IV bytes from `init` (empty for ECB).
+        iv: Vec<u8>,
+        /// true for ENCRYPT_MODE, false for DECRYPT_MODE.
+        encrypt: bool,
+        /// Buffered `update` input until `doFinal`.
+        buffer: Vec<u8>,
+    },
     /// Raw key bytes (`javax.crypto.spec.SecretKeySpec`).
     Key {
         /// JCA key algorithm.

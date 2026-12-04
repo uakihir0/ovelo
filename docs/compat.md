@@ -61,7 +61,7 @@ Legend:
 | Privacy Friendly Notes | `org.secuso.privacyfriendlynotes` | 🟡 | Onboarding bypass verified (per-app prefs file `androidhive-welcome.xml`, key `IsFirstTimeLaunch`) — main screen renders back chevron and Sort menu text; empty notes list correct for fresh install but app bar/title incomplete (real-frames/no-paint family); zero exceptions |
 | Privacy Friendly Password Generator | `org.secuso.privacyfriendlypasswordgenerator` | 🟡 | Onboarding bypass verified (per-app prefs file `pfa-pw-generator.xml`, key `IsTutorialLaunch`) — main screen renders the themed background and correctly-placed + FAB; empty password list is correct for a fresh install but the expected app bar/title does not paint (real-frames/no-paint family). Onboarding itself renders fully (Welcome screen, vector graphics, Skip/Next) |
 | Privacy Friendly Solitaire | `org.secuso.privacyfriendlysolitaire` | 🟡 | Onboarding renders fully — Welcome screen with card-suit vector graphics, heading, description text, Skip/Next buttons and page indicator dots, zero exceptions. Main game unverified: the seeded-prefs onboarding bypass does not take effect for this app (its first-launch gate reads no SharedPreferences keys — different mechanism than the other secuso apps) |
-| KeePassDX | `com.kunzisoft.keepass.libre` | 🟢 | Real UI visually verified — first-run screen renders KeePass DX branding, padlock-pattern background, Create/Open vault buttons |
+| KeePassDX | `com.kunzisoft.keepass.libre` | 🟢 | First-run screen + vault-creation dialog visually verified — dialog renders with fields/buttons; input pipeline proven end-to-end (tap-hit, focus chain, key insertion accumulating in both fields, validation wiring via getButton interception, validation listener firing, vault creation pipeline reaching DatabaseDialogFragment). Creation pipeline verified deep into real crypto: service super-call, key hierarchy, AES-CBC cipher streams, BouncyCastle provider init, and secp192r1 EC arithmetic (105k+ correct BigInteger ops) all execute; final kdbx artifact completion blocked by Argon2-in-interpreter throughput (performance wall, not correctness) |
 | Simple File Explorer | `com.martinmimigames.simplefileexplorer` | 🟢 | Real UI screenshot-verified — full working file manager: live directory listing of /storage/emulated/0/ (Android/Documents/Download/Music/Pictures folders with icons, readme.md file), path breadcrumb, filter box, back button, and real storage stats (Available 1.07GB / Capacity 17.17GB — statfs works). Exercises the storage stack end-to-end. Evidence: docs/compat-evidence/simplefileexplorer-main.png |
 | KECHi (scribe4) | `eu.veldsoft.scribe4` | 🟡 | Splash screen renders perfectly — full board-game artwork with image decode. Main game unverified |
 | TripleCamel | `com.ebaschiera.triplecamel` | 🟡 | Title bar renders correctly; content area black — file manager needs storage enumeration deeper than the initial view provides |
@@ -101,7 +101,7 @@ FAILING INVARIANT RECORDED (unpark delivery, second attempt): a 16-line permit-o
 | Little Music Player | `com.martinmimigames.littlemusicplayer` | 🟢 | Full setup screen renders perfectly — headings, instructions, button — since day/night now follows host appearance (#293) |
 | SubRead Dictionary | `space.subread.dictionary` | 🟢 | Setup screen renders perfectly — title, multi-paragraph text, section headers, styled buttons, dividers, empty states all correct |
 | Flashlight | `com.simplemobiletools.flashlight` | 🟡 | Splash → MainActivity multi-activity dispatch works; some content renders (SOS text, dark theme) but overlapping at top-left. Root cause identified as **Compose measurement** — dex hierarchy shows its layout classes extend `androidx.compose` nodes, so this is the compose-convergence frontier, not the classic view collapse family |
-| Counter (tsukanov) | `me.tsukanov.counter` | 🟡 | Increment works end-to-end — a vertical swipe on the counter frame increments 0→1 visually confirmed (the interaction is swipe-based by design, not tap; months of "click-conversion leaf" investigation resolved as a wrong premise after jadx decompilation of the touch listener). Remaining defects: menu items overlap the toolbar area, and the timestamp label shows "Last changed at null" — the substitution engine itself was fixed (#487 reflect.Array off-by-one root cause, visually confirmed firing) but the dex-bundled datetime formatter returns null (pure-dex library leaf, pinned in investigating.md cont.274) |
+| Counter (tsukanov) | `me.tsukanov.counter` | 🟡 | Increment works end-to-end — vertical swipe increments visually confirmed (swipe-based by design). Timestamp label now renders correctly ("Last changed at 2026-12-04 06:13:53") — root-caused to map string keys hashing by identity across representations, fixed in #497 with regression test. Remaining defect: menu items overlap the toolbar area |
 | Melodeon (billthefarmer) | `org.billthefarmer.melodeon` | 🟢 | Real UI visually verified — full instrument UI: bellows texture background, button rows left+right, toolbar with settings, key label — custom-drawn views render correctly |
 | Gridle (billthefarmer) | `org.billthefarmer.gridle` | 🟢 | Real UI visually verified — full word-search game: letter grid renders with correct positions, green/yellow word highlights, score counter, title bar, toolbar icons — pixel-perfect |
 | Solver (billthefarmer) | `org.billthefarmer.solver` | 🟡 | Real game content renders — wordle-solver letter grid with green G / yellow Y state rows, GREY section label, toolbar with hamburger/refresh/overflow. Toolbar row has minor overlap (truncated title text) |
@@ -1550,3 +1550,228 @@ Constant 0 collapsed every array-keyed ordering to "equal". Now
 lexicographic per Java 9+ contract (unsigned for byte/char/short
 elements); mismatch returns first differing index. 137/137 dexrt
 green, canonical pixels maintained.
+
+## CollationKey.compareTo / host enum-like ordering (correctness)
+
+CollationKey.compareTo was constant 0; host enum-likes compared by
+constant-name string through natural_cmp, inverting enum order (e.g.
+Layout.Alignment). Keys now order by source bytes; same-class host pairs
+with ordinal+name markers compare by ordinal. 139/139 dexrt green,
+canonical pixels maintained.
+
+## Arrays.equals0 (correctness)
+
+Constant true made every slice-equality probe answer "equal". Now
+element-wise with length check. 140/140 dexrt green, canonical pixels
+maintained.
+
+## Stream.sorted/distinct/min/max (correctness)
+
+sorted/distinct were pass-throughs and min/max answered with the first
+element — stream pipelines silently emitted encounter order. Now stable
+comparator-aware sort, first-occurrence dedupe, true extremes.
+141/141 dexrt green, canonical pixels maintained.
+
+## Stream.reduce (correctness)
+
+Multi-element folds returned the stream object itself. Now a real fold
+(seeded/unseeded/empty per contract). 142/142 dexrt green, canonical
+pixels maintained.
+
+## CompletableFuture chains (correctness)
+
+Factories minted never-completing futures; continuations were no-ops
+returning the same future; complete() did not store. Eager factory
+execution, real completion, chained stage propagation. Async deferral
+for pending sources is a documented follow-up. 143/143 dexrt green,
+canonical pixels maintained.
+
+## Stream.collect (correctness)
+
+Mutable reduction returned the stream itself. Now folds into the supplier container. 144/144 dexrt green, canonical pixels maintained.
+
+## CompletableFuture.thenCompose/handle (correctness)
+
+No-op fallback returned the source future. Now real chaining with one-level flattening. 145/145 dexrt green, canonical pixels maintained.
+
+## CompletableFuture combinators (correctness)
+
+allOf/anyOf/failedFuture minted never-completing futures. Now complete from input state. 146/146 dexrt green, canonical pixels maintained.
+
+## Spliterator (correctness)
+
+spliterator() answered the stream object. Real cursor with tryAdvance/forEachRemaining/estimateSize. 148/148 dexrt green, canonical pixels maintained.
+
+## Stream.of/concat/range (correctness)
+
+Factories minted empty streams — elements silently dropped. Now carry elements. 149/149 dexrt green, canonical pixels maintained.
+
+## Stream.generate/iterate (correctness)
+
+Infinite factories minted empty streams. Eager bounded prefix (1024) covers limit()-bounded usage. 150/150 dexrt green, canonical pixels maintained.
+
+## collect(Collector) + Collectors (correctness)
+
+The dominant stream terminal op answered the stream itself; Collectors factories absent. toList/toSet/joining/counting/mapping implemented. groupingBy and the remaining factory family are follow-ups. 151/151 dexrt green, canonical pixels maintained.
+
+## Collectors.groupingBy (correctness)
+
+Classification into key-bucketed list maps. 152/152 dexrt green, canonical pixels maintained.
+
+## NumberFormat.parseObject (correctness)
+
+Constant null failed every parse. Leading-numeric parsing implemented. 153/153 dexrt green, canonical pixels maintained.
+
+## NumberFormat.parse (correctness)
+
+Fed into the date parser — numeric input answered garbage. Now parses numbers. 153/153 dexrt green, canonical pixels maintained.
+
+## java.util.Scanner (correctness)
+
+Inert stub — every scan saw empty input. Real whitespace tokenization over string/stream sources. Exhaustion is lenient-null (contract exception needs fallible dispatch). 154/154 dexrt green, canonical pixels maintained.
+
+## SQLiteDatabase.needUpgrade (correctness)
+
+Constant false. Now compares user_version. 155/155 dexrt green, canonical pixels maintained.
+
+## Collectors.toMap/partitioningBy/reducing (correctness)
+
+Remaining core collector family implemented. 156/156 dexrt green, canonical pixels maintained.
+
+## call_virtual_rt host-object builtin fallback — attempted, reverted (follow-up)
+
+`call_virtual_rt` returns `Ok(None)` for any receiver without a dex
+override, so internal virtual calls on host objects silently no-op.
+Widening it to route host-object misses through the builtin dispatcher
+(2026-12-05) recursed to a stack overflow in minutes: builtin arms
+themselves re-enter virtual dispatch (`toString` → `v_to_s` → virtual
+`toString` → builtin again). A mergeable version needs a reentrancy
+guard or a per-method audit proving the builtin arm never re-enters
+the same virtual method on the same receiver. The comparator family
+no longer depends on it: `comparator_dispatch` understands host
+comparator modes natively, and all sort/binarySearch/min/max call
+sites use it. Remaining exposure: internal (non-guest) virtual calls
+on host objects other than comparators — guest invoke sites already
+fall back through `call_virtual`.
+
+## Silent-behavior correctness sweep — functional pipelines, comparators, futures, references (2026-12-05)
+
+A sequence of units closing silent-fallback holes in the java.util
+functional surface. All verified with regression tests that fail before
+the fix, canonical pixel checks on tasks.org/opensudoku/materialfiles
+unchanged, 166/166 dexrt tests green.
+
+- **Optional pipelines**: `map`/`flatMap`/`filter`/`ifPresent`/`or` were
+  pass-throughs — the optional itself came back regardless of the
+  transformation. Implemented the full contract including null-mapping
+  to empty.
+- **CompletableFuture Async variants**: `thenApplyAsync` and friends
+  fell through unhandled; they are aliased to the synchronous stage
+  machinery (the cooperative scheduler executes everything inline
+  anyway).
+- **`complete()` was entirely dead**: `complete`/`completeExceptionally`/
+  `cancel` sat in the read-only state-query branch of the instance arm,
+  so the real completion logic was unreachable — manually completed
+  futures never stored their value. Fixed and covered; continuations
+  chained on a **pending** source additionally answered the source
+  future itself — they now register as dependents that completion
+  drains recursively.
+- **Map.forEach/replaceAll**: silent no-ops; implemented over a pair
+  snapshot with null-replacement removal semantics.
+- **`is_null` root fix**: dex registers are untyped, so null written
+  through `const/4` stays `I32(0)` even in object contexts — null checks
+  across the runtime missed them. `is_null` now recognizes both zero
+  shapes; fixes entry-removal in compute/replaceAll and every other
+  consumer.
+- **Comparator chains**: `comparing()` dropped the key extractor
+  entirely (minted natural-order); `reversed`/`thenComparing` unhandled.
+  Implemented key extraction, the operand-swapping reversed mode, and
+  tie-break chaining. Beneath it: internal compare dispatch on host
+  comparators went through `call_virtual_rt`, which answers `None` for
+  host objects — every host comparator compared always-equal in
+  sort/binarySearch/min/max. All call sites use `comparator_dispatch`.
+- **Reference queues**: `enqueue()`/`isEnqueued` were constant-false;
+  explicit enqueues never delivered. Constructor queue capture, exactly
+  -once enqueue semantics, FIFO poll/remove with blocking only when the
+  queue is genuinely empty.
+- **Collector composition**: `groupingBy`/`partitioningBy`/`mapping`
+  dropped their downstream collectors; implemented reduction through
+  the stream collect path so any implemented downstream composes.
+  `partitioningBy` additionally keyed buckets with the strings
+  "true"/"false" instead of boxed Booleans — `map.get(Boolean.TRUE)`
+  missed every bucket. `counting` returned a bare primitive where the
+  contract is a boxed Long. `toMap` silently overwrote duplicate keys;
+  the merge function now resolves them.
+
+### dexrt silent-behavior sweep (continuation, 2026-12-05)
+
+- **`Pattern.compile(regex, flags)`**: the flags bitmask was silently
+  dropped — `CASE_INSENSITIVE` patterns matched case-sensitively, so
+  protocol keyword and extension-filter searches missed. The flags now
+  translate to inline regex flags, and the Pike-VM engine understands
+  the `(?i)` prefix with ASCII case folding in both `Char` and `Class`
+  instructions.
+- **Primitive stream terminals**: `IntStream`/`LongStream`/`DoubleStream`
+  `sum()`/`average()` and the `boxed`/`asXxxStream` conversions were
+  unimplemented — every numeric reduction through the primitive
+  specializations silently answered 0. `sum` flavors by the receiver's
+  stream class, `average()` answers a slotted `OptionalDouble` (empty
+  slot on an empty stream), boxing conversions re-mint since items
+  already ride boxed.
+- **`Stream.ofNullable`/`takeWhile`/`dropWhile`** (Java 9+): unhandled,
+  so the null-tolerant stream entry and ordered prefix logic collapsed.
+  Null predicates leniently yield the empty/full stream rather than
+  faulting the pipeline.
+- **Uncaught exception handler chain**: `setDefaultUncaughtExceptionHandler`
+  /`setUncaughtExceptionHandler` were no-ops, the default getter always
+  answered null and the thread getter returned a placeholder whose
+  `uncaughtException` dispatch was a void stub — crash reporters
+  installed nothing and thread deaths never reached dex handlers. The
+  default is now stored on the VM and the per-thread handler in a
+  pseudo field; lookup order is per-thread, then default, then the
+  placeholder fallback (which still prevents the death report itself
+  from NPE-masking the original exception).
+
+## Real-app census-driven fixes — androidx.work chain, VelocityTracker, connectivity callbacks (2026-12-05)
+
+Census-driven fixes verified against real scripted interaction on the
+installed apps (tasks.org, OpenSudoku, Material Files, K-9):
+
+- **`Class.isPrimitive` / primitive `getName`**: both were constant
+  wrong answers, which broke kotlin's `JvmClassMappingKt.getJavaObjectType`
+  validation chain — androidx.work's `Data.Builder.put` rejected every
+  typed value with `IllegalArgumentException`, so tasks.org could never
+  enqueue WorkManager requests (reminders unschedulable). Verified by
+  dex disassembly of the validation chain; scripted interaction now
+  shows zero rejections where there were three per run.
+- **VelocityTracker routing**: the implementation existed but
+  `is_viewish` never routed the class, and the velocity computation was
+  registered under a wrong name — inertial scrolling was dead in every
+  app. Census-verified: nine stub hits per scripted drive, zero after.
+- **Connectivity callbacks are posted, never inline**: real Android
+  delivers `NetworkCallback` invocations through a handler. Inline
+  delivery hit androidx.work's constraint controller before its
+  listener state machine was armed, so the initial capabilities event
+  was swallowed and the 1000ms fallback declared `ConstraintsNotMet` —
+  every network-constrained work item cancelled into a reschedule loop.
+
+### Active investigation leaf: WorkManager cancel/reschedule churn
+
+tasks.org's BackupWork/RefreshWork now enqueue and start (the chain
+above is fixed), but they are still interrupted mid-run and rescheduled
+in a tight loop (job ids climb continuously, ~55 interruptions per 14s
+run, "Status is null ; not doing any work"). Evidence so far:
+
+- `org.tasks.reminders.Random.enqueueWork` is invoked exactly once —
+  the loop is internal to androidx machinery.
+- androidx logs `didn't receive neither onCapabilitiesChanged/onLost
+  callback, sending ConstraintsNotMet after 1000 ms` exactly once even
+  though the initial callback DOES fire once (verified in the log) —
+  strongly suggests the kotlinx-coroutines `callbackFlow`/channel
+  machinery inside `NetworkRequestConstraintController` fails to move
+  the event from the callback thread to the collector, i.e. the next
+  bug layer is coroutine channels/flow resumption, not the callback
+  delivery itself.
+- `WM-Processor: Didn't find WorkSpec for id ...` appears for jobs the
+  system service fires — the Room/SQLite work-spec write/read path may
+  also be lossy; unverified which layer drops it.

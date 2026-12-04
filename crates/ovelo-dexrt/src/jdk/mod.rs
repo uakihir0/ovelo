@@ -374,7 +374,10 @@ pub(crate) fn now_nanos() -> i64 {
 }
 
 pub(crate) fn is_null(v: V) -> bool {
-    matches!(v, V::Ref(0))
+    // dex registers are untyped: null written through const/4/const/16
+    // stays I32(0) in the register even when it flows into object-typed
+    // code, so both zero shapes mean null in object contexts.
+    matches!(v, V::Ref(0) | V::I32(0))
 }
 
 pub(crate) fn i32v(v: V) -> i32 {
@@ -2145,6 +2148,34 @@ pub(crate) fn map_pairs_of(vm: &Vm, h: u32) -> Vec<(V, V)> {
 }
 
 fn map_key_eq(vm: &mut Vm, a: V, b: V) -> bool {
+    // Strings compare by content across representations — a canonical
+    // Obj::Str key and a host/dex-instance key with the same text are
+    // the same key in java, regardless of how either hashes.
+    if let (V::Ref(ah), V::Ref(bh)) = (a, b) {
+        if ah != 0 && bh != 0 {
+            if let (Some(ta), Some(tb)) = (s(vm, ah), s(vm, bh)) {
+                let a_stry = matches!(
+                    vm.heap.get(ah),
+                    Some(Obj::Str(_))
+                        | Some(Obj::Host {
+                            state: HostState::StrBuf(_),
+                            ..
+                        })
+                );
+                let b_stry = matches!(
+                    vm.heap.get(bh),
+                    Some(Obj::Str(_))
+                        | Some(Obj::Host {
+                            state: HostState::StrBuf(_),
+                            ..
+                        })
+                );
+                if a_stry && b_stry {
+                    return ta == tb;
+                }
+            }
+        }
+    }
     collect::elem_eq(vm, a, b).unwrap_or_else(|_| value_eq(vm, a, b))
 }
 
@@ -2195,10 +2226,31 @@ fn key_hash(vm: &mut Vm, k: V) -> Option<i32> {
             }
             let hashed = match vm.call_virtual_rt(h, "hashCode", &[]) {
                 Ok(Some(v)) => Some(i32v(v)),
-                _ => match collect::hash_of_pub(vm, k) {
-                    V::I32(i) => Some(i),
-                    _ => None,
-                },
+                _ => {
+                    // A java/lang/String held as a dex Instance (rather
+                    // than the canonical Obj::Str) has no dex hashCode
+                    // override and the host one cannot see its content —
+                    // the fallback identity hash then breaks the map
+                    // pre-filter: equal keys hash differently and the
+                    // scan skips them (the counter "timestamp" leaf —
+                    // lookup hash 4525/5639/29485 vs content 55126294
+                    // while eq was true). Content-hash whenever the
+                    // string extraction succeeds.
+                    match s(vm, h) {
+                        Some(t) if matches!(
+                            vm.heap.get(h),
+                            Some(Obj::Instance { .. }) | Some(Obj::Host { .. })
+                        ) =>
+                        {
+                            Some(t.encode_utf16()
+                                .fold(0i32, |a, c| a.wrapping_mul(31).wrapping_add(c as i32)))
+                        }
+                        _ => match collect::hash_of_pub(vm, k) {
+                            V::I32(i) => Some(i),
+                            _ => None,
+                        },
+                    }
+                }
             };
             if let Some(v) = hashed {
                 vm.key_hashes.insert(h, v);
@@ -2214,6 +2266,9 @@ fn key_hash(vm: &mut Vm, k: V) -> Option<i32> {
 fn map_key_pos(vm: &mut Vm, h: u32, k: V) -> Option<usize> {
     let pairs = map_pairs_for_lookup(vm, h);
     let kh = key_hash(vm, k);
+    let dbg_ts = std::env::var_os("OVELO_MAPDBG").is_some()
+        && matches!(k, V::Ref(kh2) if matches!(vm.heap.get(kh2), Some(Obj::Str(s)) if s == "timestamp")
+            || matches!(vm.heap.get(kh2), Some(Obj::Instance{..}) | Some(Obj::Host{..}) if s(vm, kh2).as_deref() == Some("timestamp")));
     for (i, (ek, _)) in pairs.into_iter().enumerate() {
         // Identity always compares equal — and short-circuits before
         // any hashing or structural walk.
@@ -2221,7 +2276,26 @@ fn map_key_pos(vm: &mut Vm, h: u32, k: V) -> Option<usize> {
         if identical {
             return Some(i);
         }
-        if let (Some(want), Some(got)) = (kh, key_hash(vm, ek)) {
+        let ekh = key_hash(vm, ek);
+        if dbg_ts {
+            let krep = if let V::Ref(kh3) = k {
+                match vm.heap.get(kh3) {
+                    Some(Obj::Str(_)) => "Str",
+                    Some(Obj::Instance { .. }) => "Instance",
+                    Some(Obj::Host { .. }) => "Host",
+                    Some(Obj::Array{..}) => "Array",
+                    _ => "other",
+                }
+            } else {
+                "prim"
+            };
+            let kstr = if let V::Ref(kh3) = k { s(vm, kh3) } else { None };
+            eprintln!(
+                "[mapdbg] pos i={i} ek={ek:?} khash={kh:?} ekhash={ekh:?} eq={} krep={krep} kstr={kstr:?}",
+                map_key_eq(vm, ek, k)
+            );
+        }
+        if let (Some(want), Some(got)) = (kh, ekh) {
             if want != got {
                 continue;
             }
@@ -2234,11 +2308,51 @@ fn map_key_pos(vm: &mut Vm, h: u32, k: V) -> Option<usize> {
 }
 
 pub(crate) fn map_get(vm: &mut Vm, h: u32, k: V) -> Option<V> {
-    let i = map_key_pos(vm, h, k)?;
+    let i = map_key_pos(vm, h, k);
+    // OVELO_MAPDBG=<substring>: trace get/put for string keys containing
+    // it — pinned the counter "timestamp" template substitution leaf.
+    if let Some(f) = std::env::var_os("OVELO_MAPDBG") {
+        let f = f.to_string_lossy().to_string();
+        if !f.is_empty() {
+            if let V::Ref(kh) = k {
+                if let Some(Obj::Str(sk)) = vm.heap.get(kh) {
+                    if sk.contains(&f) || f == "*" {
+                        let pairs = map_pairs_for_lookup(vm, h);
+                        let keys: Vec<String> = pairs
+                            .iter()
+                            .filter_map(|(ek, _)| match ek {
+                                V::Ref(eh) => match vm.heap.get(*eh) {
+                                    Some(Obj::Str(es)) => Some(es.clone()),
+                                    _ => Some("?".into()),
+                                },
+                                _ => None,
+                            })
+                            .collect();
+                        if keys.iter().any(|k| k.contains("timestamp")) || f != "*" || sk.len() < 40 {
+                            eprintln!("[mapdbg] get {sk:?} hit={} keys={keys:?}", i.is_some());
+                        }
+                    }
+                }
+            }
+        }
+    }
+    let i = i?;
     map_pairs_for_lookup(vm, h).get(i).map(|(_, v)| *v)
 }
 
 pub(crate) fn map_put(vm: &mut Vm, h: u32, k: V, v: V) -> Option<V> {
+    if let Some(f) = std::env::var_os("OVELO_MAPDBG") {
+        let f = f.to_string_lossy().to_string();
+        if !f.is_empty() {
+            if let V::Ref(kh) = k {
+                if let Some(Obj::Str(sk)) = vm.heap.get(kh) {
+                    if sk.contains(&f) || sk.contains("timestamp") {
+                        eprintln!("[mapdbg] put {sk:?}");
+                    }
+                }
+            }
+        }
+    }
     let pos = map_key_pos(vm, h, k);
     let m = map_mut(vm, h)?;
     if let Some(i) = pos.filter(|i| *i < m.len()) {
@@ -2567,33 +2681,44 @@ fn universal(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &[V]) -> Rt<
                 (args.len() > 1 && value_eq(vm, args[0], args[1])) as i32,
             )))
         }
-        "compare" if class == "Ljava/util/Comparator;" => {
-            let mode = match args.first().copied().unwrap_or(V::Ref(0)) {
-                V::Ref(h) => slot_of(vm, h).unwrap_or(V::I32(0)),
-                _ => V::I32(0),
-            };
-            let cmp = if matches!(mode, V::I32(2)) {
-                let a = sv(vm, args[1])
-                    .unwrap_or_else(|| v_to_s(vm, args[1]))
-                    .to_lowercase();
-                let b = sv(vm, args[2])
-                    .unwrap_or_else(|| v_to_s(vm, args[2]))
-                    .to_lowercase();
-                a.cmp(&b) as i32
-            } else if let V::Ref(cmp) = mode {
-                let v = vm
-                    .call_virtual_rt(cmp, "compare", &[args[2], args[1]])?
-                    .unwrap_or(V::I32(0));
-                i32v(v)
-            } else {
-                let c = collect::natural_cmp(vm, args[1], args[2]);
-                if matches!(mode, V::I32(1)) {
-                    -c
-                } else {
-                    c
+        "reversed" if class == "Ljava/util/Comparator;" => {
+            // Wrap in the reversing mode: Ref-mode comparators dispatch
+            // with the operands swapped.
+            let inner = args.first().copied().unwrap_or(V::Ref(0));
+            Some(Some(host(vm, class, HostState::Slot(inner))))
+        }
+        "thenComparing" if class == "Ljava/util/Comparator;" => {
+            // Copy the source comparator's mode/extractor and link the
+            // next comparator as the tie-break chain.
+            let c = host(vm, class, HostState::Empty);
+            if let (Some(V::Ref(src)), V::Ref(ch)) = (args.first().copied(), c) {
+                if let Some(m) = slot_of(vm, src) {
+                    if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(ch) {
+                        *state = HostState::Slot(m);
+                    }
                 }
+                if let Some(f) = pseudo_get(vm, src, collect::P_CMP_KEYFN) {
+                    pseudo_set(vm, ch, collect::P_CMP_KEYFN, f);
+                }
+                if let Some(next) = args.get(1).copied() {
+                    pseudo_set(vm, ch, collect::P_CMP_CHAIN, next);
+                }
+            }
+            Some(Some(c))
+        }
+        "compare" if class == "Ljava/util/Comparator;" => {
+            // Delegate host comparators to the shared implementation —
+            // it covers natural/reverse/case-insensitive modes plus the
+            // comparing() key extractor and thenComparing chains.
+            let this_h = match args.first().copied() {
+                Some(V::Ref(h)) => h,
+                _ => 0,
             };
-            Some(Some(V::I32(cmp)))
+            if let Some(cmp) = collect::host_comparator_cmp(vm, this_h, args[1], args[2])? {
+                Some(Some(V::I32(cmp)))
+            } else {
+                Some(Some(V::I32(collect::natural_cmp(vm, args[1], args[2]))))
+            }
         }
         "getClass" => {
             let d = class_of(vm, args[0]);
@@ -2732,16 +2857,53 @@ fn universal(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &[V]) -> Rt<
             }
             Some(None)
         }
+        // java.math BigInteger/BigDecimal carry real arithmetic
+        // ordering in `math::call` — the generic natural_cmp fallback
+        // (string/slot comparison) returns garbage orderings for them
+        // and, being earlier in the dispatch chain, shadowed the math
+        // arm entirely (BouncyCastle's `x.compareTo(q)` in Fp field
+        // validation always read 0 → `x value invalid` throw).
         "compareTo"
             if args.len() == 2
                 && !desc_is_a(class, "Ljava/lang/Enum;")
-                && !vm.assignable_desc(class, "Ljava/lang/Enum;") =>
+                && !vm.assignable_desc(class, "Ljava/lang/Enum;")
+                && !class.starts_with("Ljava/math/") =>
         {
             // Generic compareTo: boxed numbers and strings only;
             // enums compare by ordinal in `enum_call`. Dex-defined
             // enums (e.g. androidx `Lifecycle$State`) don't appear in
             // `host_supers`, so `desc_is_a` alone would steal them.
-            let c = collect::natural_cmp(vm, args[0], args[1]);
+            // Host-minted enum-likes (values/valueOf patterns such as
+            // Layout$Alignment) carry their ordinal in P_FLAGS and the
+            // constant name in P_DATA — comparing the NAME string
+            // inverts the enum order, so same-class pairs with ordinals
+            // on both sides compare by ordinal.
+            let ordinal_pair = match (args[0], args[1]) {
+                (V::Ref(x), V::Ref(y)) if x != y => {
+                    let same = class_of(vm, args[0]) == class_of(vm, args[1]);
+                    let ox = pseudo_get(vm, x, P_FLAGS);
+                    let oy = pseudo_get(vm, y, P_FLAGS);
+                    // Both sides must also carry the constant-name
+                    // string in P_DATA — enum-like minting stores the
+                    // name there, while streams/readers that reuse
+                    // P_FLAGS for state do not.
+                    let is_name = |v: Option<V>, vm: &crate::Vm| -> bool {
+                        matches!(v, Some(V::Ref(rh)) if rh != 0 && s(vm, rh).is_some())
+                    };
+                    let named = is_name(pseudo_get(vm, x, P_DATA), vm)
+                        && is_name(pseudo_get(vm, y, P_DATA), vm);
+                    if same && named {
+                        match (ox, oy) {
+                            (Some(a), Some(b)) => Some((i32v(a) - i32v(b)).signum()),
+                            _ => None,
+                        }
+                    } else {
+                        None
+                    }
+                }
+                _ => None,
+            };
+            let c = ordinal_pair.unwrap_or_else(|| collect::natural_cmp(vm, args[0], args[1]));
             Some(Some(V::I32(c)))
         }
         // ----- host-minted kotlinx Main dispatcher -----
@@ -3078,6 +3240,18 @@ pub(crate) fn sfield(vm: &mut Vm, owner: &str, name: &str, ftype: &str) -> Optio
         ("Ljava/lang/Float;", "NaN") => V::F32(f32::NAN),
         ("Ljava/lang/Float;", "SIZE") => V::I32(32),
         ("Ljava/lang/Float;", "BYTES") => V::I32(4),
+        ("Ljava/math/BigInteger;", "ZERO") => {
+            return Some(host(vm, owner, HostState::List(vec![V::I32(0)])));
+        }
+        ("Ljava/math/BigInteger;", "ONE") => {
+            return Some(host(vm, owner, HostState::List(vec![V::I32(1), V::I32(1)])));
+        }
+        ("Ljava/math/BigInteger;", "TWO") => {
+            return Some(host(vm, owner, HostState::List(vec![V::I32(1), V::I32(2)])));
+        }
+        ("Ljava/math/BigInteger;", "TEN") => {
+            return Some(host(vm, owner, HostState::List(vec![V::I32(1), V::I32(10)])));
+        }
         ("Ljava/math/BigDecimal;", "ZERO") => {
             return Some(host(vm, owner, HostState::Slot(V::F64(0.0))));
         }
@@ -4477,6 +4651,8 @@ pub(crate) fn host_supers(d: &str) -> &'static [&'static str] {
             OBJ,
         ],
         "Ljava/io/FilterOutputStream;" => &["Ljava/io/OutputStream;", OBJ],
+        "Ljavax/crypto/CipherOutputStream;" => &["Ljava/io/FilterOutputStream;", "Ljava/io/OutputStream;", OBJ],
+        "Ljavax/crypto/CipherInputStream;" => &["Ljava/io/FilterInputStream;", "Ljava/io/InputStream;", OBJ],
         "Ljava/io/BufferedInputStream;" => {
             &["Ljava/io/FilterInputStream;", "Ljava/io/InputStream;", OBJ]
         }
@@ -5372,15 +5548,27 @@ pub(crate) fn host_supers(d: &str) -> &'static [&'static str] {
             &["Ljava/security/GeneralSecurityException;", OBJ]
         }
         "Ljava/security/GeneralSecurityException;" => &["Ljava/lang/Exception;", OBJ],
+        "Ljava/security/Key;" => &["Ljava/io/Serializable;", OBJ],
+        // JCA: Provider extends Properties — dex provider subclasses
+        // (BouncyCastleProvider) inherit Hashtable/Map operations through
+        // this chain, and the dex-aware family walk needs the link.
+        "Ljava/security/Provider;" => &["Ljava/util/Properties;", "Ljava/util/Hashtable;", OBJ],
+        // JLS: SecretKey extends Key; SecretKeySpec implements Key, SecretKey.
+        // Modeled as bare Object children, the KDBX writer's check-cast of a
+        // SecretKeySpec to java.security.Key failed and killed
+        // vault database serialization (keepassdx creation end-to-end).
+        "Ljavax/crypto/SecretKey;" => &["Ljava/security/Key;", "Ljava/io/Serializable;", OBJ],
+        "Ljavax/crypto/spec/SecretKeySpec;" => {
+            &["Ljavax/crypto/SecretKey;", "Ljava/security/Key;", "Ljava/io/Serializable;", OBJ]
+        }
+
         "Ljava/security/MessageDigest;"
         | "Ljava/security/KeyStore;"
         | "Ljava/security/Signature;"
         | "Ljavax/crypto/Cipher;"
         | "Ljavax/crypto/Mac;"
         | "Ljavax/crypto/KeyGenerator;"
-        | "Ljavax/crypto/SecretKey;"
         | "Ljavax/crypto/SecretKeyFactory;"
-        | "Ljavax/crypto/spec/SecretKeySpec;"
         | "Ljavax/crypto/spec/IvParameterSpec;"
         | "Ljavax/crypto/spec/PBEKeySpec;"
         | "Ljavax/crypto/spec/GCMParameterSpec;" => &[OBJ],
@@ -5527,5 +5715,48 @@ mod tests {
         let x = boxed_integer(&mut vm, 5000);
         let y = boxed_integer(&mut vm, 5001);
         assert_ne!(x, y, "distinct values never share identity");
+    }
+
+    // The counter "timestamp" leaf: a dex-created string key held in a
+    // non-canonical representation (host StrBuf or dex Instance) has no
+    // dex hashCode override the host can resolve, and fell back to an
+    // identity hash — the map pre-filter then skipped equal keys and
+    // every lookup missed. Keyed hashes must be content-based for every
+    // string representation.
+    #[test]
+    fn map_string_keys_hash_by_content_across_representations() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ljava/lang/String;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let canonical = crate::jdk::jstr(&mut vm, "timestamp");
+        let host_key = host(
+            &mut vm,
+            "Ljava/lang/String;",
+            HostState::StrBuf("timestamp".into()),
+        );
+        let kh_a = key_hash(&mut vm, canonical);
+        let kh_b = key_hash(&mut vm, host_key);
+        assert_eq!(kh_a, kh_b, "equal strings hash equal in any representation");
+
+        // End-to-end: a map seeded with a canonical string key must
+        // answer a lookup keyed by the host representation.
+        let m = host(&mut vm, "Ljava/util/HashMap;", HostState::Map(vec![]));
+        let mh = match m {
+            V::Ref(h) => h,
+            _ => panic!("map ref"),
+        };
+        map_put(&mut vm, mh, canonical, V::I32(7));
+        assert_eq!(
+            map_get(&mut vm, mh, host_key),
+            Some(V::I32(7)),
+            "host-representation key finds canonical-key entry"
+        );
     }
 }

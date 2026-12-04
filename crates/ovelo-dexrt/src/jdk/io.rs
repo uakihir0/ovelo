@@ -80,6 +80,10 @@ pub(crate) fn call(
         digest_call(vm, name, args)?
     } else if class == "Ljavax/crypto/Mac;" {
         mac_call(vm, name, args)?
+    } else if class == "Ljavax/crypto/Cipher;" {
+        cipher_call(vm, name, args)?
+    } else if class == "Ljavax/crypto/CipherOutputStream;" {
+        cipher_stream_call(vm, name, args)?
     } else if class == "Ljavax/crypto/spec/SecretKeySpec;" {
         key_spec_call(vm, name, args)?
     } else if class == "Ljava/util/zip/CRC32;" {
@@ -937,6 +941,7 @@ pub(crate) fn call(
     })
 }
 
+const P_DATA2: u32 = u32::MAX - 1009;
 const P_URLCONN_DONE: u32 = u32::MAX - 1010;
 const P_URLCONN_CODE: u32 = u32::MAX - 1011;
 const P_URLCONN_MESSAGE: u32 = u32::MAX - 1012;
@@ -3737,10 +3742,31 @@ fn pattern_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
     match name {
         "compile" => {
             let pat = sv(vm, args[0]).unwrap_or_default();
+            // compile(regex, flags) silently dropped the flags —
+            // CASE_INSENSITIVE matching never happened. Translate the
+            // bitmask to inline regex flags so every downstream matcher
+            // picks them up through the stored pattern string.
+            let flags = args.get(1).map(|v| i32v(*v)).unwrap_or(0);
+            let mut prefix = String::new();
+            if flags != 0 {
+                let mut chars = String::new();
+                if flags & 2 != 0 {
+                    chars.push('i'); // CASE_INSENSITIVE
+                }
+                if flags & 32 != 0 {
+                    chars.push('s'); // DOTALL
+                }
+                if flags & 8 != 0 {
+                    chars.push('m'); // MULTILINE
+                }
+                if !chars.is_empty() {
+                    prefix = format!("(?{chars})");
+                }
+            }
             Some(Some(host(
                 vm,
                 "Ljava/util/regex/Pattern;",
-                HostState::Regex(pat),
+                HostState::Regex(format!("{prefix}{pat}")),
             )))
         }
         "matches" => {
@@ -5144,6 +5170,53 @@ fn format_call(vm: &mut Vm, name: &str, args: &[V]) -> Result<Option<Option<V>>,
         }
         "parse" => {
             let t = sv(vm, *args.get(1).unwrap_or(&V::Ref(0))).unwrap_or_default();
+            // NumberFormat.parse must parse a NUMBER — the undiscriminated
+            // arm fed every numeric parse into the date parser, silently
+            // answering epoch-ish garbage for DecimalFormat input.
+            let is_number_fmt = match args.first().copied() {
+                Some(V::Ref(this)) => match vm.heap.get(this) {
+                    Some(Obj::Host { desc, .. }) => {
+                        desc_is_a(desc, "Ljava/text/NumberFormat;")
+                            && !desc_is_a(desc, "Ljava/text/DateFormat;")
+                    }
+                    _ => false,
+                },
+                _ => false,
+            };
+            if is_number_fmt {
+                let mut end = 0usize;
+                let mut seen_digit = false;
+                let mut seen_dot = false;
+                for (i, c) in t.trim_start().char_indices() {
+                    match c {
+                        '-' | '+' if i == 0 => end = i + 1,
+                        '0'..='9' => {
+                            seen_digit = true;
+                            end = i + 1;
+                        }
+                        '.' if !seen_dot => {
+                            seen_dot = true;
+                            end = i + 1;
+                        }
+                        ',' => end = i + 1,
+                        _ => break,
+                    }
+                }
+                let body: String = t.trim_start()[..end].replace(',', "");
+                if !seen_digit || body.is_empty() {
+                    return Ok(Some(Some(V::Ref(0))));
+                }
+                if seen_dot {
+                    return Ok(Some(Some(match body.parse::<f64>() {
+                        Ok(d) => V::F64(d),
+                        Err(_) => V::Ref(0),
+                    })));
+                }
+                return Ok(Some(Some(match body.parse::<i64>() {
+                    Ok(l) => host(vm, "Ljava/lang/Long;", HostState::Slot(V::I64(l))),
+                    Err(_) => V::Ref(0),
+                })));
+            }
             let (this, lenient) = match args.first().copied() {
                 Some(V::Ref(this)) => {
                     let l = pseudo_get(vm, this, P_LENIENT)
@@ -5269,7 +5342,47 @@ fn format_call(vm: &mut Vm, name: &str, args: &[V]) -> Result<Option<Option<V>>,
         "getDecimalSeparator" => Some(Some(V::I32('.' as i32))),
         "getGroupingSeparator" => Some(Some(V::I32(',' as i32))),
         "get2DigitYearStart" | "set2DigitYearStart" => Some(Some(V::Ref(0))),
-        "parseObject" => Some(Some(V::Ref(0))),
+        "parseObject" => {
+            // Constant null failed every number parse through the
+            // programmatic entry. Parse the leading numeric run
+            // (sign, digits, one decimal point, grouping commas).
+            let t = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+            let mut end = 0usize;
+            let mut seen_digit = false;
+            let mut seen_dot = false;
+            for (i, c) in t.trim_start().char_indices() {
+                match c {
+                    '-' | '+' if i == 0 => end = i + 1,
+                    '0'..='9' => {
+                        seen_digit = true;
+                        end = i + 1;
+                    }
+                    '.' if !seen_dot => {
+                        seen_dot = true;
+                        end = i + 1;
+                    }
+                    ',' => end = i + 1,
+                    _ => break,
+                }
+            }
+            let body: String = t.trim_start()[..end].replace(',', "");
+            if !seen_digit || body.is_empty() {
+                Some(Some(V::Ref(0)))
+            } else if seen_dot {
+                match body.parse::<f64>() {
+                    Ok(d) => Some(Some(V::F64(d))),
+                    Err(_) => Some(Some(V::Ref(0))),
+                }
+            } else {
+                match body.parse::<i64>() {
+                    Ok(l) => {
+                        let b = host(vm, "Ljava/lang/Long;", HostState::Slot(V::I64(l)));
+                        Some(Some(b))
+                    }
+                    Err(_) => Some(Some(V::Ref(0))),
+                }
+            }
+        }
         _ => None,
     })
 }
@@ -7542,23 +7655,157 @@ fn misc_fmt(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
         .map(Some);
     }
     if class == "Ljava/util/Scanner;" {
-        return match name {
-            "next" | "nextLine" => Some(V::Ref(0)),
-            "hasNext" | "hasNextLine" | "hasNextInt" | "hasNextLong" | "hasNextDouble"
-            | "hasNextBoolean" => Some(V::I32(0)),
-            "nextInt" | "nextLong" | "nextDouble" | "nextFloat" | "nextShort" | "nextByte" => {
-                Some(V::I64(0))
+        // Real scanner over the captured source — the inert stub meant
+        // every Scanner-driven parse (config files, text protocols)
+        // silently saw empty input.
+        const P_SCAN_POS: u32 = u32::MAX - 1064;
+        let src_text = |vm: &crate::Vm, h: u32| -> String {
+            match pseudo_get(vm, h, P_DATA) {
+                Some(v) => sv(vm, v).unwrap_or_default(),
+                None => String::new(),
             }
-            "useDelimiter" | "useLocale" | "useRadix" | "reset" | "close" | "skip"
-            | "findInLine" | "findWithinHorizon" => {
-                if matches!(name, "skip" | "findInLine" | "findWithinHorizon") {
-                    Some(V::Ref(0))
-                } else {
-                    Some(args[0])
+        };
+        let pos_of = |vm: &crate::Vm, h: u32| -> usize {
+            match pseudo_get(vm, h, P_SCAN_POS) {
+                Some(v) => i32v(v) as usize,
+                None => 0,
+            }
+        };
+        // next whitespace-delimited token starting at/after pos,
+        // answering (token, end_pos).
+        let scan_token = |text: &str, pos: usize| -> Option<(String, usize)> {
+            let chars: Vec<char> = text.chars().collect();
+            let mut i = pos.min(chars.len());
+            while i < chars.len() && chars[i].is_whitespace() {
+                i += 1;
+            }
+            if i >= chars.len() {
+                return None;
+            }
+            let mut j = i;
+            while j < chars.len() && !chars[j].is_whitespace() {
+                j += 1;
+            }
+            Some((chars[i..j].iter().collect(), j))
+        };
+        if name == "<init>" {
+            // Capture the source text: String directly, byte/char
+            // streams drained fully.
+            if let Some(V::Ref(h)) = args.first().copied() {
+                let text = match args.get(1).copied() {
+                    Some(v) => {
+                        if let Some(s) = sv(vm, v) {
+                            s
+                        } else if let V::Ref(sh) = v {
+                            match vm.heap.get_mut(sh) {
+                                Some(Obj::Host {
+                                    state: HostState::Bytes(b, pos),
+                                    ..
+                                }) => {
+                                    let out: String =
+                                        b[*pos..].iter().map(|x| *x as char).collect();
+                                    *pos = b.len();
+                                    out
+                                }
+                                Some(Obj::Host {
+                                    state: HostState::Chars(c, pos, end),
+                                    ..
+                                }) => {
+                                    let out: String = String::from_utf16_lossy(&c[*pos..*end]);
+                                    *pos = *end;
+                                    out
+                                }
+                                _ => String::new(),
+                            }
+                        } else {
+                            String::new()
+                        }
+                    }
+                    None => String::new(),
+                };
+                let js = jstr(vm, &text);
+                pseudo_set(vm, h, P_DATA, js);
+                pseudo_set(vm, h, P_SCAN_POS, V::I32(0));
+            }
+            return Some(None);
+        }
+        let h = match args.first().copied() {
+            Some(V::Ref(h)) => h,
+            _ => 0,
+        };
+        return match name {
+            "hasNext" | "hasNextInt" | "hasNextLong" | "hasNextDouble" | "hasNextFloat"
+            | "hasNextShort" | "hasNextByte" | "hasNextBoolean" => {
+                let text = src_text(vm, h);
+                let pos = pos_of(vm, h);
+                let has = scan_token(&text, pos).is_some();
+                Some(V::I32(has as i32))
+            }
+            "next" => {
+                let text = src_text(vm, h);
+                let pos = pos_of(vm, h);
+                match scan_token(&text, pos) {
+                    Some((tok, end)) => {
+                        pseudo_set(vm, h, P_SCAN_POS, V::I32(end as i32));
+                        Some(jstr(vm, &tok))
+                    }
+                    // Lenient: null on exhaustion (the interpreter
+                    // treats it as absent); the NoSuchElementException
+                    // contract needs the fallible dispatch path.
+                    None => Some(V::Ref(0)),
                 }
             }
-            "delimiter" | "locale" | "radix" | "match" | "ioException" => Some(V::Ref(0)),
-            "tokens" => Some(host(vm, "Ljava/util/stream/Stream;", HostState::Empty)),
+            "nextLine" => {
+                let text = src_text(vm, h);
+                let pos = pos_of(vm, h);
+                let chars: Vec<char> = text.chars().collect();
+                let start = pos.min(chars.len());
+                // skip one leading newline remainder per nextLine contract
+                let mut i = start;
+                let mut out = String::new();
+                while i < chars.len() && chars[i] != '\n' {
+                    out.push(chars[i]);
+                    i += 1;
+                }
+                pseudo_set(vm, h, P_SCAN_POS, V::I32((i + 1).min(chars.len()) as i32));
+                Some(jstr(vm, out.trim_end_matches('\r')))
+            }
+            "hasNextLine" => {
+                let text = src_text(vm, h);
+                let pos = pos_of(vm, h);
+                let chars: Vec<char> = text.chars().collect();
+                Some(V::I32((pos < chars.len()) as i32))
+            }
+            "nextInt" | "nextLong" | "nextShort" | "nextByte" | "nextDouble" | "nextFloat" => {
+                let text = src_text(vm, h);
+                let pos = pos_of(vm, h);
+                match scan_token(&text, pos) {
+                    Some((tok, end)) => {
+                        pseudo_set(vm, h, P_SCAN_POS, V::I32(end as i32));
+                        if matches!(name, "nextDouble" | "nextFloat") {
+                            Some(V::F64(tok.parse().unwrap_or(0.0)))
+                        } else {
+                            Some(V::I64(tok.parse().unwrap_or(0)))
+                        }
+                    }
+                    None => Some(V::I64(0)),
+                }
+            }
+            "useDelimiter" | "useLocale" | "useRadix" | "close" => Some(args[0]),
+            "delimiter" | "locale" | "radix" | "match" | "ioException" | "reset" | "skip"
+            | "findInLine" | "findWithinHorizon" => Some(V::Ref(0)),
+            "tokens" => {
+                let text = src_text(vm, h);
+                let pos = pos_of(vm, h);
+                let mut items = Vec::new();
+                let mut p = pos;
+                while let Some((tok, end)) = scan_token(&text, p) {
+                    items.push(jstr(vm, &tok));
+                    p = end;
+                }
+                pseudo_set(vm, h, P_SCAN_POS, V::I32(text.chars().count() as i32));
+                Some(host(vm, "Ljava/util/stream/Stream;", HostState::List(items)))
+            }
             "remove" => None,
             _ => return None,
         }
@@ -7819,6 +8066,216 @@ fn key_spec_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 _ => String::new(),
             };
             Some(jstr(vm, &algorithm))
+        }
+        _ => return Ok(None),
+    }))
+}
+
+/// AES-CBC with PKCS7 padding, key size selected by length (128/256).
+fn aes_cbc_crypt(key: &[u8], iv: &[u8], data: &[u8], encrypt: bool) -> Option<Vec<u8>> {
+    use cipher::{block_padding::Pkcs7, BlockDecryptMut, BlockEncryptMut, KeyIvInit};
+    if iv.len() != 16 {
+        return None;
+    }
+    match key.len() {
+        16 => {
+            if encrypt {
+                let ct = cbc::Encryptor::<aes::Aes128>::new(key.into(), iv.into())
+                    .encrypt_padded_vec_mut::<Pkcs7>(data);
+                Some(ct)
+            } else {
+                cbc::Decryptor::<aes::Aes128>::new(key.into(), iv.into())
+                    .decrypt_padded_vec_mut::<Pkcs7>(data)
+                    .ok()
+            }
+        }
+        32 => {
+            if encrypt {
+                let ct = cbc::Encryptor::<aes::Aes256>::new(key.into(), iv.into())
+                    .encrypt_padded_vec_mut::<Pkcs7>(data);
+                Some(ct)
+            } else {
+                cbc::Decryptor::<aes::Aes256>::new(key.into(), iv.into())
+                    .decrypt_padded_vec_mut::<Pkcs7>(data)
+                    .ok()
+            }
+        }
+        _ => None,
+    }
+}
+
+fn cipher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+    Ok(Some(match name {
+        "getInstance" => {
+            let transformation = args.get(1).and_then(|v| sv(vm, *v)).unwrap_or_default();
+            let upper = transformation.to_ascii_uppercase();
+            // Transformations are "ALGORITHM/MODE/PADDING"; only AES-CBC
+            // with PKCS5/7 padding is implemented — other modes get a host
+            // object that fails at doFinal rather than at getInstance, so
+            // callers probing algorithm availability still construct.
+            let parts: Vec<&str> = upper.split('/').collect();
+            let algorithm = parts.first().copied().unwrap_or("AES").to_string();
+            let mode_cbc = parts.get(1).is_none_or(|m| *m == "CBC");
+            Some(host(
+                vm,
+                "Ljavax/crypto/Cipher;",
+                HostState::Cipher {
+                    algorithm,
+                    mode_cbc,
+                    key: Vec::new(),
+                    iv: Vec::new(),
+                    encrypt: true,
+                    buffer: Vec::new(),
+                },
+            ))
+        }
+        "init" => {
+            let encrypt = matches!(args.get(1), Some(V::I32(m)) if *m == 1);
+            let key = match args.get(2).copied() {
+                Some(V::Ref(h)) => match vm.heap.get(h) {
+                    Some(Obj::Host { state: HostState::Key { bytes, .. }, .. }) => bytes.clone(),
+                    _ => Vec::new(),
+                },
+                _ => Vec::new(),
+            };
+            // IvParameterSpec carries its iv in a Key-style host state or a
+            // raw byte array — accept either.
+            let iv = match args.get(3).copied() {
+                Some(V::Ref(h)) if h != 0 => match vm.heap.get(h) {
+                    Some(Obj::Host { state: HostState::Key { bytes, .. }, .. }) => bytes.clone(),
+                    Some(Obj::Host { state: HostState::Bytes(b, ..), .. }) => (**b).clone(),
+                    _ => array_bytes(vm, V::Ref(h), 0, None),
+                },
+                _ => Vec::new(),
+            };
+            if let Some(V::Ref(h)) = args.first() {
+                if let Some(Obj::Host { state: HostState::Cipher { key: k, iv: v, encrypt: e, buffer, .. }, .. }) =
+                    vm.heap.get_mut(*h)
+                {
+                    *k = key;
+                    *v = iv;
+                    *e = encrypt;
+                    buffer.clear();
+                }
+            }
+            None
+        }
+        "update" => {
+            // Buffered-block streaming: ciphertext only materializes on
+            // doFinal, so update returns empty — correct for the stream
+            // wrapper which produces its output from doFinal at close.
+            if let (Some(V::Ref(h)), Some(input)) = (args.first(), args.get(1)) {
+                let bytes = array_bytes(vm, *input, 0, None);
+                if let Some(Obj::Host { state: HostState::Cipher { buffer, .. }, .. }) =
+                    vm.heap.get_mut(*h)
+                {
+                    buffer.extend_from_slice(&bytes);
+                }
+            }
+            Some(byte_arr(vm, &[]))
+        }
+        "doFinal" => {
+            if let Some(V::Ref(h)) = args.first() {
+                if let Some(input) = args.get(1) {
+                    let bytes = array_bytes(vm, *input, 0, None);
+                    if let Some(Obj::Host { state: HostState::Cipher { buffer, .. }, .. }) =
+                        vm.heap.get_mut(*h)
+                    {
+                        buffer.extend_from_slice(&bytes);
+                    }
+                }
+                let (key, iv, encrypt, data) = match vm.heap.get_mut(*h) {
+                    Some(Obj::Host {
+                        state: HostState::Cipher { key, iv, encrypt, buffer, .. }, ..
+                    }) => (key.clone(), iv.clone(), *encrypt, std::mem::take(buffer)),
+                    _ => (Vec::new(), Vec::new(), true, Vec::new()),
+                };
+                let out = aes_cbc_crypt(&key, &iv, &data, encrypt).unwrap_or_default();
+                return Ok(Some(Some(byte_arr(vm, &out))));
+            }
+            Some(byte_arr(vm, &[]))
+        }
+        _ => return Ok(None),
+    }))
+}
+
+/// CipherOutputStream: a write-through wrapper. Bytes are fed to the
+/// cipher's buffer on write; ciphertext (padding applied) is pushed to the
+/// underlying stream on flush/close. Sufficient for one-shot writers like
+/// the KDBX serializer, which stream the payload then close.
+fn cipher_stream_write_data(vm: &mut Vm, this: u32, bytes: &[u8]) {
+    let Some(V::Ref(cipher)) = pseudo_get(vm, this, P_DATA2) else { return };
+    if cipher == 0 {
+        return;
+    }
+    if let Some(Obj::Host { state: HostState::Cipher { buffer, .. }, .. }) = vm.heap.get_mut(cipher) {
+        buffer.extend_from_slice(bytes);
+    }
+}
+
+fn cipher_stream_finish(vm: &mut Vm, this: u32) {
+    let (Some(V::Ref(cipher)), Some(V::Ref(inner))) =
+        (pseudo_get(vm, this, P_DATA2), pseudo_get(vm, this, P_DATA))
+    else {
+        return;
+    };
+    if cipher == 0 || inner == 0 {
+        return;
+    }
+    // Finalize through the cipher's own doFinal arm so buffering stays in
+    // one place.
+    if let Ok(Some(Some(V::Ref(arr)))) = cipher_call(vm, "doFinal", &[V::Ref(cipher)]) {
+        let bytes = array_bytes(vm, V::Ref(arr), 0, None);
+        if !bytes.is_empty() {
+            let oa = byte_arr(vm, &bytes);
+            let _ = stream_call(vm, "write", &[V::Ref(inner), oa]);
+        }
+    }
+    let _ = stream_call(vm, "flush", &[V::Ref(inner)]);
+}
+
+fn cipher_stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+    Ok(Some(match name {
+        "<init>" => {
+            if let Some(V::Ref(this)) = args.first() {
+                pseudo_set(vm, *this, P_DATA, args.get(1).copied().unwrap_or(V::Ref(0)));
+                pseudo_set(vm, *this, P_DATA2, args.get(2).copied().unwrap_or(V::Ref(0)));
+            }
+            None
+        }
+        "write" => {
+            let this = match args.first() {
+                Some(V::Ref(h)) => *h,
+                _ => 0,
+            };
+            if let Some(v) = args.get(1).copied() {
+                match v {
+                    V::I32(b) => cipher_stream_write_data(vm, this, &[b as u8]),
+                    V::Ref(_) => {
+                        let off = args.get(2).map(|x| i32v(*x) as usize).unwrap_or(0);
+                        let len = args.get(3).map(|x| i32v(*x) as usize);
+                        let bytes = array_bytes(vm, v, off, len);
+                        cipher_stream_write_data(vm, this, &bytes);
+                    }
+                    _ => {}
+                }
+            }
+            None
+        }
+        "flush" | "close" => {
+            let this = match args.first() {
+                Some(V::Ref(h)) => *h,
+                _ => 0,
+            };
+            cipher_stream_finish(vm, this);
+            if name == "close" {
+                if let Some(V::Ref(inner)) = pseudo_get(vm, this, P_DATA) {
+                    if inner != 0 {
+                        let _ = stream_call(vm, "close", &[V::Ref(inner)]);
+                    }
+                }
+            }
+            None
         }
         _ => return Ok(None),
     }))
@@ -8283,7 +8740,7 @@ fn digest_call_impl(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
     }
 }
 
-fn byte_arr(vm: &mut Vm, bytes: &[u8]) -> V {
+pub(crate) fn byte_arr(vm: &mut Vm, bytes: &[u8]) -> V {
     arr(
         vm,
         "B",
@@ -10273,6 +10730,25 @@ fn socket_factory_call(
 }
 
 #[cfg(test)]
+mod crypto_tests {
+    #[test]
+    fn aes_cbc_roundtrip_pkcs7() {
+        let key = vec![7u8; 32];
+        let iv = vec![3u8; 16];
+        let data = b"kdbx vault payload bytes!!".to_vec();
+        let ct = super::aes_cbc_crypt(&key, &iv, &data, true).expect("encrypt");
+        assert_ne!(ct, data);
+        assert_eq!(ct.len() % 16, 0);
+        let pt = super::aes_cbc_crypt(&key, &iv, &ct, false).expect("decrypt");
+        assert_eq!(pt, data);
+        let key128 = vec![1u8; 16];
+        let ct128 = super::aes_cbc_crypt(&key128, &iv, &data, true).expect("encrypt128");
+        let pt128 = super::aes_cbc_crypt(&key128, &iv, &ct128, false).expect("decrypt128");
+        assert_eq!(pt128, data);
+    }
+}
+
+#[cfg(test)]
 mod regex_matcher_tests {
     use super::*;
     // Regression for the void-arm collapse bug class: in dispatchers whose
@@ -10561,6 +11037,55 @@ mod regex_matcher_tests {
             .unwrap();
         assert_eq!(i32v(found2), 0);
         assert!(matcher_call(&mut vm, "usePattern", &[m_obj, V::Ref(0)]).is_err());
+    }
+
+    // Regression: Pattern.compile(regex, flags) silently dropped the
+    // flags — CASE_INSENSITIVE matching never happened, so case-folded
+    // searches (protocol keywords, extension filters) missed matches.
+    #[test]
+    fn compile_case_insensitive_flag_applies() {
+        let c = ovelo_dex::testdex::C {
+            ext: false,
+            class: "LDummy;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        };
+        let (bytes, _) = ovelo_dex::testdex::build(&[c]);
+        let mut vm = Vm::new(DexFile::open(bytes).unwrap()).unwrap();
+        // CASE_INSENSITIVE = 2.
+        let pat = jstr(&mut vm, "hello");
+        let pat_obj = pattern_call(&mut vm, "compile", &[pat, V::I32(2)]).unwrap().unwrap();
+        let text = jstr(&mut vm, "say HELLO world");
+        let m_obj = pattern_call(&mut vm, "matcher", &[pat_obj, text]).unwrap().unwrap();
+        let found = matcher_call(&mut vm, "find", &[m_obj, V::I32(0)])
+            .ok()
+            .flatten()
+            .flatten()
+            .unwrap();
+        assert_eq!(i32v(found), 1, "case-insensitive compile must match HELLO");
+        // Control: the same pattern compiled without flags must not match.
+        let pat2 = jstr(&mut vm, "hello");
+        let strict = pattern_call(&mut vm, "compile", &[pat2]).unwrap().unwrap();
+        let m2 = pattern_call(&mut vm, "matcher", &[strict, text]).unwrap().unwrap();
+        let found2 = matcher_call(&mut vm, "find", &[m2, V::I32(0)])
+            .ok()
+            .flatten()
+            .flatten()
+            .unwrap();
+        assert_eq!(i32v(found2), 0, "case-sensitive compile must not match HELLO");
+        // In-pattern inline flag form must work the same way.
+        let pat3 = jstr(&mut vm, "(?i)hello");
+        let inl = pattern_call(&mut vm, "compile", &[pat3]).unwrap().unwrap();
+        let m3 = pattern_call(&mut vm, "matcher", &[inl, text]).unwrap().unwrap();
+        let found3 = matcher_call(&mut vm, "find", &[m3, V::I32(0)])
+            .ok()
+            .flatten()
+            .flatten()
+            .unwrap();
+        assert_eq!(i32v(found3), 1, "inline (?i) must match HELLO");
     }
 }
 
@@ -11340,4 +11865,101 @@ mod sdf_tests {
             _ => panic!("lenient parse must roll over out-of-range fields"),
         }
     }
+    // NumberFormat.parseObject answered constant null.
+    #[test]
+    fn number_format_parse_object_parses_leading_numeric() {
+        let c = ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        };
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[c]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let fmt = host(
+            &mut vm,
+            "Ljava/text/DecimalFormat;",
+            HostState::StrBuf("#,##0".into()),
+        );
+        let s = crate::jdk::jstr(&mut vm, "1,234");
+        match format_call(&mut vm, "parseObject", &[fmt, s]) {
+            Ok(Some(Some(v))) => {
+                let inner = match v {
+                    V::Ref(h) => crate::jdk::slot_of(&vm, h).unwrap_or(V::I64(0)),
+                    x => x,
+                };
+                assert!(matches!(inner, V::I64(1234)), "grouped int must parse, got non-1234");
+            }
+            _ => panic!("parseObject unresolved"),
+        }
+        let s2 = crate::jdk::jstr(&mut vm, "2.5");
+        match format_call(&mut vm, "parseObject", &[fmt, s2]) {
+            Ok(Some(Some(V::F64(d)))) => assert!((d - 2.5).abs() < 1e-9),
+            Ok(Some(Some(V::Ref(h)))) => {
+                let inner = crate::jdk::slot_of(&vm, h);
+                assert!(matches!(inner, Some(V::F64(_))), "decimal must parse");
+            }
+            _ => panic!("decimal parseObject unresolved"),
+        }
+        // parse() on a NumberFormat must parse numbers — the
+        // undiscriminated arm fed it into the date parser.
+        let s3 = crate::jdk::jstr(&mut vm, "1,234");
+        match format_call(&mut vm, "parse", &[fmt, s3]) {
+            Ok(Some(Some(v))) => {
+                let inner = match v {
+                    V::Ref(h) => crate::jdk::slot_of(&vm, h).unwrap_or(V::I64(0)),
+                    x => x,
+                };
+                assert!(matches!(inner, V::I64(1234)), "parse must yield the number");
+            }
+            _ => panic!("number parse unresolved"),
+        }
+    }
+
+    // Scanner was an inert stub — every scan saw empty input.
+    #[test]
+    fn scanner_tokenizes_the_source() {
+        let c = ovelo_dex::testdex::C {
+            ext: false,
+            class: "LS;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        };
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[c]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let sc = match host(&mut vm, "Ljava/util/Scanner;", HostState::Empty) {
+            V::Ref(h) => h,
+            _ => panic!(),
+        };
+        let input = crate::jdk::jstr(&mut vm, "alpha 42 beta");
+        let _ = misc_fmt(&mut vm, "Ljava/util/Scanner;", "<init>", &[V::Ref(sc), input]);
+        // hasNext true, next yields tokens in order
+        match misc_fmt(&mut vm, "Ljava/util/Scanner;", "hasNext", &[V::Ref(sc)]) {
+            Some(Some(V::I32(1))) => {}
+            _ => panic!("hasNext must be true"),
+        }
+        match misc_fmt(&mut vm, "Ljava/util/Scanner;", "next", &[V::Ref(sc)]) {
+            Some(Some(v)) => assert_eq!(crate::jdk::sv(&vm, v).as_deref(), Some("alpha")),
+            _ => panic!("next unresolved"),
+        }
+        match misc_fmt(&mut vm, "Ljava/util/Scanner;", "nextInt", &[V::Ref(sc)]) {
+            Some(Some(V::I64(42))) => {}
+            _ => panic!("nextInt must parse 42"),
+        }
+        match misc_fmt(&mut vm, "Ljava/util/Scanner;", "next", &[V::Ref(sc)]) {
+            Some(Some(v)) => assert_eq!(crate::jdk::sv(&vm, v).as_deref(), Some("beta")),
+            _ => panic!("third token unresolved"),
+        }
+        match misc_fmt(&mut vm, "Ljava/util/Scanner;", "hasNext", &[V::Ref(sc)]) {
+            Some(Some(V::I32(0))) => {}
+            _ => panic!("exhausted scanner must answer false"),
+        }
+    }
+
 }

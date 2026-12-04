@@ -96,7 +96,7 @@ pub(crate) const P_IMAGE: u32 = u32::MAX - 27;
 const P_IMAGE_PLACEHOLDER: u32 = u32::MAX - 30;
 /// Internal popup state: root view attached over the activity and the
 /// ListPopupWindow/row position carried by synthetic row listeners.
-const P_POPUP_ROOT: u32 = u32::MAX - 31;
+pub(crate) const P_POPUP_ROOT: u32 = u32::MAX - 31;
 const P_POPUP_OWNER: u32 = u32::MAX - 32;
 const P_POPUP_POS: u32 = u32::MAX - 33;
 /// Marker: fragment whose lifecycle the host already drove — the
@@ -132,10 +132,11 @@ const P_PICKER_THIRD_VIEW: u32 = u32::MAX - 838;
 const P_PICKER_VIEW: u32 = u32::MAX - 839;
 /// Dialog cancelable flag (`setCancelable(false)` stores 0).
 const P_DIALOG_CANCELABLE: u32 = u32::MAX - 34;
+pub(crate) const P_DIALOG_SHOW_LISTENER: u32 = u32::MAX - 828;
 /// Toast duration flag (`LENGTH_SHORT`/`LENGTH_LONG`).
 const P_DURATION: u32 = u32::MAX - 36;
 /// Synthetic AlertDialog panel wrapping custom content.
-const P_DIALOG_PANEL: u32 = u32::MAX - 35;
+pub(crate) const P_DIALOG_PANEL: u32 = u32::MAX - 35;
 /// Pseudo key: a view's lazily-minted `Menu` (Toolbar.getMenu() etc.) /
 /// the menuish marker on the Menu itself (`I32(1)`).
 const P_MENU: u32 = 0xFFFD_FFF8;
@@ -2471,6 +2472,7 @@ pub(crate) fn is_viewish(vm: &Vm, class: &str, args: &[V]) -> bool {
             | "Landroid/view/ViewTreeObserver;"
             | "Landroid/view/MotionEvent;"
             | "Landroid/view/KeyEvent;"
+            | "Landroid/view/VelocityTracker;"
             | "Landroid/view/GestureDetector;"
             | "Landroid/view/WindowManager;"
             | "Landroid/view/Display;"
@@ -4054,7 +4056,7 @@ pub(crate) fn call(
             }
             Some(None)
         }
-        "computeVelocity" if class == "Landroid/view/VelocityTracker;" => {
+        "computeCurrentVelocity" | "computeVelocity" if class == "Landroid/view/VelocityTracker;" => {
             let units = f64v(args.get(1).copied().unwrap_or(V::I32(1000)));
             let maxv = args.get(2).map(|v| f64v(*v)).unwrap_or(f64::MAX);
             let mut vx = 0f64;
@@ -5864,6 +5866,13 @@ pub(crate) fn call(
             pseudo_set(vm, this, key, listener);
             if key == P_LISTENER && listener != V::Ref(0) {
                 pseudo_set(vm, this, P_CLICKABLE, V::I32(1));
+                if crate::dbg_flag("OVELO_TOUCHDBG") {
+                    eprintln!(
+                        "[touchdbg] click-listener h{this} {} <- l{:?}",
+                        vm.dbg_class_of(this),
+                        listener
+                    );
+                }
             }
             Some(match ret(sig) {
                 "V" => None,
@@ -6053,8 +6062,14 @@ pub(crate) fn call(
                             }
                         }
                     } else if let Some(V::Ref(l)) = listener {
+                        if crate::dbg_flag("OVELO_TOUCHDBG") {
+                            eprintln!("[touchdbg] dialog-button which{which} listener={l}");
+                        }
                         if l != 0 {
-                            let _ = vm.call_virtual(l, "onClick", &[V::Ref(dialog), V::I32(which)]);
+                            let r = vm.call_virtual(l, "onClick", &[V::Ref(dialog), V::I32(which)]);
+                            if crate::dbg_flag("OVELO_TOUCHDBG") {
+                                eprintln!("[touchdbg] dialog-button onClick result={}", r.is_ok());
+                            }
                         }
                     }
                     dialog_dismiss(vm, dialog);
@@ -14473,6 +14488,9 @@ pub(crate) fn dispatch_key(
         .iter()
         .rev()
         .find_map(|r| focused_edit_text(vm, *r, 0));
+    if crate::dbg_flag("OVELO_KEYDBG") {
+        eprintln!("[keydbg] scan a{action} code{keycode} focused_edit={focused_edit:?}");
+    }
     if let Some(view) = focused_edit {
         if action == 1 && keycode == 66 {
             if crate::dbg_flag("OVELO_KEYDBG") {
@@ -14610,6 +14628,9 @@ pub(crate) fn dispatch_key(
                     );
                 }
                 notify_text_changed_watchers(vm, view, new_v, start, removed, added);
+                if crate::dbg_flag("OVELO_KEYDBG") {
+                    eprintln!("[keydbg] insert h{view} text={text:?} routed={}", routed.is_some());
+                }
                 notify_search_query_changed(vm, view, new_v);
                 return Ok(true);
             }
@@ -17781,8 +17802,27 @@ fn link_alert_controller_buttons(
 pub(crate) fn dialog_button_ref(vm: &Vm, dialog: u32, which: i32) -> u32 {
     let panel = match pseudo_get(vm, dialog, P_DIALOG_PANEL) {
         Some(V::Ref(p)) if p != 0 => p,
-        _ => return 0,
+        _ => {
+            if crate::dbg_flag("OVELO_FRAGDBG") {
+                eprintln!("[fragdbg] dialog_button_ref h{dialog} which{which}: NO PANEL");
+            }
+            return 0;
+        }
     };
+    if crate::dbg_flag("OVELO_FRAGDBG") {
+        let kids: Vec<String> = children(vm, panel)
+            .iter()
+            .filter_map(|c| match c {
+                V::Ref(h) if *h != 0 => Some(format!(
+                    "h{}:w{:?}",
+                    h,
+                    pseudo_get(vm, *h, P_DIALOG_BUTTON_WHICH).map(i32v)
+                )),
+                _ => None,
+            })
+            .collect();
+        eprintln!("[fragdbg] dialog_button_ref h{dialog} which{which} panel h{panel} kids={kids:?}");
+    }
     children(vm, panel)
         .into_iter()
         .find_map(|v| match v {
@@ -18091,7 +18131,21 @@ pub(crate) fn alert_builder_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<
             Some(Some(V::Ref(this)))
         }
         "create" | "show" => {
-            let dialog = vm.alloc_host("Landroid/app/AlertDialog;", HostState::Empty);
+            // Mirror the builder's framework: an appcompat builder produces
+            // an androidx.appcompat.app.AlertDialog instance. Dex code
+            // check-casts the dialog to the framework class it built with
+            // (keepassdx's onShow validation wiring) — a framework/android
+            // mismatch makes the cast throw and silently kills the wiring.
+            let builder_desc = class_of(vm, V::Ref(match args.first() {
+                Some(V::Ref(h)) => *h,
+                _ => 0,
+            }));
+            let dialog_class = if builder_desc.contains("appcompat") {
+                "Landroidx/appcompat/app/AlertDialog;"
+            } else {
+                "Landroid/app/AlertDialog;"
+            };
+            let dialog = vm.alloc_host(dialog_class, HostState::Empty);
             dialog_window(vm, dialog);
             let ctx = pseudo_get(vm, this, P_CONTEXT).unwrap_or(V::Ref(0));
             set_dialog_ctx(vm, dialog, ctx);
@@ -18872,6 +18926,21 @@ pub(crate) fn dialog_show(vm: &mut Vm, dialog: u32) {
         vm.view_roots.push(root);
     }
     layout_dialog_root(vm, dialog, root);
+    // AOSP Dialog.show() fires the registered OnShowListener after the
+    // window is up. Apps use it to re-wire panel buttons for validation
+    // (keepassdx replaces the positive click in onShow — without this
+    // the vault-creation validation never engages).
+    if let Some(V::Ref(l)) = pseudo_get(vm, dialog, P_DIALOG_SHOW_LISTENER) {
+        if crate::dbg_flag("OVELO_FRAGDBG") {
+            eprintln!("[fragdbg] firing onShow listener={l}");
+        }
+        if l != 0 {
+            let r = vm.call_virtual(l, "onShow", &[V::Ref(dialog)]);
+            if crate::dbg_flag("OVELO_FRAGDBG") {
+                eprintln!("[fragdbg] onShow result={}", r.is_ok());
+            }
+        }
+    }
 }
 
 /// Remove the overlay attached by `dialog_show`.
@@ -19512,6 +19581,44 @@ mod tests {
     // velocity always, killing fling detection and velocity-gated swipe
     // gestures — it was the top of the post-#487 true-stub census
     // (70 addMovement hits in a single counter session).
+    // Regression: VelocityTracker methods were trapped behind a
+    // routing gate — the class was missing from is_viewish, so
+    // obtain/addMovement/computeCurrentVelocity hit the placeholder
+    // and fling velocity was always zero (no momentum scrolling in
+    // any app). Also computeCurrentVelocity was implemented under the
+    // wrong name "computeVelocity".
+    #[test]
+    fn velocity_tracker_tracks_and_computes() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false, class: "Ltest/T;", sup: None, ifaces: &[], sfields: &[], ifields: &[], methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let vt = match crate::jdk::call(&mut vm, "Landroid/view/VelocityTracker;", "obtain", "", &[]) {
+            Ok(Some(Some(v))) => v,
+            x => panic!("obtain unresolved: {:?}", x.is_ok()),
+        };
+        // feed movement: x moves 100px in 100ms → 1000px/s
+        let V::Ref(vth) = vt else { panic!() };
+        for i in 0..5 {
+            let ev = vm.alloc_host("Landroid/view/MotionEvent;", crate::value::HostState::Empty);
+            crate::jdk::pseudo_set(&mut vm, ev, P_ME_X, V::F32(i as f32 * 25.0));
+            crate::jdk::pseudo_set(&mut vm, ev, P_ME_Y, V::F32(0.0));
+            crate::jdk::pseudo_set(&mut vm, ev, P_ME_EVENT_TIME, V::I64(1000 + i as i64 * 25));
+            let r = crate::jdk::call(&mut vm, "Landroid/view/VelocityTracker;", "addMovement", "", &[vt, V::Ref(ev)]);
+            assert!(matches!(r, Ok(Some(None))), "addMovement must be handled-void");
+        }
+        let r = crate::jdk::call(&mut vm, "Landroid/view/VelocityTracker;", "computeCurrentVelocity", "", &[vt, V::I32(1000)]);
+        assert!(matches!(r, Ok(Some(None))), "computeCurrentVelocity must be handled");
+        match crate::jdk::call(&mut vm, "Landroid/view/VelocityTracker;", "getXVelocity", "", &[vt]) {
+            Ok(Some(Some(V::F32(v)))) => {
+                assert!(v > 500.0, "x velocity must reflect the drag, got {v}");
+            }
+            x => panic!("getXVelocity unresolved: {:?}", x.is_ok()),
+        }
+        let _ = vth;
+    }
+
+
     #[test]
     fn velocity_tracker_computes_real_velocity() {
         let mut vm = test_vm();

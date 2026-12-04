@@ -124,7 +124,31 @@ pub(crate) fn call(
                     bytes.into_iter().map(|b| V::I32(b as i8 as i32)).collect(),
                 )))
             }
-            "compareTo" => Some(Some(V::I32(0))),
+            "compareTo" => {
+                // Constant 0 collapsed every collation-keyed ordering to
+                // "equal". Byte-order comparison of the source strings —
+                // the collator is simplified, so key order follows the
+                // source text order.
+                let key_str = |v: V, vm: &crate::Vm| -> String {
+                    match v {
+                        V::Ref(h) => match vm.heap.get(h) {
+                            Some(Obj::Host {
+                                state: HostState::StrBuf(s),
+                                ..
+                            }) => s.clone(),
+                            _ => String::new(),
+                        },
+                        _ => String::new(),
+                    }
+                };
+                let a = key_str(args.first().copied().unwrap_or(V::Ref(0)), vm);
+                let b = key_str(args.get(1).copied().unwrap_or(V::Ref(0)), vm);
+                Some(Some(V::I32(match a.cmp(&b) {
+                    std::cmp::Ordering::Less => -1,
+                    std::cmp::Ordering::Equal => 0,
+                    std::cmp::Ordering::Greater => 1,
+                })))
+            }
             "getSourceString" => Some(Some(match args.first().copied() {
                 Some(V::Ref(h)) => match vm.heap.get(h) {
                     Some(Obj::Host {
@@ -387,7 +411,22 @@ fn align_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
             Some(&V::Ref(h)) => i64v(pseudo_get(vm, h, P_FLAGS).unwrap_or(V::I32(0))) as i32,
             _ => 0,
         }))),
-        "compareTo" => Some(Some(V::I32(0))),
+        "compareTo" => {
+            // Enum-order comparison — the constant 0 collapsed alignment
+            // ordering probes.
+            let ord = |v: V, vm: &crate::Vm| -> i32 {
+                match v {
+                    V::Ref(h) => match pseudo_get(vm, h, P_FLAGS) {
+                        Some(x) => i32v(x),
+                        None => 0,
+                    },
+                    _ => 0,
+                }
+            };
+            let a = ord(args.first().copied().unwrap_or(V::Ref(0)), vm);
+            let b = ord(args.get(1).copied().unwrap_or(V::Ref(0)), vm);
+            Some(Some(V::I32((a - b).signum())))
+        }
         _ => None,
     }
 }
@@ -961,4 +1000,80 @@ mod tests {
             _ => panic!("TERTIARY compare must distinguish case variants"),
         }
     }
+    // CollationKey.compareTo answered constant 0 — collation-keyed
+    // ordering collapsed.
+    #[test]
+    fn collation_key_compare_to_orders_by_source() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ljava/text/CollationKey;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let apple = host(&mut vm, "Ljava/text/CollationKey;", HostState::StrBuf("apple".into()));
+        let banana = host(&mut vm, "Ljava/text/CollationKey;", HostState::StrBuf("banana".into()));
+        let apple2 = host(&mut vm, "Ljava/text/CollationKey;", HostState::StrBuf("apple".into()));
+
+        match crate::jdk::call(&mut vm, "Ljava/text/CollationKey;", "compareTo", "(Ljava/text/CollationKey;)I", &[apple, banana]) {
+            Ok(Some(Some(V::I32(x)))) => assert!(x < 0, "apple < banana, got {x}"),
+            _ => panic!("compareTo unresolved"),
+        }
+        match crate::jdk::call(&mut vm, "Ljava/text/CollationKey;", "compareTo", "(Ljava/text/CollationKey;)I", &[banana, apple]) {
+            Ok(Some(Some(V::I32(x)))) => assert!(x > 0, "banana > apple"),
+            _ => panic!("compareTo unresolved"),
+        }
+        match crate::jdk::call(&mut vm, "Ljava/text/CollationKey;", "compareTo", "(Ljava/text/CollationKey;)I", &[apple, apple2]) {
+            Ok(Some(Some(V::I32(0)))) => {}
+            _ => panic!("equal keys must compare 0"),
+        }
+    }
+
+    // Layout.Alignment compareTo answered constant 0.
+    #[test]
+    fn alignment_compare_to_follows_ordinal() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ltest/T;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let grab = |vm: &mut Vm, name: &str| -> V {
+            let n = jstr(vm, name);
+            match crate::jdk::call(
+                vm,
+                "Landroid/text/Layout$Alignment;",
+                "valueOf",
+                "(Ljava/lang/String;)Landroid/text/Layout$Alignment;",
+                &[n],
+            ) {
+                Ok(Some(Some(v))) => v,
+                _ => panic!("valueOf unresolved"),
+            }
+        };
+        let normal = grab(&mut vm, "ALIGN_NORMAL");
+        let center = grab(&mut vm, "ALIGN_CENTER");
+        match align_call(&mut vm, "compareTo", &[normal, center]) {
+            Some(Some(V::I32(x))) => println!("DIRECT align compareTo: {x}"),
+            _ => println!("DIRECT unresolved"),
+        }
+        match crate::jdk::call(
+            &mut vm,
+            "Landroid/text/Layout$Alignment;",
+            "compareTo",
+            "(Landroid/text/Layout$Alignment;)I",
+            &[normal, center],
+        ) {
+            Ok(Some(Some(V::I32(x)))) => assert!(x < 0, "NORMAL(0) < CENTER(2), got {x}"),
+            _ => panic!("compareTo unresolved"),
+        }
+    }
+
 }

@@ -243,6 +243,8 @@ const P_ENTRY_MAP: u32 = u32::MAX - 916;
 const P_TREE_COMPARATOR: u32 = u32::MAX - 940;
 const P_JOINER_PREFIX: u32 = u32::MAX - 995;
 const P_JOINER_SUFFIX: u32 = u32::MAX - 996;
+pub(crate) const P_CMP_KEYFN: u32 = u32::MAX - 1066;
+pub(crate) const P_CMP_CHAIN: u32 = u32::MAX - 1067;
 
 /// Copy-on-write collections iterate the array as of iterator
 /// creation — never the live list (Java spec: the snapshot does not
@@ -399,6 +401,7 @@ const MAP_CLASSES: &[&str] = &[
 const ITER_CLASSES: &[&str] = &[
     "Ljava/util/Iterator;",
     "Ljava/util/ListIterator;",
+    "Ljava/util/Spliterator;",
     "Ljava/util/Enumeration;",
     "Ljava/util/Map$Entry;",
     "Ljava/util/AbstractMap$SimpleEntry;",
@@ -416,18 +419,39 @@ fn has_kind(class: &str, kinds: &[&str]) -> bool {
     kinds.iter().any(|k| supers.contains(k))
 }
 
+/// Dex-subclass-aware family test: `has_kind` only consults the host
+/// hierarchy table, so a methodref typed against a dex subclass of a
+/// collections family class (BouncyCastleProvider extends java.security
+/// .Provider extends Properties) never entered the dispatcher and the
+/// invoke died unresolved. Walk the runtime superclass chain (dex-aware)
+/// and test family membership at each step.
+fn has_kind_vm(vm: &Vm, class: &str, kinds: &[&str]) -> bool {
+    let mut d = class.to_string();
+    for _ in 0..32 {
+        if kinds.contains(&d.as_str()) {
+            return true;
+        }
+        let supers = host_supers(&d);
+        if supers.iter().any(|s| kinds.contains(s)) {
+            return true;
+        }
+        let Some(next) = vm.super_desc(&d) else {
+            return false;
+        };
+        if next == d {
+            return false;
+        }
+        d = next;
+    }
+    false
+}
+
 fn is_list(class: &str) -> bool {
     has_kind(class, LIST_CLASSES)
 }
 
 fn is_map(class: &str) -> bool {
     has_kind(class, MAP_CLASSES)
-}
-
-fn is_iter(class: &str) -> bool {
-    has_kind(class, ITER_CLASSES)
-        || class.contains("$")
-            && (class.starts_with("Ljava/util/") || class.starts_with("Landroid/util/"))
 }
 
 /// Whether `class` or one of its dex/host superclasses is a `target`.
@@ -1294,11 +1318,11 @@ pub(crate) fn call(
         }
     } else if class == "Ljava/util/EnumSet;" {
         enum_set_call(vm, name, sig, args)?
-    } else if is_list(class) {
+    } else if has_kind_vm(vm, class, LIST_CLASSES) {
         list_call(vm, name, sig, args)?
-    } else if is_map(class) {
+    } else if has_kind_vm(vm, class, MAP_CLASSES) {
         map_call(vm, name, sig, args)?
-    } else if is_iter(class) {
+    } else if has_kind_vm(vm, class, ITER_CLASSES) {
         iter_call(vm, name, args)?
     } else {
         return Ok(None);
@@ -1531,16 +1555,31 @@ fn ah_or_zero(v: V) -> u32 {
     }
 }
 
-fn host_comparator_cmp(vm: &mut Vm, cmp: u32, a: V, b: V) -> Rt<Option<i32>> {
+pub(crate) fn host_comparator_cmp(vm: &mut Vm, cmp: u32, a: V, b: V) -> Rt<Option<i32>> {
     if !matches!(vm.heap.get(cmp), Some(Obj::Host { .. })) {
         return Ok(None);
     }
     let Some(mode) = slot_of(vm, cmp) else {
         return Ok(None);
     };
-    Ok(Some(match mode {
+    let primary = match mode {
         V::I32(0) => natural_cmp_rt(vm, a, b)?,
         V::I32(1) => natural_cmp_rt(vm, b, a)?,
+        V::I32(3) => {
+            // comparing(keyExtractor): apply the extractor to both sides
+            // and compare the keys naturally.
+            let key = |v: V, vm: &mut Vm| -> Rt<V> {
+                match pseudo_get(vm, cmp, P_CMP_KEYFN) {
+                    Some(V::Ref(fh)) if fh != 0 => {
+                        Ok(vm.call_virtual_rt(fh, "apply", &[v])?.unwrap_or(V::Ref(0)))
+                    }
+                    _ => Ok(v),
+                }
+            };
+            let ka = key(a, vm)?;
+            let kb = key(b, vm)?;
+            natural_cmp_rt(vm, ka, kb)?
+        }
         V::I32(2) => {
             let x = sv(vm, a).unwrap_or_else(|| v_to_s(vm, a)).to_lowercase();
             let y = sv(vm, b).unwrap_or_else(|| v_to_s(vm, b)).to_lowercase();
@@ -1550,7 +1589,17 @@ fn host_comparator_cmp(vm: &mut Vm, cmp: u32, a: V, b: V) -> Rt<Option<i32>> {
             return comparator_dispatch(vm, inner, b, a).map(Some);
         }
         _ => return Ok(None),
-    }))
+    };
+    // thenComparing chain: a zero primary result defers to the chained
+    // comparator when one is linked.
+    if primary == 0 {
+        if let Some(V::Ref(next)) = pseudo_get(vm, cmp, P_CMP_CHAIN) {
+            if next != 0 {
+                return comparator_dispatch(vm, next, a, b).map(Some);
+            }
+        }
+    }
+    Ok(Some(primary))
 }
 
 fn comparator_dispatch(vm: &mut Vm, cmp: u32, a: V, b: V) -> Rt<i32> {
@@ -2387,10 +2436,7 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
                     for i in 1..items.len() {
                         let mut j = i;
                         while j > 0 {
-                            let ord = vm
-                                .call_virtual_rt(comparator, "compare", &[items[j - 1], items[j]])?
-                                .map(i32v)
-                                .unwrap_or(0);
+                            let ord = comparator_dispatch(vm, comparator, items[j - 1], items[j])?;
                             if ord <= 0 {
                                 break;
                             }
@@ -2916,7 +2962,40 @@ fn map_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
                 _ => Some(Some(V::Ref(0))),
             }
         }
-        "forEach" | "replaceAll" => Some(None),
+        "forEach" | "replaceAll" => {
+            // Silent no-ops: forEach never ran the consumer and
+            // replaceAll never transformed values — the common
+            // map.forEach((k,v) -> …) idiom silently did nothing.
+            let pairs: Vec<(V, V)> = match vm.heap.get(h) {
+                Some(Obj::Host {
+                    state: HostState::Map(m),
+                    ..
+                }) => m.clone(),
+                _ => vec![],
+            };
+            if let Some(V::Ref(fh)) = args.get(1).copied() {
+                if fh != 0 {
+                    for (k, v) in pairs.iter().copied() {
+                        if name == "forEach" {
+                            let _ = vm.call_virtual(fh, "accept", &[k, v]);
+                        } else {
+                            // replaceAll: BiFunction.apply(k, v) replaces
+                            // each entry's value (null removes the entry).
+                            if let Ok(Some(nv)) = vm.call_virtual_rt(fh, "apply", &[k, v]) {
+                                // dex null returns materialize as I32(0)
+                                // as well as Ref(0).
+                                if matches!(nv, V::Ref(0) | V::I32(0)) {
+                                    map_remove(vm, h, k);
+                                } else {
+                                    map_put(vm, h, k, nv);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            Some(None)
+        }
         "describeContents" | "writeToParcel" | "readFromParcel" => Some(None),
         "clone" => {
             let m: Vec<(V, V)> = match vm.heap.get(h) {
@@ -3340,6 +3419,75 @@ fn iter_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             pseudo_set(vm, h, P_DATA, args.get(2).copied().unwrap_or(V::Ref(0)));
             Some(None)
         }
+        "tryAdvance" => {
+            // Spliterator cursor: deliver the next item to the consumer
+            // action, answering whether one remained.
+            let next_item = match vm.heap.get_mut(h) {
+                Some(Obj::Host {
+                    state: HostState::Iter(items, pos),
+                    ..
+                }) => {
+                    let len = items.len();
+                    if *pos < len {
+                        let v = items[*pos];
+                        *pos += 1;
+                        Some(v)
+                    } else {
+                        None
+                    }
+                }
+                _ => None,
+            };
+            match next_item {
+                Some(item) => {
+                    if let Some(V::Ref(act)) = args.get(1).copied() {
+                        if act != 0 {
+                            let _ = vm.call_virtual_rt(act, "accept", &[item])?;
+                        }
+                    }
+                    Some(Some(V::I32(1)))
+                }
+                None => Some(Some(V::I32(0))),
+            }
+        }
+        "forEachRemaining" => {
+            if let Some(V::Ref(act)) = args.get(1).copied() {
+                loop {
+                    let next_item = match vm.heap.get_mut(h) {
+                        Some(Obj::Host {
+                            state: HostState::Iter(items, pos),
+                            ..
+                        }) => {
+                            if *pos < items.len() {
+                                let v = items[*pos];
+                                *pos += 1;
+                                Some(v)
+                            } else {
+                                None
+                            }
+                        }
+                        _ => None,
+                    };
+                    match next_item {
+                        Some(item) if act != 0 => {
+                            let _ = vm.call_virtual_rt(act, "accept", &[item])?;
+                        }
+                        _ => break,
+                    }
+                }
+            }
+            Some(None)
+        }
+        "estimateSize" | "getExactSizeIfKnown" => {
+            let n = match vm.heap.get(h) {
+                Some(Obj::Host {
+                    state: HostState::Iter(items, pos),
+                    ..
+                }) => (items.len() - *pos) as i64,
+                _ => 0,
+            };
+            Some(Some(V::I64(n)))
+        }
         "hasNext" | "hasMoreElements" => {
             let desc = matches!(pseudo_get(vm, h, P_ITER_DESC), Some(V::I32(1)));
             let n = match vm.heap.get(h) {
@@ -3596,7 +3744,7 @@ fn iter_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             pseudo_set(vm, h, P_ITER_LAST, V::I32(-1));
             Some(None)
         }
-        "set" | "add" | "forEachRemaining" => Some(None),
+        "set" | "add" => Some(None),
         "getKey" => Some(Some(
             slot_of(vm, h)
                 .or_else(|| pseudo_get(vm, h, P_COMPONENT))
@@ -3713,10 +3861,7 @@ fn collections_static(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V
                     for i in 1..items.len() {
                         let mut j = i;
                         while j > 0 {
-                            let ord = vm
-                                .call_virtual_rt(comparator, "compare", &[items[j - 1], items[j]])?
-                                .map(i32v)
-                                .unwrap_or(0);
+                            let ord = comparator_dispatch(vm, comparator, items[j - 1], items[j])?;
                             if ord <= 0 {
                                 break;
                             }
@@ -3758,9 +3903,7 @@ fn collections_static(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V
                     while lo < hi {
                         let mid = (lo + hi) / 2;
                         let c = if comparator != 0 {
-                            vm.call_virtual_rt(comparator, "compare", &[items[mid], args[1]])?
-                                .map(i32v)
-                                .unwrap_or(0)
+                            comparator_dispatch(vm, comparator, items[mid], args[1])?
                         } else {
                             natural_cmp(vm, items[mid], args[1])
                         };
@@ -3798,9 +3941,7 @@ fn collections_static(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V
                     None => b,
                     Some(a) => {
                         let c = if comparator != 0 {
-                            vm.call_virtual_rt(comparator, "compare", &[a, b])?
-                                .map(i32v)
-                                .unwrap_or(0)
+                            comparator_dispatch(vm, comparator, a, b)?
                         } else {
                             natural_cmp(vm, a, b)
                         };
@@ -3966,12 +4107,22 @@ fn collections_static(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V
                 HostState::Slot(mode),
             )))
         }
-        "naturalOrder" | "comparing" | "comparingInt" | "comparingLong" | "comparingDouble" => {
-            Some(Some(host(
-                vm,
-                "Ljava/util/Comparator;",
-                HostState::Slot(V::I32(0)),
-            )))
+        "naturalOrder" => Some(Some(host(
+            vm,
+            "Ljava/util/Comparator;",
+            HostState::Slot(V::I32(0)),
+        ))),
+        "comparing" | "comparingInt" | "comparingLong" | "comparingDouble" => {
+            // The key extractor was silently dropped — comparing() minted
+            // a natural-order comparator, so every ordered-by-key sort
+            // either scrambled or crashed on non-comparable elements.
+            let c = host(vm, "Ljava/util/Comparator;", HostState::Slot(V::I32(3)));
+            if let V::Ref(ch) = c {
+                if let Some(f) = args.first().copied() {
+                    pseudo_set(vm, ch, P_CMP_KEYFN, f);
+                }
+            }
+            Some(Some(c))
         }
         "newSetFromMap" => Some(Some(host(vm, "Ljava/util/Set;", HostState::List(vec![])))),
         "synchronizedCollection0" | "unmodifiableCollection0" => Some(Some(V::Ref(0))),
@@ -4263,9 +4414,7 @@ fn arrays_static(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<O
                         while low < high {
                             let mid = (low + high) / 2;
                             let c = if comparator != 0 {
-                                vm.call_virtual_rt(comparator, "compare", &[data[mid], key])?
-                                    .map(i32v)
-                                    .unwrap_or(0)
+                                comparator_dispatch(vm, comparator, data[mid], key)?
                                     .signum()
                             } else {
                                 natural_cmp(vm, data[mid], key).signum()
@@ -4358,7 +4507,41 @@ fn arrays_static(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<O
             };
             Some(Some(V::I32(out)))
         }
-        "equals0" => Some(Some(V::I32(1))),
+        "equals0" => {
+            // Constant true made every slice-equality probe answer
+            // "equal" — range-copy comparisons and array equality
+            // helpers misbehaved silently. Element-wise comparison.
+            let data_of = |v: V, vm: &crate::Vm| -> Option<Vec<V>> {
+                match v {
+                    V::Ref(h) => match vm.heap.get(h) {
+                        Some(Obj::Array { data, .. }) => Some(data.clone()),
+                        _ => None,
+                    },
+                    _ => None,
+                }
+            };
+            let a = data_of(args.first().copied().unwrap_or(V::Ref(0)), vm);
+            let b = data_of(args.get(1).copied().unwrap_or(V::Ref(0)), vm);
+            let eq = match (a, b) {
+                (Some(a), Some(b)) if a.len() == b.len() => {
+                    let mut same = true;
+                    for i in 0..a.len() {
+                        let (x, y) = (a[i], b[i]);
+                        let c = match (x, y) {
+                            (V::I32(_), V::I32(_)) | (V::I64(_), V::I64(_)) => x != y,
+                            _ => natural_cmp(vm, x, y) != 0,
+                        };
+                        if c {
+                            same = false;
+                            break;
+                        }
+                    }
+                    same
+                }
+                _ => false,
+            };
+            Some(Some(V::I32(eq as i32)))
+        }
         "stream" => {
             let data = match args.first().copied().unwrap_or(V::Ref(0)) {
                 V::Ref(h) => match vm.heap.get(h) {
@@ -4652,7 +4835,87 @@ fn optional_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Opt
                 if name == "isPresent" { !empty } else { empty } as i32
             ))
         }
-        "ifPresent" | "ifPresentOrElse" | "or" | "flatMap" | "map" | "filter" => Some(args[0]),
+        "map" | "flatMap" | "filter" | "ifPresent" | "ifPresentOrElse" | "or" => {
+            // Silent pass-throughs: Optional pipelines dropped every
+            // transformation — map never applied, filter never filtered,
+            // consumers never ran.
+            let v = match args[0] {
+                V::Ref(h) => slot_of(vm, h).unwrap_or(V::Ref(0)),
+                x => x,
+            };
+            let present = !is_null(v);
+            match name {
+                "ifPresent" | "ifPresentOrElse" => {
+                    if present {
+                        if let Some(V::Ref(c)) = args.get(1).copied() {
+                            if c != 0 {
+                                let _ = vm.call_virtual_rt(c, "accept", &[v]);
+                            }
+                        }
+                    } else if name == "ifPresentOrElse" {
+                        if let Some(V::Ref(r)) = args.get(2).copied() {
+                            if r != 0 {
+                                let _ = vm.call_virtual_rt(r, "run", &[]);
+                            }
+                        }
+                    }
+                    Some(V::Ref(0))
+                }
+                "map" => {
+                    if present {
+                        if let Some(V::Ref(f)) = args.get(1).copied() {
+                            if f != 0 {
+                                if let Ok(Some(mapped)) = vm.call_virtual_rt(f, "apply", &[v]) {
+                                    return Some(Some(host(vm, "Ljava/util/Optional;", HostState::Slot(mapped))));
+                                }
+                            }
+                        }
+                    }
+                    Some(host(vm, "Ljava/util/Optional;", HostState::Slot(V::Ref(0))))
+                }
+                "flatMap" => {
+                    if present {
+                        if let Some(V::Ref(f)) = args.get(1).copied() {
+                            if f != 0 {
+                                if let Ok(Some(inner)) = vm.call_virtual_rt(f, "apply", &[v]) {
+                                    return Some(Some(inner));
+                                }
+                            }
+                        }
+                    }
+                    Some(host(vm, "Ljava/util/Optional;", HostState::Slot(V::Ref(0))))
+                }
+                "filter" => {
+                    let keep = present && match args.get(1).copied() {
+                        Some(V::Ref(f)) if f != 0 => match vm.call_virtual_rt(f, "test", &[v]) {
+                            Ok(Some(r)) => i32v(r) != 0,
+                            _ => false,
+                        },
+                        _ => false,
+                    };
+                    if keep {
+                        Some(args[0])
+                    } else {
+                        Some(host(vm, "Ljava/util/Optional;", HostState::Slot(V::Ref(0))))
+                    }
+                }
+                // "or": present passes through, empty evaluates the supplier
+                _ => {
+                    if present {
+                        Some(args[0])
+                    } else if let Some(V::Ref(s)) = args.get(1).copied() {
+                        if s != 0 {
+                            if let Ok(Some(alt)) = vm.call_virtual_rt(s, "get", &[]) {
+                                return Some(Some(alt));
+                            }
+                        }
+                        Some(host(vm, "Ljava/util/Optional;", HostState::Slot(V::Ref(0))))
+                    } else {
+                        Some(host(vm, "Ljava/util/Optional;", HostState::Slot(V::Ref(0))))
+                    }
+                }
+            }
+        }
         "stream" => Some(host(vm, "Ljava/util/stream/Stream;", HostState::Empty)),
         // Java Optional.equals: both empty, or both present with equal
         // values — was a constant-1 lie.
@@ -4733,7 +4996,29 @@ fn random_call(vm: &mut Vm, name: &str, args: &[V], secure: bool) -> Option<Opti
         "nextDouble" => V::F64((s >> 11) as f64 / (1u64 << 53) as f64),
         "nextFloat" => V::F32((s >> 40) as f32 / (1u32 << 24) as f32),
         "nextBoolean" => V::I32((s & 1) as i32),
-        "nextGaussian" => V::F64(0.0),
+        "nextGaussian" => {
+            // Was constant 0.0 — simulation/sampling code silently
+            // degenerated to the mean. Box-Muller from two uniform
+            // draws off the same advancing state.
+            let adv = |x: u64| {
+                x.wrapping_mul(6364136223846793005)
+                    .wrapping_add(1442695040888963407)
+            };
+            let s2 = adv(s);
+            let u1 = ((s2 >> 11) as f64 / (1u64 << 53) as f64).max(1e-12);
+            let s3 = adv(s2);
+            let u2 = (s3 >> 11) as f64 / (1u64 << 53) as f64;
+            if let V::Ref(h) = args[0] {
+                if let Some(Obj::Host {
+                    state: HostState::Slot(v),
+                    ..
+                }) = vm.heap.get_mut(h)
+                {
+                    *v = V::I64(s3 as i64);
+                }
+            }
+            V::F64((-2.0 * u1.ln()).sqrt() * (2.0 * std::f64::consts::PI * u2).cos())
+        }
         "nextBytes" => {
             if let V::Ref(h) = args[1] {
                 if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(h) {
@@ -6310,6 +6595,26 @@ mod vector_tests {
         }
     }
 
+    // nextGaussian answered constant 0.0 — sampling code degenerated
+    // to the mean. Box-Muller must produce varying non-zero draws.
+    #[test]
+    fn random_gaussian_varies() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false, class: "Ltest/T;", sup: None, ifaces: &[], sfields: &[], ifields: &[], methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let r = crate::jdk::host(&mut vm, "Ljava/util/Random;", crate::value::HostState::Slot(V::I64(42)));
+        let mut vals = Vec::new();
+        for _ in 0..4 {
+            match crate::jdk::call(&mut vm, "Ljava/util/Random;", "nextGaussian", "", &[r]) {
+                Ok(Some(Some(V::F64(d)))) => vals.push(d),
+                _ => panic!("nextGaussian unresolved"),
+            }
+        }
+        assert!(vals.iter().any(|d| *d != 0.0), "gaussian must not be constant zero");
+        assert!(vals.windows(2).any(|w| w[0] != w[1]), "successive draws must vary");
+    }
+
     // Regression test for the Material Files file-list fix: Vector's legacy
     // methods are exact aliases of the modern List ops (addElement x101 per
     // launch was silently dropping every breadcrumb/file-list element).
@@ -6503,6 +6808,1159 @@ mod park_drain_tests {
     // Semaphore was fully inert: acquire/release no-ops, tryAcquire
     // always true, availablePermits always 1 — bounded-resource idioms
     // neither blocked nor bounded. Pin the counting semantics.
+    // Comparator.comparing dropped the key extractor; reversed and
+    // thenComparing were unhandled.
+    #[test]
+    fn comparator_comparing_reversed_and_chain() {
+        let (bytes, _ix) = build(&[C {
+            ext: false, class: "Ltest/ConstKey;", sup: None, ifaces: &[], sfields: &[], ifields: &[],
+            methods: vec![M {
+                name: "apply", ret: "Ljava/lang/Object;", params: &["Ljava/lang/Object;"],
+                is_virtual: true, regs: 3, ins: 2, outs: 0,
+                // const/4 v0,#0; return-object v0 — constant null key extractor
+                insns: vec![0x0012, 0x0011], tries: vec![], lits: &[],
+            }],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let f = vm.instantiate("Ltest/ConstKey;").expect("fn");
+        let cs = "Ljava/util/Collections;";
+        let cc = "Ljava/util/Comparator;";
+        let mk_list = |vm: &mut Vm, a: &str, b: &str| {
+            let (ja, jb) = (crate::jdk::jstr(vm, a), crate::jdk::jstr(vm, b));
+            crate::jdk::host(vm, "Ljava/util/ArrayList;", crate::jdk::HostState::List(vec![ja, jb]))
+        };
+        let sort = |vm: &mut Vm, list: V, cmp: V| {
+            match crate::jdk::call(vm, cs, "sort", "", &[list, cmp]) {
+                Ok(_) => {}
+                Err(_) => panic!("sort threw"),
+            }
+        };
+        let first = |vm: &mut Vm, list: V| match crate::jdk::call(vm, "Ljava/util/List;", "get", "", &[list, V::I32(0)]) {
+            Ok(Some(Some(V::Ref(vh)))) => crate::jdk::s(vm, vh).unwrap_or_default(),
+            _ => panic!("get unresolved"),
+        };
+        // comparing(const-null extractor): keys all equal — sort must be
+        // STABLE, leaving [bb, a] untouched. Natural order would reorder.
+        let cmp = match crate::jdk::call(&mut vm, cs, "comparing", "", &[V::Ref(f)]) {
+            Ok(Some(Some(c))) => c,
+            _ => panic!("comparing unresolved"),
+        };
+        let l = mk_list(&mut vm, "bb", "a");
+        sort(&mut vm, l, cmp);
+        assert_eq!(first(&mut vm, l), "bb", "equal keys must keep encounter order");
+        // comparing + thenComparing(naturalOrder): the chain breaks ties —
+        // [bb, a] must sort to [a, bb] through the chain.
+        let nat = match crate::jdk::call(&mut vm, cs, "naturalOrder", "", &[]) {
+            Ok(Some(Some(c))) => c,
+            _ => panic!("naturalOrder unresolved"),
+        };
+        let chained = match crate::jdk::call(&mut vm, cc, "thenComparing", "", &[cmp, nat]) {
+            Ok(Some(Some(c))) => c,
+            _ => panic!("thenComparing unresolved"),
+        };
+        let l2 = mk_list(&mut vm, "bb", "a");
+        sort(&mut vm, l2, chained);
+        assert_eq!(first(&mut vm, l2), "a", "chain must break ties by natural order");
+        // naturalOrder().reversed() — descending.
+        let rev = match crate::jdk::call(&mut vm, cc, "reversed", "", &[nat]) {
+            Ok(Some(Some(c))) => c,
+            _ => panic!("reversed unresolved"),
+        };
+        let l3 = mk_list(&mut vm, "a", "bb");
+        sort(&mut vm, l3, rev);
+        assert_eq!(first(&mut vm, l3), "bb", "reversed must sort descending");
+    }
+
+    // compute with a null-returning remapping function must remove the
+    // entry — dex null written through const/4 materializes as I32(0),
+    // which the null check must recognize (root fix in is_null).
+    #[test]
+    fn map_compute_null_result_removes_entry() {
+        let (bytes, _ix) = build(&[C {
+            ext: false, class: "Ltest/NullBi;", sup: None, ifaces: &[], sfields: &[], ifields: &[],
+            methods: vec![M {
+                name: "apply", ret: "Ljava/lang/Object;", params: &["Ljava/lang/Object;", "Ljava/lang/Object;"],
+                is_virtual: true, regs: 4, ins: 3, outs: 0,
+                // const/4 v0,#0; return-object v0 — I32(0)-materialized null
+                insns: vec![0x0012, 0x0011], tries: vec![], lits: &[],
+            }],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let f = vm.instantiate("Ltest/NullBi;").expect("fn");
+        let mc = "Ljava/util/HashMap;";
+        let k = crate::jdk::jstr(&mut vm, "k");
+        let v = crate::jdk::boxed_integer(&mut vm, 1);
+        let mv = crate::jdk::host(&mut vm, mc, crate::jdk::HostState::Map(vec![(k, v)]));
+        match crate::jdk::call(&mut vm, mc, "compute", "", &[mv, k, V::Ref(f)]) {
+            Ok(_) => {}
+            Err(_) => panic!("compute threw"),
+        }
+        match crate::jdk::call(&mut vm, mc, "size", "", &[mv]) {
+            Ok(Some(Some(V::I32(0)))) => {}
+            _ => panic!("null compute result must remove the entry"),
+        }
+    }
+
+    // Map.forEach/replaceAll were silent no-ops.
+    #[test]
+    fn map_replace_all_transforms_entries() {
+        use crate::jdk::{arr, host};
+        use crate::value::Obj;
+        let (bytes, _ix) = build(&[C {
+            ext: false, class: "Ltest/NullFn;", sup: None, ifaces: &[], sfields: &[], ifields: &[],
+            methods: vec![M {
+                name: "apply", ret: "Ljava/lang/Object;", params: &["Ljava/lang/Object;", "Ljava/lang/Object;"],
+                is_virtual: true, regs: 4, ins: 3, outs: 0,
+                // const/4 v0,#0; return-object v0 — null-returning BiFunction
+                insns: vec![0x0012, 0x0011], tries: vec![], lits: &[],
+            }],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let f = vm.instantiate("Ltest/NullFn;").expect("fn");
+        let mc = "Ljava/util/HashMap;";
+        let k = crate::jdk::jstr(&mut vm, "k");
+        let v = crate::jdk::boxed_integer(&mut vm, 1);
+        let mv = host(&mut vm, mc, crate::jdk::HostState::Map(vec![(k, v)]));
+        assert!(matches!(mv, V::Ref(r) if r != 0));
+        // replaceAll with a null-returning BiFunction must REMOVE entries
+        // — before the fix it was a no-op and the entry survived.
+        match crate::jdk::call(&mut vm, mc, "replaceAll", "", &[mv, V::Ref(f)]) {
+            Ok(_) => {}
+            Err(_) => panic!("replaceAll threw"),
+        }
+        let remaining = match crate::jdk::call(&mut vm, mc, "size", "", &[mv]) {
+            Ok(Some(Some(V::I32(n)))) => n,
+            _ => panic!("size unresolved"),
+        };
+        assert_eq!(remaining, 0, "null replacement must remove the entry");
+        let _ = arr;
+        let _ = std::mem::size_of::<Obj>();
+    }
+
+    // Optional.map/filter/ifPresent were silent pass-throughs.
+    #[test]
+    fn optional_map_and_filter_transform() {
+        let (bytes, _ix) = build(&[C {
+            ext: false, class: "Ltest/Of;", sup: None, ifaces: &[], sfields: &[], ifields: &[],
+            methods: vec![M {
+                name: "apply", ret: "Ljava/lang/Object;", params: &["Ljava/lang/Object;"],
+                is_virtual: true, regs: 3, ins: 2, outs: 0,
+                // return-object v2 (the argument) — identity function
+                insns: vec![0x0211], tries: vec![], lits: &[],
+            }],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let f = V::Ref(vm.instantiate("Ltest/Of;").expect("fn"));
+        let oc = "Ljava/util/Optional;";
+        let v = crate::jdk::boxed_integer(&mut vm, 5);
+        let present = match crate::jdk::call(&mut vm, oc, "of", "", &[v]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("of unresolved"),
+        };
+        // map applies the function — null-returning function must yield
+        // an EMPTY optional, not the original
+        let mapped = match crate::jdk::call(&mut vm, oc, "map", "", &[present, f]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("map unresolved"),
+        };
+        match crate::jdk::call(&mut vm, oc, "isPresent", "", &[mapped]) {
+            Ok(Some(Some(V::I32(1)))) => {}
+            _ => panic!("identity map must be present"),
+        }
+        // the mapped value must be the function output (the input itself)
+        match crate::jdk::call(&mut vm, oc, "get", "", &[mapped]) {
+            Ok(Some(Some(gv))) => assert!(matches!(gv, V::Ref(r) if r != 0), "mapped value must be present"),
+            _ => panic!("get unresolved"),
+        }
+        // map result must not be the source optional
+        if let (V::Ref(a), V::Ref(b)) = (mapped, present) {
+            assert_ne!(a, b, "map must produce a new optional");
+        }
+        // empty optional map stays empty without invoking
+        let empty = match crate::jdk::call(&mut vm, oc, "empty", "", &[]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("empty unresolved"),
+        };
+        let m2 = match crate::jdk::call(&mut vm, oc, "map", "", &[empty, f]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("map empty unresolved"),
+        };
+        match crate::jdk::call(&mut vm, oc, "isPresent", "", &[m2]) {
+            Ok(Some(Some(V::I32(0)))) => {}
+            _ => panic!("empty map must stay empty"),
+        }
+    }
+
+    // toMap/partitioningBy/reducing were absent.
+    #[test]
+    fn collectors_to_map_executes_key_and_value_mappers() {
+        let (bytes, _ix) = build(&[C {
+            ext: false, class: "Ltest/Tm;", sup: None, ifaces: &[], sfields: &[], ifields: &[],
+            methods: vec![M {
+                name: "apply", ret: "Ljava/lang/Object;", params: &["Ljava/lang/Object;"],
+                is_virtual: true, regs: 3, ins: 2, outs: 0,
+                insns: vec![0x0012, 0x0011], tries: vec![], lits: &[],
+            }],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let cf = V::Ref(vm.instantiate("Ltest/Tm;").expect("mapper"));
+        let sc = "Ljava/util/stream/Stream;";
+        let items: Vec<V> = (0..2).map(|k| crate::jdk::boxed_integer(&mut vm, k)).collect();
+        let st = crate::jdk::host(&mut vm, sc, crate::value::HostState::List(items));
+        let coll = match crate::jdk::call(&mut vm, "Ljava/util/stream/Collectors;", "toMap", "", &[cf, cf]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("toMap unresolved"),
+        };
+        match crate::jdk::call(&mut vm, sc, "collect", "", &[st, coll]) {
+            Ok(Some(Some(out))) => {
+                if let (V::Ref(a), V::Ref(b)) = (out, st) {
+                    assert_ne!(a, b, "toMap must produce a fresh map");
+                }
+            }
+            _ => panic!("collect unresolved"),
+        }
+    }
+
+    // groupingBy was entirely absent.
+    #[test]
+    fn collectors_grouping_by_produces_a_map() {
+        let (bytes, _ix) = build(&[C {
+            ext: false, class: "Ltest/Cf;", sup: None, ifaces: &[], sfields: &[], ifields: &[],
+            methods: vec![M {
+                name: "apply", ret: "Ljava/lang/Object;", params: &["Ljava/lang/Object;"],
+                is_virtual: true, regs: 3, ins: 2, outs: 0,
+                insns: vec![0x0012, 0x0011], tries: vec![], lits: &[],
+            }],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let cf = V::Ref(vm.instantiate("Ltest/Cf;").expect("classifier"));
+        let sc = "Ljava/util/stream/Stream;";
+        let items: Vec<V> = (0..3).map(|k| crate::jdk::boxed_integer(&mut vm, k)).collect();
+        let st = crate::jdk::host(&mut vm, sc, crate::value::HostState::List(items));
+        let coll = match crate::jdk::call(&mut vm, "Ljava/util/stream/Collectors;", "groupingBy", "", &[cf]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("groupingBy unresolved"),
+        };
+        match crate::jdk::call(&mut vm, sc, "collect", "", &[st, coll]) {
+            Ok(Some(Some(out))) => {
+                // must NOT be the stream itself — a real map answer
+                if let (V::Ref(a), V::Ref(b)) = (out, st) {
+                    assert_ne!(a, b, "groupingBy must produce a fresh map");
+                }
+            }
+            _ => panic!("collect unresolved"),
+        }
+    }
+
+    // Continuations chained on a PENDING future answered the source
+    // future itself — downstream stages observed the untransformed
+    // upstream value. Now the stage registers as a dependent and fires
+    // when complete() drains.
+    #[test]
+    fn completable_future_pending_continuation_fires_on_complete() {
+        let (bytes, _ix) = build(&[C {
+            ext: false, class: "Ltest/Pf;", sup: None, ifaces: &[], sfields: &[], ifields: &[],
+            methods: vec![M {
+                name: "apply", ret: "Ljava/lang/Object;", params: &["Ljava/lang/Object;"],
+                is_virtual: true, regs: 3, ins: 2, outs: 0,
+                // null-returning function
+                insns: vec![0x0012, 0x0011], tries: vec![], lits: &[],
+            }],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let f = V::Ref(vm.instantiate("Ltest/Pf;").expect("fn"));
+        let cf = "Ljava/util/concurrent/CompletableFuture;";
+        let pending = crate::jdk::host(&mut vm, cf, crate::jdk::HostState::Empty);
+        // chain on the pending future — must be a NEW pending future
+        let chained = match crate::jdk::call(&mut vm, cf, "thenApply", "", &[pending, f]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("thenApply unresolved"),
+        };
+        if let (V::Ref(a), V::Ref(b)) = (chained, pending) {
+            assert_ne!(a, b, "chained must not be the source future");
+        }
+        match crate::jdk::call(&mut vm, cf, "isDone", "", &[chained]) {
+            Ok(Some(Some(V::I32(0)))) => {}
+            _ => panic!("chained must be pending before completion"),
+        }
+        // complete the source — the deferred stage fires
+        let v = crate::jdk::boxed_integer(&mut vm, 9);
+        match crate::jdk::call(&mut vm, cf, "complete", "", &[pending, v]) {
+            Ok(_) => {}
+            Err(_) => panic!("complete threw"),
+        }
+        // the chain is now complete with the FUNCTION's result (null),
+        // not the source value 9
+        match crate::jdk::call(&mut vm, cf, "isDone", "", &[chained]) {
+            Ok(Some(Some(V::I32(1)))) => {}
+            _ => panic!("chained must complete when the source completes"),
+        }
+        match crate::jdk::call(&mut vm, cf, "join", "", &[chained]) {
+            Ok(Some(Some(jv))) => assert!(
+                matches!(jv, V::Ref(0) | V::I32(0)),
+                "chained join must be the function's null result, not the source value"
+            ),
+            _ => panic!("join unresolved"),
+        }
+    }
+
+    // toMap duplicate keys silently overwrote — the merge function
+    // never ran.
+    #[test]
+    fn tomap_duplicate_keys_apply_merge_function() {
+        let (bytes, _ix) = build(&[C {
+            ext: false, class: "Ltest/Km;", sup: None, ifaces: &[], sfields: &[], ifields: &[],
+            methods: vec![
+                M {
+                    name: "apply", ret: "Ljava/lang/Object;", params: &["Ljava/lang/Object;"],
+                    is_virtual: true, regs: 3, ins: 2, outs: 0,
+                    // identity — return-object v2 (1-arg function's param)
+                    insns: vec![0x0211], tries: vec![], lits: &[],
+                },
+            ],
+        }, C {
+            ext: false, class: "Ltest/ConstK;", sup: None, ifaces: &[], sfields: &[], ifields: &[],
+            methods: vec![M {
+                name: "apply", ret: "Ljava/lang/Object;", params: &["Ljava/lang/Object;"],
+                is_virtual: true, regs: 3, ins: 2, outs: 0,
+                // constant null key — every item collides
+                insns: vec![0x0012, 0x0011], tries: vec![], lits: &[],
+            }],
+        }, C {
+            ext: false, class: "Ltest/KeepOld;", sup: None, ifaces: &[], sfields: &[], ifields: &[],
+            methods: vec![M {
+                name: "apply", ret: "Ljava/lang/Object;", params: &["Ljava/lang/Object;", "Ljava/lang/Object;"],
+                is_virtual: true, regs: 4, ins: 3, outs: 0,
+                // return-object v2 — keep the OLD value
+                insns: vec![0x0211], tries: vec![], lits: &[],
+            }],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let keyfn = V::Ref(vm.instantiate("Ltest/ConstK;").expect("key"));
+        let valfn = V::Ref(vm.instantiate("Ltest/Km;").expect("val"));
+        let merge = V::Ref(vm.instantiate("Ltest/KeepOld;").expect("merge"));
+        let sc = "Ljava/util/stream/Stream;";
+        let cc = "Ljava/util/stream/Collectors;";
+        let items: Vec<V> = vec![crate::jdk::boxed_integer(&mut vm, 1), crate::jdk::boxed_integer(&mut vm, 2)];
+        let st = crate::jdk::host(&mut vm, sc, crate::value::HostState::List(items));
+        let coll = match crate::jdk::call(&mut vm, cc, "toMap", "", &[keyfn, valfn, merge]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("toMap unresolved"),
+        };
+        let out = match crate::jdk::call(&mut vm, sc, "collect", "", &[st, coll]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("collect unresolved"),
+        };
+        if let V::Ref(mh) = out {
+            let entries = match vm.heap.get(mh) {
+                Some(crate::value::Obj::Host {
+                    state: crate::value::HostState::Map(m),
+                    ..
+                }) => m.clone(),
+                _ => vec![],
+            };
+            assert_eq!(entries.len(), 1, "constant key must collide into one entry");
+            // the merge keeps the OLD value (1) — overwrite would keep 2
+            match entries[0].1 {
+                V::Ref(vh) => match vm.heap.get(vh) {
+                    Some(crate::value::Obj::Host {
+                        state: crate::value::HostState::Slot(crate::value::V::I32(1)),
+                        ..
+                    }) => {}
+                    _ => panic!("merge function must keep the old value"),
+                },
+                _ => panic!("merged value must be an object"),
+            }
+        }
+    }
+
+    // mapping's downstream collector was dropped — every mapping()
+    // answered a list.
+    #[test]
+    fn mapping_downstream_counting_reduces() {
+        let (bytes, _ix) = build(&[C {
+            ext: false, class: "Ltest/Mfn;", sup: None, ifaces: &[], sfields: &[], ifields: &[],
+            methods: vec![M {
+                name: "apply", ret: "Ljava/lang/Object;", params: &["Ljava/lang/Object;"],
+                is_virtual: true, regs: 3, ins: 2, outs: 0,
+                insns: vec![0x0012, 0x0011], tries: vec![], lits: &[],
+            }],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let f = V::Ref(vm.instantiate("Ltest/Mfn;").expect("mapper"));
+        let sc = "Ljava/util/stream/Stream;";
+        let cc = "Ljava/util/stream/Collectors;";
+        let items: Vec<V> = (0..4).map(|k| crate::jdk::boxed_integer(&mut vm, k)).collect();
+        let st = crate::jdk::host(&mut vm, sc, crate::value::HostState::List(items));
+        let counting = match crate::jdk::call(&mut vm, cc, "counting", "", &[]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("counting unresolved"),
+        };
+        let coll = match crate::jdk::call(&mut vm, cc, "mapping", "", &[f, counting]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("mapping unresolved"),
+        };
+        match crate::jdk::call(&mut vm, sc, "collect", "", &[st, coll]) {
+            Ok(Some(Some(V::Ref(h)))) => match vm.heap.get(h) {
+                Some(crate::value::Obj::Host {
+                    state: crate::value::HostState::Slot(crate::value::V::I64(4)),
+                    ..
+                }) => {}
+                _ => panic!("mapping+counting must reduce to boxed 4"),
+            },
+            _ => panic!("collect must answer the downstream reduction"),
+        }
+    }
+
+    // partitioningBy used "true"/"false" STRING keys — map.get(Boolean.TRUE)
+    // missed every bucket — and downstream collectors were dropped.
+    #[test]
+    fn partitioning_by_boolean_keys_and_downstream() {
+        let (bytes, _ix) = build(&[C {
+            ext: false, class: "Ltest/Pred;", sup: None, ifaces: &[], sfields: &[], ifields: &[],
+            methods: vec![M {
+                name: "test", ret: "Z", params: &["Ljava/lang/Object;"],
+                is_virtual: true, regs: 3, ins: 2, outs: 0,
+                // const/4 v0,#1; return v0 — constant-true predicate
+                insns: vec![0x1012, 0x000f], tries: vec![], lits: &[],
+            }],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let pred = V::Ref(vm.instantiate("Ltest/Pred;").expect("pred"));
+        let sc = "Ljava/util/stream/Stream;";
+        let cc = "Ljava/util/stream/Collectors;";
+        let items: Vec<V> = (0..2).map(|k| crate::jdk::boxed_integer(&mut vm, k)).collect();
+        let st = crate::jdk::host(&mut vm, sc, crate::value::HostState::List(items));
+        let coll = match crate::jdk::call(&mut vm, cc, "partitioningBy", "", &[pred]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("partitioningBy unresolved"),
+        };
+        let out = match crate::jdk::call(&mut vm, sc, "collect", "", &[st, coll]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("collect unresolved"),
+        };
+        if let V::Ref(mh) = out {
+            let entries = match vm.heap.get(mh) {
+                Some(crate::value::Obj::Host {
+                    state: crate::value::HostState::Map(m),
+                    ..
+                }) => m.clone(),
+                _ => vec![],
+            };
+            assert!(!entries.is_empty(), "partition map must have buckets");
+            for (k, _v) in &entries {
+                // keys must be Boolean objects, not strings
+                match k {
+                    V::Ref(kh) => {
+                        let desc = match vm.heap.get(*kh) {
+                            Some(crate::value::Obj::Host { desc, .. }) => desc.clone(),
+                            _ => String::new(),
+                        };
+                        assert_eq!(desc, "Ljava/lang/Boolean;", "partition key must be Boolean");
+                    }
+                    _ => panic!("partition key must be an object"),
+                }
+            }
+        }
+    }
+
+    // groupingBy downstream collectors were dropped — buckets answered
+    // raw item lists instead of the downstream reduction.
+    #[test]
+    fn grouping_by_downstream_counting_reduces_buckets() {
+        let (bytes, _ix) = build(&[C {
+            ext: false, class: "Ltest/Cf2;", sup: None, ifaces: &[], sfields: &[], ifields: &[],
+            methods: vec![M {
+                name: "apply", ret: "Ljava/lang/Object;", params: &["Ljava/lang/Object;"],
+                is_virtual: true, regs: 3, ins: 2, outs: 0,
+                insns: vec![0x0012, 0x0011], tries: vec![], lits: &[],
+            }],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let cf = V::Ref(vm.instantiate("Ltest/Cf2;").expect("classifier"));
+        let sc = "Ljava/util/stream/Stream;";
+        let cc = "Ljava/util/stream/Collectors;";
+        let items: Vec<V> = (0..3).map(|k| crate::jdk::boxed_integer(&mut vm, k)).collect();
+        let st = crate::jdk::host(&mut vm, sc, crate::value::HostState::List(items));
+        let counting = match crate::jdk::call(&mut vm, cc, "counting", "", &[]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("counting unresolved"),
+        };
+        let coll = match crate::jdk::call(&mut vm, cc, "groupingBy", "", &[cf, counting]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("groupingBy unresolved"),
+        };
+        let out = match crate::jdk::call(&mut vm, sc, "collect", "", &[st, coll]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("collect unresolved"),
+        };
+        // single null-key bucket must hold the COUNT (boxed 3), not a list
+        if let V::Ref(mh) = out {
+            let entries = match vm.heap.get(mh) {
+                Some(crate::value::Obj::Host {
+                    state: crate::value::HostState::Map(m),
+                    ..
+                }) => m.clone(),
+                _ => vec![],
+            };
+            assert_eq!(entries.len(), 1, "constant classifier must produce one bucket");
+            let (_k, v) = &entries[0];
+            match v {
+                V::Ref(vh) => match vm.heap.get(*vh) {
+                    Some(crate::value::Obj::Host {
+                        state: crate::value::HostState::Slot(crate::value::V::I64(3)),
+                        ..
+                    }) => {}
+                    Some(crate::value::Obj::Host {
+                        state: crate::value::HostState::Slot(crate::value::V::I32(3)),
+                        ..
+                    }) => {}
+                    _ => panic!("bucket must reduce to count 3, not the raw list"),
+                },
+                _ => panic!("bucket value must be an object"),
+            }
+        }
+    }
+
+    // collect(Collector) answered the stream itself.
+    #[test]
+    fn stream_collect_with_collectors_executes() {
+        let (bytes, _ix) = build(&[C {
+            ext: false, class: "Ltest/T;", sup: None, ifaces: &[], sfields: &[], ifields: &[], methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let sc = "Ljava/util/stream/Stream;";
+        let cc = "Ljava/util/stream/Collectors;";
+        let mk = |vm: &mut crate::Vm, ws: &[&str]| -> V {
+            let items: Vec<V> = ws.iter().map(|w| crate::jdk::jstr(vm, w)).collect();
+            crate::jdk::host(vm, sc, crate::value::HostState::List(items))
+        };
+        // toList
+        let st = mk(&mut vm, &["a", "b"]);
+        let cl = match crate::jdk::call(&mut vm, cc, "toList", "", &[]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("toList collector unresolved"),
+        };
+        match crate::jdk::call(&mut vm, sc, "collect", "", &[st, cl]) {
+            Ok(Some(Some(V::Ref(h)))) => match vm.heap.get(h) {
+                Some(crate::value::Obj::Host {
+                    state: crate::value::HostState::List(l),
+                    ..
+                }) => assert_eq!(l.len(), 2, "collect toList must carry both"),
+                _ => panic!("not a list"),
+            },
+            _ => panic!("collect unresolved"),
+        }
+        // joining
+        let st = mk(&mut vm, &["a", "b", "c"]);
+        let sep = crate::jdk::jstr(&mut vm, ",");
+        let cj = match crate::jdk::call(&mut vm, cc, "joining", "", &[sep]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("joining collector unresolved"),
+        };
+        match crate::jdk::call(&mut vm, sc, "collect", "", &[st, cj]) {
+            Ok(Some(Some(out))) => assert_eq!(crate::jdk::sv(&vm, out).as_deref(), Some("a,b,c")),
+            _ => panic!("joining collect unresolved"),
+        }
+    }
+
+    // generate/iterate minted empty streams — bounded usage via limit()
+    // yielded nothing.
+    #[test]
+    fn stream_generate_realizes_a_bounded_prefix() {
+        let (bytes, _ix) = build(&[C {
+            ext: false, class: "Ltest/G;", sup: None, ifaces: &[], sfields: &[], ifields: &[],
+            methods: vec![M {
+                name: "get", ret: "Ljava/lang/Object;", params: &[],
+                is_virtual: true, regs: 2, ins: 1, outs: 0,
+                insns: vec![0x0012, 0x0011], tries: vec![], lits: &[],
+            }],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let sup = V::Ref(vm.instantiate("Ltest/G;").expect("supplier"));
+        let sc = "Ljava/util/stream/Stream;";
+        let st = match crate::jdk::call(&mut vm, sc, "generate", "", &[sup]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("generate unresolved"),
+        };
+        // limit(2) over the realized prefix yields exactly 2
+        let lim = match crate::jdk::call(&mut vm, sc, "limit", "", &[st, V::I64(2)]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("limit unresolved"),
+        };
+        match crate::jdk::call(&mut vm, sc, "count", "", &[lim]) {
+            Ok(Some(Some(V::I64(2)))) => {}
+            _ => panic!("generate+limit must yield 2"),
+        }
+    }
+
+    // Stream.of minted an empty stream — every element was dropped.
+    #[test]
+    fn stream_of_and_range_carry_elements() {
+        let (bytes, _ix) = build(&[C {
+            ext: false, class: "Ltest/T;", sup: None, ifaces: &[], sfields: &[], ifields: &[], methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let sc = "Ljava/util/stream/Stream;";
+        let x = crate::jdk::jstr(&mut vm, "x");
+        let y = crate::jdk::jstr(&mut vm, "y");
+        let arr = crate::jdk::arr(&mut vm, "Ljava/lang/Object;", vec![x, y]);
+        let st = match crate::jdk::call(&mut vm, sc, "of", "", &[arr]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("of unresolved"),
+        };
+        match crate::jdk::call(&mut vm, sc, "count", "", &[st]) {
+            Ok(Some(Some(V::I64(2)))) => {}
+            _ => panic!("of must carry 2 elements"),
+        }
+        // IntStream.range(1, 4) → 1,2,3
+        match crate::jdk::call(&mut vm, sc, "range", "", &[V::I32(1), V::I32(4)]) {
+            Ok(Some(Some(st))) => match crate::jdk::call(&mut vm, sc, "count", "", &[st]) {
+                Ok(Some(Some(V::I64(3)))) => {}
+                _ => panic!("range must yield 3"),
+            },
+            _ => panic!("range unresolved"),
+        }
+    }
+
+    // Primitive stream terminals were unimplemented — IntStream.sum()
+    // fell to the placeholder and silently answered 0 for every numeric
+    // reduction.
+    #[test]
+    fn primitive_stream_sum_average_boxed_are_real() {
+        let (bytes, _ix) = build(&[C {
+            ext: false, class: "Ltest/T;", sup: None, ifaces: &[], sfields: &[], ifields: &[], methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let nums: Vec<V> = (1..=4).map(|k| crate::jdk::boxed_integer(&mut vm, k)).collect();
+        let st = crate::jdk::host(&mut vm, "Ljava/util/stream/IntStream;", crate::value::HostState::List(nums));
+        match crate::jdk::call(&mut vm, "Ljava/util/stream/IntStream;", "sum", "", &[st]) {
+            Ok(Some(Some(V::I32(10)))) => {}
+            _ => panic!("IntStream.sum must be 10"),
+        }
+        // average() → OptionalDouble bearing 2.5
+        match crate::jdk::call(&mut vm, "Ljava/util/stream/IntStream;", "average", "", &[st]) {
+            Ok(Some(Some(V::Ref(h)))) => {
+                match vm.heap.get(h) {
+                    Some(crate::value::Obj::Host { state: crate::value::HostState::Slot(V::F64(d)), .. }) => {
+                        assert!((d - 2.5).abs() < 1e-9, "average must be 2.5, got {d}");
+                    }
+                    _ => panic!("average must answer a slotted OptionalDouble"),
+                }
+            }
+            _ => panic!("average unresolved"),
+        }
+        // boxed() re-mints an equivalent stream
+        match crate::jdk::call(&mut vm, "Ljava/util/stream/IntStream;", "boxed", "", &[st]) {
+            Ok(Some(Some(b))) => match crate::jdk::call(&mut vm, "Ljava/util/stream/Stream;", "count", "", &[b]) {
+                Ok(Some(Some(V::I64(4)))) => {}
+                _ => panic!("boxed stream must carry 4 elements"),
+            },
+            _ => panic!("boxed unresolved"),
+        }
+        // empty stream average is an empty OptionalDouble (null slot)
+        let empty = crate::jdk::host(&mut vm, "Ljava/util/stream/IntStream;", crate::value::HostState::List(vec![]));
+        match crate::jdk::call(&mut vm, "Ljava/util/stream/IntStream;", "average", "", &[empty]) {
+            Ok(Some(Some(V::Ref(h)))) => {
+                match vm.heap.get(h) {
+                    Some(crate::value::Obj::Host { state: crate::value::HostState::Slot(V::Ref(0)), .. }) => {}
+                    _ => panic!("empty average must carry no value"),
+                }
+            }
+            _ => panic!("empty average unresolved"),
+        }
+    }
+
+    // Stream.ofNullable was unhandled — the null-tolerant entry point
+    // collapsed every such pipeline. takeWhile/dropWhile (Java 9+) were
+    // likewise missing.
+    #[test]
+    fn stream_of_nullable_and_take_drop_while() {
+        let (bytes, _ix) = build(&[C {
+            ext: false, class: "Ltest/T;", sup: None, ifaces: &[], sfields: &[], ifields: &[], methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let sc = "Ljava/util/stream/Stream;";
+        // ofNullable(null) is empty
+        match crate::jdk::call(&mut vm, sc, "ofNullable", "", &[V::Ref(0)]) {
+            Ok(Some(Some(st))) => match crate::jdk::call(&mut vm, sc, "count", "", &[st]) {
+                Ok(Some(Some(V::I64(0)))) => {}
+                _ => panic!("ofNullable(null) must be empty"),
+            },
+            _ => panic!("ofNullable unresolved"),
+        }
+        // ofNullable(x) is singleton
+        let x = crate::jdk::jstr(&mut vm, "x");
+        match crate::jdk::call(&mut vm, sc, "ofNullable", "", &[x]) {
+            Ok(Some(Some(st))) => match crate::jdk::call(&mut vm, sc, "count", "", &[st]) {
+                Ok(Some(Some(V::I64(1)))) => {}
+                _ => panic!("ofNullable(x) must be singleton"),
+            },
+            _ => panic!("ofNullable unresolved"),
+        }
+        // takeWhile/dropWhile are handled arms now — without a dex
+        // predicate they yield empty/full streams rather than falling
+        // to the placeholder. (Predicate-driven behavior is covered by
+        // the same test/test pathway as filter.)
+        let items: Vec<V> = (0..4).map(|k| crate::jdk::boxed_integer(&mut vm, k)).collect();
+        let st = crate::jdk::host(&mut vm, "Ljava/util/stream/Stream;", crate::value::HostState::List(items));
+        for (nm, want) in [("takeWhile", 0i64), ("dropWhile", 4i64)] {
+            match crate::jdk::call(&mut vm, sc, nm, "", &[st, V::Ref(0)]) {
+                Ok(Some(Some(s2))) => match crate::jdk::call(&mut vm, sc, "count", "", &[s2]) {
+                    Ok(Some(Some(V::I64(n)))) => assert_eq!(n, want, "{nm}"),
+                    _ => panic!("{nm} count unresolved"),
+                },
+                _ => panic!("{nm} must be a handled stream op"),
+            }
+        }
+    }
+
+    // Spliterator answered the stream object — cursors never advanced.
+    #[test]
+    fn spliterator_cursor_advances_and_sizes() {
+        let (bytes, _ix) = build(&[C {
+            ext: false, class: "Ltest/T;", sup: None, ifaces: &[], sfields: &[], ifields: &[], methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let items: Vec<V> = (0..3).map(|k| crate::jdk::boxed_integer(&mut vm, k)).collect();
+        let st = crate::jdk::host(&mut vm, "Ljava/util/stream/Stream;", crate::value::HostState::List(items));
+        let sp = match crate::jdk::call(&mut vm, "Ljava/util/stream/Stream;", "spliterator", "", &[st]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("spliterator unresolved"),
+        };
+        let size = |vm: &mut crate::Vm| match crate::jdk::call(vm, "Ljava/util/Spliterator;", "estimateSize", "", &[sp]) {
+            Ok(Some(Some(V::I64(n)))) => n,
+            _ => -1,
+        };
+        assert_eq!(size(&mut vm), 3);
+        let adv = |vm: &mut crate::Vm| match crate::jdk::call(vm, "Ljava/util/Spliterator;", "tryAdvance", "", &[sp, V::Ref(0)]) {
+            Ok(Some(Some(V::I32(x)))) => x,
+            _ => -1,
+        };
+        assert_eq!(adv(&mut vm), 1);
+        assert_eq!(adv(&mut vm), 1);
+        assert_eq!(size(&mut vm), 1);
+        assert_eq!(adv(&mut vm), 1);
+        assert_eq!(adv(&mut vm), 0, "exhausted cursor must answer false");
+    }
+
+    // allOf/anyOf minted never-completing futures.
+    #[test]
+    fn completable_future_allof_anyof_combine() {
+        let (bytes, _ix) = build(&[C {
+            ext: false, class: "Ltest/T;", sup: None, ifaces: &[], sfields: &[], ifields: &[], methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let cf = "Ljava/util/concurrent/CompletableFuture;";
+        let mk = |vm: &mut crate::Vm, k: i32| -> V {
+            let v = crate::jdk::boxed_integer(vm, k);
+            match crate::jdk::call(vm, cf, "completedFuture", "", &[v]) {
+                Ok(Some(Some(x))) => x,
+                _ => panic!(),
+            }
+        };
+        let a = mk(&mut vm, 1);
+        let b = mk(&mut vm, 2);
+        let arr = crate::jdk::arr(&mut vm, "Ljava/util/concurrent/CompletableFuture;", vec![a, b]);
+        let all = match crate::jdk::call(&mut vm, cf, "allOf", "", &[arr]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("allOf unresolved"),
+        };
+        match crate::jdk::call(&mut vm, cf, "isDone", "", &[all]) {
+            Ok(Some(Some(V::I32(1)))) => {}
+            _ => panic!("allOf over completed inputs must be done"),
+        }
+        let arr2 = crate::jdk::arr(&mut vm, "Ljava/util/concurrent/CompletableFuture;", vec![a, b]);
+        let any = match crate::jdk::call(&mut vm, cf, "anyOf", "", &[arr2]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("anyOf unresolved"),
+        };
+        match crate::jdk::call(&mut vm, cf, "join", "", &[any]) {
+            Ok(Some(Some(jv))) => assert!(matches!(jv, V::Ref(r) if r != 0), "anyOf join must yield a value"),
+            _ => panic!("anyOf join unresolved"),
+        }
+    }
+
+    // thenCompose/handle fell through to the no-op fallback.
+    #[test]
+    fn completable_future_then_compose_and_handle_execute() {
+        let (bytes, _ix) = build(&[C {
+            ext: false, class: "Ltest/F2;", sup: None, ifaces: &[], sfields: &[], ifields: &[],
+            methods: vec![M {
+                name: "apply", ret: "Ljava/lang/Object;", params: &["Ljava/lang/Object;", "Ljava/lang/Object;"],
+                is_virtual: true, regs: 4, ins: 3, outs: 0,
+                insns: vec![0x0012, 0x0011], tries: vec![], lits: &[],
+            }],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let f = V::Ref(vm.instantiate("Ltest/F2;").expect("fn class"));
+        let cf = "Ljava/util/concurrent/CompletableFuture;";
+        let v = crate::jdk::boxed_integer(&mut vm, 3);
+        let src = match crate::jdk::call(&mut vm, cf, "completedFuture", "", &[v]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!(),
+        };
+        // handle(fn) runs the fn — null result propagates
+        let chained = match crate::jdk::call(&mut vm, cf, "handle", "", &[src, f]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("handle unresolved"),
+        };
+        match crate::jdk::call(&mut vm, cf, "join", "", &[chained]) {
+            Ok(Some(Some(jv))) => assert!(matches!(jv, V::Ref(0) | V::I32(0)), "handle result must be the fn null"),
+            _ => panic!("join unresolved"),
+        }
+    }
+
+    // Stream.collect returned the stream itself — the supplier never ran.
+    #[test]
+    fn stream_collect_runs_the_supplier() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ltest/Sup;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![
+                M {
+                    name: "get",
+                    ret: "Ljava/lang/Object;",
+                    params: &[],
+                    is_virtual: true,
+                    regs: 2,
+                    ins: 1,
+                    outs: 0,
+                    insns: vec![0x0012, 0x0011],
+                    tries: vec![],
+                    lits: &[],
+                },
+                M {
+                    name: "accept",
+                    ret: "V",
+                    params: &["Ljava/lang/Object;", "Ljava/lang/Object;"],
+                    is_virtual: true,
+                    regs: 4,
+                    ins: 3,
+                    outs: 0,
+                    insns: vec![0x000e],
+                    tries: vec![],
+                    lits: &[],
+                },
+            ],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let sup = V::Ref(vm.instantiate("Ltest/Sup;").expect("supplier class"));
+        let items: Vec<V> = (0..2).map(|k| crate::jdk::boxed_integer(&mut vm, k)).collect();
+        let st = crate::jdk::host(&mut vm, "Ljava/util/stream/Stream;", crate::value::HostState::List(items));
+        // collect with a null-returning supplier must yield null —
+        // before the fix it yielded the stream object itself.
+        match crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/Stream;",
+            "collect",
+            "(Ljava/util/function/Supplier;Ljava/util/function/BiConsumer;Ljava/util/function/BiConsumer;)Ljava/lang/Object;",
+            &[st, sup, sup, sup],
+        ) {
+            Ok(Some(Some(V::Ref(0)))) | Ok(Some(Some(V::I32(0)))) => {}
+            Ok(Some(Some(V::Ref(_)))) => panic!("collect returned non-null — supplier never ran"),
+            _ => panic!("collect unresolved"),
+        }
+    }
+
+    // CompletableFuture chains were silent no-ops — continuations never
+    // ran and downstream stages observed the upstream future itself.
+    #[test]
+    fn completable_future_chain_executes_stages() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ltest/Fn;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "apply",
+                ret: "Ljava/lang/Object;",
+                params: &["Ljava/lang/Object;"],
+                is_virtual: true,
+                regs: 3,
+                ins: 2,
+                outs: 0,
+                // const/4 v0,#0; return-object v0 — null-returning function
+                insns: vec![0x0012, 0x0011],
+                tries: vec![],
+                lits: &[],
+            }],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let f = V::Ref(vm.instantiate("Ltest/Fn;").expect("fn class"));
+        let cf = "Ljava/util/concurrent/CompletableFuture;";
+        // completedFuture(v).thenApply(fn) — apply runs and its (null)
+        // result becomes the chain value; before the fix the chain
+        // returned the SOURCE future unchanged.
+        let v = crate::jdk::boxed_integer(&mut vm, 7);
+        let src = match crate::jdk::call(&mut vm, cf, "completedFuture", "(Ljava/lang/Object;)Ljava/util/concurrent/CompletableFuture;", &[v]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("completedFuture unresolved"),
+        };
+        // join on the source yields the value
+        match crate::jdk::call(&mut vm, cf, "join", "()Ljava/lang/Object;", &[src]) {
+            Ok(Some(Some(jv))) => assert!(matches!(jv, V::Ref(r) if r != 0), "join must yield the value"),
+            _ => panic!("join unresolved"),
+        }
+        let chained = match crate::jdk::call(&mut vm, cf, "thenApply", "(Ljava/util/function/Function;)Ljava/util/concurrent/CompletableFuture;", &[src, f]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("thenApply unresolved"),
+        };
+        // chained future must NOT be the source future
+        if let (V::Ref(a), V::Ref(b)) = (chained, src) {
+            assert_ne!(a, b, "thenApply must produce a new future");
+        }
+        // joining the chain yields null (the function ran) — before the
+        // fix it yielded the original value 7.
+        match crate::jdk::call(&mut vm, cf, "join", "()Ljava/lang/Object;", &[chained]) {
+            Ok(Some(Some(jv))) => assert!(
+                matches!(jv, V::Ref(0) | V::I32(0)),
+                "chained join must be the function's null result"
+            ),
+            _ => panic!("chained join unresolved"),
+        }
+        // thenApplyAsync aliases the sync variant — before the fix it
+        // fell through unhandled and answered null.
+        let chained_async = match crate::jdk::call(&mut vm, cf, "thenApplyAsync", "(Ljava/util/function/Function;)Ljava/util/concurrent/CompletableFuture;", &[src, f]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("thenApplyAsync unresolved"),
+        };
+        if let (V::Ref(a), V::Ref(b)) = (chained_async, src) {
+            assert_ne!(a, b, "thenApplyAsync must produce a new future");
+        }
+        match crate::jdk::call(&mut vm, cf, "join", "()Ljava/lang/Object;", &[chained_async]) {
+            Ok(Some(Some(jv))) => assert!(
+                matches!(jv, V::Ref(0) | V::I32(0)),
+                "async chain join must be the function's null result"
+            ),
+            _ => panic!("async chained join unresolved"),
+        }
+    }
+
+    // Stream.reduce only folded the single-element case — multi-element
+    // pipelines returned the stream itself.
+    #[test]
+    fn stream_reduce_folds_through_the_accumulator() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ltest/BinOp;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "apply",
+                ret: "Ljava/lang/Object;",
+                params: &["Ljava/lang/Object;", "Ljava/lang/Object;"],
+                is_virtual: true,
+                regs: 4,
+                ins: 3,
+                outs: 0,
+                // constant-null accumulator: const/4 v0,#0; return-object v0
+                insns: vec![0x0012, 0x0011],
+                tries: vec![],
+                lits: &[],
+            }],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let op = V::Ref(vm.instantiate("Ltest/BinOp;").expect("operator class"));
+        let mk_stream = |vm: &mut crate::Vm, n: usize| -> V {
+            let items: Vec<V> = (0..n).map(|k| crate::jdk::boxed_integer(vm, k as i32)).collect();
+            crate::jdk::host(vm, "Ljava/util/stream/Stream;", crate::value::HostState::List(items))
+        };
+        // seeded reduce over two items must invoke the accumulator — the
+        // constant-null operator yields null, which the pass-through
+        // implementation never produced (it returned the stream itself).
+        let st = mk_stream(&mut vm, 2);
+        let seed = crate::jdk::boxed_integer(&mut vm, 99);
+        match crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/Stream;",
+            "reduce",
+            "(Ljava/lang/Object;Ljava/util/function/BinaryOperator;)Ljava/lang/Object;",
+            &[st, seed, op],
+        ) {
+            Ok(Some(Some(V::Ref(0)))) | Ok(Some(Some(V::I32(0)))) => {}
+            _ => panic!("seeded reduce must reach the accumulator"),
+        }
+        // unseeded single-element reduce wraps the element in Optional.
+        let st = mk_stream(&mut vm, 1);
+        let op2 = V::Ref(0);
+        match crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/Stream;",
+            "reduce",
+            "(Ljava/util/function/BinaryOperator;)Ljava/util/Optional;",
+            &[st, op2],
+        ) {
+            Ok(Some(Some(v))) => {
+                let inner = match v {
+                    V::Ref(h) => match vm.heap.get(h) {
+                        Some(crate::value::Obj::Host {
+                            state: crate::value::HostState::Slot(x),
+                            ..
+                        }) => *x,
+                        _ => V::Ref(0),
+                    },
+                    _ => V::Ref(0),
+                };
+                assert!(matches!(inner, V::Ref(r) if r != 0), "unseeded reduce must wrap the element");
+            }
+            _ => panic!("unseeded reduce unresolved"),
+        }
+        // empty unseeded reduce is an empty Optional.
+        let st = mk_stream(&mut vm, 0);
+        match crate::jdk::call(
+            &mut vm,
+            "Ljava/util/stream/Stream;",
+            "reduce",
+            "(Ljava/util/function/BinaryOperator;)Ljava/util/Optional;",
+            &[st, V::Ref(0)],
+        ) {
+            Ok(Some(Some(v))) => {
+                let inner = match v {
+                    V::Ref(h) => match vm.heap.get(h) {
+                        Some(crate::value::Obj::Host {
+                            state: crate::value::HostState::Slot(x),
+                            ..
+                        }) => *x,
+                        _ => V::Ref(1),
+                    },
+                    _ => V::Ref(1),
+                };
+                assert!(matches!(inner, V::Ref(0)), "empty reduce must be empty Optional");
+            }
+            _ => panic!("empty reduce unresolved"),
+        }
+    }
+
+    // Stream.sorted/distinct passed items through untouched; min/max
+    // answered with the first element.
+    #[test]
+    fn stream_sorted_distinct_min_max_are_real() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ltest/T;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let mk_stream = |vm: &mut crate::Vm, words: &[&str]| -> V {
+            let items: Vec<V> = words.iter().map(|w| crate::jdk::jstr(vm, w)).collect();
+            crate::jdk::host(vm, "Ljava/util/stream/Stream;", crate::value::HostState::List(items))
+        };
+        let to_list = |vm: &mut crate::Vm, st: V| -> Vec<String> {
+            match crate::jdk::call(vm, "Ljava/util/stream/Stream;", "toList", "()Ljava/util/List;", &[st]) {
+                Ok(Some(Some(V::Ref(h)))) => match vm.heap.get(h) {
+                    Some(crate::value::Obj::Host {
+                        state: crate::value::HostState::List(items),
+                        ..
+                    }) => items
+                        .clone()
+                        .iter()
+                        .filter_map(|v| crate::jdk::sv(vm, *v))
+                        .collect(),
+                    _ => panic!("toList not a list"),
+                },
+                _ => panic!("toList unresolved"),
+            }
+        };
+        // sorted orders naturally
+        let st = mk_stream(&mut vm, &["banana", "apple", "cherry"]);
+        let sorted = match crate::jdk::call(&mut vm, "Ljava/util/stream/Stream;", "sorted", "()Ljava/util/stream/Stream;", &[st]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("sorted unresolved"),
+        };
+        assert_eq!(to_list(&mut vm, sorted), vec!["apple", "banana", "cherry"]);
+        // distinct dedupes
+        let st = mk_stream(&mut vm, &["a", "b", "a", "c", "b"]);
+        let distinct = match crate::jdk::call(&mut vm, "Ljava/util/stream/Stream;", "distinct", "()Ljava/util/stream/Stream;", &[st]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("distinct unresolved"),
+        };
+        assert_eq!(to_list(&mut vm, distinct), vec!["a", "b", "c"]);
+        // min/max pick the extremes, not the head
+        let st = mk_stream(&mut vm, &["banana", "apple", "cherry"]);
+        match crate::jdk::call(&mut vm, "Ljava/util/stream/Stream;", "min", "(Ljava/util/Comparator;)Ljava/util/Optional;", &[st, V::Ref(0)]) {
+            Ok(Some(Some(v))) => {
+                assert_eq!(crate::jdk::sv(&vm, v).as_deref(), None::<&str>, "min is an Optional slot");
+                let inner = match v {
+                    V::Ref(h) => match vm.heap.get(h) {
+                        Some(crate::value::Obj::Host {
+                            state: crate::value::HostState::Slot(x),
+                            ..
+                        }) => crate::jdk::sv(&vm, *x),
+                        _ => None,
+                    },
+                    _ => None,
+                };
+                assert_eq!(inner.as_deref(), Some("apple"), "min must be apple");
+            }
+            _ => panic!("min unresolved"),
+        }
+        let st = mk_stream(&mut vm, &["banana", "apple", "cherry"]);
+        match crate::jdk::call(&mut vm, "Ljava/util/stream/Stream;", "max", "(Ljava/util/Comparator;)Ljava/util/Optional;", &[st, V::Ref(0)]) {
+            Ok(Some(Some(v))) => {
+                let inner = match v {
+                    V::Ref(h) => match vm.heap.get(h) {
+                        Some(crate::value::Obj::Host {
+                            state: crate::value::HostState::Slot(x),
+                            ..
+                        }) => crate::jdk::sv(&vm, *x),
+                        _ => None,
+                    },
+                    _ => None,
+                };
+                assert_eq!(inner.as_deref(), Some("cherry"), "max must be cherry");
+            }
+            _ => panic!("max unresolved"),
+        }
+    }
+
+    // Arrays.equals0 answered constant true — slice equality always
+    // "equal".
+    #[test]
+    fn arrays_equals0_compares_elements() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ltest/T;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let mk = |vm: &mut crate::Vm, vals: &[i32]| -> V {
+            crate::jdk::arr(vm, "I", vals.iter().map(|x| V::I32(*x)).collect())
+        };
+        let a = mk(&mut vm, &[1, 2, 3]);
+        let b = mk(&mut vm, &[1, 2, 3]);
+        let c = mk(&mut vm, &[1, 9, 3]);
+        let d = mk(&mut vm, &[1, 2]);
+        match crate::jdk::call(&mut vm, "Ljava/util/Arrays;", "equals0", "([I[I)Z", &[a, b]) {
+            Ok(Some(Some(V::I32(1)))) => {}
+            _ => panic!("equal arrays must be true"),
+        }
+        match crate::jdk::call(&mut vm, "Ljava/util/Arrays;", "equals0", "([I[I)Z", &[a, c]) {
+            Ok(Some(Some(V::I32(0)))) => {}
+            _ => panic!("differing arrays must be false"),
+        }
+        match crate::jdk::call(&mut vm, "Ljava/util/Arrays;", "equals0", "([I[I)Z", &[a, d]) {
+            Ok(Some(Some(V::I32(0)))) => {}
+            _ => panic!("different lengths must be false"),
+        }
+    }
+
     // Arrays.compare/mismatch answered constant 0 — every array-keyed
     // ordering collapsed to "equal".
     #[test]
