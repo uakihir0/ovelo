@@ -22,6 +22,13 @@ const PK_BOLD: u32 = 0xFFFD_FF05;
 const PK_CAP: u32 = 0xFFFD_FF09;
 const PK_JOIN: u32 = 0xFFFD_FF0A;
 const PK_MITER: u32 = 0xFFFD_FF0B;
+const PK_FLAGS: u32 = 0xFFFD_FF0C;
+const PK_TSKEWX: u32 = 0xFFFD_FF0D;
+const PK_LETTER: u32 = 0xFFFD_FF0E;
+const PK_UNDERLINE: u32 = 0xFFFD_FF0F;
+const PK_STRIKETHRU: u32 = 0xFFFD_FF10;
+const PK_FAKEBOLD: u32 = 0xFFFD_FF11;
+const PK_ANTIALIAS: u32 = 0xFFFD_FF12;
 /// Paint → ColorFilter handle; ColorFilter → packed ARGB tint.
 const PK_CFILTER: u32 = 0xFFFD_FF06;
 const PK_CFCOLOR: u32 = 0xFFFD_FF07;
@@ -2486,17 +2493,12 @@ fn paint_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
         | "setLinearText"
         | "setDither"
         | "setFilterBitmap"
-        | "setUnderlineText"
-        | "setStrikeThruText"
         | "setTypeface"
-        | "setTextSkewX"
-        | "setLetterSpacing"
         | "setMaskFilter"
         | "setPathEffect"
         | "setShader"
         | "setXfermode"
         | "setShadowLayer"
-        | "setFlags"
         | "setHinting"
         | "setElegantTextHeight"
         | "setFontFeatureSettings"
@@ -2505,6 +2507,37 @@ fn paint_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
         | "setLocales"
         | "setTextLocales"
         | "setTextLocale" => Some(None),
+        // Scalar/boolean paint state round-trips — compose configurePaint
+        // guards compare with `!=`, and constant getters made them lie
+        // (the documented phantom-fill failure class).
+        "setFlags" => {
+            pseudo_set(vm, h, PK_FLAGS, V::I32(i32v(arg(args, 1))));
+            Some(None)
+        }
+        "setTextSkewX" => {
+            pseudo_set(vm, h, PK_TSKEWX, V::F32(flt(arg(args, 1))));
+            Some(None)
+        }
+        "setLetterSpacing" => {
+            pseudo_set(vm, h, PK_LETTER, V::F32(flt(arg(args, 1))));
+            Some(None)
+        }
+        "setUnderlineText" => {
+            pseudo_set(vm, h, PK_UNDERLINE, V::I32(i32v(arg(args, 1))));
+            Some(None)
+        }
+        "setStrikeThruText" => {
+            pseudo_set(vm, h, PK_STRIKETHRU, V::I32(i32v(arg(args, 1))));
+            Some(None)
+        }
+        "setFakeBoldText" => {
+            pseudo_set(vm, h, PK_FAKEBOLD, V::I32(i32v(arg(args, 1))));
+            Some(None)
+        }
+        "setAntiAlias" => {
+            pseudo_set(vm, h, PK_ANTIALIAS, V::I32(i32v(arg(args, 1))));
+            Some(None)
+        }
         "setTextScaleX" => {
             pseudo_set(vm, h, PK_TSCALEX, V::F32(flt(arg(args, 1))));
             Some(None)
@@ -2534,16 +2567,18 @@ fn paint_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
             _ => host_enum_const(vm, "Landroid/graphics/Paint$Join;", "MITER"),
         })),
         // Read-side defaults for unmodelled paint state.
-        "getFlags" => Some(Some(V::I32(0))),
+        "getFlags" => Some(Some(pseudo_get(vm, h, PK_FLAGS).unwrap_or(V::I32(0)))),
         "getTextScaleX" => Some(Some(pseudo_get(vm, h, PK_TSCALEX).unwrap_or(V::F32(1.0)))),
-        "getTextSkewX" => Some(Some(V::F32(0.0))),
-        "getLetterSpacing" => Some(Some(V::F32(0.0))),
-        "isAntiAlias" | "isDither" | "isFilterBitmap" | "isLinearText" | "isSubpixelText" => {
+        "getTextSkewX" => Some(Some(pseudo_get(vm, h, PK_TSKEWX).unwrap_or(V::F32(0.0)))),
+        "getLetterSpacing" => Some(Some(pseudo_get(vm, h, PK_LETTER).unwrap_or(V::F32(0.0)))),
+        "isAntiAlias" => Some(Some(pseudo_get(vm, h, PK_ANTIALIAS).unwrap_or(V::I32(1)))),
+        "isDither" | "isFilterBitmap" | "isLinearText" | "isSubpixelText" => {
             Some(Some(V::I32(1)))
         }
-        "isUnderlineText" | "isStrikeThruText" | "isFakeBoldText" | "isElegantTextHeight" => {
-            Some(Some(V::I32(0)))
-        }
+        "isUnderlineText" => Some(Some(pseudo_get(vm, h, PK_UNDERLINE).unwrap_or(V::I32(0)))),
+        "isStrikeThruText" => Some(Some(pseudo_get(vm, h, PK_STRIKETHRU).unwrap_or(V::I32(0)))),
+        "isFakeBoldText" => Some(Some(pseudo_get(vm, h, PK_FAKEBOLD).unwrap_or(V::I32(0)))),
+        "isElegantTextHeight" => Some(Some(V::I32(0))),
         "getTypeface" => Some(Some(V::Ref(0))),
         "getStrokeMiter" => Some(Some(pseudo_get(vm, h, PK_MITER).unwrap_or(V::F32(4.0)))),
         "getShader" | "getMaskFilter" | "getPathEffect" | "getXfermode" => Some(Some(V::Ref(0))),
