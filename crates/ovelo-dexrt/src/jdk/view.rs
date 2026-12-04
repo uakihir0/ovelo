@@ -13252,7 +13252,7 @@ pub(crate) fn dispatch_touch(
         if let Some(V::Ref(l)) = pseudo_get(vm, v, P_TOUCH_L) {
             if l != 0 {
                 if dbg {
-                    eprintln!("[touchdbg] h{v} OnTouchListener.onTouch l{l}");
+                    eprintln!("[touchdbg] h{v} OnTouchListener.onTouch l{l} class={}", vm.dbg_class_of(l));
                 }
                 let tr = vm.call_virtual(l, "onTouch", &[V::Ref(v), V::Ref(evt)]);
                 if dbg {
