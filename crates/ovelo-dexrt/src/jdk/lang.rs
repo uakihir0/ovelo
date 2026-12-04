@@ -2540,10 +2540,14 @@ fn math_call(name: &str, args: &[V]) -> Option<Option<V>> {
         "floor" => V::F64(f64v(args[0]).floor()),
         "ceil" => V::F64(f64v(args[0]).ceil()),
         "round" => match args[0] {
-            V::F32(f) => V::I32(f.round() as i32),
-            _ => V::I64(f64v(args[0]).round() as i64),
+            // Java rounds half UP (floor(x + 0.5)) — Rust's round is
+            // half-away-from-zero, which diverges on negatives
+            // (round(-0.5): Java 0, Rust -1).
+            V::F32(f) => V::I32((f + 0.5).floor() as i32),
+            _ => V::I64((f64v(args[0]) + 0.5).floor() as i64),
         },
-        "rint" => V::F64(f64v(args[0]).round()),
+        // rint is half-to-EVEN, not half-away (rint(2.5) = 2.0).
+        "rint" => V::F64(f64v(args[0]).round_ties_even()),
         "pow" => V::F64(f64v(args[0]).powf(f64v(args[1]))),
         "sqrt" => V::F64(f64v(args[0]).sqrt()),
         "cbrt" => V::F64(f64v(args[0]).cbrt()),
