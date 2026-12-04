@@ -5144,6 +5144,53 @@ fn format_call(vm: &mut Vm, name: &str, args: &[V]) -> Result<Option<Option<V>>,
         }
         "parse" => {
             let t = sv(vm, *args.get(1).unwrap_or(&V::Ref(0))).unwrap_or_default();
+            // NumberFormat.parse must parse a NUMBER — the undiscriminated
+            // arm fed every numeric parse into the date parser, silently
+            // answering epoch-ish garbage for DecimalFormat input.
+            let is_number_fmt = match args.first().copied() {
+                Some(V::Ref(this)) => match vm.heap.get(this) {
+                    Some(Obj::Host { desc, .. }) => {
+                        desc_is_a(desc, "Ljava/text/NumberFormat;")
+                            && !desc_is_a(desc, "Ljava/text/DateFormat;")
+                    }
+                    _ => false,
+                },
+                _ => false,
+            };
+            if is_number_fmt {
+                let mut end = 0usize;
+                let mut seen_digit = false;
+                let mut seen_dot = false;
+                for (i, c) in t.trim_start().char_indices() {
+                    match c {
+                        '-' | '+' if i == 0 => end = i + 1,
+                        '0'..='9' => {
+                            seen_digit = true;
+                            end = i + 1;
+                        }
+                        '.' if !seen_dot => {
+                            seen_dot = true;
+                            end = i + 1;
+                        }
+                        ',' => end = i + 1,
+                        _ => break,
+                    }
+                }
+                let body: String = t.trim_start()[..end].replace(',', "");
+                if !seen_digit || body.is_empty() {
+                    return Ok(Some(Some(V::Ref(0))));
+                }
+                if seen_dot {
+                    return Ok(Some(Some(match body.parse::<f64>() {
+                        Ok(d) => V::F64(d),
+                        Err(_) => V::Ref(0),
+                    })));
+                }
+                return Ok(Some(Some(match body.parse::<i64>() {
+                    Ok(l) => host(vm, "Ljava/lang/Long;", HostState::Slot(V::I64(l))),
+                    Err(_) => V::Ref(0),
+                })));
+            }
             let (this, lenient) = match args.first().copied() {
                 Some(V::Ref(this)) => {
                     let l = pseudo_get(vm, this, P_LENIENT)
@@ -11418,6 +11465,19 @@ mod sdf_tests {
                 assert!(matches!(inner, Some(V::F64(_))), "decimal must parse");
             }
             _ => panic!("decimal parseObject unresolved"),
+        }
+        // parse() on a NumberFormat must parse numbers — the
+        // undiscriminated arm fed it into the date parser.
+        let s3 = crate::jdk::jstr(&mut vm, "1,234");
+        match format_call(&mut vm, "parse", &[fmt, s3]) {
+            Ok(Some(Some(v))) => {
+                let inner = match v {
+                    V::Ref(h) => crate::jdk::slot_of(&vm, h).unwrap_or(V::I64(0)),
+                    x => x,
+                };
+                assert!(matches!(inner, V::I64(1234)), "parse must yield the number");
+            }
+            _ => panic!("number parse unresolved"),
         }
     }
 
