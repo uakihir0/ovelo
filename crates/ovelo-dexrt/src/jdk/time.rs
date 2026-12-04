@@ -787,6 +787,27 @@ fn jtime_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
             Some(Some(host(vm, class, HostState::Millis(ms))))
         }
         ("Ljava/time/Instant;", "toEpochMilli") => Some(Some(V::I64(millis_of(vm, args[0])))),
+        ("Ljava/time/Instant;", "atZone") => Some(Some(host(
+            vm,
+            "Ljava/time/ZonedDateTime;",
+            HostState::Millis(millis_of(vm, args[0])),
+        ))),
+        ("Ljava/time/Instant;", "plus" | "minus") => {
+            let amount = i64v(args.get(1).copied().unwrap_or(V::I64(0)));
+            let scale = temporal_unit_ms(vm, args.get(2).copied().unwrap_or(V::Ref(0)));
+            let sign: i64 = if name == "plus" { 1 } else { -1 };
+            Some(Some(host(
+                vm,
+                "Ljava/time/Instant;",
+                HostState::Millis(millis_of(vm, args[0]) + sign * amount * scale),
+            )))
+        }
+        ("Ljava/time/temporal/ChronoUnit;", "between") => {
+            let scale = temporal_unit_ms(vm, args[0]).max(1);
+            let a = millis_of(vm, args.get(1).copied().unwrap_or(V::I64(0)));
+            let b = millis_of(vm, args.get(2).copied().unwrap_or(V::I64(0)));
+            Some(Some(V::I64((b - a) / scale)))
+        }
         ("Ljava/time/Instant;", "toString") => {
             let (y, mo, d, h, mi, sec, _) = ms_fields(millis_of(vm, args[0]));
             Some(Some(jstr(
@@ -1159,6 +1180,36 @@ fn day_of_week_of(vm: &Vm, v: V) -> i32 {
 /// Days since epoch of an epoch-millis LocalDate/LocalDateTime.
 fn ldate_days(ms: i64) -> i64 {
     ms.div_euclid(86_400_000)
+}
+
+/// Milliseconds per unit for a dex ChronoUnit (or kotlin equivalent)
+/// enum constant — resolved through the enum's own name(). Unknown or
+/// unresolvable units fall back to seconds, the most common instant
+/// arithmetic unit; sub-milli units round away (the runtime's time
+/// representation is millisecond-granular throughout).
+fn temporal_unit_ms(vm: &mut Vm, unit: V) -> i64 {
+    if let V::Ref(h) = unit {
+        if h != 0 {
+            if let Ok(Some(r)) = vm.call_virtual(h, "name", &[]) {
+                if let Some(n) = sv(vm, r) {
+                    return match n.as_str() {
+                        "NANOS" | "MICROS" => 0,
+                        "MILLIS" => 1,
+                        "SECONDS" => 1_000,
+                        "MINUTES" => 60_000,
+                        "HOURS" => 3_600_000,
+                        "HALF_DAYS" => 43_200_000,
+                        "DAYS" => 86_400_000,
+                        "WEEKS" => 604_800_000,
+                        "MONTHS" => 2_629_800_000,
+                        "YEARS" => 31_557_600_000,
+                        _ => 1_000,
+                    };
+                }
+            }
+        }
+    }
+    1_000
 }
 
 /// Zone offset in ms carried by a ZoneId/ZoneOffset host object —
@@ -1760,6 +1811,14 @@ fn localdatetime_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V
         "isAfter" => Some(Some(V::I32((ms > millis_of(vm, args[1])) as i32))),
         "equals" => Some(Some(V::I32((ms == millis_of(vm, args[1])) as i32))),
         "compareTo" => Some(Some(V::I32(ms.cmp(&millis_of(vm, args[1])) as i32))),
+        // LocalDateTime.atZone reads the local fields in the target
+        // zone; with the runtime's UTC-only zones the millisecond value
+        // carries over unchanged.
+        "atZone" => Some(Some(host(
+            vm,
+            "Ljava/time/ZonedDateTime;",
+            HostState::Millis(ms),
+        ))),
         "plusDays" | "minusDays" | "plusHours" | "minusHours" | "plusMinutes" | "minusMinutes"
         | "plusSeconds" | "minusSeconds" => {
             let unit = if name.contains("Days") {
