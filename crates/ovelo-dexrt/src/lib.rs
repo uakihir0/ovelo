@@ -4035,9 +4035,7 @@ impl Vm {
         views.extend(
             self.content_frames
                 .iter()
-                .filter(|(owner, cf)| {
-                    self.legacy_actionbar_decor(**owner).is_none() && !self.is_dex_view(**cf)
-                })
+                .filter(|(owner, _cf)| self.legacy_actionbar_decor(**owner).is_none())
                 .map(|(_, cf)| *cf),
         );
         for v in views {

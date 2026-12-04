@@ -18721,12 +18721,12 @@ fn layout_dialog_root(vm: &mut Vm, dialog: u32, root: u32) {
     let max_width = if fullwindow {
         ww
     } else {
-        (ww - 32).clamp(240, 680).min(ww)
+        (ww - 64).clamp(480, 1360).min(ww)
     };
     let max_height = if fullwindow {
         wh
     } else {
-        (wh * 3 / 5).clamp(160, 460).min(wh)
+        (wh * 3 / 5).clamp(320, 920).min(wh)
     };
     // Full-window compose content anchors its sheet positions to child
     // sizes measured inside the first composition pass — an AT_MOST probe

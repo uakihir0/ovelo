@@ -1913,7 +1913,11 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
             // calls from guest-spawned pthreads (call_native releases
             // all levels so .so threads can reach JNI while it runs).
             let _vmg = ovelo_dexrt::lock_vm();
-            let ui = ovelo_framework::GuestUi::new(720, 1280, fonts2);
+            let ui = ovelo_framework::GuestUi::new(
+                360 * ovelo_host::SS as i32,
+                640 * ovelo_host::SS as i32,
+                fonts2,
+            );
             // Components returned by initializer `create()` — shared
             // between the startup pass and `initializeComponent` so a
             // component initializes once per run.
@@ -2226,7 +2230,11 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                 // Still need a ui for the fallback demo tree.
                 break (
                     None,
-                    ovelo_framework::GuestUi::new(720, 1280, fonts.clone()),
+                    ovelo_framework::GuestUi::new(
+                        360 * ovelo_host::SS as i32,
+                        640 * ovelo_host::SS as i32,
+                        fonts.clone(),
+                    ),
                 );
             }
         }
