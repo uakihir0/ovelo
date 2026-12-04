@@ -1532,6 +1532,21 @@ fn is_webview_desc(vm: &Vm, class: &str) -> bool {
 /// Very small HTML-to-visible-text conversion for the runtime's WebView
 /// compatibility surface. It preserves block boundaries and drops markup,
 /// scripts and styles; enough for RSS shownotes and simple data: pages.
+fn xml_load_data_html(xml: &str) -> String {
+    // WKWebView's loadHTMLString always uses the HTML parser. A raw XML
+    // manifest therefore becomes a tree of unknown empty elements and
+    // renders as a blank page, whereas Android WebView's text/xml path
+    // presents the document text. Preserve that visible representation by
+    // placing the escaped source in a preformatted HTML document.
+    let escaped = xml
+        .replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;");
+    format!(
+        "<!doctype html><html><head><meta charset=\"utf-8\"><style>body{{margin:8px}}pre{{white-space:pre-wrap;word-wrap:break-word}}</style></head><body><pre>{escaped}</pre></body></html>"
+    )
+}
+
 fn html_visible_text(html: &str) -> String {
     let mut out = String::new();
     let mut chars = html.chars().peekable();
@@ -5548,6 +5563,13 @@ pub(crate) fn call(
                 .copied()
                 .and_then(|v| sv(vm, v))
                 .unwrap_or_default();
+            let mime_idx = if name == "loadData" { 2 } else { 3 };
+            let mime = args
+                .get(mime_idx)
+                .copied()
+                .and_then(|v| sv(vm, v))
+                .unwrap_or_default()
+                .to_ascii_lowercase();
             let enc_idx = if name == "loadData" { 3 } else { 4 };
             let encoding = args
                 .get(enc_idx)
@@ -5581,6 +5603,9 @@ pub(crate) fn call(
                     }
                 }
                 html = String::from_utf8_lossy(&out).into_owned();
+            }
+            if mime.contains("xml") && html.trim_start().starts_with('<') {
+                html = xml_load_data_html(&html);
             }
             let base = if name == "loadDataWithBaseURL" {
                 args.get(1)
@@ -19859,6 +19884,15 @@ mod tests {
         if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(arr) {
             data.push(V::Ref(child));
         }
+    }
+
+    #[test]
+    fn xml_load_data_is_wrapped_as_visible_preformatted_text() {
+        let wrapped = xml_load_data_html("<manifest><uses-sdk android:minSdkVersion=\"21\"/></manifest>");
+        let visible = html_visible_text(&wrapped);
+        assert!(visible.contains("<manifest>"));
+        assert!(visible.contains("uses-sdk"));
+        assert!(!wrapped.contains("<manifest><uses-sdk"));
     }
 
     #[test]
