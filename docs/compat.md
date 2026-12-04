@@ -1550,3 +1550,11 @@ Constant 0 collapsed every array-keyed ordering to "equal". Now
 lexicographic per Java 9+ contract (unsigned for byte/char/short
 elements); mismatch returns first differing index. 137/137 dexrt
 green, canonical pixels maintained.
+
+## CollationKey.compareTo / host enum-like ordering (correctness)
+
+CollationKey.compareTo was constant 0; host enum-likes compared by
+constant-name string through natural_cmp, inverting enum order (e.g.
+Layout.Alignment). Keys now order by source bytes; same-class host pairs
+with ordinal+name markers compare by ordinal. 139/139 dexrt green,
+canonical pixels maintained.
