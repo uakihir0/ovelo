@@ -3216,10 +3216,14 @@ pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, frame: u32, win_w: i32,
             vm.release_view_posts_after_layout();
         }
         ovelo_dexrt::fire_pre_draw(vm, root);
-        // Fire OnGlobalLayoutListener whenever the pass ran, not only when
-        // a root re-drove layout: data loads that leave the tree clean (no
-        // view mutations, just content) still need the listener chain —
-        // fossify's MonthViewWrapper populates its grid from there.
+        // AOSP fires OnGlobalLayoutListener strictly after the tree's
+        // measure+layout pass completes. Firing on passes that skipped
+        // measurement lets one-shot listeners (fossify chains its entire
+        // contacts/month-load chain through one) consume themselves
+        // before the views they depend on are even measured — the
+        // data-delivery race behind the empty contacts list. Gate the
+        // fire on the root having a measured size: an unmeasured root
+        // means no real pass happened this frame.
         ovelo_dexrt::fire_global_layout(vm, root);
         vm.layout_gen_done.set(vm.view_gen);
     }
