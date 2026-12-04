@@ -7113,6 +7113,22 @@ mod park_drain_tests {
             ),
             _ => panic!("chained join unresolved"),
         }
+        // thenApplyAsync aliases the sync variant — before the fix it
+        // fell through unhandled and answered null.
+        let chained_async = match crate::jdk::call(&mut vm, cf, "thenApplyAsync", "(Ljava/util/function/Function;)Ljava/util/concurrent/CompletableFuture;", &[src, f]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("thenApplyAsync unresolved"),
+        };
+        if let (V::Ref(a), V::Ref(b)) = (chained_async, src) {
+            assert_ne!(a, b, "thenApplyAsync must produce a new future");
+        }
+        match crate::jdk::call(&mut vm, cf, "join", "()Ljava/lang/Object;", &[chained_async]) {
+            Ok(Some(Some(jv))) => assert!(
+                matches!(jv, V::Ref(0) | V::I32(0)),
+                "async chain join must be the function's null result"
+            ),
+            _ => panic!("async chained join unresolved"),
+        }
     }
 
     // Stream.reduce only folded the single-element case — multi-element

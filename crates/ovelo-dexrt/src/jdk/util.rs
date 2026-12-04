@@ -1104,12 +1104,18 @@ pub(crate) fn call(
                 | "getNow"
                 | "complete"
                 | "thenApply"
+                | "thenApplyAsync"
                 | "thenAccept"
+                | "thenAcceptAsync"
                 | "thenRun"
+                | "thenRunAsync"
                 | "thenCompose"
+                | "thenComposeAsync"
                 | "exceptionally"
                 | "handle"
+                | "handleAsync"
                 | "whenComplete"
+                | "whenCompleteAsync"
                 | "completeExceptionally"
                 | "isDone"
                 | "isCompletedExceptionally"
@@ -1118,6 +1124,10 @@ pub(crate) fn call(
                 | "obtrudeValue"
                 | "newIncompleteFuture"
                 | "delayedExecutor" => {
+                    // Async variants are aliased to their synchronous
+                    // counterparts — they previously fell through
+                    // unhandled, answering null for every Async chain.
+                    let name = name.strip_suffix("Async").unwrap_or(name);
                     if matches!(
                         name,
                         "isDone"
