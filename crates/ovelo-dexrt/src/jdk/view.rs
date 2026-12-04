@@ -184,6 +184,10 @@ const P_NAV_LISTENER: u32 = u32::MAX - 953;
 const P_NAV_ICON: u32 = u32::MAX - 954;
 const P_POPUP_MENU_OWNER: u32 = u32::MAX - 955;
 const P_POPUP_ANCHOR: u32 = u32::MAX - 956;
+/// Pseudo key: marks a view as part of the actionbar tab strip, and on
+/// the strip row carries no data — the row's P_POPUP_OWNER is the
+/// ActionBar host object and P_POPUP_POS the tab index.
+const P_TAB_STRIP: u32 = u32::MAX - 957;
 
 /// Backing store key on a dex menu object (`Obj::Instance` — e.g.
 /// androidx `MenuBuilder`): the item list lives on a lazily-minted host
@@ -3629,6 +3633,11 @@ pub(crate) fn call(
                     }
                 }
                 list_popup_dismiss(vm, popup);
+            } else if owner_desc.contains("ActionBar") {
+                // Tab strip row tap: run the ActionBar selection
+                // lifecycle (unselect/select listener calls plus the
+                // fragment transaction commit).
+                super::android::actionbar_select_tab(vm, popup, pos);
             } else if let V::Ref(listener) = lpw_field(vm, popup, "listener") {
                 if listener != 0 {
                     let _ = vm.call_virtual(
@@ -15395,6 +15404,66 @@ fn ensure_legacy_action_chrome(vm: &mut Vm, activity: u32, ab: u32) {
         frame_set(vm, tv, text_x, 5, vm.window_size.0 - 120, 29);
         pseudo_set(vm, tv, P_LAYOUT_DONE, V::I32(1));
     }
+
+    // Tab strip: when the activity's ActionBar carries tabs, render one
+    // row per tab along the bottom of the bar. Rows are clickable and
+    // drive the selection lifecycle through the popup-owner click arm.
+    for c in children(vm, ab) {
+        if let V::Ref(ch) = c {
+            if pseudo_get(vm, ch, P_TAB_STRIP).is_some() {
+                detach(vm, ab, c, false);
+            }
+        }
+    }
+    let bar_obj = vm.heap.live_handles().into_iter().find(|h| {
+        class_of(vm, V::Ref(*h)) == "Landroid/app/ActionBar;"
+            && pseudo_get(vm, *h, P_ACTIONBAR_ACTIVITY) == Some(V::Ref(activity))
+    });
+    if let Some(bar) = bar_obj {
+        let tabs = super::android::actionbar_tabs(vm, bar);
+        if !tabs.is_empty() {
+            let selected = pseudo_get(vm, bar, super::android::P_AB_SELECTED)
+                .map(i32v)
+                .unwrap_or(0);
+            let n = tabs.len() as i32;
+            let ww = vm.window_size.0;
+            let row_w = ((ww - text_x - 8) / n.max(1)).max(48);
+            for (i, tab) in tabs.iter().enumerate() {
+                let V::Ref(th) = tab else { continue };
+                let text = pseudo_get(vm, *th, super::android::P_TAB_TEXT)
+                    .and_then(|v| sv(vm, v))
+                    .unwrap_or_default();
+                if text.is_empty() {
+                    continue;
+                }
+                let row = vm.alloc_host("Landroid/widget/TextView;", HostState::Empty);
+                pseudo_set(vm, row, P_IS_VIEW, V::I32(1));
+                pseudo_set(vm, row, P_CLICKABLE, V::I32(1));
+                pseudo_set(vm, row, P_TAB_STRIP, V::I32(1));
+                let sel = i as i32 == selected;
+                let color = if sel {
+                    0xffff_ffffu32 as i32
+                } else {
+                    0xffaa_aaaau32 as i32
+                };
+                let t = jstr(vm, &text.to_uppercase());
+                pseudo_set(vm, row, P_TEXT, t);
+                pseudo_set(vm, row, P_TEXT_DISPLAY, t);
+                pseudo_set(vm, row, P_TSIZE, V::F32(13.0));
+                pseudo_set(vm, row, P_TCOLOR, V::I32(color));
+                let x = text_x + i as i32 * row_w;
+                frame_set(vm, row, x, 30, x + row_w - 6, 54);
+                pseudo_set(vm, row, P_LAYOUT_DONE, V::I32(1));
+                // Synthetic listener object: the click dispatch resolves
+                // the owner (the ActionBar) and tab position off it.
+                let listener = vm.alloc_host("Lovelo/TabStripClickListener;", HostState::Empty);
+                pseudo_set(vm, listener, P_POPUP_OWNER, V::Ref(bar));
+                pseudo_set(vm, listener, P_POPUP_POS, V::I32(i as i32));
+                pseudo_set(vm, row, P_LISTENER, V::Ref(listener));
+                attach(vm, ab, V::Ref(row));
+            }
+        }
+    }
     let subtitle = match pseudo_get(vm, activity, P_ACTIVITY_ACTION_BAR) {
         Some(V::Ref(actionbar)) if actionbar != 0 => {
             pseudo_get(vm, actionbar, P_ACTIONBAR_SUBTITLE).and_then(|v| sv(vm, v))
@@ -19098,6 +19167,59 @@ mod tests {
             !vm.view_roots.contains(&root),
             "cancel must detach the overlay"
         );
+    }
+
+    // Actionbar tab strip (PR #161 salvage): an actionbar with tabs
+    // renders one clickable row per tab into the bar container, and the
+    // selected tab's row carries the highlight color.
+    #[test]
+    fn actionbar_tab_strip_rows_materialize() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Landroid/view/View;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let activity = vm.alloc_host("Landroid/app/Activity;", HostState::Empty);
+        let ab = vm.alloc_host("Landroid/view/ViewGroup;", HostState::Empty);
+        pseudo_set(&mut vm, ab, P_IS_VIEW, V::I32(1));
+        pseudo_set(&mut vm, ab, P_IS_GROUP, V::I32(1));
+        let bar = vm.alloc_host("Landroid/app/ActionBar;", HostState::Empty);
+        pseudo_set(&mut vm, bar, P_ACTIONBAR_ACTIVITY, V::Ref(activity));
+        for (i, label) in ["ONE", "TWO"].iter().enumerate() {
+            let tab = vm.alloc_host("Landroid/app/ActionBar$Tab;", HostState::Empty);
+            let t = crate::jdk::jstr(&mut vm, label);
+            pseudo_set(&mut vm, tab, super::android::P_TAB_TEXT, t);
+            pseudo_set(&mut vm, tab, super::android::P_TAB_POSITION, V::I32(i as i32));
+            let list = super::android::actionbar_tabs_list(&mut vm, bar);
+            if let Some(Obj::Host {
+                state: HostState::List(items),
+                ..
+            }) = vm.heap.get_mut(list)
+            {
+                items.push(V::Ref(tab));
+            }
+        }
+        pseudo_set(&mut vm, bar, super::android::P_AB_SELECTED, V::I32(1));
+
+        ensure_legacy_action_chrome(&mut vm, activity, ab);
+        let rows: Vec<u32> = children(&vm, ab)
+            .iter()
+            .filter_map(|c| match c {
+                V::Ref(h) if pseudo_get(&vm, *h, P_TAB_STRIP).is_some() => Some(*h),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(rows.len(), 2, "one strip row per tab");
+        // second row selected -> white highlight, first -> grey
+        let c0 = pseudo_get(&vm, rows[0], P_TCOLOR).map(i32v).unwrap_or(0);
+        let c1 = pseudo_get(&vm, rows[1], P_TCOLOR).map(i32v).unwrap_or(0);
+        assert_eq!(c0, 0xffaa_aaaau32 as i32, "unselected row grey");
+        assert_eq!(c1, 0xffff_ffffu32 as i32, "selected row highlighted");
     }
 
     // Zero-width text readability (PR #161 salvage): a ConstraintLayout

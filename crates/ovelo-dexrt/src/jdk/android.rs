@@ -16945,14 +16945,14 @@ pub(crate) const P_FRAG_TAG: u32 = u32::MAX - 932;
 pub(crate) const P_FRAG_CONTAINER: u32 = u32::MAX - 933;
 pub(crate) const P_FRAG_MANAGER: u32 = u32::MAX - 934;
 pub(crate) const P_FRAG_TX_FM: u32 = u32::MAX - 935;
-const P_TAB_TEXT: u32 = u32::MAX - 1160;
-const P_TAB_ICON: u32 = u32::MAX - 1161;
-const P_TAB_TAG: u32 = u32::MAX - 1162;
-const P_TAB_LISTENER: u32 = u32::MAX - 1163;
-const P_TAB_DESC: u32 = u32::MAX - 1164;
-const P_AB_TABS: u32 = u32::MAX - 1165;
-const P_AB_SELECTED: u32 = u32::MAX - 1166;
-const P_TAB_POSITION: u32 = u32::MAX - 1167;
+pub(crate) const P_TAB_TEXT: u32 = u32::MAX - 1160;
+pub(crate) const P_TAB_ICON: u32 = u32::MAX - 1161;
+pub(crate) const P_TAB_TAG: u32 = u32::MAX - 1162;
+pub(crate) const P_TAB_LISTENER: u32 = u32::MAX - 1163;
+pub(crate) const P_TAB_DESC: u32 = u32::MAX - 1164;
+pub(crate) const P_AB_TABS: u32 = u32::MAX - 1165;
+pub(crate) const P_AB_SELECTED: u32 = u32::MAX - 1166;
+pub(crate) const P_TAB_POSITION: u32 = u32::MAX - 1167;
 pub(crate) const P_FRAG_OP: u32 = u32::MAX - 936;
 pub(crate) const P_FRAG_PARENTV: u32 = u32::MAX - 937;
 pub(crate) const P_FRAG_DIALOG: u32 = u32::MAX - 938;
@@ -17341,7 +17341,7 @@ fn fragment_tx_commit(vm: &mut Vm, tx: u32) {
     }
 }
 
-fn actionbar_tabs_list(vm: &mut Vm, bar: u32) -> u32 {
+pub(crate) fn actionbar_tabs_list(vm: &mut Vm, bar: u32) -> u32 {
     if let Some(V::Ref(list)) = pseudo_get(vm, bar, P_AB_TABS) {
         if list != 0 {
             return list;
@@ -17355,7 +17355,7 @@ fn actionbar_tabs_list(vm: &mut Vm, bar: u32) -> u32 {
     0
 }
 
-fn actionbar_tabs(vm: &Vm, bar: u32) -> Vec<V> {
+pub(crate) fn actionbar_tabs(vm: &Vm, bar: u32) -> Vec<V> {
     match pseudo_get(vm, bar, P_AB_TABS) {
         Some(V::Ref(list)) => match vm.heap.get(list) {
             Some(Obj::Host {
@@ -17373,7 +17373,7 @@ fn actionbar_tabs(vm: &Vm, bar: u32) -> Vec<V> {
 /// one, and commit the fragment transaction the listener recorded its
 /// content swaps into. Without the transaction the listener's
 /// replace/attach calls vanish and the tab strip flips nothing.
-fn actionbar_select_tab(vm: &mut Vm, bar: u32, index: i32) {
+pub(crate) fn actionbar_select_tab(vm: &mut Vm, bar: u32, index: i32) {
     let tabs = actionbar_tabs(vm, bar);
     let Some(tab) = tabs.get(index.max(0) as usize).copied() else {
         return;
