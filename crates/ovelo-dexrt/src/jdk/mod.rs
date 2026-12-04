@@ -3805,6 +3805,28 @@ pub(crate) fn ifield(vm: &Vm, h: u32, owner: &str, name: &str) -> Option<V> {
         | ("Landroid/appwidget/AppWidgetProviderInfo;", "activityInfo") => {
             Some(pseudo_get(vm, h, P_TARGET).unwrap_or(V::Ref(0)))
         }
+        // `packageName`/`name` are declared on PackageItemInfo, so dex
+        // field references often name that owner even when the receiver
+        // is an ApplicationInfo/ActivityInfo. Mirror the concrete-class
+        // fallbacks below or legacy adapters read null labels/packages.
+        ("Landroid/content/pm/PackageItemInfo;", "packageName") => {
+            Some(pseudo_get(vm, h, P_COMPONENT).unwrap_or(V::Ref(0)))
+        }
+        ("Landroid/content/pm/PackageItemInfo;", "name") => Some(
+            pseudo_get(vm, h, P_DATA)
+                .filter(|v| !matches!(v, V::Ref(0) | V::I32(0)))
+                .or_else(|| pseudo_get(vm, h, P_APPCLASS))
+                .unwrap_or(V::Ref(0)),
+        ),
+        ("Landroid/content/pm/PackageItemInfo;", "icon") => {
+            Some(pseudo_get(vm, h, P_APP_ICON_RES).unwrap_or(V::I32(0)))
+        }
+        ("Landroid/content/pm/PackageItemInfo;", "labelRes") => {
+            Some(pseudo_get(vm, h, P_APP_LABEL_RES).unwrap_or(V::I32(0)))
+        }
+        ("Landroid/content/pm/PackageItemInfo;", "nonLocalizedLabel") => {
+            Some(pseudo_get(vm, h, P_APP_LABEL_TEXT).unwrap_or(V::Ref(0)))
+        }
         ("Landroid/content/pm/ApplicationInfo;", "packageName") => {
             Some(pseudo_get(vm, h, P_COMPONENT).unwrap_or(V::Ref(0)))
         }

@@ -12595,6 +12595,26 @@ fn context_call(
             _ => V::I32(0),
         })),
         "newTab" | "getThemedContext" | "getTabAt" => Some(Some(V::Ref(0))),
+        "onOptionsItemSelected" => {
+            // Framework Activity dispatch reaches fragments that called
+            // setHasOptionsMenu. Applications Info handles only About in
+            // MainActivity and delegates sort/refresh actions through
+            // super to MainListFragment.
+            let this = match args.first() {
+                Some(V::Ref(h)) => *h,
+                _ => 0,
+            };
+            let item = args.get(1).copied().unwrap_or(V::Ref(0));
+            let handled = legacy_options_menu_fragments(vm, this)
+                .into_iter()
+                .any(|frag| {
+                    matches!(
+                        vm.call_virtual(frag, "onOptionsItemSelected", &[item]),
+                        Ok(Some(rv)) if i32v(rv) != 0
+                    )
+                });
+            Some(Some(V::I32(handled as i32)))
+        }
         "onCreate"
         | "onStart"
         | "onResume"
@@ -12608,7 +12628,6 @@ fn context_call(
         | "onNewIntent"
         | "onRequestPermissionsResult"
         | "onCreateOptionsMenu"
-        | "onOptionsItemSelected"
         | "onCreateContextMenu"
         | "onContextItemSelected"
         | "onOptionsMenuClosed"

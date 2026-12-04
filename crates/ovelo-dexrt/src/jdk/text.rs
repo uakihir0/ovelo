@@ -149,6 +149,23 @@ pub(crate) fn call(
         c if c.ends_with("Layout;") && class.contains("text/") => {
             Ok(boring_call(vm, class, name, sig, args))
         }
+        "Landroid/text/Spannable$Factory;" => Ok(match name {
+            "getInstance" => Some(Some(host(
+                vm,
+                "Landroid/text/Spannable$Factory;",
+                HostState::Empty,
+            ))),
+            "newSpannable" => {
+                let source = args.get(1).copied().unwrap_or(V::Ref(0));
+                let text = sv(vm, source).unwrap_or_else(|| cs_arg(vm, source));
+                Some(Some(host(
+                    vm,
+                    "Landroid/text/SpannableString;",
+                    HostState::StrBuf(text),
+                )))
+            }
+            _ => None,
+        }),
         "Landroid/text/BoringLayout$Metrics;" => Ok(metrics_call(vm, name, args)),
         "Landroid/text/SpannableString;"
         | "Landroid/text/SpannableStringBuilder;"
