@@ -1910,3 +1910,14 @@ Evidence chain gathered so far:
 NOT a runtime-write-path issue: the backup export write path is fixed
 (openOutputStream file:// arm, commit 5e66ced3) and backup.json now
 contains real exported JSON.
+
+- FOLLOW-UP (same day): decisive probe — the main Room database files'
+  mtimes do not change across a full app run: the database is never
+  opened at startup, so migrations never run. The migration leaf is a
+  downstream symptom of the recorded kotlinx-coroutines callbackFlow/
+  channel silent-stall leaf: Room reactive queries (Flow<List<Task>>)
+  never execute, so no DAO call ever triggers the database open.
+  Fixing callbackFlow channel delivery is the single unblocking unit
+  for: database migration (tasks.status column), task listing, task
+  creation, and real backup export content. Note libsqliteJni.so is
+  emulation-loaded — main-database SQL does not appear in SQLDBG.
