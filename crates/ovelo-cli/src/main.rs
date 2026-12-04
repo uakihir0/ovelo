@@ -2562,12 +2562,13 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                 // between dex activations (collect_garbage gates itself).
                 if std::env::var_os("OVELO_MEMDBG").is_some() {
                     eprintln!(
-                        "[mem] frame={dex_frame} heap={} mark={}",
+                        "[mem] frame={dex_frame} heap={} occupied={} mark={}",
                         vm.heap.len(),
+                        vm.heap.occupied(),
                         vm.gc_mark
                     );
                 }
-                if vm.heap.len() >= vm.gc_mark {
+                if vm.heap.occupied() >= vm.gc_mark {
                     let mut roots = ui2.borrow().guest_handles().into_iter();
                     vm.collect_garbage(&mut roots);
                 }

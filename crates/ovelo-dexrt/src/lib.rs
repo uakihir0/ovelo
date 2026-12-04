@@ -3648,8 +3648,13 @@ impl Vm {
         self.throw_sites.retain(|h, _| self.heap.get(*h).is_some());
         self.unpark_permits.retain(|h| self.heap.get(*h).is_some());
         self.int_intern.retain(|_, h| self.heap.get(*h).is_some());
-        // Next collection when the heap grows another ~50%.
-        self.gc_mark = (self.heap.len() * 3 / 2).max(65_536);
+        // Next collection when occupied slots (live + uncollected
+        // garbage) grow ~50% over the post-collect live footprint.
+        // Keying off len instead — a never-shrinking high-water mark —
+        // let garbage accumulate proportional to the worst churn peak
+        // rather than the live set, because freed slots are recycled
+        // without len ever growing again.
+        self.gc_mark = (self.heap.occupied() * 3 / 2).max(16_384);
         if crate::dbg_flag("OVELO_MEMDBG") {
             eprintln!(
                 "[gc] freed {freed} slots={} mark={} scan_ms={:.1}",
@@ -10756,6 +10761,37 @@ mod tests {
     // integer collects and its table entry is evicted (measured leak:
     // 10,810 interned integers = 64% of the post-collect live heap on
     // tasks.org idle).
+    // The collection trigger must key off occupied slots (live +
+    // uncollected garbage), not the never-shrinking slot-array
+    // high-water mark: freed slots are recycled without len growing, so
+    // a len-keyed mark lets garbage accumulate proportional to the worst
+    // churn peak instead of the live footprint.
+    #[test]
+    fn gc_mark_tracks_occupied_not_highwater_len() {
+        let c = cls("LT;", vec![]);
+        let (bytes, _ix) = build(&[c]);
+        let mut v = vm(bytes);
+        // Churn 30k temporaries, then keep only a handful live.
+        for _ in 0..30_000 {
+            v.alloc_host("Ljava/lang/Object;", crate::value::HostState::Empty);
+        }
+        let keep: Vec<u32> = (0..10)
+            .map(|_| v.alloc_host("Ljava/lang/Object;", crate::value::HostState::Empty))
+            .collect();
+        let freed = v.collect_garbage(&mut keep.iter().copied());
+        assert!(freed > 20_000, "temporaries must be swept: {freed}");
+        let len = v.heap.len();
+        let occupied = v.heap.occupied();
+        assert!(occupied < 1_000, "live footprint small: {occupied}");
+        assert!(
+            v.gc_mark < len,
+            "mark {} must track occupied (~{}), not high-water len {}",
+            v.gc_mark,
+            occupied * 3 / 2,
+            len
+        );
+    }
+
     #[test]
     fn gc_evicts_dead_int_intern_entries() {
         let c = cls("LT;", vec![]);

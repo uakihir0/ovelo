@@ -810,6 +810,14 @@ impl Heap {
         self.objs.len()
     }
 
+    /// Slots currently holding an object (live plus not-yet-swept
+    /// garbage). Unlike `len` — a never-shrinking high-water mark —
+    /// this grows exactly at the allocation rate, so it is the right
+    /// input for the collection trigger.
+    pub fn occupied(&self) -> usize {
+        self.objs.len() - self.free.len()
+    }
+
     /// True when no objects were ever allocated.
     pub fn is_empty(&self) -> bool {
         self.objs.is_empty()
