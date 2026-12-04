@@ -994,3 +994,24 @@ fire fine — either the type-script parsing or the key dispatch path is
 broken; (c) dialog inflation blocks the main thread for minutes making
 script timing racy — kp13 fired all 4 taps, kp14 fired only the first.
 The minutes-long inflation is itself a major performance bug.
+
+## cont.281 — vault-creation input pipeline VERIFIED end-to-end (kp15)
+
+Full scripted run (OVELO_INPUT_SCRIPT) with all debug flags, waiting
+past the minutes-long inflation: ALL 8 touch events and ALL 32 key
+events fired. Verified chain: (1) tap on password field hits
+TextInputEditText h12758 → edittext focus+claim; (2) 16 key events
+dispatch with focused_edit=Some(12758); (3) tap on confirm field hits
+h13761 → focus+claim — focus correctly MOVES between fields; (4) 16
+keys to focused_edit=Some(13761) — exact 16/16 split for "test1234"
+into each field; (5) OK click hits synthetic button, dialog_scan_buttons
+DID find the positive listener (h16463) and the dex onClick invocation
+completed (result=true). REMAINING OPEN: whether insertion actually
+wrote text into the fields (scan/dispatch verified, write-path
+unverified) and whether vault validation passed — the log ends exactly
+at the onClick completion with zero subsequent activity (validation
+failure silent, KDF-heavy creation running without output, or listener
+completion path dead — undetermined). The minutes-long dex inflation
+blocking the main thread remains the top performance bug: script
+events fire minutes late (though in order), making interactive use
+impossible and verification glacial.
