@@ -14121,13 +14121,23 @@ pub(crate) fn dispatch_key(
     }
 
     let mut ime_view = 0;
-    for root in key_scan_roots(vm).iter().rev() {
-        if matches!(pseudo_get(vm, *root, P_PARENT), Some(V::Ref(p)) if p != 0) {
-            continue;
-        }
-        if let Some(v) = input_view(vm, *root, 0) {
-            ime_view = v;
-            break;
+    // Text input belongs to the FOCUSED editor's connection. The bare
+    // root scan below grabs the first input-capable view in scan order —
+    // and every TextView (including toolbar menu items) exposes
+    // onCreateInputConnection, so a focused EditText in a dialog lost
+    // every keystroke to a stray menu item (keepassdx vault creation).
+    if let Some(fe) = focused_edit {
+        ime_view = input_view(vm, fe, 0).unwrap_or(fe);
+    }
+    if ime_view == 0 {
+        for root in key_scan_roots(vm).iter().rev() {
+            if matches!(pseudo_get(vm, *root, P_PARENT), Some(V::Ref(p)) if p != 0) {
+                continue;
+            }
+            if let Some(v) = input_view(vm, *root, 0) {
+                ime_view = v;
+                break;
+            }
         }
     }
     if ime_view != 0 {
