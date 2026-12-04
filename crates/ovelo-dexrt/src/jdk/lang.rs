@@ -1486,13 +1486,19 @@ fn boxed_call(
         "parseBoolean" => Some(Some(V::I32(
             (sv(vm, args[0]).unwrap_or_default() == "true") as i32,
         ))),
-        "parseDouble" => Some(Some(V::F64(
-            sv(vm, args[0])
-                .unwrap_or_default()
-                .trim()
-                .parse()
-                .unwrap_or(f64::NAN),
-        ))),
+        "parseDouble" => {
+            let t = sv(vm, args[0]).unwrap_or_default();
+            match t.trim().parse::<f64>() {
+                Ok(f) => Some(Some(V::F64(f))),
+                Err(_) => {
+                    let e = vm.throw_builtin(
+                        "Ljava/lang/NumberFormatException;",
+                        &format!("For input string: \"{t}\""),
+                    );
+                    return Err(e);
+                }
+            }
+        }
         "parseFloat" => {
             // Java permits surrounding whitespace in floating-point
             // input but throws NumberFormatException on malformed
