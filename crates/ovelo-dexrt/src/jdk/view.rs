@@ -18656,21 +18656,29 @@ fn layout_dialog_root(vm: &mut Vm, dialog: u32, root: u32) {
     // Attach before measuring: Compose content measured while detached
     // resolves no windowRecomposer and the failed first composition
     // poisons the view permanently — the dialog then measures to its
-    // padding alone (an invisible 8x20 panel).
-    if let Some(V::Ref(old_parent)) = pseudo_get(vm, root, P_PARENT) {
-        if old_parent != 0 {
-            detach(vm, old_parent, V::Ref(root), false);
+    // padding alone (an invisible 8x20 panel). Re-layout must not disturb
+    // a correct attachment, though: detaching fires onDetachedFromWindow,
+    // which disposes the Compose composition and cancels its effect
+    // coroutines — the periodic full-window re-layout would otherwise
+    // destroy and recreate the composition every few frames, so sheet
+    // animations never advance past their first frame.
+    let already_attached = pseudo_get(vm, root, P_PARENT) == Some(V::Ref(parent));
+    if !already_attached {
+        if let Some(V::Ref(old_parent)) = pseudo_get(vm, root, P_PARENT) {
+            if old_parent != 0 {
+                detach(vm, old_parent, V::Ref(root), false);
+            }
         }
+        // Full-window compose dialog content renders through the overlay
+        // pass, not the activity's compose tree — but it must still be
+        // attached: Compose creates its composition in onAttachedToWindow
+        // (resolving the window recomposer through the owner chain above),
+        // so a never-attached dialog composes NOTHING — the capture yields
+        // only the view's bare translate skeleton. Compose ignores children
+        // it does not know when laying out its own tree, so the attachment
+        // is invisible to the activity's rendering either way.
+        attach_at(vm, parent, V::Ref(root), None, false, None);
     }
-    // Full-window compose dialog content renders through the overlay
-    // pass, not the activity's compose tree — but it must still be
-    // attached: Compose creates its composition in onAttachedToWindow
-    // (resolving the window recomposer through the owner chain above),
-    // so a never-attached dialog composes NOTHING — the capture yields
-    // only the view's bare translate skeleton. Compose ignores children
-    // it does not know when laying out its own tree, so the attachment
-    // is invisible to the activity's rendering either way.
-    attach_at(vm, parent, V::Ref(root), None, false, None);
     vm.view_roots.retain(|r| *r != root);
     vm.view_roots.push(root);
     let (ww, wh) = vm.window_size;
