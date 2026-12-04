@@ -444,15 +444,42 @@ fn jsonreader_call(vm: &mut Vm, name: &str, args: &[V]) -> Result<Option<Option<
     Ok(Some(out))
 }
 
-fn mint_package_info(vm: &mut Vm, pkg: &str) -> V {
-    let installed = vm
-        .installed_apk_paths
+fn installed_apk_info(vm: &Vm, pkg: &str) -> Option<ovelo_apk::ApkInfo> {
+    vm.installed_apk_paths
         .get(pkg)
         .and_then(|p| std::fs::read(p).ok())
-        .and_then(|b| ovelo_apk::inspect_apk(&b).ok());
+        .and_then(|b| ovelo_apk::inspect_apk(&b).ok())
+}
+
+fn installed_package_names(vm: &Vm) -> Vec<String> {
+    let mut names = vm.installed_apk_paths.keys().cloned().collect::<std::collections::BTreeSet<_>>();
+    if let Some(pkg) = vm.guest_package.as_ref() {
+        names.insert(pkg.clone());
+    }
+    names.into_iter().collect()
+}
+
+fn mint_package_info(vm: &mut Vm, pkg: &str) -> V {
+    let installed = installed_apk_info(vm, pkg);
+    let updated_ms = vm
+        .installed_apk_updated_at_ms
+        .get(pkg)
+        .copied()
+        .or_else(|| {
+            vm.installed_apk_paths
+                .get(pkg)
+                .and_then(|p| std::fs::metadata(p).ok())
+                .and_then(|m| m.modified().ok())
+                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                .map(|d| d.as_millis() as i64)
+        })
+        .unwrap_or(0);
     let h = vm.alloc_host("Landroid/content/pm/PackageInfo;", HostState::Empty);
     let pv = jstr(vm, pkg);
     pseudo_set(vm, h, P_ACTION, pv);
+    pseudo_set(vm, h, P_COMPONENT, pv);
+    pseudo_set(vm, h, P_PKG_FIRST_INSTALL_MS, V::I64(updated_ms));
+    pseudo_set(vm, h, P_PKG_LAST_UPDATE_MS, V::I64(updated_ms));
     pseudo_set(
         vm,
         h,
@@ -504,14 +531,12 @@ fn mint_package_info(vm: &mut Vm, pkg: &str) -> V {
     {
         pseudo_set(vm, h, fidx, vv);
     }
+    let ai = app_info_for_package(vm, pkg);
+    pseudo_set(vm, h, P_APPINFO, ai);
     if let Some(fidx) = vm
         .field_index_of("Landroid/content/pm/PackageInfo;", "applicationInfo")
         .map(|g| vm.canon_field(g))
     {
-        let ai = host(vm, "Landroid/content/pm/ApplicationInfo;", HostState::Empty);
-        if let V::Ref(ah) = ai {
-            pseudo_set(vm, ah, P_COMPONENT, pv);
-        }
         pseudo_set(vm, h, fidx, ai);
     }
     if let Some(fidx) = vm
@@ -554,6 +579,10 @@ fn install_guest_apk(vm: &mut Vm, guest: &str) -> std::result::Result<(), String
         vm.installed_launchers.retain(|(p, _)| *p != pkg);
         vm.installed_launchers.push((pkg, act));
     }
+    vm.installed_apk_updated_at_ms.insert(
+        info.manifest.package.clone(),
+        i64::try_from(rec.installed_at.saturating_mul(1000)).unwrap_or(i64::MAX),
+    );
     vm.installed_apk_paths
         .insert(info.manifest.package.clone(), rec.apk_path);
     Ok(())
@@ -12132,7 +12161,27 @@ fn pm_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 .unwrap_or_else(|| "app".into());
             Some(Some(mint_package_info(vm, &pkg)))
         }
-        "getApplicationInfo" => Some(Some(app_info(vm))),
+        "getApplicationInfo" => {
+            let want = args.iter().skip(1).find_map(|a| sv(vm, *a));
+            let mine = vm.guest_package.clone().unwrap_or_default();
+            if let Some(w) = want.as_deref() {
+                if w != mine
+                    && !vm.installed_apk_paths.contains_key(w)
+                    && !w.starts_with("android")
+                    && !w.starts_with("com.android")
+                {
+                    return Err(vm.throw_builtin(
+                        "Landroid/content/pm/PackageManager$NameNotFoundException;",
+                        w,
+                    ));
+                }
+            }
+            let pkg = want
+                .clone()
+                .or(vm.guest_package.clone())
+                .unwrap_or_else(|| "app".into());
+            Some(Some(app_info_for_package(vm, &pkg)))
+        }
         "getActivityInfo"
         | "getServiceInfo"
         | "getReceiverInfo"
@@ -12315,13 +12364,16 @@ fn pm_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             }
             "getApplicationLabel" => Some(Some(jstr(vm, "app"))),
             "getInstalledPackages" => {
-                let vals = vm
-                    .installed_apk_paths
-                    .keys()
-                    .cloned()
-                    .collect::<Vec<_>>()
+                let vals = installed_package_names(vm)
                     .into_iter()
                     .map(|pkg| mint_package_info(vm, &pkg))
+                    .collect();
+                Some(Some(host(vm, "Ljava/util/List;", HostState::List(vals))))
+            }
+            "getInstalledApplications" => {
+                let vals = installed_package_names(vm)
+                    .into_iter()
+                    .map(|pkg| app_info_for_package(vm, &pkg))
                     .collect();
                 Some(Some(host(vm, "Ljava/util/List;", HostState::List(vals))))
             }
@@ -12330,7 +12382,6 @@ fn pm_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             | "queryIntentServices"
             | "queryIntentContentProviders"
             | "queryBroadcastReceivers"
-            | "getInstalledApplications"
             | "getPackagesHoldingPermissions"
             | "getPreferredPackages" => {
                 Some(Some(host(vm, "Ljava/util/List;", HostState::List(vec![]))))
@@ -15879,29 +15930,62 @@ fn gravity_apply(
 /// `ApplicationInfo` with the path fields populated — guests read
 /// `dataDir`/`sourceDir`/`nativeLibraryDir` directly (Korgw seeds its
 /// VFS root from `dataDir`) and null paths poison downstream caches.
-fn app_info(vm: &mut Vm) -> V {
+fn app_info_for_package(vm: &mut Vm, pkg: &str) -> V {
+    let installed = installed_apk_info(vm, pkg);
     let h = match host(vm, "Landroid/content/pm/ApplicationInfo;", HostState::Empty) {
         V::Ref(h) => h,
         _ => unreachable!(),
     };
-    let pkg = vm.guest_package.clone().unwrap_or_else(|| "app".into());
     let data = jstr(vm, &format!("/data/data/{pkg}"));
     let src = jstr(vm, &format!("/data/app/{pkg}/base.apk"));
     let libs = jstr(vm, &format!("/data/app/{pkg}/lib/arm64"));
-    let pkg_v = jstr(vm, &pkg);
+    let pkg_v = jstr(vm, pkg);
     pseudo_set(vm, h, P_COMPONENT, pkg_v);
     pseudo_set(vm, h, P_PROCESS, pkg_v);
     pseudo_set(vm, h, P_DATA, data);
     pseudo_set(vm, h, P_META, src);
     pseudo_set(vm, h, P_FLAGS, libs);
-    // ApplicationInfo.name is the Application subclass from the
-    // manifest (null when undeclared) — NOT the package name; guests
-    // Class.forName it to reach their app class.
-    if let Some(cls) = vm.guest_app_class.clone() {
+    let app_class = if vm.guest_package.as_deref() == Some(pkg) {
+        vm.guest_app_class.clone()
+    } else {
+        None
+    }
+    .or_else(|| {
+        installed
+            .as_ref()
+            .and_then(|i| i.manifest.application_class.clone())
+    });
+    if let Some(cls) = app_class {
         let cv = jstr(vm, &cls);
         pseudo_set(vm, h, crate::jdk::P_APPCLASS, cv);
     }
+    if let Some(info) = installed.as_ref() {
+        if let Some(min) = info.manifest.min_sdk {
+            pseudo_set(vm, h, P_APP_MIN_SDK, V::I32(min as i32));
+        }
+        if let Some(target) = info.manifest.target_sdk {
+            pseudo_set(vm, h, P_APP_TARGET_SDK, V::I32(target as i32));
+        }
+        if let Some(icon) = info.manifest.icon {
+            pseudo_set(vm, h, P_APP_ICON_RES, V::I32(icon as i32));
+        }
+        match info.manifest.label.clone() {
+            Some(ovelo_apk::Value::Reference(r)) => {
+                pseudo_set(vm, h, P_APP_LABEL_RES, V::I32(r as i32));
+            }
+            Some(ovelo_apk::Value::Str(s)) => {
+                let sv = jstr(vm, &s);
+                pseudo_set(vm, h, P_APP_LABEL_TEXT, sv);
+            }
+            _ => {}
+        }
+    }
     V::Ref(h)
+}
+
+fn app_info(vm: &mut Vm) -> V {
+    let pkg = vm.guest_package.clone().unwrap_or_else(|| "app".into());
+    app_info_for_package(vm, &pkg)
 }
 
 /// `SharedPreferences` host object interned per file name — Android
@@ -17333,6 +17417,143 @@ mod host_field_tests {
         match r {
             Ok(Some(Some(V::I32(1)))) => {}
             _ => panic!("regionMatches region compare must match"),
+        }
+    }
+
+    fn pm_test_vm() -> Vm {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn installed_applications_enumerate_store_packages() {
+        let mut vm = pm_test_vm();
+        vm.guest_package = Some("com.example.current".into());
+        vm.installed_apk_paths.insert(
+            "com.example.two".into(),
+            std::path::PathBuf::from("/missing/two.apk"),
+        );
+        vm.installed_apk_paths.insert(
+            "com.example.one".into(),
+            std::path::PathBuf::from("/missing/one.apk"),
+        );
+        let r = match pm_call(
+            &mut vm,
+            "getInstalledApplications",
+            &[V::Ref(0), V::I32(0)],
+        ) {
+            Ok(r) => r,
+            Err(_) => panic!("getInstalledApplications must not throw"),
+        };
+        let Some(Some(V::Ref(list))) = r else {
+            panic!("getInstalledApplications must answer a list");
+        };
+        let Some(Obj::Host {
+            state: HostState::List(vals),
+            ..
+        }) = vm.heap.get(list)
+        else {
+            panic!("getInstalledApplications must answer a host list");
+        };
+        assert_eq!(vals.len(), 3);
+        for (v, pkg) in vals.iter().zip([
+            "com.example.current",
+            "com.example.one",
+            "com.example.two",
+        ]) {
+            let V::Ref(ah) = v else {
+                panic!("each entry must be an ApplicationInfo object");
+            };
+            let pv = pseudo_get(&vm, *ah, P_COMPONENT).unwrap();
+            assert_eq!(sv(&vm, pv).as_deref(), Some(pkg));
+            for key in [P_DATA as u64, P_META, P_FLAGS as u64] {
+                assert!(
+                    matches!(pseudo_get(&vm, *ah, key), Some(V::Ref(x)) if x != 0),
+                    "ApplicationInfo path pseudo-field {key:#x} must be populated"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn application_info_honors_requested_package_and_rejects_unknown() {
+        let mut vm = pm_test_vm();
+        vm.guest_package = Some("com.example.current".into());
+        vm.installed_apk_paths.insert(
+            "com.example.installed".into(),
+            std::path::PathBuf::from("/missing/installed.apk"),
+        );
+        let want = crate::jdk::jstr(&mut vm, "com.example.installed");
+        let r = match pm_call(
+            &mut vm,
+            "getApplicationInfo",
+            &[V::Ref(0), want, V::I32(0)],
+        ) {
+            Ok(r) => r,
+            Err(_) => panic!("installed package lookup must not throw"),
+        };
+        let Some(Some(V::Ref(ai))) = r else {
+            panic!("getApplicationInfo must answer an object");
+        };
+        let pv = pseudo_get(&vm, ai, P_COMPONENT).unwrap();
+        assert_eq!(sv(&vm, pv).as_deref(), Some("com.example.installed"));
+        let missing = crate::jdk::jstr(&mut vm, "com.example.missing");
+        assert!(
+            pm_call(
+                &mut vm,
+                "getApplicationInfo",
+                &[V::Ref(0), missing, V::I32(0)],
+            )
+            .is_err(),
+            "unknown package must throw NameNotFoundException"
+        );
+    }
+
+    #[test]
+    fn package_info_links_full_application_info() {
+        let mut vm = pm_test_vm();
+        vm.installed_apk_paths.insert(
+            "com.example.installed".into(),
+            std::path::PathBuf::from("/missing/installed.apk"),
+        );
+        vm.installed_apk_updated_at_ms
+            .insert("com.example.installed".into(), 123_456);
+        let pi = mint_package_info(&mut vm, "com.example.installed");
+        let V::Ref(ph) = pi else {
+            panic!("mint_package_info must answer an object");
+        };
+        let Some(V::Ref(ai)) = pseudo_get(&vm, ph, P_APPINFO) else {
+            panic!("PackageInfo must link ApplicationInfo");
+        };
+        assert_ne!(ai, 0);
+        let pv = pseudo_get(&vm, ai, P_COMPONENT).unwrap();
+        assert_eq!(sv(&vm, pv).as_deref(), Some("com.example.installed"));
+        assert_eq!(
+            crate::jdk::ifield(
+                &vm,
+                ph,
+                "Landroid/content/pm/PackageInfo;",
+                "applicationInfo"
+            ),
+            Some(V::Ref(ai))
+        );
+        let pp = crate::jdk::ifield(&vm, ph, "Landroid/content/pm/PackageInfo;", "packageName")
+            .unwrap();
+        assert_eq!(sv(&vm, pp).as_deref(), Some("com.example.installed"));
+        for field in ["firstInstallTime", "lastUpdateTime"] {
+            assert_eq!(
+                crate::jdk::ifield(&vm, ph, "Landroid/content/pm/PackageInfo;", field),
+                Some(V::I64(123_456)),
+                "{field} must use the install-store timestamp"
+            );
         }
     }
 }

@@ -330,6 +330,13 @@ pub(crate) const P_LATCH_DEADLINE: u64 = 0xFFFD_FE29;
 pub(crate) const P_ASYNC_TASK: u64 = 0xFFFD_FE2A;
 pub(crate) const P_ASYNC_PARAMS: u64 = 0xFFFD_FE2B;
 pub(crate) const P_ASYNC_RESULT: u64 = 0xFFFD_FE2C;
+pub(crate) const P_APP_MIN_SDK: u64 = 0xFFFD_FE2D;
+pub(crate) const P_APP_TARGET_SDK: u64 = 0xFFFD_FE2E;
+pub(crate) const P_APP_ICON_RES: u64 = 0xFFFD_FE2F;
+pub(crate) const P_APP_LABEL_RES: u64 = 0xFFFD_FE30;
+pub(crate) const P_APP_LABEL_TEXT: u64 = 0xFFFD_FE31;
+pub(crate) const P_PKG_FIRST_INSTALL_MS: u64 = 0xFFFD_FE32;
+pub(crate) const P_PKG_LAST_UPDATE_MS: u64 = 0xFFFD_FE33;
 
 pub(crate) fn now_ms() -> i64 {
     std::time::SystemTime::now()
@@ -3657,9 +3664,35 @@ pub(crate) fn ifield(vm: &Vm, h: u32, owner: &str, name: &str) -> Option<V> {
         ("Landroid/content/pm/PackageInfo;", "versionName") => {
             Some(pseudo_get(vm, h, P_META).unwrap_or(V::Ref(0)))
         }
-        ("Landroid/content/pm/ApplicationInfo;", "targetSdkVersion") => Some(V::I32(35)),
-        ("Landroid/content/pm/ApplicationInfo;", "minSdkVersion") => Some(V::I32(21)),
+        ("Landroid/content/pm/PackageInfo;", "packageName") => {
+            Some(pseudo_get(vm, h, P_COMPONENT).unwrap_or(V::Ref(0)))
+        }
+        ("Landroid/content/pm/PackageInfo;", "applicationInfo") => {
+            Some(pseudo_get(vm, h, P_APPINFO).unwrap_or(V::Ref(0)))
+        }
+        ("Landroid/content/pm/PackageInfo;", "firstInstallTime") => Some(
+            pseudo_get(vm, h, P_PKG_FIRST_INSTALL_MS).unwrap_or(V::I64(0)),
+        ),
+        ("Landroid/content/pm/PackageInfo;", "lastUpdateTime") => Some(
+            pseudo_get(vm, h, P_PKG_LAST_UPDATE_MS).unwrap_or(V::I64(0)),
+        ),
+        ("Landroid/content/pm/ApplicationInfo;", "targetSdkVersion") => Some(
+            pseudo_get(vm, h, P_APP_TARGET_SDK).unwrap_or(V::I32(35)),
+        ),
+        ("Landroid/content/pm/ApplicationInfo;", "minSdkVersion") => Some(
+            pseudo_get(vm, h, P_APP_MIN_SDK).unwrap_or(V::I32(21)),
+        ),
         ("Landroid/content/pm/ApplicationInfo;", "flags") => Some(V::I32(0)),
+        ("Landroid/content/pm/ApplicationInfo;", "enabled") => Some(V::I32(1)),
+        ("Landroid/content/pm/ApplicationInfo;", "icon") => Some(
+            pseudo_get(vm, h, P_APP_ICON_RES).unwrap_or(V::I32(0)),
+        ),
+        ("Landroid/content/pm/ApplicationInfo;", "labelRes") => Some(
+            pseudo_get(vm, h, P_APP_LABEL_RES).unwrap_or(V::I32(0)),
+        ),
+        ("Landroid/content/pm/ApplicationInfo;", "nonLocalizedLabel") => {
+            Some(pseudo_get(vm, h, P_APP_LABEL_TEXT).unwrap_or(V::Ref(0)))
+        }
         // Path fields populated by `app_info` at creation.
         ("Landroid/content/pm/ApplicationInfo;", "dataDir") => {
             Some(pseudo_get(vm, h, P_DATA).unwrap_or(V::Ref(0)))

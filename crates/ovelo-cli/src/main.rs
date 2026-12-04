@@ -2041,6 +2041,10 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                     // Icon/label readers re-read the APK lazily — keep
                     // the path, not the bytes, so non-launcher apps
                     // don't pin every installed APK in memory.
+                    v.installed_apk_updated_at_ms.insert(
+                        ai.manifest.package.clone(),
+                        i64::try_from(r.installed_at.saturating_mul(1000)).unwrap_or(i64::MAX),
+                    );
                     v.installed_apk_paths
                         .insert(ai.manifest.package, r.apk_path.clone());
                 }
