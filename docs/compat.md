@@ -1180,3 +1180,19 @@ app phases) rather than the 104k startup peak. Scan cost unchanged
 (tasks.org efd489ab, opensudoku 3e5505db). Note: post-collect occupied
 (20-45k) runs well above the census-verified live set (~6.5k), evidence
 of conservative-scan false-positive pinning — a candidate future unit.
+
+## Conservative-scan false pinning measured negligible (main pending)
+
+`Heap::count_reachable` plus the `OVELO_GCPAIRS=1` instrumentation
+measure reachability from precise roots alone vs with the conservative
+scan roots added. Measured on tasks.org across collections:
+pinned_extra is only **176-186 objects** (scan_roots ~15k handles, nearly
+all pointing at genuinely-live objects). The false-pinning concern —
+dense small-integer handles colliding with loop counters in suspended
+frames — is negligible in practice; the large post-collect occupied
+counts (21k-46k) are genuine live application state in active phases,
+not scan noise. No mitigation warranted. The mark pass is now a shared
+helper (`Heap::mark`) used by both the sweep and the diagnostic.
+Verified: 110/110 dexrt tests green incl.
+`count_reachable_reflects_rootedness`; canonical pixels unchanged
+(tasks.org efd489ab, opensudoku 3e5505db).
