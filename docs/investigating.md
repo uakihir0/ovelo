@@ -122,6 +122,62 @@ drain's worker-error absorption, thread attribution, atomic field
 updater resolution (3584/3584 correct), ThreadLocal isolation, the
 measure/invalidation chain for healthy rendering.
 
+
+## 2026-12-04 — compose convergence: established negative-evidence chain
+
+Systematic probe results across flashlight (compose 1.6.0-alpha07,
+unobfuscated), orgzly (compose 1.11.4, R8-obfuscated internals),
+tasks.org (compose 1.12.1, unobfuscated — WORKS, pixel-perfect).
+Each of these was verified over full 30+ second runs with the
+indicated instrumentation:
+
+- **ZERO text measurement of any kind** in flashlight: no
+  `Paint.measureText`, no `StaticLayout.Builder.obtain`/
+  `Layout.getHeight`, and — after implementing it in #405 — no
+  `Paint.getTextRunAdvance` either. Measurement-path completeness is
+  therefore necessary but NOT sufficient.
+- **ZERO text-drawing canvas ops** in flashlight (`OVELO_CANVASDBG`
+  census): the entire draw stream is translate/save/restore/scale/
+  drawRect/drawBitmap/drawPath/getClipBounds. Yet "SOS" text renders
+  crisply on screen. Conclusion: visible text in flashlight is not
+  compose-drawn — it is legacy views embedded via AndroidView interop
+  rendered by the host mirror's P_TEXT leaf path. The origin-pile is
+  purely a placement-collapse defect.
+- **ZERO `layout()` builtin calls** in flashlight (34s run) — dex
+  layout never executes for any view; all visible content is the host
+  materialize fallback painting at degenerate frames.
+- orgzly is different: layout() DOES fire (~120 calls/35s, majority
+  nonzero coords) — but the ComposeView chain stays collapsed
+  (ComposeView laid out at height 72 where AT_MOST-640 was offered;
+  60 child rows stuck at exactly 20px = the leaf-fallback single-line
+  height).
+- **orgzly's compose internals are R8-obfuscated**: string-table
+  census shows `measureAndLayoutDelegate`/`MeasureAndLayoutDelegate`/
+  `duringMeasureLayout` absent entirely (0 occurrences) while
+  tasks.org retains them. Any name-based field access into compose
+  internals silently fails for obfuscated apps — including
+  `compose_measure_active` (the reentrancy guard), which therefore
+  never fires for orgzly. NOTE: the feared reentrancy violation
+  (`performMeasureAndLayout called during measure layout`) does NOT
+  actually occur in orgzly runs — the guard's failure is benign here;
+  the obfuscation impact on compose convergence is elsewhere.
+- `OVELO_NODEDUMP` never prints for orgzly — the draw-capture path
+  that hosts the dump never runs for the compose view, consistent
+  with the capture depending on measurement having produced a valid
+  frame.
+- Stub census clean in both: orgzly zero stubs/35s; flashlight only
+  EdgeEffect (fixed in #399).
+
+Standing hypothesis (unproven): the composition itself never
+generates content — measurement and drawing are absent because there
+is nothing to measure or draw. Points at the snapshot-state/
+recomposition machinery (collector starvation) or initial-composition
+failure inside dex compose code, not at any canvas/paint/measure
+surface. The obfuscation wall applies doubly: compose runtime
+internals in release APKs are renamed, so further progress needs
+structural (not name-based) identification of the composition state,
+or disassembly-driven tracing of the obfuscated measure entry points.
+
 ## Diagnosing CPU spins (added 2026-12-04)
 
 For a hot-spinning app the fastest triage is: `sample <pid> 3` first — if
