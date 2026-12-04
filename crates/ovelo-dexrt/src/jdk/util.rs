@@ -152,10 +152,108 @@ pub(crate) fn call(
                 _ => None,
             }
         } else if class == "Ljava/util/Observable;" {
+            // Real observer state: the inert stub meant every
+            // Observable-based callback (legacy data binding, observer
+            // -mediated model updates) silently never fired. Observers
+            // live in a host list on the object; notifyObservers
+            // delivers update(observable, arg) through virtual dispatch
+            // only when the changed flag is set, then clears it — the
+            // exact JDK contract.
+            let h = match args.first().copied() {
+                Some(V::Ref(h)) => h,
+                _ => 0,
+            };
+            let observers = |vm: &mut Vm| -> u32 {
+                if let Some(V::Ref(l)) = pseudo_get(vm, h, P_COMPONENT) {
+                    if l != 0 {
+                        return l;
+                    }
+                }
+                let v = host(vm, "Ljava/util/ArrayList;", HostState::List(vec![]));
+                let V::Ref(l) = v else { unreachable!() };
+                pseudo_set(vm, h, P_COMPONENT, V::Ref(l));
+                l
+            };
+            let obs_items = |vm: &Vm, list: u32| -> Vec<V> {
+                match vm.heap.get(list) {
+                    Some(Obj::Host {
+                        state: HostState::List(l),
+                        ..
+                    }) => l.clone(),
+                    _ => vec![],
+                }
+            };
+            let changed = |vm: &Vm| matches!(pseudo_get(vm, h, P_DATA), Some(V::I32(1)));
             match name {
-                "addObserver" | "deleteObserver" | "deleteObservers" | "setChanged"
-                | "clearChanged" | "notifyObservers" => Some(None),
-                "hasChanged" | "countObservers" => Some(Some(V::I32(0))),
+                "addObserver" => {
+                    let l = observers(vm);
+                    if let V::Ref(o) = args.get(1).copied().unwrap_or(V::Ref(0)) {
+                        if o != 0 {
+                            if let Some(Obj::Host {
+                                state: HostState::List(items),
+                                ..
+                            }) = vm.heap.get_mut(l)
+                            {
+                                if !items.contains(&V::Ref(o)) {
+                                    items.push(V::Ref(o));
+                                }
+                            }
+                        }
+                    }
+                    Some(None)
+                }
+                "deleteObserver" => {
+                    let l = observers(vm);
+                    if let Some(Obj::Host {
+                        state: HostState::List(items),
+                        ..
+                    }) = vm.heap.get_mut(l)
+                    {
+                        items.retain(|v| *v != args.get(1).copied().unwrap_or(V::Ref(0)));
+                    }
+                    Some(None)
+                }
+                "deleteObservers" => {
+                    let l = observers(vm);
+                    if let Some(Obj::Host {
+                        state: HostState::List(items),
+                        ..
+                    }) = vm.heap.get_mut(l)
+                    {
+                        items.clear();
+                    }
+                    Some(None)
+                }
+                "setChanged" => {
+                    pseudo_set(vm, h, P_DATA, V::I32(1));
+                    Some(None)
+                }
+                "clearChanged" => {
+                    pseudo_set(vm, h, P_DATA, V::I32(0));
+                    Some(None)
+                }
+                "hasChanged" => Some(Some(V::I32(changed(vm) as i32))),
+                "countObservers" => {
+                    let l = observers(vm);
+                    Some(Some(V::I32(obs_items(vm, l).len() as i32)))
+                }
+                "notifyObservers" => {
+                    // Contract: delivery happens only when changed, and
+                    // the flag clears after the round. Argument defaults
+                    // to null for the no-arg overload.
+                    if changed(vm) {
+                        let l = observers(vm);
+                        let items = obs_items(vm, l);
+                        let arg = args.get(1).copied().unwrap_or(V::Ref(0));
+                        for o in items {
+                            if let V::Ref(oh) = o {
+                                let _ = vm.call_virtual_rt(oh, "update", &[args[0], arg])?;
+                            }
+                        }
+                        pseudo_set(vm, h, P_DATA, V::I32(0));
+                    }
+                    Some(None)
+                }
                 _ => None,
             }
         } else if class == "Ljava/util/EventObject;" {

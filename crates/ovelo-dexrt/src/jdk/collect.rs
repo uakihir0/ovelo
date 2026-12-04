@@ -6399,6 +6399,72 @@ mod park_drain_tests {
     // Semaphore was fully inert: acquire/release no-ops, tryAcquire
     // always true, availablePermits always 1 — bounded-resource idioms
     // neither blocked nor bounded. Pin the counting semantics.
+    // java.util.Observable was an inert stub: addObserver/notifyObservers
+    // did nothing, so every observer-mediated update silently never
+    // fired. The observer list, changed flag and delivery contract are
+    // real state now.
+    #[test]
+    fn observable_tracks_observers_and_changed_flag() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ltest/T;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let obs = crate::jdk::host(
+            &mut vm,
+            "Ljava/util/Observable;",
+            crate::value::HostState::Empty,
+        );
+        let call = |vm: &mut crate::Vm, name: &str, args: &[crate::jdk::V]| {
+            let mut a = vec![obs];
+            a.extend_from_slice(args);
+            crate::jdk::call(vm, "Ljava/util/Observable;", name, "", &a)
+        };
+        let observer = crate::jdk::host(
+            &mut vm,
+            "Ljava/util/Observer;",
+            crate::value::HostState::Empty,
+        );
+        // No observers yet; hasChanged false.
+        match call(&mut vm, "countObservers", &[]) {
+            Ok(Some(Some(crate::jdk::V::I32(0)))) => {}
+            _ => panic!("countObservers initial"),
+        }
+        match call(&mut vm, "hasChanged", &[]) {
+            Ok(Some(Some(crate::jdk::V::I32(0)))) => {}
+            _ => panic!("hasChanged initial"),
+        }
+        // Registering twice must not duplicate (JDK Set semantics).
+        let _ = call(&mut vm, "addObserver", &[observer]);
+        let _ = call(&mut vm, "addObserver", &[observer]);
+        match call(&mut vm, "countObservers", &[]) {
+            Ok(Some(Some(crate::jdk::V::I32(1)))) => {}
+            _ => panic!("countObservers after add"),
+        }
+        // setChanged -> hasChanged true; notifyObservers clears it.
+        let _ = call(&mut vm, "setChanged", &[]);
+        match call(&mut vm, "hasChanged", &[]) {
+            Ok(Some(Some(crate::jdk::V::I32(1)))) => {}
+            _ => panic!("hasChanged after set"),
+        }
+        let _ = call(&mut vm, "notifyObservers", &[]);
+        match call(&mut vm, "hasChanged", &[]) {
+            Ok(Some(Some(crate::jdk::V::I32(0)))) => {}
+            _ => panic!("hasChanged after notify"),
+        }
+        // deleteObserver removes the registration.
+        let _ = call(&mut vm, "deleteObserver", &[observer]);
+        match call(&mut vm, "countObservers", &[]) {
+            Ok(Some(Some(crate::jdk::V::I32(0)))) => {}
+            _ => panic!("countObservers after delete"),
+        }
+    }
+
     // StringJoiner hardcoded a ", " delimiter and dropped
     // prefix/suffix: joiners built with any other delimiter produced
     // wrong output, and bracketed joiners lost their brackets.

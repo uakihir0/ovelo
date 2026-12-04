@@ -17728,10 +17728,9 @@ pub(crate) fn ensure_subtree_frames(vm: &mut Vm, h: u32) -> bool {
             if ch != 0
                 && !view_is_gone(vm, ch)
                 && pseudo_get(vm, ch, P_POPUP_ROOT).is_none()
+                && ensure_subtree_frames(vm, ch)
             {
-                if ensure_subtree_frames(vm, ch) {
-                    changed = true;
-                }
+                changed = true;
             }
         }
     }
