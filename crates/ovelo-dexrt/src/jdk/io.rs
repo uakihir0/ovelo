@@ -3995,8 +3995,41 @@ fn simple_format_impl(vm: &mut Vm, fmt: &str, args: &[V]) -> String {
             'b' | 'B' => (!is_null(v) && i32v(v) != 0).to_string(),
             's' | 'S' | 'h' | 'H' => {
                 let t = v_to_s(vm, v);
-                if conv.is_uppercase() {
+                let t = if conv.is_uppercase() {
                     t.to_uppercase()
+                } else {
+                    t
+                };
+                // Java string width/precision: `%.3s` truncates, `%10s`
+                // right-aligns space-padded, `%-10s` left-aligns — log
+                // and columnar output rely on it.
+                let t = if let Some(dot) = width_spec.find('.') {
+                    let prec: usize = width_spec[dot + 1..]
+                        .chars()
+                        .take_while(|c| c.is_ascii_digit())
+                        .collect::<String>()
+                        .parse()
+                        .unwrap_or(usize::MAX);
+                    t.chars().take(prec).collect()
+                } else {
+                    t
+                };
+                let spec_body = width_spec.split('.').next().unwrap_or("");
+                let left = spec_body.starts_with('-');
+                let width: usize = spec_body
+                    .trim_start_matches('-')
+                    .chars()
+                    .take_while(|c| c.is_ascii_digit())
+                    .collect::<String>()
+                    .parse()
+                    .unwrap_or(0);
+                if width > t.len() {
+                    let pad = width - t.len();
+                    if left {
+                        format!("{t}{}", " ".repeat(pad))
+                    } else {
+                        format!("{}{t}", " ".repeat(pad))
+                    }
                 } else {
                     t
                 }
@@ -9266,6 +9299,15 @@ mod format_tests {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[c]);
         let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
         assert_eq!(simple_format(&mut vm, "%5d", &[V::I32(42)]), "   42");
+        // string width/precision forms
+        assert_eq!(
+            simple_format(&mut vm, "%10s", &[V::I32(0)]),
+            "         0"
+        );
+        assert_eq!(
+            simple_format(&mut vm, "|%-5s|", &[V::I32(0)]),
+            "|0    |"
+        );
         assert_eq!(simple_format(&mut vm, "%05d", &[V::I32(42)]), "00042");
         assert_eq!(simple_format(&mut vm, "%d", &[V::I32(42)]), "42");
     }
