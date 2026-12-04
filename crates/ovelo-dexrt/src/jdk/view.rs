@@ -98,6 +98,9 @@ const P_IMAGE_PLACEHOLDER: u32 = u32::MAX - 30;
 const P_POPUP_ROOT: u32 = u32::MAX - 31;
 const P_POPUP_OWNER: u32 = u32::MAX - 32;
 const P_POPUP_POS: u32 = u32::MAX - 33;
+/// Marker: fragment whose lifecycle the host already drove — the
+/// periodic dynamic-fragment scan must not re-fire it.
+const P_FRAG_HOST_DRIVEN: u32 = u32::MAX - 34;
 /// Overflow popup whose rows were compressed to fit the available height.
 const P_POPUP_COMPACT: u32 = u32::MAX - 53;
 /// Synthetic dialog button state: target dialog, button which, and marker.
@@ -7752,6 +7755,144 @@ fn inflate_static_fragment(
         // Static fragments are materialized outside FragmentManager's
         // state machine. Drive the same resumed lifecycle or
         // repeatOnLifecycle(RESUMED) collectors never start.
+        let _ = vm.call_virtual(frag, "onStart", &[]);
+        let _ = vm.call_virtual(frag, "onResume", &[]);
+        advance_fragment_view_lifecycle(vm, frag);
+    }
+    pseudo_set(vm, frag, P_FRAG_HOST_DRIVEN, V::I32(1));
+}
+
+/// Dynamic fragments added through androidx transactions execute their
+/// constructors inside the dex FragmentManager op machinery, but the
+/// state machine's lifecycle dispatch never runs (Material Files:
+/// FileListFragment constructs yet onCreate/onCreateView never fire).
+/// The static `<fragment>` path already drives lifecycle correctly by
+/// hand — this scan extends the same drive to dynamically-added
+/// fragments: locate the activity's FragmentManager, walk the fragment
+/// store's added list, and fire the lifecycle for any fragment the dex
+/// state machine left un-created (`mState` still below CREATED).
+/// Runs from the framework sync loop; the per-fragment driven marker
+/// keeps it idempotent.
+pub fn drive_dynamic_fragments(vm: &mut Vm, activity: u32) {
+    // The scan walks manager/store object graphs — far too expensive
+    // for every frame. Fragments appear in bursts during navigation, so
+    // a 30-frame cadence catches them within half a second of commit.
+    static SCAN_TICK: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    if SCAN_TICK.fetch_add(1, std::sync::atomic::Ordering::Relaxed) % 30 != 0 {
+        return;
+    }
+    let manager = {
+        let mut m = 0u32;
+        if let Ok(Some(V::Ref(x))) = vm.call_virtual(activity, "getSupportFragmentManager", &[]) {
+            m = x;
+        }
+        if m == 0 {
+            m = find_named_object(vm, activity, "FragmentManagerImpl").unwrap_or(0);
+        }
+        m
+    };
+    if manager == 0 {
+        return;
+    }
+    // The added-fragments list lives inside the manager's fragment
+    // store. Class merging scatters the exact owner, so scan instance
+    // refs the same way register_static_fragment does: any list nested
+    // one level under the manager whose entries are Fragments.
+    let mut lists: Vec<u32> = Vec::new();
+    for store in instance_refs(vm, manager) {
+        for list in instance_refs(vm, store) {
+            if list_ref(vm, list).is_some() {
+                lists.push(list);
+            }
+        }
+    }
+    for direct in instance_refs(vm, manager) {
+        if list_ref(vm, direct).is_some() {
+            lists.push(direct);
+        }
+    }
+    let fdesc = "Landroidx/fragment/app/Fragment;";
+    for list in lists {
+        let Some(entries) = list_ref(vm, list).cloned() else {
+            continue;
+        };
+        for entry in entries {
+            let V::Ref(frag) = entry else { continue };
+            if frag == 0 || !vm.assignable_desc(&class_of(vm, V::Ref(frag)), fdesc) {
+                continue;
+            }
+            if pseudo_get(vm, frag, P_FRAG_HOST_DRIVEN).is_some() {
+                continue;
+            }
+            // mState: INITIALIZING(-1)/ATTACHED(0) mean the state machine
+            // never reached CREATED(1) — the lifecycle dispatch is the
+            // part that never runs. If it already did (>=1) leave the
+            // fragment to the dex machinery entirely.
+            let state = match vm.get_object_field(frag, fdesc, "mState") {
+                Some(v) => i32v(v),
+                _ => -1,
+            };
+            if state >= 1 {
+                continue;
+            }
+            pseudo_set(vm, frag, P_FRAG_HOST_DRIVEN, V::I32(1));
+            if crate::dbg_flag("OVELO_FRAGDBG") {
+                eprintln!(
+                    "[fragdbg] dynamic frag h{frag} state={state} — host-driving lifecycle ({})",
+                    vm.dbg_class_of(frag)
+                );
+            }
+            drive_fragment_lifecycle(vm, frag, V::Ref(activity));
+        }
+    }
+}
+
+/// Shared lifecycle drive for host-intercepted fragments — the same
+/// sequence the static `<fragment>` inflation performs after wiring.
+fn drive_fragment_lifecycle(vm: &mut Vm, frag: u32, ctx: V) {
+    let fdesc = "Landroidx/fragment/app/Fragment;";
+    let container = match vm.get_object_field(frag, fdesc, "mContainerId") {
+        Some(v) => {
+            let id = i32v(v);
+            if id != 0 {
+                if let V::Ref(act) = ctx {
+                    activity_content(vm, act)
+                        .and_then(|root| find_in_tree(vm, root, id))
+                        .unwrap_or(0)
+                } else {
+                    0
+                }
+            } else {
+                0
+            }
+        }
+        _ => 0,
+    };
+    let ra = vm.call_virtual(frag, "onAttach", &[ctx]);
+    let rc = vm.call_virtual(frag, "onCreate", &[V::Ref(0)]);
+    if crate::dbg_flag("OVELO_FRAGDBG") {
+        eprintln!("[fragdbg] dynamic frag h{frag} attach={ra:?} create={rc:?}");
+    }
+    let inf = inflater(vm, Some(ctx));
+    let create_args = [inf, V::Ref(container), V::Ref(0)];
+    let performed = vm
+        .call_virtual(frag, "performCreateView", &create_args)
+        .is_ok();
+    let mut fv = match vm.get_object_field(frag, fdesc, "mView") {
+        Some(V::Ref(v)) if v != 0 => v,
+        _ => 0,
+    };
+    if fv == 0 || !performed {
+        if let Ok(Some(V::Ref(direct))) = vm.call_virtual(frag, "onCreateView", &create_args) {
+            fv = direct;
+            set_named_field_all(vm, frag, "mView", "Landroid/view/View;", V::Ref(fv));
+        }
+    }
+    if fv != 0 {
+        if container != 0 && pseudo_get(vm, fv, P_PARENT).is_none() {
+            attach_at(vm, container, V::Ref(fv), None, false, None);
+        }
+        let _ = vm.call_virtual(frag, "onViewCreated", &[V::Ref(fv), V::Ref(0)]);
         let _ = vm.call_virtual(frag, "onStart", &[]);
         let _ = vm.call_virtual(frag, "onResume", &[]);
         advance_fragment_view_lifecycle(vm, frag);
