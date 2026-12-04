@@ -664,9 +664,9 @@ pub(crate) fn complex_to_float(data: u32) -> f32 {
 /// A `Res_value` as px-ish float: dimensions/fractions decode through
 /// `complexToFloat` scaled by unit (density 1.0), ints/floats cast.
 pub fn typed_px(v: &EntryValue) -> f32 {
-    // xhdpi — the supersampled surface carries the pixels to match
-    // (see ovelo_host::SS).
-    const DENSITY: f32 = 2.0;
+    // The supersampled surface carries physical pixels at density 4.0
+    // (see ovelo_host::SS); resource dimensions resolve to that scale.
+    const DENSITY: f32 = 4.0;
     match v.data_type {
         0x05 => {
             // TYPE_DIMENSION: px=1, dip/sp=density, pt/in/mm scaled.
