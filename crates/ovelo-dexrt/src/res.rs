@@ -60,6 +60,11 @@ pub struct ApkResources {
 }
 
 impl ApkResources {
+    /// All zip entry names — backs `AssetManager.list` enumeration.
+    pub fn zip_entry_names(&self) -> impl Iterator<Item = &str> {
+        self.entries.iter().map(|e| e.name.as_str())
+    }
+
     /// `META-INF/services/<dotted-service>` provider class names, in
     /// file order — ServiceLoader's backing metadata. Lines are
     /// dotted binary names; `#` comments and blanks are dropped.
