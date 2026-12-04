@@ -1311,11 +1311,12 @@ pub(crate) fn v_to_s(vm: &mut Vm, v: V) -> String {
                 _ => format!("object@{h:x}"),
             },
             Some(Obj::Throwable { descriptor, detail }) => {
-                let d = descriptor.trim_start_matches('L').trim_end_matches(';');
-                if detail.is_empty() {
-                    d.to_string()
+                let d = dotted(descriptor);
+                let message = throwable_detail_message(detail);
+                if message.is_empty() {
+                    d
                 } else {
-                    format!("{d}: {detail}")
+                    format!("{d}: {message}")
                 }
             }
             Some(Obj::Class { type_idx }) => {
@@ -1513,6 +1514,19 @@ pub(crate) fn dotted(desc: &str) -> String {
     desc.trim_start_matches('L')
         .trim_end_matches(';')
         .replace('/', ".")
+}
+
+/// User-visible Throwable detail with interpreter propagation frames
+/// stripped. Runtime errors propagate by appending ` in Lpkg/Cls;.m`
+/// diagnostics to the stored detail; Java callers must still see only
+/// the original exception message.
+pub(crate) fn throwable_detail_message(detail: &str) -> &str {
+    if let Some((head, tail)) = detail.split_once(" in L") {
+        if tail.contains(";.") {
+            return head;
+        }
+    }
+    detail
 }
 
 pub(crate) fn fields_mut(vm: &mut Vm, h: u32) -> Option<&mut HashMap<u64, V>> {

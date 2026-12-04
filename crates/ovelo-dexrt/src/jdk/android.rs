@@ -2529,6 +2529,14 @@ pub(crate) fn call(
         || class == "Landroid/app/Notification$MediaStyle;"
     {
         notification_call(vm, class, name, args)
+    } else if class == "Landroid/app/usage/UsageStatsManager;" {
+        match name {
+            // ovelo does not put installed packages into standby buckets;
+            // every app is active, which is also the correct state before
+            // the user grants usage access.
+            "isAppInactive" => Some(Some(V::I32(0))),
+            _ => None,
+        }
     } else if class == "Landroid/app/LocaleManager;" {
         match name {
             "getApplicationLocales" => {
@@ -11258,6 +11266,9 @@ fn context_call(
                 Some("storage") => "Landroid/os/storage/StorageManager;",
                 Some("telephony") => "Landroid/telephony/TelephonyManager;",
                 Some("uimode") => "Landroid/app/UiModeManager;",
+                Some("usagestats") | Some("Landroid/app/usage/UsageStatsManager;") => {
+                    "Landroid/app/usage/UsageStatsManager;"
+                }
                 Some("vibrator") | Some("vibrator_manager") => "Landroid/os/Vibrator;",
                 Some("wifi") => "Landroid/net/wifi/WifiManager;",
                 Some("window") => "Landroid/view/WindowManager;",
@@ -11541,6 +11552,31 @@ fn context_call(
                     );
                 }
                 if let Some(d) = desc {
+                    if let Some(pkg) = target_package.as_deref() {
+                        let foreign = vm.guest_package.as_deref() != Some(pkg);
+                        let target_class = d
+                            .trim_start_matches('L')
+                            .trim_end_matches(';')
+                            .replace('/', ".");
+                        let missing_foreign_target = foreign
+                            && installed_apk_info(vm, pkg)
+                                .map(|info| {
+                                    !info.manifest.activities.iter().any(|a| a == &target_class)
+                                })
+                                .unwrap_or(true);
+                        if missing_foreign_target {
+                            // Android resolves explicit cross-package
+                            // components synchronously. A missing package or
+                            // missing activity must reach the caller's catch
+                            // block immediately; deferring the failure to the
+                            // activity drain makes error paths (and their
+                            // Toast feedback) unreachable.
+                            return Err(vm.throw_builtin(
+                                "Landroid/content/ActivityNotFoundException;",
+                                "No Activity found to handle Intent",
+                            ));
+                        }
+                    }
                     let request = match name {
                         "startActivityForResult" => args.get(2).map(|v| i32v(*v)),
                         "startActivityFromChild" | "startActivityFromFragment" => {
@@ -11561,6 +11597,36 @@ fn context_call(
                     // Desktop integration: when no guest activity can view
                     // shared-storage content, hand the resolved file to the
                     // host OS rather than reporting a spurious missing app.
+                } else if action.as_deref() == Some("android.intent.action.UNINSTALL_PACKAGE")
+                    || (action.as_deref() == Some("android.intent.action.DELETE")
+                        && pseudo_get(vm, ih, P_DATA)
+                            .and_then(|v| sv(vm, v))
+                            .as_deref()
+                            .is_some_and(|u| uri_scheme(u) == "package"))
+                {
+                    // The platform package installer owns uninstall
+                    // confirmation on Android. ovelo cannot present that
+                    // system UI inside the guest process; treating it as a
+                    // cancelled uninstall is the non-destructive faithful
+                    // outcome and prevents callers from dying with
+                    // ActivityNotFoundException.
+                    if crate::dbg_flag("OVELO_INTENTDBG") {
+                        eprintln!("[intentdbg] package uninstall intent treated as cancelled");
+                    }
+                } else if action
+                    .as_deref()
+                    .is_some_and(|a| a.starts_with("android.settings."))
+                {
+                    // Platform Settings is part of Android, so these intents
+                    // resolve on-device even though ovelo has no separate
+                    // com.android.settings activity to swap in. Treat the
+                    // system panel as a completed no-op rather than throwing
+                    // ActivityNotFoundException into callers (Applications
+                    // Info's usage-access positive button otherwise dies
+                    // inside its dialog click listener).
+                    if crate::dbg_flag("OVELO_INTENTDBG") {
+                        eprintln!("[intentdbg] platform settings intent no-op {:?}", action);
+                    }
                 } else if matches!(
                     action.as_deref(),
                     Some(
@@ -19248,6 +19314,7 @@ mod host_field_tests {
             },
         ]);
         let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        vm.guest_package = Some("test".into());
         let activity = vm.alloc_instance_raw("Ltest/HostActivity;").unwrap();
         let frag = vm.alloc_host("Landroid/app/Fragment;", HostState::Empty);
         pseudo_set(&mut vm, frag, P_FRAG_ACTIVITY, V::Ref(activity));
@@ -19270,6 +19337,134 @@ mod host_field_tests {
         };
         assert_eq!(desc, "Ltest/TargetActivity;");
         assert_eq!(target_package.as_deref(), Some("test"));
+    }
+
+    #[test]
+    fn platform_settings_intent_does_not_throw_without_settings_apk() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ltest/HostActivity;",
+            sup: Some("Landroid/app/Activity;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let activity = vm.alloc_instance_raw("Ltest/HostActivity;").unwrap();
+        let intent = vm.alloc_host("Landroid/content/Intent;", HostState::Empty);
+        let action = crate::jdk::jstr(&mut vm, "android.settings.USAGE_ACCESS_SETTINGS");
+        pseudo_set(&mut vm, intent, P_ACTION, action);
+        let r = context_call(
+            &mut vm,
+            "Landroid/app/Activity;",
+            "startActivity",
+            "(Landroid/content/Intent;)V",
+            &[V::Ref(activity), V::Ref(intent)],
+        );
+        assert!(matches!(r, Ok(Some(Some(V::I32(0))))));
+        assert!(vm.pending_activity.is_none());
+    }
+
+    #[test]
+    fn missing_foreign_component_throws_to_caller() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ltest/HostActivity;",
+            sup: Some("Landroid/app/Activity;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        vm.guest_package = Some("test.host".into());
+        let activity = vm.alloc_instance_raw("Ltest/HostActivity;").unwrap();
+        let intent = vm.alloc_host("Landroid/content/Intent;", HostState::Empty);
+        let pkg = crate::jdk::jstr(&mut vm, "missing.package");
+        let class = crate::jdk::jstr(&mut vm, "missing.package.MissingActivity");
+        let r = crate::jdk::call(
+            &mut vm,
+            "Landroid/content/Intent;",
+            "setClassName",
+            "(Ljava/lang/String;Ljava/lang/String;)Landroid/content/Intent;",
+            &[V::Ref(intent), pkg, class],
+        );
+        assert!(r.is_ok());
+        let r = context_call(
+            &mut vm,
+            "Landroid/app/Activity;",
+            "startActivity",
+            "(Landroid/content/Intent;)V",
+            &[V::Ref(activity), V::Ref(intent)],
+        );
+        assert!(r.is_err());
+        assert!(vm.pending_activity.is_none());
+    }
+
+    #[test]
+    fn package_uninstall_intent_is_cancelled_not_missing() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ltest/HostActivity;",
+            sup: Some("Landroid/app/Activity;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let activity = vm.alloc_instance_raw("Ltest/HostActivity;").unwrap();
+        let intent = vm.alloc_host("Landroid/content/Intent;", HostState::Empty);
+        let action = crate::jdk::jstr(&mut vm, "android.intent.action.DELETE");
+        pseudo_set(&mut vm, intent, P_ACTION, action);
+        let data = crate::jdk::jstr(&mut vm, "package:test");
+        pseudo_set(&mut vm, intent, P_DATA, data);
+        let r = context_call(
+            &mut vm,
+            "Landroid/app/Activity;",
+            "startActivity",
+            "(Landroid/content/Intent;)V",
+            &[V::Ref(activity), V::Ref(intent)],
+        );
+        assert!(matches!(r, Ok(Some(Some(V::I32(0))))));
+        assert!(vm.pending_activity.is_none());
+    }
+
+    #[test]
+    fn usage_stats_service_reports_apps_active() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ltest/HostActivity;",
+            sup: Some("Landroid/app/Activity;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let activity = vm.alloc_instance_raw("Ltest/HostActivity;").unwrap();
+        let service_name = crate::jdk::jstr(&mut vm, "usagestats");
+        let service = context_call(
+            &mut vm,
+            "Landroid/app/Activity;",
+            "getSystemService",
+            "(Ljava/lang/String;)Ljava/lang/Object;",
+            &[V::Ref(activity), service_name],
+        );
+        let Ok(Some(Some(V::Ref(service)))) = service else {
+            panic!("usagestats service was not handed out")
+        };
+        assert_ne!(service, 0);
+        let pkg = crate::jdk::jstr(&mut vm, "test");
+        let inactive = crate::jdk::call(
+            &mut vm,
+            "Landroid/app/usage/UsageStatsManager;",
+            "isAppInactive",
+            "(Ljava/lang/String;)Z",
+            &[V::Ref(service), pkg],
+        );
+        assert!(matches!(inactive, Ok(Some(Some(V::I32(0))))));
     }
 
     #[test]

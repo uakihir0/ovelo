@@ -4641,12 +4641,45 @@ fn throwable_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<
             }
             Some(None)
         }
-        "getMessage" | "getLocalizedMessage" => Some(Some(
-            slot_of(vm, h)
+        "getMessage" | "getLocalizedMessage" => {
+            let msg = slot_of(vm, h)
                 .or_else(|| pseudo_get(vm, h, P_DATA))
-                .or_else(|| field_get(vm, h, THROWABLE, "detailMessage"))
-                .unwrap_or(V::Ref(0)),
-        )),
+                .or_else(|| field_get(vm, h, THROWABLE, "detailMessage"));
+            if msg.is_some() {
+                Some(Some(msg.unwrap_or(V::Ref(0))))
+            } else if let Some(detail) = match vm.heap.get(h) {
+                Some(Obj::Throwable { detail, .. }) => {
+                    Some(throwable_detail_message(detail).to_string())
+                }
+                _ => None,
+            } {
+                if detail.is_empty() {
+                    Some(Some(V::Ref(0)))
+                } else {
+                    Some(Some(jstr(vm, &detail)))
+                }
+            } else {
+                Some(Some(V::Ref(0)))
+            }
+        }
+        "toString" => {
+            let class = dotted(&class_of(vm, args[0]));
+            let msg_v = slot_of(vm, h)
+                .or_else(|| pseudo_get(vm, h, P_DATA))
+                .or_else(|| field_get(vm, h, THROWABLE, "detailMessage"));
+            let mut msg = msg_v.and_then(|v| sv(vm, v)).unwrap_or_default();
+            if msg.is_empty() {
+                if let Some(Obj::Throwable { detail, .. }) = vm.heap.get(h) {
+                    msg = throwable_detail_message(detail).to_string();
+                }
+            }
+            let text = if msg.is_empty() {
+                class
+            } else {
+                format!("{class}: {msg}")
+            };
+            Some(Some(jstr(vm, &text)))
+        }
         "getCause" => Some(Some(
             pseudo_get(vm, h, P_TARGET)
                 .or_else(|| field_get(vm, h, THROWABLE, "cause"))
@@ -6068,6 +6101,51 @@ fn new_array_dims(vm: &mut Vm, comp: &str, dims: &[i32]) -> V {
             .collect()
     };
     arr(vm, &elem, data)
+}
+
+#[cfg(test)]
+mod throwable_tests {
+    use super::*;
+    use ovelo_dex::testdex::*;
+
+    #[test]
+    fn throwable_to_string_uses_dotted_class_and_original_message() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let crate::E::Throw(h) = vm.throw_builtin(
+            "Landroid/content/ActivityNotFoundException;",
+            "No Activity found to handle Intent",
+        ) else {
+            panic!("throw_builtin did not allocate a throwable")
+        };
+        if let Some(Obj::Throwable { detail, .. }) = vm.heap.get_mut(h) {
+            *detail = format!("{detail} in Ltest/Foo;.bar()V");
+        }
+        let r = throwable_call(&mut vm, "toString", "", &[V::Ref(h)]);
+        let Ok(Some(Some(text))) = r else {
+            panic!("Throwable.toString did not resolve")
+        };
+        assert_eq!(
+            sv(&vm, text).as_deref(),
+            Some("android.content.ActivityNotFoundException: No Activity found to handle Intent")
+        );
+        let r = throwable_call(&mut vm, "getMessage", "", &[V::Ref(h)]);
+        let Ok(Some(Some(message))) = r else {
+            panic!("Throwable.getMessage did not resolve")
+        };
+        assert_eq!(
+            sv(&vm, message).as_deref(),
+            Some("No Activity found to handle Intent")
+        );
+    }
 }
 
 #[cfg(test)]
