@@ -633,9 +633,24 @@ fn format_time_pattern(pattern: &str, ms: i64) -> String {
             }
             'E' => {
                 // ms=0 was a Thursday: index straight into the
-                // Thursday-first table — no offset.
-                let dow = ms.div_euclid(86_400_000).rem_euclid(7);
-                out.push_str(["Thu", "Fri", "Sat", "Sun", "Mon", "Tue", "Wed"][dow as usize]);
+                // Thursday-first table — no offset. Length per java.time:
+                // E/EE/EEE short, EEEE full, EEEEE narrow.
+                let dow = ms.div_euclid(86_400_000).rem_euclid(7) as usize;
+                let shorts = ["Thu", "Fri", "Sat", "Sun", "Mon", "Tue", "Wed"];
+                let fulls = [
+                    "Thursday",
+                    "Friday",
+                    "Saturday",
+                    "Sunday",
+                    "Monday",
+                    "Tuesday",
+                    "Wednesday",
+                ];
+                out.push_str(match n {
+                    4 => fulls[dow],
+                    5.. => &shorts[dow][..1],
+                    _ => shorts[dow],
+                });
             }
             _ => out.extend(std::iter::repeat_n(c, n)),
         }
@@ -665,10 +680,12 @@ fn format_temporal(vm: &Vm, fmt: V, temporal: V) -> String {
                         None => String::new(),
                     }
                 };
-                return if pat.len() >= 4 {
-                    cap
-                } else {
-                    cap.chars().take(3).collect()
+                // java.time TextStyle: E/EE/EEE short, EEEE full,
+                // EEEEE narrow (single letter).
+                return match pat.len() {
+                    4 => cap,
+                    5.. => cap.chars().take(1).collect(),
+                    _ => cap.chars().take(3).collect(),
                 };
             }
         }
