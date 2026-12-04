@@ -7120,10 +7120,24 @@ pub(crate) fn call(
                 let mut w = pint(vm, this, P_MEAS_W) & 0x00FF_FFFF;
                 let mut h = pint(vm, this, P_MEAS_H) & 0x00FF_FFFF;
                 if w == 0 || h == 0 {
-                    if let Some(V::Ref(p)) = pseudo_get(vm, this, P_PARENT) {
-                        if p != 0 {
-                            w = pint(vm, p, P_MEAS_W) & 0x00FF_FFFF;
-                            h = pint(vm, p, P_MEAS_H) & 0x00FF_FFFF;
+                    // Walk up to the nearest measured ancestor — early
+                    // in the first pass even the direct parent is
+                    // unmeasured, but the window decor always carries
+                    // the surface size.
+                    let mut cur = pseudo_get(vm, this, P_PARENT);
+                    for _ in 0..12 {
+                        match cur {
+                            Some(V::Ref(p)) if p != 0 => {
+                                let pw = pint(vm, p, P_MEAS_W) & 0x00FF_FFFF;
+                                let ph = pint(vm, p, P_MEAS_H) & 0x00FF_FFFF;
+                                if pw > 0 && ph > 0 {
+                                    w = pw;
+                                    h = ph;
+                                    break;
+                                }
+                                cur = pseudo_get(vm, p, P_PARENT);
+                            }
+                            _ => break,
                         }
                     }
                 }
