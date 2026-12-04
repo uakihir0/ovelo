@@ -3597,12 +3597,35 @@ fn arrays_static(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<O
                 .and_then(|d| d.strip_prefix('[').map(str::to_string))
                 .unwrap_or(elem);
             let out = if name == "copyOf" {
-                let n = i32v(*args.get(1).unwrap_or(&V::I32(0))).max(0) as usize;
+                let ni = i32v(*args.get(1).unwrap_or(&V::I32(0)));
+                // Negative length throws NegativeArraySizeException.
+                if ni < 0 {
+                    return Err(vm.throw_builtin(
+                        "Ljava/lang/NegativeArraySizeException;",
+                        &ni.to_string(),
+                    ));
+                }
                 let mut d = data;
-                d.resize(n, V::default_for(&elem));
+                d.resize(ni as usize, V::default_for(&elem));
                 d
             } else {
-                let (a, b) = (i32v(args[1]).max(0) as usize, i32v(args[2]).max(0) as usize);
+                let (ai, bi) = (i32v(args[1]), i32v(args[2]));
+                // copyOfRange contract: from > to is IAE; negative or
+                // over-length from is IOOBE; `to` may exceed the source
+                // length (the tail pads with the element default).
+                if ai > bi {
+                    return Err(vm.throw_builtin(
+                        "Ljava/lang/IllegalArgumentException;",
+                        &format!("{ai} > {bi}"),
+                    ));
+                }
+                if ai < 0 || ai as usize > data.len() {
+                    return Err(vm.throw_builtin(
+                        "Ljava/lang/IndexOutOfBoundsException;",
+                        &format!("from {ai}, length {}", data.len()),
+                    ));
+                }
+                let (a, b) = (ai as usize, (bi.max(0)) as usize);
                 let mut d: Vec<V> = data
                     .iter()
                     .skip(a)
