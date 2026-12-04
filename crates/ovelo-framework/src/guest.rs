@@ -1867,10 +1867,10 @@ impl GuestUi {
             self.dex_draw_gen_seen = vm.draw_gen;
             return true;
         }
-        if !self.root.overlays.is_empty() {
-            self.root.set_overlays(Vec::new());
-        }
         self.dex_live.clear();
+        if viewdbg() {
+            eprintln!("[viewdbg] sync materialize root h{root}");
+        }
         let Some(rc) = self.materialize_dex(vm, root) else {
             // Content root went GONE/INVISIBLE: swap in an empty group
             // so the stale tree stops drawing and answering touches.
@@ -1952,6 +1952,39 @@ impl GuestUi {
         if let Some(argb) = win_bg {
             self.root.bg = Color::srgb((argb >> 16) as u8, (argb >> 8) as u8, argb as u8);
         }
+        // Dialogs/popups are separate windows in Android: composite
+        // their independent roots as overlay layers above the
+        // materialized content, positioned absolutely.
+        let mut overlays: Vec<Box<dyn Drawable>> = Vec::new();
+        let proots = vm.popup_view_roots();
+        if viewdbg() {
+            eprintln!("[viewdbg] overlay pass roots={proots:?}");
+        }
+        for overlay_root in proots {
+            if overlay_root == root {
+                continue;
+            }
+            let Some(orc) = self.materialize_dex(vm, overlay_root) else {
+                if viewdbg() {
+                    eprintln!("[viewdbg] overlay root h{overlay_root} materialize=None");
+                }
+                continue;
+            };
+            let frame = vm.dex_view(overlay_root).and_then(|i| i.frame);
+            let view: Box<dyn Drawable> = match frame {
+                Some((l, t, r, b)) => {
+                    let (pl, pt) =
+                        abs_origin(vm, &self.views, vm.dex_parent(overlay_root));
+                    Box::new(WindowAbsView {
+                        inner: SharedView(orc),
+                        rect: (l + pl, t + pt, r + pl, b + pt),
+                    })
+                }
+                None => Box::new(SharedView(orc)),
+            };
+            overlays.push(view);
+        }
+        self.root.set_overlays(overlays);
         self.dex_gen_seen = vm.view_gen;
         self.dex_draw_gen_seen = vm.draw_gen;
         true
@@ -2201,7 +2234,7 @@ impl GuestUi {
         let mut info = vm.dex_view(h)?;
         if viewdbg() {
             eprintln!(
-                "[viewdbg] node {} h{h} vis={} kids={} text={:?} frame={:?} tc={:?} bg={:?} lp={}x{} img={:?}",
+                "[viewdbg] node {} h{h} vis={} kids={} text={:?} frame={:?} tc={:?} bg={:?} lp={}x{} img={:?} a={:.2}",
                 info.desc,
                 info.visible as u8,
                 info.children.len(),
@@ -2212,6 +2245,7 @@ impl GuestUi {
                 info.lp_w,
                 info.lp_h,
                 info.image.as_ref().map(|(w,h,_)| (w,h)),
+                info.alpha,
             );
         }
         // Attachment is dispatched when the materialized root is mounted,
@@ -2332,6 +2366,15 @@ impl GuestUi {
             let mut kids: Vec<Box<dyn Drawable>> = Vec::new();
             let mut kid_handles: Vec<KidEntry> = Vec::new();
             for ch in &info.children {
+                // Popup/dialog panels attach into the activity tree so
+                // dex hit-testing and layout passes see them, but they
+                // composite as overlay layers above the content — like
+                // the separate windows Android gives them. Walking them
+                // inline here would draw them once inside the content
+                // and again in the overlay.
+                if ovelo_dexrt::is_popup_root(vm, *ch) {
+                    continue;
+                }
                 if let Some(crc) = self.materialize_dex(vm, *ch) {
                     // Dex frames are relative to the parent — position
                     // the child exactly where its `setFrame` put it.
