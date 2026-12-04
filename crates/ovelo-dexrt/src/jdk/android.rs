@@ -14693,6 +14693,25 @@ fn graphics_call(
                     invalidate_drawable(vm, h)?;
                     Some(None)
                 }
+                "setFillColor" => {
+                    // MaterialShapeDrawable's fill — the FAB/chip surface
+                    // color. Without this arm the material constructor's
+                    // resolved backgroundTint never reaches the shape and
+                    // every material FAB renders the fill default grey
+                    // instead of the theme color.
+                    let color = match args.get(1).copied().unwrap_or(V::I32(0)) {
+                        V::Ref(csl) if csl != 0 => {
+                            color_state_list_resting_color(vm, csl).unwrap_or(V::Ref(csl))
+                        }
+                        v => v,
+                    };
+                    if crate::dbg_flag("OVELO_TINTDBG") {
+                        eprintln!("[tintdbg] setFillColor h{h} color={color:?}");
+                    }
+                    pseudo_set(vm, h, P_DRAW_COLOR, color);
+                    invalidate_drawable(vm, h)?;
+                    Some(None)
+                }
                 "setTint" | "setTintList" => {
                     // Material widgets (FAB, chips) tint a white/transparent
                     // mask shape — the visible fill becomes the tint color,
