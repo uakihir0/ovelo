@@ -222,3 +222,21 @@ that matter for most investigations:
 
 The input/capture harness referenced throughout (click/type/key/cap/
 winpos) lives in `tools/input-harness/`.
+
+## Profiling with macOS `sample`
+
+`sample` works on the ovelo process without sudo. Get the right pid
+with `pgrep -x ovelo` — `pgrep -f "ovelo run"` matches the `gtimeout`
+wrapper instead. `sample <pid> 3 -file /tmp/prof.txt` while the app
+runs; the "Sort by top of stack" section at the end collapses leaf
+frames and is the actionable readout. Symbols are release-mangled
+(`_RNv...`); extract readable path segments with a regex over the
+digit-length-prefixed name parts. What to expect: threads mostly
+wait (workq/mach_msg dominate — normal); the CPU-bearing leaves in
+startup are allocator traffic (memmove/xzm_malloc/free — structural,
+see compat.md's GC starvation section) and interpreter dispatch. The
+first win landed from this: `find_method_by_sig` memoization after
+layout/draw walks showed per-frame String allocation in signature
+lookups (idle CPU 4.0→3.2%, cold start 4.3→3.6s). When comparing
+method names always use `&*dex.string_rc(idx)?` — `dex.string(idx)`
+copies the interned Rc into a fresh String per probe.
