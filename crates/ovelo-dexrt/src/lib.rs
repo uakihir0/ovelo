@@ -962,6 +962,16 @@ pub struct Vm {
     /// ContentResolver-registered content observers:
     /// (uri, observer handle, notify-for-descendants).
     pub content_observers: Vec<(String, u32, bool)>,
+    /// Manifest `<meta-data>` entries: (owner, name, value) — owner is
+    /// the qualified activity name or "" for application-scoped entries.
+    pub manifest_meta_data: Vec<(String, String, ovelo_apk::manifest::Value)>,
+    /// `JobService.enqueueWork` queues keyed by service class descriptor.
+    pub job_work: HashMap<String, std::collections::VecDeque<u32>>,
+    /// Document-picker automation hook: when set, the SAF pick
+    /// (`GET_CONTENT`/`OPEN_DOCUMENT`/`PICK`) completes with this file
+    /// instead of presenting the host panel — used by tests and scripted
+    /// drives (`OVELO_PICKER_FILE` seeds it at pick time).
+    pub picker_file_override: Option<std::path::PathBuf>,
 }
 
 /// Permissions Android grants automatically at install time
@@ -1515,6 +1525,9 @@ impl Vm {
             class_mirrors: HashMap::new(),
             granted_permissions: hashbrown::HashSet::new(),
             content_observers: Vec::new(),
+            manifest_meta_data: Vec::new(),
+            job_work: HashMap::new(),
+            picker_file_override: None,
         };
         // Android creates the app-private sandbox before any application
         // code runs. Do the same independent of which Context wrapper the
@@ -5905,6 +5918,14 @@ impl Vm {
 
     /// Allocate a builtin throwable.
     pub(crate) fn throw_builtin(&mut self, descriptor: &str, detail: &str) -> E {
+        if crate::dbg_flag("OVELO_THROWDBG") {
+            let site = if self.stack.is_empty() {
+                "<no frame>".to_string()
+            } else {
+                self.throw_site_desc()
+            };
+            eprintln!("[throwdbg] vm-throw {descriptor} ({detail}) at {site}");
+        }
         let h = self.heap.alloc(Obj::Throwable {
             descriptor: descriptor.to_string(),
             detail: detail.to_string(),
@@ -9465,7 +9486,26 @@ impl Vm {
             }
             // ---- returns ----
             0x0e => return Ok(Out::Return(None)),
-            0x0f..=0x11 => return Ok(Out::Return(Some(r(0)?))),
+            0x0f..=0x11 => {
+                let rv = r(0)?;
+                if crate::dbg_flag("OVELO_RETDBG") {
+                    thread_local! {
+                        static FLT: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+                    }
+                    let md = self.describe_method(fr.loc.midx);
+                    let hit = FLT.with(|f| {
+                        let mut fm = f.borrow_mut();
+                        if fm.is_none() {
+                            *fm = Some(std::env::var("OVELO_RETDBG").unwrap_or_default());
+                        }
+                        fm.as_ref().is_some_and(|s| s.split(',').any(|p| md.contains(p.trim())))
+                    });
+                    if hit {
+                        eprintln!("[retdbg] {md} -> {rv:?}");
+                    }
+                }
+                return Ok(Out::Return(Some(rv)));
+            }
             // ---- consts ----
             0x12..=0x14 => set!(regs[0], V::I32(ins.lit.unwrap_or(0) as i32)),
             0x15 => set!(regs[0], V::I32((ins.lit.unwrap_or(0) << 16) as i32)),
@@ -9644,6 +9684,11 @@ impl Vm {
                     return Err(
                         self.throw_builtin("Ljava/lang/NullPointerException;", "throw null")
                     );
+                }
+                if crate::dbg_flag("OVELO_THROWDBG") {
+                    let cls = self.dbg_class_of(h);
+                    let md = self.describe_method(fr.loc.midx);
+                    eprintln!("[throwdbg] athrow {cls} from {md}");
                 }
                 // First-throw wins: a catch-all `throw` at the top of a
                 // helper (FragmentManager force-complete & co) would

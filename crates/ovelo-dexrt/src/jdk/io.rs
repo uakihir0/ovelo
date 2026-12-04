@@ -5501,20 +5501,33 @@ fn json_obj(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
                     let t = v_to_s(vm, x);
                     jstr(vm, &t)
                 }
-                None => jstr(
+                None if name != "getString" => jstr(
                     vm,
                     &args.get(2).and_then(|d| sv(vm, *d)).unwrap_or_default(),
                 ),
+                None => {
+                    // org.json contract: the get* family throws on a
+                    // missing key — apps probe keys in try/catch, so the
+                    // silent empty-string fallback corrupts control flow.
+                    let key = sv(vm, args[1]).unwrap_or_default();
+                    return Err(vm.throw_builtin(
+                        "Lorg/json/JSONException;",
+                        &format!("No value for {key}"),
+                    ));
+                }
             })
         }
         "getInt" | "optInt" | "getLong" | "optLong" | "getDouble" | "optDouble" | "getBoolean"
-        | "optBoolean" => {
-            let dflt = args.get(1 + (name.starts_with('o') as usize));
-            match map_get(vm, h, args[1]) {
-                Some(v) if !matches!(v, V::Ref(0)) => {
-                    Some(json_coerce_number(vm, json_unbox(vm, v), name))
-                }
-                _ => Some(dflt.copied().unwrap_or(V::I32(0))),
+        | "optBoolean" => match map_get(vm, h, args[1]) {
+            Some(v) if !matches!(v, V::Ref(0)) => {
+                Some(json_coerce_number(vm, json_unbox(vm, v), name))
+            }
+            _ if name.starts_with('o') => Some(args.get(2).copied().unwrap_or(V::I32(0))),
+            _ => {
+                let key = sv(vm, args[1]).unwrap_or_default();
+                return Err(
+                    vm.throw_builtin("Lorg/json/JSONException;", &format!("No value for {key}"))
+                );
             }
         }
         "has" | "isNull" => {
@@ -10301,6 +10314,47 @@ mod regex_matcher_tests {
     }
     use crate::Vm;
     use ovelo_dex::DexFile;
+
+    // org.json contract: getString/getInt throw JSONException on a
+    // missing key while optString/optInt return their fallback — apps
+    // probe keys in try/catch, so the silent empty/zero fallback
+    // corrupts control flow.
+    #[test]
+    fn json_get_throws_missing_key_opt_returns_fallback() {
+        let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(DexFile::open(bytes).unwrap()).unwrap();
+        let jh = vm.alloc_host("Lorg/json/JSONObject;", HostState::Map(vec![]));
+        let missing = vm.heap.intern_str("missing");
+        // getString must throw
+        let r = json_obj(&mut vm, "getString", "", &[V::Ref(jh), V::Ref(missing)]);
+        assert!(r.is_err(), "getString must throw for a missing key");
+        // getInt must throw
+        let r = json_obj(&mut vm, "getInt", "", &[V::Ref(jh), V::Ref(missing)]);
+        assert!(r.is_err(), "getInt must throw for a missing key");
+        // optString returns the fallback
+        let dflt = vm.heap.intern_str("fb");
+        let r = json_obj(&mut vm, "optString", "", &[V::Ref(jh), V::Ref(missing), V::Ref(dflt)]);
+        match r.ok().flatten().flatten() {
+            Some(V::Ref(h)) => assert_eq!(sv(&vm, V::Ref(h)).as_deref(), Some("fb")),
+            other => panic!("optString fallback broken: {other:?}"),
+        }
+        // optInt returns the fallback
+        let r = json_obj(
+            &mut vm,
+            "optInt",
+            "",
+            &[V::Ref(jh), V::Ref(missing), V::I32(7)],
+        );
+        assert!(matches!(r.ok().flatten().flatten(), Some(V::I32(7))));
+    }
 
     #[test]
     fn matcher_pattern_roundtrip_preserves_regex() {

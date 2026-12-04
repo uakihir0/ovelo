@@ -1455,7 +1455,10 @@ pub(crate) fn call(
             n if n.starts_with("for") => Some(Some(V::Ref(0))),
             _ => None,
         }
-    } else if class == "Landroid/app/Fragment;" || class == "Landroid/app/DialogFragment;" {
+    } else if class == "Landroid/app/Fragment;"
+        || class == "Landroid/app/DialogFragment;"
+        || class == "Landroid/preference/PreferenceFragment;"
+    {
         fragment_call(vm, name, args)
     } else if class == "Landroid/hardware/SensorManager;" {
         sensor_manager_call(vm, name, args)?
@@ -3208,13 +3211,61 @@ pub(crate) fn call(
                     Some(Some(V::Ref(0)))
                 }
             }
-            "insert" | "call" | "openFile" | "getStreamTypes" | "loadThumbnail" => {
+            "insert" => {
+                // Route mutations to the registered guest provider, the
+                // same way query/getType already dispatch.
+                let uri_v = args.get(1).copied().unwrap_or(V::Ref(0));
+                let uri = sv(vm, uri_v).unwrap_or_default();
+                let authority = uri
+                    .strip_prefix("content://")
+                    .and_then(|rest| rest.split('/').next())
+                    .unwrap_or("");
+                if let Some(ph) = vm.provider_authorities.get(authority).copied() {
+                    let values = args.get(2).copied().unwrap_or(V::Ref(0));
+                    let out = vm.call_virtual_rt(ph, "insert", &[uri_v, values])?;
+                    Some(Some(out.unwrap_or(V::Ref(0))))
+                } else {
+                    Some(Some(V::Ref(0)))
+                }
+            }
+            "delete" | "update" => {
+                let uri_v = args.get(1).copied().unwrap_or(V::Ref(0));
+                let uri = sv(vm, uri_v).unwrap_or_default();
+                let authority = uri
+                    .strip_prefix("content://")
+                    .and_then(|rest| rest.split('/').next())
+                    .unwrap_or("");
+                if let Some(ph) = vm.provider_authorities.get(authority).copied() {
+                    // delete/update both take (uri, selection, selectionArgs)
+                    // — exactly the resolver args after the resolver handle.
+                    let call_args: Vec<V> = (1..=3)
+                        .map(|i| args.get(i).copied().unwrap_or(V::Ref(0)))
+                        .collect();
+                    let out = vm.call_virtual_rt(ph, name, &call_args)?;
+                    Some(Some(out.unwrap_or(V::I32(0))))
+                } else {
+                    Some(Some(V::I32(0)))
+                }
+            }
+            "bulkInsert" => {
+                let uri_v = args.get(1).copied().unwrap_or(V::Ref(0));
+                let uri = sv(vm, uri_v).unwrap_or_default();
+                let authority = uri
+                    .strip_prefix("content://")
+                    .and_then(|rest| rest.split('/').next())
+                    .unwrap_or("");
+                if let Some(ph) = vm.provider_authorities.get(authority).copied() {
+                    let values = args.get(2).copied().unwrap_or(V::Ref(0));
+                    let out = vm.call_virtual_rt(ph, "bulkInsert", &[uri_v, values])?;
+                    Some(Some(out.unwrap_or(V::I32(0))))
+                } else {
+                    Some(Some(V::I32(0)))
+                }
+            }
+            "call" | "openFile" | "getStreamTypes" | "loadThumbnail" => {
                 Some(Some(V::Ref(0)))
             }
-            "delete"
-            | "update"
-            | "bulkInsert"
-            | "getOutgoingPersistedUriPermissions"
+            "getOutgoingPersistedUriPermissions"
             | "getSyncStatus"
             | "startSync"
             | "requestSync" => Some(Some(V::I32(0))),
@@ -8716,6 +8767,65 @@ fn host_open_ext_allowed(ext: &str) -> bool {
     )
 }
 
+/// Present the host document picker and return the chosen file as a
+/// `content://com.android.externalstorage.documents` URI backed by a
+/// copy inside the emulated shared-storage tree, or `None` when the user
+/// cancels. macOS has no system SAF picker, so the choice comes from the
+/// automation override (`Vm::picker_file_override`, then the
+/// `OVELO_PICKER_FILE` environment variable) or a native open panel
+/// driven through `osascript` — an out-of-process panel needs no
+/// runloop integration, and blocking the caller matches the Android
+/// contract where the picking app is backgrounded while the user
+/// chooses.
+fn host_pick_document(vm: &mut Vm) -> Option<String> {
+    let path = if let Some(p) = vm.picker_file_override.clone() {
+        Some(p)
+    } else if let Ok(p) = std::env::var("OVELO_PICKER_FILE") {
+        let p = p.trim();
+        (!p.is_empty()).then(|| std::path::PathBuf::from(p))
+    } else {
+        let out = std::process::Command::new("osascript")
+            .arg("-e")
+            .arg("POSIX path of (choose file with prompt \"Choose a file\")")
+            .stdin(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .output()
+            .ok()?;
+        if !out.status.success() {
+            // Non-zero exit is the user cancelling the panel.
+            return None;
+        }
+        let s = String::from_utf8_lossy(&out.stdout);
+        let p = s.trim();
+        (!p.is_empty()).then(|| std::path::PathBuf::from(p))
+    }?;
+    if !path.is_file() {
+        return None;
+    }
+    let bytes = std::fs::read(&path).ok()?;
+    let leaf = path
+        .file_name()
+        .map(|n| n.to_string_lossy().replace('/', "_"))
+        .unwrap_or_else(|| "picked".into());
+    let mut digest = 0xcbf29ce484222325u64;
+    for b in bytes.iter().chain(bytes.len().to_le_bytes().iter()) {
+        digest = (digest ^ u64::from(*b)).wrapping_mul(0x100000001b3);
+    }
+    let name = format!("{digest:016x}-{leaf}");
+    let dir = vm.external_root.join(".ovelo-picked");
+    if std::fs::create_dir_all(&dir).is_err() {
+        return None;
+    }
+    if std::fs::write(dir.join(&name), bytes).is_err() {
+        return None;
+    }
+    let doc_id = format!("primary:.ovelo-picked/{name}");
+    Some(format!(
+        "content://com.android.externalstorage.documents/document/{}",
+        db::pct_enc(&doc_id)
+    ))
+}
+
 fn host_open_file_intent(vm: &mut Vm, intent: u32) -> bool {
     let Some(uri_v) = pseudo_get(vm, intent, P_DATA) else {
         return false;
@@ -9301,6 +9411,59 @@ fn job_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
             )))
         }
         ("Landroid/app/job/JobService;", "jobFinished") => Some(None),
+        ("Landroid/app/job/JobService;", "enqueueWork") => {
+            // enqueueWork(service, intent) — static helper; queue the
+            // intent under the service's class so dequeueWork during
+            // onStartJob hands items back in FIFO order.
+            let svc = args.first().copied().unwrap_or(V::Ref(0));
+            let intent = args.get(1).copied().unwrap_or(V::Ref(0));
+            let key = match svc {
+                V::Ref(h) if h != 0 => component_class_key(vm, svc)
+                    .or_else(|| vm.class_descriptor_of(h))
+                    .or_else(|| match vm.heap.get(h) {
+                        Some(Obj::Host { desc, .. }) => Some(desc.clone()),
+                        _ => None,
+                    })
+                    .unwrap_or_default(),
+                _ => String::new(),
+            };
+            if let V::Ref(ih) = intent {
+                if ih != 0 {
+                    vm.job_work.entry(key).or_default().push_back(ih);
+                }
+            }
+            Some(None)
+        }
+        ("Landroid/app/job/JobParameters;", "dequeueWork") => {
+            // Pop the next queued intent for the owning service and wrap
+            // it in a JobWorkItem. The parameters object carries the
+            // service key in P_TARGET (stamped by the job dispatch).
+            let key = match args.first().copied().unwrap_or(V::Ref(0)) {
+                V::Ref(h) if h != 0 => pseudo_get(vm, h, P_TARGET)
+                    .and_then(|v| sv(vm, v))
+                    .unwrap_or_default(),
+                _ => String::new(),
+            };
+            let next = vm
+                .job_work
+                .get_mut(&key)
+                .and_then(|q| q.pop_front());
+            match next {
+                Some(intent) => {
+                    let item = host(vm, "Landroid/app/job/JobWorkItem;", HostState::Empty);
+                    if let V::Ref(ih) = item {
+                        pseudo_set(vm, ih, P_DATA, V::Ref(intent));
+                    }
+                    Some(Some(item))
+                }
+                None => Some(Some(V::Ref(0))),
+            }
+        }
+        ("Landroid/app/job/JobParameters;", "completeWork") => Some(None),
+        ("Landroid/app/job/JobWorkItem;", "getIntent") => Some(Some(match args.first().copied() {
+            Some(V::Ref(h)) if h != 0 => pseudo_get(vm, h, P_DATA).unwrap_or(V::Ref(0)),
+            _ => V::Ref(0),
+        })),
         _ => None,
     })
 }
@@ -9363,6 +9526,9 @@ pub(crate) fn drain_jobs(vm: &mut Vm) {
             HostState::Map(Vec::new()),
         );
         copy_job_fields(vm, jh, ph);
+        // Stamp the service key so dequeueWork finds its FIFO queue.
+        let key = jstr(vm, &desc);
+        pseudo_set(vm, ph, P_TARGET, key);
         vm.last_job_runs.insert(desc.clone(), now_ms());
         let _ = vm.call_virtual(sh, "onStartJob", &[V::Ref(ph)]);
     }
@@ -10367,7 +10533,30 @@ fn context_call(
                 })
                 .unwrap_or(args[0]),
         )),
-        "getApplicationInfo" | "getActivityInfo" => Some(Some(app_info(vm))),
+        "getApplicationInfo" => Some(Some(app_info(vm))),
+        "getActivityInfo" => {
+            // Per-component ActivityInfo: name/packageName plus the
+            // activity-scoped manifest <meta-data> bundle.
+            let h = match host(vm, "Landroid/content/pm/ActivityInfo;", HostState::Empty) {
+                V::Ref(h) => h,
+                _ => unreachable!(),
+            };
+            let pkg = vm.guest_package.clone().unwrap_or_else(|| "app".into());
+            let pkg_v = jstr(vm, &pkg);
+            pseudo_set(vm, h, P_COMPONENT, pkg_v);
+            let dotted = component_class_key(vm, args.get(1).copied().unwrap_or(V::Ref(0)))
+                .map(|d| {
+                    d.trim_start_matches('L')
+                        .trim_end_matches(';')
+                        .replace('/', ".")
+                })
+                .unwrap_or_default();
+            let name_v = jstr(vm, &dotted);
+            pseudo_set(vm, h, P_DATA, name_v);
+            let bundle = meta_bundle(vm, &dotted);
+            pseudo_set(vm, h, P_METABUNDLE, bundle);
+            Some(Some(V::Ref(h)))
+        }
         "getContentResolver" => Some(Some(host(
             vm,
             "Landroid/content/ContentResolver;",
@@ -10766,6 +10955,45 @@ fn context_call(
                             caller,
                             "onActivityResult",
                             &[V::I32(request), V::I32(-1), data],
+                        );
+                    }
+                    return Ok(Some(Some(V::I32(0))));
+                }
+                if name == "startActivityForResult"
+                    && matches!(
+                        action.as_deref(),
+                        Some(
+                            "android.intent.action.OPEN_DOCUMENT"
+                                | "android.intent.action.GET_CONTENT"
+                                | "android.intent.action.PICK"
+                        )
+                    )
+                {
+                    // SAF document pick. The chosen file is copied into
+                    // the emulated shared-storage tree and delivered as a
+                    // DocumentsProvider URI — the same backing the rest of
+                    // the runtime's SAF surface serves. A cancelled panel
+                    // still delivers RESULT_CANCELED: apps wait on the
+                    // callback to continue their flow, and silence leaves
+                    // them stuck exactly like a dropped listener.
+                    let request = args.get(2).map(|v| i32v(*v)).unwrap_or(-1);
+                    let (code, data) = match host_pick_document(vm) {
+                        Some(uri) => {
+                            let uh = host(vm, "Landroid/net/Uri;", HostState::StrBuf(uri));
+                            let data =
+                                host(vm, "Landroid/content/Intent;", HostState::Map(vec![]));
+                            if let V::Ref(dh) = data {
+                                pseudo_set(vm, dh, P_DATA, uh);
+                            }
+                            (-1, data)
+                        }
+                        None => (0, V::Ref(0)),
+                    };
+                    if let (V::Ref(caller), true) = (args[0], request >= 0) {
+                        let _ = vm.call_virtual(
+                            caller,
+                            "onActivityResult",
+                            &[V::I32(request), V::I32(code), data],
                         );
                     }
                     return Ok(Some(Some(V::I32(0))));
@@ -16033,12 +16261,43 @@ fn app_info_for_package(vm: &mut Vm, pkg: &str) -> V {
             _ => {}
         }
     }
+    let bundle = meta_bundle(vm, "");
+    pseudo_set(vm, h, P_METABUNDLE, bundle);
     V::Ref(h)
 }
 
 fn app_info(vm: &mut Vm) -> V {
     let pkg = vm.guest_package.clone().unwrap_or_else(|| "app".into());
     app_info_for_package(vm, &pkg)
+}
+
+/// Pseudo key for the manifest `<meta-data>` Bundle attached to
+/// ApplicationInfo/ActivityInfo host objects.
+pub(crate) const P_METABUNDLE: u32 = u32::MAX - 1020;
+
+/// Build a Bundle of the manifest `<meta-data>` entries belonging to
+/// `owner` ("" selects application-scoped entries).
+pub(crate) fn meta_bundle(vm: &mut Vm, owner: &str) -> V {
+    use ovelo_apk::manifest::Value as MV;
+    let mut entries: Vec<(V, V)> = Vec::new();
+    let owned: Vec<(String, MV)> = vm
+        .manifest_meta_data
+        .iter()
+        .filter(|(o, _, _)| o == owner)
+        .map(|(_, n, v)| (n.clone(), v.clone()))
+        .collect();
+    for (name, value) in owned {
+        let key = jstr(vm, &name);
+        let v = match value {
+            MV::Str(s) => jstr(vm, &s),
+            MV::Int(i) => V::I32(i as i32),
+            MV::Bool(b) => V::I32(b as i32),
+            MV::Reference(r) => V::I32(r as i32),
+            _ => continue,
+        };
+        entries.push((key, v));
+    }
+    host(vm, "Landroid/os/Bundle;", HostState::Map(entries))
 }
 
 /// `SharedPreferences` host object interned per file name — Android
@@ -16548,6 +16807,8 @@ pub(crate) const P_FRAG_TX_FM: u32 = u32::MAX - 935;
 pub(crate) const P_FRAG_OP: u32 = u32::MAX - 936;
 pub(crate) const P_FRAG_PARENTV: u32 = u32::MAX - 937;
 pub(crate) const P_FRAG_DIALOG: u32 = u32::MAX - 938;
+/// Preference XML resource id captured by addPreferencesFromResource.
+pub(crate) const P_FRAG_PREF_XML: u32 = u32::MAX - 1034;
 const P_NOTIF_IMPORTANCE: u32 = u32::MAX - 939;
 const P_IMMERSIVE: u32 = u32::MAX - 940;
 const P_AB_DISPLAYOPTS: u32 = u32::MAX - 941;
@@ -16601,6 +16862,167 @@ fn find_container(vm: &mut Vm, container_id: i32) -> u32 {
     0
 }
 
+fn default_prefs_name(vm: &Vm) -> String {
+    format!(
+        "{}_preferences",
+        vm.guest_package.as_deref().unwrap_or("app")
+    )
+}
+
+/// Read a boolean from the default SharedPreferences file — the backing
+/// legacy preference rows toggle against.
+pub(crate) fn get_default_preference_boolean(vm: &mut Vm, key: &str, default: bool) -> bool {
+    let file = default_prefs_name(vm);
+    let prefs = prefs_file(vm, &file);
+    if let V::Ref(h) = prefs {
+        let key_v = jstr(vm, key);
+        if let Some(v) = map_get(vm, h, key_v) {
+            return i32v(v) != 0;
+        }
+    }
+    default
+}
+
+/// Persist a boolean into the default SharedPreferences file.
+pub(crate) fn set_default_preference_boolean(vm: &mut Vm, key: &str, value: bool) {
+    let file = default_prefs_name(vm);
+    let prefs = prefs_file(vm, &file);
+    if let V::Ref(h) = prefs {
+        let key_v = jstr(vm, key);
+        map_put(vm, h, key_v, V::I32(value as i32));
+        save_prefs(vm, &file, h);
+    }
+}
+
+fn pref_text_value(vm: &mut Vm, v: &ovelo_apk::manifest::Value) -> Option<String> {
+    match v {
+        ovelo_apk::manifest::Value::Str(text) => Some(text.clone()),
+        ovelo_apk::manifest::Value::Reference(id) => vm
+            .apk_res
+            .as_ref()
+            .and_then(|r| r.string_of(*id))
+            .map(|s| s.to_string()),
+        ovelo_apk::manifest::Value::Bool(b) => Some(b.to_string()),
+        ovelo_apk::manifest::Value::Int(i) => Some(i.to_string()),
+        _ => {
+            let value = view::attr_v(vm, v);
+            sv(vm, value)
+        }
+    }
+}
+
+fn pref_text_view(vm: &mut Vm, text: &str, size: f32, color: i32) -> u32 {
+    let h = vm.alloc_host("Landroid/widget/TextView;", HostState::Empty);
+    pseudo_set(vm, h, view::P_IS_VIEW, V::I32(1));
+    let text_v = jstr(vm, text);
+    pseudo_set(vm, h, view::P_TEXT, text_v);
+    pseudo_set(vm, h, view::P_TSIZE, V::F32(size));
+    pseudo_set(vm, h, view::P_TCOLOR, V::I32(color));
+    pseudo_set(vm, h, view::P_LP_WIDTH, V::I32(-1));
+    pseudo_set(vm, h, view::P_LP_HEIGHT, V::I32(-2));
+    h
+}
+
+/// Materialize a legacy `android.preference.PreferenceFragment`'s XML as
+/// host rows: category headers, title+summary pairs, and toggleable
+/// CheckBox/Switch rows whose state persists into the default
+/// SharedPreferences file. Legacy preference fragments build their list
+/// through a platform adapter the dex hierarchy cannot supply on the
+/// host, so the runtime renders the XML directly.
+fn preference_fragment_view(vm: &mut Vm, fragment: u32) -> V {
+    let res_id = match pseudo_get(vm, fragment, P_FRAG_PREF_XML) {
+        Some(V::I32(id)) if id > 0 => id as u32,
+        _ => return V::Ref(0),
+    };
+    let Some(doc) = vm.apk_res.as_ref().and_then(|r| r.document(res_id)) else {
+        return V::Ref(0);
+    };
+    let root = vm.alloc_host("Landroid/widget/LinearLayout;", HostState::Empty);
+    pseudo_set(vm, root, view::P_IS_VIEW, V::I32(1));
+    pseudo_set(vm, root, view::P_IS_GROUP, V::I32(1));
+    pseudo_set(vm, root, view::P_ORIENTATION, V::I32(1));
+    pseudo_set(vm, root, view::P_LP_WIDTH, V::I32(-1));
+    pseudo_set(vm, root, view::P_LP_HEIGHT, V::I32(-1));
+    pseudo_set(vm, root, view::P_PAD_L, V::I32(16));
+    pseudo_set(vm, root, view::P_PAD_R, V::I32(16));
+    pseudo_set(vm, root, view::P_PAD_T, V::I32(12));
+    pseudo_set(vm, root, view::P_PAD_B, V::I32(12));
+    pseudo_set(vm, root, view::P_BGCOLOR, V::I32(0xffff_ffffu32 as i32));
+    for el in doc.iter() {
+        let is_category = el.name == "PreferenceCategory";
+        let is_preference = el.name.ends_with("Preference");
+        if !is_category && !is_preference {
+            continue;
+        }
+        let title = el
+            .android("title")
+            .and_then(|v| pref_text_value(vm, v))
+            .unwrap_or_default();
+        if title.is_empty() {
+            continue;
+        }
+        if is_category {
+            let head = pref_text_view(vm, &title, 13.0, 0xff76_7676u32 as i32);
+            pseudo_set(vm, head, view::P_PAD_T, V::I32(14));
+            pseudo_set(vm, head, view::P_PAD_B, V::I32(6));
+            view::attach(vm, root, V::Ref(head));
+            continue;
+        }
+        let row = vm.alloc_host("Landroid/widget/LinearLayout;", HostState::Empty);
+        pseudo_set(vm, row, view::P_IS_VIEW, V::I32(1));
+        pseudo_set(vm, row, view::P_IS_GROUP, V::I32(1));
+        pseudo_set(vm, row, view::P_ORIENTATION, V::I32(1));
+        pseudo_set(vm, row, view::P_LP_WIDTH, V::I32(-1));
+        pseudo_set(vm, row, view::P_LP_HEIGHT, V::I32(-2));
+        pseudo_set(vm, row, view::P_PAD_T, V::I32(10));
+        pseudo_set(vm, row, view::P_PAD_B, V::I32(10));
+        let title_h = pref_text_view(vm, &title, 16.0, 0xff21_2121u32 as i32);
+        view::attach(vm, row, V::Ref(title_h));
+        if let Some(summary) = el
+            .android("summary")
+            .and_then(|v| pref_text_value(vm, v))
+            .filter(|t| !t.is_empty())
+        {
+            let summary_h = pref_text_view(vm, &summary, 13.0, 0xff75_7575u32 as i32);
+            pseudo_set(vm, summary_h, view::P_PAD_T, V::I32(2));
+            view::attach(vm, row, V::Ref(summary_h));
+        }
+        if el.name == "SwitchPreference" || el.name == "CheckBoxPreference" {
+            let key = el
+                .android("key")
+                .and_then(|v| pref_text_value(vm, v))
+                .unwrap_or_default();
+            let default = el
+                .android("defaultValue")
+                .and_then(|v| pref_text_value(vm, v))
+                .map(|v| v != "false" && v != "0")
+                .unwrap_or(false);
+            let state = if key.is_empty() {
+                default
+            } else {
+                get_default_preference_boolean(vm, &key, default)
+            };
+            let state_h = pref_text_view(
+                vm,
+                if state { "ON" } else { "OFF" },
+                13.0,
+                0xff42_85f4u32 as i32,
+            );
+            pseudo_set(vm, state_h, view::P_PAD_T, V::I32(4));
+            if !key.is_empty() {
+                let key_v = jstr(vm, &key);
+                pseudo_set(vm, row, view::P_PREFERENCE_KEY, key_v);
+                pseudo_set(vm, row, view::P_PREFERENCE_STATE_VIEW, V::Ref(state_h));
+                pseudo_set(vm, row, view::P_CHECKED, V::I32(state as i32));
+                pseudo_set(vm, row, view::P_CLICKABLE, V::I32(1));
+            }
+            view::attach(vm, row, V::Ref(state_h));
+        }
+        view::attach(vm, root, V::Ref(row));
+    }
+    V::Ref(root)
+}
+
 /// Drive the view-producing part of the framework fragment lifecycle
 /// and attach the resulting view into its container. AOSP orders this
 /// through the manager's state machine; the subset here (onCreate →
@@ -16643,7 +17065,21 @@ fn fragment_attach(vm: &mut Vm, fm: u32, frag: u32, container_id: i32, tag: V) {
             }
         }
     }
-    let view = view_r.ok().flatten();
+    let view = match view_r.ok().flatten() {
+        Some(V::Ref(0)) | None => {
+            // Legacy PreferenceFragment: the platform builds the list
+            // through a host-side adapter the dex hierarchy cannot
+            // supply, so onCreateView resolves to nothing. Materialize
+            // the preference XML directly instead.
+            let fallback = preference_fragment_view(vm, frag);
+            if matches!(fallback, V::Ref(0)) {
+                Some(V::Ref(0))
+            } else {
+                Some(fallback)
+            }
+        }
+        other => other,
+    };
     if crate::dbg_flag("OVELO_FRAGDBG") {
         eprintln!("[fragdbg]   onCreateView -> {view:?} container h{container}");
     }
@@ -16908,6 +17344,16 @@ fn fragment_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
         "getFragmentManager" => Some(Some(
             crate::jdk::pseudo_get(vm, frag, P_FRAG_MANAGER).unwrap_or(V::Ref(0)),
         )),
+        "addPreferencesFromResource" | "setPreferencesFromResource" => {
+            // Legacy PreferenceFragment: capture the XML res id; the
+            // fragment attach path materializes it when onCreateView
+            // yields nothing (the platform adapter path cannot run on
+            // the host).
+            if let Some(id) = args.get(1).copied().map(i32v) {
+                crate::jdk::pseudo_set(vm, frag, P_FRAG_PREF_XML, V::I32(id));
+            }
+            Some(None)
+        }
         // AOSP: `isAdded` tracks manager membership, not the view —
         // headless fragments (androidx ReportFragment, which gates
         // lifecycle-event propagation for the whole activity) are added
@@ -17010,6 +17456,312 @@ mod host_field_tests {
     }
     use ovelo_dex::testdex::*;
     use hashbrown::HashMap;
+
+    // Legacy PreferenceFragment: addPreferencesFromResource captures the
+    // XML res id for the materialization fallback.
+    #[test]
+    fn add_preferences_from_resource_stores_xml_id() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let frag = vm.alloc_host("Landroid/preference/PreferenceFragment;", HostState::Empty);
+        let _ = crate::jdk::call(
+            &mut vm,
+            "Landroid/preference/PreferenceFragment;",
+            "addPreferencesFromResource",
+            "(I)V",
+            &[V::Ref(frag), V::I32(0x7f120003)],
+        );
+        assert_eq!(
+            crate::jdk::pseudo_get(&vm, frag, P_FRAG_PREF_XML),
+            Some(V::I32(0x7f120003)),
+        );
+    }
+
+    // SAF document pick (PR #161 salvage): startActivityForResult with
+    // GET_CONTENT must run the host picker and deliver onActivityResult
+    // with RESULT_OK and a DocumentsProvider URI backed by a byte-for-byte
+    // copy inside the emulated shared-storage tree — previously the pick
+    // was a silent no-op and the callback never fired. The dex activity
+    // records resultCode into `result` (iput field@0) and the data intent
+    // into `data` (iput field@1).
+    #[test]
+    fn document_picker_delivers_result_uri_with_copied_bytes() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ltest/PickActivity;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[("I", "result"), ("Landroid/content/Intent;", "data")],
+            methods: vec![M {
+                name: "onActivityResult",
+                ret: "V",
+                params: &["I", "I", "Landroid/content/Intent;"],
+                is_virtual: true,
+                regs: 4,
+                ins: 4,
+                outs: 0,
+                insns: vec![0x0259, 0x0000, 0x0359, 0x0001, 0x000e],
+                tries: vec![],
+                lits: &[],
+            }],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let payload = b"picker-payload-0123456789";
+        let src = std::env::temp_dir().join(format!("ovelo-pick-test-{}", std::process::id()));
+        std::fs::write(&src, payload).unwrap();
+        vm.picker_file_override = Some(src.clone());
+
+        let caller = vm.alloc_instance_raw("Ltest/PickActivity;").unwrap();
+        let intent = vm.alloc_host("Landroid/content/Intent;", HostState::Empty);
+        let action = crate::jdk::jstr(&mut vm, "android.intent.action.GET_CONTENT");
+        pseudo_set(&mut vm, intent, P_ACTION, action);
+        let _ = crate::jdk::call(
+            &mut vm,
+            "Landroid/app/Activity;",
+            "startActivityForResult",
+            "(Landroid/content/Intent;I)V",
+            &[V::Ref(caller), V::Ref(intent), V::I32(42)],
+        );
+
+        let key = |name: &str, ty: &str| {
+            vm.field_keys_named(name, ty)
+                .first()
+                .map(|(_, g)| *g)
+                .expect("field key")
+        };
+        let result_key = key("result", "I");
+        let data_key = key("data", "Landroid/content/Intent;");
+        let Some(Obj::Instance { fields, .. }) = vm.heap.get(caller) else {
+            panic!("caller is not a dex instance")
+        };
+        assert_eq!(
+            fields.get(&result_key),
+            Some(&V::I32(-1)),
+            "a completed pick must deliver RESULT_OK"
+        );
+        let Some(V::Ref(data)) = fields.get(&data_key).copied() else {
+            panic!("data intent missing")
+        };
+        assert_ne!(data, 0);
+        let uri = pseudo_get(&vm, data, P_DATA).and_then(|v| crate::jdk::sv(&vm, v));
+        let uri = uri.expect("result intent must carry a uri");
+        assert!(
+            uri.starts_with("content://com.android.externalstorage.documents/document/"),
+            "unexpected uri {uri}"
+        );
+        // The copy inside the emulated tree is byte-for-byte the picked file.
+        let (_, rel) = db::saf_doc_rel(&uri);
+        let copied = io::fspath(&vm, &format!("/sdcard/{rel}"));
+        assert_eq!(std::fs::read(&copied).ok().as_deref(), Some(&payload[..]));
+        let _ = std::fs::remove_file(&src);
+    }
+
+    #[test]
+    fn job_work_enqueue_dequeues_fifo_and_wraps_intent() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let svc = vm.alloc_host("Ltest/WorkService;", HostState::Empty);
+        let i1 = vm.alloc_host("Landroid/content/Intent;", HostState::Empty);
+        let i2 = vm.alloc_host("Landroid/content/Intent;", HostState::Empty);
+        for intent in [i1, i2] {
+            crate::jdk::call(
+                &mut vm,
+                "Landroid/app/job/JobService;",
+                "enqueueWork",
+                "(Landroid/app/job/JobService;Landroid/content/Intent;)V",
+                &[V::Ref(svc), V::Ref(intent)],
+            ).ok();
+        }
+        let key = crate::jdk::jstr(&mut vm, "Ltest/WorkService;");
+        let params = vm.alloc_host("Landroid/app/job/JobParameters;", HostState::Empty);
+        pseudo_set(&mut vm, params, P_TARGET, key);
+        // FIFO order preserved and intents wrapped in JobWorkItem
+        for expect in [i1, i2] {
+            let r = crate::jdk::call(
+                &mut vm,
+                "Landroid/app/job/JobParameters;",
+                "dequeueWork",
+                "()Landroid/app/job/JobWorkItem;",
+                &[V::Ref(params)],
+            );
+            let Some(V::Ref(item)) = r.ok().flatten().flatten() else {
+                panic!("dequeueWork returned nothing")
+            };
+            assert!(item != 0);
+            let got = crate::jdk::call(
+                &mut vm,
+                "Landroid/app/job/JobWorkItem;",
+                "getIntent",
+                "()Landroid/content/Intent;",
+                &[V::Ref(item)],
+            );
+            match got.ok().flatten().flatten() {
+                Some(V::Ref(g)) if g == expect => {}
+                _ => panic!("JobWorkItem intent mismatch"),
+            }
+        }
+        // queue drains to null
+        let r = crate::jdk::call(
+            &mut vm,
+            "Landroid/app/job/JobParameters;",
+            "dequeueWork",
+            "()Landroid/app/job/JobWorkItem;",
+            &[V::Ref(params)],
+        );
+        match r.ok().flatten().flatten() {
+            Some(V::Ref(0)) => {}
+            _ => panic!("drained queue must yield null"),
+        }
+    }
+
+    #[test]
+    fn content_provider_mutation_routing_reaches_guest_provider() {
+        // Guest provider whose insert returns its uri argument and whose
+        // delete returns 1 — mutations must route through the resolver.
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ltest/Provider;",
+            sup: Some("Landroid/content/ContentProvider;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![
+                M {
+                    name: "insert",
+                    ret: "Landroid/net/Uri;",
+                    params: &["Landroid/net/Uri;", "Landroid/content/ContentValues;"],
+                    is_virtual: true,
+                    regs: 3,
+                    ins: 3,
+                    outs: 0,
+                    insns: vec![0x0111], // return-object v1 (the uri)
+                    tries: vec![],
+                    lits: &[],
+                },
+                M {
+                    name: "delete",
+                    ret: "I",
+                    params: &["Landroid/net/Uri;", "Ljava/lang/String;", "[Ljava/lang/String;"],
+                    is_virtual: true,
+                    regs: 4,
+                    ins: 4,
+                    outs: 0,
+                    insns: vec![0x1012, 0x000f], // const/4 v0,1; return v0
+                    tries: vec![],
+                    lits: &[],
+                },
+            ],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let ph = vm.alloc_instance_raw("Ltest/Provider;").unwrap();
+        vm.provider_authorities.insert("test.auth".into(), ph);
+        let resolver = vm.alloc_host("Landroid/content/ContentResolver;", HostState::Empty);
+        let uri = jstr(&mut vm, "content://test.auth/items");
+        // insert routes and returns the provider's result
+        let r = crate::jdk::call(
+            &mut vm,
+            "Landroid/content/ContentResolver;",
+            "insert",
+            "(Landroid/net/Uri;Landroid/content/ContentValues;)Landroid/net/Uri;",
+            &[V::Ref(resolver), uri, V::Ref(0)],
+        );
+        match r {
+            Ok(Some(Some(v))) if v == uri => {}
+            _ => panic!("insert did not route to provider"),
+        }
+        // delete routes and returns the provider's count
+        let r = crate::jdk::call(
+            &mut vm,
+            "Landroid/content/ContentResolver;",
+            "delete",
+            "(Landroid/net/Uri;Ljava/lang/String;[Ljava/lang/String;)I",
+            &[V::Ref(resolver), uri, V::Ref(0), V::Ref(0)],
+        );
+        match r {
+            Ok(Some(Some(V::I32(1)))) => {}
+            _ => panic!("delete did not route to provider"),
+        }
+        // unregistered authority falls back without crashing
+        let other_uri = jstr(&mut vm, "content://unknown.auth/x");
+        let r = crate::jdk::call(
+            &mut vm,
+            "Landroid/content/ContentResolver;",
+            "delete",
+            "(Landroid/net/Uri;Ljava/lang/String;[Ljava/lang/String;)I",
+            &[V::Ref(resolver), other_uri, V::Ref(0), V::Ref(0)],
+        );
+        match r {
+            Ok(Some(Some(V::I32(0)))) => {}
+            _ => panic!("unregistered authority must yield 0"),
+        }
+    }
+
+    #[test]
+    fn manifest_meta_data_bundle_per_owner() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        use ovelo_apk::manifest::Value as MV;
+        vm.manifest_meta_data = vec![
+            (String::new(), "app.key".into(), MV::Str("secret".into())),
+            (String::new(), "app.flag".into(), MV::Bool(true)),
+            ("com.test.app.MainActivity".into(), "act.key".into(), MV::Int(42)),
+        ];
+        // application bundle carries only application-scoped entries
+        let app = meta_bundle(&mut vm, "");
+        let entries = match app {
+            V::Ref(h) => match vm.heap.get(h) {
+                Some(Obj::Host { state: HostState::Map(e), .. }) => e.clone(),
+                _ => panic!("app bundle not a map"),
+            },
+            _ => panic!("app bundle not a ref"),
+        };
+        assert_eq!(entries.len(), 2, "application entries only: {entries:?}");
+        let lookup = |entries: &[(V, V)], vm: &Vm, want: &str| -> Option<V> {
+            entries.iter().find(|(k, _)| sv(vm, *k).as_deref() == Some(want)).map(|(_, v)| *v)
+        };
+        assert!(matches!(lookup(&entries, &vm, "app.key"), Some(V::Ref(_))));
+        assert!(matches!(lookup(&entries, &vm, "app.flag"), Some(V::I32(1))));
+        // activity bundle carries only that activity's entries
+        let act = meta_bundle(&mut vm, "com.test.app.MainActivity");
+        let entries = match act {
+            V::Ref(h) => match vm.heap.get(h) {
+                Some(Obj::Host { state: HostState::Map(e), .. }) => e.clone(),
+                _ => panic!("act bundle not a map"),
+            },
+            _ => panic!("act bundle not a ref"),
+        };
+        assert_eq!(entries.len(), 1);
+        assert!(matches!(lookup(&entries, &vm, "act.key"), Some(V::I32(42))));
+        // app_info carries the application bundle on its pseudo
+        let info = app_info(&mut vm);
+        let V::Ref(ih) = info else { panic!("no app info") };
+        assert!(pseudo_get(&vm, ih, P_METABUNDLE).is_some(), "app_info must carry metaData bundle");
+    }
 
     // Regression test for the parseColor strictness fix: malformed hex
     // threw away the error and returned opaque black, making broken

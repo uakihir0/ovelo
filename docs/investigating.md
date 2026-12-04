@@ -726,3 +726,93 @@ the correct next step is empirical re-verification of the current
 symptom inventory rather than further coroutine internals. Negative
 mtrace evidence throughout earlier entries is void for
 interface-dispatched methods; positive evidence stands.
+
+## K-9 level-2 click: hit-test fully runs but no entity is ever hit (cont.256)
+
+Decisive narrowing of the post-navigation input death, correcting several
+truncation artifacts in earlier probe readings (k9f/k9c2 logs end exactly
+at the last touch line because the process goes idle — but hit-test lines
+interleaved *before* the touch-print line are valid, since dispatch is
+synchronous):
+
+- **Hit-test traversal is fully functional post-nav**: per level-2 click,
+  `hitTest` recursion descends ~20 coordinator levels, `withinLayerBounds`
+  evaluates 29×, and the modifier-chain entity search (`headNode` /
+  `head-H91voCI`) walks 30× — the complete machinery runs.
+- **Dispatch reaches the compose internals**: `sendMotionEvent`,
+  `updatePositionCacheAndDispatch`, `getRoot` all fire post-click
+  (verified with a non-truncated capture).
+- **Full-screen sweep post-nav — including near-origin clicks (20,5) /
+  (51,5) — yields `claimed=false` everywhere**: the origin-pile /
+  coordinate-displacement theory is dead for K-9. Entities are not
+  misplaced; they are never hit at all.
+- **Yet no pointer-input modifier node ever receives an event**: the
+  lazy `pointerInputJob` launch inside `onPointerEvent` never happens
+  post-nav — no `PointerEventHandlerCoroutine.<init>`, no
+  `awaitPointerEvent`. The nodes themselves are created (inits fire),
+  `runAttachLifecycle` and `createAndInsertNodeAsChild` both fire
+  post-nav — so nodes exist, attach, and are inserted — but the
+  hit-test entity search never surfaces them.
+- **Exception census (new `OVELO_THROWDBG` instrumentation)**: post-nav
+  teardown throws are normal compose disposal noise
+  (`ForgottenCoroutineScopeException` ×31, `PointerInputResetException`
+  ×11 — old-scene scope cancellation). Zero `IllegalStateException` —
+  the "LayoutCoordinate operations valid when isAttached" throw theory
+  is dead. One `Koin NoDefinitionFoundException` — unexplored lead.
+- **kindSet computation ruled out**: `NodeKindKt.calculateNodeKindSetFrom`
+  is a pure `instanceof` chain (no reflection) operating at class level —
+  it cannot differ pre/post navigation for the same node classes.
+
+Remaining suspect: `aggregateChildKindSet` propagation during recomposition
+modifier updates (`NodeChain.structuralUpdate` — which notably fails to
+decompile in jadx, suggesting complex control flow) or coordinator-chain
+reuse mismatch: entities inserted into chains other than the ones the
+hit-test traverses. Next steps: instrument or bytecode-analyze the
+structuralUpdate insertion path and the aggregate-bit propagation.
+
+## K-9 level-2: hit-test produces zero hits — delivery-stage narrowing (cont.257)
+
+Valid-capture evidence chain (boot-verified runs, synchronous-dispatch
+interleaving):
+
+- **HitPathTracker shows ZERO activity post-click2** — no `addHitPath`,
+  no `dispatchChanges` — versus click1's `addHitPath` + `dispatchChanges`:
+  the HitTestResult is empty; hit-test finds no valid hit anywhere on
+  screen despite traversing deeply (LayoutNode.hitTest recursion ×15,
+  coordinator hitTest ×33 per click).
+- **Modifier chains are structurally perfect post-nav** (new nodedump
+  chain instrumentation): `SuspendingPointerInputModifierNodeImpl`
+  present with correct `kindSet=17`/`aggregateChildKindSet` and correct
+  upward aggregate propagation — kindset/insertion corruption ruled out.
+- Node positions correct and not piled; full-screen sweep including
+  near-origin clicks yields no claims; 10 s post-nav wait does not help;
+  no exceptions thrown (`OVELO_THROWDBG` census).
+- `isInLayer` evaluates 0× post-nav vs 56× pre-nav — the hit-test never
+  enters layer-hit processing.
+- Yet full-screen (360×640 at origin) input-bearing container nodes
+  exist in the post-nav tree — geometry alone cannot explain a total
+  miss if the traversal passes through them.
+
+Prime remaining suspect: the hit-test traversal does not pass through the
+nodes that carry the input entities — the post-recomposition tree seen by
+the hit-test child-iteration (zSorted/children vectors at hit time)
+diverges from the tree nodedump walks, or the descent stops at the
+navigation-transition layer boundary. Next: compare hit-test recursion
+depth against tree depth per node identity; inspect layer inverse-transform
+handling in the hit path.
+
+## cont.258 — K-9 level-2 click: divergence isolated inside sendMotionEvent (2026-12-04)
+
+Single-run multi-probe evidence (retdbg, #462) — for the post-navigation click's DOWN event:
+- `MotionEventAdapter.convertToPointerInputEvent$ui` returns non-null Ref
+- `isInBounds` evaluates and returns true
+- ZERO exceptions — neither athrow nor VM-generated (vm-throw instrumentation)
+- yet `StateLayer.process-BIzXfog` is NEVER invoked (it does fire for the a2/a1 events of the same click, and for all pre-navigation events)
+
+The decompiled sendMotionEvent shows convert→scan-loop→process as straight-line code with no branch that can skip process when convert is non-null. Since no exception escapes either, the divergence is one of:
+1. jadx flattened a real bytecode conditional (the down-scan loop outcome or position state gates process in real bytecode) — needs ground-truth bytecode reading
+2. a VM control-flow misexecution on the scan-loop break path (the a0 path breaks out of the scan loop early; a2 iterates fully — different paths)
+
+Next decisive instrument: instruction-level trace of `sendMotionEvent-8iAsVTc` execution (opcode-level, for that method only) comparing click1 vs click2 paths — reveals both the true bytecode structure and where the VM path diverges.
+
+Supporting decompile facts: PointerInputEventProcessor IS `androidx.compose.material.ripple.StateLayer` (R8-renamed); process() hit-tests per-change only for fresh-down gates; `shouldHitTest` returns unconditionally true for pointer input (NOT instanceof); HitPathTracker instance lives in `stateLayer.animatedAlpha` (R8 field reuse).

@@ -489,6 +489,10 @@ pub struct ManifestInfo {
     /// `application/@android:label` — a string resource reference or a
     /// literal string (PackageItemInfo.loadLabel's app name).
     pub label: Option<Value>,
+    /// `<meta-data>` entries: (owner, name, value) — owner is the
+    /// qualified activity name for activity-scoped entries, "" for
+    /// application-scoped ones. Provider meta-data is not collected.
+    pub meta_data: Vec<(String, String, Value)>,
     /// androidx.startup initializers: `meta-data` names under the
     /// `androidx.startup.InitializationProvider` whose value is
     /// `androidx.startup` (e.g. `androidx.work.WorkManagerInitializer`).
@@ -784,6 +788,24 @@ pub fn parse_manifest(b: &[u8]) -> Result<ManifestInfo> {
                     info.startup_initializers.push(n.to_string());
                 }
             }
+            "meta-data" if cur_provider.is_none() => {
+                if let Some(n) = el.android_str("name") {
+                    // `android:value` carries literals; resource
+                    // references arrive through `android:resource`.
+                    let value = el
+                        .android("value")
+                        .or_else(|| el.android("resource"))
+                        .cloned();
+                    if let Some(value) = value {
+                        let owner = if component_is_activity {
+                            cur_activity_for_filter.clone().unwrap_or_default()
+                        } else {
+                            String::new()
+                        };
+                        info.meta_data.push((owner, n.to_string(), value));
+                    }
+                }
+            }
             "intent-filter" => {
                 in_filter = true;
                 filter_main = false;
@@ -1059,5 +1081,72 @@ mod tests {
         assert_eq!(filter.categories, ["android.intent.category.DEFAULT"]);
         assert_eq!(filter.mime_types, ["text/*"]);
         assert_eq!(filter.schemes, ["content"]);
+    }
+
+    #[test]
+    fn parses_application_and_activity_meta_data() {
+        let strings = [
+            "manifest",     // 0
+            "package",      // 1
+            "com.test.app", // 2
+            "application",  // 3
+            "activity",     // 4
+            "name",         // 5
+            ".MainActivity",// 6
+            "meta-data",    // 7
+            "value",        // 8
+            "app.key",      // 9
+            "app-secret",   // 10
+            "act.key",      // 11
+            "42",           // 12 (unused literal)
+        ];
+        let mut doc = Vec::new();
+        doc.extend(RES_XML_TYPE.to_le_bytes());
+        doc.extend(8u16.to_le_bytes());
+        doc.extend(8u32.to_le_bytes());
+        doc.extend(str_pool_utf8(&strings));
+        doc.extend(start_elem(0, &[(0xffff_ffff, 1, 2, TYPE_STRING, 2)]));
+        doc.extend(start_elem(3, &[]));
+        // application-scoped: <meta-data name="app.key" value="app-secret"/>
+        doc.extend(start_elem(
+            7,
+            &[
+                (0xffff_ffff, 5, 9, TYPE_STRING, 9),
+                (0xffff_ffff, 8, 10, TYPE_STRING, 10),
+            ],
+        ));
+        doc.extend(end_elem(7));
+        doc.extend(start_elem(4, &[(0xffff_ffff, 5, 6, TYPE_STRING, 6)]));
+        // activity-scoped: <meta-data name="act.key" value=42/>
+        doc.extend(start_elem(
+            7,
+            &[
+                (0xffff_ffff, 5, 11, TYPE_STRING, 11),
+                (0xffff_ffff, 8, 0xffff_ffff, TYPE_INT_DEC, 42),
+            ],
+        ));
+        doc.extend(end_elem(7));
+        doc.extend(end_elem(4));
+        doc.extend(end_elem(3));
+        doc.extend(end_elem(0));
+
+        let info = parse_manifest(&doc).unwrap();
+        assert_eq!(info.meta_data.len(), 2, "entries: {:?}", info.meta_data);
+        let app = info.meta_data.iter().find(|(o, _, _)| o.is_empty());
+        let act = info
+            .meta_data
+            .iter()
+            .find(|(o, _, _)| o == "com.test.app.MainActivity");
+        match app {
+            Some((_, n, Value::Str(v))) => {
+                assert_eq!(n, "app.key");
+                assert_eq!(v, "app-secret");
+            }
+            other => panic!("application meta-data missing: {other:?}"),
+        }
+        match act {
+            Some((_, n, Value::Int(42))) => assert_eq!(n, "act.key"),
+            other => panic!("activity meta-data missing: {other:?}"),
+        }
     }
 }

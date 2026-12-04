@@ -288,14 +288,14 @@ const P_LP_MB: u32 = u32::MAX - 87;
 const P_WIDTH_EXACT: u32 = u32::MAX - 811;
 const P_HEIGHT_EXACT: u32 = u32::MAX - 812;
 /// `LinearLayout.setOrientation` — 0=HORIZONTAL, 1=VERTICAL.
-const P_ORIENTATION: u32 = 0xFFFD_FFDD;
+pub(crate) const P_ORIENTATION: u32 = 0xFFFD_FFDD;
 /// CompoundButton checked state / RadioGroup's checked child id.
-const P_CHECKED: u32 = 0xFFFD_FFDC;
+pub(crate) const P_CHECKED: u32 = 0xFFFD_FFDC;
 const P_RADIO_CHECKED: u32 = 0xFFFD_FFDB;
 /// Explicit `setClickable` state. Android views consume touches when
 /// clickable even without an OnClickListener — TabView relies on its
 /// performClick override exactly that way.
-const P_CLICKABLE: u32 = u32::MAX - 600;
+pub(crate) const P_CLICKABLE: u32 = u32::MAX - 600;
 /// View alpha (`setAlpha`/XML alpha); zero-alpha views must not paint.
 const P_ALPHA: u32 = u32::MAX - 603;
 const P_TRANSX: u32 = u32::MAX - 943;
@@ -324,10 +324,10 @@ const P_CHECK_LISTENER: u32 = 0xFFFD_FFD3;
 const P_CHECK_BROADCAST: u32 = 0xFFFD_FFD2;
 const P_SCROLL_X: u32 = 0xFFFD_FFD9;
 const P_SCROLL_Y: u32 = 0xFFFD_FFD8;
-const P_PAD_L: u32 = 0xFFFD_FFD7;
-const P_PAD_T: u32 = 0xFFFD_FFD6;
-const P_PAD_R: u32 = 0xFFFD_FFD5;
-const P_PAD_B: u32 = 0xFFFD_FFD4;
+pub(crate) const P_PAD_L: u32 = 0xFFFD_FFD7;
+pub(crate) const P_PAD_T: u32 = 0xFFFD_FFD6;
+pub(crate) const P_PAD_R: u32 = 0xFFFD_FFD5;
+pub(crate) const P_PAD_B: u32 = 0xFFFD_FFD4;
 /// TextView compound drawables in start/top/end/bottom order.
 const P_COMPOUND_DRAWABLES: u32 = 0xFFFD_FFDA;
 /// Live `setTextColor` ARGB — written by the guest bridge's
@@ -2623,8 +2623,14 @@ const P_GESTURE_DOWN_X: u32 = u32::MAX - 958;
 const P_GESTURE_DOWN_Y: u32 = u32::MAX - 959;
 const P_GESTURE_DOWN_TIME: u32 = u32::MAX - 960;
 const P_ADAPTERVIEW_SCROLL_POS: u32 = u32::MAX - 905;
-const P_LP_WIDTH: u32 = u32::MAX - 813;
-const P_LP_HEIGHT: u32 = u32::MAX - 814;
+/// AdapterView.OnItemSelectedListener registered via setOnItemSelectedListener.
+const P_ITEM_SELECTED_LISTENER: u32 = u32::MAX - 1031;
+/// Synthetic legacy-preference row state: the preference key string and
+/// the row's ON/OFF state label view.
+pub(crate) const P_PREFERENCE_KEY: u32 = u32::MAX - 1032;
+pub(crate) const P_PREFERENCE_STATE_VIEW: u32 = u32::MAX - 1033;
+pub(crate) const P_LP_WIDTH: u32 = u32::MAX - 813;
+pub(crate) const P_LP_HEIGHT: u32 = u32::MAX - 814;
 const P_LP_WEIGHT: u32 = u32::MAX - 815;
 
 fn list_values(vm: &Vm, h: u32) -> Option<Vec<V>> {
@@ -3589,7 +3595,35 @@ pub(crate) fn call(
                 _ => V::Ref(0),
             };
             let row = args.get(1).copied().unwrap_or(V::Ref(0));
-            if let V::Ref(listener) = lpw_field(vm, popup, "listener") {
+            let owner_desc = class_of(vm, V::Ref(popup));
+            if owner_desc.contains("Spinner")
+                || vm.assignable_desc(&owner_desc, "Landroid/widget/Spinner;")
+            {
+                // Spinner dropdown row tap: update the selection, refresh
+                // the closed-row display, deliver onItemSelected, and
+                // dismiss — the AOSP DropdownPopup click sequence.
+                pseudo_set(vm, popup, P_ADAPTERVIEW_SELECTED_POS, V::I32(pos));
+                refresh_adapter_view(vm, popup);
+                if let Some(V::Ref(listener)) = pseudo_get(vm, popup, P_ITEM_SELECTED_LISTENER) {
+                    if listener != 0 {
+                        let item_id = match pseudo_get(vm, popup, P_ADAPTERVIEW_ADAPTER) {
+                            Some(V::Ref(adapter)) if adapter != 0 => vm
+                                .call_virtual(adapter, "getItemId", &[V::I32(pos)])
+                                .ok()
+                                .flatten()
+                                .map(i64v)
+                                .unwrap_or(pos as i64),
+                            _ => pos as i64,
+                        };
+                        let _ = vm.call_virtual(
+                            listener,
+                            "onItemSelected",
+                            &[V::Ref(popup), row, V::I32(pos), V::I64(item_id)],
+                        );
+                    }
+                }
+                list_popup_dismiss(vm, popup);
+            } else if let V::Ref(listener) = lpw_field(vm, popup, "listener") {
                 if listener != 0 {
                     let _ = vm.call_virtual(
                         listener,
@@ -5483,6 +5517,11 @@ pub(crate) fn call(
             pseudo_set(vm, this, P_ADAPTERVIEW_ITEM_LISTENER, listener);
             Some(None)
         }
+        "setOnItemSelectedListener" => {
+            let listener = args.get(1).copied().unwrap_or(V::Ref(0));
+            pseudo_set(vm, this, P_ITEM_SELECTED_LISTENER, listener);
+            Some(None)
+        }
         "setOnClickListener"
         | "setOnLongClickListener"
         | "setOnFocusChangeListener"
@@ -5614,6 +5653,17 @@ pub(crate) fn call(
                             }
                         }
                     }
+                    return Ok(Some(Some(V::I32(1))));
+                }
+                let spinner_desc = class_of(vm, V::Ref(this));
+                if spinner_desc.contains("Spinner")
+                    || vm.assignable_desc(&spinner_desc, "Landroid/widget/Spinner;")
+                {
+                    // A Spinner tap opens its dropdown. The platform widget
+                    // has no dex implementation behind it, so the host
+                    // materializes the adapter rows as a popup anchored to
+                    // the closed spinner.
+                    spinner_dropdown_toggle(vm, this);
                     return Ok(Some(Some(V::I32(1))));
                 }
             }
@@ -6860,7 +6910,6 @@ pub(crate) fn call(
         | "setProgressBackgroundTintList"
         | "setProgressBackgroundTintMode"
         | "setSecondaryProgressTintList"
-        | "setOnItemSelectedListener"
         | "setOnScrollListener"
         | "setOnRefreshListener"
         | "setRefreshing"
@@ -13331,7 +13380,8 @@ pub(crate) fn dispatch_touch(
                     || pint(vm, v, P_CLICKABLE) != 0
                     || pseudo_get(vm, v, P_DIALOG_BUTTON_WHICH).is_some()
                     || pseudo_get(vm, v, P_MENU_ITEM_OBJ).is_some()
-                    || is_compound_desc(vm, &class_of(vm, V::Ref(v))));
+                    || is_compound_desc(vm, &class_of(vm, V::Ref(v)))
+                    || vm.assignable_desc(&class_of(vm, V::Ref(v)), "Landroid/widget/Spinner;"));
             if clickable {
                 let down_target = vm.touch_gesture_target;
                 let (vx, vy) = abs_origin(vm, v);
@@ -13349,6 +13399,27 @@ pub(crate) fn dispatch_touch(
                                 "[touchdbg] h{v} performClick listener={listener:?} class={}",
                                 listener.map(|h| vm.dbg_class_of(h)).unwrap_or_default()
                             );
+                        }
+                        if let Some(key_v) = pseudo_get(vm, v, P_PREFERENCE_KEY) {
+                            // Synthetic legacy-preference toggle row:
+                            // flip the checked state, persist it into
+                            // the default SharedPreferences file and
+                            // restyle the ON/OFF label.
+                            let checked = pint(vm, v, P_CHECKED) == 0;
+                            pseudo_set(vm, v, P_CHECKED, V::I32(checked as i32));
+                            if let Some(key) = sv(vm, key_v) {
+                                super::android::set_default_preference_boolean(vm, &key, checked);
+                            }
+                            if let Some(V::Ref(state_h)) =
+                                pseudo_get(vm, v, P_PREFERENCE_STATE_VIEW)
+                            {
+                                let label = jstr(vm, if checked { "ON" } else { "OFF" });
+                                pseudo_set(vm, state_h, P_TEXT, label);
+                                pseudo_set(vm, state_h, P_TEXT_DISPLAY, label);
+                                mark_layout_requested(vm, state_h);
+                            }
+                            vm.touch_gesture_target = 0;
+                            return Ok(true);
                         }
                         if let Some(V::Ref(menu)) = pseudo_get(vm, v, P_MENU_OVERFLOW_BUTTON) {
                             if menu != 0 {
@@ -16683,6 +16754,109 @@ fn list_popup_dismiss(vm: &mut Vm, popup: u32) {
     mark_layout_requested(vm, root);
 }
 
+/// Open or close a platform Spinner's dropdown. The dropdown reuses the
+/// popup-root machinery (P_POPUP_ROOT on the spinner itself) so outside
+/// taps and row clicks dismiss it through the same path as appcompat
+/// popups.
+fn spinner_dropdown_toggle(vm: &mut Vm, spinner: u32) {
+    let open = matches!(pseudo_get(vm, spinner, P_POPUP_ROOT), Some(V::Ref(r)) if r != 0);
+    if open {
+        list_popup_dismiss(vm, spinner);
+    } else {
+        spinner_dropdown_show(vm, spinner);
+    }
+}
+
+/// Materialize a platform Spinner dropdown from its adapter rows,
+/// anchored below the closed spinner. Row clicks are synthetic listeners
+/// carrying P_POPUP_OWNER = spinner and P_POPUP_POS; the dispatch arm in
+/// `call` delivers `onItemSelected` to the widget's registered listener.
+fn spinner_dropdown_show(vm: &mut Vm, spinner: u32) {
+    list_popup_dismiss(vm, spinner);
+    let adapter = match pseudo_get(vm, spinner, P_ADAPTERVIEW_ADAPTER) {
+        Some(V::Ref(h)) if h != 0 => h,
+        _ => return,
+    };
+    let count = vm
+        .call_virtual(adapter, "getCount", &[])
+        .ok()
+        .flatten()
+        .map(i32v)
+        .unwrap_or_else(|| array_adapter_count(vm, adapter))
+        .clamp(0, 32);
+    if count == 0 {
+        return;
+    }
+    let width = (pint(vm, spinner, P_RIGHT) - pint(vm, spinner, P_LEFT)).max(96);
+    let root = vm.alloc_host("Landroid/widget/LinearLayout;", HostState::Empty);
+    pseudo_set(vm, root, P_IS_VIEW, V::I32(1));
+    pseudo_set(vm, root, P_IS_GROUP, V::I32(1));
+    pseudo_set(vm, root, P_ORIENTATION, V::I32(1));
+    pseudo_set(vm, root, P_BGCOLOR, V::I32(0xff2b2b2bu32 as i32));
+    pseudo_set(vm, root, P_POPUP_ROOT, V::Ref(spinner));
+    if let Some(ctx) = pseudo_get(vm, spinner, P_CONTEXT) {
+        pseudo_set(vm, root, P_CONTEXT, ctx);
+    }
+
+    let mut rows = 0;
+    for pos in 0..count {
+        let row = vm
+            .call_virtual(adapter, "getView", &[V::I32(pos), V::Ref(0), V::Ref(root)])
+            .ok()
+            .flatten();
+        let Some(V::Ref(row_h)) = row else { continue };
+        if row_h == 0 {
+            continue;
+        }
+        vm.view_roots.retain(|r| *r != row_h);
+        attach_at(vm, root, V::Ref(row_h), None, false, None);
+        let click = vm.alloc_host("Lovelo/PopupRowClickListener;", HostState::Empty);
+        pseudo_set(vm, click, P_IS_VIEW, V::I32(1));
+        pseudo_set(vm, click, P_POPUP_OWNER, V::Ref(spinner));
+        pseudo_set(vm, click, P_POPUP_POS, V::I32(pos));
+        pseudo_set(vm, row_h, P_LISTENER, V::Ref(click));
+        rows += 1;
+    }
+    if rows == 0 {
+        return;
+    }
+
+    let spec_w = 0x4000_0000i32 | width;
+    let _ = vm.call_virtual(root, "measure", &[V::I32(spec_w), V::I32(0)]);
+    let measured_height = (pint(vm, root, P_MEAS_H) & 0x00ff_ffff).max(rows * 48);
+
+    let (ww, wh) = vm.window_size;
+    let bottom = pint(vm, spinner, P_BOTTOM);
+    let height = measured_height.min(wh - bottom).min(wh).max(48.min(wh));
+    let x = pint(vm, spinner, P_LEFT).clamp(0, (ww - width).max(0));
+    let y = bottom.clamp(0, (wh - height).max(0));
+    let compressed = measured_height > height;
+    let _ = vm.call_virtual(
+        root,
+        "layout",
+        &[V::I32(0), V::I32(0), V::I32(width), V::I32(height)],
+    );
+    pseudo_set(vm, root, P_POPUP_COMPACT, V::I32(compressed as i32));
+    if compressed {
+        layout_popup_rows_compact(vm, root, width, height);
+    }
+
+    let parent = activity_content(vm, vm.cur_activity).unwrap_or(0);
+    if parent == 0 {
+        return;
+    }
+    let pl = pint(vm, parent, P_LEFT);
+    let pt = pint(vm, parent, P_TOP);
+    frame_set(vm, root, x - pl, y - pt, x - pl + width, y - pt + height);
+    attach_at(vm, parent, V::Ref(root), None, false, None);
+    vm.view_roots.retain(|r| *r != root);
+    vm.view_roots.push(root);
+    pseudo_set(vm, spinner, P_POPUP_ROOT, V::Ref(root));
+    if crate::dbg_flag("OVELO_TOUCHDBG") {
+        eprintln!("[touchdbg] spinner dropdown root h{root} rows={rows} at {x},{y} {width}x{height}");
+    }
+}
+
 fn ov_popup_show(vm: &mut Vm, a: &[V]) -> ovelo_error::Result<Option<V>> {
     if let Some(V::Ref(popup)) = a.first().copied() {
         list_popup_show(vm, popup);
@@ -18710,5 +18884,140 @@ mod tests {
         let V::Ref(hc) = c else { panic!() };
         let eq2 = crate::jdk::collect::collections_eq(&mut vm, ha, hc, 0).ok().flatten();
         assert_eq!(eq2, Some(false));
+    }
+
+    // Legacy preference toggle rows (PR #161 salvage): a tap on a
+    // synthetic CheckBox/Switch preference row flips P_CHECKED, persists
+    // the new value into the default SharedPreferences file, and restyles
+    // the ON/OFF label.
+    #[test]
+    fn preference_row_tap_toggles_and_persists() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Landroid/view/View;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let row = vm.alloc_host("Landroid/widget/LinearLayout;", HostState::Empty);
+        pseudo_set(&mut vm, row, P_IS_VIEW, V::I32(1));
+        pseudo_set(&mut vm, row, P_CLICKABLE, V::I32(1));
+        pseudo_set(&mut vm, row, P_LEFT, V::I32(0));
+        pseudo_set(&mut vm, row, P_TOP, V::I32(0));
+        pseudo_set(&mut vm, row, P_RIGHT, V::I32(200));
+        pseudo_set(&mut vm, row, P_BOTTOM, V::I32(100));
+        let key = crate::jdk::jstr(&mut vm, "my_toggle");
+        pseudo_set(&mut vm, row, P_PREFERENCE_KEY, key);
+        let state = vm.alloc_host("Landroid/widget/TextView;", HostState::Empty);
+        let off = crate::jdk::jstr(&mut vm, "OFF");
+        pseudo_set(&mut vm, state, P_TEXT, off);
+        pseudo_set(&mut vm, row, P_PREFERENCE_STATE_VIEW, V::Ref(state));
+        vm.view_roots.push(row);
+
+        assert!(!super::android::get_default_preference_boolean(
+            &mut vm, "my_toggle", false
+        ));
+        let _ = dispatch_touch(&mut vm, 50, 50, 0).unwrap();
+        let _ = dispatch_touch(&mut vm, 50, 50, 1).unwrap();
+        assert_eq!(pint(&vm, row, P_CHECKED), 1, "tap must flip the row on");
+        assert!(
+            super::android::get_default_preference_boolean(&mut vm, "my_toggle", false),
+            "toggle must persist into default SharedPreferences"
+        );
+        let label = pseudo_get(&vm, state, P_TEXT).and_then(|v| sv(&vm, v));
+        assert_eq!(label.as_deref(), Some("ON"));
+
+        // A second tap toggles back off.
+        let _ = dispatch_touch(&mut vm, 50, 50, 0).unwrap();
+        let _ = dispatch_touch(&mut vm, 50, 50, 1).unwrap();
+        assert_eq!(pint(&vm, row, P_CHECKED), 0);
+        assert!(!super::android::get_default_preference_boolean(
+            &mut vm, "my_toggle", true
+        ));
+    }
+
+    // Spinner dropdown end-to-end (PR #161 salvage): a row tap inside the
+    // opened dropdown must update the widget's selection and deliver
+    // `onItemSelected` to the listener registered through
+    // `setOnItemSelectedListener` — previously the setter silently dropped
+    // the listener and no selection callback ever fired. The dex listener
+    // records the position argument into its `pos` instance field:
+    // `iput v3, v0, field@0` (v3 = the int position parameter) then
+    // `return-void`.
+    #[test]
+    fn spinner_row_click_updates_selection_and_fires_on_item_selected() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ltest/SelectedListener;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[("I", "pos")],
+            methods: vec![M {
+                name: "onItemSelected",
+                ret: "V",
+                params: &["Landroid/widget/AdapterView;", "Landroid/view/View;", "I", "J"],
+                is_virtual: true,
+                regs: 6,
+                ins: 6,
+                outs: 0,
+                insns: vec![0x0359, 0x0000, 0x000e],
+                tries: vec![],
+                lits: &[],
+            }],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let spinner = vm.alloc_host("Landroid/widget/Spinner;", HostState::Empty);
+        let listener = vm.alloc_instance_raw("Ltest/SelectedListener;").unwrap();
+
+        // Registering the listener stores it instead of dropping it.
+        let _ = call(
+            &mut vm,
+            "Landroid/widget/Spinner;",
+            "setOnItemSelectedListener",
+            "(Landroid/widget/AdapterView$OnItemSelectedListener;)V",
+            &[V::Ref(spinner), V::Ref(listener)],
+        );
+        assert_eq!(
+            pseudo_get(&vm, spinner, P_ITEM_SELECTED_LISTENER),
+            Some(V::Ref(listener)),
+        );
+
+        // Simulate a tap on dropdown row 2 through the synthetic row
+        // listener the materialized dropdown installs.
+        let click = vm.alloc_host("Lovelo/PopupRowClickListener;", HostState::Empty);
+        pseudo_set(&mut vm, click, P_POPUP_OWNER, V::Ref(spinner));
+        pseudo_set(&mut vm, click, P_POPUP_POS, V::I32(2));
+        let _ = call(
+            &mut vm,
+            "Lovelo/PopupRowClickListener;",
+            "onClick",
+            "(Landroid/view/View;)V",
+            &[V::Ref(click), V::Ref(0)],
+        );
+
+        assert_eq!(
+            pint(&vm, spinner, P_ADAPTERVIEW_SELECTED_POS),
+            2,
+            "row tap must update the spinner selection"
+        );
+        let key = vm
+            .field_keys_named("pos", "I")
+            .first()
+            .map(|(_, g)| *g)
+            .expect("pos field key");
+        match vm.heap.get(listener) {
+            Some(Obj::Instance { fields, .. }) => {
+                assert_eq!(
+                    fields.get(&key),
+                    Some(&V::I32(2)),
+                    "onItemSelected must fire with the tapped position"
+                );
+            }
+            _ => panic!("listener is not a dex instance"),
+        }
     }
 }
