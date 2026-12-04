@@ -1049,7 +1049,17 @@ fn month_of(vm: &Vm, v: V) -> i32 {
 
 fn day_of_week_of(vm: &Vm, v: V) -> i32 {
     match v {
-        V::Ref(h) => i32v(pseudo_get(vm, h, P_FLAGS).unwrap_or(V::I32(0))) + 1,
+        V::Ref(h) => {
+            if let Some(f) = pseudo_get(vm, h, P_FLAGS) {
+                return i32v(f) + 1;
+            }
+            // Dex-instantiated enum constants carry no pseudo flags —
+            // fall back to the real Enum.ordinal field like Month does.
+            match vm.get_object_field(h, "Ljava/lang/Enum;", "ordinal") {
+                Some(V::I32(o)) => o + 1,
+                _ => 1,
+            }
+        }
         _ => i32v(v),
     }
 }
