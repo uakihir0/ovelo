@@ -5,6 +5,28 @@ use super::*;
 use crate::value::{HostState, Obj, V};
 
 const P_REFQ_DEADLINE: u32 = u32::MAX - 402;
+const P_REF_QUEUE: u32 = u32::MAX - 1068;
+const P_ENQUEUED: u32 = u32::MAX - 1069;
+const P_REFQ_BACKING: u32 = u32::MAX - 1070;
+
+/// Lazily mint the backing list object for a ReferenceQueue and answer
+/// its handle. Explicit `enqueue()` calls feed this list; the host GC
+/// still feeds nothing, so watcher-blocking behavior is unchanged for
+/// queues nothing is enqueued into.
+fn refq_backing(vm: &mut Vm, q: u32) -> u32 {
+    if let Some(V::Ref(b)) = pseudo_get(vm, q, P_REFQ_BACKING) {
+        if b != 0 {
+            return b;
+        }
+    }
+    let backing = crate::jdk::host(vm, "Ljava/util/ArrayList;", crate::jdk::HostState::List(vec![]));
+    if let V::Ref(b) = backing {
+        pseudo_set(vm, q, P_REFQ_BACKING, backing);
+        b
+    } else {
+        0
+    }
+}
 
 /// `Field.get` always returns an object. Primitive dex fields hold raw
 /// register values internally, so reflection must box them before guest
@@ -451,8 +473,65 @@ pub(crate) fn call(
             // loop on take-style calls, so return one cached empty
             // Reference per queue instead — the watcher spins on a
             // single recycled object instead of minting millions.
-            "poll" => Some(Some(V::Ref(0))),
+            "poll" => {
+                // Drain explicitly enqueued references first; the queue
+                // is otherwise empty (the host GC feeds nothing).
+                let q = match args.first().copied() {
+                    Some(V::Ref(q)) => q,
+                    _ => 0,
+                };
+                let mut out = V::Ref(0);
+                if q != 0 {
+                    let backing = refq_backing(vm, q);
+                    if backing != 0 {
+                        let head = if let Some(Obj::Host {
+                            state: crate::jdk::HostState::List(l),
+                            ..
+                        }) = vm.heap.get_mut(backing)
+                        {
+                            if l.is_empty() { None } else { Some(l.remove(0)) }
+                        } else {
+                            None
+                        };
+                        if let Some(v) = head {
+                            if let V::Ref(rh) = v {
+                                if let Some(f) = fields_mut(vm, rh) {
+                                    f.remove(&(P_ENQUEUED as u64));
+                                }
+                            }
+                            out = v;
+                        }
+                    }
+                }
+                Some(Some(out))
+            }
             "remove" => {
+                // Explicitly enqueued references are delivered first —
+                // only an empty queue blocks.
+                if let Some(V::Ref(q)) = args.first().copied() {
+                    if q != 0 {
+                        let backing = refq_backing(vm, q);
+                        if backing != 0 {
+                            let head = if let Some(Obj::Host {
+                                state: crate::jdk::HostState::List(l),
+                                ..
+                            }) = vm.heap.get_mut(backing)
+                            {
+                                if l.is_empty() { None } else { Some(l.remove(0)) }
+                            } else {
+                                None
+                            };
+                            if let Some(v) = head {
+                                if let V::Ref(rh) = v {
+                                    if let Some(f) = fields_mut(vm, rh) {
+                                        f.remove(&(P_ENQUEUED as u64));
+                                    }
+                                }
+                                return Ok(Some(Some(v)));
+                            }
+                        }
+                    }
+                }
                 // No host-GC reference is ever enqueued. The faithful
                 // blocking state is therefore a long sleep, not a cached
                 // base-class Reference: Glide's cleaner casts remove()'s
@@ -507,10 +586,16 @@ pub(crate) fn call(
             "<init>" => {
                 // Reference(referent[, queue]): keep the referent —
                 // androidx stores the LifecycleOwner in a WeakReference
-                // and reads it back to gate performRestore.
+                // and reads it back to gate performRestore. The optional
+                // queue is remembered so enqueue() can deliver.
                 let this = args.first().copied().unwrap_or(V::Ref(0));
                 if let (V::Ref(h), Some(&v)) = (this, args.get(1)) {
                     slot_put(vm, h, v);
+                }
+                if let (V::Ref(h), Some(&V::Ref(q))) = (this, args.get(2)) {
+                    if q != 0 {
+                        pseudo_set(vm, h, P_REF_QUEUE, V::Ref(q));
+                    }
                 }
                 Some(None)
             }
@@ -526,7 +611,44 @@ pub(crate) fn call(
                 }
                 Some(None)
             }
-            "enqueue" | "isEnqueued" => Some(Some(V::I32(0))),
+            "enqueue" => {
+                // Constant-0 meant explicit enqueue() never delivered —
+                // reference-queue cleanup patterns (cache eviction
+                // watchers, leak detectors) observed nothing.
+                let this = args.first().copied().unwrap_or(V::Ref(0));
+                let delivered = if let V::Ref(h) = this {
+                    let already = matches!(pseudo_get(vm, h, P_ENQUEUED), Some(V::I32(1)));
+                    let q = match pseudo_get(vm, h, P_REF_QUEUE) {
+                        Some(V::Ref(q)) if q != 0 => q,
+                        _ => 0,
+                    };
+                    if !already && q != 0 {
+                        let backing = refq_backing(vm, q);
+                        if backing != 0 {
+                            if let Some(Obj::Host {
+                                state: crate::jdk::HostState::List(l),
+                                ..
+                            }) = vm.heap.get_mut(backing)
+                            {
+                                l.push(this);
+                            }
+                            pseudo_set(vm, h, P_ENQUEUED, V::I32(1));
+                            true
+                        } else {
+                            false
+                        }
+                    } else {
+                        false
+                    }
+                } else {
+                    false
+                };
+                Some(Some(V::I32(delivered as i32)))
+            }
+            "isEnqueued" => Some(Some(V::I32(match args.first().copied() {
+                Some(V::Ref(h)) => matches!(pseudo_get(vm, h, P_ENQUEUED), Some(V::I32(1))) as i32,
+                _ => 0,
+            }))),
             _ => None,
         }
     } else {
@@ -6107,6 +6229,65 @@ mod parse_strictness_tests {
         assert!("-12".parse::<i32>().is_ok());
         assert!("".parse::<i32>().is_err());
         assert_eq!(i32::from_str_radix("ff", 16).unwrap(), 255);
+    }
+}
+
+#[cfg(test)]
+mod reference_queue_tests {
+    use super::*;
+    use ovelo_dex::testdex::{build, C};
+    use ovelo_dex::DexFile;
+
+    // Reference.enqueue was constant-0 — explicit enqueues never
+    // delivered to the queue.
+    #[test]
+    fn reference_enqueue_delivers_to_registered_queue() {
+        let (bytes, _ix) = build(&[C {
+            ext: false, class: "Ltest/Holder;", sup: None, ifaces: &[], sfields: &[], ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(DexFile::open(bytes).unwrap()).unwrap();
+        let wc = "Ljava/lang/ref/WeakReference;";
+        let qc = "Ljava/lang/ref/ReferenceQueue;";
+        let queue = crate::jdk::host(&mut vm, qc, crate::jdk::HostState::Empty);
+        let referent = crate::jdk::jstr(&mut vm, "live");
+        let r = crate::jdk::host(&mut vm, wc, crate::jdk::HostState::Empty);
+        // <init>(referent, queue)
+        match call(&mut vm, wc, "<init>", "", &[r, referent, queue]) {
+            Ok(_) => {}
+            Err(_) => panic!("init threw"),
+        }
+        // isEnqueued false before enqueue
+        match call(&mut vm, wc, "isEnqueued", "", &[r]) {
+            Ok(Some(Some(V::I32(0)))) => {}
+            _ => panic!("must not be enqueued before enqueue()"),
+        }
+        // enqueue returns true and delivers
+        match call(&mut vm, wc, "enqueue", "", &[r]) {
+            Ok(Some(Some(V::I32(1)))) => {}
+            _ => panic!("enqueue must return true"),
+        }
+        match call(&mut vm, wc, "isEnqueued", "", &[r]) {
+            Ok(Some(Some(V::I32(1)))) => {}
+            _ => panic!("must be enqueued after enqueue()"),
+        }
+        // second enqueue is a no-op returning false
+        match call(&mut vm, wc, "enqueue", "", &[r]) {
+            Ok(Some(Some(V::I32(0)))) => {}
+            _ => panic!("double enqueue must return false"),
+        }
+        // poll returns the reference itself
+        match call(&mut vm, qc, "poll", "", &[queue]) {
+            Ok(Some(Some(v))) => {
+                assert!(matches!((v, r) , (V::Ref(a), V::Ref(b)) if a == b), "poll must return the enqueued reference");
+            }
+            _ => panic!("poll unresolved"),
+        }
+        // queue now empty
+        match call(&mut vm, qc, "poll", "", &[queue]) {
+            Ok(Some(Some(V::Ref(0)))) => {}
+            _ => panic!("empty queue poll must be null"),
+        }
     }
 }
 
