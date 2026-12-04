@@ -1438,3 +1438,10 @@ host-initiated paths and harmless.
 - Fix + five arithmetic tests merged as #533 (180/180 green): cross-limb borrows, negative signs, exact division, shift roundtrips, exact secp192r1 calculateResidue shape — the tests fail before the fix.
 - Audit note: static-vs-virtual arg indexing is a bug CLASS — host arms reading args[1]+ on static methods silently zero. Worth a systematic grep audit of static factory arms across jdk/*.rs.
 - kp45 probe (all of #531/#532/#533) running — first run where correct EC constants, correct compareTo, and interface clinit all hold simultaneously.
+
+## cont.315 — VAULT CREATION COMPLETE: random constructor was the final leaf
+
+- kp46 decisive: zero F2m check-cast errors; app logs `Database file saved SnapFileDatabaseInfo(fileUri=content://…/Documents/keepass.kdbx)`; valid KDBX file (03d9a29a magic) verified at `~/.ovelo/store/shared-storage/emulated/0/Documents/keepass.kdbx`. #534 merged.
+- The `BigInteger(int numBits, Random)` constructor was silently producing ZERO because its (int, ref) shape is identical to sign-magnitude (int, byte[]) — args[2] read as array always yielded empty mag. F2m quadratic-equation solver needs random field elements; zero cascaded into wrong-typed elements and killed X962 binary-curve init inside the BC provider clinit.
+- COMPLETE CHAIN across sessions: input pipeline → focus chain → dialog validation wiring (getButton interception) → service super-call resolution → key hierarchy → AES-CBC cipher streams → BC provider collections dispatch → BigInteger arithmetic → interface statics → compareTo shadow → valueOf static args → random constructor. Each layer peeled with probe-verified evidence.
+- Retrospective lesson: three of the final four bugs were HOST ARM argument-convention bugs invisible without production-shape evidence (mathdbg argc). The static-vs-virtual indexing audit remains open as a bug class.
