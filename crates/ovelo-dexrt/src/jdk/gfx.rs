@@ -4546,6 +4546,14 @@ fn node_tree_dump(vm: &mut Vm, node: u32, depth: usize) {
         // nodes always have one. Probe attachment too so the two failure
         // modes are distinguishable in the dump.
         let att = vm.call_virtual_sig(node, "isAttached", &[], &[]);
+        // Distinguish "method executed and returned null" from
+        // "resolution fell through to the unhandled host path": probe
+        // resolution directly.
+        if let Some(ci) = vm.heap.class_of(node) {
+            let res = vm.find_method_on_chain_sig(ci, "isAttached", &[]);
+            let res2 = vm.find_method_on_chain_sig(ci, "getOuterCoordinator", &[]);
+            eprintln!("[nodedump] resolve isAttached={res:?} getOuterCoordinator={res2:?}");
+        }
         eprintln!("[nodedump] root isAttached={att:?}");
     }
     let coord_r = vm.call_virtual_sig(node, "getOuterCoordinator", &[], &[]);
