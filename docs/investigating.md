@@ -1459,3 +1459,11 @@ host-initiated paths and harmless.
 ### cont.317 addendum — kp47 clean run
 
 - kp47 reproduced `Database file saved` twice with **zero `[throw]` lines in the entire log** — the vault creation flow now runs exception-free end-to-end. Minor open question: file mtime did not update on re-save (write may be buffered until stream close or deduplicated); the kp46 artifact remains the verified KDBX evidence. Worth one probe checking SAF stream close/flush semantics if app data proves stale.
+
+## cont.318 — vault-OPEN chain: gzip/cipher/dex-stream bridging (#537) + Uri equality (#538)
+
+- The KDBX open path nests gzip over cipher over dex HMAC-verifying streams (HmacBlockInputStream). Three compounding gaps closed in #537: GZIPInputStream implemented (eager full-input decompression — streaming pull-through impossible across dex layers), CipherInputStream read path (lazy full decryption through doFinal), and `stream_read_all` bridging host wrappers to dex stream implementations via virtual one-byte reads.
+- #538: Uri equality by content — identity equality made SAF persisted-permission comparisons always fail, surfaced by keepassdx as "access to the file revoked by the file manager". Uri is a value type in every contract that matters.
+- INPUT SCRIPT TIMING: probe evidence (kp51) indicates script ms offsets are RELATIVE TO THE PREVIOUS EVENT, not absolute from script start — sequence timing compounds.
+- SAF picker UX note: the host NSOpenPanel requires double-click confirmation (first double-click selects+previews, second confirms); Choose button state unreliable. kdbx must exist in host-visible ~/Documents.
+- Open verification in progress: kp51 (gzip fix, pre-Uri-fix) with TRACE_THROW to capture the full exception chain if load still fails.
