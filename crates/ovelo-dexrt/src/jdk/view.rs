@@ -6558,10 +6558,12 @@ pub(crate) fn call(
                 )?;
                 if crate::dbg_flag("OVELO_VIEWDBG") {
                     eprintln!(
-                        "[viewdbg] builtin measure h{this} onMeasure={:?} meas={}x{}",
+                        "[viewdbg] builtin measure h{this} onMeasure={:?} meas={}x{} specw={:#x} spech={:#x}",
                         r.is_some(),
                         pint(vm, this, P_MEAS_W) & 0x00FF_FFFF,
                         pint(vm, this, P_MEAS_H) & 0x00FF_FFFF,
+                        i32v(args.get(1).copied().unwrap_or(V::I32(0))),
+                        i32v(args.get(2).copied().unwrap_or(V::I32(0))),
                     );
                 }
                 // ActionMenuView's overflow accounting depends on a
