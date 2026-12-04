@@ -12805,6 +12805,33 @@ fn perm_arg(vm: &Vm, args: &[V]) -> Option<String> {
         .find(|s| s.contains("permission"))
 }
 
+
+/// Application label lookup keyed by the installed APK's path and file
+/// identity. `PackageItemInfo.loadLabel` is called once per component row
+/// by package inspectors; re-reading and reparsing a multi-megabyte APK for
+/// every row otherwise dominates expandable detail generation.
+fn package_label_for_package(vm: &Vm, pkg: &str) -> Option<String> {
+    let path = vm.installed_apk_paths.get(pkg)?.clone();
+    let meta = std::fs::metadata(&path).ok()?;
+    let key = (
+        path.clone(),
+        meta.len(),
+        meta.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_nanos()).unwrap_or(0),
+    );
+    thread_local! {
+        static LABEL_CACHE: std::cell::RefCell<hashbrown::HashMap<(std::path::PathBuf, u64, u128), Option<String>>> =
+            std::cell::RefCell::new(hashbrown::HashMap::new());
+    }
+    if let Some(hit) = LABEL_CACHE.with(|c| c.borrow().get(&key).cloned()) {
+        return hit;
+    }
+    let out = std::fs::read(&path)
+        .ok()
+        .and_then(|bytes| crate::package_label(&bytes));
+    LABEL_CACHE.with(|c| c.borrow_mut().insert(key, out.clone()));
+    out
+}
+
 /// `PackageItemInfo` family (ResolveInfo, *Info, AppWidgetProviderInfo)
 /// — `loadLabel`/`loadIcon` over the pseudo fields `mint_info` fills.
 fn item_info_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
@@ -12840,11 +12867,7 @@ fn item_info_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
                 }
                 found
             };
-            if let Some(label) = pkg
-                .and_then(|p| vm.installed_apk_paths.get(&p).cloned())
-                .and_then(|b| std::fs::read(b).ok())
-                .and_then(|b| crate::package_label(&b))
-            {
+            if let Some(label) = pkg.and_then(|p| package_label_for_package(vm, &p)) {
                 return Ok(Some(Some(jstr(vm, &label))));
             }
             // App label: the *Info's name (P_DATA), else its package —
