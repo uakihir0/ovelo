@@ -1629,3 +1629,7 @@ Fed into the date parser — numeric input answered garbage. Now parses numbers.
 ## java.util.Scanner (correctness)
 
 Inert stub — every scan saw empty input. Real whitespace tokenization over string/stream sources. Exhaustion is lenient-null (contract exception needs fallible dispatch). 154/154 dexrt green, canonical pixels maintained.
+
+## SQLiteDatabase.needUpgrade (correctness)
+
+Constant false. Now compares user_version. 155/155 dexrt green, canonical pixels maintained.
