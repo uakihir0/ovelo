@@ -9243,6 +9243,11 @@ mod format_tests {
         assert_eq!(small, "123");
         let plain = simple_format(&mut vm, "%d", &[V::I32(1234567)]);
         assert_eq!(plain, "1234567");
+        // positional + grouping combined: `%1$,d`
+        let pos = simple_format(&mut vm, "%1$,d bytes", &[V::I32(1234567)]);
+        assert_eq!(pos, "1,234,567 bytes");
+        let posf = simple_format(&mut vm, "%1$.2f GB free of %2$.2f GB", &[V::F64(10.812), V::F64(122.512)]);
+        assert_eq!(posf, "10.81 GB free of 122.51 GB");
     }
 
     // Width semantics: bare width space-pads right-aligned, zero flag
