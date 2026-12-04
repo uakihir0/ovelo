@@ -1424,3 +1424,9 @@ host-initiated paths and harmless.
 - Fix merged as #532: exclude `java.math` from the generic compareTo arm. kp43 probe evidence: compareTo now dispatches and returns correct -1; the x-value-invalid throw is GONE; BigInteger ops explode past **105,000 invocations** — real secp192r1 field arithmetic (multiply/add/shiftLeft/shiftRight/subtract modular-reduction cycles) executing inside vault creation. EC crypto correctness achieved in principle.
 - New honest blocker identified: **interpreter throughput**. Argon2 (KDBX4 default KDF, memory-hard) plus EC scalar multiplication are pure-dex hot loops; in the bytecode interpreter each BigInteger op is fast but the dex instruction dispatch between ops dominates. Vault creation completion is a performance problem now, not a correctness one — ties into the long-standing interpreter-speed open item (AOT/JIT amplification is the real fix).
 - mathdbg gained return-value instrumentation for signum/compareTo (merged with #532).
+
+## cont.313 — CORRECTION: Argon2 is native, not interpreter-bound
+
+- kp43 log evidence: `[jni] loaded lib/arm64-v8a/libargon2.so exports=58 onload=Some(...)` — keepassdx uses `NativeArgon2KeyTransformer.nTransformKey` JNI into the bundled native lib (plus libaes.so, 72 exports). Both load successfully in ovelo. The cont.312 "Argon2-in-interpreter performance wall" assessment was WRONG for keepassdx — the KDF runs at native speed.
+- The observed 100%-CPU-no-log-growth stall after 105,987 BigInteger ops is therefore NOT Argon2. mathdbg itself (105k eprintln calls) severely distorted the probe. kp44 long probe running without mathdbg to find the true post-EC-math behavior: either completion, or a dex-native boundary stall to identify.
+- Lesson reinforced: verify the implementation technology (native vs dex) before attributing performance walls — `grep -rn Native /tmp/jx-*/sources` and `unzip -l apk | grep .so` are cheap.
