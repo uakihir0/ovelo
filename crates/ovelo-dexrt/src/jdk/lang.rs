@@ -1484,7 +1484,9 @@ fn boxed_call(
                 .unwrap_or(0) as i32,
         ))),
         "parseBoolean" => Some(Some(V::I32(
-            (sv(vm, args[0]).unwrap_or_default() == "true") as i32,
+            // case-insensitive per the Java contract — "TRUE"/"True"
+            // parse true, everything else false
+            sv(vm, args[0]).unwrap_or_default().eq_ignore_ascii_case("true") as i32,
         ))),
         "parseDouble" => {
             let t = sv(vm, args[0]).unwrap_or_default();
