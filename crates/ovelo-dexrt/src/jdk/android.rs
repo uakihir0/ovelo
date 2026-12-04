@@ -7703,10 +7703,68 @@ fn textutils_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
             )))
         }
         "regionMatches" => {
-            let eq = sv(vm, args[0]) == sv(vm, args[3]);
+            // Same UTF-16 region semantics as java.lang.String: compare
+            // `len` units at the given offsets, not the whole strings —
+            // template engines scan with this and a full-string compare
+            // silently never matches.
+            let a = sv(vm, args[0]).unwrap_or_default();
+            let b = sv(vm, args[3]).unwrap_or_default();
+            let (to, oo, len) = (
+                i32v(args[1]) as usize,
+                i32v(args[4]) as usize,
+                i32v(args[5]) as usize,
+            );
+            let au: Vec<u16> = a.encode_utf16().collect();
+            let bu: Vec<u16> = b.encode_utf16().collect();
+            let in_range = to.checked_add(len).is_some_and(|e| e <= au.len())
+                && oo.checked_add(len).is_some_and(|e| e <= bu.len());
+            let eq = in_range && au[to..to + len] == bu[oo..oo + len];
             Some(Some(V::I32(eq as i32)))
         }
-        "replace" | "expandTemplate" | "formatSimple" => Some(args.first().copied()),
+        "replace" | "expandTemplate" => {
+            // AOSP TextUtils.replace/expandTemplate: the template carries
+            // ^1..^9 anchors (^^ is an escape) substituted positionally
+            // from the values array — a no-op pass-through leaves raw
+            // anchors visible in app text.
+            let tmpl = sv(vm, args.first().copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+            let vals: Vec<String> = match args.get(1).copied() {
+                Some(V::Ref(h)) if h != 0 => match vm.heap.get(h) {
+                    Some(Obj::Array { data, .. }) => data
+                        .iter()
+                        .map(|v| sv(vm, *v).unwrap_or_default())
+                        .collect(),
+                    _ => vec![],
+                },
+                _ => vec![],
+            };
+            let mut out = String::with_capacity(tmpl.len());
+            let mut chars = tmpl.chars().peekable();
+            while let Some(c) = chars.next() {
+                if c == '^' {
+                    match chars.next() {
+                        Some('^') => out.push('^'),
+                        Some(d) if d.is_ascii_digit() => {
+                            let idx = d.to_digit(10).unwrap() as usize;
+                            if idx >= 1 && idx <= vals.len() {
+                                out.push_str(&vals[idx - 1]);
+                            } else {
+                                out.push('^');
+                                out.push(d);
+                            }
+                        }
+                        Some(other) => {
+                            out.push('^');
+                            out.push(other);
+                        }
+                        None => out.push('^'),
+                    }
+                } else {
+                    out.push(c);
+                }
+            }
+            Some(Some(jstr(vm, &out)))
+        }
+        "formatSimple" => Some(args.first().copied()),
         "writeToParcel" => Some(None),
         "getTrimmedLength" => {
             let len = sv(vm, args.first().copied().unwrap_or(V::Ref(0)))
