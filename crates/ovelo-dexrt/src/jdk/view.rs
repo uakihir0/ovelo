@@ -7318,6 +7318,14 @@ pub(crate) fn textclock_update(vm: &mut Vm, this: u32) {
 /// TimeZone stub is UTC everywhere): y/M/d/E/H/h/K/k/m/s/a/D fields,
 /// quoted literals, other chars verbatim.
 pub(crate) fn clock_pattern(pat: &str, ms: i64) -> String {
+    clock_pattern_zoned(pat, ms, 0)
+}
+
+/// clock_pattern with the zone's millisecond offset for the z/Z/X
+/// letters — the wall time must already be zone-adjusted; the offset
+/// only drives the zone letters, which previously rendered literal
+/// "UTC"/"Z" even when the zone was not UTC.
+pub(crate) fn clock_pattern_zoned(pat: &str, ms: i64, off_ms: i64) -> String {
     const MONTHS: [&str; 12] = [
         "January",
         "February",
@@ -7423,8 +7431,39 @@ pub(crate) fn clock_pattern(pat: &str, ms: i64) -> String {
             'm' => num(mi),
             's' => num(s),
             'S' => format!("{msf:03}"),
-            'X' | 'x' => "Z".to_string(),
-            'z' => "UTC".to_string(),
+            'X' | 'x' => {
+                if off_ms == 0 && c == 'X' {
+                    "Z".to_string()
+                } else {
+                    let total = off_ms / 60_000;
+                    let sign = if total < 0 { '-' } else { '+' };
+                    let ah = total.abs() / 60;
+                    let am = total.abs() % 60;
+                    match n {
+                        1 => format!("{sign}{ah:02}"),
+                        2 => format!("{sign}{ah:02}{am:02}"),
+                        _ => format!("{sign}{ah:02}:{am:02}"),
+                    }
+                }
+            }
+            'Z' => {
+                let total = off_ms / 60_000;
+                let sign = if total < 0 { '-' } else { '+' };
+                format!("{sign}{:02}{:02}", total.abs() / 60, total.abs() % 60)
+            }
+            'z' => {
+                if off_ms == 0 {
+                    "UTC".to_string()
+                } else {
+                    let total = off_ms / 60_000;
+                    let sign = if total < 0 { '-' } else { '+' };
+                    format!(
+                        "GMT{sign}{:02}:{:02}",
+                        total.abs() / 60,
+                        total.abs() % 60
+                    )
+                }
+            }
             _ => c.to_string().repeat(n),
         });
         i += n;

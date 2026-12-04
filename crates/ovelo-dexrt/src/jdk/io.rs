@@ -5024,7 +5024,7 @@ fn format_call(vm: &mut Vm, name: &str, args: &[V]) -> Result<Option<Option<V>>,
                 let wall = ms + off;
                 let text = match args.first().copied() {
                     Some(V::Ref(this)) => pattern_of(vm, this)
-                        .map(|p| crate::jdk::view::clock_pattern(&p, wall))
+                        .map(|p| crate::jdk::view::clock_pattern_zoned(&p, wall, off))
                         .unwrap_or_else(|| crate::jdk::time::date_to_string(wall)),
                     _ => crate::jdk::time::date_to_string(wall),
                 };
@@ -10971,6 +10971,36 @@ mod sdf_tests {
             },
             _ => panic!("parse unresolved"),
         }
+        // Zone letters render the real offset, not literal UTC.
+        let pat2 = jstr(&mut vm, "HH:mm Z");
+        let _ = call(
+            &mut vm,
+            "Ljava/text/SimpleDateFormat;",
+            "applyPattern",
+            "",
+            &[fmt, pat2],
+        );
+        match call(
+            &mut vm,
+            "Ljava/text/SimpleDateFormat;",
+            "format",
+            "",
+            &[fmt, date],
+        ) {
+            Ok(Some(Some(out))) => {
+                assert_eq!(sv(&vm, out).as_deref(), Some("05:00 +0500"), "Z must render the offset");
+            }
+            _ => panic!("format unresolved"),
+        }
+        // Restore the plain pattern for the parse round trip below.
+        let pat3 = jstr(&mut vm, "HH:mm");
+        let _ = call(
+            &mut vm,
+            "Ljava/text/SimpleDateFormat;",
+            "applyPattern",
+            "",
+            &[fmt, pat3],
+        );
         // getTimeZone round-trips the stored zone object.
         match call(
             &mut vm,
