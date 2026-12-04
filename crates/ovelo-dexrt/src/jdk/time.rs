@@ -513,9 +513,14 @@ fn cal_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
         }
         "add" => {
             let (f, n) = (i32v(args[1]), i64v(args[2]));
-            let _ = ms_fields(ms);
-            let mut days = ms.div_euclid(86_400_000);
-            let mut extra = ms.rem_euclid(86_400_000);
+            // Date-level arithmetic decomposes in the zone's wall time —
+            // using the raw UTC ms made year/month/day adds land on the
+            // wrong date whenever wall and UTC dates disagree (every
+            // non-zero zone near midnight).
+            let off = tz_offset_for(vm, h, ms);
+            let wms = ms + off;
+            let mut days = wms.div_euclid(86_400_000);
+            let mut extra = wms.rem_euclid(86_400_000);
             match f {
                 1 => {
                     let (y, m, d) = civil_from_days(days);
@@ -533,13 +538,51 @@ fn cal_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
                 14 => extra += n,
                 _ => {}
             }
-            set_millis(vm, h, days * 86_400_000 + extra);
+            let wall = days * 86_400_000 + extra;
+            set_millis(vm, h, wall - tz_offset_for(vm, h, wall));
             Some(None)
         }
         "roll" => {
-            // roll(field, amount): same as add for our purposes
+            // roll(field, amount): adjust the field WITHOUT carrying
+            // into larger fields — the date-picker wheel primitive. Was
+            // a complete no-op, so every wheel-driven date picker
+            // silently never changed its value.
             let (f, n) = (i32v(args[1]), i64v(args[2]));
-            let _ = (f, n);
+            let off = tz_offset_for(vm, h, ms);
+            let wms = ms + off;
+            let (y, mo, d, hh, mi, s, msec) = ms_fields(wms);
+            let dim = days_from_civil(
+                if mo == 12 { y + 1 } else { y },
+                if mo == 12 { 1 } else { mo + 1 },
+                1,
+            ) - days_from_civil(y, mo, 1);
+            let wrap = |v: i64, lo: i64, hi: i64| -> i64 {
+                let span = hi - lo + 1;
+                (v - lo + n).rem_euclid(span) + lo
+            };
+            let (mut y2, mut mo2, mut d2, mut h2, mut mi2, mut s2) = (y, mo, d, hh, mi, s);
+            match f {
+                1 => y2 += n,
+                2 => mo2 = wrap(mo, 1, 12),
+                5 => d2 = wrap(d, 1, dim),
+                10 | 11 => h2 = wrap(hh, 0, 23),
+                12 => mi2 = wrap(mi, 0, 59),
+                13 => s2 = wrap(s, 0, 59),
+                _ => {}
+            }
+            // Rolling the month can shrink the day count — clamp like
+            // the JDK does for non-lenient-less roll.
+            d2 = d2.min(days_from_civil(
+                if mo2 == 12 { y2 + 1 } else { y2 },
+                if mo2 == 12 { 1 } else { mo2 + 1 },
+                1,
+            ) - days_from_civil(y2, mo2, 1));
+            let wall = days_from_civil(y2, mo2, d2) * 86_400_000
+                + h2 * 3_600_000
+                + mi2 * 60_000
+                + s2 * 1000
+                + msec;
+            set_millis(vm, h, wall - tz_offset_for(vm, h, wall));
             Some(None)
         }
         "before" => Some(Some(V::I32((ms < millis_of(vm, args[1])) as i32))),
@@ -1670,6 +1713,90 @@ fn localdatetime_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V
 mod tests {
     use super::*;
     use ovelo_dex::testdex::*;
+
+    // Calendar.add decomposed dates in raw UTC ms (off-by-one-day near
+    // midnight in every non-zero zone) and roll was a complete no-op —
+    // wheel-driven date pickers never changed their value. Both now
+    // operate in the calendar's zone wall time, and roll wraps within
+    // its field's range without carrying.
+    #[test]
+    fn calendar_add_and_roll_use_zone_wall_time() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ljava/util/GregorianCalendar;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let cal = host(
+            &mut vm,
+            "Ljava/util/GregorianCalendar;",
+            crate::value::HostState::Millis(0),
+        );
+        let gcall = |vm: &mut Vm, name: &str, args: &[V]| {
+            let mut a = vec![cal];
+            a.extend_from_slice(args);
+            let sig = match name {
+                "set" | "add" | "roll" => "(II)V",
+                "get" => "(I)I",
+                _ => "",
+            };
+            crate::jdk::call(vm, "Ljava/util/GregorianCalendar;", name, sig, &a)
+        };
+        // Pin the zone to GMT+5 so the test is host-zone independent:
+        // epoch 0 is 1970-01-01 05:00 wall time.
+        let zid = jstr(&mut vm, "GMT+05:00");
+        let zone = match crate::jdk::call(&mut vm, "Ljava/util/TimeZone;", "getTimeZone", "", &[zid])
+        {
+            Ok(Some(Some(z))) => z,
+            _ => panic!("getTimeZone unresolved"),
+        };
+        let _ = gcall(&mut vm, "setTimeZone", &[zone]);
+        let getf = |vm: &mut Vm, f: i32| match gcall(vm, "get", &[V::I32(f)]) {
+            Ok(Some(Some(V::I32(v)))) => v,
+            _ => panic!("get unresolved"),
+        };
+        // Wall time sanity: 05:00 on Jan 1 in GMT+5.
+        assert_eq!(getf(&mut vm, 11), 5, "HOUR_OF_DAY in GMT+5");
+        assert_eq!(getf(&mut vm, 5), 1, "DATE in GMT+5");
+        // add 20 hours crosses into Jan 2 WALL time, not UTC arithmetic.
+        let _ = gcall(&mut vm, "add", &[V::I32(11), V::I32(20)]);
+        assert_eq!(getf(&mut vm, 11), 1, "20h later is 01:00");
+        assert_eq!(getf(&mut vm, 5), 2, "20h later is Jan 2");
+        // roll(DATE, +1) from Jan 31 wraps to Jan 1 without carrying
+        // into the month.
+        let jan31 = host(
+            &mut vm,
+            "Ljava/util/GregorianCalendar;",
+            crate::value::HostState::Millis(0),
+        );
+        let cal2 = jan31;
+        let g2 = |vm: &mut Vm, name: &str, args: &[V]| {
+            let mut a = vec![cal2];
+            a.extend_from_slice(args);
+            let sig = match name {
+                "set" | "add" | "roll" => "(II)V",
+                "get" => "(I)I",
+                _ => "",
+            };
+            crate::jdk::call(vm, "Ljava/util/GregorianCalendar;", name, sig, &a)
+        };
+        let _ = g2(&mut vm, "setTimeZone", &[zone]);
+        // Set 1970-01-31 wall time: set(y, m, d) composes in zone wall time.
+        let _ = g2(&mut vm, "set", &[V::I32(1), V::I32(1970)]);
+        let _ = g2(&mut vm, "set", &[V::I32(2), V::I32(0)]);
+        let _ = g2(&mut vm, "set", &[V::I32(5), V::I32(31)]);
+        let _ = g2(&mut vm, "roll", &[V::I32(5), V::I32(1)]);
+        let gf2 = |vm: &mut Vm, f: i32| match g2(vm, "get", &[V::I32(f)]) {
+            Ok(Some(Some(V::I32(v)))) => v,
+            _ => panic!("get unresolved"),
+        };
+        assert_eq!(gf2(&mut vm, 5), 1, "roll(DATE) wraps Jan 31 -> Jan 1");
+        assert_eq!(gf2(&mut vm, 2), 0, "roll must not carry into MONTH");
+    }
 
     // Instant.getNano answered constant 0 and toString dropped the
     // fractional second — sub-second instants collapsed in ordering,
