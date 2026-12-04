@@ -1345,3 +1345,14 @@ uses byte indexes throughout. This completes the indexing family sweep
 the remaining encode-pass sites are correctness-inherent (hashCode,
 regionMatches ignoreCase) or rare. 115/115 dexrt green, canonical
 pixels maintained.
+
+## regionMatches ASCII fast path (perf)
+
+`regionMatches` — the lowering target of Kotlin's
+`startsWith`/`contains`/`endsWith` — allocated two full UTF-16 vectors
+per call even for ASCII text. ASCII now compares bytes directly with
+byte-wise case folding; non-ASCII keeps the UTF-16-unit semantics. This
+closes the string-indexing fast-path sweep: every measured hot op in
+`lang::string_call` (the largest leaf family in the startup profile)
+now runs without encode passes on ASCII input. 115/115 dexrt green,
+canonical pixels maintained.
