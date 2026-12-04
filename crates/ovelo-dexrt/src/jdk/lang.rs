@@ -1989,6 +1989,14 @@ fn system_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opt
                 Some(Obj::Array { data, .. }) => data.iter().skip(sp).take(len).copied().collect(),
                 _ => vec![],
             };
+            if crate::dbg_flag("OVELO_ACOPYDBG") && len <= 40 {
+                let hex: String = vals
+                    .iter()
+                    .take(32)
+                    .map(|v| format!("{:02x}", crate::jdk::i64v(*v) as u8))
+                    .collect();
+                eprintln!("[acopy] h{src}[{sp}..+{len}] -> h{dst}[{dp}] {hex}");
+            }
             if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(dst) {
                 for (i, v) in vals.into_iter().enumerate() {
                     if dp + i < data.len() {
