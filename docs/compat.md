@@ -849,3 +849,10 @@ further symptom-level work.
   both-empty-or-equal-values; collection hashCodes roll per-element
   (List), sum key^value (Map) or roll array elements — replacing the
   len/len*31/constant-1 placeholders.
+- StringBuilder codePointAt/codePointBefore/codePointCount/
+  offsetByCodePoints implement the UTF-16-unit surface with
+  surrogate-pair combination and IndexOutOfBoundsException bounds —
+  AbstractStringBuilder callers (kotlin text builders) previously fell
+  through unhandled.
+- Charset regression coverage: Latin-1/ASCII/UTF-16-family round trips
+  pinned, non-BMP through UTF-16BE, BOM detection for bare UTF-16.
