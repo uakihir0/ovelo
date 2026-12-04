@@ -1111,3 +1111,24 @@ watcher re-fire would be a true loop; unverified). PERF FIX DIRECTIONS:
 (a) dex execution speed (AOT coverage of coroutine/math-heavy paths),
 (b) watcher/entropy retrigger audit — cursor blink or layout passes
 must not re-fire text watchers.
+
+## cont.288 — validation structure mapped statically (jadx)
+
+SetMainCredentialDialogFragment (decompiled): the positive button is a
+builder.setPositiveButton DialogInterface.OnClickListener — exactly the
+shape the host synthetic-button scan wires, and kp17 confirms
+onCreateDialog$lambda$15$lambda$6 runs. Validation flow: reads
+passwordView/passwordRepeatView via findViewById(R.id.password_view /
+R.id.password_confirmation) on the rootView, then
+validateAndApprove(passwordChecked, repeatChecked, keyfileChecked,
+passwordChars, allowNoMasterKey, callback). OPEN verification points:
+(a) findViewById by R.id must resolve on the dex-inflated tree — if
+id assignment during inflation is off, the views read null/empty and
+validation silently rejects; (b) passwordChars extraction —
+PasswordEditView reads its inner EditText getText; insertion routed
+through setText should be visible, but the exact getText path
+(Editable/SpannableStringBuilder host bridge) is unverified; (c)
+validateAndApprove is a VIEWMODEL call — its outcome travels by
+LiveData/coroutine back to the fragment, so even a passing validation
+needs the coroutine continuation to fire confirmMainCredential (line
+607) — tying the final leaf back to coroutine-resumption health.
