@@ -776,10 +776,12 @@ pub(crate) fn regex_split(pat: &str, text: &str, limit: i32) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     let mut last = 0usize;
     let mut from = 0usize;
+    let mut matched = false;
     while from <= n && (limit <= 0 || (out.len() as i32) < limit - 1) {
         let Some(m) = rx.find(&chars, 0, from, n) else {
             break;
         };
+        matched = true;
         let s = m.first().copied().flatten().unwrap_or(0);
         let e = m.get(1).copied().flatten().unwrap_or(s);
         if e == s && s == last && !out.is_empty() {
@@ -791,7 +793,10 @@ pub(crate) fn regex_split(pat: &str, text: &str, limit: i32) -> Vec<String> {
         from = if e == s { e + 1 } else { e };
     }
     out.push(chars[last..].iter().collect());
-    if limit == 0 {
+    // Java strips trailing empty fields only when a split actually
+    // occurred — the no-match fast path keeps "" as a sole element,
+    // while ",".split(",") strips down to an empty array.
+    if limit == 0 && matched {
         while out.last().is_some_and(|p| p.is_empty()) {
             out.pop();
         }
@@ -814,6 +819,14 @@ mod tests {
     fn t(s: &str) -> Vec<char> {
         s.chars().collect()
     }
+    #[test]
+    fn split_trailing_empty_strip_matches_java() {
+        assert_eq!(super::regex_split(",", "a,b,", 0), vec!["a", "b"]);
+        assert_eq!(super::regex_split(",", ",", 0), Vec::<String>::new());
+        assert_eq!(super::regex_split(",", "", 0), vec![""]);
+        assert_eq!(super::regex_split(",", "a,b,", -1), vec!["a", "b", ""]);
+    }
+
     #[test]
     fn okhttp_media_type() {
         let ts =
