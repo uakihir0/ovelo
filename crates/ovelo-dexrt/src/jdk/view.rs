@@ -17947,6 +17947,42 @@ pub(crate) fn ensure_subtree_frames(vm: &mut Vm, h: u32) -> bool {
             }
         }
     }
+    // Editable rescue: material TextInputLayout measures its pieces in a
+    // dex layout pass that partially fails under interpretation, leaving
+    // the EditText zero-framed inside an otherwise laid-out subtree — the
+    // structured fallbacks above only fire when NO child is framed, so a
+    // compressed partial layout sticks forever and the field can never be
+    // hit-touched or focused (keepassdx unlock screen). An editable that
+    // stayed zero-framed while its parent has real pixels gets its
+    // measured extent inside the parent's content box; a wrong guess is
+    // still strictly more useful than an untouchable field.
+    if r - l > 0 && b - t > 0 {
+        let mut stack = children(vm, h);
+        let mut depth = 0usize;
+        while let Some(c) = stack.pop() {
+            depth += 1;
+            if depth > 400 {
+                break;
+            }
+            if let V::Ref(ch) = c {
+                if ch == 0 || view_is_gone(vm, ch) {
+                    continue;
+                }
+                let cw0 = pint(vm, ch, P_RIGHT) - pint(vm, ch, P_LEFT);
+                let ch0 = pint(vm, ch, P_BOTTOM) - pint(vm, ch, P_TOP);
+                if cw0 <= 0 && ch0 <= 0 && is_edit_text(vm, ch) {
+                    let mw = (pint(vm, ch, P_MEAS_W) & 0x00FF_FFFF).min(r - l);
+                    let mh = (pint(vm, ch, P_MEAS_H) & 0x00FF_FFFF).min(b - t);
+                    let fw = if mw > 0 { mw } else { r - l };
+                    let fh = if mh > 0 { mh } else { (b - t) / 4 };
+                    if frame_set(vm, ch, 0, 0, fw, fh.max(1)) {
+                        changed = true;
+                    }
+                }
+                stack.extend(children(vm, ch));
+            }
+        }
+    }
     changed
 }
 
