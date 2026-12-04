@@ -1298,3 +1298,17 @@ as the reference baseline for future perf work:
   None individually material; the structural lever would be interpreter
   speed or AOT, not micro-optimization. `dbg_flag` is already
   pointer-cached (the getenv samples are not from it).
+
+## Zero-copy scan-loop string comparisons (perf, incremental)
+
+Follow-up to the startup profile baseline: method/field scan loops that
+only COMPARE dex strings (host registration, drawable classification)
+no longer copy through the interned `Rc` per iteration — comparisons go
+through `string_rc` directly. Ownership-needing resolution paths are
+unchanged (they are cache-fronted already). Re-profiled startup top-of
+-stack distribution is materially unchanged — the copies were real but
+small (~1-2%); the dominant startup cost remains interpretation volume
+itself, with `lang::string_call` (java.lang.String host ops) the
+largest single leaf at ~1.5% and the `dbg_flag` thread-local access
+machinery at ~0.6%. No further micro-optimization is worthwhile on this
+evidence; interpreter-level work would be a major item.
