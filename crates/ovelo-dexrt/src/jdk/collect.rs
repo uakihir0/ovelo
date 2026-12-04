@@ -1545,10 +1545,12 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
             return Ok(Some(None));
         }
         "<init>" => {
-            if params(sig).first() == Some(&"Ljava/util/Comparator;")
-                && is_tree_set_obj(vm, args[0])
-            {
-                pseudo_set(vm, h, P_TREE_COMPARATOR, args[1]);
+            if let Some(pos) = params(sig).iter().position(|p| *p == "Ljava/util/Comparator;") {
+                if is_tree_set_obj(vm, args[0]) || is_pq_obj(vm, args[0]) {
+                    if let Some(c) = args.get(pos + 1).copied() {
+                        pseudo_set(vm, h, P_TREE_COMPARATOR, c);
+                    }
+                }
             }
             if params(sig).first() == Some(&"Ljava/util/SortedSet;") && is_tree_set_obj(vm, args[0])
             {
@@ -1679,11 +1681,22 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
         "removeFirst" | "removeLast" | "pop" | "poll" | "pollFirst" | "pollLast" => {
             let stack_pop =
                 name == "pop" && vm.assignable_desc(&class_of(vm, args[0]), "Ljava/util/Stack;");
+            let pq_idx = if name == "poll" && is_pq_obj(vm, args[0]) {
+                pq_min_index(vm, h)
+            } else {
+                None
+            };
             let l = match list_mut(vm, h) {
                 Some(l) => l,
                 None => return Ok(None),
             };
-            let v = if matches!(name, "removeFirst" | "poll" | "pollFirst")
+            let v = if let Some(i) = pq_idx {
+                if i < l.len() {
+                    l.remove(i)
+                } else {
+                    V::Ref(0)
+                }
+            } else if matches!(name, "removeFirst" | "poll" | "pollFirst")
                 || (name == "pop" && !stack_pop)
             {
                 if l.is_empty() {
@@ -1841,7 +1854,14 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
             }
             let stack_peek =
                 name == "peek" && vm.assignable_desc(&class_of(vm, args[0]), "Ljava/util/Stack;");
-            let i = if name == "peekLast" || stack_peek {
+            let pq_idx = if name == "peek" && is_pq_obj(vm, args[0]) {
+                pq_min_index(vm, h)
+            } else {
+                None
+            };
+            let i = if let Some(i) = pq_idx {
+                i
+            } else if name == "peekLast" || stack_peek {
                 list_len(vm, h).unwrap_or(0).wrapping_sub(1)
             } else {
                 0
@@ -2938,6 +2958,26 @@ fn sort_keys(vm: &mut Vm, keys: &mut [V]) {
             j -= 1;
         }
     }
+}
+
+fn is_pq_obj(vm: &Vm, v: V) -> bool {
+    runtime_class_is_a(vm, &class_of(vm, v), "Ljava/util/PriorityQueue;")
+}
+
+/// Index of the minimum element under the queue's ordering
+/// (comparator when the constructor supplied one, natural otherwise).
+fn pq_min_index(vm: &mut Vm, h: u32) -> Option<usize> {
+    let items = list_snapshot(vm, h)?;
+    if items.is_empty() {
+        return None;
+    }
+    let mut best = 0;
+    for i in 1..items.len() {
+        if tree_key_cmp(vm, h, items[i], items[best]) == std::cmp::Ordering::Less {
+            best = i;
+        }
+    }
+    Some(best)
 }
 
 fn sort_keys_for(vm: &mut Vm, h: u32, keys: &mut [V]) {
@@ -6092,6 +6132,80 @@ mod park_drain_tests {
     // every TreeMap. And a constructor comparator must drive that
     // order (and round-trip through comparator()) instead of being
     // dropped.
+    // PriorityQueue poll/peek must return the minimum under the
+    // queue's ordering — they previously popped insertion order, so
+    // schedulers built on PriorityQueue fired in arrival order. A
+    // constructor comparator must drive the ordering as well.
+    #[test]
+    fn priority_queue_polls_minimum_under_ordering() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ltest/Cmp;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "compare",
+                ret: "I",
+                params: &["Ljava/lang/Object;", "Ljava/lang/Object;"],
+                is_virtual: true,
+                regs: 4,
+                ins: 3,
+                outs: 0,
+                insns: vec![0x1312, 0x030f], // constant +1
+                tries: vec![],
+                lits: &[],
+            }],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let cmp = vm.instantiate("Ltest/Cmp;").expect("comparator class");
+
+        let pq = V::Ref(vm.alloc_host("Ljava/util/PriorityQueue;", crate::value::HostState::List(vec![])));
+        let boxed: Vec<V> = [3, 1, 2].into_iter().map(|k| crate::jdk::boxed_integer(&mut vm, k)).collect();
+        if let V::Ref(h) = pq {
+            if let Some(crate::value::Obj::Host {
+                state: crate::value::HostState::List(items),
+                ..
+            }) = vm.heap.get_mut(h)
+            {
+                items.extend(boxed);
+            }
+        }
+        let poll = |vm: &mut Vm, q: V| match crate::jdk::call(
+            vm,
+            "Ljava/util/PriorityQueue;",
+            "poll",
+            "()Ljava/lang/Object;",
+            &[q],
+        ) {
+            Ok(Some(Some(V::Ref(r)))) => match crate::jdk::slot_of(vm, r) {
+                Some(V::I32(i)) => i,
+                _ => -1,
+            },
+            _ => -1,
+        };
+        // natural ordering: 1, then 2, then 3 regardless of insertion order
+        assert_eq!(poll(&mut vm, pq), 1);
+        assert_eq!(poll(&mut vm, pq), 2);
+
+        // constant-+1 comparator: nothing is ever "less", so the scan
+        // keeps index 0 — the remaining insertion-order front (3)
+        let custom = V::Ref(vm.alloc_host("Ljava/util/PriorityQueue;", crate::value::HostState::List(vec![])));
+        let boxed2: Vec<V> = [3, 1, 2].into_iter().map(|k| crate::jdk::boxed_integer(&mut vm, k)).collect();
+        if let V::Ref(ch) = custom {
+            pseudo_set(&mut vm, ch, P_TREE_COMPARATOR, V::Ref(cmp));
+            if let Some(crate::value::Obj::Host {
+                state: crate::value::HostState::List(items),
+                ..
+            }) = vm.heap.get_mut(ch)
+            {
+                items.extend(boxed2);
+            }
+        }
+        assert_eq!(poll(&mut vm, custom), 3);
+    }
+
     #[test]
     fn treemap_iteration_is_key_sorted_and_comparator_aware() {
         let (bytes, _ix) = build(&[C {
