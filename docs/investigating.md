@@ -242,7 +242,16 @@ method names always use `&*dex.string_rc(idx)?` — `dex.string(idx)`
 copies the interned Rc into a fresh String per probe.
 
 
-## 2026-12-04 — orgzly WorkDatabase no_backup migration: evidence chain (unresolved, low impact)
+## 2026-12-04 — orgzly WorkDatabase no_backup migration: evidence chain (partially unresolved, low impact)
+
+FOLLOW-UP (same day): the root cause of orgzly's EMPTY content turned out to be
+unrelated to this migration — `DataOutputStream.writeUTF` was unimplemented, so
+`androidx.work.Data` blobs truncated after the first type byte and `UseCaseWorker`
+rehydrated a null action, no-op'ing to SUCCESS without ever seeding the Getting
+Started notebook. Fixed in #418: input blob goes 9→75 bytes, books=1 notes=34,
+and the notebook list renders real content. The migration rename failure itself
+still occurs exactly once per install and the path-corruption chain below remains
+unexplained, but it is cosmetic-low-impact as originally assessed.
 
 The migration fails exactly once per install:
 `Renaming /data/local/ovelo/databases/androidx.work.workdb to /data/local/ovelo/no_backup failed`.
@@ -277,7 +286,10 @@ and the no_backup semantics are irrelevant on a single-user desktop
 host. The underlying dex-semantics defect (whatever drops the path
 middle segments) may bite elsewhere, so the chain is recorded here —
 but fixing WorkManager migration itself is not worth further
-investigation time compared to the compose-convergence line.
+investigation time. The compose-convergence line itself is now resolved
+differently than hypothesized: orgzly's compose machinery renders correctly
+once the database has real rows (see the writeUTF follow-up above) — the
+empty composition was a data problem, not a rendering problem.
 
 ## Audit methodology: lint-driven bug classes (2026-12-04)
 
