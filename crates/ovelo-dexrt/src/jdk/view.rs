@@ -19013,7 +19013,11 @@ pub(crate) fn picker_dialog_call(
 
 pub(crate) fn dialog_set_content(vm: &mut Vm, dialog: u32, value: V) {
     if std::env::var("OVELO_POPDBG").is_ok() {
-        eprintln!("[popdbg] dialog_set_content h{dialog} v={value:?}");
+        let cls = match value {
+            V::Ref(h) if h != 0 => class_of(vm, value),
+            _ => String::new(),
+        };
+        eprintln!("[popdbg] dialog_set_content h{dialog} v={value:?} class={cls}");
     }
     let content = match value {
         V::I32(id) if id > 0 => {
