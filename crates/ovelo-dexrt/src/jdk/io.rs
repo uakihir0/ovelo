@@ -1744,8 +1744,17 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                     Some(v) => chunk.push(i64v(*v) as u8),
                     _ => {}
                 }
-                if crate::dbg_flag("OVELO_BAOSDBG") && chunk.len() <= 2 {
-                    eprintln!("[baos] h{this} write {:?}", chunk);
+                if crate::dbg_flag("OVELO_BAOSDBG") {
+                    let hex: String = chunk
+                        .iter()
+                        .take(24)
+                        .map(|b| format!("{b:02x}"))
+                        .collect();
+                    eprintln!(
+                        "[baos] h{this} argc={} len={} {hex}",
+                        args.len(),
+                        chunk.len()
+                    );
                 }
                 if let Some(Obj::Host {
                     state: HostState::Bytes(data, _),
