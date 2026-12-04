@@ -13966,6 +13966,25 @@ fn focused_edit_text(vm: &Vm, h: u32, depth: usize) -> Option<u32> {
     None
 }
 
+fn first_edit_text(vm: &Vm, h: u32, depth: usize) -> Option<u32> {
+    if depth > 40 || pint(vm, h, P_VIS) != 0 {
+        return None;
+    }
+    if is_edit_text(vm, h) {
+        return Some(h);
+    }
+    for c in children(vm, h) {
+        if let V::Ref(ch) = c {
+            if ch != 0 && ch != h {
+                if let Some(v) = first_edit_text(vm, ch, depth + 1) {
+                    return Some(v);
+                }
+            }
+        }
+    }
+    None
+}
+
 /// Route a host key event into the top-most dex view root. Compose
 /// overrides `dispatchKeyEvent` and performs focus/key-input traversal
 /// internally; classic views can override the same method.
@@ -14151,10 +14170,26 @@ pub(crate) fn dispatch_key(
     // InputConnection implementation for `input_view` to discover. Give
     // the focused editor the same visible editing behavior for host text
     // keys; `getText` already reads P_TEXT in this runtime.
-    let focused_edit = key_scan_roots(vm)
+    let mut focused_edit = key_scan_roots(vm)
         .iter()
         .rev()
         .find_map(|r| focused_edit_text(vm, *r, 0));
+    if focused_edit.is_none() {
+        // Forms whose focus chain never engaged (hit positions that miss
+        // a compressed material layout, or apps relying on the window's
+        // initial focus) otherwise swallow every key. Android hands the
+        // first focusable view focus when a window without touch-mode
+        // interaction gains focus; falling back to the first editable in
+        // tree order is the closest useful approximation and strictly
+        // better than dropping input on the floor.
+        focused_edit = key_scan_roots(vm)
+            .iter()
+            .rev()
+            .find_map(|r| first_edit_text(vm, *r, 0));
+        if let Some(fe) = focused_edit {
+            pseudo_set(vm, fe, P_FOCUSED, V::I32(1));
+        }
+    }
     if crate::dbg_flag("OVELO_KEYDBG") {
         eprintln!("[keydbg] scan a{action} code{keycode} focused_edit={focused_edit:?}");
     }
