@@ -1661,6 +1661,126 @@ fn strbuf(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<V>
             Some(Some(V::I32(i.map(|x| t[..x].encode_utf16().count() as i32).unwrap_or(-1))))
         }
         "ensureCapacity" => Some(None),
+        "codePointAt" | "codePointBefore" | "codePointCount" | "offsetByCodePoints" => {
+            // Same UTF-16 unit semantics as the String surface — the
+            // buffer content decides, surrogate pairs combine.
+            let b = s(vm, h).unwrap_or_default();
+            let units: Vec<u16> = b.encode_utf16().collect();
+            let n = units.len();
+            let idx = i32v(args.get(1).copied().unwrap_or(V::I32(0)));
+            match name {
+                "codePointAt" => {
+                    if idx < 0 || idx as usize >= n {
+                        return Err(vm.throw_builtin(
+                            "Ljava/lang/IndexOutOfBoundsException;",
+                            &format!("index {idx}, length {n}"),
+                        ));
+                    }
+                    let u = units[idx as usize];
+                    let cp = if (0xD800..0xDC00).contains(&u)
+                        && units.get(idx as usize + 1).is_some_and(|l| (0xDC00..0xE000).contains(l))
+                    {
+                        let l = units[idx as usize + 1] as u32;
+                        0x10000 + (((u as u32) - 0xD800) << 10) + (l - 0xDC00)
+                    } else {
+                        u as u32
+                    };
+                    Some(Some(V::I32(cp as i32)))
+                }
+                "codePointBefore" => {
+                    if idx <= 0 || idx as usize > n {
+                        return Err(vm.throw_builtin(
+                            "Ljava/lang/IndexOutOfBoundsException;",
+                            &format!("index {idx}, length {n}"),
+                        ));
+                    }
+                    let u = units[idx as usize - 1];
+                    let cp = if (0xDC00..0xE000).contains(&u)
+                        && idx >= 2
+                        && (0xD800..0xDC00).contains(&units[idx as usize - 2])
+                    {
+                        let hh = units[idx as usize - 2] as u32;
+                        0x10000 + ((hh - 0xD800) << 10) + ((u as u32) - 0xDC00)
+                    } else {
+                        u as u32
+                    };
+                    Some(Some(V::I32(cp as i32)))
+                }
+                "codePointCount" => {
+                    let start = idx.max(0) as usize;
+                    let end = i32v(args.get(2).copied().unwrap_or(V::I32(0))).max(0) as usize;
+                    if start > end || end > n {
+                        return Err(vm.throw_builtin(
+                            "Ljava/lang/IndexOutOfBoundsException;",
+                            &format!("start {start}, end {end}, length {n}"),
+                        ));
+                    }
+                    let mut count = 0i32;
+                    let mut i = start;
+                    while i < end {
+                        count += 1;
+                        let u = units[i];
+                        if (0xD800..0xDC00).contains(&u)
+                            && i + 1 < end
+                            && (0xDC00..0xE000).contains(&units[i + 1])
+                        {
+                            i += 1;
+                        }
+                        i += 1;
+                    }
+                    Some(Some(V::I32(count)))
+                }
+                _ => {
+                    // offsetByCodePoints(index, codePointOffset) —
+                    // walk scalar-wise from a valid unit index.
+                    let off = i32v(args.get(2).copied().unwrap_or(V::I32(0)));
+                    if idx < 0 || idx as usize > n {
+                        return Err(vm.throw_builtin(
+                            "Ljava/lang/IndexOutOfBoundsException;",
+                            &format!("index {idx}, length {n}"),
+                        ));
+                    }
+                    let mut pos = idx as usize;
+                    let mut remaining = off;
+                    while remaining != 0 {
+                        if remaining > 0 {
+                            if pos >= n {
+                                return Err(vm.throw_builtin(
+                                    "Ljava/lang/IndexOutOfBoundsException;",
+                                    &format!("offset walk past length {n}"),
+                                ));
+                            }
+                            let u = units[pos];
+                            pos += 1;
+                            if (0xD800..0xDC00).contains(&u)
+                                && pos < n
+                                && (0xDC00..0xE000).contains(&units[pos])
+                            {
+                                pos += 1;
+                            }
+                            remaining -= 1;
+                        } else {
+                            if pos == 0 {
+                                return Err(vm.throw_builtin(
+                                    "Ljava/lang/IndexOutOfBoundsException;",
+                                    "offset walk before start".to_string().as_str(),
+                                ));
+                            }
+                            pos -= 1;
+                            let u = units[pos];
+                            if (0xDC00..0xE000).contains(&u)
+                                && pos > 0
+                                && (0xD800..0xDC00).contains(&units[pos - 1])
+                            {
+                                pos -= 1;
+                            }
+                            remaining += 1;
+                        }
+                    }
+                    Some(Some(V::I32(pos as i32)))
+                }
+            }
+        }
         "reverse" => {
             if let Some(Obj::Host {
                 state: HostState::StrBuf(b),
@@ -5902,6 +6022,33 @@ mod strbuf_utf16_tests {
         }
         // out of range throws
         assert!(strbuf(&mut vm, "charAt", "", &[V::Ref(h), V::I32(4)]).is_err());
+    }
+
+    #[test]
+    fn strbuf_codepoint_family_counts_scalars() {
+        let (mut vm, h) = vm_with_sb("a\u{1F3B2}b");
+        // codePointAt(1) combines the surrogate pair into U+1F3B2.
+        match strbuf(&mut vm, "codePointAt", "", &[V::Ref(h), V::I32(1)]) {
+            Ok(Some(Some(V::I32(0x1F3B2)))) => {}
+            _ => panic!("codePointAt(1) must combine the pair"),
+        }
+        // codePointBefore(3) — the unit at 2 is the low surrogate, so
+        // the combined pair is returned.
+        match strbuf(&mut vm, "codePointBefore", "", &[V::Ref(h), V::I32(3)]) {
+            Ok(Some(Some(V::I32(0x1F3B2)))) => {}
+            _ => panic!("codePointBefore(3) must combine the pair"),
+        }
+        // codePointCount(0, 4) — 3 scalars over 4 units.
+        match strbuf(&mut vm, "codePointCount", "", &[V::Ref(h), V::I32(0), V::I32(4)]) {
+            Ok(Some(Some(V::I32(3)))) => {}
+            _ => panic!("codePointCount must count scalars"),
+        }
+        // offsetByCodePoints(0, 2) — two scalars in lands past the
+        // emoji at unit index 3.
+        match strbuf(&mut vm, "offsetByCodePoints", "", &[V::Ref(h), V::I32(0), V::I32(2)]) {
+            Ok(Some(Some(V::I32(3)))) => {}
+            _ => panic!("offsetByCodePoints must walk scalars"),
+        }
     }
 
     #[test]
