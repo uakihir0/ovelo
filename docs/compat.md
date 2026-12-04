@@ -1447,3 +1447,13 @@ reads it, interrupted() read-and-clears per contract, and sleep
 raises InterruptedException on entry when set. Regression test pins
 per-thread isolation, read-and-clear, and the sleep throw. 125/125
 dexrt green, canonical pixels maintained.
+
+## Instant sub-second precision (correctness)
+
+getNano answered constant 0, toString dropped the fractional second,
+and ofEpochSecond's nano adjustment was ignored — sub-second instants
+collapsed in ordering and round trips. getNano now derives the
+millisecond remainder with positive-even-pre-epoch floor semantics,
+toString prints the fraction when nonzero, and the nano adjustment
+contributes its millisecond part. 127/127 dexrt green, canonical
+pixels maintained.
