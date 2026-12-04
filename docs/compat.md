@@ -1356,3 +1356,16 @@ closes the string-indexing fast-path sweep: every measured hot op in
 `lang::string_call` (the largest leaf family in the startup profile)
 now runs without encode passes on ASCII input. 115/115 dexrt green,
 canonical pixels maintained.
+
+## String fast-path sweep: measured startup impact (perf evidence)
+
+Re-profiled startup after the ASCII fast-path sweep
+(charAt/substring/codePointAt/codePointBefore/indexOf/lastIndexOf/
+regionMatches): `lang::string_call` — previously the largest single
+leaf in the startup profile at 157-175 samples — dropped out of the
+top leaf entries entirely (below the ~36-sample cutoff). The remaining
+top leaves are the interpreter loop itself (`step`/`exec`),
+`dbg_flag`'s thread-local access machinery (~74 samples, sub-1%),
+and `DexFile::string_rc` interning (~58 samples, inherent decode
+cost). This closes the string-op perf line on evidence: no further
+material micro-optimization remains in this family.
