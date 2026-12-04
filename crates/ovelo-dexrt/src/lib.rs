@@ -90,7 +90,7 @@ pub(crate) fn day_mode() -> bool {
                 .output()
                 .map(|o| String::from_utf8_lossy(&o.stdout).contains("Dark"))
                 .unwrap_or(false);
-            return !dark;
+            !dark
         }
         #[cfg(not(target_os = "macos"))]
         {
@@ -414,6 +414,13 @@ pub struct Vm {
     pub(crate) char_cache: [u32; 128],
     pub(crate) long_cache: [u32; 256],
     pub(crate) int_cache: [u32; 1153],
+    /// Intern table for boxed integers outside the array fast-path
+    /// range: distinct values are finite in practice while repeated
+    /// boxing of the same out-of-range value (ids, coordinates,
+    /// timestamps) dominated the heap census. Interning only widens
+    /// `==` beyond the JVM-mandated range, which correct code cannot
+    /// rely on being false.
+    pub(crate) int_intern: std::collections::HashMap<i32, u32>,
     /// Attached `TextClock` views that tick — refreshed once per
     /// `drain_runnables` pass (AOSP ticks them per postDelayed).
     pub clock_views: Vec<u32>,
@@ -1306,6 +1313,7 @@ impl Vm {
             char_cache: [0; 128],
             long_cache: [0; 256],
             int_cache: [0; 1153],
+            int_intern: std::collections::HashMap::new(),
             clock_views: Vec::new(),
             toast_overlays: Vec::new(),
             apk_res: None,
@@ -3407,6 +3415,7 @@ impl Vm {
         roots.extend(self.char_cache.into_iter().filter(|h| *h != 0));
         roots.extend(self.long_cache.into_iter().filter(|h| *h != 0));
         roots.extend(self.int_cache.into_iter().filter(|h| *h != 0));
+        roots.extend(self.int_intern.values().copied());
         roots.extend(self.activity_back.iter().copied());
         roots.extend(self.provider_authorities.values().copied());
         roots.extend(self.activity_callers.keys().copied());
@@ -3639,6 +3648,18 @@ impl Vm {
                 }
                 let mut v: Vec<_> = counts.into_iter().collect();
                 v.sort_by_key(|(_, c)| std::cmp::Reverse(*c));
+                let mut hostint = 0usize;
+                let mut instint = 0usize;
+                for o in self.heap.iter_objs() {
+                    match o {
+                        Obj::Host { desc, .. } if desc == "Ljava/lang/Integer;" => hostint += 1,
+                        Obj::Instance { class_idx, .. } => {
+                            if self.type_desc_of(*class_idx as u64).map(|d| d == "Ljava/lang/Integer;").unwrap_or(false) { instint += 1; }
+                        }
+                        _ => {}
+                    }
+                }
+                eprintln!("[heapcensus] integer split host={hostint} instance={instint} interned={}", self.int_intern.len());
                 let interesting: Vec<_> = v
                     .iter()
                     .filter(|(d, _)| {

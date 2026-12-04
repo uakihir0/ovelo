@@ -574,8 +574,14 @@ pub(crate) fn boxed_integer(vm: &mut Vm, value: i32) -> V {
             vm.int_cache[idx] = h;
         }
         v
+    } else if let Some(&h) = vm.int_intern.get(&value) {
+        V::Ref(h)
     } else {
-        host(vm, "Ljava/lang/Integer;", HostState::Slot(V::I32(value)))
+        let v = host(vm, "Ljava/lang/Integer;", HostState::Slot(V::I32(value)));
+        if let V::Ref(h) = v {
+            vm.int_intern.insert(value, h);
+        }
+        v
     }
 }
 
