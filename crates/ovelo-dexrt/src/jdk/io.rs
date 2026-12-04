@@ -4584,6 +4584,81 @@ fn parse_date_pattern_lenient(pat: &str, text: &str, lenient: bool) -> Option<i6
 // ---------------------------------------------------------------------
 // java.text.Format family
 
+/// DecimalFormat number formatting — the positive/negative subpattern
+/// split, grouping separators, min/max integer/fraction digits. Android
+/// UIs render counters and sizes through `new DecimalFormat("#,###")`
+/// et al; without it the raw digits leak through.
+fn decimal_format(pat: &str, v: f64) -> Option<String> {
+    if !v.is_finite() {
+        return Some(if v.is_nan() { "NaN".into() } else { "∞".into() });
+    }
+    let (pos, neg) = match pat.split_once(';') {
+        Some((p, n)) => (p, Some(n)),
+        None => (pat, None),
+    };
+    let neg_val = v.is_sign_negative() && v != 0.0;
+    let sub = if neg_val { neg.unwrap_or(pos) } else { pos };
+    // prefix/suffix are the non-digit-pattern runs around the 0/#/. core.
+    let core_start = sub.find(['0', '#', '.'])?;
+    let core_end = sub.rfind(['0', '#', '.'])? + 1;
+    let (prefix, core, suffix) = (&sub[..core_start], &sub[core_start..core_end], &sub[core_end..]);
+    let (int_part, frac_part) = match core.split_once('.') {
+        Some((i, f)) => (i, f),
+        None => (core, ""),
+    };
+    let max_frac = frac_part.chars().filter(|c| *c == '0' || *c == '#').count();
+    let min_frac = frac_part.chars().filter(|c| *c == '0').count();
+    let min_int = int_part.chars().filter(|c| *c == '0').count();
+    // grouping size: distance between the last two separators in the int part
+    let group_positions: Vec<usize> = int_part
+        .char_indices()
+        .filter(|(_, c)| *c == ',')
+        .map(|(i, _)| i)
+        .collect();
+    let grouping = if group_positions.is_empty() {
+        0
+    } else {
+        let last = *group_positions.last().unwrap();
+        int_part.chars().filter(|c| *c == '0' || *c == '#').count()
+            - int_part[..last].chars().filter(|c| *c == '0' || *c == '#').count()
+    };
+    let mag = v.abs();
+    let mut text = format!("{mag:.max_frac$}");
+    if let Some((i, f)) = text.split_once('.') {
+        let mut f = f.to_string();
+        while f.len() > min_frac && f.ends_with('0') {
+            f.pop();
+        }
+        text = if f.is_empty() || max_frac == 0 {
+            i.to_string()
+        } else {
+            format!("{i}.{f}")
+        };
+    }
+    let (int_digits, frac_digits) = match text.split_once('.') {
+        Some((i, f)) => (i.to_string(), format!(".{f}")),
+        None => (text.clone(), String::new()),
+    };
+    let mut int_digits = int_digits;
+    while int_digits.len() < min_int {
+        int_digits.insert(0, '0');
+    }
+    if grouping > 0 && int_digits.len() > grouping {
+        let mut out = String::new();
+        let n = int_digits.len();
+        for (k, ch) in int_digits.chars().enumerate() {
+            let remaining = n - k;
+            if k > 0 && grouping > 0 && remaining % grouping == 0 {
+                out.push(',');
+            }
+            out.push(ch);
+        }
+        int_digits = out;
+    }
+    let sign = if neg_val && neg.is_none() { "-" } else { "" };
+    Some(format!("{sign}{prefix}{int_digits}{frac_digits}{suffix}"))
+}
+
 fn format_call(vm: &mut Vm, name: &str, args: &[V]) -> Result<Option<Option<V>>, crate::E> {
     fn set_pattern(vm: &mut Vm, this: u32, pat: String) {
         if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(this) {
@@ -4647,8 +4722,45 @@ fn format_call(vm: &mut Vm, name: &str, args: &[V]) -> Result<Option<Option<V>>,
                 };
                 Some(Some(jstr(vm, &text)))
             } else {
-                let t = v_to_s(vm, *args.get(1).unwrap_or(&V::Ref(0)));
-                Some(Some(jstr(vm, &t)))
+                // DecimalFormat.format(number) — apply the pattern when
+                // the receiver is a number formatter with one.
+                let num_fmt = match args.first().copied() {
+                    Some(V::Ref(this)) => match vm.heap.get(this) {
+                        Some(Obj::Host { desc, .. }) => {
+                            desc_is_a(desc, "Ljava/text/NumberFormat;")
+                                || desc_is_a(desc, "Ljava/text/DecimalFormat;")
+                        }
+                        _ => false,
+                    },
+                    _ => false,
+                };
+                let pat = match args.first().copied() {
+                    Some(V::Ref(this)) if num_fmt => pattern_of(vm, this),
+                    _ => None,
+                };
+                let num = match args.get(1) {
+                    Some(V::F64(f)) => Some(*f),
+                    Some(V::F32(f)) => Some(*f as f64),
+                    Some(V::I32(i)) => Some(*i as f64),
+                    Some(V::I64(l)) => Some(*l as f64),
+                    Some(V::Ref(h)) if *h != 0 => slot_of(vm, *h).map(f64v),
+                    _ => None,
+                };
+                match (num, pat) {
+                    (Some(x), Some(p)) if !p.is_empty() && p.contains(['0', '#']) => {
+                        match decimal_format(&p, x) {
+                            Some(text) => Some(Some(jstr(vm, &text))),
+                            None => {
+                                let t = v_to_s(vm, *args.get(1).unwrap_or(&V::Ref(0)));
+                                Some(Some(jstr(vm, &t)))
+                            }
+                        }
+                    }
+                    _ => {
+                        let t = v_to_s(vm, *args.get(1).unwrap_or(&V::Ref(0)));
+                        Some(Some(jstr(vm, &t)))
+                    }
+                }
             }
         }
         "parse" => {
