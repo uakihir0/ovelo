@@ -3179,13 +3179,61 @@ pub(crate) fn call(
                     Some(Some(V::Ref(0)))
                 }
             }
-            "insert" | "call" | "openFile" | "getStreamTypes" | "loadThumbnail" => {
+            "insert" => {
+                // Route mutations to the registered guest provider, the
+                // same way query/getType already dispatch.
+                let uri_v = args.get(1).copied().unwrap_or(V::Ref(0));
+                let uri = sv(vm, uri_v).unwrap_or_default();
+                let authority = uri
+                    .strip_prefix("content://")
+                    .and_then(|rest| rest.split('/').next())
+                    .unwrap_or("");
+                if let Some(ph) = vm.provider_authorities.get(authority).copied() {
+                    let values = args.get(2).copied().unwrap_or(V::Ref(0));
+                    let out = vm.call_virtual_rt(ph, "insert", &[uri_v, values])?;
+                    Some(Some(out.unwrap_or(V::Ref(0))))
+                } else {
+                    Some(Some(V::Ref(0)))
+                }
+            }
+            "delete" | "update" => {
+                let uri_v = args.get(1).copied().unwrap_or(V::Ref(0));
+                let uri = sv(vm, uri_v).unwrap_or_default();
+                let authority = uri
+                    .strip_prefix("content://")
+                    .and_then(|rest| rest.split('/').next())
+                    .unwrap_or("");
+                if let Some(ph) = vm.provider_authorities.get(authority).copied() {
+                    // delete/update both take (uri, selection, selectionArgs)
+                    // — exactly the resolver args after the resolver handle.
+                    let call_args: Vec<V> = (1..=3)
+                        .map(|i| args.get(i).copied().unwrap_or(V::Ref(0)))
+                        .collect();
+                    let out = vm.call_virtual_rt(ph, name, &call_args)?;
+                    Some(Some(out.unwrap_or(V::I32(0))))
+                } else {
+                    Some(Some(V::I32(0)))
+                }
+            }
+            "bulkInsert" => {
+                let uri_v = args.get(1).copied().unwrap_or(V::Ref(0));
+                let uri = sv(vm, uri_v).unwrap_or_default();
+                let authority = uri
+                    .strip_prefix("content://")
+                    .and_then(|rest| rest.split('/').next())
+                    .unwrap_or("");
+                if let Some(ph) = vm.provider_authorities.get(authority).copied() {
+                    let values = args.get(2).copied().unwrap_or(V::Ref(0));
+                    let out = vm.call_virtual_rt(ph, "bulkInsert", &[uri_v, values])?;
+                    Some(Some(out.unwrap_or(V::I32(0))))
+                } else {
+                    Some(Some(V::I32(0)))
+                }
+            }
+            "call" | "openFile" | "getStreamTypes" | "loadThumbnail" => {
                 Some(Some(V::Ref(0)))
             }
-            "delete"
-            | "update"
-            | "bulkInsert"
-            | "getOutgoingPersistedUriPermissions"
+            "getOutgoingPersistedUriPermissions"
             | "getSyncStatus"
             | "startSync"
             | "requestSync" => Some(Some(V::I32(0))),
@@ -16980,6 +17028,88 @@ mod host_field_tests {
     }
     use ovelo_dex::testdex::*;
     use hashbrown::HashMap;
+
+    #[test]
+    fn content_provider_mutation_routing_reaches_guest_provider() {
+        // Guest provider whose insert returns its uri argument and whose
+        // delete returns 1 — mutations must route through the resolver.
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ltest/Provider;",
+            sup: Some("Landroid/content/ContentProvider;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![
+                M {
+                    name: "insert",
+                    ret: "Landroid/net/Uri;",
+                    params: &["Landroid/net/Uri;", "Landroid/content/ContentValues;"],
+                    is_virtual: true,
+                    regs: 3,
+                    ins: 3,
+                    outs: 0,
+                    insns: vec![0x0111], // return-object v1 (the uri)
+                    tries: vec![],
+                    lits: &[],
+                },
+                M {
+                    name: "delete",
+                    ret: "I",
+                    params: &["Landroid/net/Uri;", "Ljava/lang/String;", "[Ljava/lang/String;"],
+                    is_virtual: true,
+                    regs: 4,
+                    ins: 4,
+                    outs: 0,
+                    insns: vec![0x1012, 0x000f], // const/4 v0,1; return v0
+                    tries: vec![],
+                    lits: &[],
+                },
+            ],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let ph = vm.alloc_instance_raw("Ltest/Provider;").unwrap();
+        vm.provider_authorities.insert("test.auth".into(), ph);
+        let resolver = vm.alloc_host("Landroid/content/ContentResolver;", HostState::Empty);
+        let uri = jstr(&mut vm, "content://test.auth/items");
+        // insert routes and returns the provider's result
+        let r = crate::jdk::call(
+            &mut vm,
+            "Landroid/content/ContentResolver;",
+            "insert",
+            "(Landroid/net/Uri;Landroid/content/ContentValues;)Landroid/net/Uri;",
+            &[V::Ref(resolver), uri, V::Ref(0)],
+        );
+        match r {
+            Ok(Some(Some(v))) if v == uri => {}
+            other => panic!("insert did not route to provider"),
+        }
+        // delete routes and returns the provider's count
+        let r = crate::jdk::call(
+            &mut vm,
+            "Landroid/content/ContentResolver;",
+            "delete",
+            "(Landroid/net/Uri;Ljava/lang/String;[Ljava/lang/String;)I",
+            &[V::Ref(resolver), uri, V::Ref(0), V::Ref(0)],
+        );
+        match r {
+            Ok(Some(Some(V::I32(1)))) => {}
+            other => panic!("delete did not route to provider"),
+        }
+        // unregistered authority falls back without crashing
+        let other_uri = jstr(&mut vm, "content://unknown.auth/x");
+        let r = crate::jdk::call(
+            &mut vm,
+            "Landroid/content/ContentResolver;",
+            "delete",
+            "(Landroid/net/Uri;Ljava/lang/String;[Ljava/lang/String;)I",
+            &[V::Ref(resolver), other_uri, V::Ref(0), V::Ref(0)],
+        );
+        match r {
+            Ok(Some(Some(V::I32(0)))) => {}
+            other => panic!("unregistered authority must yield 0"),
+        }
+    }
 
     #[test]
     fn manifest_meta_data_bundle_per_owner() {
