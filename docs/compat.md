@@ -1947,3 +1947,22 @@ contains real exported JSON.
   failures were self-inflicted by forcing user_version backwards on an
   already-current schema. Remaining unverified: UI-driven task creation
   (blocked by the deferred FAB tap leaf only).
+
+## Exploratory monkey-input robustness (2026-12-05)
+
+40-event random tap sequences against all four apps: zero crashes, zero
+unhandled guest exceptions beyond the known-healthy set (tasks.org's
+entitlement FileNotFound is app-handled; MF's Shizuku
+InvocationTargetException is the correct-negative ServiceManager
+absence the app expects and handles). sudoku/K-9 produce no exception
+output at all under monkey input.
+
+Closed investigation state: DAO reads/writes incl. TEXT round-trip
+correctly through the JNI-emulated bundled sqlite driver; backup export
+produces real content; the Room schema version (98) matches the
+installed APK exactly; reactive invalidation flows execute. Residual
+unexplained anomaly (benign, no user-facing impact identified):
+anonymous migration-object constructors repeat (MIGRATION_35_36$1 init
+x30 in one run) suggesting object initialization re-entry in some
+path — clinit once-semantics is micro-test-verified, so the repetition
+source is unidentified; deprioritized.
