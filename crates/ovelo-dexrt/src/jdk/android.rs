@@ -16752,6 +16752,39 @@ mod host_field_tests {
     use ovelo_dex::testdex::*;
     use hashbrown::HashMap;
 
+    // Regression test for the parseColor strictness fix: malformed hex
+    // threw away the error and returned opaque black, making broken
+    // color state invisible. The platform contract throws
+    // IllegalArgumentException; valid forms must keep parsing.
+    #[test]
+    fn parse_color_contract() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Landroid/graphics/Color;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let s = |vm: &mut Vm, t: &str| {
+            let js = crate::jdk::jstr(vm, t);
+            call(vm, "Landroid/graphics/Color;", "parseColor", "(Ljava/lang/String;)I", &[js])
+        };
+        match s(&mut vm, "#ff0000") {
+            Ok(Some(Some(V::I32(c)))) => assert_eq!(c as u32, 0xffff0000),
+            _ => panic!("valid RRGGBB must parse"),
+        }
+        match s(&mut vm, "green") {
+            Ok(Some(Some(V::I32(c)))) => assert_eq!(c as u32, 0xff008800),
+            _ => panic!("named color must parse"),
+        }
+        assert!(s(&mut vm, "#xyzxyz").is_err(), "bad digits must throw");
+        assert!(s(&mut vm, "#12345").is_err(), "bad width must throw");
+        assert!(s(&mut vm, "notacolor").is_err(), "unknown name must throw");
+    }
+
     // Regression test for the Host-object field-storage fix: framework
     // classes instantiate as Obj::Host, and dex iput writes land in the
     // Host variant's field map. Readers that only matched Obj::Instance
