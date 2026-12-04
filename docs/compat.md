@@ -704,3 +704,12 @@ further symptom-level work.
   reports failure as a null return per contract.
 - Regression tests pin the Collator round-trip and PRIMARY/TERTIARY
   compare semantics (72/72).
+
+### 2026-12-04 object-typed guard-lie round-trips
+- `ObjectAnimator.setInterpolator`, `Cursor` extras/notificationUri,
+  `LayoutInflater` factory/factory2/filter, and security `Provider`
+  properties (key-hashed per-instance storage) now round-trip through
+  pseudo-slots. The setter-noop/constant-null-getter audit sweep now
+  reports zero remaining pairs across the jdk surface; URLConnection
+  request properties are deliberately left write-only (no HTTP backend
+  consumes them).
