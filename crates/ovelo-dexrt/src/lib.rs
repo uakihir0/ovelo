@@ -573,6 +573,11 @@ pub struct Vm {
     /// `midx` → `(params)ret` signature — the unresolved/builtin dispatch
     /// path re-decoded the proto's full param list on every invoke.
     proto_sig_cache: std::cell::RefCell<HashMap<GIdx, String>>,
+    /// Memoized `find_method_by_sig` answers — dex class tables are
+    /// immutable after load, and layout/draw walks re-query the same
+    /// signatures every frame; without the cache each lookup allocates
+    /// a fresh String per method in the class while comparing names.
+    bysig_cache: std::cell::RefCell<HashMap<(String, String, String), Option<GIdx>>>,
     /// const-string handle by global dex-local string index.
     str_const_cache: std::cell::RefCell<HashMap<GIdx, u32>>,
     /// Bumped by every `pseudo_set` — lets the host render/layout
@@ -1429,6 +1434,7 @@ impl Vm {
             assignable_desc_cache: std::cell::RefCell::new(HashMap::new()),
             typevar_cache: std::cell::RefCell::new(HashMap::new()),
             proto_sig_cache: std::cell::RefCell::new(HashMap::new()),
+            bysig_cache: std::cell::RefCell::new(HashMap::new()),
             str_const_cache: std::cell::RefCell::new(HashMap::new()),
             view_gen: 0,
             draw_gen: 0,
@@ -4884,28 +4890,34 @@ impl Vm {
         name: &str,
         params: &[&str],
     ) -> Result<Option<GIdx>> {
-        let Some(&(di, def_i)) = self.defs.get(class_desc) else {
-            return Ok(None);
-        };
-        let d = &self.dexes[di];
-        let def = &d.class_defs()[def_i];
-        let cd = d.class_data_rc(def)?;
-        for m in cd.direct_methods.iter().chain(cd.virtual_methods.iter()) {
-            let mid = d.method(m.method_idx)?;
-            if d.string(mid.name_idx)? != name {
-                continue;
-            }
-            let p = d.proto(mid.proto_idx as u32)?;
-            let got: Vec<String> = d
-                .proto_params(p)?
-                .iter()
-                .filter_map(|t| d.type_descriptor(*t as u32).ok())
-                .collect();
-            if got.iter().map(String::as_str).eq(params.iter().copied()) {
-                return Ok(Some(gx(di, m.method_idx)));
+        let key = (class_desc.to_string(), name.to_string(), params.join("\x1f"));
+        if let Some(hit) = self.bysig_cache.borrow().get(&key) {
+            return Ok(*hit);
+        }
+        let mut answer = None;
+        if let Some(&(di, def_i)) = self.defs.get(class_desc) {
+            let d = &self.dexes[di];
+            let def = &d.class_defs()[def_i];
+            let cd = d.class_data_rc(def)?;
+            for m in cd.direct_methods.iter().chain(cd.virtual_methods.iter()) {
+                let mid = d.method(m.method_idx)?;
+                if d.string(mid.name_idx)? != name {
+                    continue;
+                }
+                let p = d.proto(mid.proto_idx as u32)?;
+                let got: Vec<String> = d
+                    .proto_params(p)?
+                    .iter()
+                    .filter_map(|t| d.type_descriptor(*t as u32).ok())
+                    .collect();
+                if got.iter().map(String::as_str).eq(params.iter().copied()) {
+                    answer = Some(gx(di, m.method_idx));
+                    break;
+                }
             }
         }
-        Ok(None)
+        self.bysig_cache.borrow_mut().insert(key, answer);
+        Ok(answer)
     }
 
     /// Walk `class_idx`'s superclass chain for a signature-exact
