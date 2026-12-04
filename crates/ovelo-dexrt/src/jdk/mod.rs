@@ -5395,6 +5395,10 @@ pub(crate) fn host_supers(d: &str) -> &'static [&'static str] {
         }
         "Ljava/security/GeneralSecurityException;" => &["Ljava/lang/Exception;", OBJ],
         "Ljava/security/Key;" => &["Ljava/io/Serializable;", OBJ],
+        // JCA: Provider extends Properties — dex provider subclasses
+        // (BouncyCastleProvider) inherit Hashtable/Map operations through
+        // this chain, and the dex-aware family walk needs the link.
+        "Ljava/security/Provider;" => &["Ljava/util/Properties;", "Ljava/util/Hashtable;", OBJ],
         // JLS: SecretKey extends Key; SecretKeySpec implements Key, SecretKey.
         // Modeled as bare Object children, the KDBX writer's check-cast of a
         // SecretKeySpec to java.security.Key failed and killed
