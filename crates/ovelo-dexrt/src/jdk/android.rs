@@ -17317,7 +17317,7 @@ mod host_field_tests {
             &[tmpl, vals],
         );
         match r {
-            Ok(Some(Some(v))) => assert_eq!(sv(&mut vm, v).as_deref(), Some("aXbYZc^d")),
+            Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).as_deref(), Some("aXbYZc^d")),
             _ => panic!("expandTemplate must substitute anchors"),
         }
         // regionMatches: "xxabc" at offset 2 len 3 matches "abc" at 0.

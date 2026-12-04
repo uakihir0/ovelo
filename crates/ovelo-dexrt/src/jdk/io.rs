@@ -4247,7 +4247,7 @@ fn simple_format_impl(vm: &mut Vm, fmt: &str, args: &[V]) -> String {
                     digits
                 }
             }
-            'f' | 'e' | 'g' | 'a' => {
+            'f' | 'e' | 'g' | 'a' | 'E' | 'G' | 'A' => {
                 let f = f64v(match v {
                     V::Ref(h) => slot_of(vm, h).unwrap_or(v),
                     _ => v,
@@ -4257,7 +4257,8 @@ fn simple_format_impl(vm: &mut Vm, fmt: &str, args: &[V]) -> String {
                     .rsplit('.')
                     .next()
                     .and_then(|s| s.parse::<usize>().ok());
-                let t = match (conv, prec) {
+                let lc = conv.to_ascii_lowercase();
+                let t = match (lc, prec) {
                     ('f', Some(p)) => format!("{f:.p$}"),
                     ('f', None) => format!("{f:.6}"),
                     // Java `%e` is `d.dddddde±XX` — default precision 6,
@@ -4279,25 +4280,34 @@ fn simple_format_impl(vm: &mut Vm, fmt: &str, args: &[V]) -> String {
                     // trailing zeros stripped.
                     ('g', _) => {
                         let pr = prec.unwrap_or(6).max(1);
-                        if f == 0.0 || !f.is_finite() {
-                            format!("{f:.1}")
+                        if f.is_nan() {
+                            "NaN".to_string()
+                        } else if !f.is_finite() {
+                            if f < 0.0 { "-Infinity".to_string() } else { "Infinity".to_string() }
+                        } else if f == 0.0 {
+                            // Java prints zero with precision significant
+                            // digits: `%g` of 0.0 is "0.00000".
+                            let zeros = "0".repeat(pr - 1);
+                            let sign = if f.is_sign_negative() { "-" } else { "" };
+                            format!("{sign}0.{zeros}")
                         } else {
                             let exp = f.abs().log10().floor() as i32;
+                            // Java keeps trailing zeros in %g output —
+                            // precision counts significant digits exactly,
+                            // unlike C's %g which strips them.
                             let mut body = if exp < -4 || exp >= pr as i32 {
                                 let raw = format!("{:.*e}", pr - 1, f);
                                 match raw.split_once('e') {
                                     Some((m, x)) => {
                                         let xi: i32 = x.parse().unwrap_or(0);
                                         let sign = if xi < 0 { '-' } else { '+' };
-                                        let m = m.trim_end_matches('0').trim_end_matches('.');
                                         format!("{m}e{sign}{:02}", xi.abs())
                                     }
                                     None => raw,
                                 }
                             } else {
                                 let decimals = (pr as i32 - 1 - exp).max(0) as usize;
-                                let d = format!("{f:.decimals$}");
-                                d.trim_end_matches('0').trim_end_matches('.').to_string()
+                                format!("{f:.decimals$}")
                             };
                             if body == "-0" {
                                 body = "0".into();
@@ -4326,6 +4336,13 @@ fn simple_format_impl(vm: &mut Vm, fmt: &str, args: &[V]) -> String {
                         }
                     }
                     _ => fmt_f64(f),
+                };
+                // Java's uppercase conversions (%E/%G/%A) uppercase the
+                // whole body — mantissa digits, exponent marker and hex.
+                let t = if conv.is_ascii_uppercase() {
+                    t.to_uppercase()
+                } else {
+                    t
                 };
                 // bare width space-pads right-aligned, `0` flag zero-pads
                 // (`%8.2f` / `%08.2f`) — columnar numeric output relies on it
@@ -10166,6 +10183,46 @@ mod format_tests {
             "2023-11-14 22:13:20"
         );
         assert_eq!(simple_format(&mut vm, "%d", &[V::I32(42)]), "42");
+    }
+
+    // `%g` edge cases: zero renders with precision significant digits,
+    // NaN/Infinity are named, uppercase conversions uppercase the whole
+    // body, and `%n` consumes no argument.
+    #[test]
+    fn format_g_edges_and_uppercase_variants() {
+        let c = ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        };
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[c]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        assert_eq!(simple_format(&mut vm, "%g", &[V::F64(0.0)]), "0.00000");
+        assert_eq!(simple_format(&mut vm, "%g", &[V::F64(-0.0)]), "-0.00000");
+        assert_eq!(simple_format(&mut vm, "%.2g", &[V::F64(0.0)]), "0.0");
+        assert_eq!(simple_format(&mut vm, "%g", &[V::F64(f64::NAN)]), "NaN");
+        assert_eq!(
+            simple_format(&mut vm, "%g", &[V::F64(f64::INFINITY)]),
+            "Infinity"
+        );
+        assert_eq!(
+            simple_format(&mut vm, "%g", &[V::F64(f64::NEG_INFINITY)]),
+            "-Infinity"
+        );
+        // uppercase variants exist and uppercase the body
+        assert_eq!(simple_format(&mut vm, "%E", &[V::F64(12345.678)]), "1.234568E+04");
+        assert_eq!(simple_format(&mut vm, "%G", &[V::F64(0.0000123)]), "1.23000E-05");
+        assert!(simple_format(&mut vm, "%A", &[V::F64(1.0)]).starts_with("0X1.0P"));
+        // `%n` consumes no argument: the following %d still reads arg 0.
+        assert_eq!(simple_format(&mut vm, "%n%d", &[V::I32(7)]), "\n7");
+        // scientific-switch edges: exp >= precision goes scientific
+        assert_eq!(simple_format(&mut vm, "%g", &[V::F64(1234567.0)]), "1.23457e+06");
+        assert_eq!(simple_format(&mut vm, "%g", &[V::F64(0.0001)]), "0.000100000");
+        assert_eq!(simple_format(&mut vm, "%g", &[V::F64(0.001)]), "0.00100000");
     }
 }
 

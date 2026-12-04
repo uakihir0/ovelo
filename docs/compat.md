@@ -868,3 +868,12 @@ further symptom-level work.
   divergence is the absence of GC (87k-105k idle objects accumulate
   permanently: Integer 15.2k interned-dominated, Iterator 5.3k, Pair
   4.4k-13k, IntRange 4.3k-12.9k). GC is the recorded structural fix.
+
+### %g/%E/%G/%A format conversion completion (2026-12-04)
+`%g` now matches Java exactly: zero renders with precision significant digits
+(`%g` of 0.0 is `0.00000`), NaN/Infinity are named, and trailing zeros are
+kept (Java, unlike C, does not strip them). Uppercase variants `%E`/`%G`/`%A`
+existed as no-ops falling through to the raw-value fallback — they now
+uppercase the whole body. `%n` was verified to emit `\n` without consuming
+an argument. Regression test `format_g_edges_and_uppercase_variants` pins
+zero/±0/precision/scientific-switch edges plus `%n` non-consumption.
