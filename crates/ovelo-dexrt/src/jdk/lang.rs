@@ -674,7 +674,13 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
                     },
                     _ => Vec::new(),
                 };
-                String::from_utf8_lossy(&bytes).into_owned()
+                let cs = args
+                    .iter()
+                    .skip(2)
+                    .rev()
+                    .find_map(|v| sv(vm, *v))
+                    .unwrap_or_else(|| "UTF-8".to_string());
+                charset_decode(&bytes, &cs)
             }
             "Ljava/lang/String;" | "Ljava/lang/StringBuilder;" | "Ljava/lang/StringBuffer;" => {
                 sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))).unwrap_or_default()
@@ -1121,7 +1127,14 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
         "isBlank" => Some(V::I32(t.trim().is_empty() as i32)),
         "repeat" => Some(jdynstr(vm, &t.repeat(i32v(args[1]).max(0) as usize))),
         "getBytes" => {
-            let bs: Vec<V> = t.bytes().map(|b| V::I32(b as i8 as i32)).collect();
+            let cs = args
+                .get(1)
+                .and_then(|v| sv(vm, *v))
+                .unwrap_or_else(|| "UTF-8".to_string());
+            let bs: Vec<V> = charset_encode(&t, &cs)
+                .into_iter()
+                .map(|b| V::I32(b as i8 as i32))
+                .collect();
             Some(arr(vm, "B", bs))
         }
         "toCharArray" => {
@@ -1251,6 +1264,63 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
 /// Indexes past the end clamp to the end; an index splitting a
 /// surrogate pair clamps to the pair boundary (unpaired surrogates
 /// are unrepresentable in the UTF-8 backing).
+/// Standard-charset encode/decode for `String.getBytes`/`new String`.
+/// Android's default is UTF-8; the named charsets callers actually use
+/// are ISO-8859-1, US-ASCII and the UTF-16 family.
+pub(crate) fn charset_encode(t: &str, cs: &str) -> Vec<u8> {
+    match cs.to_ascii_lowercase().replace(['-', '_'], "").as_str() {
+        "iso88591" | "latin1" | "88591" => t.chars().map(|c| {
+            if (c as u32) < 256 { c as u8 } else { b'?' }
+        }).collect(),
+        "usascii" | "ascii" => t.chars().map(|c| {
+            if c.is_ascii() { c as u8 } else { b'?' }
+        }).collect(),
+        "utf16be" => t.encode_utf16().flat_map(|u| u.to_be_bytes()).collect(),
+        "utf16le" => t.encode_utf16().flat_map(|u| u.to_le_bytes()).collect(),
+        "utf16" => {
+            let mut out = vec![0xFE, 0xFF];
+            out.extend(t.encode_utf16().flat_map(|u| u.to_be_bytes()));
+            out
+        }
+        _ => t.as_bytes().to_vec(),
+    }
+}
+
+pub(crate) fn charset_decode(bytes: &[u8], cs: &str) -> String {
+    let norm = cs.to_ascii_lowercase().replace(['-', '_'], "");
+    match norm.as_str() {
+        "iso88591" | "latin1" | "88591" => {
+            bytes.iter().map(|&b| b as char).collect()
+        }
+        "usascii" | "ascii" => bytes
+            .iter()
+            .map(|&b| if b < 0x80 { b as char } else { '\u{FFFD}' })
+            .collect(),
+        "utf16be" | "utf16le" | "utf16" => {
+            let mut little = norm == "utf16le";
+            let mut bs: &[u8] = bytes;
+            if norm == "utf16" && bs.len() >= 2 {
+                if bs[0] == 0xFE && bs[1] == 0xFF {
+                    bs = &bs[2..];
+                } else if bs[0] == 0xFF && bs[1] == 0xFE {
+                    bs = &bs[2..];
+                    little = true;
+                }
+            }
+            let units: Vec<u16> = bs
+                .chunks_exact(2)
+                .map(|c| if little {
+                    u16::from_le_bytes([c[0], c[1]])
+                } else {
+                    u16::from_be_bytes([c[0], c[1]])
+                })
+                .collect();
+            String::from_utf16_lossy(&units)
+        }
+        _ => String::from_utf8_lossy(bytes).into_owned(),
+    }
+}
+
 fn u16_lower(u: u16) -> u16 {
     char::from_u32(u as u32)
         .and_then(|c| c.to_lowercase().next())
