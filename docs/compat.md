@@ -1577,3 +1577,11 @@ comparator-aware sort, first-occurrence dedupe, true extremes.
 Multi-element folds returned the stream object itself. Now a real fold
 (seeded/unseeded/empty per contract). 142/142 dexrt green, canonical
 pixels maintained.
+
+## CompletableFuture chains (correctness)
+
+Factories minted never-completing futures; continuations were no-ops
+returning the same future; complete() did not store. Eager factory
+execution, real completion, chained stage propagation. Async deferral
+for pending sources is a documented follow-up. 143/143 dexrt green,
+canonical pixels maintained.
