@@ -1947,3 +1947,74 @@ contains real exported JSON.
   failures were self-inflicted by forcing user_version backwards on an
   already-current schema. Remaining unverified: UI-driven task creation
   (blocked by the deferred FAB tap leaf only).
+
+## Exploratory monkey-input robustness (2026-12-05)
+
+40-event random tap sequences against all four apps: zero crashes, zero
+unhandled guest exceptions beyond the known-healthy set (tasks.org's
+entitlement FileNotFound is app-handled; MF's Shizuku
+InvocationTargetException is the correct-negative ServiceManager
+absence the app expects and handles). sudoku/K-9 produce no exception
+output at all under monkey input.
+
+Closed investigation state: DAO reads/writes incl. TEXT round-trip
+correctly through the JNI-emulated bundled sqlite driver; backup export
+produces real content; the Room schema version (98) matches the
+installed APK exactly; reactive invalidation flows execute. Residual
+unexplained anomaly (benign, no user-facing impact identified):
+anonymous migration-object constructors repeat (MIGRATION_35_36$1 init
+x30 in one run) suggesting object initialization re-entry in some
+path — clinit once-semantics is micro-test-verified, so the repetition
+source is unidentified; deprioritized.
+
+## CORRECTION — the callbackFlow/channel silent-stall leaf is disproven (2026-12-05)
+
+End-to-end tracing of a seeded probe task (tasks.org, direct sqlite insert
+plus caldav_tasks link row) shows every stage of the reactive pipeline
+executing:
+
+- `TaskDao.fetchTasks` runs (6x in a 12 s interaction trace) and
+  `TaskContainer` result-row getters execute — rows materialize.
+- The kotlinx-coroutines channel machinery is hot in both directions:
+  `FlowCollector.emit` 453x, `SendChannel.send` 143x, `Flow.collect` 215x,
+  `AbstractCoroutine.resumeWith` 291x, `Dispatcher.dispatch` 1108x — the
+  channel does not silently stall.
+- Jetpack Compose recomposition fires: `Recomposer.performRecompose` 9x,
+  `CompositionImpl.recompose` 9x, `recordWriteOf` 67x, `invalidate` 174x,
+  `applyChanges` 26x in the same window — state writes propagate to the
+  recomposer.
+- Direct DAO reads return correct data end-to-end: a forced backup export
+  contains the seeded task with its correct TEXT title ("Zzz probe
+  visible").
+
+Yet the task list shows its loading spinner indefinitely and no rows
+appear. Because individual flows emit, collect and recompose, the prime
+suspect is now the flow-COMBINATION layer: the task-list view model combines
+several upstream flows (tasks, tags, filters, preferences), and `combine`
+produces no output until EVERY upstream has emitted at least once. A single
+never-emitting upstream — not a channel stall — leaves the UI in its initial
+loading state forever, exactly matching observations. The compose
+deep-measure blocker (zero-frame dex subtrees) remains the alternative
+suspect for rows that are emitted but laid out at zero size.
+
+Also corrected this round: the canonical tasks.org state depends on the
+local caldav account row in the Room database — deleting the database file
+returns the app to onboarding, and fresh database creation does NOT re-seed
+the account (account creation requires the onboarding interaction).
+`user_version` must stay at the APK's target (98): forcing it backwards
+produces a duplicate-column migration failure storm that breaks rendering.
+
+## tasks.org rendering chain narrowed to measure/placement (2026-12-05, second update)
+
+With the compose owner measure re-drive now enabled by default (the
+re-entrancy exception storm that motivated the OVELO_COMPOSE_REDRIVE gate
+no longer occurs — zero 'layout state' exceptions in identical runs), the
+task list leaves its loading state. Full-chain tracing with a seeded probe
+task shows every upstream stage working: fetchTasks executes, TaskContainer
+rows materialize, AdapterSections construct, view-model state copies 13x
+per interaction, recomposition fires, and LazyList items are composed and
+measured (LazyLayoutMeasuredItem.getPlaceables 16x, getIndex 22x per run).
+The residual failure is in placement/draw: items measure but never appear
+on screen. This is the documented compose measure-chain leaf — the spinner
+variant vs loaded-variant canonical pixel pair (efd489ab / 93383147)
+reflects whether the loading indicator was still up at capture time.
