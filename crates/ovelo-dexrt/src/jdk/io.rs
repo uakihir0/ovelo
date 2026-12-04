@@ -8107,7 +8107,11 @@ fn aes_cbc_crypt(key: &[u8], iv: &[u8], data: &[u8], encrypt: bool) -> Option<Ve
 fn cipher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     Ok(Some(match name {
         "getInstance" => {
-            let transformation = args.get(1).and_then(|v| sv(vm, *v)).unwrap_or_default();
+            // getInstance is STATIC — the transformation string is
+            // args[0]; reading args[1] always yielded an empty
+            // transformation, silently defaulting every request to the
+            // AES-CBC arm regardless of what was asked for.
+            let transformation = args.first().and_then(|v| sv(vm, *v)).unwrap_or_default();
             let upper = transformation.to_ascii_uppercase();
             // Transformations are "ALGORITHM/MODE/PADDING"; only AES-CBC
             // with PKCS5/7 padding is implemented — other modes get a host
