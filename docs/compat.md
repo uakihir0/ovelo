@@ -1481,3 +1481,13 @@ no-op, so wheel-driven date pickers never changed their value. add
 now operates in the calendar's zone wall time; roll wraps within the
 field's range without carrying and clamps the day on month shrink.
 129/129 dexrt green, canonical pixels maintained.
+
+## java.time zone awareness (correctness)
+
+now() factories used the raw UTC instant — LocalDate.now() yielded
+yesterday for hours every day in east-of-Greenwich zones, breaking
+'today' logic — and ZoneId.systemDefault/of carried zero offset so
+ofInstant chains never localized. now() uses host-zone wall time;
+systemDefault carries the live host offset; fixed-offset ids resolve
+into the millis model. 130/130 dexrt green, canonical pixels
+maintained.
