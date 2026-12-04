@@ -9428,8 +9428,26 @@ impl Vm {
                 Ok(Out::Return(v)) => return Ok(v),
                 Err(E::Vm(e)) => {
                     if self.trace_throw {
+                        // Propagating vm errors re-wrap at every frame, so the
+                        // rendered message is a staircase of repeated
+                        // `DEX_UNSUPPORTED [dex_exec] dexrt.invoke.unresolved:`
+                        // prefixes that pushes the actual target out of view.
+                        // Collapse the repetition to the innermost cause.
+                        let raw = e.to_string();
+                        let mut collapsed = raw.clone();
+                        loop {
+                            let n = collapsed.replace(
+                                "dexrt.invoke.unresolved: DEX_UNSUPPORTED [dex_exec] ",
+                                "dexrt.invoke.unresolved: ",
+                            );
+                            let done = n == collapsed;
+                            collapsed = n;
+                            if done {
+                                break;
+                            }
+                        }
                         eprintln!(
-                            "[vmerr] {} +{pc:04x}: {e}",
+                            "[vmerr] {} +{pc:04x}: {collapsed}",
                             self.describe_method(fr.loc.midx)
                         );
                     }
