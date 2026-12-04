@@ -2193,6 +2193,21 @@ impl GuestUi {
                 vm.view_set_frame(h, l - pl, t - pt, l - pl + s.w, t - pt + s.h);
             }
             if let Some(bg) = ovelo_dexrt::pseudo_get(vm, h, ovelo_dexrt::P_BACKGROUND_DRAWABLE) {
+                if dbg_flag("OVELO_TINTDBG") {
+                    if let V::Ref(dh) = bg {
+                        let dc = ovelo_dexrt::pseudo_get(vm, dh, ovelo_dexrt::P_DRAW_COLOR);
+                        let inner = ovelo_dexrt::pseudo_get(vm, dh, ovelo_dexrt::P_DATA);
+                        let ic = match inner {
+                            Some(V::Ref(ii)) if ii != 0 => {
+                                ovelo_dexrt::pseudo_get(vm, ii, ovelo_dexrt::P_DRAW_COLOR)
+                            }
+                            _ => None,
+                        };
+                        if dc.is_some() || ic.is_some() {
+                            eprintln!("[tintdbg] pump view h{h} bg=d{dh} dc={dc:?} inner={inner:?} innerdc={ic:?}");
+                        }
+                    }
+                }
                 let color = match bg {
                     V::Ref(dh) if dh != 0 => {
                         match ovelo_dexrt::pseudo_get(vm, dh, ovelo_dexrt::P_DRAW_COLOR) {
