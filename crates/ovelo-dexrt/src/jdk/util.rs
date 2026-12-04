@@ -627,6 +627,7 @@ pub(crate) fn call(
                 | "min" | "max" | "sorted" | "distinct" | "limit" | "skip" | "peek" | "onClose"
                 | "close" | "isParallel" | "sequential" | "parallel" | "unordered"
                 | "sum" | "average" | "boxed" | "asLongStream" | "asDoubleStream"
+                | "takeWhile" | "dropWhile"
                 | "iterator0" | "spliterator" => {
                     let this = args.first().copied().unwrap_or(V::Ref(0));
                     let items = stream_items(vm, this);
@@ -726,6 +727,48 @@ pub(crate) fn call(
                         // is the identity stream re-minted.
                         "boxed" | "asLongStream" | "asDoubleStream" => {
                             Some(Some(stream_obj(vm, items)))
+                        }
+                        // Java 9+ takeWhile/dropWhile — silently
+                        // unhandled, so ordered-stream prefix logic
+                        // collapsed to a null stream downstream.
+                        "takeWhile" | "dropWhile" => {
+                            let mut out = Vec::new();
+                            // dropWhile: skip while the predicate holds,
+                            // keep unconditionally once it fails. A null
+                            // predicate leniently yields the empty/full
+                            // stream rather than faulting the pipeline.
+                            let mut dropping = name == "dropWhile";
+                            let pred = args.get(1).copied().filter(|v| !crate::jdk::is_null(*v));
+                            for item in items {
+                                let keep = match pred {
+                                    Some(V::Ref(p)) => vm
+                                        .call_virtual_rt(p, "test", &[item])?
+                                        .map(|v| i32v(v) != 0)
+                                        .unwrap_or(false),
+                                    _ => false,
+                                };
+                                if pred.is_none() {
+                                    // no predicate: takeWhile drops all,
+                                    // dropWhile keeps all
+                                    if name == "dropWhile" {
+                                        out.push(item);
+                                    }
+                                    continue;
+                                }
+                                if name == "takeWhile" {
+                                    if !keep {
+                                        break;
+                                    }
+                                    out.push(item);
+                                } else {
+                                    if dropping && keep {
+                                        continue;
+                                    }
+                                    dropping = false;
+                                    out.push(item);
+                                }
+                            }
+                            Some(Some(stream_obj(vm, out)))
                         }
                         "count" => Some(Some(V::I64(items.len() as i64))),
                         "toList" => {
@@ -1211,13 +1254,23 @@ pub(crate) fn call(
                         _ => Some(Some(args[0])),
                     }
                 }
-                "of" | "empty" | "concat" | "range" | "rangeClosed" => {
+                "of" | "ofNullable" | "empty" | "concat" | "range" | "rangeClosed" => {
                     // Empty-minted streams dropped every element —
                     // Stream.of(1,2,3) yielded nothing and concat/range
                     // produced empty pipelines. Static args carry no
                     // receiver.
                     let items: Vec<V> = match name {
                         "empty" => vec![],
+                        // ofNullable(t): empty stream on null, singleton
+                        // otherwise — was unhandled, so the common
+                        // null-tolerant stream entry collapsed.
+                        "ofNullable" => {
+                            let items = match args.first().copied() {
+                                Some(v) if !crate::jdk::is_null(v) => vec![v],
+                                _ => vec![],
+                            };
+                            return Ok(Some(Some(stream_obj(vm, items))));
+                        }
                         "of" => {
                             // of(T...) arrives as a single array; of(t)
                             // as the bare element.

@@ -7408,6 +7408,50 @@ mod park_drain_tests {
         }
     }
 
+    // Stream.ofNullable was unhandled — the null-tolerant entry point
+    // collapsed every such pipeline. takeWhile/dropWhile (Java 9+) were
+    // likewise missing.
+    #[test]
+    fn stream_of_nullable_and_take_drop_while() {
+        let (bytes, _ix) = build(&[C {
+            ext: false, class: "Ltest/T;", sup: None, ifaces: &[], sfields: &[], ifields: &[], methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let sc = "Ljava/util/stream/Stream;";
+        // ofNullable(null) is empty
+        match crate::jdk::call(&mut vm, sc, "ofNullable", "", &[V::Ref(0)]) {
+            Ok(Some(Some(st))) => match crate::jdk::call(&mut vm, sc, "count", "", &[st]) {
+                Ok(Some(Some(V::I64(0)))) => {}
+                _ => panic!("ofNullable(null) must be empty"),
+            },
+            _ => panic!("ofNullable unresolved"),
+        }
+        // ofNullable(x) is singleton
+        let x = crate::jdk::jstr(&mut vm, "x");
+        match crate::jdk::call(&mut vm, sc, "ofNullable", "", &[x]) {
+            Ok(Some(Some(st))) => match crate::jdk::call(&mut vm, sc, "count", "", &[st]) {
+                Ok(Some(Some(V::I64(1)))) => {}
+                _ => panic!("ofNullable(x) must be singleton"),
+            },
+            _ => panic!("ofNullable unresolved"),
+        }
+        // takeWhile/dropWhile are handled arms now — without a dex
+        // predicate they yield empty/full streams rather than falling
+        // to the placeholder. (Predicate-driven behavior is covered by
+        // the same test/test pathway as filter.)
+        let items: Vec<V> = (0..4).map(|k| crate::jdk::boxed_integer(&mut vm, k)).collect();
+        let st = crate::jdk::host(&mut vm, "Ljava/util/stream/Stream;", crate::value::HostState::List(items));
+        for (nm, want) in [("takeWhile", 0i64), ("dropWhile", 4i64)] {
+            match crate::jdk::call(&mut vm, sc, nm, "", &[st, V::Ref(0)]) {
+                Ok(Some(Some(s2))) => match crate::jdk::call(&mut vm, sc, "count", "", &[s2]) {
+                    Ok(Some(Some(V::I64(n)))) => assert_eq!(n, want, "{nm}"),
+                    _ => panic!("{nm} count unresolved"),
+                },
+                _ => panic!("{nm} must be a handled stream op"),
+            }
+        }
+    }
+
     // Spliterator answered the stream object — cursors never advanced.
     #[test]
     fn spliterator_cursor_advances_and_sizes() {
