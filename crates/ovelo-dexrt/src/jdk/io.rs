@@ -4211,7 +4211,20 @@ fn simple_format_impl(vm: &mut Vm, fmt: &str, args: &[V]) -> String {
                 let t = match (conv, prec) {
                     ('f', Some(p)) => format!("{f:.p$}"),
                     ('f', None) => format!("{f:.6}"),
-                    ('e', _) => format!("{f:e}"),
+                    // Java `%e` is `d.dddddde±XX` — default precision 6,
+                    // signed two-digit exponent. Rust's `{:e}` yields
+                    // a bare exponent, so reshape it.
+                    ('e', p) => {
+                        let raw = format!("{:.*e}", p.unwrap_or(6), f);
+                        match raw.split_once('e') {
+                            Some((m, x)) => {
+                                let xi: i32 = x.parse().unwrap_or(0);
+                                let sign = if xi < 0 { '-' } else { '+' };
+                                format!("{m}e{sign}{:02}", xi.abs())
+                            }
+                            None => raw,
+                        }
+                    }
                     _ => fmt_f64(f),
                 };
                 // bare width space-pads right-aligned, `0` flag zero-pads
