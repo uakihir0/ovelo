@@ -11865,6 +11865,44 @@ fn context_call(
                 pseudo_get(vm, this, view::P_ACTIONBAR_CUSTOM).unwrap_or(V::Ref(0)),
             ))
         }
+        "onCreatePanelMenu" => {
+            // AOSP: the panel-menu callback delegates to the options-menu
+            // callback for FEATURE_OPTIONS_PANEL (0) and answers false
+            // otherwise. androidx/appcompat dispatches through this —
+            // unimplemented, the stub answered false and the activity's
+            // whole menu was treated as empty (Material Files hit both
+            // stubs in a scripted drive).
+            let feature = args.get(1).copied().map(i32v).unwrap_or(-1);
+            if feature == 0 {
+                let this = match args.first().copied() {
+                    Some(V::Ref(h)) => h,
+                    _ => 0,
+                };
+                let menu = args.get(2).copied().unwrap_or(V::Ref(0));
+                match vm.call_virtual_rt(this, "onCreateOptionsMenu", &[menu]) {
+                    Ok(Some(v)) => return Ok(Some(Some(v))),
+                    Ok(None) => return Ok(Some(Some(V::I32(1)))),
+                    Err(e) => return Err(e),
+                }
+            }
+            Some(Some(V::I32(0)))
+        }
+        "onPreparePanel" => {
+            let feature = args.get(1).copied().map(i32v).unwrap_or(-1);
+            if feature == 0 {
+                let this = match args.first().copied() {
+                    Some(V::Ref(h)) => h,
+                    _ => 0,
+                };
+                let menu = args.get(3).copied().unwrap_or(V::Ref(0));
+                match vm.call_virtual_rt(this, "onPrepareOptionsMenu", &[menu]) {
+                    Ok(Some(v)) => return Ok(Some(Some(v))),
+                    Ok(None) => return Ok(Some(Some(V::I32(1)))),
+                    Err(e) => return Err(e),
+                }
+            }
+            Some(Some(V::I32(0)))
+        }
         "invalidateOptionsMenu" => {
             let this = match args.first() {
                 Some(V::Ref(h)) => *h,
@@ -17930,6 +17968,59 @@ mod host_field_tests {
     fn raw_fd_of(path: &std::path::Path) -> i32 {
         use std::os::unix::io::IntoRawFd;
         std::fs::File::open(path).unwrap().into_raw_fd()
+    }
+
+    // onCreatePanelMenu/onPreparePanel must delegate to the options-menu
+    // callbacks for feature 0 — unimplemented, the stub answered false
+    // and androidx concluded the activity menu was empty.
+    #[test]
+    fn panel_menu_delegates_to_options_menu() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ltest/Act;",
+            sup: Some("Landroid/app/Activity;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "onCreateOptionsMenu",
+                ret: "Z",
+                params: &["Landroid/view/Menu;"],
+                is_virtual: true,
+                regs: 2,
+                ins: 2,
+                outs: 0,
+                // const/4 v0,#1 ; return v0
+                insns: vec![0x1012, 0x000f],
+                tries: vec![],
+                lits: &[],
+            }],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let act = vm.instantiate("Ltest/Act;").expect("activity class");
+        let menu = vm.alloc_host("Landroid/view/Menu;", HostState::Empty);
+        let created = crate::jdk::call(
+            &mut vm,
+            "Landroid/app/Activity;",
+            "onCreatePanelMenu",
+            "",
+            &[V::Ref(act), V::I32(0), V::Ref(menu)],
+        );
+        match created {
+            Ok(Some(Some(V::I32(1)))) => {}
+            _ => panic!("feature 0 must delegate to onCreateOptionsMenu (true)"),
+        }
+        let other = crate::jdk::call(
+            &mut vm,
+            "Landroid/app/Activity;",
+            "onCreatePanelMenu",
+            "",
+            &[V::Ref(act), V::I32(8), V::Ref(menu)],
+        );
+        match other {
+            Ok(Some(Some(V::I32(0)))) => {}
+            _ => panic!("nonzero feature must answer false"),
+        }
     }
 
     // NetworkRequest.canBeSatisfiedBy: unimplemented, it answered false
