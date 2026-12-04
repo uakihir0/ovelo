@@ -15470,7 +15470,7 @@ fn graphics_call(
                         _ => None,
                     })
                     .unwrap_or(0);
-                pseudo_set(vm, hh, crate::P_FLAGS, V::I32(style));
+                pseudo_set(vm, hh, crate::jdk::P_FLAGS, V::I32(style));
             }
             Some(Some(h))
         }
@@ -15481,7 +15481,7 @@ fn graphics_call(
                     V::Ref(h) => h,
                     _ => 0,
                 },
-                crate::P_FLAGS,
+                crate::jdk::P_FLAGS,
             )
             .unwrap_or(V::I32(0)),
         )),
@@ -15493,7 +15493,7 @@ fn graphics_call(
                         V::Ref(h) => h,
                         _ => 0,
                     },
-                    crate::P_FLAGS,
+                    crate::jdk::P_FLAGS,
                 )
                 .unwrap_or(V::I32(0)),
             ) & 1) as i32,
@@ -15506,7 +15506,7 @@ fn graphics_call(
                         V::Ref(h) => h,
                         _ => 0,
                     },
-                    crate::P_FLAGS,
+                    crate::jdk::P_FLAGS,
                 )
                 .unwrap_or(V::I32(0)),
             ) >> 1)
