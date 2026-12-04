@@ -1699,12 +1699,21 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
         "remove" => {
             let p = params(sig);
             if p.first() == Some(&"I") {
-                let i = i32v(args[1]) as usize;
+                let ii = i32v(args[1]);
+                let len = list_len(vm, h).unwrap_or(0);
+                // remove(index) throws out of range — yielding null
+                // silently dropped the removal and poisoned the caller.
+                if ii < 0 || ii as usize >= len {
+                    return Err(vm.throw_builtin(
+                        "Ljava/lang/IndexOutOfBoundsException;",
+                        &format!("remove index {ii}, size {len}"),
+                    ));
+                }
                 let l = match list_mut(vm, h) {
                     Some(l) => l,
                     None => return Ok(None),
                 };
-                Some(Some(if i < l.len() { l.remove(i) } else { V::Ref(0) }))
+                Some(Some(l.remove(ii as usize)))
             } else if p.is_empty() {
                 // Queue.remove() is a no-arg overload that removes the head.
                 let l = match list_mut(vm, h) {
