@@ -727,3 +727,17 @@ further symptom-level work.
   the civil-day formula; month normalized into 1..=12 with year
   carry). Strict mode validates all field ranges. Regression tests pin
   the ParseException/ParsePosition/lenient-strict contract (78/78).
+
+### 2026-12-04 boxed-value and string contract sweep
+- Boxed `equals` is class-strict (Integer(5) no longer equals
+  Short(5)/Long(5L)); floating equality/hashCode/compareTo follow the
+  bit-comparison contract — NaN equals NaN and is the greatest value,
+  +0.0/-0.0 distinguished, NaN bit patterns canonicalized in hashes
+  and the non-raw `floatToIntBits`/`doubleToLongBits`.
+- `Long.compareUnsigned` compares full u64s; static float `compare`
+  shares the NaN/±0 ordering.
+- `toHexString`/`toOctalString`/`toBinaryString` render unsigned
+  widths (Integer.toHexString(-1) = "ffffffff");
+  `Long.toUnsignedString` renders the full u64.
+- `String.trim` removes only chars <= U+0020 per the legacy contract;
+  strip/stripLeading/stripTrailing remain Unicode-aware.
