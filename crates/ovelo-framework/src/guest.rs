@@ -1460,7 +1460,22 @@ impl GuestUi {
                         V::Ref(dh) if dh != 0 => {
                             match ovelo_dexrt::pseudo_get(vm, dh, ovelo_dexrt::P_DRAW_COLOR) {
                                 Some(V::I32(raw)) => Some(argb(raw)),
-                                _ => None,
+                                // RippleDrawable (and similar wrappers) hold
+                                // their visible content layer in P_DATA —
+                                // its tint is the resting fill color.
+                                _ => match ovelo_dexrt::pseudo_get(vm, dh, ovelo_dexrt::P_DATA) {
+                                    Some(V::Ref(inner)) if inner != 0 => {
+                                        match ovelo_dexrt::pseudo_get(
+                                            vm,
+                                            inner,
+                                            ovelo_dexrt::P_DRAW_COLOR,
+                                        ) {
+                                            Some(V::I32(raw)) => Some(argb(raw)),
+                                            _ => None,
+                                        }
+                                    }
+                                    _ => None,
+                                },
                             }
                         }
                         _ => None,
@@ -2182,7 +2197,19 @@ impl GuestUi {
                     V::Ref(dh) if dh != 0 => {
                         match ovelo_dexrt::pseudo_get(vm, dh, ovelo_dexrt::P_DRAW_COLOR) {
                             Some(V::I32(raw)) => Some(argb(raw)),
-                            _ => None,
+                            _ => match ovelo_dexrt::pseudo_get(vm, dh, ovelo_dexrt::P_DATA) {
+                                Some(V::Ref(inner)) if inner != 0 => {
+                                    match ovelo_dexrt::pseudo_get(
+                                        vm,
+                                        inner,
+                                        ovelo_dexrt::P_DRAW_COLOR,
+                                    ) {
+                                        Some(V::I32(raw)) => Some(argb(raw)),
+                                        _ => None,
+                                    }
+                                }
+                                _ => None,
+                            },
                         }
                     }
                     _ => None,

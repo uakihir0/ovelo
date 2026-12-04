@@ -15482,7 +15482,18 @@ fn graphics_call(
         // the constructor arguments (content/mask/ripple color) matter
         // for rendering only, and setState on the base class never
         // changes state (real Android returns false when nothing changed).
-        ("Landroid/graphics/drawable/RippleDrawable;", "<init>") => Some(None),
+        ("Landroid/graphics/drawable/RippleDrawable;", "<init>") => {
+            // (ColorStateList rippleColor, Drawable content, Drawable mask)
+            // — the content layer is what renders at rest, so keep the
+            // link: material widgets (FAB, buttons) build their background
+            // exactly this way and then tint the content shape.
+            if let V::Ref(h) = args.first().copied().unwrap_or(V::Ref(0)) {
+                if let Some(content @ V::Ref(_)) = args.get(2).copied() {
+                    pseudo_set(vm, h, P_DATA, content);
+                }
+            }
+            Some(None)
+        }
         ("Landroid/graphics/drawable/Drawable;", "setState") => Some(Some(V::I32(0))),
         // Outline is a pure data holder in real Android; ovelo never
         // consumes it, so construction and mutation are silent no-ops.
