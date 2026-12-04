@@ -1039,3 +1039,20 @@ final-fallback census). REMAINING for vault creation: post-OK
 validation/creation outcome — the dex onClick completes but no
 subsequent activity is observed (validation failure silent vs
 creation work invisible — still open).
+
+## cont.284 — post-OK silence root cause: SAF platform gap (static evidence)
+
+keepassdx's dex contains `android.intent.action.CREATE_DOCUMENT` and
+`ActivityResultContracts$CreateDocument` — after password validation
+the vault-creation flow launches the system SAF picker for the user to
+choose the save location. ovelo has no SAF implementation: the intent
+dies silently or startActivityForResult no-ops, and the app waits
+forever for a result that never arrives. This explains the post-onClick
+silence completely — the input pipeline is fully functional (proven in
+cont.281/283); vault creation is blocked by a PLATFORM GAP, not a bug.
+FIX DIRECTION: implement CREATE_DOCUMENT host-side — either a minimal
+document picker UI or (pragmatic first step) auto-complete the contract
+with a default `~/.ovelo/documents/` file URI delivered through the
+activity-result dispatch, so apps depending on SAF can proceed. Note
+the dex contract expects a content:// or file:// URI it can open for
+write — the host must back that URI with a real writable file.
