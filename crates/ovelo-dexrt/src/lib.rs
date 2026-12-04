@@ -9501,6 +9501,12 @@ impl Vm {
                     } else {
                         v
                     };
+                if crate::dbg_flag("OVELO_BASTOREDBG") && elem == "B" {
+                    let iv = crate::jdk::i64v(v);
+                    if (0..=255).contains(&iv) {
+                        eprintln!("[bastore] h{h}[{i}]={iv} len={}", data.len());
+                    }
+                }
                 data[i as usize] = v;
                 Ok(())
             }

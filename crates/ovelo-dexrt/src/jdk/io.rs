@@ -1744,6 +1744,9 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                     Some(v) => chunk.push(i64v(*v) as u8),
                     _ => {}
                 }
+                if crate::dbg_flag("OVELO_BAOSDBG") && chunk.len() <= 2 {
+                    eprintln!("[baos] h{this} write {:?}", chunk);
+                }
                 if let Some(Obj::Host {
                     state: HostState::Bytes(data, _),
                     ..
@@ -2609,14 +2612,12 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
         "ready" | "markSupported" => Some(Some(V::I32(0))),
         "skip" => Some(Some(V::I64(0))),
         "write" | "flush" | "close" | "mark" | "reset" => {
-            if crate::dbg_flag("OVELO_WRITEDROP") {
-                if name == "write" {
-                    let desc = match args.first() {
-                        Some(V::Ref(h)) => vm.class_descriptor_of(*h).unwrap_or_else(|| "?".into()),
-                        _ => "nonref".into(),
-                    };
-                    eprintln!("[writedrop] write on {desc} argc={}", args.len());
-                }
+            if crate::dbg_flag("OVELO_WRITEDROP") && name == "write" {
+                let desc = match args.first() {
+                    Some(V::Ref(h)) => vm.class_descriptor_of(*h).unwrap_or_else(|| "?".into()),
+                    _ => "nonref".into(),
+                };
+                eprintln!("[writedrop] write on {desc} argc={}", args.len());
             }
             Some(None)
         }
