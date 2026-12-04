@@ -8813,16 +8813,41 @@ fn host_open_ext_allowed(ext: &str) -> bool {
 /// runloop integration, and blocking the caller matches the Android
 /// contract where the picking app is backgrounded while the user
 /// chooses.
-fn host_pick_document(vm: &mut Vm) -> Option<String> {
+/// Map a MIME type pattern from `Intent.setType` to a macOS uniform type
+/// identifier for the open panel's `of type` filter. Covers the patterns
+/// Android apps actually pass; anything unknown or `*/*` leaves the panel
+/// unfiltered rather than hiding every file.
+fn mime_to_uti(mime: &str) -> Option<&'static str> {
+    match mime {
+        "*/*" | "" => None,
+        "image/*" => Some("public.image"),
+        "image/png" => Some("public.png"),
+        "image/jpeg" => Some("public.jpeg"),
+        "image/gif" => Some("com.compuserve.gif"),
+        "audio/*" => Some("public.audio"),
+        "video/*" => Some("public.movie"),
+        "application/pdf" => Some("com.adobe.pdf"),
+        m if m.starts_with("text/") => Some("public.text"),
+        _ => None,
+    }
+}
+
+fn host_pick_document(vm: &mut Vm, mime: Option<String>) -> Option<String> {
     let path = if let Some(p) = vm.picker_file_override.clone() {
         Some(p)
     } else if let Ok(p) = std::env::var("OVELO_PICKER_FILE") {
         let p = p.trim();
         (!p.is_empty()).then(|| std::path::PathBuf::from(p))
     } else {
+        let script = match mime.as_deref().and_then(mime_to_uti) {
+            Some(uti) => format!(
+                "POSIX path of (choose file with prompt \"Choose a file\" of type {{\"{uti}\"}})"
+            ),
+            None => "POSIX path of (choose file with prompt \"Choose a file\")".to_string(),
+        };
         let out = std::process::Command::new("osascript")
             .arg("-e")
-            .arg("POSIX path of (choose file with prompt \"Choose a file\")")
+            .arg(&script)
             .stdin(std::process::Stdio::null())
             .stderr(std::process::Stdio::null())
             .output()
@@ -11013,7 +11038,15 @@ fn context_call(
                     // callback to continue their flow, and silence leaves
                     // them stuck exactly like a dropped listener.
                     let request = args.get(2).map(|v| i32v(*v)).unwrap_or(-1);
-                    let (code, data) = match host_pick_document(vm) {
+                    let mime = args
+                        .get(1)
+                        .copied()
+                        .and_then(|v| match v {
+                            V::Ref(ih) if ih != 0 => pseudo_get(vm, ih, P_TYPE),
+                            _ => None,
+                        })
+                        .and_then(|v| sv(vm, v));
+                    let (code, data) = match host_pick_document(vm, mime) {
                         Some(uri) => {
                             let uh = host(vm, "Landroid/net/Uri;", HostState::StrBuf(uri));
                             let data =
@@ -17449,6 +17482,16 @@ mod host_field_tests {
 
     // Legacy PreferenceFragment: addPreferencesFromResource captures the
     // XML res id for the materialization fallback.
+    // Picker MIME filtering: image/* maps to a UTI the open panel can
+    // filter on; unmapped/blank patterns leave the panel unfiltered.
+    #[test]
+    fn mime_to_uti_maps_common_patterns() {
+        assert_eq!(mime_to_uti("image/*"), Some("public.image"));
+        assert_eq!(mime_to_uti("application/pdf"), Some("com.adobe.pdf"));
+        assert_eq!(mime_to_uti("audio/mpeg"), None);
+        assert_eq!(mime_to_uti("*/*"), None);
+    }
+
     #[test]
     fn add_preferences_from_resource_stores_xml_id() {
         let (bytes, _ix) = build(&[C {
