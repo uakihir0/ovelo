@@ -4503,7 +4503,7 @@ pub(crate) fn call(
 /// OVELO_NODEDUMP: recursively walk the dex LayoutNode tree hanging
 /// off an AndroidComposeView (`root` → `_unfoldedChildren` vectors)
 /// so we can see what composition actually emitted.
-fn node_tree_dump(vm: &mut Vm, node: u32, depth: usize) {
+fn node_tree_dump(vm: &mut Vm, node: u32, depth: usize, px: i64, py: i64) {
     if depth > 12 || node == 0 {
         return;
     }
@@ -4676,8 +4676,37 @@ fn node_tree_dump(vm: &mut Vm, node: u32, depth: usize) {
         }
     }
     let _ = (mw, mh);
+    // lastPosition packs (x<<32)|y relative to the parent — accumulate
+    // down the recursion so the dump shows absolute coordinates that can
+    // be compared against the rendered screen directly.
+    let (mut lx, mut ly) = (0i64, 0i64);
+    if let Some(Obj::Instance { fields: nf, .. }) = vm.heap.get(node) {
+        if let Some((_, V::Ref(ld))) = nf
+            .iter()
+            .find(|(k, _)| vm.describe_field(**k).ends_with(".layoutDelegate"))
+        {
+            if let Some(Obj::Instance { fields: lf, .. }) = vm.heap.get(*ld) {
+                if let Some((_, V::Ref(mp))) = lf
+                    .iter()
+                    .find(|(k, _)| vm.describe_field(**k).ends_with(".measurePassDelegate"))
+                {
+                    if let Some(Obj::Instance { fields: mf, .. }) = vm.heap.get(*mp) {
+                        for (k, v) in mf.iter() {
+                            if vm.describe_field(*k).ends_with(".lastPosition") {
+                                if let V::I64(p) = v {
+                                    lx = p >> 32;
+                                    ly = p & 0xffffffff;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    let (ax, ay) = (px + lx, py + ly);
     eprintln!(
-        "[nodedump] {:indent$}h{node} {cls} children={n} {meas}",
+        "[nodedump] {:indent$}h{node} {cls} children={n} {meas} abs=({ax},{ay})",
         "",
         indent = depth * 2
     );
@@ -4693,7 +4722,7 @@ fn node_tree_dump(vm: &mut Vm, node: u32, depth: usize) {
         _ => Vec::new(),
     };
     for k in kids_vec {
-        node_tree_dump(vm, k, depth + 1);
+        node_tree_dump(vm, k, depth + 1, ax, ay);
     }
 }
 
@@ -4712,7 +4741,7 @@ pub(crate) fn dump_node_tree(vm: &mut Vm, view: u32) {
             // purely diagnostic.
             let was = vm.draining;
             vm.draining = true;
-            node_tree_dump(vm, root, 0);
+            node_tree_dump(vm, root, 0, 0, 0);
             vm.draining = was;
         }
     }
@@ -4758,7 +4787,7 @@ fn guest_draw_ops_impl(vm: &mut Vm, view: u32, w: i32, h: i32, expand: bool) -> 
             ) {
                 let was = vm.draining;
                 vm.draining = true;
-                node_tree_dump(vm, root, 0);
+                node_tree_dump(vm, root, 0, 0, 0);
                 vm.draining = was;
             }
         }
