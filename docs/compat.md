@@ -429,3 +429,31 @@ suspension points — full rewrite;
 A nursery/pinned-generation variant is NOT sound here: in-flight
 frames can hold the only reference to objects of any age.
 Instrumentation: the `[gc] BLOCKED` diag is under OVELO_MEMDBG.
+
+### 2026-12-04 GC starvation root cause — the permanent chain identified
+
+Direct chain capture (OVELO_MEMDBG, tasks.org): the perpetual depth-10/11
+stack is `TasksApplication.onCreate → Hilt_TasksApplication.onCreate →
+DoubleCheck.get ×2 → MainActivity.onCreate → kotlinx launch →
+AbstractCoroutine.start → InlineList.resumeCancellableWithInternal →
+BaseContinuationImpl.resumeWith`. MainActivity.onCreate **never
+returns** — the first coroutine launched inside it executes inline,
+hits a suspension implemented as a park-unwind, and the unwind is
+absorbed at a NESTED drain boundary inside the onCreate chain instead
+of unwinding through it. The outer Rust frames (onCreate upward) then
+sit mid-execution for the entire app lifetime, so `depth` never
+reaches 0, the GC's between-activations window never occurs, and the
+heap grows unboundedly.
+
+This UNIFIES the memory footprint with the frozen root deadlock: both
+are the nested-drain absorption architecture. Coroutine suspension in
+kotlinx semantics must unwind the WHOLE host chain back to the outer
+event loop (the continuation object preserves dex state for
+resumption); absorbing the park at an inner drain both strands the
+outer frames (memory/GC starvation) and loses the completion the
+runBlocking deadlock waits on (the frozen leaf). A correct fix — full
+unwind-on-suspension with drain resumption strictly at the outermost
+boundary — would address the deadlock, the memory growth, and unblock
+UPDATE 265 wakeup delivery in one stroke. This is the strongest
+evidence yet for prioritizing the suspension-unwind redesign over any
+further symptom-level work.
