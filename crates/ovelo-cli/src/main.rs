@@ -2454,14 +2454,20 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
             }
         }
     }
-    let script_start = std::time::Instant::now();
+    // Start scripted input when the host event loop first gains control,
+    // not when the CLI process starts. APK verification, dex loading and
+    // first-frame layout can take several seconds; counting that startup
+    // time made multi-step probes fire back-to-back before their target UI
+    // existed, especially on a cold install store.
+    let mut script_start: Option<std::time::Instant> = None;
     let mut script_pos = 0usize;
     ovelo_host::run(win, move |w| {
         let mut dead = false;
+        let script_started = *script_start.get_or_insert_with(std::time::Instant::now);
         // Fire due scripted events through the identical dispatch path as
         // host-delivered input (the dex tree is authoritative either way).
         while script_pos < script_events.len()
-            && script_start.elapsed().as_millis() >= script_events[script_pos].0
+            && script_started.elapsed().as_millis() >= script_events[script_pos].0
         {
             let (_, kind, a1, a2, act, _) = script_events[script_pos];
             script_pos += 1;

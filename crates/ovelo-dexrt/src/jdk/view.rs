@@ -13501,6 +13501,14 @@ pub(crate) fn dispatch_touch(
         let mut chain = vec![v];
         let mut cur = v;
         for _ in 0..64 {
+            // Independent popup/dialog roots are hit-tested in absolute
+            // screen coordinates even though they are attached beneath the
+            // activity content for z-order. Climbing past such a root adds
+            // the content frame origin a second time and moves button hit
+            // boxes down by the action-bar height.
+            if matches!(pseudo_get(vm, cur, P_POPUP_ROOT), Some(V::Ref(owner)) if owner != 0) {
+                break;
+            }
             cur = match pseudo_get(vm, cur, P_PARENT) {
                 Some(V::Ref(p)) if p != 0 => p,
                 _ => break,
