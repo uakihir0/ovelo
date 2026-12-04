@@ -1072,3 +1072,24 @@ simply extremely slow in the interpreter; (d) the result delivery
 reaches dex but the continuation coroutine never resumes. NEXT PROBE:
 mtrace filter on the launcher/registry classes + CREATE_DOCUMENT intent
 construction trace during the post-OK window.
+
+## cont.286 — post-OK listener chain ALIVE; entropy storm is the perf smoking gun
+
+kp17 (MTRACE=keepass): the OK click reaches the app's real dex listener
+— `SetMainCredentialDialogFragment.onClick` + validation lambdas +
+`access$getPasswordCheckBox$p` all execute. The input pipeline is
+therefore proven all the way INTO the application's own logic — every
+host layer is now verified working. Two more findings: (1) typing
+reaches the app's text watchers — PasswordEntropy/getEntropyStrength
+coroutines fire per keystroke and complete back on the main thread
+(reactive chain fully functional); (2) PERF SMOKING GUN: the process
+sits at 98% CPU with the mtrace tail dominated by repeating
+entropy-calculation machinery (colorFromChar 35x/300 lines,
+asyncResult coroutine objects re-created continuously) — either a
+legitimate slow-drain backlog (16 keystrokes × expensive interpreted
+entropy) or a coroutine re-dispatch STORM where async entropy work
+reschedules forever. Distinguishing probe: count entropy coroutine
+completions vs creations over a fixed window post-typing; if creation
+never stops, it's a reschedule loop (coroutine-completion leaf), if it
+stops, it's plain interpreter slowness. Either way this explains both
+the minutes-long dialog interactions and the cont.275 residual spin.
