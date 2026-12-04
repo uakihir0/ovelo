@@ -1455,3 +1455,7 @@ host-initiated paths and harmless.
 - kp46 post-creation evidence: the app progressed past vault creation into database open; every Room query died at `check-cast SQLiteQuery -> SQLiteProgram` in `FrameworkSQLiteDatabase$query$cursorFactory$1` (4 throws). Real AOSP hierarchy: SQLiteQuery/SQLiteStatement extend SQLiteProgram extends SQLiteClosable; the host table had all four flat. Fixed in host_supers.
 - kp47 verification probe (post-fix): zero SQLiteQuery check-cast throws where kp46 had 4.
 - Note: keepassdx package id is `com.kunzisoft.keepass.libre` (not .free).
+
+### cont.317 addendum — kp47 clean run
+
+- kp47 reproduced `Database file saved` twice with **zero `[throw]` lines in the entire log** — the vault creation flow now runs exception-free end-to-end. Minor open question: file mtime did not update on re-save (write may be buffered until stream close or deduplicated); the kp46 artifact remains the verified KDBX evidence. Worth one probe checking SAF stream close/flush semantics if app data proves stale.
