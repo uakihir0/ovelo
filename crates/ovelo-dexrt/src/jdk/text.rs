@@ -907,14 +907,14 @@ mod tests {
         let default = call(&mut vm, "Ljava/text/Collator;", "getStrength", "()I", &[V::Ref(h)]);
         match default {
             Ok(Some(Some(V::I32(2)))) => {}
-            other => panic!("default strength must be TERTIARY(2)"),
+            _ => panic!("default strength must be TERTIARY(2)"),
         }
 
         call(&mut vm, "Ljava/text/Collator;", "setStrength", "(I)V", &[V::Ref(h), V::I32(0)]).ok();
         let after = call(&mut vm, "Ljava/text/Collator;", "getStrength", "()I", &[V::Ref(h)]);
         match after {
             Ok(Some(Some(V::I32(0)))) => {}
-            other => panic!("strength did not round-trip PRIMARY"),
+            _ => panic!("strength did not round-trip PRIMARY"),
         }
 
         let a = jstr(&mut vm, "Alpha");
@@ -928,7 +928,7 @@ mod tests {
         );
         match cmp {
             Ok(Some(Some(V::I32(0)))) => {}
-            other => panic!("PRIMARY compare must treat case variants equal"),
+            _ => panic!("PRIMARY compare must treat case variants equal"),
         }
 
         call(&mut vm, "Ljava/text/Collator;", "setStrength", "(I)V", &[V::Ref(h), V::I32(2)]).ok();
@@ -941,7 +941,7 @@ mod tests {
         );
         match cmp2 {
             Ok(Some(Some(V::I32(x)))) if x != 0 => {}
-            other => panic!("TERTIARY compare must distinguish case variants"),
+            _ => panic!("TERTIARY compare must distinguish case variants"),
         }
     }
 }

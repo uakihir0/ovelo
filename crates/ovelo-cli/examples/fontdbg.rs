@@ -1,3 +1,4 @@
+#![allow(missing_docs)]
 //! list loaded font faces and glyph coverage for probe chars
 fn main() {
     let mut fs = ovelo_ui::FontSet::new();

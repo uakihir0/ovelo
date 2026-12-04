@@ -470,6 +470,7 @@ struct DexReport {
     cause: String,
 }
 
+#[allow(clippy::type_complexity)]
 fn verify_dexes(
     bytes: &[u8],
     info: &ApkInfo,

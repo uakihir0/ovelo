@@ -1,3 +1,4 @@
+#![allow(missing_docs)]
 //! Dex analysis/debugging example tool.
 
 use ovelo_dex::DexFile;

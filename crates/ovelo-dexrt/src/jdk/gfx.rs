@@ -5241,19 +5241,19 @@ mod tests {
             let before = call(&mut vm, "Landroid/graphics/Paint;", getter, "()Z", &[V::Ref(h)]);
             match before {
                 Ok(Some(Some(V::I32(0)))) => {}
-                other => panic!("{getter} default not false"),
+                _ => panic!("{getter} default not false"),
             }
             call(&mut vm, "Landroid/graphics/Paint;", setter, "(Z)V", &[V::Ref(h), V::I32(1)]).ok();
             let after = call(&mut vm, "Landroid/graphics/Paint;", getter, "()Z", &[V::Ref(h)]);
             match after {
                 Ok(Some(Some(V::I32(1)))) => {}
-                other => panic!("{getter} did not round-trip true"),
+                _ => panic!("{getter} did not round-trip true"),
             }
             call(&mut vm, "Landroid/graphics/Paint;", setter, "(Z)V", &[V::Ref(h), V::I32(0)]).ok();
             let off = call(&mut vm, "Landroid/graphics/Paint;", getter, "()Z", &[V::Ref(h)]);
             match off {
                 Ok(Some(Some(V::I32(0)))) => {}
-                other => panic!("{getter} did not round-trip false"),
+                _ => panic!("{getter} did not round-trip false"),
             }
         }
     }
@@ -5329,9 +5329,9 @@ mod tests {
         backing_path_h(&mut vm, dst);
         backing_path_h(&mut vm, srcp);
         let args = [V::Ref(dst), V::F32(1.0), V::F32(2.0)];
-        path_call(&mut vm, "lineTo", &args);
+        let _ = path_call(&mut vm, "lineTo", &args);
         let sargs = [V::Ref(srcp), V::F32(3.0), V::F32(4.0)];
-        path_call(&mut vm, "lineTo", &sargs);
+        let _ = path_call(&mut vm, "lineTo", &sargs);
         let op = vm.alloc_host("Landroid/graphics/Path$Op;", HostState::Empty);
         let nm = vm.heap.intern_str("UNION");
         pseudo_set(&mut vm, op, P_DATA, V::Ref(nm));
@@ -5361,9 +5361,9 @@ mod tests {
         let ph = vm.alloc_host("Landroid/graphics/Path;", HostState::Empty);
         backing_path_h(&mut vm, ph);
         let args = [V::Ref(ph), V::F32(3.0), V::F32(4.0)];
-        path_call(&mut vm, "moveTo", &args);
+        let _ = path_call(&mut vm, "moveTo", &args);
         let args = [V::Ref(ph), V::F32(30.0), V::F32(40.0)];
-        path_call(&mut vm, "lineTo", &args);
+        let _ = path_call(&mut vm, "lineTo", &args);
         let r = call(
             &mut vm,
             "Landroid/graphics/Canvas;",

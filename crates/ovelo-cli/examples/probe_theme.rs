@@ -1,3 +1,4 @@
+#![allow(missing_docs)]
 //! probe_theme - dump a style res-id items and theme lookups (debug).
 use ovelo_dexrt::res::ApkResources;
 fn main() {

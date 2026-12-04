@@ -1,3 +1,4 @@
+#![allow(missing_docs)]
 //! Debug tool: dump method protos / fields / lists from an APK.
 use ovelo_apk::zip::{parse_central_directory, read_entry, ZipLimits};
 use ovelo_dex::DexFile;

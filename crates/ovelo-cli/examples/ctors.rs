@@ -1,3 +1,4 @@
+#![allow(missing_docs)]
 //! Dump each `<init>`'s parameter descriptors for classes matching a substring.
 use ovelo_apk::zip::{parse_central_directory, read_entry};
 use ovelo_dex::*;

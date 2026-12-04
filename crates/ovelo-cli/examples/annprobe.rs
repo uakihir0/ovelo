@@ -1,3 +1,4 @@
+#![allow(missing_docs)]
 //! Vm-level probe: run getNameForNavigator on a Navigator subclass.
 use ovelo_apk::zip::{parse_central_directory, read_entry, ZipLimits};
 use ovelo_dex::DexFile;

@@ -1,3 +1,4 @@
+#![allow(missing_docs)]
 //! Probe dex class definitions (name search + type_index_of sanity checks).
 use ovelo_apk::zip::{parse_central_directory, read_entry, ZipLimits};
 use ovelo_dex::DexFile;

@@ -1,3 +1,4 @@
+#![allow(missing_docs)]
 //! Debug helper: print core type sizes.
 fn main() {
     println!(

@@ -1515,12 +1515,12 @@ mod tests {
             ("setFirstDayOfWeek", "getFirstDayOfWeek", 1),
             ("setMinimalDaysInFirstWeek", "getMinimalDaysInFirstWeek", 1),
         ] {
-            let sig_g = format!("(){{Z,I}}");
+            let _sig_g = "(){Z,I}".to_string();
             let gsig = if getter == "isLenient" { "()Z" } else { "()I" };
             let before = call(&mut vm, "Ljava/util/Calendar;", getter, gsig, &[V::Ref(h)]);
             match before {
                 Ok(Some(Some(V::I32(x)))) if x == default => {}
-                other => panic!("{getter} default mismatch: got"),
+                _ => panic!("{getter} default mismatch: got"),
             }
             let (ssig, sval) = if setter == "setLenient" { ("(Z)V", 0) } else { ("(I)V", 4) };
             call(&mut vm, "Ljava/util/Calendar;", setter, ssig, &[V::Ref(h), V::I32(sval)]).ok();
@@ -1528,7 +1528,7 @@ mod tests {
             let want = if getter == "isLenient" { 0 } else { 4 };
             match after {
                 Ok(Some(Some(V::I32(x)))) if x == want => {}
-                other => panic!("{getter} did not round-trip"),
+                _ => panic!("{getter} did not round-trip"),
             }
         }
     }

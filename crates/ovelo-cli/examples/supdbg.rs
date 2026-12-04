@@ -1,3 +1,4 @@
+#![allow(missing_docs)]
 //! dump the superclass of classes whose descriptor matches a substring
 use ovelo_apk::zip::{parse_central_directory, read_entry};
 use ovelo_dex::*;

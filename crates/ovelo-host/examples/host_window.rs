@@ -1,3 +1,4 @@
+#![allow(missing_docs)]
 //! Minimal host window: opens a winit window and exercises the event
 //! plumbing (Esc → Back, ⌘C/V hooks, IME preedit/commit, pointer translation).
 //!

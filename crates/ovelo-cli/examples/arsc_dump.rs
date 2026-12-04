@@ -1,3 +1,4 @@
+#![allow(missing_docs)]
 //! dump arsc entries: key -> res_id -> path
 use ovelo_apk::{
     arsc::parse_arsc,

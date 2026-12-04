@@ -3782,10 +3782,10 @@ fn matcher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                     let mut units = 0usize;
                     let mut idx = 0usize;
                     for c in text.chars() {
-                        if units + c.len_utf16() as usize > u {
+                        if units + c.len_utf16() > u {
                             break;
                         }
-                        units += c.len_utf16() as usize;
+                        units += c.len_utf16();
                         idx += 1;
                     }
                     idx
@@ -3889,10 +3889,10 @@ fn matcher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 let mut units = 0usize;
                 let mut idx = 0usize;
                 for c in text.chars() {
-                    if units + c.len_utf16() as usize > u {
+                    if units + c.len_utf16() > u {
                         break;
                     }
-                    units += c.len_utf16() as usize;
+                    units += c.len_utf16();
                     idx += 1;
                 }
                 idx
@@ -9635,7 +9635,7 @@ mod datainput_tests {
         expect.extend_from_slice(&body);
         assert_eq!(written, expect, "length prefix + modified UTF-8 body");
         // NUL must be the overlong 0xC0 0x80 pair, never a raw zero
-        assert!(!body.iter().any(|b| *b == 0), "raw NUL in body");
+        assert!(!body.contains(&0), "raw NUL in body");
         // round-trip: readUTF over the same bytes decodes the original text
         let src = host(
             &mut vm,
@@ -9787,8 +9787,8 @@ mod format_tests {
         );
         assert_eq!(simple_format(&mut vm, "%05d", &[V::I32(42)]), "00042");
         assert_eq!(
-            simple_format(&mut vm, "%8.2f", &[V::F64(3.14159)]),
-            "    3.14"
+            simple_format(&mut vm, "%8.2f", &[V::F64(1.25)]),
+            "    1.25"
         );
         // date/time conversions — epoch millis in UTC
         // Java consumes one argument per conversion — `%<` reuses the

@@ -1,3 +1,4 @@
+#![allow(missing_docs)]
 //! Debug helper example (resource/layout dump).
 
 use ovelo_dexrt::res::ApkResources;

@@ -1,3 +1,4 @@
+#![allow(missing_docs)]
 //! Dump the parsed resource index for an APK: layout count, a sample of
 //! layout ids/paths, id-name resolution, and whether a given layout
 //! res_id parses to elements.

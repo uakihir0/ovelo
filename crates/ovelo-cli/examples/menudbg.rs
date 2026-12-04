@@ -1,3 +1,4 @@
+#![allow(missing_docs)]
 //! Find NavigationView elements in every layout of an APK and print
 //! their attributes; then dump the menu document a `menu` attr
 //! references (if any).

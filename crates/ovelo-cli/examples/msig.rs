@@ -1,3 +1,4 @@
+#![allow(missing_docs)]
 //! dump full signatures (name+proto desc) of methods declared on classes
 //! whose descriptor matches a substring: msig <apk> <owner_pat>
 use ovelo_apk::zip::{parse_central_directory, read_entry};

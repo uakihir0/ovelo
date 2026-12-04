@@ -1,3 +1,4 @@
+#![allow(missing_docs)]
 //! Dump `<vector>` drawable docs found by entry name — e.g.
 //! `vecdbg app.apk ic_plus_vector` prints the AXML attributes.
 

@@ -1343,7 +1343,7 @@ pub(crate) fn charset_decode(bytes: &[u8], cs: &str) -> String {
                 }
             }
             let units: Vec<u16> = bs
-                .chunks_exact(2)
+                .as_chunks::<2>().0.iter()
                 .map(|c| if little {
                     u16::from_le_bytes([c[0], c[1]])
                 } else {
@@ -1634,7 +1634,7 @@ fn strbuf(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<V>
                 ));
             }
             let (sb, eb) = (utf16_byte(&t, bi as usize), utf16_byte(&t, ei as usize));
-            Some(Some(jdynstr(vm, &t[sb..eb].to_string())))
+            Some(Some(jdynstr(vm, &t[sb..eb])))
         }
         "indexOf" | "lastIndexOf" => {
             let t = s(vm, h).unwrap_or_default();
@@ -5710,11 +5710,11 @@ mod parse_strictness_tests {
     fn rust_radix_parse_matches_java_whitespace_rejection() {
         // the runtime delegates to from_str_radix without trimming —
         // pin the exact behaviors the guest contract depends on
-        assert!(i32::from_str_radix(" 12", 10).is_err());
-        assert!(i32::from_str_radix("12 ", 10).is_err());
-        assert!(i32::from_str_radix("+12", 10).is_ok());
-        assert!(i32::from_str_radix("-12", 10).is_ok());
-        assert!(i32::from_str_radix("", 10).is_err());
+        assert!(" 12".parse::<i32>().is_err());
+        assert!("12 ".parse::<i32>().is_err());
+        assert!("+12".parse::<i32>().is_ok());
+        assert!("-12".parse::<i32>().is_ok());
+        assert!("".parse::<i32>().is_err());
         assert_eq!(i32::from_str_radix("ff", 16).unwrap(), 255);
     }
 }
@@ -5753,7 +5753,7 @@ mod strbuf_utf16_tests {
         // charAt(1) is the HIGH surrogate half per Java.
         match strbuf(&mut vm, "charAt", "", &[V::Ref(h), V::I32(1)]) {
             Ok(Some(Some(V::I32(u)))) if (0xD800..0xDC00).contains(&(u as u32)) => {}
-            other => panic!("charAt(1) must yield the high surrogate half"),
+            _ => panic!("charAt(1) must yield the high surrogate half"),
         }
         // charAt(3) is 'b'
         match strbuf(&mut vm, "charAt", "", &[V::Ref(h), V::I32(3)]) {

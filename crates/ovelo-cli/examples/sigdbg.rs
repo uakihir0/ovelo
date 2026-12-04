@@ -1,3 +1,4 @@
+#![allow(missing_docs)]
 //! print v2 signer verification result for an APK path
 fn main() {
     let p = std::env::args().nth(1).unwrap();
