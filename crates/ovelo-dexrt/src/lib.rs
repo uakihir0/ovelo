@@ -2114,7 +2114,7 @@ impl Vm {
                     let Ok(mid) = d.method(m.method_idx) else {
                         continue;
                     };
-                    if d.string(mid.name_idx).map(|n| n == name).unwrap_or(false)
+                    if d.string_rc(mid.name_idx).map(|n| &*n == name).unwrap_or(false)
                         && proto_sig(d, mid.proto_idx as u32)
                             .map(|s| s == proto_desc)
                             .unwrap_or(false)
@@ -2432,7 +2432,7 @@ impl Vm {
                     let Ok(mid) = d.method(m.method_idx) else {
                         continue;
                     };
-                    if d.string(mid.name_idx).ok().as_deref() != Some("<init>") {
+                    if d.string_rc(mid.name_idx).ok().as_deref() != Some("<init>") {
                         continue;
                     }
                     let params: Vec<String> = d
@@ -2578,11 +2578,11 @@ impl Vm {
                     let Ok(mid) = d.method(m.method_idx) else {
                         continue;
                     };
-                    match d.string(mid.name_idx) {
-                        Ok(n) if n == "inflate" => inflate = true,
-                        Ok(n) if n == "isAutoMirrored" => mirrored = true,
-                        Ok(n) if n == "canApplyTheme" => theme = true,
-                        Ok(n) if n == "isRunning" || n == "start" || n == "stop" => {
+                    match d.string_rc(mid.name_idx) {
+                        Ok(n) if &*n == "inflate" => inflate = true,
+                        Ok(n) if &*n == "isAutoMirrored" => mirrored = true,
+                        Ok(n) if &*n == "canApplyTheme" => theme = true,
+                        Ok(n) if &*n == "isRunning" || &*n == "start" || &*n == "stop" => {
                             animatable = true
                         }
                         _ => {}
@@ -4664,6 +4664,8 @@ impl Vm {
         }
     }
 
+    /// Handles of the popup/overlay view roots (notification panels,
+    /// dialog content) that draw outside the main window hierarchy.
     pub fn popup_view_roots(&self) -> Vec<u32> {
         self.view_roots
             .iter()
