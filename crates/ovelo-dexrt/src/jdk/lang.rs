@@ -27,11 +27,7 @@ fn box_reflected_field(vm: &mut Vm, desc: Option<String>, v: V) -> V {
             "Ljava/lang/Short;",
             HostState::Slot(V::I32(int(v) as i16 as i32)),
         ),
-        Some("C") => host(
-            vm,
-            "Ljava/lang/Character;",
-            HostState::Slot(V::I32(int(v) as u16 as i32)),
-        ),
+        Some("C") => super::boxed_character(vm, int(v) as u16 as i32),
         Some("I") => boxed_integer(vm, int(v)),
         Some("J") => {
             let x = match v {
@@ -39,7 +35,7 @@ fn box_reflected_field(vm: &mut Vm, desc: Option<String>, v: V) -> V {
                 V::I32(x) => x as i64,
                 _ => 0,
             };
-            host(vm, "Ljava/lang/Long;", HostState::Slot(V::I64(x)))
+            super::boxed_long(vm, x)
         }
         Some("F") => {
             let x = match v {
@@ -1427,7 +1423,22 @@ fn boxed_call(
             } else if class == "Ljava/lang/Integer;" {
                 Some(Some(super::boxed_integer(vm, i32v(args[0]))))
             } else {
-                Some(Some(host(vm, class, HostState::Slot(args[0]))))
+                // Route through the identity caches — `valueOf` reference
+                // equality inside the JVM-mandated ranges is observable.
+                let v = match class {
+                    "Ljava/lang/Byte;" => super::boxed_byte(vm, i32v(args[0])),
+                    "Ljava/lang/Short;" => super::boxed_short(vm, i32v(args[0])),
+                    "Ljava/lang/Character;" => super::boxed_character(vm, i32v(args[0])),
+                    "Ljava/lang/Long;" => {
+                        super::boxed_long(vm, match args[0] {
+                            V::I64(x) => x,
+                            V::I32(x) => x as i64,
+                            _ => 0,
+                        })
+                    }
+                    _ => host(vm, class, HostState::Slot(args[0])),
+                };
+                Some(Some(v))
             }
         }
         "parseInt" => {

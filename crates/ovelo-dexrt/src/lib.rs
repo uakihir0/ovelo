@@ -406,6 +406,13 @@ pub struct Vm {
     /// constants must be identity-stable because bytecode uses reference
     /// comparisons for sentinel/control-flow checks.
     pub(crate) bool_cache: [u32; 2],
+    /// Byte covers its whole 256-value domain; short/long -128..=127,
+    /// character 0..=127 — the JVM-mandated `valueOf` identity ranges.
+    /// Reference equality on cached boxes is observable to guests.
+    pub(crate) byte_cache: [u32; 256],
+    pub(crate) short_cache: [u32; 256],
+    pub(crate) char_cache: [u32; 128],
+    pub(crate) long_cache: [u32; 256],
     pub(crate) int_cache: [u32; 1153],
     /// Attached `TextClock` views that tick — refreshed once per
     /// `drain_runnables` pass (AOSP ticks them per postDelayed).
@@ -1289,6 +1296,10 @@ impl Vm {
             enum_cache: HashMap::new(),
             enum_name_cache: HashMap::new(),
             bool_cache: [0, 0],
+            byte_cache: [0; 256],
+            short_cache: [0; 256],
+            char_cache: [0; 128],
+            long_cache: [0; 256],
             int_cache: [0; 1153],
             clock_views: Vec::new(),
             toast_overlays: Vec::new(),
@@ -3384,6 +3395,10 @@ impl Vm {
         roots.extend(self.enum_cache.values().copied());
         roots.extend(self.enum_name_cache.values().copied());
         roots.extend(self.bool_cache.into_iter().filter(|h| *h != 0));
+        roots.extend(self.byte_cache.into_iter().filter(|h| *h != 0));
+        roots.extend(self.short_cache.into_iter().filter(|h| *h != 0));
+        roots.extend(self.char_cache.into_iter().filter(|h| *h != 0));
+        roots.extend(self.long_cache.into_iter().filter(|h| *h != 0));
         roots.extend(self.int_cache.into_iter().filter(|h| *h != 0));
         roots.extend(self.activity_back.iter().copied());
         roots.extend(self.provider_authorities.values().copied());
@@ -6213,18 +6228,10 @@ impl Vm {
             out_args.push(match (ty, a) {
                 ("Z", V::I32(b)) => jdk::boxed_boolean(self, *b != 0),
                 ("I", V::I32(x)) => jdk::boxed_integer(self, *x),
-                ("B", V::I32(x)) => {
-                    jdk::host(self, "Ljava/lang/Byte;", HostState::Slot(V::I32(*x)))
-                }
-                ("S", V::I32(x)) => {
-                    jdk::host(self, "Ljava/lang/Short;", HostState::Slot(V::I32(*x)))
-                }
-                ("C", V::I32(x)) => {
-                    jdk::host(self, "Ljava/lang/Character;", HostState::Slot(V::I32(*x)))
-                }
-                ("J", V::I64(x)) => {
-                    jdk::host(self, "Ljava/lang/Long;", HostState::Slot(V::I64(*x)))
-                }
+                ("B", V::I32(x)) => jdk::boxed_byte(self, *x),
+                ("S", V::I32(x)) => jdk::boxed_short(self, *x),
+                ("C", V::I32(x)) => jdk::boxed_character(self, *x),
+                ("J", V::I64(x)) => jdk::boxed_long(self, *x),
                 ("F", V::F32(x)) => {
                     jdk::host(self, "Ljava/lang/Float;", HostState::Slot(V::F32(*x)))
                 }

@@ -490,6 +490,76 @@ pub(crate) fn boxed_boolean(vm: &mut Vm, value: bool) -> V {
     v
 }
 
+/// JVM-mandated identity caching for the small box types. Byte covers
+/// its entire domain; short/long cache -128..=127 and character 0..=127
+/// (spec minimums — reference equality on valueOf results within these
+/// ranges is observable guest semantics, and the allocation avoidance
+/// matters under GC starvation).
+pub(crate) fn boxed_byte(vm: &mut Vm, value: i32) -> V {
+    let idx = (value as u8) as usize;
+    if vm.byte_cache[idx] != 0 {
+        return V::Ref(vm.byte_cache[idx]);
+    }
+    let v = host(vm, "Ljava/lang/Byte;", HostState::Slot(V::I32(value)));
+    if let V::Ref(h) = v {
+        vm.byte_cache[idx] = h;
+    }
+    v
+}
+
+pub(crate) fn boxed_short(vm: &mut Vm, value: i32) -> V {
+    if !(-128..=127).contains(&value) {
+        return host(vm, "Ljava/lang/Short;", HostState::Slot(V::I32(value)));
+    }
+    let idx = (value + 128) as usize;
+    if vm.short_cache[idx] != 0 {
+        return V::Ref(vm.short_cache[idx]);
+    }
+    let v = host(vm, "Ljava/lang/Short;", HostState::Slot(V::I32(value)));
+    if let V::Ref(h) = v {
+        vm.short_cache[idx] = h;
+    }
+    v
+}
+
+pub(crate) fn boxed_character(vm: &mut Vm, value: i32) -> V {
+    if !(0..=127).contains(&value) {
+        return host(
+            vm,
+            "Ljava/lang/Character;",
+            HostState::Slot(V::I32(value)),
+        );
+    }
+    let idx = value as usize;
+    if vm.char_cache[idx] != 0 {
+        return V::Ref(vm.char_cache[idx]);
+    }
+    let v = host(
+        vm,
+        "Ljava/lang/Character;",
+        HostState::Slot(V::I32(value)),
+    );
+    if let V::Ref(h) = v {
+        vm.char_cache[idx] = h;
+    }
+    v
+}
+
+pub(crate) fn boxed_long(vm: &mut Vm, value: i64) -> V {
+    if !(-128..=127).contains(&value) {
+        return host(vm, "Ljava/lang/Long;", HostState::Slot(V::I64(value)));
+    }
+    let idx = (value + 128) as usize;
+    if vm.long_cache[idx] != 0 {
+        return V::Ref(vm.long_cache[idx]);
+    }
+    let v = host(vm, "Ljava/lang/Long;", HostState::Slot(V::I64(value)));
+    if let V::Ref(h) = v {
+        vm.long_cache[idx] = h;
+    }
+    v
+}
+
 pub(crate) fn boxed_integer(vm: &mut Vm, value: i32) -> V {
     // Cache range extended past the JVM minimum (-128..=127) to 1024:
     // small-value boxing dominates UI dimension/index math, identity

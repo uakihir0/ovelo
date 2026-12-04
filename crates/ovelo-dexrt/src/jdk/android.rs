@@ -9836,12 +9836,8 @@ fn prefs_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 let value = match (name, args.get(2).copied()) {
                     ("putInt", Some(V::I32(i))) => boxed_integer(vm, i),
                     ("putBoolean", Some(V::I32(i))) => boxed_boolean(vm, i != 0),
-                    ("putLong", Some(V::I64(l))) => {
-                        host(vm, "Ljava/lang/Long;", HostState::Slot(V::I64(l)))
-                    }
-                    ("putLong", Some(V::I32(i))) => {
-                        host(vm, "Ljava/lang/Long;", HostState::Slot(V::I64(i as i64)))
-                    }
+                    ("putLong", Some(V::I64(l))) => super::boxed_long(vm, l),
+                    ("putLong", Some(V::I32(i))) => super::boxed_long(vm, i as i64),
                     ("putFloat", Some(V::F32(f))) => {
                         host(vm, "Ljava/lang/Float;", HostState::Slot(V::F32(f)))
                     }
@@ -16659,6 +16655,38 @@ mod host_field_tests {
         let x = crate::jdk::boxed_integer(&mut vm, 2000);
         let y = crate::jdk::boxed_integer(&mut vm, 2000);
         assert!(matches!(x, V::Ref(_)) && matches!(y, V::Ref(_)));
+    }
+
+    // Byte/Short/Character/Long valueOf identity in the JVM-mandated
+    // ranges — reference equality on cached boxes is observable.
+    #[test]
+    fn small_box_identity_caches_hold() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        assert_eq!(
+            crate::jdk::boxed_byte(&mut vm, 5),
+            crate::jdk::boxed_byte(&mut vm, 5)
+        );
+        assert_eq!(
+            crate::jdk::boxed_short(&mut vm, 100),
+            crate::jdk::boxed_short(&mut vm, 100)
+        );
+        assert_eq!(
+            crate::jdk::boxed_character(&mut vm, 65),
+            crate::jdk::boxed_character(&mut vm, 65)
+        );
+        assert_eq!(
+            crate::jdk::boxed_long(&mut vm, 42),
+            crate::jdk::boxed_long(&mut vm, 42)
+        );
     }
 
     // Fragment lifecycle base implementations are handled voids —
