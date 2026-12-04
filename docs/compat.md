@@ -574,3 +574,14 @@ further symptom-level work.
   new state either always or never fire). setAntiAlias/setFakeBoldText
   arms added (previously fell to unhandled). tasks.org remains
   pixel-stable.
+
+### 2026-12-04 dimension conversion corrections
+
+- `TypedValue.applyDimension`/complex conversions: unit-aware scaling —
+  pt/in/mm scale by the mdpi xdpi ratios (160/72, 160, 160/25.4) even
+  though dip/sp/px coincide at the modeled density 1.0; fractions
+  multiply by their base.
+- `Resources.getDimensionPixelSize` rounds per the Java contract
+  ((int)(f + 0.5f)) while getDimensionPixelOffset keeps truncation —
+  both truncating landed padding sized with rounding one pixel off.
+  tasks.org baseline pixel-identical.
