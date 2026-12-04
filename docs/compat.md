@@ -776,3 +776,15 @@ further symptom-level work.
   surrogate pairs clamp to pair boundaries (Java's unpaired-surrogate
   results are unrepresentable in the UTF-8 backing). Pixel-stable,
   78/78.
+
+### 2026-12-04 frozen-leaf re-verification (post UTF-16/contract sweeps)
+- FAB tap re-run under the 24x re-drive cap: pre/post-tap md5 identical
+  (93383147, canonical healthy), no db/wal mtime change, wal never
+  exists — leaf unchanged, evidence consistent with line-76 record.
+  No re-investigation per the freeze.
+- MF listing leaf: the fragment-state-machine/host-container entry
+  with fix requirements is recorded in the Material Files table row;
+  invariant unchanged.
+- The park/drain invariant is recorded verbatim at the UPDATE 265
+  entry: 'any binary-layout change perturbs the latent park/drain
+  race; no unpark variant mergeable until it is fixed'.
