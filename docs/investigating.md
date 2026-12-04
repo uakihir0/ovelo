@@ -1345,3 +1345,10 @@ AlertController object graph at dialog creation so the dex field reads
 resolve to the synthesized buttons (option (b), architecturally
 cleaner). The call_virtual interception is kept: it is correct for
 host-initiated paths and harmless.
+
+## cont.300 — getButton interception breakthrough: onShow result=true
+
+- **Root cause of the kp24 NPE fully resolved**: the keepassdx vault dialog is a **dex-instantiated** `androidx/appcompat/app/AlertDialog` (Obj::Instance, not host) whose dex constructor ran — so the mAlert AlertController EXISTS — but the controller's `setupButtons` never populated the button widgets because host window materialization replaced the install-content pipeline. The dex `getButton` hop `mAlert.getButton(which)` answered null → NPE in the onShow validation rewiring.
+- **Fix (#515)**: the interpreter's virtual-dispatch interception now fires for Obj::Instance receivers too — keyed on the `P_DIALOG_PANEL`/`P_POPUP_ROOT` pseudo which marks host-synthesized dialog panels (present on the dex instance because the host dialog_show/layout path writes it). Returns the host-synthesized button object directly, skipping the mAlert hop entirely.
+- **kp28 decisive evidence**: `getButton dex-dispatch recv h16371 kind=instance class=AlertDialog panel=true` → interception fired ×2 → `onShow result=true` — the validation rewiring lambda completed for the first time ever. kp24's exact NPE eliminated.
+- Residual question: whether validation/assignCredential completes end-to-end (vault file creation) — kp29 probe (KEYDBG added; kp28 lacked it so insertion evidence missing that run).
