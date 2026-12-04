@@ -1255,3 +1255,19 @@ rebuilds — the scan-and-rebuild runs on every dialog_show/layout);
 `let _`). NEXT PROBE: FRAGDBG+TOUCHDBG plus a targeted eprintln in the
 setOnShowListener arm and at the onShow invocation — one run settles
 (1)/(2)/(4) directly.
+
+## cont.295 — onShow chain fully traced: dialog class mismatch was the final leaf
+
+kp22 instrumentation results: (1) setOnShowListener arm hit —
+registration lands; (2) firing onShow listener=16406 — the invocation
+fires; (3) onShow result=FALSE — the dex lambda errors. jadx: the
+lambda begins with `checkNotNull(dialogInterface, "null cannot be cast
+to non-null type androidx.appcompat.app.AlertDialog")` — the host
+allocated dialogs as `Landroid/app/AlertDialog;` regardless of builder
+framework, so the check-cast to the ANDROIDX class throws and the
+rewiring dies before getButton. FIX: the builder create/show arm now
+mirrors the builder's framework — appcompat builders allocate
+`Landroidx/appcompat/app/AlertDialog;`. This is the third and final
+layer of the vault-validation leaf (registration storage + firing +
+cast correctness). CROSS-CUTTING: every appcompat app's dialog casts
+benefit.
