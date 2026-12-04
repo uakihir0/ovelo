@@ -1812,7 +1812,7 @@ impl GuestUi {
         ovelo_dexrt::drive_dynamic_fragments(vm, activity);
         vm.sweep_popup_frames();
         vm.sync_decor_frames(self.root.w, self.root.h);
-        self.pump_gl_frames(vm);
+        self.pump_gl_frames(vm, activity);
         let Some(root) = vm
             .legacy_actionbar_decor(activity)
             .or_else(|| vm.activity_content(activity))
@@ -2017,7 +2017,7 @@ impl GuestUi {
     /// continuous renderers produce a new frame independent of
     /// view-tree generation changes. Covers both the materialized dex
     /// tree (`dex_views`) and bridged `new` views (`views`).
-    fn pump_gl_frames(&mut self, vm: &mut Vm) {
+    fn pump_gl_frames(&mut self, vm: &mut Vm, activity: u32) {
         self.pump_captured.clear();
         let mut any_active = false;
         let mut captured_now = HashSet::new();
@@ -2034,7 +2034,17 @@ impl GuestUi {
                 let v = g.view();
                 (v.left, v.top, v.measured)
             };
-            if s.w > 0 && s.h > 0 && !vm.view_dex_layout_done(h) {
+            // A host-backed activity content view is mounted as the host
+            // window's full-screen content even when the synthetic legacy
+            // action bar owns the top 56px in dex space. Publishing that
+            // host rect back through the content frame therefore produces
+            // a negative child top (typically -56), which the dex layout
+            // driver then preserves as if it were parent-computed. Leave
+            // these roots to the dex layout pass; it already measures them
+            // against the content frame's real extent.
+            let legacy_content_root = vm.activity_content(activity) == Some(h)
+                && vm.legacy_actionbar_decor(activity).is_some();
+            if s.w > 0 && s.h > 0 && !vm.view_dex_layout_done(h) && !legacy_content_root {
                 let (pl, pt) = abs_origin(vm, &self.views, vm.dex_parent(h));
                 vm.view_set_frame(h, l - pl, t - pt, l - pl + s.w, t - pt + s.h);
             }
