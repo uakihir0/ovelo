@@ -7893,7 +7893,46 @@ fn textutils_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
             let eq = sv(vm, args[0]) == sv(vm, args[3]);
             Some(Some(V::I32(eq as i32)))
         }
-        "replace" | "expandTemplate" | "formatSimple" => Some(args.first().copied()),
+        "replace" | "formatSimple" => Some(args.first().copied()),
+        "expandTemplate" => {
+            // AOSP semantics: scan for '^' — '^^' collapses to one
+            // caret, '^N' (digit 1-9) substitutes the vararg values[N-1].
+            let tpl = sv(vm, args.first().copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+            let vals: Vec<String> = match args.get(1).copied() {
+                Some(V::Ref(ah)) => match vm.heap.get(ah) {
+                    Some(Obj::Array { data, .. }) => data
+                        .iter()
+                        .map(|v| sv(vm, *v).unwrap_or_default())
+                        .collect(),
+                    _ => vec![],
+                },
+                _ => vec![],
+            };
+            let chars: Vec<char> = tpl.chars().collect();
+            let mut out = String::new();
+            let mut i = 0;
+            while i < chars.len() {
+                if chars[i] == '^' && i + 1 < chars.len() {
+                    let next = chars[i + 1];
+                    if next == '^' {
+                        out.push('^');
+                        i += 2;
+                        continue;
+                    }
+                    if next.is_ascii_digit() {
+                        let which = next as usize - '1' as usize;
+                        if let Some(v) = vals.get(which) {
+                            out.push_str(v);
+                            i += 2;
+                            continue;
+                        }
+                    }
+                }
+                out.push(chars[i]);
+                i += 1;
+            }
+            Some(Some(jstr(vm, &out)))
+        }
         "writeToParcel" => Some(None),
         "getTrimmedLength" => {
             let len = sv(vm, args.first().copied().unwrap_or(V::Ref(0)))
