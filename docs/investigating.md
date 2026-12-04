@@ -1271,3 +1271,16 @@ mirrors the builder's framework — appcompat builders allocate
 layer of the vault-validation leaf (registration storage + firing +
 cast correctness). CROSS-CUTTING: every appcompat app's dialog casts
 benefit.
+
+## cont.296 — onShow still fails after the class fix; need the exception itself
+
+kp23 with #512 in the binary: `onShow result=false` persists. Either
+the cast still fails (the dialog may not come through the patched
+builder path — DialogFragment creation may construct differently) or a
+different statement inside the lambda fails (getButton returning 0 →
+NPE on setOnClickListener; R.id resolution; any missing API). NEXT
+PROBE IS EXACT: rerun the vault script with OVELO_TRACE_THROW=1 +
+FRAGDBG and read the exception type+site in the onShow window — the
+throw print names the precise failing point (ClassCastException =
+class fix insufficient/path bypassed; NPE = getButton object problem;
+anything else = missing API leaf).
