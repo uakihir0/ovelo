@@ -1815,6 +1815,12 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
             })
             .or_else(|| crate::theme_color_for(vm, effective_theme, 0x0101_0036).map(|c| c as i32)),
     };
+    if std::env::var("OVELO_TCOLORDBG").is_ok() {
+        eprintln!(
+            "[tcolor] h{h} desc={desc} resolved={:?}",
+            text_color.map(|c| format!("{c:08x}"))
+        );
+    }
     let bg_color = match pseudo_get(vm, h, P_BGCOLOR) {
         // P_BGCOLOR only carries setBackgroundColor args — packed
         // ARGB; a positive int is a low-alpha color, not a res id.
