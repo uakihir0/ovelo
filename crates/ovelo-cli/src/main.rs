@@ -2433,6 +2433,9 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                     }
                 }
             }
+            if std::env::var_os("OVELO_INPUTDBG").is_some() {
+                eprintln!("[inputdbg] touch x={tx} y={ty} a{a} claimed={claimed}");
+            }
             if a == 0 {
                 dex_grab = claimed;
             }
