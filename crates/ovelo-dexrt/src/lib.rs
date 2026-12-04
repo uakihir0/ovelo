@@ -9440,6 +9440,31 @@ impl Vm {
             .map(|i| i.offset as usize)
             .unwrap_or(pc + 1);
         let op = ins.opcode;
+        if crate::dbg_flag("OVELO_ITRACE") {
+            thread_local! {
+                static IFLT: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+                static IMATCH: std::cell::RefCell<std::collections::HashMap<usize, bool>> = std::cell::RefCell::new(std::collections::HashMap::new());
+            }
+            let midx_key = fr.loc.midx as usize;
+            let m = IMATCH.with(|c| {
+                if let Some(v) = c.borrow().get(&midx_key) {
+                    return *v;
+                }
+                let md = self.describe_method(fr.loc.midx);
+                let v = IFLT.with(|f| {
+                    let mut fm = f.borrow_mut();
+                    if fm.is_none() {
+                        *fm = Some(std::env::var("OVELO_ITRACE").unwrap_or_default());
+                    }
+                    fm.as_ref().is_some_and(|s| s.split(',').any(|p| md.contains(p.trim())))
+                });
+                c.borrow_mut().insert(midx_key, v);
+                v
+            });
+            if m {
+                eprintln!("[itrace] {:x} op{:02x} r{:?}", pc, op, ins.regs);
+            }
+        }
         let regs = &ins.regs;
         let r = |i: usize| Self::reg(fr, regs.get(i).copied().unwrap_or(0) as usize);
         // Instruction indexes are dex-local; `di` is the frame's dex.
