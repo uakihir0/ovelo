@@ -10870,6 +10870,43 @@ mod tests {
 
     use ovelo_dex::testdex::*;
 
+    // Regression test for the render-delay fix (#485): when the popup
+    // frame sweep assigns frames it must bump draw_gen so the
+    // materializer's short-circuit re-scans on the next tick — silently
+    // assigned frames never reached the screen for seconds (cont.273).
+    // Equally: a no-change sweep must NOT bump (per-tick re-materialize
+    // would spin a core).
+    #[test]
+    fn sweep_popup_frames_bumps_draw_gen_only_on_change() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Landroid/view/View;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let parent = vm.alloc_instance_raw("Landroid/view/View;").unwrap();
+        let child = vm.alloc_instance_raw("Landroid/view/View;").unwrap();
+        jdk::view::build_unframed_pair(&mut vm, parent, child);
+        vm.view_roots.push(parent);
+
+        let before = vm.draw_gen;
+        vm.sweep_popup_frames();
+        assert!(
+            vm.draw_gen != before,
+            "sweep that assigns frames must signal re-materialize"
+        );
+        let settled = vm.draw_gen;
+        vm.sweep_popup_frames();
+        assert_eq!(
+            vm.draw_gen, settled,
+            "idempotent sweep must not bump — steady state stays quiet"
+        );
+    }
+
     // Regression test for the int_intern retention fix: interning
     // dedups live boxing but must not retain — an unreferenced interned
     // integer collects and its table entry is evicted (measured leak:
