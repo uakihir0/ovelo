@@ -580,3 +580,32 @@ state: hit+claim can succeed while navigation still stalls — compose's
 `clickable` gesture detection is coroutine-based, returning the prime
 suspect to the suspension/resumption race, consistent with the
 non-deterministic navigation successes observed across runs.
+
+## 2026-12-04 — resumption quantified: dispatch fires, resume almost never
+
+mtrace probes on K-9 (kotlinx coroutines unobfuscated — class-descriptor
+filtering works, method names survive):
+
+- `SuspendingPointerInputModifierNodeImpl.dispatchPointerEvent` fires on
+  every click (24 hits for 3 clicks) — pointer events ARE dispatched into
+  the modifier-node layer post-navigation.
+- `CancellableContinuationImpl.resumeWith` fires **3 times in the entire
+  run** (all before line 930 of ~1000 — i.e. only at startup), while the
+  continuation machinery otherwise churns (~980 hits: `<init>` 78,
+  `getResult` 82, `isReusable` 121). `DispatchedContinuation` construction
+  and reuse-pool churn is heavy (235 constructions) yet `resumeWith`/
+  `dispatch` on it is zero.
+- Quantitative conclusion: coroutine resumption is essentially absent
+  app-wide, not merely post-navigation. Startup works because the parts
+  that render never require a real suspend/resume round-trip.
+
+The missing link is now localized precisely: inside
+`SuspendingPointerInputCoroutineImpl` (compose), between `dispatchPointerEvent`
+(observed firing) and the resumption of the awaiting handler continuation
+(never observed). In kotlinx/compose the resume is conditional on the
+coroutine having registered as awaiting when it suspended — so either
+(a) the suspension never properly parks the coroutine as awaiting, or
+(b) the registration happens but the resume call path is broken.
+Next probe: trace whether `suspendCancellableCoroutine`/`interceptor`
+machinery executes when a compose handler reaches its suspension point —
+i.e. does the coroutine ever become awaitable at all.
