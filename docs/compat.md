@@ -1601,3 +1601,7 @@ allOf/anyOf/failedFuture minted never-completing futures. Now complete from inpu
 ## Spliterator (correctness)
 
 spliterator() answered the stream object. Real cursor with tryAdvance/forEachRemaining/estimateSize. 148/148 dexrt green, canonical pixels maintained.
+
+## Stream.of/concat/range (correctness)
+
+Factories minted empty streams — elements silently dropped. Now carry elements. 149/149 dexrt green, canonical pixels maintained.
