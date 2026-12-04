@@ -527,7 +527,7 @@ pub(crate) fn call(
         || class == "Ljava/text/DecimalFormat;"
         || class == "Ljava/text/DecimalFormatSymbols;"
     {
-        format_call(vm, name, args)
+        format_call(vm, name, args)?
     } else if class == "Lorg/json/JSONObject;" {
         json_obj(vm, name, sig, args)?
     } else if class == "Lorg/json/JSONArray;" {
@@ -4267,6 +4267,10 @@ fn simple_format_impl(vm: &mut Vm, fmt: &str, args: &[V]) -> String {
 }
 
 fn parse_date_pattern(pat: &str, text: &str) -> Option<i64> {
+    parse_date_pattern_lenient(pat, text, true)
+}
+
+fn parse_date_pattern_lenient(pat: &str, text: &str, lenient: bool) -> Option<i64> {
     let p: Vec<char> = pat.chars().collect();
     let t: Vec<char> = text.trim().chars().collect();
     let (mut pi, mut ti) = (0, 0);
@@ -4402,7 +4406,9 @@ fn parse_date_pattern(pat: &str, text: &str) -> Option<i64> {
         }
         pi += n;
     }
-    (1..=12).contains(&mo).then(|| {
+    let ranges_ok = (1..=12).contains(&mo)
+        && (lenient || ((1..=31).contains(&d) && (0..=23).contains(&h) && (0..=59).contains(&mi) && (0..=59).contains(&sec)));
+    ranges_ok.then(|| {
         if h12 {
             h %= 12;
             if pm {
@@ -4421,7 +4427,7 @@ fn parse_date_pattern(pat: &str, text: &str) -> Option<i64> {
 // ---------------------------------------------------------------------
 // java.text.Format family
 
-fn format_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
+fn format_call(vm: &mut Vm, name: &str, args: &[V]) -> Result<Option<Option<V>>, crate::E> {
     fn set_pattern(vm: &mut Vm, this: u32, pat: String) {
         if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(this) {
             *state = HostState::StrBuf(pat);
@@ -4436,7 +4442,7 @@ fn format_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
             _ => None,
         }
     }
-    match name {
+    Ok(match name {
         "<init>" => {
             if let (Some(V::Ref(this)), Some(pat)) = (
                 args.first().copied(),
@@ -4490,13 +4496,35 @@ fn format_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
         }
         "parse" => {
             let t = sv(vm, *args.get(1).unwrap_or(&V::Ref(0))).unwrap_or_default();
-            let ms = match args.first().copied() {
-                Some(V::Ref(this)) => pattern_of(vm, this)
-                    .and_then(|p| parse_date_pattern(&p, &t))
-                    .unwrap_or_else(|| crate::jdk::time::parse_date(&t)),
-                _ => crate::jdk::time::parse_date(&t),
+            let (this, lenient) = match args.first().copied() {
+                Some(V::Ref(this)) => {
+                    let l = pseudo_get(vm, this, P_LENIENT)
+                        .map(|v| i32v(v) != 0)
+                        .unwrap_or(true);
+                    (Some(this), l)
+                }
+                _ => (None, true),
             };
-            Some(Some(host(vm, "Ljava/util/Date;", HostState::Millis(ms))))
+            let pat = this.and_then(|h| pattern_of(vm, h));
+            let parsed = match &pat {
+                Some(p) => parse_date_pattern_lenient(p, &t, lenient),
+                None => Some(crate::jdk::time::parse_date(&t)),
+            };
+            match parsed {
+                Some(ms) => Some(Some(host(vm, "Ljava/util/Date;", HostState::Millis(ms)))),
+                None => {
+                    // parse(String, ParsePosition) reports failure as null;
+                    // the 1-arg overload throws ParseException.
+                    if args.len() > 2 {
+                        Some(Some(V::Ref(0)))
+                    } else {
+                        return Err(vm.throw_builtin(
+                            "Ljava/text/ParseException;",
+                            &format!("Unparseable date: \"{t}\""),
+                        ));
+                    }
+                }
+            }
         }
         "applyPattern" | "applyLocalizedPattern" => {
             if let (Some(V::Ref(this)), Some(pat)) = (
@@ -4509,8 +4537,13 @@ fn format_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
             }
             Some(None)
         }
-        "setLenient"
-        | "setTimeZone"
+        "setLenient" => {
+            if let Some(V::Ref(this)) = args.first().copied() {
+                pseudo_set(vm, this, P_LENIENT, args.get(1).copied().unwrap_or(V::I32(1)));
+            }
+            Some(None)
+        }
+        "setTimeZone"
         | "setCalendar"
         | "setNumberFormat"
         | "setDateFormatSymbols" => Some(None),
@@ -4526,7 +4559,10 @@ fn format_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
             HostState::StrBuf("UTC".into()),
         ))),
         "getCalendar" | "clone" => Some(Some(args[0])),
-        "isLenient" => Some(Some(V::I32(1))),
+        "isLenient" => Some(Some(match args.first().copied() {
+            Some(V::Ref(this)) => pseudo_get(vm, this, P_LENIENT).unwrap_or(V::I32(1)),
+            _ => V::I32(1),
+        })),
         "getDateInstance"
         | "getTimeInstance"
         | "getDateTimeInstance"
@@ -4545,7 +4581,7 @@ fn format_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
         "get2DigitYearStart" | "set2DigitYearStart" => Some(Some(V::Ref(0))),
         "parseObject" => Some(Some(V::Ref(0))),
         _ => None,
-    }
+    })
 }
 
 // ---------------------------------------------------------------------

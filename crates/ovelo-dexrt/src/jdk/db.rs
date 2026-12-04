@@ -19,6 +19,9 @@ use crate::{Rt, Vm, E};
 
 // Pseudo field-idx keys for cursor/statement/db plumbing.
 pub(crate) const P_CUR_COLS: u32 = u32::MAX - 30;
+const P_DB_MAXSIZE: u32 = u32::MAX - 971;
+const P_DB_PAGESIZE: u32 = u32::MAX - 972;
+const P_DB_WAL: u32 = u32::MAX - 973;
 pub(crate) const P_CUR_ROWS: u32 = u32::MAX - 31;
 pub(crate) const P_CUR_POS: u32 = u32::MAX - 32;
 pub(crate) const P_SQL: u32 = u32::MAX - 33;
@@ -1633,25 +1636,59 @@ fn sqlite_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             let n = db_name_of(vm, this).unwrap_or_default();
             Some(Some(jstr(vm, &format!("/data/local/ovelo/databases/{n}"))))
         }
-        "getMaximumSize" | "getPageSize" => Some(Some(V::I64(0))),
+        // Capacity/WAL state round-trips: guests (Room especially) read
+        // back what they configured; the rollback-journal execution
+        // semantics are unchanged either way under the VM mutex.
+        "getMaximumSize" => {
+            Some(Some(pseudo_get(vm, this, P_DB_MAXSIZE).unwrap_or(V::I64(0))))
+        }
+        "getPageSize" => {
+            Some(Some(pseudo_get(vm, this, P_DB_PAGESIZE).unwrap_or(V::I64(0))))
+        }
         "isReadOnly"
         | "isDbLockedByCurrentThread"
-        | "isDbLockedByOtherThreads"
-        | "isWriteAheadLoggingEnabled" => Some(Some(V::I32(0))),
+        | "isDbLockedByOtherThreads" => Some(Some(V::I32(0))),
+        "isWriteAheadLoggingEnabled" => {
+            Some(Some(pseudo_get(vm, this, P_DB_WAL).unwrap_or(V::I32(0))))
+        }
         "isDatabaseIntegrityOk" | "yieldIfContendedSafely" => Some(Some(V::I32(1))),
         "setForeignKeyConstraintsEnabled"
-        | "enableWriteAheadLogging"
-        | "disableWriteAheadLogging"
-        | "setMaximumSize"
-        | "setPageSize"
         | "setIdleConnectionTimeout"
         | "setLocale"
         | "setLockingEnabled"
         | "acquireReference"
         | "releaseReference"
         | "releaseMemory"
-        | "setWriteAheadLoggingEnabled"
         | "markTableSyncable" => Some(None),
+        "setWriteAheadLoggingEnabled" | "enableWriteAheadLogging" => {
+            let on = if name == "enableWriteAheadLogging" {
+                1
+            } else {
+                i32v(args.get(1).copied().unwrap_or(V::I32(1)))
+            };
+            if this != 0 {
+                pseudo_set(vm, this, P_DB_WAL, V::I32((on != 0) as i32));
+            }
+            Some(None)
+        }
+        "disableWriteAheadLogging" => {
+            if this != 0 {
+                pseudo_set(vm, this, P_DB_WAL, V::I32(0));
+            }
+            Some(None)
+        }
+        "setMaximumSize" => {
+            if this != 0 {
+                pseudo_set(vm, this, P_DB_MAXSIZE, V::I64(i64v(args.get(1).copied().unwrap_or(V::I64(0)))));
+            }
+            Some(None)
+        }
+        "setPageSize" => {
+            if this != 0 {
+                pseudo_set(vm, this, P_DB_PAGESIZE, V::I64(i64v(args.get(1).copied().unwrap_or(V::I64(0)))));
+            }
+            Some(None)
+        }
         "getAttachedDbs" | "getSyncedTables" => Some(Some(V::Ref(0))),
         "needUpgrade" => Some(Some(V::I32(0))),
         "findEditTable" => Some(Some(

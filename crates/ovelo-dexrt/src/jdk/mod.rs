@@ -44,6 +44,9 @@ pub const P_CURRENT_TAB: u32 = u32::MAX - 45;
 /// The `P_DATA` pseudo key (Intent data, `*Info` name, ...).
 pub const P_DATA: u32 = u32::MAX - 2;
 pub(crate) const P_FLAGS: u32 = u32::MAX - 3;
+pub(crate) const P_LENIENT: u32 = u32::MAX - 4;
+pub(crate) const P_FIRST_DOW: u32 = u32::MAX - 5;
+pub(crate) const P_MIN_DAYS: u32 = u32::MAX - 6;
 /// The `P_TYPE` pseudo key (Intent MIME type).
 pub(crate) const P_TYPE: u32 = u32::MAX - 75;
 /// The `P_PACKAGE` pseudo key (Intent package restriction).

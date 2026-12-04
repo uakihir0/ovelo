@@ -442,14 +442,26 @@ fn cal_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
             "Ljava/util/TimeZone;",
             HostState::StrBuf("UTC".into()),
         ))),
-        "setTimeZone"
-        | "setLenient"
-        | "setFirstDayOfWeek"
-        | "setMinimalDaysInFirstWeek"
-        | "setWeekDate" => Some(None),
-        "isLenient" => Some(Some(V::I32(1))),
-        "getFirstDayOfWeek" => Some(Some(V::I32(1))),
-        "getMinimalDaysInFirstWeek" => Some(Some(V::I32(1))),
+        "setTimeZone" | "setWeekDate" => Some(None),
+        "setLenient" => {
+            pseudo_set(vm, h, P_LENIENT, V::I32(i32v(args.get(1).copied().unwrap_or(V::I32(1)))));
+            Some(None)
+        }
+        "setFirstDayOfWeek" => {
+            pseudo_set(vm, h, P_FIRST_DOW, V::I32(i32v(args.get(1).copied().unwrap_or(V::I32(1)))));
+            Some(None)
+        }
+        "setMinimalDaysInFirstWeek" => {
+            pseudo_set(vm, h, P_MIN_DAYS, V::I32(i32v(args.get(1).copied().unwrap_or(V::I32(1)))));
+            Some(None)
+        }
+        "isLenient" => Some(Some(pseudo_get(vm, h, P_LENIENT).unwrap_or(V::I32(1)))),
+        "getFirstDayOfWeek" => {
+            Some(Some(pseudo_get(vm, h, P_FIRST_DOW).unwrap_or(V::I32(1))))
+        }
+        "getMinimalDaysInFirstWeek" => {
+            Some(Some(pseudo_get(vm, h, P_MIN_DAYS).unwrap_or(V::I32(1))))
+        }
         "getActualMaximum" | "getActualMinimum" => {
             let f = i32v(args[1]);
             Some(Some(V::I32(match f {
