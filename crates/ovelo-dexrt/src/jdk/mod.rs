@@ -1074,6 +1074,7 @@ pub(crate) fn run_on_worker(
         }
         corosensei::CoroutineResult::Return(out) => {
             vm.worker_stack_ranges.remove(&r);
+            vm.worker_stack_sp.remove(&r);
             if let Some(waiting) = vm.worker_waiters.remove(&r) {
                 for on_main in waiting {
                     vm.pending_runnables.push_back((r, on_main));
@@ -1098,6 +1099,12 @@ pub(crate) fn suspend_worker_until(vm: &mut Vm, due: u64) -> bool {
     let Some(yp) = vm.worker_yielders.get(&r).copied() else {
         return false;
     };
+    // Record the approximate stack pointer at the yield point: coroutine
+    // frames grow downward, so every live frame sits ABOVE this address
+    // and the GC conservative scan can skip everything below it (the
+    // scan of a full 64MiB stack cost ~69ms per collection).
+    let sp = &yp as *const usize as usize;
+    vm.worker_stack_sp.insert(r, sp);
     vm.sleep_until.insert(r, due);
     let yielder = unsafe { &*(yp as *const crate::WorkerYielder) };
     let _ = yielder.suspend(());

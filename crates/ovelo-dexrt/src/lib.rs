@@ -786,6 +786,11 @@ pub struct Vm {
     /// Runnable -> (limit, base) memory range of its suspended
     /// coroutine stack, for the collector's conservative scan.
     pub(crate) worker_stack_ranges: HashMap<u32, (usize, usize)>,
+    /// Runnable -> approximate stack pointer captured at its yield
+    /// point. All live frames sit above this address, so the
+    /// conservative scan only covers (sp - slack)..base instead of
+    /// the whole 64MiB reservation.
+    pub(crate) worker_stack_sp: HashMap<u32, usize>,
     /// Runnable -> its live coroutine yielder while the activation is
     /// suspended or executing.
     pub(crate) worker_yielders: HashMap<u32, usize>,
@@ -1437,6 +1442,7 @@ impl Vm {
             sleep_until: HashMap::new(),
             worker_coroutines: HashMap::new(),
             worker_stack_ranges: HashMap::new(),
+            worker_stack_sp: HashMap::new(),
             worker_yielders: HashMap::new(),
             coroutine_sleepers: HashMap::new(),
             coroutine_ready: hashbrown::HashSet::new(),
@@ -3436,6 +3442,7 @@ impl Vm {
             }
             return 0;
         }
+        let scan_start = std::time::Instant::now();
         let mut roots: Vec<u32> = Vec::new();
         for c in self.classes.values() {
             roots.extend(c.statics.values().filter_map(|v| match v {
@@ -3581,7 +3588,16 @@ impl Vm {
         // the V::Ref(u32) payload's offset inside its enum cell is
         // layout-dependent.
         let heap_len = self.heap.len();
-        for (start, end) in self.worker_stack_ranges.values().copied() {
+        for (r, (start, end)) in self.worker_stack_ranges.clone() {
+            // Narrow to the used region: frames grow down from base, so
+            // nothing below the yield-time SP (minus slack for the
+            // yielder machinery's own frames) can hold live refs.
+            let start = self
+                .worker_stack_sp
+                .get(&r)
+                .copied()
+                .map(|sp| sp.saturating_sub(8192).max(start).min(end))
+                .unwrap_or(start);
             let bytes = end - start;
             let words = bytes / 8;
             let base = start as *const usize;
@@ -3613,9 +3629,10 @@ impl Vm {
         self.gc_mark = (self.heap.len() * 3 / 2).max(65_536);
         if crate::dbg_flag("OVELO_MEMDBG") {
             eprintln!(
-                "[gc] freed {freed} slots={} mark={}",
+                "[gc] freed {freed} slots={} mark={} scan_ms={:.1}",
                 self.heap.len(),
-                self.gc_mark
+                self.gc_mark,
+                scan_start.elapsed().as_secs_f64() * 1000.0
             );
         }
         freed

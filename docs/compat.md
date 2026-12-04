@@ -967,3 +967,14 @@ Before/after (tasks.org idle, forced-collect census): total 17,298 →
 **6,518 objects (-62%)**, Integer 11,134 → **396 (-96%)**, interned
 10,810 → 73. Remaining live top: compose-resources ResourceItem 418 /
 LanguageQualifier 409 / SingletonSet 386 — genuine app object graphs.
+
+### GC conservative-scan cost: 68.9ms → 5.7ms per collect (2026-12-04)
+The scan of every suspended coroutine's full 64MiB stack reservation cost
+~69ms per collection — a UI-thread hitch. Fix: `suspend_worker_until` (the
+single yield funnel) records the approximate stack pointer at the yield
+point per runnable; since frames grow downward, every live frame sits above
+that address and the scan narrows to (sp − 8KiB slack)..base. Before/after
+(tasks.org, first collect): scan_ms 68.9 → 5.7 (12×), and with the
+int_intern fix the pre-collect heap peak is also down (104.9k → 77.6k
+slots). MEMDBG `[gc] freed` lines now carry scan_ms for future regression
+checks.
