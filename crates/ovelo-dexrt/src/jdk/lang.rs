@@ -890,8 +890,22 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Option<Option<
                 Some(jdynstr(vm, &out))
             }
         }
-        "trim" | "strip" => {
-            let out = t.trim();
+        "trim" => {
+            // Legacy trim removes only chars <= U+0020 — Unicode
+            // whitespace like U+00A0 survives (unlike strip).
+            let out = t.trim_matches(|c: char| c as u32 <= 0x20);
+            if out == t {
+                Some(args[0])
+            } else {
+                Some(jdynstr(vm, out))
+            }
+        }
+        "strip" | "stripLeading" | "stripTrailing" => {
+            let out = match name {
+                "stripLeading" => t.trim_start(),
+                "stripTrailing" => t.trim_end(),
+                _ => t.trim(),
+            };
             if out == t {
                 Some(args[0])
             } else {
