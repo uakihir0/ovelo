@@ -906,6 +906,7 @@ fn jtime_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
             Some(Some(jstr(vm, &p)))
         }
         ("Ljava/time/YearMonth;", _) => yearmonth_call(vm, name, args)?,
+        ("Ljava/time/Period;", _) => period_call(vm, name, args)?,
         ("Ljava/time/LocalDate;", _) => localdate_call(vm, name, args)?,
         ("Ljava/time/LocalTime;", _) => localtime_call(vm, name, args)?,
         ("Ljava/time/LocalDateTime;", _) => localdatetime_call(vm, name, args)?,
@@ -1095,6 +1096,126 @@ fn dim(y: i64, m: i64) -> i64 {
 
 /// java.time.YearMonth — host state is epoch-millis of the month's
 /// first day (UTC), mirroring the LocalDate representation.
+/// `java.time.Period` — encoded as a packed i64 in `HostState::Millis`:
+/// total months (years*12+months) in the high 32 bits, days in the low 32.
+fn period_pack(total_months: i64, days: i64) -> i64 {
+    (total_months << 32) | (days & 0xffff_ffff)
+}
+
+fn period_unpack(v: i64) -> (i64, i64) {
+    (v >> 32, v as i32 as i64)
+}
+
+fn period_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+    let pobj = |vm: &mut Vm, tm: i64, d: i64| {
+        host(
+            vm,
+            "Ljava/time/Period;",
+            HostState::Millis(period_pack(tm, d)),
+        )
+    };
+    match name {
+        "between" => {
+            let ms1 = millis_of(vm, args.first().copied().unwrap_or(V::Ref(0)));
+            let ms2 = millis_of(vm, args.get(1).copied().unwrap_or(V::Ref(0)));
+            let (y1, mo1, d1, ..) = ms_fields(ms1);
+            let (y2, mo2, d2, ..) = ms_fields(ms2);
+            let mut total_months = (y2 - y1) * 12 + (mo2 - mo1);
+            let mut days = d2 - d1;
+            if total_months > 0 && days < 0 {
+                total_months -= 1;
+                // days measured from start.plusMonths(totalMonths) to end
+                let sm = y1 * 12 + (mo1 - 1) + total_months;
+                let (cy, cm) = (sm.div_euclid(12), sm.rem_euclid(12) + 1);
+                let base = days_from_civil(cy, cm, d1.min(dim(cy, cm)));
+                days = (ms2.div_euclid(86_400_000)) - base;
+            } else if total_months < 0 && days > 0 {
+                total_months += 1;
+                days -= dim(y2, mo2);
+            }
+            return Ok(Some(Some(pobj(vm, total_months, days))));
+        }
+        "of" | "zero" => {
+            let (y, m, d) = if name == "zero" {
+                (0, 0, 0)
+            } else {
+                (
+                    i64v(args.first().copied().unwrap_or(V::I32(0))),
+                    i64v(args.get(1).copied().unwrap_or(V::I32(0))),
+                    i64v(args.get(2).copied().unwrap_or(V::I32(0))),
+                )
+            };
+            return Ok(Some(Some(pobj(vm, y * 12 + m, d))));
+        }
+        "ofYears" | "ofMonths" | "ofWeeks" | "ofDays" => {
+            let n = i64v(args.first().copied().unwrap_or(V::I32(0)));
+            let (tm, d) = match name {
+                "ofYears" => (n * 12, 0),
+                "ofMonths" => (n, 0),
+                "ofWeeks" => (0, n * 7),
+                _ => (0, n),
+            };
+            return Ok(Some(Some(pobj(vm, tm, d))));
+        }
+        _ => {}
+    }
+    let ms = millis_of(vm, args[0]);
+    let (tm, days) = period_unpack(ms);
+    Ok(match name {
+        "getYears" => Some(Some(V::I32(tm.div_euclid(12) as i32))),
+        "getMonths" => Some(Some(V::I32(tm.rem_euclid(12) as i32))),
+        "getDays" => Some(Some(V::I32(days as i32))),
+        "isZero" => Some(Some(V::I32((tm == 0 && days == 0) as i32))),
+        "isNegative" => Some(Some(V::I32((tm < 0 || days < 0) as i32))),
+        "plusYears" | "minusYears" | "plusMonths" | "minusMonths" | "plusDays" | "minusDays" => {
+            let s = if name.starts_with("plus") {
+                1i64
+            } else {
+                -1i64
+            };
+            let n = s * i64v(args.get(1).copied().unwrap_or(V::I64(0)));
+            let (ntm, nd) = match name {
+                x if x.contains("Years") => (tm + n * 12, days),
+                x if x.contains("Months") => (tm + n, days),
+                _ => (tm, days + n),
+            };
+            Some(Some(pobj(vm, ntm, nd)))
+        }
+        "negated" => Some(Some(pobj(vm, -tm, -days))),
+        "toTotalMonths" => Some(Some(V::I64(tm))),
+        "toString" => {
+            let (y, m, d) = (tm.div_euclid(12), tm.rem_euclid(12), days);
+            if tm == 0 && days == 0 {
+                Some(Some(jstr(vm, "P0D")))
+            } else {
+                let neg = (tm < 0) || (days < 0);
+                let (ay, am, ad) = if neg && tm <= 0 && days <= 0 {
+                    (-y, -m, -d)
+                } else {
+                    (y, m, d)
+                };
+                let mut s = String::from("P");
+                if ay != 0 {
+                    s.push_str(&format!("{ay}Y"));
+                }
+                if am != 0 {
+                    s.push_str(&format!("{am}M"));
+                }
+                if ad != 0 {
+                    s.push_str(&format!("{ad}D"));
+                }
+                Some(Some(jstr(vm, &s)))
+            }
+        }
+        "hashCode" => Some(Some(V::I32((tm as i32).wrapping_add((days as i32) << 8)))),
+        "equals" => {
+            let other = millis_of(vm, args.get(1).copied().unwrap_or(V::I64(-1)));
+            Some(Some(V::I32((ms == other) as i32)))
+        }
+        _ => None,
+    })
+}
+
 fn yearmonth_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     let ym_host = |vm: &mut Vm, y: i64, mo: i64| {
         host(
