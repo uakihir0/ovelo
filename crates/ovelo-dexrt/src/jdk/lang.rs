@@ -1061,6 +1061,27 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
                 )
             };
             let n = sv(vm, args[other_idx]).unwrap_or_default();
+            // ASCII fast path: unit index == byte index and case folding
+            // is byte-wise — Kotlin's startsWith/contains lower here, so
+            // the double full-string Vec allocation was per-call pure
+            // overhead on the dominant path.
+            if t.is_ascii() && n.is_ascii() {
+                let (ab, bb) = (t.as_bytes(), n.as_bytes());
+                let in_range = to.checked_add(len).is_some_and(|e| e <= ab.len())
+                    && oo.checked_add(len).is_some_and(|e| e <= bb.len());
+                let eq = in_range && {
+                    let a = &ab[to..to + len];
+                    let b = &bb[oo..oo + len];
+                    if ic {
+                        a.iter()
+                            .map(|u| u.to_ascii_lowercase())
+                            .eq(b.iter().map(|u| u.to_ascii_lowercase()))
+                    } else {
+                        a == b
+                    }
+                };
+                return Ok(Some(Some(V::I32(eq as i32))));
+            }
             // Offsets and len are UTF-16 code units — compare on the
             // encoded units (BMP case folding per unit, like Java's
             // char-level comparison).
