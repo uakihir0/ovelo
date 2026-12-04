@@ -4013,6 +4013,10 @@ pub(crate) fn ifield(vm: &Vm, h: u32, owner: &str, name: &str) -> Option<V> {
         ("Landroid/content/pm/ApplicationInfo;", "processName") => {
             Some(pseudo_get(vm, h, P_PROCESS).unwrap_or(V::Ref(0)))
         }
+        ("Landroid/content/pm/ApplicationInfo;", "appComponentFactory") => Some(
+            pseudo_get(vm, h, crate::jdk::android::P_APP_COMPONENT_FACTORY)
+                .unwrap_or(V::Ref(0)),
+        ),
         ("Landroid/content/pm/ServiceInfo;", "name")
         | ("Landroid/content/pm/ActivityInfo;", "name")
         | ("Landroid/content/pm/ProviderInfo;", "name") => {

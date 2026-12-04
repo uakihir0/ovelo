@@ -16980,6 +16980,13 @@ fn app_info_for_package(vm: &mut Vm, pkg: &str) -> V {
         let cv = jstr(vm, &cls);
         pseudo_set(vm, h, crate::jdk::P_APPCLASS, cv);
     }
+    if let Some(cls) = installed
+        .as_ref()
+        .and_then(|i| i.manifest.app_component_factory.clone())
+    {
+        let cv = jstr(vm, &cls);
+        pseudo_set(vm, h, P_APP_COMPONENT_FACTORY, cv);
+    }
     if let Some(info) = installed.as_ref() {
         if let Some(min) = info.manifest.min_sdk {
             pseudo_set(vm, h, P_APP_MIN_SDK, V::I32(min as i32));
@@ -17021,6 +17028,7 @@ fn app_info(vm: &mut Vm) -> V {
 /// ApplicationInfo/ActivityInfo host objects.
 pub(crate) const P_METABUNDLE: u32 = u32::MAX - 1020;
 pub(crate) const P_APP_UID: u32 = u32::MAX - 1175;
+pub(crate) const P_APP_COMPONENT_FACTORY: u32 = u32::MAX - 1176;
 
 /// Build a Bundle of the manifest `<meta-data>` entries belonging to
 /// `owner` ("" selects application-scoped entries).
