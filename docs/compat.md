@@ -551,3 +551,16 @@ further symptom-level work.
 - **Cold start improved 4.3s → 3.6s** (tasks.org time-to-baseline-
   render, 0.5s quantization) after the find_method_by_sig
   memoization batch.
+
+### 2026-12-04 android.graphics.Color correctness batch
+
+- `HSVToColor`/`colorToHSV` implemented for real (were constant-0) —
+  standard HSV↔RGB with the two-arg alpha overload and array
+  write-back; `luminance` implements the WCAG relative luminance —
+  a constant 0 had pinned every contrast check to the dark-theme
+  answer.
+- `GREEN` corrected to 0xff008800 in both the static field table and
+  `parseColor("green")` — the platform constant is darker than pure
+  green. tasks.org and sudoku remain pixel-identical to their
+  baselines (materialkolor computes HCT in guest Kotlin, not through
+  these APIs).
