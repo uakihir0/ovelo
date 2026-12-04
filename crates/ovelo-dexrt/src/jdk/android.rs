@@ -15703,6 +15703,14 @@ fn graphics_call(
                 Some(Some(host(vm, class, HostState::Empty)))
             }
         }
+        // Fluent builder setters return the receiver: answering a fresh
+        // typed-stub instead breaks the chain — the next setter lands on
+        // the stub and every configuration is dropped before build().
+        (_, n)
+            if n.starts_with("set") && sig.split_once(')').is_some_and(|(_, ret)| ret == class) =>
+        {
+            Some(Some(args.first().copied().unwrap_or(V::Ref(0))))
+        }
         // Void-only fallbacks — answering `void` for a fluent setter
         // (LineBreakConfig$Builder.setLineBreakStyle → Builder) makes the
         // caller's move-result blow up with `dexrt.result.void`, which
