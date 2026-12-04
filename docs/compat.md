@@ -1139,3 +1139,16 @@ changes). Test gap: the measure guard is covered by pixel regression
 only; a direct measure_child unit test is deferred because the harness
 needs full measure-spec pseudo state. This completes the #161 salvage
 inventory except tab-strip chrome rendering.
+
+## Actionbar tab strip rendering (main pending)
+
+Final #161 salvage piece. The actionbar chrome now renders one clickable
+uppercase row per tab along the bar bottom — selected tab white,
+unselected grey, rebuilt on every chrome sync so selection changes
+repaint. Row taps dispatch through the popup-owner click arm into the
+same actionbar_select_tab lifecycle as selectTab (listener calls plus
+fragment transaction commit). Verified: 105/105 dexrt tests green incl.
+`actionbar_tab_strip_rows_materialize`; canonical pixels unchanged
+(tasks.org 93383147, opensudoku 3e5505db). This completes the PR #161
+salvage inventory: every logged item is either merged or recorded as
+deferred-with-procedure.
