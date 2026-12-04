@@ -374,3 +374,20 @@ Investigation pitfall: with OVELO_VIEWDBG the forced dialog
 measure/layout pass LOOKS infinite (hundreds of thousands of measure
 lines) but completes in seconds without the logging overhead — don't
 mistake log volume for a hang.
+
+## 2026-12-04 — K-9 hit-test leaf CONVERGES on the compose layout collapse
+
+TOUCHDBG evidence: after navigation, touches DO hit
+`AndroidComposeView` (hit-testing tree intact) and
+`dispatchTouchEvent` enters the dex compose runtime — but returns
+unhandled because compose's INTERNAL hit-testing (layout-node
+coordinates) finds nothing: sibling evidence in the same walk shows
+collapsed frames (`try h25568 View; 0,0,1,1` — a 1x1 frame). So the
+"input leaf" is not input at all: it is the SAME compose
+layout-position collapse as the flashlight origin-pile and the orgzly
+mismeasure. First-screen touches work only because the initial
+composition receives one real measure/layout pass; post-navigation
+content never gets correct node coordinates. ALL further input-claim
+work is blocked on the compose layout propagation fix — do not
+investigate input dispatch further until compose nodes carry real
+positions.
