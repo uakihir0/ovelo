@@ -372,7 +372,10 @@ impl Drawable for ViewGroup {
                 if dbg_flag("OVELO_CLIPDBG") {
                     let has_ops = ch.has_custom_ops();
                     if has_ops || cs.w > 700 {
-                        eprintln!("[clipdbg]   child at {cl},{ct} {cs:?} ops={has_ops} n={}", ch.op_count());
+                        eprintln!(
+                            "[clipdbg]   child at {cl},{ct} {cs:?} ops={has_ops} n={}",
+                            ch.op_count()
+                        );
                     }
                 }
                 // Child bounds scroll with the child content. Clipping

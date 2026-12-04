@@ -1913,6 +1913,21 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
             if in_dialog {
                 return None;
             }
+            // The window canvas paints ONCE behind the whole tree in
+            // AOSP — applying it per-view makes every backgroundless
+            // view an opaque sheet that covers its earlier siblings
+            // (fossify's clickable day-cell overlay Views erased the
+            // MonthView's day numbers exactly this way). Restrict the
+            // fallback to the top of the dex tree: no parent yet, or
+            // a direct child of the window content frame.
+            let parent = match pseudo_get(vm, h, P_PARENT) {
+                Some(V::Ref(p)) => p,
+                _ => 0,
+            };
+            let is_tree_top = parent == 0 || view_id(vm, parent) == ANDROID_ID_CONTENT;
+            if !is_tree_top {
+                return None;
+            }
             crate::theme_color_for(vm, effective_theme, 0x0101_0054)
                 .map(|c| c as i32)
                 .or_else(|| {
