@@ -1387,3 +1387,10 @@ host-initiated paths and harmless.
 
 - Class hierarchy confirmed: DatabaseTaskNotificationService → LockNotificationService → LockNotificationServiceParam<T> (abstract) → NotificationServiceParam<T> → android.app.Service (host-only). The +0004 invoke is `super.onStartCommand` — none of the dex superclasses implement it; correct semantics resolve up to android.app.Service. The dex superclass walk breaks at the dex/host boundary (`def_loc_of` fails on host-only android.app.Service → unresolved) instead of falling back to the host builtin.
 - Fix direction precise: in the invoke-super path (lib.rs ~7520), when dex resolution fails AND the method reference names a method implemented by a host-modeled android class, fall back to `call_builtin` the same way the invoke-virtual path already does (`Err(_) => return self.call_builtin(midx, &args, true)`). Alternatively make the virtual walker consult host hierarchy tables when the dex chain exhausts.
+
+## cont.307 — crypto subsystem is the vault-completion blocker (verified chain)
+
+- kp32 verified #520: vault creation progressed past `onStartCommand` to `DatabaseOutputKDBX.writeDatabase` — the KDBX serializer actually ran.
+- kp34 verified #521: the SecretKeySpec→Key check-cast leaf is gone; creation progressed further into `attachStreamEncryptor` — which then died nested-unresolved on **`javax/crypto/CipherOutputStream` — entirely unmodeled** (zero host support). Full assessment: `javax.crypto.Cipher`, `Mac`, `CipherOutputStream` have hierarchy-table entries but NO implementation — no init/doFinal/update, no stream wrapper.
+- Scope: the javax.crypto subsystem (AES-CBC/ChaCha20 Cipher, HMAC Mac, CipherOutputStream/InputStream wrappers, SecretKeySpec key material) — bounded, high cross-cutting value (every encrypted-storage/in-app-crypto app, plus KDBX vault creation). Rust aes/hmac/sha2 crates are the battle-tested backend. This is THE next implementation project for vault completion.
+- Verified progression order so far: validation wiring (#515) → service super-call (#520) → key cast hierarchy (#521) → crypto subsystem (open).
