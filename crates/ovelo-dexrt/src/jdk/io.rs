@@ -8224,14 +8224,11 @@ fn cipher_stream_finish(vm: &mut Vm, this: u32) {
     }
     // Finalize through the cipher's own doFinal arm so buffering stays in
     // one place.
-    if let Ok(Some(Some(out))) = cipher_call(vm, "doFinal", &[V::Ref(cipher)]) {
-        if let V::Ref(arr) = out {
-            let bytes = array_bytes(vm, V::Ref(arr), 0, None);
-            if !bytes.is_empty() {
-                if let V::Ref(oa) = byte_arr(vm, &bytes) {
-                    let _ = stream_call(vm, "write", &[V::Ref(inner), V::Ref(oa)]);
-                }
-            }
+    if let Ok(Some(Some(V::Ref(arr)))) = cipher_call(vm, "doFinal", &[V::Ref(cipher)]) {
+        let bytes = array_bytes(vm, V::Ref(arr), 0, None);
+        if !bytes.is_empty() {
+            let oa = byte_arr(vm, &bytes);
+            let _ = stream_call(vm, "write", &[V::Ref(inner), oa]);
         }
     }
     let _ = stream_call(vm, "flush", &[V::Ref(inner)]);

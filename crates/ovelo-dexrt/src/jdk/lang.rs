@@ -3275,7 +3275,11 @@ fn class_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
                 },
             )
             .unwrap_or_else(|| class_of(vm, args[0]));
-            Some(Some(jstr(vm, &dotted(&d))))
+            // Primitive class objects are named by the keyword
+            // ("boolean", not "Z") — kotlin's type switch keys on
+            // exactly these names.
+            let out = primitive_name(&d).map(str::to_string).unwrap_or_else(|| dotted(&d));
+            Some(Some(jstr(vm, &out)))
         }
         "getSimpleName" => {
             let d = class_desc_of(
@@ -3354,7 +3358,24 @@ fn class_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
             .unwrap_or(false);
             Some(Some(V::I32(yes as i32)))
         }
-        "isPrimitive" | "isSynthetic" | "isAnonymousClass" | "isLocalClass" | "isMemberClass"
+        // isPrimitive was folded into the constant-false group —
+        // kotlin's JvmClassMapping.getJavaObjectType uses it to
+        // normalize primitive classes to their wrappers, so every
+        // primitive TYPE equality (Boolean.TYPE vs a boxed Boolean's
+        // class) failed and androidx.work Data.Builder rejected every
+        // typed value with a bare IllegalArgumentException.
+        "isPrimitive" => {
+            let d = class_desc_of(
+                vm,
+                match args[0] {
+                    V::Ref(h) => h,
+                    _ => 0,
+                },
+            )
+            .unwrap_or_default();
+            Some(Some(V::I32(primitive_name(&d).is_some() as i32)))
+        }
+        "isSynthetic" | "isAnonymousClass" | "isLocalClass" | "isMemberClass"
         | "isSealed" | "isRecord" | "isHidden" => Some(Some(V::I32(0))),
         "isArray" => {
             let d = class_desc_of(
@@ -4067,6 +4088,23 @@ fn classloader_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
 // Thread
 
 const P_INTERRUPTED: u32 = u32::MAX - 1050;
+
+/// Java primitive keyword for a one-letter primitive descriptor —
+/// `Z` → `boolean`, `I` → `int` and so on; None for anything else.
+fn primitive_name(d: &str) -> Option<&'static str> {
+    Some(match d {
+        "Z" => "boolean",
+        "B" => "byte",
+        "C" => "char",
+        "S" => "short",
+        "I" => "int",
+        "J" => "long",
+        "F" => "float",
+        "D" => "double",
+        "V" => "void",
+        _ => return None,
+    })
+}
 
 fn thread_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     Ok(match name {
@@ -6625,6 +6663,43 @@ mod strbuf_utf16_tests {
         ) {
             Ok(Some(Some(v))) => assert_eq!(v, per_thread, "per-thread handler must win"),
             _ => panic!("per-thread precedence broken"),
+        }
+    }
+
+    // Regression for the tasks.org androidx.work crash chain:
+    // Class.isPrimitive answered constant false, so kotlin's
+    // getJavaObjectType never normalized Boolean.TYPE to Boolean.class
+    // — primitive-type equality failed and Data.Builder.put rejected
+    // every typed value with a bare IllegalArgumentException. Also
+    // primitive class getName must answer the keyword ("boolean").
+    #[test]
+    fn primitive_class_contract_is_real() {
+        let (bytes, _ix) = build(&[C {
+            ext: false, class: "Ljava/lang/Boolean;", sup: None, ifaces: &[], sfields: &[], ifields: &[], methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        // Boolean.TYPE is the primitive boolean class object.
+        let ty = crate::jdk::class_obj(&mut vm, "Z".to_string());
+        match crate::jdk::call(&mut vm, "Ljava/lang/Class;", "isPrimitive", "()Z", &[ty]) {
+            Ok(Some(Some(V::I32(1)))) => {}
+            _ => panic!("TYPE.isPrimitive must be true"),
+        }
+        match crate::jdk::call(&mut vm, "Ljava/lang/Class;", "getName", "()Ljava/lang/String;", &[ty]) {
+            Ok(Some(Some(v))) => {
+                assert_eq!(crate::jdk::sv(&vm, v).as_deref(), Some("boolean"), "primitive class name");
+            }
+            _ => panic!("getName unresolved"),
+        }
+        // A boxed Boolean's class is NOT primitive and reports the
+        // dotted wrapper name.
+        let b = crate::jdk::boxed_boolean(&mut vm, true);
+        let cls = match crate::jdk::call(&mut vm, "Ljava/lang/Object;", "getClass", "()Ljava/lang/Class;", &[b]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("getClass unresolved"),
+        };
+        match crate::jdk::call(&mut vm, "Ljava/lang/Class;", "isPrimitive", "()Z", &[cls]) {
+            Ok(Some(Some(V::I32(0)))) => {}
+            _ => panic!("wrapper class must not be primitive"),
         }
     }
 
