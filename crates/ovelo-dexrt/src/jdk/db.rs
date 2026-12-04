@@ -90,7 +90,14 @@ fn safe_name(name: &str) -> String {
 /// `PRAGMA query_only`, which must not poison the writer) use
 /// `open_raw` instead.
 fn conn_for(vm: &mut Vm, name: &str) -> Result<Rc<RefCell<Db>>, E> {
-    let name = safe_name(name);
+    // Pool by the full logical path when one is given — two databases
+    // sharing a file name in different directories must not collide —
+    // but keep bare-name keys canonical.
+    let name = if name.contains('/') {
+        name.to_string()
+    } else {
+        safe_name(name)
+    };
     if let Some(d) = vm.dbs.get(&name) {
         return Ok(d.clone());
     }
@@ -104,6 +111,17 @@ fn conn_for(vm: &mut Vm, name: &str) -> Result<Rc<RefCell<Db>>, E> {
 fn open_raw(vm: &mut Vm, name: &str) -> Result<Rc<RefCell<Db>>, E> {
     let conn = if name == ":memory:" {
         Connection::open_in_memory()
+    } else if name.contains('/') {
+        // A full logical path resolves to its real sandboxed location
+        // through the same translation as all guest file I/O — apps
+        // that deliberately open databases outside databases/ (chompass
+        // keeps its asset food dbs in files/) must reach the real file,
+        // not a fresh empty copy keyed by file name.
+        let path = fspath(vm, name);
+        if let Some(parent) = path.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        Connection::open(path)
     } else {
         let dir = db_dir(vm);
         let _ = std::fs::create_dir_all(&dir);
@@ -147,7 +165,14 @@ fn open_raw(vm: &mut Vm, name: &str) -> Result<Rc<RefCell<Db>>, E> {
 /// The `SQLiteDatabase` object for `name` — one per name (AOSP caches
 /// database connections per thread; one shared handle is close enough).
 fn db_obj(vm: &mut Vm, name: &str) -> Result<V, E> {
-    let name = safe_name(name);
+    // Full logical paths keep their directory — stripping them here
+    // re-keyed the open onto the empty databases/-dir copy even after
+    // open_or_create preserved the path.
+    let name = if name.contains('/') {
+        name.to_string()
+    } else {
+        safe_name(name)
+    };
     conn_for(vm, &name)?;
     if let Some(&h) = vm.db_handles.get(&name) {
         return Ok(V::Ref(h));
@@ -167,8 +192,14 @@ fn db_obj(vm: &mut Vm, name: &str) -> Result<V, E> {
 /// `Context.openOrCreateDatabase(name, mode, …)` and
 /// `SQLiteDatabase.openOrCreateDatabase(path|File)` land here.
 pub(crate) fn open_or_create(vm: &mut Vm, name: &str) -> Result<V, E> {
-    // A full path keeps only its file name inside the sandboxed dir.
-    db_obj(vm, &safe_name(name))
+    // Bare names stay canonical; full paths keep their directory so the
+    // real file is reached (see open_raw).
+    let key = if name.contains('/') {
+        name.to_string()
+    } else {
+        safe_name(name)
+    };
+    db_obj(vm, &key)
 }
 
 fn db_name_of(vm: &Vm, h: u32) -> Option<String> {
@@ -1523,6 +1554,9 @@ fn sqlite_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
         }
         "rawQuery" | "rawQueryWithFactory" => {
             let sql = first_string(vm, &args[1..]).unwrap_or_default();
+            if crate::dbg_flag("OVELO_DBDBG") {
+                eprintln!("[db] rawQuery resolved-db={:?}", db_name_of(vm, this));
+            }
             let mut binds = find_array_arg(vm, &args[2..]);
             // androidx `query(SupportSQLiteQuery)` reaches us as
             // `rawQueryWithFactory(factory, sql, EMPTY, …)`: the binds
