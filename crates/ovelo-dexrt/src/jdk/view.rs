@@ -185,6 +185,7 @@ const P_AB_SUBTITLE_VIEW: u32 = u32::MAX - 951;
 const P_AB_NAV_VIEW: u32 = u32::MAX - 952;
 const P_NAV_LISTENER: u32 = u32::MAX - 953;
 const P_NAV_ICON: u32 = u32::MAX - 954;
+const P_AB_DISPLAYOPTS_LEGACY: u32 = u32::MAX - 941;
 const P_POPUP_MENU_OWNER: u32 = u32::MAX - 955;
 const P_POPUP_ANCHOR: u32 = u32::MAX - 956;
 /// Pseudo key: marks a view as part of the actionbar tab strip, and on
@@ -16144,7 +16145,13 @@ fn legacy_activity_title(vm: &mut Vm, activity: u32) -> String {
 
 fn ensure_legacy_action_chrome(vm: &mut Vm, activity: u32, ab: u32, bar_width: i32) {
     let nav_icon = pseudo_get(vm, ab, P_NAV_ICON).filter(|v| !matches!(v, V::Ref(0) | V::I32(0)));
-    if nav_icon.is_none() {
+    let home_up = vm.heap.live_handles().into_iter().any(|h| {
+        class_of(vm, V::Ref(h)) == "Landroid/app/ActionBar;"
+            && pseudo_get(vm, h, P_ACTIONBAR_ACTIVITY) == Some(V::Ref(activity))
+            && pseudo_get(vm, h, P_AB_DISPLAYOPTS_LEGACY).map(i32v).unwrap_or(0) & 4 != 0
+    });
+    let show_nav = nav_icon.is_some() || home_up;
+    if !show_nav {
         if let Some(V::Ref(nav)) = pseudo_get(vm, ab, P_AB_NAV_VIEW) {
             if nav != 0 {
                 detach(vm, ab, V::Ref(nav), false);
@@ -16153,11 +16160,11 @@ fn ensure_legacy_action_chrome(vm: &mut Vm, activity: u32, ab: u32, bar_width: i
         pseudo_set(vm, ab, P_AB_NAV_VIEW, V::Ref(0));
     }
     let mut text_x = 12;
-    if let Some(icon) = nav_icon {
+    if show_nav {
         let nav = match pseudo_get(vm, ab, P_AB_NAV_VIEW) {
             Some(V::Ref(h)) if h != 0 => h,
             _ => {
-                let h = vm.alloc_host("Landroid/widget/ImageView;", HostState::Empty);
+                let h = vm.alloc_host(if nav_icon.is_some() { "Landroid/widget/ImageView;" } else { "Landroid/widget/Button;" }, HostState::Empty);
                 pseudo_set(vm, h, P_IS_VIEW, V::I32(1));
                 pseudo_set(vm, h, P_CLICKABLE, V::I32(1));
                 pseudo_set(vm, ab, P_AB_NAV_VIEW, V::Ref(h));
@@ -16165,7 +16172,18 @@ fn ensure_legacy_action_chrome(vm: &mut Vm, activity: u32, ab: u32, bar_width: i
                 h
             }
         };
-        pseudo_set(vm, nav, P_IMAGE, icon);
+        if let Some(icon) = nav_icon {
+            pseudo_set(vm, nav, P_IMAGE, icon);
+        } else {
+            let arrow = jstr(vm, "←");
+            pseudo_set(vm, nav, P_TEXT, arrow);
+            pseudo_set(vm, nav, P_TEXT_DISPLAY, arrow);
+            pseudo_set(vm, nav, P_TCOLOR, V::I32(0xffff_ffffu32 as i32));
+            pseudo_set(vm, nav, P_TSIZE, V::F32(22.0));
+            let item = vm.alloc_host("Lcom/android/internal/view/menu/MenuItemImpl;", HostState::Empty);
+            pseudo_set(vm, item, P_MENU_ID, V::I32(16908332));
+            pseudo_set(vm, nav, P_MENU_ITEM_OBJ, V::Ref(item));
+        }
         if let Some(listener) = pseudo_get(vm, ab, P_NAV_LISTENER) {
             pseudo_set(vm, nav, P_LISTENER, listener);
         }
@@ -16370,7 +16388,7 @@ fn sync_legacy_action_bar_width(vm: &mut Vm, activity: u32, bar_width: i32) {
     // fixed point because moving the first such item itself creates the
     // overflow affordance and shrinks the available width.
     let action_left =
-        if pseudo_get(vm, ab, P_NAV_ICON).is_some_and(|v| !matches!(v, V::Ref(0) | V::I32(0))) {
+        if pseudo_get(vm, ab, P_AB_NAV_VIEW).is_some_and(|v| !matches!(v, V::Ref(0) | V::I32(0))) {
             54
         } else {
             8
