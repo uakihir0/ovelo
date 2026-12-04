@@ -1029,3 +1029,12 @@ unaffected by design.
 ## ServerSocket scoping (next salvage unit)
 
 Client `java.net.Socket` is mature (eager/lazy connect, TLS, timeouts, shared state). `ServerSocket` is entirely absent. Implementation sketch: host `std::net::TcpListener` behind a shared-state acceptor — spawn a host accept thread pushing accepted streams into a mutexed queue; guest `accept()` pops, parking the coroutine through the existing suspend machinery when empty and honoring `soTimeout` with `SocketTimeoutException`. `bind`/`close`/`getLocalPort`/`getInetAddress` are mechanical. Accepted sockets must wrap the same `HostState::Socket` shared state as client sockets so streams work uniformly.
+
+## Salvaged PR #161 units, batch 2 (2026-12-04, main 59c03415)
+
+- **ServerSocket** — bind/accept/close over real host TCP: nonblocking acceptor thread queues accepted streams (blocking accept would never observe close), guest `accept()` pops with soTimeout honored, `getLocalPort`/`isBound`/`isClosed` semantics, bind conflicts throw `BindException`, accepted sockets share the client `Socket` state so streams work uniformly. Regression: `server_socket_accept_connect_close_and_bind_conflict` (91st test).
+- **Cursor requery + content observers** — query-time uri/projection stamped on cursors; `requery` re-runs the scan in place, rewinds to before-first and reports success (was: constant failure). `ContentResolver.registerContentObserver`/`notifyChange` now dispatch `onChange` with exact/prefix descendant matching; cursor-level observers mirror into the registry through the cursor's notification uri. Regression: `cursor_requery_refreshes_rows_and_reports_success` (92nd test).
+- **Manifest `<meta-data>`** — parser collects application- and activity-scoped entries (literals + resource references); `ApplicationInfo.metaData`/`ActivityInfo.metaData` expose them as Bundles; `getActivityInfo` now returns a per-component ActivityInfo instead of aliasing the ApplicationInfo. Regression: `parses_application_and_activity_meta_data` (ovelo-apk) + `manifest_meta_data_bundle_per_owner` (93rd test).
+- **Content provider mutation routing** — `insert`/`delete`/`update`/`bulkInsert` dispatch to the registered guest provider by uri authority (was: silent null/0), with unrouted authorities falling back cleanly. Regression: `content_provider_mutation_routing_reaches_guest_provider` (94th test).
+
+All: 94/94 dexrt + 24/24 apk tests green, clippy `-D warnings` clean, canonical pixels unchanged.
