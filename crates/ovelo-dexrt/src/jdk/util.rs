@@ -703,7 +703,46 @@ pub(crate) fn call(
                         HostState::List(items),
                     )))
                 }
-                "builder" | "generate" | "iterate" => Some(Some(host(
+                "generate" | "iterate" => {
+                    // Infinite factories minted EMPTY streams — even
+                    // bounded usage via limit() yielded nothing. Eagerly
+                    // realize a bounded prefix (1024 — covers the
+                    // limit()-bounded usage that dominates real code).
+                    let mut out = Vec::new();
+                    if name == "generate" {
+                        if let Some(V::Ref(sup)) = args.first().copied() {
+                            for _ in 0..1024 {
+                                match vm.call_virtual_rt(sup, "get", &[])? {
+                                    Some(v) => out.push(v),
+                                    None => break,
+                                }
+                            }
+                        }
+                    } else {
+                        // iterate(seed, next) or iterate(seed, hasNext, next)
+                        if let Some(seed) = args.first().copied() {
+                            let f = args.last().copied();
+                            let mut cur = seed;
+                            for _ in 0..1024 {
+                                out.push(cur);
+                                if let Some(V::Ref(fh)) = f {
+                                    if fh != 0 {
+                                        match vm.call_virtual_rt(fh, "apply", &[cur])? {
+                                            Some(next) => cur = next,
+                                            None => break,
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Some(Some(host(
+                        vm,
+                        "Ljava/util/stream/Stream;",
+                        HostState::List(out),
+                    )))
+                }
+                "builder" => Some(Some(host(
                     vm,
                     "Ljava/util/stream/Stream;",
                     HostState::Empty,

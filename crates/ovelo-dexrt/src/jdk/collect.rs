@@ -6607,6 +6607,36 @@ mod park_drain_tests {
     // Semaphore was fully inert: acquire/release no-ops, tryAcquire
     // always true, availablePermits always 1 — bounded-resource idioms
     // neither blocked nor bounded. Pin the counting semantics.
+    // generate/iterate minted empty streams — bounded usage via limit()
+    // yielded nothing.
+    #[test]
+    fn stream_generate_realizes_a_bounded_prefix() {
+        let (bytes, _ix) = build(&[C {
+            ext: false, class: "Ltest/G;", sup: None, ifaces: &[], sfields: &[], ifields: &[],
+            methods: vec![M {
+                name: "get", ret: "Ljava/lang/Object;", params: &[],
+                is_virtual: true, regs: 2, ins: 1, outs: 0,
+                insns: vec![0x0012, 0x0011], tries: vec![], lits: &[],
+            }],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let sup = V::Ref(vm.instantiate("Ltest/G;").expect("supplier"));
+        let sc = "Ljava/util/stream/Stream;";
+        let st = match crate::jdk::call(&mut vm, sc, "generate", "", &[sup]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("generate unresolved"),
+        };
+        // limit(2) over the realized prefix yields exactly 2
+        let lim = match crate::jdk::call(&mut vm, sc, "limit", "", &[st, V::I64(2)]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("limit unresolved"),
+        };
+        match crate::jdk::call(&mut vm, sc, "count", "", &[lim]) {
+            Ok(Some(Some(V::I64(2)))) => {}
+            _ => panic!("generate+limit must yield 2"),
+        }
+    }
+
     // Stream.of minted an empty stream — every element was dropped.
     #[test]
     fn stream_of_and_range_carry_elements() {
