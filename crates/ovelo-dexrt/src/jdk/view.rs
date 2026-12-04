@@ -15792,7 +15792,7 @@ pub(crate) fn sync_legacy_action_bar_frames(vm: &mut Vm, decor: u32, w: i32, h: 
             .iter()
             .find_map(|(activity, d)| (*d == decor).then_some(*activity));
         if let Some(activity) = owner {
-            sync_legacy_action_bar(vm, activity);
+            sync_legacy_action_bar_width(vm, activity, w);
         }
     }
     frame_set(vm, decor, 0, 0, w, h);
@@ -15990,7 +15990,7 @@ fn legacy_activity_title(vm: &mut Vm, activity: u32) -> String {
     label
 }
 
-fn ensure_legacy_action_chrome(vm: &mut Vm, activity: u32, ab: u32) {
+fn ensure_legacy_action_chrome(vm: &mut Vm, activity: u32, ab: u32, bar_width: i32) {
     let nav_icon = pseudo_get(vm, ab, P_NAV_ICON).filter(|v| !matches!(v, V::Ref(0) | V::I32(0)));
     if nav_icon.is_none() {
         if let Some(V::Ref(nav)) = pseudo_get(vm, ab, P_AB_NAV_VIEW) {
@@ -16028,7 +16028,7 @@ fn ensure_legacy_action_chrome(vm: &mut Vm, activity: u32, ab: u32) {
         let text = jstr(vm, &title);
         pseudo_set(vm, tv, P_TEXT, text);
         pseudo_set(vm, tv, P_TEXT_DISPLAY, text);
-        frame_set(vm, tv, text_x, 5, vm.window_size.0 - 120, 29);
+        frame_set(vm, tv, text_x, 5, bar_width - 120, 29);
         pseudo_set(vm, tv, P_LAYOUT_DONE, V::I32(1));
     }
 
@@ -16053,7 +16053,7 @@ fn ensure_legacy_action_chrome(vm: &mut Vm, activity: u32, ab: u32) {
                 .map(i32v)
                 .unwrap_or(0);
             let n = tabs.len() as i32;
-            let ww = vm.window_size.0;
+            let ww = bar_width;
             let row_w = ((ww - text_x - 8) / n.max(1)).max(48);
             for (i, tab) in tabs.iter().enumerate() {
                 let V::Ref(th) = tab else { continue };
@@ -16102,7 +16102,7 @@ fn ensure_legacy_action_chrome(vm: &mut Vm, activity: u32, ab: u32) {
         let text = jstr(vm, &subtitle);
         pseudo_set(vm, tv, P_TEXT, text);
         pseudo_set(vm, tv, P_TEXT_DISPLAY, text);
-        frame_set(vm, tv, text_x, 29, vm.window_size.0 - 120, 50);
+        frame_set(vm, tv, text_x, 29, bar_width - 120, 50);
         pseudo_set(vm, tv, P_LAYOUT_DONE, V::I32(1));
     }
 
@@ -16123,7 +16123,7 @@ fn ensure_legacy_action_chrome(vm: &mut Vm, activity: u32, ab: u32) {
                 pseudo_set(vm, cv, P_TCOLOR, V::I32(0xffff_ffffu32 as i32));
             }
             let width = 110;
-            let x = ((vm.window_size.0 - width) / 2).max(text_x + 70);
+            let x = ((bar_width - width) / 2).max(text_x + 70);
             frame_set(vm, cv, x, 7, x + width, 49);
             pseudo_set(vm, cv, P_LAYOUT_DONE, V::I32(1));
         }
@@ -16131,6 +16131,10 @@ fn ensure_legacy_action_chrome(vm: &mut Vm, activity: u32, ab: u32) {
 }
 
 pub(crate) fn sync_legacy_action_bar(vm: &mut Vm, activity: u32) {
+    sync_legacy_action_bar_width(vm, activity, vm.window_size.0);
+}
+
+fn sync_legacy_action_bar_width(vm: &mut Vm, activity: u32, bar_width: i32) {
     let Some(w) = window_of(vm, activity) else {
         return;
     };
@@ -16138,7 +16142,7 @@ pub(crate) fn sync_legacy_action_bar(vm: &mut Vm, activity: u32) {
     let Some(ab) = find_in_tree(vm, d, ANDROID_ID_ACTION_BAR) else {
         return;
     };
-    ensure_legacy_action_chrome(vm, activity, ab);
+    ensure_legacy_action_chrome(vm, activity, ab, bar_width);
     for c in children(vm, ab) {
         if let V::Ref(ch) = c {
             if pseudo_get(vm, ch, P_ACTION_BUTTON).is_some() {
@@ -16207,7 +16211,7 @@ pub(crate) fn sync_legacy_action_bar(vm: &mut Vm, activity: u32) {
     let mut has_overflow = base_overflow;
     for _ in 0..2 {
         let reserve = if has_overflow { 40 } else { 0 };
-        let available = vm.window_size.0 - action_left - 4 - reserve;
+        let available = bar_width - action_left - 4 - reserve;
         let mut always_used = 0;
         let mut forced_overflow = false;
         for e in &mut entries {
@@ -16255,16 +16259,14 @@ pub(crate) fn sync_legacy_action_bar(vm: &mut Vm, activity: u32) {
         }
     }
 
-    let mut x = action_left;
-    for e in &mut entries {
-        if e.direct && e.show_as & 0x2 == 0 {
-            e.x = x;
-            x += e.width + 4;
-        }
-    }
-    let mut right = vm.window_size.0 - 4 - if has_overflow { 40 } else { 0 };
+    // Direct actions form one right-aligned strip in menu order. Older
+    // code put non-ALWAYS actions on the left, which made the Refresh
+    // button overlap the title and reversed the visual affordance model.
+    // Placement is independent of admission priority: ALWAYS/IF_ROOM only
+    // decide whether an item is direct at all.
+    let mut right = bar_width - 4 - if has_overflow { 40 } else { 0 };
     for e in entries.iter_mut().rev() {
-        if e.direct && e.show_as & 0x2 != 0 {
+        if e.direct {
             right -= e.width;
             e.x = right;
             right -= 4;
@@ -16330,13 +16332,13 @@ pub(crate) fn sync_legacy_action_bar(vm: &mut Vm, activity: u32) {
         pseudo_set(vm, b, P_TSIZE, V::F32(18.0));
         pseudo_set(vm, b, P_BGCOLOR, V::I32(0xff22_2222u32 as i32));
         let width = 36;
-        let bx = vm.window_size.0 - width - 4;
+        let bx = bar_width - width - 4;
         let lp = frame_layout_params(vm, width, -1, 0);
         pseudo_set(vm, b, P_LP, lp);
         frame_set(vm, b, bx, 6, bx + width, 50);
         attach(vm, ab, V::Ref(b));
     }
-    pseudo_set(vm, d, P_LEGACY_ACTION_BAR_WIDTH, V::I32(vm.window_size.0));
+    pseudo_set(vm, d, P_LEGACY_ACTION_BAR_WIDTH, V::I32(bar_width));
     mark_layout_requested(vm, ab);
 }
 
@@ -20262,7 +20264,7 @@ mod tests {
         }
         pseudo_set(&mut vm, bar, super::android::P_AB_SELECTED, V::I32(1));
 
-        ensure_legacy_action_chrome(&mut vm, activity, ab);
+        ensure_legacy_action_chrome(&mut vm, activity, ab, 720);
         let rows: Vec<u32> = children(&vm, ab)
             .iter()
             .filter_map(|c| match c {
