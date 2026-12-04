@@ -1790,6 +1790,7 @@ impl GuestUi {
         // 2048 whose whole UI is a bridged GLSurfaceView).
         self.drain_pending_ctors(vm);
         ovelo_dexrt::drive_dynamic_fragments(vm, activity);
+        vm.sweep_popup_frames();
         vm.sync_decor_frames(self.root.w, self.root.h);
         self.pump_gl_frames(vm);
         let Some(root) = vm
