@@ -735,6 +735,20 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
             // is the UTF-16 length (matching `length`). Scalar indexing
             // made valid indexes throw (OpenSudoku blank window).
             let cii = i32v(args[1]);
+            // ASCII fast path first: byte length == UTF-16 length and
+            // byte indexing is exact, so neither encode pass runs. The
+            // unconditional count() made every charAt O(n) — a string
+            // scan loop degenerated to O(n²) even for ASCII text.
+            if t.is_ascii() {
+                let len = t.len();
+                if cii < 0 || cii as usize >= len {
+                    return Err(vm.throw_builtin(
+                        "Ljava/lang/StringIndexOutOfBoundsException;",
+                        &format!("index {cii}, length {len}"),
+                    ));
+                }
+                return Ok(Some(Some(V::I32(t.as_bytes()[cii as usize] as i32))));
+            }
             let u16len = t.encode_utf16().count();
             if cii < 0 || cii as usize >= u16len {
                 return Err(vm.throw_builtin(
@@ -743,11 +757,7 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
                 ));
             }
             let ci = cii as usize;
-            let r = if t.is_ascii() {
-                t.as_bytes()[ci] as i32
-            } else {
-                t.encode_utf16().nth(ci).map(|u| u as i32).unwrap_or(0)
-            };
+            let r = t.encode_utf16().nth(ci).map(|u| u as i32).unwrap_or(0);
             if std::env::var("OVELO_STRDBG").is_ok() && t.len() < 40 {
                 eprintln!(
                     "[strdbg] charAt({t:?}, {}) -> {r} '{}'",
