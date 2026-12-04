@@ -1047,8 +1047,8 @@ pub(crate) fn run_on_worker(
         // kilobytes at a time, and the 1 MiB coroutine default overflows
         // long before the thread stack it replaced did. Virtual memory is
         // cheap; the pages commit only as the stack actually grows.
-        let stack =
-            corosensei::stack::DefaultStack::new(64 * 1024 * 1024).expect("worker coroutine stack");
+        let stack = crate::GcScanStack::new(64 * 1024 * 1024);
+        vm.worker_stack_ranges.insert(r, stack.range());
         let co = crate::WorkerCoroutine::with_stack(stack, |yielder, (ptr, r)| {
             let vm = unsafe { &mut *ptr };
             vm.worker_yielders
@@ -1073,6 +1073,7 @@ pub(crate) fn run_on_worker(
             Err(crate::err("ovelo.park@mod"))
         }
         corosensei::CoroutineResult::Return(out) => {
+            vm.worker_stack_ranges.remove(&r);
             if let Some(waiting) = vm.worker_waiters.remove(&r) {
                 for on_main in waiting {
                     vm.pending_runnables.push_back((r, on_main));

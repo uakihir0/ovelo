@@ -35,8 +35,47 @@ pub(crate) type WorkerInput = (*mut Vm, u32);
 /// Stackful worker activation. Sleep can yield this coroutine and resume
 /// the exact interpreter stack later instead of re-running the task.
 pub(crate) type WorkerCoroutine =
-    corosensei::Coroutine<WorkerInput, (), std::result::Result<Option<V>, OveloError>>;
+    corosensei::Coroutine<WorkerInput, (), std::result::Result<Option<V>, OveloError>, GcScanStack>;
 pub(crate) type WorkerYielder = corosensei::Yielder<WorkerInput, ()>;
+
+/// Coroutine stack memory the GC can conservatively scan. DefaultStack
+/// mmaps anonymously and never exposes the range; suspended interpreter
+/// frames (their `Frame.regs` vectors' contents spilled across the
+/// coroutine stack) are the only place live guest refs exist while a
+/// worker coroutine is yielded, so the collector must scan this memory
+/// for handle-valued words — the classic conservative-collector
+/// safepoint. Vec-backed (zero-filled, lazily committed pages) so
+/// reading never-executed regions is safe.
+pub(crate) struct GcScanStack {
+    mem: Vec<u128>,
+}
+
+impl GcScanStack {
+    pub(crate) fn new(size: usize) -> Self {
+        // u128 backing guarantees 16-byte alignment (STACK_ALIGNMENT
+        // on aarch64/x86_64) for both ends.
+        GcScanStack {
+            mem: vec![0u128; size / 16],
+        }
+    }
+    pub(crate) fn range(&self) -> (usize, usize) {
+        let start = self.mem.as_ptr() as usize;
+        (start, start + self.mem.len() * 16)
+    }
+}
+
+#[allow(unsafe_code)]
+unsafe impl corosensei::stack::Stack for GcScanStack {
+    fn base(&self) -> corosensei::stack::StackPointer {
+        // Stacks grow down: base is the highest address.
+        let (_, end) = self.range();
+        std::num::NonZeroUsize::new(end).expect("stack base")
+    }
+    fn limit(&self) -> corosensei::stack::StackPointer {
+        let (start, _) = self.range();
+        std::num::NonZeroUsize::new(start).expect("stack limit")
+    }
+}
 
 use hashbrown::HashMap;
 use ovelo_dex::{decode_all, ClassData, ClassDef, DexFile, EncodedMethod, Insn, TryItem};
@@ -744,6 +783,9 @@ pub struct Vm {
     /// VM pointer inside a coroutine is only dereferenced while that
     /// coroutine is synchronously resumed from `run_on_worker`.
     pub(crate) worker_coroutines: HashMap<u32, WorkerCoroutine>,
+    /// Runnable -> (limit, base) memory range of its suspended
+    /// coroutine stack, for the collector's conservative scan.
+    pub(crate) worker_stack_ranges: HashMap<u32, (usize, usize)>,
     /// Runnable -> its live coroutine yielder while the activation is
     /// suspended or executing.
     pub(crate) worker_yielders: HashMap<u32, usize>,
@@ -1394,6 +1436,7 @@ impl Vm {
             cur_runnable: 0,
             sleep_until: HashMap::new(),
             worker_coroutines: HashMap::new(),
+            worker_stack_ranges: HashMap::new(),
             worker_yielders: HashMap::new(),
             coroutine_sleepers: HashMap::new(),
             coroutine_ready: hashbrown::HashSet::new(),
@@ -3364,7 +3407,15 @@ impl Vm {
     /// `extra_roots` are guest handles held by callers (e.g. the UI's
     /// bound-view tables) that the VM cannot see itself.
     pub fn collect_garbage(&mut self, extra_roots: &mut dyn Iterator<Item = u32>) -> usize {
-        if self.depth != 0 || !self.stack.is_empty() || self.draining {
+        // depth/stack count frames of SUSPENDED worker coroutines as
+        // well as in-flight ones — gating on them starved collection
+        // entirely (measured: 100% BLOCKED, heap 104k→174k in 23s on
+        // tasks.org). Suspended frames' refs are rooted by the
+        // conservative coroutine-stack scan below; the sole callsite
+        // (main loop, between activations) guarantees no host Rust
+        // locals of the calling thread hold guest refs, so only an
+        // in-flight drain genuinely blocks collection.
+        if self.draining {
             if crate::dbg_flag("OVELO_MEMDBG") {
                 static SEEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
                 let n = SEEN.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -3517,6 +3568,31 @@ impl Vm {
         if let Some((_, V::Ref(h), _)) = &self.pending_activity {
             if *h != 0 {
                 roots.push(*h);
+            }
+        }
+        // Conservative scan of suspended worker-coroutine stacks:
+        // any aligned usize whose low or high 32 bits are a live heap
+        // handle is treated as a reference (Boehm-style). False
+        // positives pin garbage harmlessly; a missed reference would
+        // recycle live memory, so both halves of every word count —
+        // the V::Ref(u32) payload's offset inside its enum cell is
+        // layout-dependent.
+        let heap_len = self.heap.len();
+        for (start, end) in self.worker_stack_ranges.values().copied() {
+            let bytes = end - start;
+            let words = bytes / 8;
+            let base = start as *const usize;
+            for wi in 0..words {
+                // SAFETY: the range covers the live Vec backing store,
+                // committed zero-filled memory owned by the suspended coroutine.
+                #[allow(unsafe_code)]
+                let w = unsafe { base.add(wi).read() };
+                for half in [w & 0xffff_ffff, w >> 32] {
+                    // Handles are slot index + 1: valid range 1..=len.
+                    if half != 0 && half <= heap_len {
+                        roots.push(half as u32);
+                    }
+                }
             }
         }
         roots.extend(extra_roots);
@@ -10546,6 +10622,48 @@ mod tests {
     use super::*;
 
     use ovelo_dex::testdex::*;
+
+    // Regression test for the suspended-coroutine GC starvation fix:
+    // a heap object referenced only by a handle-valued word inside a
+    // suspended coroutine's stack memory must survive collection, and
+    // the depth/stack counters (which now count suspended frames) must
+    // no longer block collection outright.
+    #[test]
+    fn gc_conservative_coroutine_stack_scan_roots_handles() {
+        let c = cls("LT;", vec![]);
+        let (bytes, _ix) = build(&[c]);
+        let mut v = vm(bytes);
+        let h = v.heap.alloc(Obj::Array {
+            elem: "B".into(),
+            data: vec![V::I32(1)],
+        });
+        // Fake suspended-coroutine memory embedding the handle at a
+        // 4-mod-8 offset (low/high half coverage) — plus control words.
+        let mut mem = vec![0u128; 8];
+        // SAFETY: memory layout reinterpretation of the test buffer itself.
+        #[allow(unsafe_code)]
+        let bytes = unsafe {
+            std::slice::from_raw_parts_mut(mem.as_mut_ptr() as *mut u8, mem.len() * 16)
+        };
+        bytes[4..8].copy_from_slice(&(h as u32).to_le_bytes());
+        bytes[64..68].copy_from_slice(&(h as u32).to_le_bytes());
+        let start = mem.as_ptr() as usize;
+        v.worker_stack_ranges
+            .insert(999999, (start, start + mem.len() * 16));
+        let freed = v.collect_garbage(&mut std::iter::empty());
+        assert!(
+            v.heap.get(h).is_some(),
+            "handle embedded in coroutine stack memory must root the object (freed={freed})"
+        );
+        // Control: once the range is gone the unreferenced object collects.
+        v.worker_stack_ranges.remove(&999999);
+        let _keep = mem.as_ptr(); // mem must outlive the scan above
+        v.collect_garbage(&mut std::iter::empty());
+        assert!(
+            v.heap.get(h).is_none(),
+            "unreferenced object must collect once the scan range is gone"
+        );
+    }
 
     fn vm(bytes: Vec<u8>) -> Vm {
         Vm::new(DexFile::open(bytes).unwrap()).unwrap()
