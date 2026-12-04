@@ -5566,6 +5566,13 @@ pub(crate) fn call(
             "snapshot" => Some(Some(V::Ref(0))),
             _ => None,
         }
+    } else if class == "Landroid/view/accessibility/AccessibilityManager;" {
+        // Accessibility is never active in the runtime; answering false
+        // keeps compose's accessibility branches on the cheap path.
+        match name {
+            "isEnabled" | "isTouchExplorationEnabled" => Some(Some(V::I32(0))),
+            _ => Some(None),
+        }
     } else if class.starts_with("Landroid/graphics/")
         || class.starts_with("Landroid/util/Patterns")
         || class == "Landroid/util/Size;"
@@ -15436,12 +15443,6 @@ fn graphics_call(
         // changes state (real Android returns false when nothing changed).
         ("Landroid/graphics/drawable/RippleDrawable;", "<init>") => Some(None),
         ("Landroid/graphics/drawable/Drawable;", "setState") => Some(Some(V::I32(0))),
-        // Accessibility is never active in the runtime; answering false
-        // keeps compose's accessibility branches on the cheap path.
-        (
-            "Landroid/view/accessibility/AccessibilityManager;",
-            "isEnabled" | "isTouchExplorationEnabled",
-        ) => Some(Some(V::I32(0))),
         // Outline is a pure data holder in real Android; ovelo never
         // consumes it, so construction and mutation are silent no-ops.
         ("Landroid/graphics/Outline;", "<init>") => Some(None),

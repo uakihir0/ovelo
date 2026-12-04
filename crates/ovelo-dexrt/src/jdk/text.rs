@@ -345,6 +345,12 @@ fn line_starts(lines: &[(String, f32)]) -> Vec<i64> {
 }
 
 fn boring_call(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &[V]) -> Option<Option<V>> {
+    // Fallback line spacing is a Layout-wide query (StaticLayout
+    // included) — modern text always uses it; answering through the
+    // BoringLayout-only gate below left StaticLayout to the stub log.
+    if name == "isFallbackLineSpacingEnabled" {
+        return Some(Some(V::I32(1)));
+    }
     // BoringLayout statics + constructor carry the real text/width —
     // everything else is the shared Layout model below.
     if class == "Landroid/text/BoringLayout;" {
