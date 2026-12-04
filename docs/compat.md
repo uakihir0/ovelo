@@ -2018,3 +2018,19 @@ The residual failure is in placement/draw: items measure but never appear
 on screen. This is the documented compose measure-chain leaf — the spinner
 variant vs loaded-variant canonical pixel pair (efd489ab / 93383147)
 reflects whether the loading indicator was still up at capture time.
+
+## Frame-callback chain dies after first tick (2026-12-05, third update)
+
+DRAINDBG measurement: 11 frame-callback posts, 7 executions in 10 s —
+the callbacks DO fire, but every drain shows `due=1 pending=0`: no
+callback ever reposts itself. Compose's infinite animations (the tasks.org
+loading spinner) and the Recomposer's frame loop both work by reposting
+from inside the callback; the repost never happens, so all frame-driven
+machinery dies after its first tick. Visual confirmation: captures 3 s
+apart are pixel-identical (efd489ab) — the spinner never animates. K-9's
+static welcome screen renders perfectly, so compose measure/draw works;
+what stalls is everything frame-clock-driven. This is now the sharpest
+blocking leaf for compose app interactivity: find why the repost from
+inside a frame callback never lands (either the callback's doFrame
+execution aborts before the repost — check for swallowed exceptions in
+that path — or the repost is dropped/overwritten in frame_callbacks).
