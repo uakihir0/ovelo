@@ -398,7 +398,12 @@ pub(crate) fn call(
                 // valueOf(long) — magnitude bytes big-endian, zero sign for
                 // zero; negative values carry sign -1 with the magnitude of
                 // the absolute value (Java's sign-magnitude model).
-                let x = i64v(args.get(1).copied().unwrap_or(V::I64(0)));
+                // valueOf is STATIC: the long is args[0] — reading
+                // args[1] used to yield 0 for every input, so every
+                // `BigInteger.valueOf(n)` constant (BouncyCastle's
+                // ECConstants ONE/TWO/…/EIGHT) silently collapsed to
+                // ZERO, corrupting all downstream modular reduction.
+                let x = i64v(args.first().copied().unwrap_or(V::I64(0)));
                 let sign = if x > 0 {
                     1
                 } else if x < 0 {
@@ -839,5 +844,143 @@ fn i32v(v: V) -> i32 {
         V::F32(f) => f as i32,
         V::F64(f) => f as i32,
         _ => 0,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use ovelo_dex::testdex::*;
+
+    use super::*;
+    use crate::V;
+
+    fn mkvm() -> Vm {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    fn uc(r: Rt<Option<Option<V>>>) -> V {
+        r.ok().flatten().flatten().expect("bigint op failed")
+    }
+
+    fn bi(vm: &mut Vm, val: i64) -> V {
+        uc(call(vm, "Ljava/math/BigInteger;", "valueOf", "(J)Ljava/math/BigInteger;", &[V::I64(val)]))
+    }
+
+    fn biop(vm: &mut Vm, name: &str, a: V, b: V) -> V {
+        uc(call(vm, "Ljava/math/BigInteger;", name, "(Ljava/math/BigInteger;)Ljava/math/BigInteger;", &[a, b]))
+    }
+
+    fn cmp(vm: &mut Vm, a: V, b: V) -> i32 {
+        match uc(call(vm, "Ljava/math/BigInteger;", "compareTo", "(Ljava/math/BigInteger;)I", &[a, b])) {
+            V::I32(i) => i,
+            other => panic!("expected I32, got {other:?}"),
+        }
+    }
+
+    fn int1(vm: &mut Vm, name: &str, a: V) -> i32 {
+        match uc(call(vm, "Ljava/math/BigInteger;", name, "()I", &[a])) {
+            V::I32(i) => i,
+            other => panic!("expected I32, got {other:?}"),
+        }
+    }
+
+    fn long_val(vm: &mut Vm, v: V) -> i64 {
+        match uc(call(vm, "Ljava/math/BigInteger;", "longValue", "()J", &[v])) {
+            V::I64(i) => i,
+            other => panic!("expected I64, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn bigint_add_subtract_with_borrows() {
+        let mut vm = mkvm();
+        // Build 2^64-1 via multiply+add, then check borrow behavior
+        // across the i64 boundary both ways.
+        let ff = bi(&mut vm, 0xff);
+        let mut acc = ff;
+        for _ in 0..7 {
+            let c256 = bi(&mut vm, 256);
+            let m = biop(&mut vm, "multiply", acc, c256);
+            acc = biop(&mut vm, "add", m, ff);
+        }
+        let one = bi(&mut vm, 1);
+        let two64 = biop(&mut vm, "add", acc, one);
+        let back = biop(&mut vm, "subtract", two64, one);
+        assert_eq!(cmp(&mut vm, back, acc), 0);
+        let minus_one = biop(&mut vm, "subtract", back, two64);
+        let neg1 = bi(&mut vm, -1);
+        assert_eq!(cmp(&mut vm, minus_one, neg1), 0);
+    }
+
+    #[test]
+    fn bigint_negative_arithmetic() {
+        let mut vm = mkvm();
+        let neg7 = bi(&mut vm, -7);
+        let three = bi(&mut vm, 3);
+        let prod = biop(&mut vm, "multiply", neg7, three);
+        assert_eq!(long_val(&mut vm, prod), -21);
+        assert_eq!(cmp(&mut vm, neg7, three), -1);
+        assert_eq!(cmp(&mut vm, three, neg7), 1);
+        assert_eq!(int1(&mut vm, "signum", neg7), -1);
+        assert_eq!(int1(&mut vm, "signum", three), 1);
+    }
+
+    #[test]
+    fn bigint_divide_remainder_exact() {
+        let mut vm = mkvm();
+        let a = bi(&mut vm, 1_000_000_007);
+        let b = bi(&mut vm, 999_983);
+        let prod = biop(&mut vm, "multiply", a, b);
+        let q = biop(&mut vm, "divide", prod, a);
+        assert_eq!(cmp(&mut vm, q, b), 0);
+        let r = biop(&mut vm, "remainder", prod, a);
+        assert_eq!(long_val(&mut vm, r), 0);
+    }
+
+    #[test]
+    fn bigint_shift_roundtrip_and_bitlength() {
+        let mut vm = mkvm();
+        let one = bi(&mut vm, 1);
+        let sh = uc(call(&mut vm, "Ljava/math/BigInteger;", "shiftLeft", "(I)Ljava/math/BigInteger;", &[one, V::I32(192)]));
+        let back = uc(call(&mut vm, "Ljava/math/BigInteger;", "shiftRight", "(I)Ljava/math/BigInteger;", &[sh, V::I32(192)]));
+        assert_eq!(cmp(&mut vm, back, one), 0);
+        // bitLength(2^192) == 193 — the BC reduction loop terminator.
+        assert_eq!(int1(&mut vm, "bitLength", sh), 193);
+    }
+
+    #[test]
+    fn bigint_bc_reduction_converges() {
+        // The exact calculateResidue shape: r = 2^192 - q for the
+        // secp192r1 prime q = 2^192 - 2^64 - 1, then repeated conditional
+        // subtraction reduces a shifted value below q. Verifies the loop
+        // primitives BC depends on terminate with correct values.
+        let mut vm = mkvm();
+        let one = bi(&mut vm, 1);
+        let two64 = uc(call(&mut vm, "Ljava/math/BigInteger;", "shiftLeft", "(I)Ljava/math/BigInteger;", &[one, V::I32(64)]));
+        let two192 = uc(call(&mut vm, "Ljava/math/BigInteger;", "shiftLeft", "(I)Ljava/math/BigInteger;", &[one, V::I32(192)]));
+        // q = 2^192 - 2^64 - 1
+        let inner = biop(&mut vm, "subtract", two192, two64);
+        let q = biop(&mut vm, "subtract", inner, one);
+        assert_eq!(int1(&mut vm, "bitLength", q), 192);
+        // residue = 2^192 - q = 2^64 + 1
+        let residue = biop(&mut vm, "subtract", two192, q);
+        let expect = biop(&mut vm, "add", two64, one);
+        assert_eq!(cmp(&mut vm, residue, expect), 0);
+        // reduction: q + 5 must reduce to 5 by one subtraction
+        let five = bi(&mut vm, 5);
+        let x = biop(&mut vm, "add", q, five);
+        assert!(cmp(&mut vm, x, q) >= 0);
+        let red = biop(&mut vm, "subtract", x, q);
+        assert_eq!(cmp(&mut vm, red, five), 0);
+        assert!(cmp(&mut vm, red, q) < 0);
     }
 }
