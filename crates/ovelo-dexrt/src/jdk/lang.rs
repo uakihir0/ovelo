@@ -4452,6 +4452,10 @@ fn unsafe_read(vm: &mut Vm, obj: u32, off: i64) -> V {
 fn unsafe_write(vm: &mut Vm, obj: u32, off: i64, v: V) {
     // Array-element ops (arrayBaseOffset=0, scale=1 ⇒ off == index).
     if let Some(Obj::Array { .. }) = vm.heap.get(obj) {
+        if crate::dbg_flag("OVELO_UNSAFEDBG") {
+            let iv = crate::jdk::i64v(v);
+            eprintln!("[unsafewrite] h{obj}[{off}]={iv}");
+        }
         if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(obj) {
             if (off as usize) < data.len() {
                 data[off as usize] = v;

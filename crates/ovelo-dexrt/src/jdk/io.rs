@@ -1745,11 +1745,7 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                     _ => {}
                 }
                 if crate::dbg_flag("OVELO_BAOSDBG") {
-                    let hex: String = chunk
-                        .iter()
-                        .take(24)
-                        .map(|b| format!("{b:02x}"))
-                        .collect();
+                    let hex: String = chunk.iter().take(24).map(|b| format!("{b:02x}")).collect();
                     eprintln!(
                         "[baos] h{this} argc={} len={} {hex}",
                         args.len(),
