@@ -741,3 +741,15 @@ further symptom-level work.
   `Long.toUnsignedString` renders the full u64.
 - `String.trim` removes only chars <= U+0020 per the legacy contract;
   strip/stripLeading/stripTrailing remain Unicode-aware.
+
+### 2026-12-04 charAt strictness — REVERTED, needs indexing-basis investigation
+- Making `String.charAt` throw `StringIndexOutOfBoundsException` out
+  of range regressed OpenSudoku to a blank white window (menu never
+  renders; no exception text in the log — the throwing frame likely
+  unwinds a startup-critical path). Reverted to the lenient NUL
+  fallback; pixel sweep confirmed restoration to the canonical menu
+  md5. Before re-attempting: determine which call site throws and
+  whether the char-index basis (UTF-16 code units vs unicode scalars —
+  `length` counts UTF-16 units while charAt indexes `chars()`) makes
+  valid-in-Java indexes throw. `substring`/`subSequence` strictness
+  landed separately and is pixel-stable.
