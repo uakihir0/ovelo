@@ -7778,7 +7778,10 @@ pub fn drive_dynamic_fragments(vm: &mut Vm, activity: u32) {
     // for every frame. Fragments appear in bursts during navigation, so
     // a 30-frame cadence catches them within half a second of commit.
     static SCAN_TICK: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
-    if SCAN_TICK.fetch_add(1, std::sync::atomic::Ordering::Relaxed) % 30 != 0 {
+    if !SCAN_TICK
+        .fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+        .is_multiple_of(30)
+    {
         return;
     }
     let manager = {
