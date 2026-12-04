@@ -4418,9 +4418,32 @@ fn unsafe_key(args: &[V]) -> Option<(u32, i64)> {
 const UNSAFE_STATIC_BASE: &str = "Lsun/misc/Unsafe$StaticBase;";
 
 fn unsafe_read(vm: &mut Vm, obj: u32, off: i64) -> V {
+    unsafe_read_w(vm, obj, off, 1)
+}
+
+fn unsafe_read_w(vm: &mut Vm, obj: u32, off: i64, width: usize) -> V {
     // Array-element ops (arrayBaseOffset=0, scale=1 ⇒ off == index).
+    // Multi-byte reads (protobuf's packed-varint fast path relies on
+    // them) assemble the value little-endian from consecutive slots —
+    // Android runs little-endian on every supported arch.
     if let Some(Obj::Array { data, .. }) = vm.heap.get(obj) {
-        return data.get(off as usize).copied().unwrap_or(V::Ref(0));
+        if width <= 1 {
+            return data.get(off as usize).copied().unwrap_or(V::Ref(0));
+        }
+        let mut acc: u64 = 0;
+        for n in 0..width {
+            let b = match data.get(off as usize + n) {
+                Some(V::I32(i)) => *i as u8 as u64,
+                Some(V::I64(i)) => *i as u8 as u64,
+                _ => 0,
+            };
+            acc |= b << (n * 8);
+        }
+        return if width == 8 {
+            V::I64(acc as i64)
+        } else {
+            V::I32(acc as u32 as i32)
+        };
     }
     if off < UNSAFE_TOKEN_BASE {
         // Static base: the offset indexes the owning class's statics.
@@ -4450,11 +4473,32 @@ fn unsafe_read(vm: &mut Vm, obj: u32, off: i64) -> V {
 }
 
 fn unsafe_write(vm: &mut Vm, obj: u32, off: i64, v: V) {
+    unsafe_write_w(vm, obj, off, v, 1)
+}
+
+fn unsafe_write_w(vm: &mut Vm, obj: u32, off: i64, v: V, width: usize) {
     // Array-element ops (arrayBaseOffset=0, scale=1 ⇒ off == index).
+    // Multi-byte writes fan out little-endian across consecutive slots:
+    // protobuf's Unsafe fast path packs several varint bytes into one
+    // putInt/putLong, and a single-slot store loses every byte but the
+    // lowest.
     if let Some(Obj::Array { .. }) = vm.heap.get(obj) {
         if crate::dbg_flag("OVELO_UNSAFEDBG") {
             let iv = crate::jdk::i64v(v);
-            eprintln!("[unsafewrite] h{obj}[{off}]={iv}");
+            eprintln!("[unsafewrite] h{obj}[{off}]={iv} w{width}");
+        }
+        if width > 1 {
+            let raw = crate::jdk::i64v(v) as u64;
+            if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(obj) {
+                for n in 0..width {
+                    let idx = off as usize + n;
+                    if idx < data.len() {
+                        let byte = ((raw >> (n * 8)) & 0xff) as u8;
+                        data[idx] = V::I32(byte as i8 as i32);
+                    }
+                }
+            }
+            return;
         }
         if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(obj) {
             if (off as usize) < data.len() {
@@ -4607,7 +4651,14 @@ fn unsafe_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
         | "getLongVolatile" | "getAndSetLong" | "getAndAddLong" | "getByte" | "getByteVolatile" => {
             let wide = name.contains("Long");
             let (o, k) = unsafe_key(args).unwrap_or((0, 0));
-            let old = unsafe_read(vm, o, k);
+            let rwidth = if wide {
+                8
+            } else if name.contains("Int") {
+                4
+            } else {
+                1
+            };
+            let old = unsafe_read_w(vm, o, k, rwidth);
             let old = match (old, wide) {
                 (V::I32(0), true) | (V::I64(0), false) => {
                     if wide {
@@ -4620,7 +4671,7 @@ fn unsafe_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             };
             match name {
                 n if n.starts_with("getAndSet") => {
-                    unsafe_write(vm, o, k, args.get(3).copied().unwrap_or(V::I32(0)))
+                    unsafe_write_w(vm, o, k, args.get(3).copied().unwrap_or(V::I32(0)), rwidth)
                 }
                 n if n.starts_with("getAndAdd") => {
                     let add = args.get(3).copied().unwrap_or(V::I32(0));
@@ -4631,16 +4682,25 @@ fn unsafe_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                         (V::I64(a), V::I32(b)) => V::I64(a.wrapping_add(b as i64)),
                         _ => old,
                     };
-                    unsafe_write(vm, o, k, new);
+                    unsafe_write_w(vm, o, k, new, rwidth);
                 }
                 _ => {}
             }
             Some(old)
         }
         "putInt" | "putIntVolatile" | "putLong" | "putLongVolatile" | "putByte"
-        | "putByteVolatile" => {
+        | "putByteVolatile" | "putShort" | "putShortVolatile" | "putChar" | "putCharVolatile" => {
             if let Some((o, k)) = unsafe_key(args) {
-                unsafe_write(vm, o, k, args.get(3).copied().unwrap_or(V::I32(0)));
+                let width = if name.contains("Long") {
+                    8
+                } else if name.contains("Int") {
+                    4
+                } else if name.contains("Short") || name.contains("Char") {
+                    2
+                } else {
+                    1
+                };
+                unsafe_write_w(vm, o, k, args.get(3).copied().unwrap_or(V::I32(0)), width);
             }
             None
         }

@@ -9483,6 +9483,19 @@ impl Vm {
 
     fn aput(&mut self, h: u32, i: i32, v: V) -> Rt<()> {
         self.null_check(h, "aput")?;
+        let caller_dbg = if crate::dbg_flag("OVELO_BASTORECALLER") {
+            {
+                let n = self.stack.len();
+                self.stack
+                    .iter()
+                    .skip(n.saturating_sub(9))
+                    .map(|&m| self.describe_method(m).to_string())
+                    .collect::<Vec<_>>()
+                    .join(" <- ")
+            }
+        } else {
+            String::new()
+        };
         match self.heap.get_mut(h) {
             Some(Obj::Array { elem, data }) => {
                 if i < 0 || i as usize >= data.len() {
@@ -9506,6 +9519,14 @@ impl Vm {
                     if (0..=255).contains(&iv) || crate::dbg_flag("OVELO_BASTOREWIDE") {
                         eprintln!("[bastore] h{h}[{i}]={iv} len={}", data.len());
                     }
+                }
+                if crate::dbg_flag("OVELO_BASTORECALLER")
+                    && elem == "B"
+                    && caller_dbg.contains("Lzv0;")
+                {
+                    let iv = crate::jdk::i64v(v);
+                    let ln = data.len();
+                    eprintln!("[bstorec] h{h}[{i}]={iv} len={ln} from {caller_dbg}");
                 }
                 data[i as usize] = v;
                 Ok(())
