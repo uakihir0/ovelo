@@ -5053,8 +5053,41 @@ fn random_call(vm: &mut Vm, name: &str, args: &[V], secure: bool) -> Option<Opti
         "nextBytes" => {
             if let V::Ref(h) = args[1] {
                 if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(h) {
-                    for (i, e) in data.iter_mut().enumerate() {
-                        *e = V::I32(((s >> (i % 8)) & 0xff) as i32);
+                    // The state must advance per byte — deriving every byte
+                    // from the one pre-call state repeated the same 8 bytes
+                    // across the array (overlapping bit shifts, even), which
+                    // corrupted every cryptographic seed/salt/IV generated
+                    // through SecureRandom (KDBX master seeds showed the
+                    // 8-byte repetition in the file bytes). SecureRandom
+                    // fills straight from the OS entropy source instead.
+                    if secure {
+                        use std::io::Read;
+                        let mut raw = vec![0u8; data.len()];
+                        let filled = std::fs::File::open("/dev/urandom")
+                            .and_then(|mut f| f.read_exact(&mut raw))
+                            .is_ok();
+                        if filled {
+                            for (e, b) in data.iter_mut().zip(raw.iter()) {
+                                *e = V::I32(*b as i32);
+                            }
+                            return Some(None);
+                        }
+                    }
+                    let mut cur = s;
+                    for e in data.iter_mut() {
+                        cur = cur
+                            .wrapping_mul(6364136223846793005)
+                            .wrapping_add(1442695040888963407);
+                        *e = V::I32(((cur >> 33) & 0xff) as i32);
+                    }
+                    if let V::Ref(owner) = args[0] {
+                        if let Some(Obj::Host {
+                            state: HostState::Slot(v),
+                            ..
+                        }) = vm.heap.get_mut(owner)
+                        {
+                            *v = V::I64(cur as i64);
+                        }
                     }
                 }
             }
