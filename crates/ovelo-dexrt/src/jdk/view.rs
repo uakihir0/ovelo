@@ -7216,7 +7216,10 @@ pub(crate) fn call(
                 _ => None,
             };
             if crate::dbg_flag("OVELO_TINTDBG") {
-                eprintln!("[tintdbg] setBackgroundTintList h{this} color={color:?}");
+                eprintln!(
+                    "[tintdbg] setBackgroundTintList h{this} id={:#x} color={color:?}",
+                    view_id(vm, this)
+                );
             }
             match color {
                 Some(c) => pseudo_set(vm, this, P_BGTINT, c),
