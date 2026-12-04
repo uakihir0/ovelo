@@ -2633,6 +2633,9 @@ const P_GESTURE_DOWN_X: u32 = u32::MAX - 958;
 const P_GESTURE_DOWN_Y: u32 = u32::MAX - 959;
 const P_GESTURE_DOWN_TIME: u32 = u32::MAX - 960;
 const P_ADAPTERVIEW_SCROLL_POS: u32 = u32::MAX - 905;
+const P_EXPANDABLE_GROUP_POS: u32 = u32::MAX - 1170;
+const P_EXPANDABLE_CHILD_POS: u32 = u32::MAX - 1171;
+const P_EXPANDABLE_EXPANDED: u32 = u32::MAX - 1172;
 /// AdapterView.OnItemSelectedListener registered via setOnItemSelectedListener.
 const P_ITEM_SELECTED_LISTENER: u32 = u32::MAX - 1031;
 /// Synthetic legacy-preference row state: the preference key string and
@@ -2751,6 +2754,136 @@ fn update_adapter_empty_state(vm: &mut Vm, view: u32) {
     mark_layout_requested(vm, view);
 }
 
+fn is_expandable_list_view(vm: &mut Vm, view: u32) -> bool {
+    let desc = class_of(vm, V::Ref(view));
+    desc.contains("ExpandableListView")
+        || vm.assignable_desc(&desc, "Landroid/widget/ExpandableListView;")
+}
+
+fn expandable_expanded(vm: &mut Vm, view: u32) -> Vec<i32> {
+    match pseudo_get(vm, view, P_EXPANDABLE_EXPANDED) {
+        Some(V::Ref(h)) if h != 0 => list_values(vm, h)
+            .unwrap_or_default()
+            .into_iter()
+            .map(i32v)
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+fn expandable_set_expanded(vm: &mut Vm, view: u32, groups: &[i32]) {
+    let vals = groups.iter().copied().map(V::I32).collect();
+    let list = host(vm, "Ljava/util/ArrayList;", HostState::List(vals));
+    pseudo_set(vm, view, P_EXPANDABLE_EXPANDED, list);
+}
+
+fn attach_expandable_row(vm: &mut Vm, view: u32, row_h: u32) {
+    // Programmatically constructed ExpandableListViews are host-backed.
+    // Route row insertion through addView so the UI bridge adopts and
+    // materializes the dex row; use direct dex attachment only as a
+    // fallback when the host path did not run.
+    let _ = vm.call_virtual(view, "addView", &[V::Ref(row_h)]);
+    if vm.view_parent_of(row_h) != Some(view) {
+        attach_at(vm, view, V::Ref(row_h), None, false, None);
+    }
+}
+
+fn refresh_expandable_adapter_view(vm: &mut Vm, view: u32, adapter: u32, row_list: u32) {
+    let group_count = vm
+        .call_virtual(adapter, "getGroupCount", &[])
+        .ok()
+        .flatten()
+        .map(i32v)
+        .unwrap_or(0)
+        .clamp(0, 80);
+    pseudo_set(vm, view, P_ADAPTERVIEW_COUNT, V::I32(group_count));
+    let expanded = expandable_expanded(vm, view);
+    if crate::dbg_flag("ADAPTERDBG") {
+        eprintln!(
+            "[adapter] expandable refresh view h{view} adapter h{adapter} groups={group_count} expanded={expanded:?}"
+        );
+    }
+    let mut flat_pos = 0i32;
+    let mut rows_made = 0i32;
+    'groups: for group in 0..group_count {
+        let is_expanded = expanded.contains(&group);
+        let row = vm.call_virtual(
+            adapter,
+            "getGroupView",
+            &[V::I32(group), V::I32(is_expanded as i32), V::Ref(0), V::Ref(view)],
+        );
+        if crate::dbg_flag("ADAPTERDBG") {
+            eprintln!("[adapter] expandable group{group}={row:?}");
+        }
+        if let Ok(Some(V::Ref(row_h))) = row {
+            if row_h != 0 {
+                pseudo_set(vm, row_h, P_ADAPTER_ROW_PARENT, V::Ref(view));
+                pseudo_set(vm, row_h, P_ADAPTER_ROW_POS, V::I32(flat_pos));
+                pseudo_set(vm, row_h, P_EXPANDABLE_GROUP_POS, V::I32(group));
+                pseudo_set(vm, row_h, P_EXPANDABLE_CHILD_POS, V::I32(0));
+                pseudo_set(vm, row_h, P_CLICKABLE, V::I32(1));
+                vm.view_roots.retain(|r| *r != row_h);
+                attach_expandable_row(vm, view, row_h);
+                if let Some(Obj::Host {
+                    state: HostState::List(items),
+                    ..
+                }) = vm.heap.get_mut(row_list)
+                {
+                    items.push(V::Ref(row_h));
+                }
+                rows_made += 1;
+            }
+        }
+        flat_pos += 1;
+        if !is_expanded {
+            continue;
+        }
+        let child_count = vm
+            .call_virtual(adapter, "getChildrenCount", &[V::I32(group)])
+            .ok()
+            .flatten()
+            .map(i32v)
+            .unwrap_or(0)
+            .clamp(0, 80);
+        for child in 0..child_count {
+            if rows_made >= 120 {
+                break 'groups;
+            }
+            let row = vm.call_virtual(
+                adapter,
+                "getChildView",
+                &[
+                    V::I32(group),
+                    V::I32(child),
+                    V::I32((child + 1 == child_count) as i32),
+                    V::Ref(0),
+                    V::Ref(view),
+                ],
+            );
+            if let Ok(Some(V::Ref(row_h))) = row {
+                if row_h != 0 {
+                    pseudo_set(vm, row_h, P_ADAPTER_ROW_PARENT, V::Ref(view));
+                    pseudo_set(vm, row_h, P_ADAPTER_ROW_POS, V::I32(flat_pos));
+                    pseudo_set(vm, row_h, P_EXPANDABLE_GROUP_POS, V::I32(group));
+                    pseudo_set(vm, row_h, P_EXPANDABLE_CHILD_POS, V::I32(child + 1));
+                    pseudo_set(vm, row_h, P_CLICKABLE, V::I32(1));
+                    vm.view_roots.retain(|r| *r != row_h);
+                    attach_expandable_row(vm, view, row_h);
+                    if let Some(Obj::Host {
+                        state: HostState::List(items),
+                        ..
+                    }) = vm.heap.get_mut(row_list)
+                    {
+                        items.push(V::Ref(row_h));
+                    }
+                    rows_made += 1;
+                }
+            }
+            flat_pos += 1;
+        }
+    }
+}
+
 fn refresh_adapter_view(vm: &mut Vm, view: u32) {
     if let Some(V::Ref(rows)) = pseudo_get(vm, view, P_ADAPTERVIEW_ROWS) {
         if let Some(items) = list_values(vm, rows) {
@@ -2771,6 +2904,13 @@ fn refresh_adapter_view(vm: &mut Vm, view: u32) {
         unreachable!()
     };
     pseudo_set(vm, view, P_ADAPTERVIEW_ROWS, V::Ref(row_list));
+    if is_expandable_list_view(vm, view) {
+        refresh_expandable_adapter_view(vm, view, adapter, row_list);
+        mark_layout_requested(vm, view);
+        vm.view_gen = vm.view_gen.wrapping_add(1);
+        update_adapter_empty_state(vm, view);
+        return;
+    }
     let raw_count = vm
         .call_virtual(adapter, "getCount", &[])
         .ok()
@@ -5684,6 +5824,27 @@ pub(crate) fn call(
             if let Some(V::Ref(parent)) = pseudo_get(vm, this, P_ADAPTER_ROW_PARENT) {
                 if parent != 0 {
                     let parent_desc = class_of(vm, V::Ref(parent));
+                    let expandable = parent_desc.contains("ExpandableListView")
+                        || vm.assignable_desc(&parent_desc, "Landroid/widget/ExpandableListView;");
+                    if expandable {
+                        let group = pseudo_get(vm, this, P_EXPANDABLE_GROUP_POS).map(i32v);
+                        let child = pseudo_get(vm, this, P_EXPANDABLE_CHILD_POS)
+                            .map(i32v)
+                            .unwrap_or(0);
+                        if let Some(group) = group {
+                            if child == 0 {
+                                let mut groups = expandable_expanded(vm, parent);
+                                if let Some(idx) = groups.iter().position(|g| *g == group) {
+                                    groups.remove(idx);
+                                } else {
+                                    groups.push(group);
+                                }
+                                expandable_set_expanded(vm, parent, &groups);
+                                refresh_adapter_view(vm, parent);
+                            }
+                            return Ok(Some(Some(V::I32(1))));
+                        }
+                    }
                     if parent_desc.contains("Gallery")
                         || vm.assignable_desc(&parent_desc, "Landroid/widget/Gallery;")
                     {

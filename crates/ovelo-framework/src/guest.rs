@@ -1357,11 +1357,31 @@ impl GuestUi {
                     return Ok(None);
                 };
                 if let Some(cv) = ui.views.get(&v).cloned() {
-                    ui.guest_content_set = true;
-                    if viewdbg() {
-                        eprintln!("[viewdbg] guest_content_set via bridged h{v}");
+                    // Ordinary framework containers may be host-bridged
+                    // simply because the guest constructed them with
+                    // `new`, but their children are still authoritative
+                    // in the dex view tree. Treating them as a wholesale
+                    // host-backed content replacement hides adapter rows
+                    // and inflated descendants; reserve that replacement
+                    // path for custom/non-container content views.
+                    let cls = vm.dbg_class_of(v);
+                    let framework_container = matches!(
+                        cls.as_str(),
+                        "Landroid/widget/LinearLayout;"
+                            | "Landroid/widget/FrameLayout;"
+                            | "Landroid/widget/RelativeLayout;"
+                            | "Landroid/widget/ScrollView;"
+                            | "Landroid/widget/HorizontalScrollView;"
+                    );
+                    if !framework_container {
+                        ui.guest_content_set = true;
+                        if viewdbg() {
+                            eprintln!("[viewdbg] guest_content_set via bridged h{v}");
+                        }
+                        ui.root.set_content_view(Box::new(SharedView(cv)));
+                    } else if viewdbg() {
+                        eprintln!("[viewdbg] bridged container h{v} uses dex tree");
                     }
-                    ui.root.set_content_view(Box::new(SharedView(cv)));
                 }
                 Ok(None)
             },

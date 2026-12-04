@@ -283,6 +283,16 @@ pub(crate) const P_MAP_BACKING: u64 = 0xFFFD_FEF2;
 /// its ApplicationInfo. Separate from `P_META`: that slot is also the
 /// ProviderInfo `metaData` Bundle, so one key can't carry both.
 pub const P_APPINFO: u64 = 0xFFFD_FEF3;
+pub(crate) const P_PKG_ACTIVITIES: u64 = 0xFFFD_FF50;
+pub(crate) const P_PKG_SERVICES: u64 = 0xFFFD_FF51;
+pub(crate) const P_PKG_RECEIVERS: u64 = 0xFFFD_FF52;
+pub(crate) const P_PKG_PROVIDERS: u64 = 0xFFFD_FF53;
+pub(crate) const P_PKG_REQ_PERMS: u64 = 0xFFFD_FF54;
+pub(crate) const P_PKG_REQ_PERM_FLAGS: u64 = 0xFFFD_FF55;
+pub(crate) const P_PKG_PERMISSIONS: u64 = 0xFFFD_FF56;
+pub(crate) const P_PKG_FEATURES: u64 = 0xFFFD_FF57;
+pub(crate) const P_PKG_CONFIGS: u64 = 0xFFFD_FF58;
+pub(crate) const P_PKG_SIGNATURES: u64 = 0xFFFD_FF59;
 /// A `ThreadLocal`'s per-thread value table — a `HostState::Map` host
 /// keyed by `V::Ref(thread)`, minted on first access. One slot per
 /// ThreadLocal object would leak values across threads (Room's
@@ -3672,6 +3682,12 @@ pub(crate) fn ifield(vm: &Vm, h: u32, owner: &str, name: &str) -> Option<V> {
             Some(pseudo_get(vm, h, P_DATA).unwrap_or(V::Ref(0)))
         }
         ("Landroid/content/pm/FeatureInfo;", "version") => Some(V::I32(0)),
+        ("Landroid/content/pm/PermissionInfo;", "name") => {
+            Some(pseudo_get(vm, h, P_DATA).unwrap_or(V::Ref(0)))
+        }
+        ("Landroid/content/pm/PermissionInfo;", "protectionLevel") => {
+            Some(pseudo_get(vm, h, P_FLAGS).unwrap_or(V::I32(0)))
+        }
         ("Landroid/content/pm/PackageInfo;", "versionCode") => Some(
             pseudo_get(vm, h, P_FLAGS)
                 .map(|v| V::I32(i32v(v)))
@@ -3688,6 +3704,49 @@ pub(crate) fn ifield(vm: &Vm, h: u32, owner: &str, name: &str) -> Option<V> {
         }
         ("Landroid/content/pm/PackageInfo;", "applicationInfo") => {
             Some(pseudo_get(vm, h, P_APPINFO).unwrap_or(V::Ref(0)))
+        }
+        ("Landroid/content/pm/PackageInfo;", "activities") => {
+            Some(pseudo_get(vm, h, P_PKG_ACTIVITIES).unwrap_or(V::Ref(0)))
+        }
+        ("Landroid/content/pm/PackageInfo;", "services") => {
+            Some(pseudo_get(vm, h, P_PKG_SERVICES).unwrap_or(V::Ref(0)))
+        }
+        ("Landroid/content/pm/PackageInfo;", "receivers") => {
+            Some(pseudo_get(vm, h, P_PKG_RECEIVERS).unwrap_or(V::Ref(0)))
+        }
+        ("Landroid/content/pm/PackageInfo;", "providers") => {
+            Some(pseudo_get(vm, h, P_PKG_PROVIDERS).unwrap_or(V::Ref(0)))
+        }
+        ("Landroid/content/pm/PackageInfo;", "requestedPermissions") => {
+            Some(pseudo_get(vm, h, P_PKG_REQ_PERMS).unwrap_or(V::Ref(0)))
+        }
+        ("Landroid/content/pm/PackageInfo;", "requestedPermissionsFlags") => {
+            Some(pseudo_get(vm, h, P_PKG_REQ_PERM_FLAGS).unwrap_or(V::Ref(0)))
+        }
+        ("Landroid/content/pm/PackageInfo;", "permissions") => {
+            Some(pseudo_get(vm, h, P_PKG_PERMISSIONS).unwrap_or(V::Ref(0)))
+        }
+        ("Landroid/content/pm/PackageInfo;", "reqFeatures") => {
+            Some(pseudo_get(vm, h, P_PKG_FEATURES).unwrap_or(V::Ref(0)))
+        }
+        ("Landroid/content/pm/PackageInfo;", "configPreferences") => {
+            Some(pseudo_get(vm, h, P_PKG_CONFIGS).unwrap_or(V::Ref(0)))
+        }
+        ("Landroid/content/pm/PackageInfo;", "signatures") => {
+            Some(pseudo_get(vm, h, P_PKG_SIGNATURES).unwrap_or(V::Ref(0)))
+        }
+        ("Landroid/content/pm/ActivityInfo;" | "Landroid/content/pm/ServiceInfo;" | "Landroid/content/pm/ProviderInfo;", "taskAffinity") => {
+            Some(pseudo_get(vm, h, P_COMPONENT).unwrap_or(V::Ref(0)))
+        }
+        ("Landroid/content/pm/ActivityInfo;" | "Landroid/content/pm/ServiceInfo;" | "Landroid/content/pm/ProviderInfo;", "exported" | "enabled") => {
+            Some(V::I32(1))
+        }
+        ("Landroid/content/pm/ActivityInfo;" | "Landroid/content/pm/ServiceInfo;" | "Landroid/content/pm/ProviderInfo;", "flags" | "launchMode" | "softInputMode") => {
+            Some(V::I32(0))
+        }
+        ("Landroid/content/pm/ActivityInfo;", "screenOrientation") => Some(V::I32(-1)),
+        ("Landroid/content/pm/ActivityInfo;" | "Landroid/content/pm/ServiceInfo;" | "Landroid/content/pm/ProviderInfo;", "permission") => {
+            Some(V::Ref(0))
         }
         ("Landroid/content/pm/PackageInfo;", "firstInstallTime") => Some(
             pseudo_get(vm, h, P_PKG_FIRST_INSTALL_MS).unwrap_or(V::I64(0)),
@@ -4609,7 +4668,10 @@ pub(crate) fn host_supers(d: &str) -> &'static [&'static str] {
         | "Landroid/content/pm/ActivityInfo;"
         | "Landroid/content/pm/ResolveInfo;"
         | "Landroid/content/pm/ServiceInfo;"
-        | "Landroid/content/pm/ProviderInfo;" => &[OBJ],
+        | "Landroid/content/pm/ProviderInfo;"
+        | "Landroid/content/pm/PermissionInfo;"
+        | "Landroid/content/pm/ConfigurationInfo;"
+        | "Landroid/content/pm/Signature;" => &[OBJ],
         // ----- android.app
         "Landroid/content/Loader;" => &[OBJ],
         "Landroid/content/AsyncTaskLoader;" => &["Landroid/content/Loader;", OBJ],
@@ -4858,13 +4920,20 @@ pub(crate) fn host_supers(d: &str) -> &'static [&'static str] {
             "Landroid/view/View;",
             OBJ,
         ],
+        "Landroid/widget/ExpandableListView;" => &[
+            "Landroid/widget/ListView;",
+            "Landroid/widget/AbsListView;",
+            "Landroid/widget/AdapterView;",
+            "Landroid/view/ViewGroup;",
+            "Landroid/view/View;",
+            OBJ,
+        ],
         "Landroid/widget/PopupWindow;"
         | "Landroid/widget/PopupMenu;"
         | "Landroid/widget/CheckedTextView;"
         | "Landroid/widget/CalendarView;"
         | "Landroid/widget/SearchView;"
         | "Landroid/widget/AnalogClock;"
-        | "Landroid/widget/ExpandableListView;"
         | "Landroid/widget/QuickContactBadge;"
         | "Landroid/widget/SimpleAdapter;"
         | "Landroid/widget/Scroller;"

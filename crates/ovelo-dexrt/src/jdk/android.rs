@@ -459,6 +459,25 @@ fn installed_package_names(vm: &Vm) -> Vec<String> {
     names.into_iter().collect()
 }
 
+fn mint_component_info(vm: &mut Vm, class: &str, pkg: &str, name: &str) -> V {
+    let out = host(vm, class, HostState::Empty);
+    let V::Ref(h) = out else { return out };
+    let pkg_v = jstr(vm, pkg);
+    let name_v = jstr(vm, name);
+    pseudo_set(vm, h, P_COMPONENT, pkg_v);
+    pseudo_set(vm, h, P_DATA, name_v);
+    named_field_write(vm, h, class, "packageName", pkg_v);
+    named_field_write(vm, h, class, "name", name_v);
+    named_field_write(vm, h, class, "taskAffinity", pkg_v);
+    named_field_write(vm, h, class, "exported", V::I32(1));
+    named_field_write(vm, h, class, "enabled", V::I32(1));
+    named_field_write(vm, h, class, "flags", V::I32(0));
+    named_field_write(vm, h, class, "launchMode", V::I32(0));
+    named_field_write(vm, h, class, "screenOrientation", V::I32(-1));
+    named_field_write(vm, h, class, "softInputMode", V::I32(0));
+    out
+}
+
 fn mint_package_info(vm: &mut Vm, pkg: &str) -> V {
     let installed = installed_apk_info(vm, pkg);
     let updated_ms = vm
@@ -538,6 +557,97 @@ fn mint_package_info(vm: &mut Vm, pkg: &str) -> V {
         .map(|g| vm.canon_field(g))
     {
         pseudo_set(vm, h, fidx, ai);
+    }
+    for (class, key) in [
+        ("Landroid/content/pm/ActivityInfo;", P_PKG_ACTIVITIES),
+        ("Landroid/content/pm/ServiceInfo;", P_PKG_SERVICES),
+        ("Landroid/content/pm/ActivityInfo;", P_PKG_RECEIVERS),
+        ("Landroid/content/pm/ProviderInfo;", P_PKG_PROVIDERS),
+        ("Ljava/lang/String;", P_PKG_REQ_PERMS),
+        ("I", P_PKG_REQ_PERM_FLAGS),
+        ("Landroid/content/pm/PermissionInfo;", P_PKG_PERMISSIONS),
+        ("Landroid/content/pm/FeatureInfo;", P_PKG_FEATURES),
+        ("Landroid/content/pm/ConfigurationInfo;", P_PKG_CONFIGS),
+        ("Landroid/content/pm/Signature;", P_PKG_SIGNATURES),
+    ] {
+        let empty = arr(vm, class, vec![]);
+        pseudo_set(vm, h, key, empty);
+    }
+    if let Some(info) = installed.as_ref() {
+        let write_array = |vm: &mut Vm, field: &str, value: V| {
+            named_field_write(vm, h, "Landroid/content/pm/PackageInfo;", field, value);
+        };
+        let activities = info
+            .manifest
+            .activities
+            .iter()
+            .map(|name| mint_component_info(vm, "Landroid/content/pm/ActivityInfo;", pkg, name))
+            .collect();
+        let av = arr(vm, "Landroid/content/pm/ActivityInfo;", activities);
+        pseudo_set(vm, h, P_PKG_ACTIVITIES, av);
+        write_array(vm, "activities", av);
+        let services = info
+            .manifest
+            .services
+            .iter()
+            .map(|name| mint_component_info(vm, "Landroid/content/pm/ServiceInfo;", pkg, name))
+            .collect();
+        let svcs = arr(vm, "Landroid/content/pm/ServiceInfo;", services);
+        pseudo_set(vm, h, P_PKG_SERVICES, svcs);
+        write_array(vm, "services", svcs);
+        let receivers = info
+            .manifest
+            .receivers
+            .iter()
+            .map(|name| mint_component_info(vm, "Landroid/content/pm/ActivityInfo;", pkg, name))
+            .collect();
+        let rv = arr(vm, "Landroid/content/pm/ActivityInfo;", receivers);
+        pseudo_set(vm, h, P_PKG_RECEIVERS, rv);
+        write_array(vm, "receivers", rv);
+        let providers = info
+            .manifest
+            .providers
+            .iter()
+            .map(|name| mint_component_info(vm, "Landroid/content/pm/ProviderInfo;", pkg, name))
+            .collect();
+        let pv = arr(vm, "Landroid/content/pm/ProviderInfo;", providers);
+        pseudo_set(vm, h, P_PKG_PROVIDERS, pv);
+        write_array(vm, "providers", pv);
+        let permissions = info
+            .manifest
+            .permissions
+            .iter()
+            .map(|p| jstr(vm, p))
+            .collect::<Vec<_>>();
+        let granted = info
+            .manifest
+            .permissions
+            .iter()
+            .map(|p| V::I32(if vm.granted_permissions.contains(p) { 2 } else { 0 }))
+            .collect::<Vec<_>>();
+        let pa = arr(vm, "Ljava/lang/String;", permissions);
+        pseudo_set(vm, h, P_PKG_REQ_PERMS, pa);
+        write_array(vm, "requestedPermissions", pa);
+        let pf = arr(vm, "I", granted);
+        pseudo_set(vm, h, P_PKG_REQ_PERM_FLAGS, pf);
+        write_array(vm, "requestedPermissionsFlags", pf);
+        let features = info
+            .manifest
+            .features
+            .iter()
+            .map(|name| {
+                let fv = host(vm, "Landroid/content/pm/FeatureInfo;", HostState::Empty);
+                if let V::Ref(fh) = fv {
+                    let nv = jstr(vm, name);
+                    pseudo_set(vm, fh, P_DATA, nv);
+                    named_field_write(vm, fh, "Landroid/content/pm/FeatureInfo;", "name", nv);
+                }
+                fv
+            })
+            .collect();
+        let fvals = arr(vm, "Landroid/content/pm/FeatureInfo;", features);
+        pseudo_set(vm, h, P_PKG_FEATURES, fvals);
+        write_array(vm, "reqFeatures", fvals);
     }
     if let Some(fidx) = vm
         .field_index_of("Landroid/content/pm/PackageInfo;", "signingInfo")
@@ -12805,6 +12915,9 @@ fn pm_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             Some(Some(arr(vm, "Landroid/content/pm/FeatureInfo;", vals)))
         }
         "getPackageInfo" => {
+            if crate::dbg_flag("OVELO_PKGDBG") {
+                eprintln!("[pkgdbg] getPackageInfo args={args:?} guest={:?} installed={:?}", vm.guest_package, vm.installed_apk_paths.keys().collect::<Vec<_>>());
+            }
             // Unknown package names must throw NameNotFoundException —
             // callers like fossify's isPackageInstalled probe sibling
             // apps this way and branch on the catch.
@@ -12826,7 +12939,11 @@ fn pm_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 .clone()
                 .or(vm.guest_package.clone())
                 .unwrap_or_else(|| "app".into());
-            Some(Some(mint_package_info(vm, &pkg)))
+            let out = mint_package_info(vm, &pkg);
+            if crate::dbg_flag("OVELO_PKGDBG") {
+                eprintln!("[pkgdbg] getPackageInfo pkg={pkg} -> {out:?}");
+            }
+            Some(Some(out))
         }
         "getApplicationInfo" => {
             let want = args.iter().skip(1).find_map(|a| sv(vm, *a));
@@ -12998,6 +13115,35 @@ fn pm_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                     Some(Some(V::Ref(0)))
                 }
             }
+            "getPermissionInfo" => {
+                let perm = args.iter().skip(1).find_map(|a| sv(vm, *a)).unwrap_or_default();
+                let dangerous = matches!(
+                    perm.as_str(),
+                    "android.permission.READ_CONTACTS"
+                        | "android.permission.WRITE_CONTACTS"
+                        | "android.permission.GET_ACCOUNTS"
+                        | "android.permission.ACCESS_FINE_LOCATION"
+                        | "android.permission.ACCESS_COARSE_LOCATION"
+                        | "android.permission.RECORD_AUDIO"
+                        | "android.permission.CAMERA"
+                        | "android.permission.READ_EXTERNAL_STORAGE"
+                        | "android.permission.WRITE_EXTERNAL_STORAGE"
+                        | "android.permission.POST_NOTIFICATIONS"
+                        | "android.permission.READ_CALENDAR"
+                        | "android.permission.WRITE_CALENDAR"
+                        | "android.permission.SEND_SMS"
+                        | "android.permission.READ_SMS"
+                        | "android.permission.CALL_PHONE"
+                        | "android.permission.READ_PHONE_STATE"
+                );
+                let h = host(vm, "Landroid/content/pm/PermissionInfo;", HostState::Empty);
+                if let V::Ref(ph) = h {
+                    let nv = jstr(vm, &perm);
+                    pseudo_set(vm, ph, P_DATA, nv);
+                    pseudo_set(vm, ph, P_FLAGS, V::I32(dangerous as i32));
+                }
+                Some(Some(h))
+            }
             "getInstallerPackageName"
             | "getDrawable"
             | "getActivityIcon"
@@ -13005,7 +13151,6 @@ fn pm_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             | "getActivityBanner"
             | "getApplicationBanner"
             | "getPermissionGroupInfo"
-            | "getPermissionInfo"
             | "getPackageArchiveInfo"
             | "getText"
             | "getXml"
@@ -17521,7 +17666,14 @@ fn fragment_attach(vm: &mut Vm, fm: u32, frag: u32, container_id: i32, tag: V) {
     if !matches!(tag, V::Ref(0)) {
         crate::jdk::pseudo_set(vm, frag, P_FRAG_TAG, tag);
     }
-    let _ = vm.call_virtual_rt(frag, "onCreate", &[V::Ref(0)]);
+    let create_r = vm.call_virtual_rt(frag, "onCreate", &[V::Ref(0)]);
+    if crate::dbg_flag("OVELO_FRAGDBG") {
+        match &create_r {
+            Err(crate::E::Throw(h)) => eprintln!("[fragdbg]   onCreate THROW h{h}"),
+            Err(crate::E::Vm(e)) => eprintln!("[fragdbg]   onCreate VMERR {e}"),
+            Ok(_) => eprintln!("[fragdbg]   onCreate ok"),
+        }
+    }
     let container = if container_id != 0 {
         find_container(vm, container_id)
     } else {
@@ -18178,6 +18330,23 @@ fn fragment_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
                 }
                 _ => Some(Some(V::Ref(0))),
             }
+        }
+        "getResources" => {
+            let act = crate::jdk::pseudo_get(vm, frag, P_FRAG_ACTIVITY).unwrap_or(V::Ref(0));
+            let out = match act {
+                V::Ref(h) if h != 0 => vm
+                    .call_virtual(h, "getResources", &[])
+                    .ok()
+                    .flatten()
+                    .unwrap_or(V::Ref(0)),
+                _ => V::Ref(0),
+            };
+            let out = if matches!(out, V::Ref(0)) {
+                host(vm, "Landroid/content/res/Resources;", HostState::Empty)
+            } else {
+                out
+            };
+            Some(Some(out))
         }
         "getString" | "getText" => {
             let id = i64v(args.get(1).copied().unwrap_or(V::I32(0))) as u32;
@@ -19433,6 +19602,40 @@ mod host_field_tests {
                 "{field} must use the install-store timestamp"
             );
         }
+        for field in [
+            "activities",
+            "services",
+            "receivers",
+            "providers",
+            "requestedPermissions",
+            "requestedPermissionsFlags",
+            "permissions",
+            "reqFeatures",
+            "configPreferences",
+            "signatures",
+        ] {
+            assert!(
+                matches!(
+                    crate::jdk::ifield(&vm, ph, "Landroid/content/pm/PackageInfo;", field),
+                    Some(V::Ref(array)) if array != 0
+                ),
+                "{field} must expose a real array rather than null"
+            );
+        }
+        let perm = crate::jdk::jstr(&mut vm, "android.permission.CAMERA");
+        let pi = pm_call(&mut vm, "getPermissionInfo", &[V::Ref(0), perm, V::I32(0)]);
+        let Ok(Some(Some(V::Ref(permission)))) = pi else {
+            panic!("getPermissionInfo must answer an object");
+        };
+        assert_eq!(
+            crate::jdk::ifield(
+                &vm,
+                permission,
+                "Landroid/content/pm/PermissionInfo;",
+                "protectionLevel"
+            ),
+            Some(V::I32(1))
+        );
     }
 
     // IntentFilter dropped every action after the first and answered
