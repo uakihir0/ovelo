@@ -702,3 +702,27 @@ queue insertion and trampoline-time queue consumption, or silent
 mis-execution inside the trampoline's task loop. Negative mtrace evidence
 for virtually-dispatched overrides is void throughout earlier entries;
 positive evidence stands.
+
+## 2026-12-05 — CORRECTION: coroutine resumption is healthy; the resumption leaf never existed
+
+The decisive probe (`OVELO_MTRACE='coroutines/Continuation'`) catches
+`resumeWith` invoked through the `kotlin/coroutines/Continuation`
+interface — **313 invocations in a single K-9 run**. Resumption is
+constant and healthy. The multi-session "coroutine resumption leaf" was
+an artifact of the mtrace blind spot documented in the previous entry:
+interface-declared invocations log under the interface class, so probes
+filtering concrete classes (`CancellableContinuationImpl`,
+`DispatchedContinuation`) measured almost nothing though resumption was
+running at full rate. All mechanical layers verified intact end-to-end:
+launch (AbstractCoroutine.start), suspension registration
+(awaitPointerEvent reached), dispatch invoke+resolve (223/run), the
+compose trampoline, and now resumption itself.
+
+Corollary: compose pointer-input handler coroutines execute to their
+await points and are resumed. Click-level failures still observed
+post-navigation therefore live OUTSIDE coroutine mechanics — in
+compose's gesture/hit-test logic, event content, or scene state — and
+the correct next step is empirical re-verification of the current
+symptom inventory rather than further coroutine internals. Negative
+mtrace evidence throughout earlier entries is void for
+interface-dispatched methods; positive evidence stands.
