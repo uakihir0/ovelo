@@ -3880,11 +3880,28 @@ fn simple_format_impl(vm: &mut Vm, fmt: &str, args: &[V]) -> String {
                     V::Ref(h) => slot_of(vm, h).unwrap_or(v),
                     _ => v,
                 });
-                let width = width_spec
+                // Java pads with spaces for a bare width (`%5d`) and with
+                // zeros only under the `0` flag (`%05d`) — treating every
+                // width as zero-padded misaligned columnar output.
+                let spec_body = width_spec.split('.').next().unwrap_or("");
+                let sb = spec_body.as_bytes();
+                let mut fi = 0;
+                let mut zero_flag = false;
+                while fi < sb.len() {
+                    match sb[fi] {
+                        b'-' | b'+' | b' ' | b',' | b'(' => fi += 1,
+                        b'0' if fi + 1 < sb.len() && sb[fi + 1].is_ascii_digit() => {
+                            zero_flag = true;
+                            fi += 1;
+                        }
+                        _ => break,
+                    }
+                }
+                let width: usize = spec_body[fi..]
                     .chars()
-                    .filter(|c| c.is_ascii_digit())
+                    .take_while(|c| c.is_ascii_digit())
                     .collect::<String>()
-                    .parse::<usize>()
+                    .parse()
                     .unwrap_or(0);
                 // Java formats negative Byte/Short/Integer/Long values as
                 // unsigned at their type width. Narrow host wrappers carry
@@ -3908,11 +3925,15 @@ fn simple_format_impl(vm: &mut Vm, fmt: &str, args: &[V]) -> String {
                     (1u64 << bits) - 1
                 };
                 let u = (n as u64) & mask;
-                let digits = match conv {
-                    'x' => format!("{u:0width$x}"),
-                    'X' => format!("{u:0width$X}"),
-                    'o' => format!("{u:0width$o}"),
-                    _ => format!("{n:0width$}"),
+                let digits = match (conv, zero_flag) {
+                    ('x', true) => format!("{u:0width$x}"),
+                    ('x', false) => format!("{u:width$x}"),
+                    ('X', true) => format!("{u:0width$X}"),
+                    ('X', false) => format!("{u:width$X}"),
+                    ('o', true) => format!("{u:0width$o}"),
+                    ('o', false) => format!("{u:width$o}"),
+                    (_, true) => format!("{n:0width$}"),
+                    _ => format!("{n:width$}"),
                 };
                 // `%,d` grouping: comma-separated thousands — file sizes
                 // and counters across Android UIs use it. Applied only to
@@ -9166,5 +9187,25 @@ mod format_tests {
         assert_eq!(small, "123");
         let plain = simple_format(&mut vm, "%d", &[V::I32(1234567)]);
         assert_eq!(plain, "1234567");
+    }
+
+    // Width semantics: bare width space-pads right-aligned, zero flag
+    // zero-pads — `%5d` is "   42", `%05d` is "00042".
+    #[test]
+    fn format_width_space_vs_zero_padding() {
+        let c = ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        };
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[c]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        assert_eq!(simple_format(&mut vm, "%5d", &[V::I32(42)]), "   42");
+        assert_eq!(simple_format(&mut vm, "%05d", &[V::I32(42)]), "00042");
+        assert_eq!(simple_format(&mut vm, "%d", &[V::I32(42)]), "42");
     }
 }
