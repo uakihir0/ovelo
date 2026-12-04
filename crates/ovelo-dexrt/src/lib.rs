@@ -983,6 +983,9 @@ pub struct Vm {
     /// instead of presenting the host panel — used by tests and scripted
     /// drives (`OVELO_PICKER_FILE` seeds it at pick time).
     pub picker_file_override: Option<std::path::PathBuf>,
+    /// Registered Thread.defaultUncaughtExceptionHandler — real dex
+    /// handlers (crash reporters) must actually receive thread deaths.
+    pub default_uncaught_handler: Option<V>,
 }
 
 /// Permissions Android grants automatically at install time
@@ -1541,6 +1544,7 @@ impl Vm {
             manifest_meta_data: Vec::new(),
             job_work: HashMap::new(),
             picker_file_override: None,
+            default_uncaught_handler: None,
         };
         // Android creates the app-private sandbox before any application
         // code runs. Do the same independent of which Context wrapper the

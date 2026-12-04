@@ -8,6 +8,8 @@ const P_REFQ_DEADLINE: u32 = u32::MAX - 402;
 const P_REF_QUEUE: u32 = u32::MAX - 1068;
 const P_ENQUEUED: u32 = u32::MAX - 1069;
 const P_REFQ_BACKING: u32 = u32::MAX - 1070;
+/// Per-thread uncaught exception handler (setUncaughtExceptionHandler).
+const P_UHANDLER: u32 = u32::MAX - 1075;
 
 /// Lazily mint the backing list object for a ReferenceQueue and answer
 /// its handle. Explicit `enqueue()` calls feed this list; the host GC
@@ -4166,9 +4168,19 @@ fn thread_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opt
             Some(Some(host(vm, "Ljava/lang/ClassLoader;", HostState::Empty)))
         }
         "getUncaughtExceptionHandler" => {
-            // A null handler turns a worker's death report into an NPE
-            // that masks the real exception — hand back a placeholder;
-            // its uncaughtException dispatch is a builtin no-op.
+            // Per-thread handler wins; then the registered default;
+            // only when neither exists fall back to a placeholder so a
+            // worker's death report does not NPE-mask the real exception.
+            let per_thread = match args[0] {
+                V::Ref(th) => pseudo_get(vm, th, P_UHANDLER).filter(|v| !is_null(*v)),
+                _ => None,
+            };
+            if let Some(h) = per_thread {
+                return Ok(Some(Some(h)));
+            }
+            if let Some(h) = vm.default_uncaught_handler {
+                return Ok(Some(Some(h)));
+            }
             Some(Some(host(
                 vm,
                 "Ljava/lang/Thread$UncaughtExceptionHandler;",
@@ -4177,7 +4189,9 @@ fn thread_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opt
         }
         // AOSP contract: null until a default handler is installed —
         // callers branch on the null to pick their own reporting path.
-        "getDefaultUncaughtExceptionHandler" => Some(Some(V::Ref(0))),
+        "getDefaultUncaughtExceptionHandler" => {
+            Some(Some(vm.default_uncaught_handler.unwrap_or(V::Ref(0))))
+        }
         "<init>" => {
             // Thread(Runnable[, name]) / Thread(group, Runnable, …):
             // remember the first Runnable-ish arg so `start` can run it.
@@ -4380,11 +4394,23 @@ fn thread_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opt
             Some(None)
         }
 
+        "setUncaughtExceptionHandler" => {
+            if let V::Ref(th) = args[0] {
+                pseudo_set(vm, th, P_UHANDLER, args[1]);
+            }
+            Some(None)
+        }
+        "setDefaultUncaughtExceptionHandler" => {
+            vm.default_uncaught_handler = if is_null(args[if args.len() > 1 { 1 } else { 0 }]) {
+                None
+            } else {
+                Some(args[if args.len() > 1 { 1 } else { 0 }])
+            };
+            Some(None)
+        }
         "setPriority"
         | "setDaemon"
         | "yield"
-        | "setUncaughtExceptionHandler"
-        | "setDefaultUncaughtExceptionHandler"
         | "dumpStack"
         | "setContextClassLoader"
         | "onSpinWait"
@@ -6529,6 +6555,77 @@ mod strbuf_utf16_tests {
             &[V::I64(1)],
         );
         assert!(r.is_err(), "sleep must throw when the flag is set");
+    }
+
+    // Regression: setDefaultUncaughtExceptionHandler was a no-op and
+    // getDefault/getUncaughtExceptionHandler never returned the real
+    // handler — crash reporters installed nothing and thread deaths
+    // dispatched into a placeholder void. Handlers must round-trip and
+    // the per-thread handler must win over the default.
+    #[test]
+    fn uncaught_exception_handler_registration_roundtrips() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ljava/lang/Thread;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let handler = host(&mut vm, "Ljava/lang/Thread$UncaughtExceptionHandler;", HostState::Empty);
+        // Static setter — args[0] is the handler.
+        let r = call(
+            &mut vm,
+            "Ljava/lang/Thread;",
+            "setDefaultUncaughtExceptionHandler",
+            "(Ljava/lang/Thread$UncaughtExceptionHandler;)V",
+            &[handler],
+        );
+        assert!(matches!(r, Ok(Some(None))), "setDefault must be handled");
+        match call(
+            &mut vm,
+            "Ljava/lang/Thread;",
+            "getDefaultUncaughtExceptionHandler",
+            "()Ljava/lang/Thread$UncaughtExceptionHandler;",
+            &[],
+        ) {
+            Ok(Some(Some(v))) => assert_eq!(v, handler, "default handler must round-trip"),
+            _ => panic!("getDefault must answer the handler"),
+        }
+        // A thread with no per-thread handler sees the default.
+        let t = host(&mut vm, "Ljava/lang/Thread;", HostState::Empty);
+        match call(
+            &mut vm,
+            "Ljava/lang/Thread;",
+            "getUncaughtExceptionHandler",
+            "()Ljava/lang/Thread$UncaughtExceptionHandler;",
+            &[t],
+        ) {
+            Ok(Some(Some(v))) => assert_eq!(v, handler, "thread must inherit the default"),
+            _ => panic!("getUncaughtExceptionHandler must answer"),
+        }
+        // A per-thread handler wins over the default.
+        let per_thread = host(&mut vm, "Ljava/lang/Thread$UncaughtExceptionHandler;", HostState::Empty);
+        let r2 = call(
+            &mut vm,
+            "Ljava/lang/Thread;",
+            "setUncaughtExceptionHandler",
+            "(Ljava/lang/Thread$UncaughtExceptionHandler;)V",
+            &[t, per_thread],
+        );
+        assert!(matches!(r2, Ok(Some(None))), "setUncaught must be handled");
+        match call(
+            &mut vm,
+            "Ljava/lang/Thread;",
+            "getUncaughtExceptionHandler",
+            "()Ljava/lang/Thread$UncaughtExceptionHandler;",
+            &[t],
+        ) {
+            Ok(Some(Some(v))) => assert_eq!(v, per_thread, "per-thread handler must win"),
+            _ => panic!("per-thread precedence broken"),
+        }
     }
 
 }
