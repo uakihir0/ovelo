@@ -8299,10 +8299,11 @@ impl Vm {
 
     /// Locate a catch handler for `pc` throwing object `h`.
     fn find_handler(&self, fr: &Frame, pc: usize, h: u32) -> Option<u32> {
-        let fhdbg = crate::dbg_flag("OVELO_FHDBG");
+        let fhdbg = std::env::var("OVELO_FHDBG").is_ok();
         if fhdbg {
             if let Some(Obj::Throwable { descriptor, .. }) = self.heap.get(h) {
-                if descriptor.contains("FileNotFound") {
+                let filt = std::env::var("OVELO_FHDBG").unwrap_or_default();
+                if filt == "1" || descriptor.contains(&filt) {
                     let m = self.describe_method(fr.loc.midx);
                     eprintln!(
                         "[fhdbg] find_handler in {m} pc={pc:04x} tries={}",
