@@ -3910,10 +3910,10 @@ pub(crate) fn ifield(vm: &Vm, h: u32, owner: &str, name: &str) -> Option<V> {
         // here makes compose lay content out for a window twice the
         // real size at xhdpi.
         ("Landroid/content/res/Configuration;", "screenWidthDp") => {
-            Some(V::I32(vm.window_size.0 / 2))
+            Some(V::I32(vm.window_size.0 / 4))
         }
         ("Landroid/content/res/Configuration;", "screenHeightDp") => {
-            Some(V::I32(vm.window_size.1 / 2))
+            Some(V::I32(vm.window_size.1 / 4))
         }
         _ => None,
     }
