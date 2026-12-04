@@ -419,6 +419,33 @@ fn has_kind(class: &str, kinds: &[&str]) -> bool {
     kinds.iter().any(|k| supers.contains(k))
 }
 
+/// Dex-subclass-aware family test: `has_kind` only consults the host
+/// hierarchy table, so a methodref typed against a dex subclass of a
+/// collections family class (BouncyCastleProvider extends java.security
+/// .Provider extends Properties) never entered the dispatcher and the
+/// invoke died unresolved. Walk the runtime superclass chain (dex-aware)
+/// and test family membership at each step.
+fn has_kind_vm(vm: &Vm, class: &str, kinds: &[&str]) -> bool {
+    let mut d = class.to_string();
+    for _ in 0..32 {
+        if kinds.contains(&d.as_str()) {
+            return true;
+        }
+        let supers = host_supers(&d);
+        if supers.iter().any(|s| kinds.contains(s)) {
+            return true;
+        }
+        let Some(next) = vm.super_desc(&d) else {
+            return false;
+        };
+        if next == d {
+            return false;
+        }
+        d = next;
+    }
+    false
+}
+
 fn is_list(class: &str) -> bool {
     has_kind(class, LIST_CLASSES)
 }
@@ -1297,11 +1324,11 @@ pub(crate) fn call(
         }
     } else if class == "Ljava/util/EnumSet;" {
         enum_set_call(vm, name, sig, args)?
-    } else if is_list(class) {
+    } else if has_kind_vm(vm, class, LIST_CLASSES) {
         list_call(vm, name, sig, args)?
-    } else if is_map(class) {
+    } else if has_kind_vm(vm, class, MAP_CLASSES) {
         map_call(vm, name, sig, args)?
-    } else if is_iter(class) {
+    } else if has_kind_vm(vm, class, ITER_CLASSES) {
         iter_call(vm, name, args)?
     } else {
         return Ok(None);
