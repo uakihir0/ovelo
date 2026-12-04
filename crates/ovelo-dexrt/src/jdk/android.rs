@@ -15404,6 +15404,28 @@ fn graphics_call(
             }
             Some(None)
         }
+        // prepareToDraw is a no-op hint on real hardware (it forces the
+        // pixel memory to be allocated); ovelo bitmaps are always resident.
+        ("Landroid/graphics/Bitmap;", "prepareToDraw") => Some(None),
+        ("Landroid/graphics/Bitmap;", "getConfig") => {
+            // All ovelo bitmaps are ARGB_8888. A typed stub of the enum
+            // class is enough — callers compare identity, and any value
+            // they would branch on other than ARGB_8888 is wrong here.
+            Some(Some(host(
+                vm,
+                "Landroid/graphics/Bitmap$Config;",
+                HostState::Empty,
+            )))
+        }
+        // Accessibility is never active in the runtime; answering false
+        // keeps compose's accessibility branches on the cheap path.
+        (
+            "Landroid/view/accessibility/AccessibilityManager;",
+            "isEnabled" | "isTouchExplorationEnabled",
+        ) => Some(Some(V::I32(0))),
+        // Outline is a pure data holder in real Android; ovelo never
+        // consumes it, so construction and mutation are silent no-ops.
+        ("Landroid/graphics/Outline;", "<init>") => Some(None),
         ("Landroid/graphics/Bitmap;", "getPixels") => {
             // getPixels(int[] dst, int offset, int stride, int x, int y, int w, int h)
             Some(Some({
