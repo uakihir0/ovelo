@@ -1966,3 +1966,40 @@ anonymous migration-object constructors repeat (MIGRATION_35_36$1 init
 x30 in one run) suggesting object initialization re-entry in some
 path — clinit once-semantics is micro-test-verified, so the repetition
 source is unidentified; deprioritized.
+
+## CORRECTION — the callbackFlow/channel silent-stall leaf is disproven (2026-12-05)
+
+End-to-end tracing of a seeded probe task (tasks.org, direct sqlite insert
+plus caldav_tasks link row) shows every stage of the reactive pipeline
+executing:
+
+- `TaskDao.fetchTasks` runs (6x in a 12 s interaction trace) and
+  `TaskContainer` result-row getters execute — rows materialize.
+- The kotlinx-coroutines channel machinery is hot in both directions:
+  `FlowCollector.emit` 453x, `SendChannel.send` 143x, `Flow.collect` 215x,
+  `AbstractCoroutine.resumeWith` 291x, `Dispatcher.dispatch` 1108x — the
+  channel does not silently stall.
+- Jetpack Compose recomposition fires: `Recomposer.performRecompose` 9x,
+  `CompositionImpl.recompose` 9x, `recordWriteOf` 67x, `invalidate` 174x,
+  `applyChanges` 26x in the same window — state writes propagate to the
+  recomposer.
+- Direct DAO reads return correct data end-to-end: a forced backup export
+  contains the seeded task with its correct TEXT title ("Zzz probe
+  visible").
+
+Yet the task list shows its loading spinner indefinitely and no rows
+appear. Because individual flows emit, collect and recompose, the prime
+suspect is now the flow-COMBINATION layer: the task-list view model combines
+several upstream flows (tasks, tags, filters, preferences), and `combine`
+produces no output until EVERY upstream has emitted at least once. A single
+never-emitting upstream — not a channel stall — leaves the UI in its initial
+loading state forever, exactly matching observations. The compose
+deep-measure blocker (zero-frame dex subtrees) remains the alternative
+suspect for rows that are emitted but laid out at zero size.
+
+Also corrected this round: the canonical tasks.org state depends on the
+local caldav account row in the Room database — deleting the database file
+returns the app to onboarding, and fresh database creation does NOT re-seed
+the account (account creation requires the onboarding interaction).
+`user_version` must stay at the APK's target (98): forcing it backwards
+produces a duplicate-column migration failure storm that breaks rendering.
