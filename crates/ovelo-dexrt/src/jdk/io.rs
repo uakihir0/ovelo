@@ -3130,7 +3130,21 @@ fn file_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
                 Some(arr(vm, "Ljava/io/File;", out))
             }
         }
-        "getFreeSpace" | "getTotalSpace" | "getUsableSpace" => Some(V::I64(1i64 << 32)),
+        // Real host volume statistics: reporting a uniform 4GiB for all
+        // three made free == total everywhere (Material Files shows
+        // "4.00 GB free of 4.00 GB"), and cache-eviction decisions keyed
+        // off free space never engage. Falls back to the constant for
+        // virtual paths the host cannot stat.
+        "getFreeSpace" | "getUsableSpace" => Some(V::I64(
+            host_volume_stats(&std_path)
+                .map(|(_, _, avail)| avail as i64)
+                .unwrap_or(1i64 << 32),
+        )),
+        "getTotalSpace" => Some(V::I64(
+            host_volume_stats(&std_path)
+                .map(|(_, total, _)| total as i64)
+                .unwrap_or(1i64 << 32),
+        )),
         // Hidden on Android == getName() starts with '.' — Java's
         // getName is the raw last segment, so "." and ".." count too
         // (std::path's file_name would normalize them away).
@@ -9044,6 +9058,46 @@ mod regex_matcher_tests {
     }
 }
 
+
+
+// ---------------------------------------------------------------------
+// Host volume statistics via the real statfs(2). The buffer is
+// intentionally oversized and 8-aligned; only the leading layout
+// (bsize/blocks/bfree/bavail) is read, which is ABI-stable on macOS.
+
+extern "C" {
+    #[link_name = "statfs"]
+    fn libc_statfs(path: *const std::ffi::c_char, buf: *mut u64) -> i32;
+}
+
+/// (free, total, available-to-unprivileged) bytes for the volume
+/// hosting `path`, walking up to the first existing ancestor since the
+/// file itself may not exist yet.
+pub(crate) fn host_volume_stats(path: &std::path::Path) -> Option<(u64, u64, u64)> {
+    let mut p = path.to_path_buf();
+    loop {
+        if p.exists() {
+            break;
+        }
+        if !p.pop() {
+            return None;
+        }
+    }
+    let cstr = std::ffi::CString::new(p.to_str()?).ok()?;
+    let mut buf = [0u64; 300];
+    if unsafe { libc_statfs(cstr.as_ptr(), buf.as_mut_ptr()) } != 0 {
+        return None;
+    }
+    let raw = buf.as_ptr() as *const u8;
+    let bsize = unsafe { (raw as *const u32).read_unaligned() } as u64;
+    let blocks = unsafe { (raw.add(8) as *const u64).read_unaligned() };
+    let bfree = unsafe { (raw.add(16) as *const u64).read_unaligned() };
+    let bavail = unsafe { (raw.add(24) as *const u64).read_unaligned() };
+    if bsize == 0 || blocks == 0 {
+        return None;
+    }
+    Some((bfree * bsize, blocks * bsize, bavail * bsize))
+}
 
 #[cfg(test)]
 mod datainput_tests {

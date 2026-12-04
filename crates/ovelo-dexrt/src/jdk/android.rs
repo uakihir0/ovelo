@@ -1984,15 +1984,52 @@ pub(crate) fn call(
     } else if class == "Landroid/util/JsonReader;" {
         jsonreader_call(vm, name, args)
     } else if class == "Landroid/os/StatFs;" {
+        // Real host volume statistics keyed off the probed path — the
+        // fixed constants made free == total == 4GiB everywhere (Material
+        // Files volume subtitles) and broke size-dependent UI decisions.
+        // The constructor captures the path into P_DATA; restat re-reads.
+        let stat_path = |vm: &mut Vm, args: &[V]| -> Option<(u64, u64, u64)> {
+            let V::Ref(this) = args.first().copied().unwrap_or(V::Ref(0)) else {
+                return None;
+            };
+            let stored = pseudo_get(vm, this, P_DATA).and_then(|v| sv(vm, v));
+            let p = stored.unwrap_or_else(|| "/".to_string());
+            crate::jdk::io::host_volume_stats(std::path::Path::new(&p))
+        };
         match name {
-            "<init>" | "restat" => Some(None),
-            "getAvailableBlocksLong" | "getFreeBlocksLong" => Some(Some(V::I64(262_144))),
-            "getAvailableBlocks" | "getFreeBlocks" => Some(Some(V::I32(262_144))),
+            "<init>" | "restat" => {
+                if let Some(p) = args.get(1).copied().and_then(|v| sv(vm, v)) {
+                    if !p.is_empty() {
+                        if let V::Ref(this) = args.first().copied().unwrap_or(V::Ref(0)) {
+                            let js = jstr(vm, &p);
+                            pseudo_set(vm, this, P_DATA, js);
+                        }
+                    }
+                }
+                Some(None)
+            }
+            "getAvailableBytes" | "getAvailableBlocksLong" | "getFreeBytes" => {
+                let v = stat_path(vm, args).map(|(_, _, a)| a).unwrap_or(1 << 30);
+                Some(Some(V::I64(v as i64)))
+            }
+            "getFreeBlocksLong" => {
+                let v = stat_path(vm, args).map(|(f, _, _)| f / 4096).unwrap_or(262_144);
+                Some(Some(V::I64(v as i64)))
+            }
+            "getTotalBytes" | "getBlockCountLong" => {
+                let v = stat_path(vm, args).map(|(_, t, _)| t).unwrap_or(16 << 30);
+                Some(Some(V::I64(v as i64)))
+            }
+            "getAvailableBlocks" | "getFreeBlocks" => {
+                let v = stat_path(vm, args).map(|(_, _, a)| a / 4096).unwrap_or(262_144);
+                Some(Some(V::I32(v as i32)))
+            }
+            "getBlockCount" => {
+                let v = stat_path(vm, args).map(|(_, t, _)| t / 4096).unwrap_or(4_194_304);
+                Some(Some(V::I32(v as i32)))
+            }
             "getBlockSizeLong" => Some(Some(V::I64(4_096))),
             "getBlockSize" => Some(Some(V::I32(4_096))),
-            "getAvailableBytes" | "getFreeBytes" => Some(Some(V::I64(1_i64 << 30))),
-            "getTotalBytes" | "getBlockCountLong" => Some(Some(V::I64(16_i64 << 30))),
-            "getBlockCount" => Some(Some(V::I32(4_194_304))),
             _ => None,
         }
     } else if class == "Landroid/util/Size;" {
