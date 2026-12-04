@@ -5546,8 +5546,21 @@ pub(crate) fn call(
                     Some(Some(V::I32(1)))
                 }
                 _ => {
-                    if action == 1 && class_of(vm, V::Ref(this)).contains("ActionMenuItemView") {
+                    let cls = class_of(vm, V::Ref(this));
+                    if action == 1 && cls.contains("ActionMenuItemView") {
                         let _ = vm.call_virtual(this, "onClick", &[V::Ref(this)]);
+                        Some(Some(V::I32(1)))
+                    } else if cls.contains("EditText") {
+                        // AOSP editable text views are clickable: the
+                        // gesture is consumed and ACTION_DOWN takes focus
+                        // (the IME/input-connection bind keys off the
+                        // focus). Without this the hit-test finds the
+                        // field but the tap is unhandled — no focus, no
+                        // input connection, keys fall through every path.
+                        if action == 0 {
+                            clear_window_focus(vm);
+                            pseudo_set(vm, this, P_FOCUSED, V::I32(1));
+                        }
                         Some(Some(V::I32(1)))
                     } else {
                         Some(Some(V::I32(0)))
