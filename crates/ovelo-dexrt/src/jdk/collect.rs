@@ -7360,6 +7360,54 @@ mod park_drain_tests {
         }
     }
 
+    // Primitive stream terminals were unimplemented — IntStream.sum()
+    // fell to the placeholder and silently answered 0 for every numeric
+    // reduction.
+    #[test]
+    fn primitive_stream_sum_average_boxed_are_real() {
+        let (bytes, _ix) = build(&[C {
+            ext: false, class: "Ltest/T;", sup: None, ifaces: &[], sfields: &[], ifields: &[], methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let nums: Vec<V> = (1..=4).map(|k| crate::jdk::boxed_integer(&mut vm, k)).collect();
+        let st = crate::jdk::host(&mut vm, "Ljava/util/stream/IntStream;", crate::value::HostState::List(nums));
+        match crate::jdk::call(&mut vm, "Ljava/util/stream/IntStream;", "sum", "", &[st]) {
+            Ok(Some(Some(V::I32(10)))) => {}
+            _ => panic!("IntStream.sum must be 10"),
+        }
+        // average() → OptionalDouble bearing 2.5
+        match crate::jdk::call(&mut vm, "Ljava/util/stream/IntStream;", "average", "", &[st]) {
+            Ok(Some(Some(V::Ref(h)))) => {
+                match vm.heap.get(h) {
+                    Some(crate::value::Obj::Host { state: crate::value::HostState::Slot(V::F64(d)), .. }) => {
+                        assert!((d - 2.5).abs() < 1e-9, "average must be 2.5, got {d}");
+                    }
+                    _ => panic!("average must answer a slotted OptionalDouble"),
+                }
+            }
+            _ => panic!("average unresolved"),
+        }
+        // boxed() re-mints an equivalent stream
+        match crate::jdk::call(&mut vm, "Ljava/util/stream/IntStream;", "boxed", "", &[st]) {
+            Ok(Some(Some(b))) => match crate::jdk::call(&mut vm, "Ljava/util/stream/Stream;", "count", "", &[b]) {
+                Ok(Some(Some(V::I64(4)))) => {}
+                _ => panic!("boxed stream must carry 4 elements"),
+            },
+            _ => panic!("boxed unresolved"),
+        }
+        // empty stream average is an empty OptionalDouble (null slot)
+        let empty = crate::jdk::host(&mut vm, "Ljava/util/stream/IntStream;", crate::value::HostState::List(vec![]));
+        match crate::jdk::call(&mut vm, "Ljava/util/stream/IntStream;", "average", "", &[empty]) {
+            Ok(Some(Some(V::Ref(h)))) => {
+                match vm.heap.get(h) {
+                    Some(crate::value::Obj::Host { state: crate::value::HostState::Slot(V::Ref(0)), .. }) => {}
+                    _ => panic!("empty average must carry no value"),
+                }
+            }
+            _ => panic!("empty average unresolved"),
+        }
+    }
+
     // Spliterator answered the stream object — cursors never advanced.
     #[test]
     fn spliterator_cursor_advances_and_sizes() {
