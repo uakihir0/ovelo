@@ -1155,7 +1155,13 @@ pub(crate) fn db_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V
     if crate::dbg_flag("OVELO_DBDBG") {
         let sql = args.get(1).and_then(|v| sv(vm, *v)).unwrap_or_default();
         let sql: String = sql.chars().take(80).collect();
-        eprintln!("[db] {name}(h={h}) {sql}");
+        eprintln!(
+            "[db] {name}(h={h}) {sql} argc={} s0={:?} s1={:?} s2={:?}",
+            args.len(),
+            args.first().and_then(|v| sv(vm, *v)),
+            args.get(1).and_then(|v| sv(vm, *v)),
+            args.get(2).and_then(|v| sv(vm, *v))
+        );
     }
     if name == "close" && db_name_of(vm, h).is_none() {
         // SQLiteClosable/Cursor close on non-connection objects: resource
@@ -1488,11 +1494,13 @@ fn sqlite_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             None => V::Ref(0),
         })),
         "openOrCreateDatabase" | "openDatabase" => {
-            let n = args
-                .iter()
-                .skip(1)
-                .find_map(|a| sv(vm, *a))
-                .unwrap_or_default();
+            // SQLiteDatabase.openDatabase is STATIC in the framework —
+            // args[0] is the path itself, not a receiver. Scanning from
+            // index 1 dropped it and every open fell back to the shared
+            // default database (chompass's "no such table: meta"). Scan
+            // all args: instance receivers are never strings so the
+            // first string is the path in both forms.
+            let n = args.iter().find_map(|a| sv(vm, *a)).unwrap_or_default();
             Some(Some(open_or_create(vm, &n)?))
         }
         "execSQL" => {
