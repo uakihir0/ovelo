@@ -1056,3 +1056,19 @@ with a default `~/.ovelo/documents/` file URI delivered through the
 activity-result dispatch, so apps depending on SAF can proceed. Note
 the dex contract expects a content:// or file:// URI it can open for
 write — the host must back that URI with a real writable file.
+
+## cont.284 CORRECTION — CREATE_DOCUMENT is already implemented
+
+android.rs startActivityForResult arm auto-completes CREATE_DOCUMENT,
+OPEN_DOCUMENT_TREE and OPEN_DOCUMENT/GET_CONTENT/PICK against the
+emulated external-storage root with immediate onActivityResult delivery
+(and has a test). The cont.284 SAF-gap hypothesis is therefore wrong
+in its simple form. Remaining possibilities for the post-OK silence:
+(a) keepassdx never reaches the launch — validation or an earlier step
+fails silently; (b) the AndroidX ActivityResultRegistry launch path
+does not bottom out in the activity's startActivityForResult host arm
+in ovelo (fragment/launcher routing gap); (c) Argon2 KDF runs but is
+simply extremely slow in the interpreter; (d) the result delivery
+reaches dex but the continuation coroutine never resumes. NEXT PROBE:
+mtrace filter on the launcher/registry classes + CREATE_DOCUMENT intent
+construction trace during the post-OK window.
