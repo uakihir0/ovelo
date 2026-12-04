@@ -790,3 +790,36 @@ further symptom-level work.
 - The park/drain invariant is recorded verbatim at the UPDATE 265
   entry: 'any binary-layout change perturbs the latent park/drain
   race; no unpark variant mergeable until it is fixed'.
+
+### 2026-12-04 contract audit sweep — collections/matcher/format/math
+- List.remove(index) throws IndexOutOfBoundsException out of range
+  (was a silent null that dropped the removal).
+- Collections.binarySearch performs a real binary search and returns
+  the Java insertion-point encoding -(ip)-1 on a miss (was always -1).
+- Matcher spans are scalar indexes internally; start/end/region/
+  regionStart/regionEnd/find(int) now convert to/from UTF-16 code
+  units at the Java boundary — same class as the String sweep.
+- String.regionMatches compares UTF-16 units with unit offsets and
+  returns false out of range; startsWith(prefix,toffset) converts the
+  unit offset; codePointCount/offsetByCodePoints implemented with
+  surrogate-pair awareness.
+- equalsIgnoreCase folds Unicode case (was ASCII-only); compareTo and
+  compareToIgnoreCase order by UTF-16 units (byte order diverges where
+  non-BMP scalars sort before U+E000..U+FFFF in unit order).
+- getBytes/String(byte[]) honor the charset argument for ISO-8859-1,
+  US-ASCII and the UTF-16 family (BOM detection for bare UTF-16);
+  new String(byte[],off,len) validates and applies the range with
+  StringIndexOutOfBoundsException.
+- String.format %e emits Java form (default precision 6, signed
+  two-digit exponent); %g implements the significant-digit conversion
+  with the scientific/decimal switch and trailing-zero strip.
+- Math.min/max propagate NaN (Rust discards it) and implement the
+  ±0 tie rule (max yields +0, min yields -0).
+- Objects.checkIndex/checkFromIndexSize/checkFromToIndex validate and
+  throw IndexOutOfBoundsException — kotlin's stdlib bounds checks route
+  through these, so the constant-0 stub disabled every one of them.
+- String.repeat throws IllegalArgumentException for negative count.
+- CI restored green: failures were clippy -D warnings on examples
+  missing_docs (63 probe files), unused test bindings, must-use and
+  mechanical lints — fixed tree-wide; CI is reproducible locally as
+  build + test + clippy --workspace --all-targets -D warnings.
