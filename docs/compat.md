@@ -1531,3 +1531,9 @@ runtime — log timestamps shifted by the zone offset. Wall time now
 renders in the host zone, Date objects resolve through millis state,
 %s stays true-epoch, and the weekday/month/day-of-year/zone letters
 are covered. 134/134 dexrt green, canonical pixels maintained.
+
+## Timer.purge (correctness)
+
+Answered constant 0 without draining. Cancelled tasks are now dropped
+from the timer queue and counted per contract. 135/135 dexrt green,
+canonical pixels maintained.
