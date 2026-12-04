@@ -1435,3 +1435,15 @@ resolution both lost registrations and matched everything. Actions and
 categories are now deduplicated host lists with real membership tests
 and counts; the first action stays in the legacy slot for getAction.
 123/123 dexrt green, canonical pixels maintained.
+
+## Thread interruption (correctness)
+
+interrupt() was a no-op and isInterrupted/interrupted answered
+constant false — cancellation idioms never observed a cancel, so
+worker loops and executor teardown never terminated. The flag is now
+real per-thread state: interrupt() sets it and wakes a sleeper via
+the existing wake path (no unpark-delivery variant), isInterrupted
+reads it, interrupted() read-and-clears per contract, and sleep
+raises InterruptedException on entry when set. Regression test pins
+per-thread isolation, read-and-clear, and the sleep throw. 125/125
+dexrt green, canonical pixels maintained.
