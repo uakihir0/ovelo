@@ -13254,8 +13254,12 @@ pub(crate) fn dispatch_touch(
                 if dbg {
                     eprintln!("[touchdbg] h{v} OnTouchListener.onTouch l{l}");
                 }
+                let tr = vm.call_virtual(l, "onTouch", &[V::Ref(v), V::Ref(evt)]);
+                if dbg {
+                    eprintln!("[touchdbg]   onTouch result={tr:?}");
+                }
                 if matches!(
-                    vm.call_virtual(l, "onTouch", &[V::Ref(v), V::Ref(evt)]),
+                    tr,
                     Ok(Some(rv)) if i32v(rv) != 0
                 ) {
                     return Ok(true);
