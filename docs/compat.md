@@ -347,3 +347,6 @@ wrong for circular clips.
   A human with GitHub access should confirm CI status on main; local
   `cargo test -p ovelo-dexrt` is 61/61 green and release builds are
   clean as of the heapcensus/harness commits.
+- tasks.org deep-interaction census (list area, menu, drawer clicks):
+  zero non-`<init>` `[stub]` lines — coverage extends to interactive
+  use here as well.
