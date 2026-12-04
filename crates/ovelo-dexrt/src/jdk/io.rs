@@ -347,11 +347,27 @@ pub(crate) fn call(
             },
             _ => None,
         };
-        let bytes = fd_bytes.unwrap_or_else(|| {
-            stream_arg_path(vm, arg)
-                .and_then(|p| std::fs::read(fspath(vm, &p)).ok())
-                .unwrap_or_default()
-        });
+        let bytes = match fd_bytes {
+            Some(b) => b,
+            None => {
+                // Java throws FileNotFoundException when the path cannot
+                // be opened — silently yielding an empty stream made
+                // missing-resource detection impossible for guests.
+                if let Some(p) = stream_arg_path(vm, arg) {
+                    match std::fs::read(fspath(vm, &p)) {
+                        Ok(b) => b,
+                        Err(e) => {
+                            return Err(vm.throw_builtin(
+                                "Ljava/io/FileNotFoundException;",
+                                &format!("{p}: {e}"),
+                            ));
+                        }
+                    }
+                } else {
+                    Vec::new()
+                }
+            }
+        };
         if let Some(V::Ref(this)) = args.first() {
             let (ci, d, fs) = match vm.heap.get(*this) {
                 Some(Obj::Host {
@@ -9762,6 +9778,38 @@ mod regex_matcher_tests {
             Some(Some(V::Ref(_))) => {}
             _ => panic!("getPath must answer the stored path"),
         }
+    }
+
+    // Regression: FileInputStream(String/File) on a missing path must
+    // throw FileNotFoundException instead of silently yielding an empty
+    // stream (salvaged from the closed PR #161 inventory).
+    #[test]
+    fn file_input_stream_throws_for_missing_file() {
+        let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(DexFile::open(bytes).unwrap()).unwrap();
+        let sh = vm.alloc_host("Ljava/io/FileInputStream;", HostState::Empty);
+        let missing = vm.heap.intern_str("/nonexistent-ovelo-test-path/file.bin");
+        let r = call(&mut vm, "Ljava/io/FileInputStream;", "<init>", "(Ljava/lang/String;)V", &[V::Ref(sh), V::Ref(missing)]);
+        assert!(r.is_err(), "missing file must throw FileNotFoundException");
+        // Existing file opens fine — write it where the guest path maps.
+        let guest = "/data/local/ovelo-fis-test.bin";
+        let hostpath = fspath(&vm, guest);
+        if let Some(parent) = hostpath.parent() {
+            std::fs::create_dir_all(parent).unwrap();
+        }
+        std::fs::write(&hostpath, b"abc").unwrap();
+        let sh2 = vm.alloc_host("Ljava/io/FileInputStream;", HostState::Empty);
+        let present = vm.heap.intern_str(guest);
+        let r2 = call(&mut vm, "Ljava/io/FileInputStream;", "<init>", "(Ljava/lang/String;)V", &[V::Ref(sh2), V::Ref(present)]);
+        assert!(r2.is_ok(), "existing file must open");
     }
 
     #[test]
