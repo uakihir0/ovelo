@@ -7279,6 +7279,19 @@ fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
                         .map(|v| i32v(*v).max(0) as usize)
                         .unwrap_or(usize::MAX),
                 );
+                // get(dst) with no length must read min(remaining,
+                // dst.len - off) elements — passing usize::MAX into
+                // read_at tripped its bounds check and nothing copied,
+                // so bulk reads yielded zero-filled arrays.
+                let dst_len = match dst {
+                    V::Ref(dh) => match vm.heap.get(dh) {
+                        Some(Obj::Array { data, .. }) => data.len(),
+                        _ => 0,
+                    },
+                    _ => 0,
+                };
+                let rem_elems = blim(vm).saturating_sub(pos / es.max(1));
+                let len = len.min(dst_len.saturating_sub(off)).min(rem_elems);
                 let is_float = matches!(
                     vm.heap.get(this),
                     Some(Obj::Host { desc, .. }) if desc.contains("Float")
@@ -12277,6 +12290,49 @@ mod sdf_tests {
         match misc_fmt(&mut vm, "Ljava/util/Scanner;", "hasNext", &[V::Ref(sc)]) {
             Some(Some(V::I32(0))) => {}
             _ => panic!("exhausted scanner must answer false"),
+        }
+    }
+
+    // ByteBuffer.get(dst) with no length argument passed usize::MAX as
+    // the count, read_at's bounds check rejected it, and the copy loop
+    // never ran — bulk reads yielded zero-filled destination arrays
+    // (keepassdx hashed eight zero bytes instead of the password).
+    #[test]
+    fn bytebuffer_bulk_get_copies_into_the_destination() {
+        let c = ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        };
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[c]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let src: Vec<V> = b"test1234".iter().map(|b| V::I32(*b as i8 as i32)).collect();
+        let arr = vm.heap.alloc(Obj::Array {
+            elem: "B".into(),
+            data: src,
+        });
+        let buf = match nio_call(&mut vm, "Ljava/nio/ByteBuffer;", "wrap", &[V::Ref(arr)]) {
+            Some(Some(v)) => v,
+            _ => panic!("wrap unresolved"),
+        };
+        let dst = vm.heap.alloc(Obj::Array {
+            elem: "B".into(),
+            data: vec![V::I32(0); 8],
+        });
+        match nio_call(&mut vm, "Ljava/nio/ByteBuffer;", "get", &[buf, V::Ref(dst)]) {
+            Some(Some(_)) => {}
+            _ => panic!("bulk get unresolved"),
+        }
+        match vm.heap.get(dst) {
+            Some(Obj::Array { data, .. }) => {
+                let got: Vec<u8> = data.iter().map(|v| crate::jdk::i32v(*v) as u8).collect();
+                assert_eq!(&got, b"test1234", "bulk get must copy the backing bytes");
+            }
+            _ => panic!("dst array missing"),
         }
     }
 
