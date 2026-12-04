@@ -2331,6 +2331,55 @@ impl GuestUi {
                     vm.dbg_class_of(h),
                     ops.len()
                 );
+                if std::env::var("OVELO_RECTDBG").is_ok() {
+                    // Track the running translate so rect positions can be
+                    // matched against screen regions.
+                    let (mut tx, mut ty) = (0.0f32, 0.0f32);
+                    for o in ops.iter() {
+                        match o {
+                            ovelo_dexrt::CanvasOp::Translate { dx, dy } => {
+                                tx += dx;
+                                ty += dy;
+                            }
+                            ovelo_dexrt::CanvasOp::Rect { l, t, r, b, paint } => {
+                                eprintln!(
+                                    "[rectdbg] R({l:.0},{t:.0},{r:.0},{b:.0})+({tx:.0},{ty:.0}) #{:08x}",
+                                    paint.argb
+                                );
+                            }
+                            ovelo_dexrt::CanvasOp::RoundRect {
+                                l, t, r, b, paint, ..
+                            } => {
+                                eprintln!(
+                                    "[rectdbg] RR({l:.0},{t:.0},{r:.0},{b:.0})+({tx:.0},{ty:.0}) #{:08x}",
+                                    paint.argb
+                                );
+                            }
+                            ovelo_dexrt::CanvasOp::Oval { l, t, r, b, paint } => {
+                                eprintln!(
+                                    "[rectdbg] O({l:.0},{t:.0},{r:.0},{b:.0})+({tx:.0},{ty:.0}) #{:08x}",
+                                    paint.argb
+                                );
+                            }
+                            ovelo_dexrt::CanvasOp::Arc {
+                                l,
+                                t,
+                                r,
+                                b,
+                                start,
+                                sweep,
+                                paint,
+                                ..
+                            } => {
+                                eprintln!(
+                                    "[rectdbg] A({l:.0},{t:.0},{r:.0},{b:.0})+({tx:.0},{ty:.0}) a{start:.0}+{sweep:.0} #{:08x}",
+                                    paint.argb
+                                );
+                            }
+                            _ => {}
+                        }
+                    }
+                }
             }
             if captured_raw.is_some() {
                 captured_now.insert(h);
