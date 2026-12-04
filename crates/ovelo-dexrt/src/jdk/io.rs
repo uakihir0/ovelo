@@ -4163,15 +4163,41 @@ fn simple_format_impl(vm: &mut Vm, fmt: &str, args: &[V]) -> String {
                     (1u64 << bits) - 1
                 };
                 let u = (n as u64) & mask;
-                let digits = match (conv, zero_flag) {
-                    ('x', true) => format!("{u:0width$x}"),
-                    ('x', false) => format!("{u:width$x}"),
-                    ('X', true) => format!("{u:0width$X}"),
-                    ('X', false) => format!("{u:width$X}"),
-                    ('o', true) => format!("{u:0width$o}"),
-                    ('o', false) => format!("{u:width$o}"),
-                    (_, true) => format!("{n:0width$}"),
-                    _ => format!("{n:width$}"),
+                let raw = match conv {
+                    'x' => format!("{u:x}"),
+                    'X' => format!("{u:X}"),
+                    'o' => format!("{u:o}"),
+                    _ => format!("{n}"),
+                };
+                // Java flag semantics for numeric padding: `-`
+                // left-aligns, `+`/space force a sign, `0` zero-pads
+                // after the sign; a bare width space-pads right-aligned.
+                let signed = if conv == 'd' && width_spec.contains('+') && !raw.starts_with('-') {
+                    format!("+{raw}")
+                } else if conv == 'd' && width_spec.contains(' ') && !raw.starts_with('-') {
+                    format!(" {raw}")
+                } else {
+                    raw
+                };
+                let digits = if width > signed.len() {
+                    let pad = width - signed.len();
+                    if width_spec.contains('-') {
+                        format!("{signed}{}", " ".repeat(pad))
+                    } else if zero_flag {
+                        if let Some(rest) = signed.strip_prefix('-') {
+                            format!("-{}{rest}", "0".repeat(pad))
+                        } else if let Some(rest) = signed.strip_prefix('+') {
+                            format!("+{}{rest}", "0".repeat(pad))
+                        } else if let Some(rest) = signed.strip_prefix(' ') {
+                            format!(" {}{rest}", "0".repeat(pad))
+                        } else {
+                            format!("{}{signed}", "0".repeat(pad))
+                        }
+                    } else {
+                        format!("{}{signed}", " ".repeat(pad))
+                    }
+                } else {
+                    signed
                 };
                 // `%,d` grouping: comma-separated thousands — file sizes
                 // and counters across Android UIs use it. Applied only to
@@ -4282,9 +4308,24 @@ fn simple_format_impl(vm: &mut Vm, fmt: &str, args: &[V]) -> String {
                 let sb = spec_body.as_bytes();
                 let mut fi = 0;
                 let mut zero = false;
+                let mut minus = false;
+                let mut plus = false;
+                let mut space_sign = false;
                 while fi < sb.len() {
                     match sb[fi] {
-                        b'-' | b'+' | b' ' | b',' | b'(' => fi += 1,
+                        b'-' => {
+                            minus = true;
+                            fi += 1;
+                        }
+                        b'+' => {
+                            plus = true;
+                            fi += 1;
+                        }
+                        b' ' => {
+                            space_sign = true;
+                            fi += 1;
+                        }
+                        b',' | b'(' => fi += 1,
                         b'0' if fi + 1 < sb.len() && sb[fi + 1].is_ascii_digit() => {
                             zero = true;
                             fi += 1;
@@ -4292,6 +4333,14 @@ fn simple_format_impl(vm: &mut Vm, fmt: &str, args: &[V]) -> String {
                         _ => break,
                     }
                 }
+                // `+`/space sign flags apply to non-negative output.
+                let t = if plus && !t.starts_with('-') {
+                    format!("+{t}")
+                } else if space_sign && !t.starts_with('-') {
+                    format!(" {t}")
+                } else {
+                    t
+                };
                 let width: usize = spec_body[fi..]
                     .chars()
                     .take_while(|c| c.is_ascii_digit())
@@ -4300,7 +4349,10 @@ fn simple_format_impl(vm: &mut Vm, fmt: &str, args: &[V]) -> String {
                     .unwrap_or(0);
                 if width > t.len() {
                     let pad = width - t.len();
-                    if zero {
+                    if minus {
+                        // `-` left-aligns within the width.
+                        format!("{t}{}", " ".repeat(pad))
+                    } else if zero {
                         // sign must lead the zero padding
                         if let Some(rest) = t.strip_prefix('-') {
                             format!("-{}{rest}", "0".repeat(pad))
