@@ -13920,7 +13920,10 @@ fn graphics_call(
                 "ltgray" | "lightgray" | "lightgrey" => Some(0xffcccccc),
                 "white" => Some(0xffffffff),
                 "red" => Some(0xffff0000),
-                "green" => Some(0xff00ff00),
+                // android.graphics.Color.GREEN is 0xff008800 — darker
+                // than pure green; the constants table leaks into
+                // parseColor("green")
+                "green" => Some(0xff008800),
                 "blue" => Some(0xff0000ff),
                 "yellow" => Some(0xffffff00),
                 "cyan" => Some(0xff00ffff),
@@ -13939,10 +13942,90 @@ fn graphics_call(
             });
             Some(Some(V::I32(v as i32)))
         }
-        ("Landroid/graphics/Color;", "HSVToColor") => Some(Some(V::I32(0))),
-        ("Landroid/graphics/Color;", "colorToHSV" | "valueOf" | "luminance") => {
-            Some(Some(V::I32(0)))
+        ("Landroid/graphics/Color;", "HSVToColor") => {
+            // hsv = [hue 0..360, saturation 0..1, value 0..1]; the
+            // two-arg overload carries an explicit alpha first.
+            let (alpha, arr_i) = if args.len() >= 2 && matches!(args[0], V::I32(_)) {
+                (i32v(args[0]) as u32 & 0xff, 1)
+            } else {
+                (0xff, 0)
+            };
+            let (h, s, v) = match args.get(arr_i) {
+                Some(V::Ref(ah)) => match vm.heap.get(*ah) {
+                    Some(Obj::Array { data, .. }) => {
+                        let f = |i: usize| data.get(i).map(|x| f64v(*x) as f32).unwrap_or(0.0);
+                        (f(0), f(1), f(2))
+                    }
+                    _ => (0.0, 0.0, 0.0),
+                },
+                _ => (0.0, 0.0, 0.0),
+            };
+            let h = h.rem_euclid(360.0);
+            let c = v * s;
+            let x = c * (1.0 - ((h / 60.0) % 2.0 - 1.0).abs());
+            let m = v - c;
+            let (r, g, b) = match h as u32 / 60 {
+                0 => (c, x, 0.0),
+                1 => (x, c, 0.0),
+                2 => (0.0, c, x),
+                3 => (0.0, x, c),
+                4 => (x, 0.0, c),
+                _ => (c, 0.0, x),
+            };
+            let ch = |w: f32| ((w + m) * 255.0 + 0.5) as u32 & 0xff;
+            let out = (alpha << 24) | (ch(r) << 16) | (ch(g) << 8) | ch(b);
+            Some(Some(V::I32(out as i32)))
         }
+        ("Landroid/graphics/Color;", "colorToHSV") => {
+            // colorToHSV(color, hsv[]) — writes h/s/v into the array
+            let color = i32v(args[0]) as u32;
+            let r = ((color >> 16) & 0xff) as f32 / 255.0;
+            let g = ((color >> 8) & 0xff) as f32 / 255.0;
+            let b = (color & 0xff) as f32 / 255.0;
+            let max = r.max(g).max(b);
+            let min = r.min(g).min(b);
+            let d = max - min;
+            let h = if d == 0.0 {
+                0.0
+            } else if max == r {
+                60.0 * (((g - b) / d) % 6.0)
+            } else if max == g {
+                60.0 * ((b - r) / d + 2.0)
+            } else {
+                60.0 * ((r - g) / d + 4.0)
+            };
+            let h = h.rem_euclid(360.0);
+            let s = if max == 0.0 { 0.0 } else { d / max };
+            if let Some(V::Ref(ah)) = args.get(1) {
+                if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(*ah) {
+                    for (i, val) in [(0usize, h), (1, s), (2, max)] {
+                        if let Some(slot) = data.get_mut(i) {
+                            *slot = V::F32(val);
+                        }
+                    }
+                }
+            }
+            Some(None)
+        }
+        ("Landroid/graphics/Color;", "luminance") => {
+            // WCAG relative luminance — theming contrast decisions
+            // branch on it; a constant 0 pins every contrast check to
+            // the dark-theme answer.
+            let color = i32v(args[0]) as u32;
+            let lin = |ch: u32| {
+                let c = ch as f64 / 255.0;
+                if c <= 0.03928 {
+                    c / 12.92
+                } else {
+                    ((c + 0.055) / 1.055).powf(2.4)
+                }
+            };
+            let lum = 0.2126 * lin((color >> 16) & 0xff)
+                + 0.7152 * lin((color >> 8) & 0xff)
+                + 0.0722 * lin(color & 0xff);
+            Some(Some(V::F64(lum)))
+        }
+        ("Landroid/graphics/Color;", "valueOf") => Some(Some(V::Ref(0))),
         (
             "Landroid/graphics/Rect;",
             "set" | "offset" | "offsetTo" | "contains" | "width" | "height" | "isEmpty" | "centerX"
