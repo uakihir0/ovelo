@@ -3905,8 +3905,16 @@ pub(crate) fn ifield(vm: &Vm, h: u32, owner: &str, name: &str) -> Option<V> {
         ("Landroid/content/res/Configuration;", "uiMode") => {
             Some(pseudo_get(vm, h, crate::P_META).unwrap_or(V::I32(0x21)))
         }
-        ("Landroid/content/res/Configuration;", "screenWidthDp") => Some(V::I32(vm.window_size.0)),
-        ("Landroid/content/res/Configuration;", "screenHeightDp") => Some(V::I32(vm.window_size.1)),
+        // screenWidthDp/screenHeightDp are density-independent units:
+        // physical pixels divided by the density — feeding raw pixels
+        // here makes compose lay content out for a window twice the
+        // real size at xhdpi.
+        ("Landroid/content/res/Configuration;", "screenWidthDp") => {
+            Some(V::I32(vm.window_size.0 / 2))
+        }
+        ("Landroid/content/res/Configuration;", "screenHeightDp") => {
+            Some(V::I32(vm.window_size.1 / 2))
+        }
         _ => None,
     }
 }
