@@ -7629,23 +7629,157 @@ fn misc_fmt(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
         .map(Some);
     }
     if class == "Ljava/util/Scanner;" {
-        return match name {
-            "next" | "nextLine" => Some(V::Ref(0)),
-            "hasNext" | "hasNextLine" | "hasNextInt" | "hasNextLong" | "hasNextDouble"
-            | "hasNextBoolean" => Some(V::I32(0)),
-            "nextInt" | "nextLong" | "nextDouble" | "nextFloat" | "nextShort" | "nextByte" => {
-                Some(V::I64(0))
+        // Real scanner over the captured source — the inert stub meant
+        // every Scanner-driven parse (config files, text protocols)
+        // silently saw empty input.
+        const P_SCAN_POS: u32 = u32::MAX - 1064;
+        let src_text = |vm: &crate::Vm, h: u32| -> String {
+            match pseudo_get(vm, h, P_DATA) {
+                Some(v) => sv(vm, v).unwrap_or_default(),
+                None => String::new(),
             }
-            "useDelimiter" | "useLocale" | "useRadix" | "reset" | "close" | "skip"
-            | "findInLine" | "findWithinHorizon" => {
-                if matches!(name, "skip" | "findInLine" | "findWithinHorizon") {
-                    Some(V::Ref(0))
-                } else {
-                    Some(args[0])
+        };
+        let pos_of = |vm: &crate::Vm, h: u32| -> usize {
+            match pseudo_get(vm, h, P_SCAN_POS) {
+                Some(v) => i32v(v) as usize,
+                None => 0,
+            }
+        };
+        // next whitespace-delimited token starting at/after pos,
+        // answering (token, end_pos).
+        let scan_token = |text: &str, pos: usize| -> Option<(String, usize)> {
+            let chars: Vec<char> = text.chars().collect();
+            let mut i = pos.min(chars.len());
+            while i < chars.len() && chars[i].is_whitespace() {
+                i += 1;
+            }
+            if i >= chars.len() {
+                return None;
+            }
+            let mut j = i;
+            while j < chars.len() && !chars[j].is_whitespace() {
+                j += 1;
+            }
+            Some((chars[i..j].iter().collect(), j))
+        };
+        if name == "<init>" {
+            // Capture the source text: String directly, byte/char
+            // streams drained fully.
+            if let Some(V::Ref(h)) = args.first().copied() {
+                let text = match args.get(1).copied() {
+                    Some(v) => {
+                        if let Some(s) = sv(vm, v) {
+                            s
+                        } else if let V::Ref(sh) = v {
+                            match vm.heap.get_mut(sh) {
+                                Some(Obj::Host {
+                                    state: HostState::Bytes(b, pos),
+                                    ..
+                                }) => {
+                                    let out: String =
+                                        b[*pos..].iter().map(|x| *x as char).collect();
+                                    *pos = b.len();
+                                    out
+                                }
+                                Some(Obj::Host {
+                                    state: HostState::Chars(c, pos, end),
+                                    ..
+                                }) => {
+                                    let out: String = String::from_utf16_lossy(&c[*pos..*end]);
+                                    *pos = *end;
+                                    out
+                                }
+                                _ => String::new(),
+                            }
+                        } else {
+                            String::new()
+                        }
+                    }
+                    None => String::new(),
+                };
+                let js = jstr(vm, &text);
+                pseudo_set(vm, h, P_DATA, js);
+                pseudo_set(vm, h, P_SCAN_POS, V::I32(0));
+            }
+            return Some(None);
+        }
+        let h = match args.first().copied() {
+            Some(V::Ref(h)) => h,
+            _ => 0,
+        };
+        return match name {
+            "hasNext" | "hasNextInt" | "hasNextLong" | "hasNextDouble" | "hasNextFloat"
+            | "hasNextShort" | "hasNextByte" | "hasNextBoolean" => {
+                let text = src_text(vm, h);
+                let pos = pos_of(vm, h);
+                let has = scan_token(&text, pos).is_some();
+                Some(V::I32(has as i32))
+            }
+            "next" => {
+                let text = src_text(vm, h);
+                let pos = pos_of(vm, h);
+                match scan_token(&text, pos) {
+                    Some((tok, end)) => {
+                        pseudo_set(vm, h, P_SCAN_POS, V::I32(end as i32));
+                        Some(jstr(vm, &tok))
+                    }
+                    // Lenient: null on exhaustion (the interpreter
+                    // treats it as absent); the NoSuchElementException
+                    // contract needs the fallible dispatch path.
+                    None => Some(V::Ref(0)),
                 }
             }
-            "delimiter" | "locale" | "radix" | "match" | "ioException" => Some(V::Ref(0)),
-            "tokens" => Some(host(vm, "Ljava/util/stream/Stream;", HostState::Empty)),
+            "nextLine" => {
+                let text = src_text(vm, h);
+                let pos = pos_of(vm, h);
+                let chars: Vec<char> = text.chars().collect();
+                let start = pos.min(chars.len());
+                // skip one leading newline remainder per nextLine contract
+                let mut i = start;
+                let mut out = String::new();
+                while i < chars.len() && chars[i] != '\n' {
+                    out.push(chars[i]);
+                    i += 1;
+                }
+                pseudo_set(vm, h, P_SCAN_POS, V::I32((i + 1).min(chars.len()) as i32));
+                Some(jstr(vm, out.trim_end_matches('\r')))
+            }
+            "hasNextLine" => {
+                let text = src_text(vm, h);
+                let pos = pos_of(vm, h);
+                let chars: Vec<char> = text.chars().collect();
+                Some(V::I32((pos < chars.len()) as i32))
+            }
+            "nextInt" | "nextLong" | "nextShort" | "nextByte" | "nextDouble" | "nextFloat" => {
+                let text = src_text(vm, h);
+                let pos = pos_of(vm, h);
+                match scan_token(&text, pos) {
+                    Some((tok, end)) => {
+                        pseudo_set(vm, h, P_SCAN_POS, V::I32(end as i32));
+                        if matches!(name, "nextDouble" | "nextFloat") {
+                            Some(V::F64(tok.parse().unwrap_or(0.0)))
+                        } else {
+                            Some(V::I64(tok.parse().unwrap_or(0)))
+                        }
+                    }
+                    None => Some(V::I64(0)),
+                }
+            }
+            "useDelimiter" | "useLocale" | "useRadix" | "close" => Some(args[0]),
+            "delimiter" | "locale" | "radix" | "match" | "ioException" | "reset" | "skip"
+            | "findInLine" | "findWithinHorizon" => Some(V::Ref(0)),
+            "tokens" => {
+                let text = src_text(vm, h);
+                let pos = pos_of(vm, h);
+                let mut items = Vec::new();
+                let mut p = pos;
+                while let Some((tok, end)) = scan_token(&text, p) {
+                    items.push(jstr(vm, &tok));
+                    p = end;
+                }
+                pseudo_set(vm, h, P_SCAN_POS, V::I32(text.chars().count() as i32));
+                Some(host(vm, "Ljava/util/stream/Stream;", HostState::List(items)))
+            }
             "remove" => None,
             _ => return None,
         }
@@ -11478,6 +11612,49 @@ mod sdf_tests {
                 assert!(matches!(inner, V::I64(1234)), "parse must yield the number");
             }
             _ => panic!("number parse unresolved"),
+        }
+    }
+
+    // Scanner was an inert stub — every scan saw empty input.
+    #[test]
+    fn scanner_tokenizes_the_source() {
+        let c = ovelo_dex::testdex::C {
+            ext: false,
+            class: "LS;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        };
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[c]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let sc = match host(&mut vm, "Ljava/util/Scanner;", HostState::Empty) {
+            V::Ref(h) => h,
+            _ => panic!(),
+        };
+        let input = crate::jdk::jstr(&mut vm, "alpha 42 beta");
+        let _ = misc_fmt(&mut vm, "Ljava/util/Scanner;", "<init>", &[V::Ref(sc), input]);
+        // hasNext true, next yields tokens in order
+        match misc_fmt(&mut vm, "Ljava/util/Scanner;", "hasNext", &[V::Ref(sc)]) {
+            Some(Some(V::I32(1))) => {}
+            _ => panic!("hasNext must be true"),
+        }
+        match misc_fmt(&mut vm, "Ljava/util/Scanner;", "next", &[V::Ref(sc)]) {
+            Some(Some(v)) => assert_eq!(crate::jdk::sv(&vm, v).as_deref(), Some("alpha")),
+            _ => panic!("next unresolved"),
+        }
+        match misc_fmt(&mut vm, "Ljava/util/Scanner;", "nextInt", &[V::Ref(sc)]) {
+            Some(Some(V::I64(42))) => {}
+            _ => panic!("nextInt must parse 42"),
+        }
+        match misc_fmt(&mut vm, "Ljava/util/Scanner;", "next", &[V::Ref(sc)]) {
+            Some(Some(v)) => assert_eq!(crate::jdk::sv(&vm, v).as_deref(), Some("beta")),
+            _ => panic!("third token unresolved"),
+        }
+        match misc_fmt(&mut vm, "Ljava/util/Scanner;", "hasNext", &[V::Ref(sc)]) {
+            Some(Some(V::I32(0))) => {}
+            _ => panic!("exhausted scanner must answer false"),
         }
     }
 
