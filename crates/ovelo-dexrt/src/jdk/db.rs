@@ -24,6 +24,12 @@ const P_DB_PAGESIZE: u32 = u32::MAX - 972;
 const P_DB_WAL: u32 = u32::MAX - 973;
 pub(crate) const P_CUR_ROWS: u32 = u32::MAX - 31;
 pub(crate) const P_CUR_POS: u32 = u32::MAX - 32;
+/// Original query uri/projection stamped at creation — `requery`
+/// re-runs the scan from these.
+pub(crate) const P_CUR_QURI: u32 = u32::MAX - 33;
+pub(crate) const P_CUR_QPROJ: u32 = u32::MAX - 34;
+/// Cursor-level content observers (`registerContentObserver`).
+pub(crate) const P_CUR_OBSERVERS: u32 = u32::MAX - 35;
 pub(crate) const P_SQL: u32 = u32::MAX - 33;
 pub(crate) const P_DBNAME: u32 = u32::MAX - 34;
 pub(crate) const P_DBVER: u32 = u32::MAX - 35;
@@ -1979,16 +1985,103 @@ fn cursor_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             _ => 4,
         }))),
         "respond" => Some(Some(V::Ref(0))),
-        "requery" => Some(Some(V::I32(0))),
+        "requery" => {
+            // Re-run the original query when the creation-time uri and
+            // projection were stamped; the refreshed rows replace the
+            // snapshot in place so callers keep their cursor handle.
+            let V::Ref(h) = args.first().copied().unwrap_or(V::Ref(0)) else {
+                return Ok(Some(Some(V::I32(1))));
+            };
+            let uri = pseudo_get(vm, h, P_CUR_QURI).and_then(|v| sv(vm, v));
+            let proj: Vec<String> = match pseudo_get(vm, h, P_CUR_QPROJ) {
+                Some(V::Ref(ah)) if ah != 0 => match vm.heap.get(ah) {
+                    Some(Obj::Array { data, .. }) => data
+                        .iter()
+                        .filter_map(|v| sv(vm, *v))
+                        .collect(),
+                    _ => Vec::new(),
+                },
+                _ => Vec::new(),
+            };
+            if let Some(uri) = uri {
+                let fresh = if uri.starts_with("content://media/") {
+                    media_cursor(vm, &uri, &proj)
+                } else if uri.contains("externalstorage.documents") {
+                    saf_cursor(vm, &uri, &proj)
+                } else {
+                    V::Ref(0)
+                };
+                if let V::Ref(fh) = fresh {
+                    if fh != 0 {
+                        for key in [P_CUR_COLS, P_CUR_ROWS] {
+                            if let Some(v) = pseudo_get(vm, fh, key) {
+                                pseudo_set(vm, h, key, v);
+                            }
+                        }
+                        pseudo_set(vm, h, P_CUR_POS, V::I32(-1));
+                    }
+                }
+            }
+            Some(Some(V::I32(1)))
+        }
         "getWantsAllOnMoveCalls" => Some(Some(V::I32(0))),
         "copyStringToBuffer"
         | "close"
         | "deactivate"
-        | "registerContentObserver"
-        | "unregisterContentObserver"
         | "registerDataSetObserver"
         | "unregisterDataSetObserver"
  => Some(None),
+        "registerContentObserver" => {
+            let V::Ref(h) = args.first().copied().unwrap_or(V::Ref(0)) else {
+                return Ok(Some(None));
+            };
+            let obs = args.get(1).copied().unwrap_or(V::Ref(0));
+            let cur = match pseudo_get(vm, h, P_CUR_OBSERVERS) {
+                Some(V::Ref(list)) if list != 0 => list,
+                _ => {
+                    let lv = host(vm, "Ljava/util/ArrayList;", HostState::List(Vec::new()));
+                    pseudo_set(vm, h, P_CUR_OBSERVERS, lv);
+                    match lv {
+                        V::Ref(l) => l,
+                        _ => 0,
+                    }
+                }
+            };
+            if let Some(Obj::Host {
+                state: HostState::List(items),
+                ..
+            }) = vm.heap.get_mut(cur)
+            {
+                items.push(obs);
+            }
+            // Mirror into the resolver-level registry so notifyChange
+            // reaches cursor observers through the notification uri.
+            let uri = pseudo_get(vm, h, u32::MAX - 977).and_then(|v| sv(vm, v));
+            if let (Some(uri), V::Ref(oh)) = (uri, obs) {
+                if oh != 0 {
+                    vm.content_observers.push((uri, oh, true));
+                }
+            }
+            Some(None)
+        }
+        "unregisterContentObserver" => {
+            if let (V::Ref(h), Some(&V::Ref(oh))) = (
+                args.first().copied().unwrap_or(V::Ref(0)),
+                args.get(1),
+            ) {
+                if let Some(V::Ref(list)) = pseudo_get(vm, h, P_CUR_OBSERVERS) {
+                    if let Some(Obj::Host {
+                        state: HostState::List(items),
+                        ..
+                    }) = vm.heap.get_mut(list)
+                    {
+                        items.retain(|v| *v != V::Ref(oh));
+                    }
+                }
+                vm.content_observers.retain(|(_, o, _)| *o != oh);
+            }
+            Some(None)
+        }
         "setNotificationUri" => {
             if let (Some(v), V::Ref(this)) = (args.get(1).copied(), args.first().copied().unwrap_or(V::I32(0))) {
                 pseudo_set(vm, this, u32::MAX - 977, v);
@@ -2459,5 +2552,46 @@ mod tests {
             Ok(Some(Some(V::I32(0)))) => {}
             _ => panic!("WAL did not round-trip off"),
         }
+    }
+
+    #[test]
+    fn cursor_requery_refreshes_rows_and_reports_success() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let root = std::env::temp_dir().join(format!("ovelo-requery-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        vm.external_root = root.clone();
+        let uri = "content://media/external/images/media";
+        std::fs::write(root.join("a.jpg"), b"x").unwrap();
+        let cursor = media_cursor(&mut vm, uri, &[]);
+        let V::Ref(ch) = cursor else { panic!("no cursor") };
+        let count = |vm: &mut Vm| match cursor_call(vm, "getCount", &[V::Ref(ch)]).ok().unwrap() {
+            Some(Some(V::I32(n))) => n,
+            _ => panic!("no count"),
+        };
+        assert_eq!(count(&mut vm), 1, "one image before requery");
+        // cursor without a stamped query still reports success
+        let uv = jstr(&mut vm, uri);
+        pseudo_set(&mut vm, ch, P_CUR_QURI, uv);
+        std::fs::write(root.join("b.jpg"), b"x").unwrap();
+        match cursor_call(&mut vm, "requery", &[V::Ref(ch)]).ok().unwrap() {
+            Some(Some(V::I32(1))) => {}
+            other => panic!("requery must report success: {other:?}"),
+        }
+        assert_eq!(count(&mut vm), 2, "requery must refresh rows");
+        // position resets to before-first
+        match pseudo_get(&vm, ch, P_CUR_POS) {
+            Some(V::I32(-1)) => {}
+            other => panic!("requery must rewind: {other:?}"),
+        }
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

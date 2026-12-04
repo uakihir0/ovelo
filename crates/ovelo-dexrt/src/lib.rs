@@ -956,6 +956,9 @@ pub struct Vm {
     /// seeded from the manifest's normal-level `<uses-permission>`
     /// entries and grown by `requestPermissions` (user grants all).
     pub granted_permissions: hashbrown::HashSet<String>,
+    /// ContentResolver-registered content observers:
+    /// (uri, observer handle, notify-for-descendants).
+    pub content_observers: Vec<(String, u32, bool)>,
 }
 
 /// Permissions Android grants automatically at install time
@@ -1507,6 +1510,7 @@ impl Vm {
             gc_mark: 65_536,
             class_mirrors: HashMap::new(),
             granted_permissions: hashbrown::HashSet::new(),
+            content_observers: Vec::new(),
         };
         // Android creates the app-private sandbox before any application
         // code runs. Do the same independent of which Context wrapper the
