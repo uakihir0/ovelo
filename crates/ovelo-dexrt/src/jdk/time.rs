@@ -1414,11 +1414,19 @@ fn localdate_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
                     HostState::Millis(ms),
                 )))
             }
-            "ofEpochDay" => Some(Some(host(
-                vm,
-                "Ljava/time/LocalDate;",
-                HostState::Millis(i64v(args.first().copied().unwrap_or(V::I64(0))) * 86_400_000),
-            ))),
+            "ofEpochDay" => {
+                if std::env::var("OVELO_TIMEDBG").is_ok() {
+                    eprintln!(
+                        "[time] LocalDate.ofEpochDay {}",
+                        i64v(args.first().copied().unwrap_or(V::I64(0)))
+                    );
+                }
+                Some(Some(host(
+                    vm,
+                    "Ljava/time/LocalDate;",
+                    HostState::Millis(i64v(args.first().copied().unwrap_or(V::I64(0))) * 86_400_000),
+                )))
+            }
             "ofYearDay" => {
                 let y = i64v(args.first().copied().unwrap_or(V::I32(1970)));
                 let doy = i64v(args.get(1).copied().unwrap_or(V::I32(1)));
