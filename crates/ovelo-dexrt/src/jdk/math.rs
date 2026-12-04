@@ -233,6 +233,29 @@ fn big_to_bi(vm: &mut Vm, v: num_bigint::BigInt) -> V {
     host(vm, "Ljava/math/BigInteger;", HostState::List(parts))
 }
 
+fn fill_random(bytes: &mut [u8]) {
+    #[cfg(target_os = "macos")]
+    unsafe {
+        extern "C" {
+            fn arc4random_buf(buf: *mut std::ffi::c_void, len: usize);
+        }
+        arc4random_buf(bytes.as_mut_ptr() as *mut std::ffi::c_void, bytes.len());
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let mut s = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.subsec_nanos() as u64 ^ d.as_secs())
+            .unwrap_or(0x9e3779b97f4a7c15);
+        for b in bytes.iter_mut() {
+            s ^= s << 13;
+            s ^= s >> 7;
+            s ^= s << 17;
+            *b = s as u8;
+        }
+    }
+}
+
 fn trim_mag(mut bytes: Vec<u8>) -> Vec<u8> {
     let first_zero = bytes.iter().position(|b| *b != 0).unwrap_or(bytes.len());
     bytes.drain(..first_zero);
@@ -441,23 +464,46 @@ pub(crate) fn call(
                 if let V::Ref(h) = this {
                     let (sign, mag) = match args.get(1).copied() {
                         Some(V::I32(signum)) => {
-                            let bytes = match args.get(2).copied() {
-                                Some(V::Ref(ah)) => match vm.heap.get(ah) {
-                                    Some(Obj::Array { data, .. }) => {
-                                        data.iter().map(|v| i32v(*v) as u8).collect::<Vec<_>>()
-                                    }
-                                    _ => Vec::new(),
-                                },
-                                _ => Vec::new(),
-                            };
-                            if signum < 0 {
-                                let mag = trim_mag(bytes);
-                                (if mag.is_empty() { 0 } else { -1 }, mag)
-                            } else if signum == 0 {
-                                (0, Vec::new())
-                            } else {
+                            let third = args.get(2).copied();
+                            let third_is_array = matches!(
+                                third,
+                                Some(V::Ref(ah)) if matches!(vm.heap.get(ah), Some(Obj::Array { .. }))
+                            );
+                            if !third_is_array && third.is_some() {
+                                // `BigInteger(int numBits, Random rnd)` —
+                                // same (int, ref) shape as the sign-magnitude
+                                // constructor. Random field elements drive
+                                // BouncyCastle's F2m quadratic-equation
+                                // solver; zero here cascaded into wrong-typed
+                                // field elements downstream.
+                                let bits = signum.max(0) as usize;
+                                let nbytes = bits.div_ceil(8);
+                                let mut bytes = vec![0u8; nbytes];
+                                fill_random(&mut bytes);
+                                if bits % 8 != 0 && !bytes.is_empty() {
+                                    bytes[0] &= 0xffu8 >> (8 - bits % 8);
+                                }
                                 let mag = trim_mag(bytes);
                                 (if mag.is_empty() { 0 } else { 1 }, mag)
+                            } else {
+                                let bytes = match third {
+                                    Some(V::Ref(ah)) => match vm.heap.get(ah) {
+                                        Some(Obj::Array { data, .. }) => {
+                                            data.iter().map(|v| i32v(*v) as u8).collect::<Vec<_>>()
+                                        }
+                                        _ => Vec::new(),
+                                    },
+                                    _ => Vec::new(),
+                                };
+                                if signum < 0 {
+                                    let mag = trim_mag(bytes);
+                                    (if mag.is_empty() { 0 } else { -1 }, mag)
+                                } else if signum == 0 {
+                                    (0, Vec::new())
+                                } else {
+                                    let mag = trim_mag(bytes);
+                                    (if mag.is_empty() { 0 } else { 1 }, mag)
+                                }
                             }
                         }
                         Some(V::Ref(ah)) if matches!(vm.heap.get(ah), Some(Obj::Array { .. })) => {
