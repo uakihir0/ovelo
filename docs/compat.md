@@ -1609,3 +1609,7 @@ Factories minted empty streams — elements silently dropped. Now carry elements
 ## Stream.generate/iterate (correctness)
 
 Infinite factories minted empty streams. Eager bounded prefix (1024) covers limit()-bounded usage. 150/150 dexrt green, canonical pixels maintained.
+
+## collect(Collector) + Collectors (correctness)
+
+The dominant stream terminal op answered the stream itself; Collectors factories absent. toList/toSet/joining/counting/mapping implemented. groupingBy and the remaining factory family are follow-ups. 151/151 dexrt green, canonical pixels maintained.
