@@ -1613,3 +1613,7 @@ Infinite factories minted empty streams. Eager bounded prefix (1024) covers limi
 ## collect(Collector) + Collectors (correctness)
 
 The dominant stream terminal op answered the stream itself; Collectors factories absent. toList/toSet/joining/counting/mapping implemented. groupingBy and the remaining factory family are follow-ups. 151/151 dexrt green, canonical pixels maintained.
+
+## Collectors.groupingBy (correctness)
+
+Classification into key-bucketed list maps. 152/152 dexrt green, canonical pixels maintained.
