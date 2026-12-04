@@ -13255,7 +13255,34 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
             "open" | "openFd" | "openNonAssetFd" | "openXmlResourceParser" | "list",
         ) => {
             if name == "list" {
-                return Ok(Some(Some(arr(vm, STRING, vec![]))));
+                // AOSP lists immediate children (files and subdirectory
+                // names) of the given assets/ subdir — apps enumerate
+                // bundled data this way (game levels, font dirs, …) and
+                // an unconditional empty list silently zeroes them.
+                let sub = sv(vm, args.get(1).copied().unwrap_or(V::I32(0)))
+                    .unwrap_or_default();
+                let prefix = if sub.is_empty() {
+                    "assets/".to_string()
+                } else {
+                    format!("assets/{}/", sub.trim_matches('/'))
+                };
+                let mut names: Vec<String> = Vec::new();
+                if let Some(res) = vm.apk_res.as_ref() {
+                    for full in res.zip_entry_names() {
+                        let Some(rest) = full.strip_prefix(prefix.as_str()) else {
+                            continue;
+                        };
+                        if rest.is_empty() {
+                            continue;
+                        }
+                        let child = rest.split('/').next().unwrap_or(rest).to_string();
+                        if !child.is_empty() && !names.contains(&child) {
+                            names.push(child);
+                        }
+                    }
+                }
+                let vals: Vec<V> = names.iter().map(|n| jstr(vm, n)).collect();
+                return Ok(Some(Some(arr(vm, STRING, vals))));
             }
             // Asset reads serve real bytes out of the APK's assets/ dir.
             let fname = sv(vm, args.get(1).copied().unwrap_or(V::I32(0))).unwrap_or_default();
