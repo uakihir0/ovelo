@@ -483,7 +483,7 @@ fn pseudo_package(vm: &Vm, h: u32) -> Option<String> {
     pseudo_get(vm, h, P_PACKAGE).and_then(|v| sv(vm, v))
 }
 
-fn resources_for_object<'a>(vm: &'a mut Vm, h: u32) -> Option<&'a crate::res::ApkResources> {
+fn resources_for_object(vm: &mut Vm, h: u32) -> Option<&crate::res::ApkResources> {
     match pseudo_package(vm, h) {
         Some(pkg) => resources_for_package(vm, &pkg),
         None => vm.apk_res.as_deref(),
@@ -3745,6 +3745,8 @@ pub(crate) fn call(
     } else if class == "Lorg/xmlpull/v1/XmlPullParserFactory;" {
         xml::factory_call(vm, name, args)
     } else if class.starts_with("Ljavax/xml/parsers/")
+        || class.starts_with("Ljavax/xml/transform/")
+        || class.starts_with("Ljavax/xml/xpath/")
         || class.starts_with("Lorg/xml/sax/")
         || class.starts_with("Lorg/w3c/dom/")
     {
@@ -8847,7 +8849,10 @@ fn intent_map_handle(vm: &mut Vm, h: u32) -> Option<u32> {
         // bundle is logically part of the object even when construction
         // started as HostState::Empty; upgrade it in place or every
         // putExtra silently evaporates before startActivity cloning.
-        Some(Obj::Host { state, .. }) if matches!(state, HostState::Empty) => {
+        Some(Obj::Host {
+            state: HostState::Empty,
+            ..
+        }) => {
             if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(h) {
                 *state = HostState::Map(Vec::new());
             }

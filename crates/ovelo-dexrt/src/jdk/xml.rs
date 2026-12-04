@@ -887,6 +887,20 @@ fn dom_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
             Some(prev)
         }
         "getParentNode" => Some(parent),
+        "removeChild" => {
+            let victim = args.get(1).copied().unwrap_or(V::Ref(0));
+            if let Some(Obj::Host {
+                state:
+                    HostState::Dom {
+                        children: live, ..
+                    },
+                ..
+            }) = vm.heap.get_mut(h)
+            {
+                live.retain(|child| *child != victim);
+            }
+            Some(victim)
+        }
         "getChildNodes" => {
             let list = host(
                 vm,
@@ -1165,7 +1179,198 @@ pub(crate) fn sax_parse(vm: &mut Vm, input_source: u32, handler: u32) -> Rt<()> 
     Ok(())
 }
 
+fn xml_escape(text: &str, attr: bool) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        match c {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '\'' if attr => out.push_str("&apos;"),
+            '"' if attr => out.push_str("&quot;"),
+            _ => out.push(c),
+        }
+    }
+    out
+}
+
+fn serialize_dom_node(vm: &Vm, h: u32, out: &mut String, depth: usize) {
+    if depth > 256 {
+        return;
+    }
+    let Some((node_type, name, text, attrs, children, _, _)) = dom_parts(vm, h) else {
+        return;
+    };
+    match node_type {
+        9 => {
+            for child in children {
+                if let V::Ref(ch) = child {
+                    serialize_dom_node(vm, ch, out, depth + 1);
+                }
+            }
+        }
+        1 => {
+            out.push('<');
+            out.push_str(&name);
+            for attr in attrs {
+                let an = if attr.qname.is_empty() { attr.name } else { attr.qname };
+                out.push(' ');
+                out.push_str(&an);
+                out.push_str("=\"");
+                out.push_str(&xml_escape(&attr.value, true));
+                out.push('\"');
+            }
+            if children.is_empty() {
+                out.push_str("/>");
+            } else {
+                out.push('>');
+                for child in children {
+                    if let V::Ref(ch) = child {
+                        serialize_dom_node(vm, ch, out, depth + 1);
+                    }
+                }
+                out.push_str("</");
+                out.push_str(&name);
+                out.push('>');
+            }
+        }
+        3 => out.push_str(&xml_escape(&text, false)),
+        _ => out.push_str(&xml_escape(&text, false)),
+    }
+}
+
+fn collect_whitespace_text_nodes(vm: &Vm, h: u32, out: &mut Vec<V>, depth: usize) {
+    if depth > 256 {
+        return;
+    }
+    let Some((node_type, _, text, _, children, _, _)) = dom_parts(vm, h) else {
+        return;
+    };
+    if node_type == 3 && text.trim().is_empty() {
+        out.push(V::Ref(h));
+    }
+    for child in children {
+        if let V::Ref(ch) = child {
+            collect_whitespace_text_nodes(vm, ch, out, depth + 1);
+        }
+    }
+}
+
+fn write_string_writer(vm: &mut Vm, writer: V, text: &str) {
+    let V::Ref(h) = writer else { return };
+    if let Some(Obj::Host {
+        state: HostState::StrBuf(buf),
+        ..
+    }) = vm.heap.get_mut(h)
+    {
+        buf.push_str(text);
+    }
+}
+
 pub(crate) fn sax_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+    if class.starts_with("Ljavax/xml/xpath/") {
+        return Ok(match (class, name) {
+            ("Ljavax/xml/xpath/XPathFactory;", "newInstance") => Some(Some(host(
+                vm,
+                "Ljavax/xml/xpath/XPathFactory;",
+                HostState::Empty,
+            ))),
+            ("Ljavax/xml/xpath/XPathFactory;", "newXPath") => Some(Some(host(
+                vm,
+                "Ljavax/xml/xpath/XPath;",
+                HostState::Empty,
+            ))),
+            ("Ljavax/xml/xpath/XPath;", "evaluate") => {
+                // Applications Info uses `//text()[normalize-space()='']`
+                // solely to strip indentation-only text nodes before
+                // serializing a manifest. Implement that useful subset;
+                // other expressions conservatively produce an empty nodeset.
+                let expr = args.get(1).and_then(|v| sv(vm, *v)).unwrap_or_default();
+                let mut found = Vec::new();
+                if expr.contains("text()") && expr.contains("normalize-space") {
+                    if let Some(V::Ref(doc)) = args.get(2).copied() {
+                        collect_whitespace_text_nodes(vm, doc, &mut found, 0);
+                    }
+                }
+                Some(Some(host(
+                    vm,
+                    "Lorg/w3c/dom/NodeList;",
+                    HostState::List(found),
+                )))
+            }
+            ("Ljavax/xml/xpath/XPath;", "evaluateExpression") => {
+                Some(Some(V::Ref(0)))
+            }
+            _ => Some(None),
+        });
+    }
+    if class.starts_with("Ljavax/xml/transform/") {
+        return Ok(match (class, name) {
+            ("Ljavax/xml/transform/TransformerFactory;", "newInstance") => Some(Some(host(
+                vm,
+                "Ljavax/xml/transform/TransformerFactory;",
+                HostState::Empty,
+            ))),
+            ("Ljavax/xml/transform/TransformerFactory;", "newTransformer") => Some(Some(host(
+                vm,
+                "Ljavax/xml/transform/Transformer;",
+                HostState::Empty,
+            ))),
+            ("Ljavax/xml/transform/dom/DOMSource;", "<init>") => {
+                if let (Some(V::Ref(this)), Some(node)) =
+                    (args.first().copied(), args.get(1).copied())
+                {
+                    pseudo_set(vm, this, P_DATA, node);
+                }
+                Some(None)
+            }
+            ("Ljavax/xml/transform/dom/DOMSource;", "getNode") => Some(Some(
+                pseudo_get(vm, args.first().copied().and_then(|v| match v {
+                    V::Ref(h) => Some(h),
+                    _ => None,
+                }).unwrap_or(0), P_DATA)
+                    .unwrap_or(V::Ref(0)),
+            )),
+            ("Ljavax/xml/transform/stream/StreamResult;", "<init>") => {
+                if let (Some(V::Ref(this)), Some(writer)) =
+                    (args.first().copied(), args.get(1).copied())
+                {
+                    pseudo_set(vm, this, P_DATA, writer);
+                }
+                Some(None)
+            }
+            ("Ljavax/xml/transform/stream/StreamResult;", "getWriter") => Some(Some(
+                pseudo_get(vm, args.first().copied().and_then(|v| match v {
+                    V::Ref(h) => Some(h),
+                    _ => None,
+                }).unwrap_or(0), P_DATA)
+                    .unwrap_or(V::Ref(0)),
+            )),
+            ("Ljavax/xml/transform/Transformer;", "setOutputProperty") => Some(None),
+            ("Ljavax/xml/transform/Transformer;", "transform") => {
+                let source = args.get(1).copied().and_then(|v| match v {
+                    V::Ref(h) if h != 0 => Some(h),
+                    _ => None,
+                });
+                let result = args.get(2).copied().and_then(|v| match v {
+                    V::Ref(h) if h != 0 => Some(h),
+                    _ => None,
+                });
+                let document = source
+                    .and_then(|h| pseudo_get(vm, h, P_DATA))
+                    .unwrap_or(V::Ref(0));
+                let mut out = String::new();
+                if let V::Ref(doc) = document {
+                    serialize_dom_node(vm, doc, &mut out, 0);
+                }
+                if let Some(writer) = result.and_then(|h| pseudo_get(vm, h, P_DATA)) {
+                    write_string_writer(vm, writer, &out);
+                }
+                Some(None)
+            }
+            _ => Some(None),
+        });
+    }
     if class.starts_with("Lorg/w3c/dom/") || class.contains("DocumentBuilder") {
         return Ok(dom_call(vm, class, name, args));
     }
@@ -1436,4 +1641,122 @@ pub(crate) fn pull_call(
             _ => Some(stub_ret(vm, sig)),
         }),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ovelo_dex::testdex::*;
+
+    fn test_vm() -> Vm {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ljava/lang/Object;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    fn invoke(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<V> {
+        sax_call(vm, class, name, args)
+            .unwrap_or_else(|_| panic!("{class}.{name} failed"))
+            .unwrap_or_else(|| panic!("{class}.{name} was not handled"))
+    }
+
+    #[test]
+    fn xpath_whitespace_cleanup_and_dom_transform_roundtrip() {
+        let mut vm = test_vm();
+        let doc = build_dom(
+            &mut vm,
+            "<manifest>\n  <uses-sdk min=\"24\"/>\n  <application>name</application>\n</manifest>",
+        );
+
+        let xpath = host(&mut vm, "Ljavax/xml/xpath/XPath;", HostState::Empty);
+        let expr = jstr(&mut vm, "//text()[normalize-space()='']");
+        let nodeset = invoke(
+            &mut vm,
+            "Ljavax/xml/xpath/XPath;",
+            "evaluate",
+            &[xpath, expr, doc, V::Ref(0)],
+        )
+        .expect("XPath evaluate returns a NodeList");
+        assert!(matches!(nodeset, V::Ref(h) if h != 0), "NodeList handle");
+        let len = match invoke(
+            &mut vm,
+            "Lorg/w3c/dom/NodeList;",
+            "getLength",
+            &[nodeset],
+        ) {
+            Some(V::I32(n)) => n,
+            other => panic!("unexpected NodeList length {other:?}"),
+        };
+        assert!(len > 0, "indented XML must expose whitespace text nodes");
+        for i in 0..len {
+            let node = invoke(
+                &mut vm,
+                "Lorg/w3c/dom/NodeList;",
+                "item",
+                &[nodeset, V::I32(i)],
+            )
+            .expect("whitespace node");
+            let parent = invoke(&mut vm, "Lorg/w3c/dom/Text;", "getParentNode", &[node])
+                .expect("whitespace node parent");
+            invoke(&mut vm, "Lorg/w3c/dom/Element;", "removeChild", &[parent, node]);
+        }
+        let writer = host(
+            &mut vm,
+            "Ljava/io/StringWriter;",
+            HostState::StrBuf(String::new()),
+        );
+        let source = host(
+            &mut vm,
+            "Ljavax/xml/transform/dom/DOMSource;",
+            HostState::Empty,
+        );
+        invoke(
+            &mut vm,
+            "Ljavax/xml/transform/dom/DOMSource;",
+            "<init>",
+            &[source, doc],
+        );
+        let result = host(
+            &mut vm,
+            "Ljavax/xml/transform/stream/StreamResult;",
+            HostState::Empty,
+        );
+        invoke(
+            &mut vm,
+            "Ljavax/xml/transform/stream/StreamResult;",
+            "<init>",
+            &[result, writer],
+        );
+        let transformer = host(
+            &mut vm,
+            "Ljavax/xml/transform/Transformer;",
+            HostState::Empty,
+        );
+        invoke(
+            &mut vm,
+            "Ljavax/xml/transform/Transformer;",
+            "transform",
+            &[transformer, source, result],
+        );
+
+        let V::Ref(writer_h) = writer else { panic!("writer handle") };
+        let out = match vm.heap.get(writer_h) {
+            Some(Obj::Host {
+                state: HostState::StrBuf(out),
+                ..
+            }) => out.clone(),
+            other => panic!("writer state missing: {other:?}"),
+        };
+        assert_eq!(
+            out,
+            "<manifest><uses-sdk min=\"24\"/><application>name</application></manifest>"
+        );
+    }
 }

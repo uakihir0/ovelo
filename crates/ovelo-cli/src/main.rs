@@ -2407,8 +2407,12 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                     "hold" if parts.len() >= 4 => {
                         let (x, y) = (parts[2].parse().unwrap_or(0), parts[3].parse().unwrap_or(0));
                         script_events.push((t, 0, x, y, 0, 0));
-                        script_events.push((t + 700, 0, x, y, 1, 0));
-                        t += 760;
+                        // Keep the pointer down well beyond Android's
+                        // 500ms long-press timeout. The dispatch loop can
+                        // process down/up back-to-back when a frame is
+                        // busy; 700ms made scripted holds race the poll.
+                        script_events.push((t + 1400, 0, x, y, 1, 0));
+                        t += 1460;
                     }
                     "type" if parts.len() >= 3 => {
                         let text = parts[2..].join(" ");
