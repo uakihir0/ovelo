@@ -7104,6 +7104,40 @@ pub(crate) fn call(
             // loses the startup delivery race; close it by populating
             // here, at the exact point real Android would.
             if children(vm, this).is_empty() && is_viewpager_family(vm, this) {
+                // Host-driven instantiateItem can't resolve the bundled
+                // adapter's methods — R8 renames androidx consistently,
+                // so getCount/instantiateItem answer Ok(None). What DOES
+                // work is the dex populate inside the pager's own
+                // onMeasure; force one synchronously with EXACTLY specs
+                // at the measured size, which is exactly how AOSP lands
+                // the fragments before the data load unwinds the stack.
+                // The first setAdapter often lands before the pager's
+                // first measure — P_MEAS_* still zero — so fall back to
+                // the parent's own measure when the pager has none; a
+                // match_parent pager inside a measured parent is the
+                // overwhelming case and a wrong-size guess only affects
+                // which pages instantiate, not whether they attach.
+                let mut w = pint(vm, this, P_MEAS_W) & 0x00FF_FFFF;
+                let mut h = pint(vm, this, P_MEAS_H) & 0x00FF_FFFF;
+                if w == 0 || h == 0 {
+                    if let Some(V::Ref(p)) = pseudo_get(vm, this, P_PARENT) {
+                        if p != 0 {
+                            w = pint(vm, p, P_MEAS_W) & 0x00FF_FFFF;
+                            h = pint(vm, p, P_MEAS_H) & 0x00FF_FFFF;
+                        }
+                    }
+                }
+                if w > 0 && h > 0 {
+                    let spec_w = V::I32(0x4000_0000u32 as i32 | w);
+                    let spec_h = V::I32(0x4000_0000u32 as i32 | h);
+                    let out = vm.call_virtual_rt(this, "measure", &[spec_w, spec_h]);
+                    if crate::dbg_flag("OVELO_VIEWDBG") {
+                        eprintln!(
+                            "[viewdbg] pager sync measure h{this} {w}x{h} -> {}",
+                            out.is_ok()
+                        );
+                    }
+                }
                 populate_pager_host(vm, this);
             }
             Some(None)
