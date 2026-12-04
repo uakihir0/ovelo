@@ -134,6 +134,14 @@ impl Drawable for GuestView {
             GuestView::Group(g) => g.view.custom_ops.is_some(),
         }
     }
+    fn op_count(&self) -> usize {
+        match self {
+            GuestView::Plain(v) => v.custom_ops.as_ref().map_or(0, |o| o.len()),
+            GuestView::Text(t) => t.view.custom_ops.as_ref().map_or(0, |o| o.len()),
+            GuestView::Btn(b) => b.tv.view.custom_ops.as_ref().map_or(0, |o| o.len()),
+            GuestView::Group(g) => g.view.custom_ops.as_ref().map_or(0, |o| o.len()),
+        }
+    }
     fn lp(&self) -> (Length, Length) {
         match self {
             GuestView::Plain(v) => v.lp(),
@@ -213,6 +221,9 @@ impl Drawable for SharedView {
     fn has_custom_ops(&self) -> bool {
         self.0.borrow().has_custom_ops()
     }
+    fn op_count(&self) -> usize {
+        self.0.borrow().op_count()
+    }
     fn lp(&self) -> (Length, Length) {
         self.0.borrow().lp()
     }
@@ -286,6 +297,9 @@ impl Drawable for AbsView {
     }
     fn has_custom_ops(&self) -> bool {
         self.inner.0.borrow().has_custom_ops()
+    }
+    fn op_count(&self) -> usize {
+        self.inner.0.borrow().op_count()
     }
     fn lp(&self) -> (Length, Length) {
         self.inner.lp()

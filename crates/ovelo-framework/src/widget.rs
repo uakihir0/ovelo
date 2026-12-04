@@ -28,6 +28,9 @@ pub trait Drawable {
     fn has_custom_ops(&self) -> bool {
         false
     }
+    fn op_count(&self) -> usize {
+        0
+    }
     /// Laid-out origin.
     fn origin(&self) -> (i32, i32);
     /// Requested layout params (for the parent's `for_child` spec).
@@ -278,6 +281,9 @@ impl Drawable for View {
     fn has_custom_ops(&self) -> bool {
         self.custom_ops.is_some()
     }
+    fn op_count(&self) -> usize {
+        self.custom_ops.as_ref().map_or(0, |o| o.len())
+    }
     fn lp(&self) -> (Length, Length) {
         (self.lp_w, self.lp_h)
     }
@@ -366,7 +372,7 @@ impl Drawable for ViewGroup {
                 if dbg_flag("OVELO_CLIPDBG") {
                     let has_ops = ch.has_custom_ops();
                     if has_ops || cs.w > 700 {
-                        eprintln!("[clipdbg]   child at {cl},{ct} {cs:?} ops={has_ops}");
+                        eprintln!("[clipdbg]   child at {cl},{ct} {cs:?} ops={has_ops} n={}", ch.op_count());
                     }
                 }
                 // Child bounds scroll with the child content. Clipping
@@ -407,6 +413,9 @@ impl Drawable for ViewGroup {
     }
     fn has_custom_ops(&self) -> bool {
         self.view.custom_ops.is_some()
+    }
+    fn op_count(&self) -> usize {
+        self.view.custom_ops.as_ref().map_or(0, |o| o.len())
     }
     fn lp(&self) -> (Length, Length) {
         (self.view.lp_w, self.view.lp_h)
@@ -751,6 +760,9 @@ impl Drawable for TextView {
     }
     fn has_custom_ops(&self) -> bool {
         self.view.custom_ops.is_some()
+    }
+    fn op_count(&self) -> usize {
+        self.view.custom_ops.as_ref().map_or(0, |o| o.len())
     }
     fn lp(&self) -> (Length, Length) {
         (self.view.lp_w, self.view.lp_h)
