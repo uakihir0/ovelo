@@ -4411,15 +4411,16 @@ pub(crate) fn call(
             // interval a re-posting Compose animation executes back-to-
             // back on this cooperative VM and starves background work.
             let delay = if name == "postFrameCallback" {
-                16
+                0
             } else {
-                args.get(2).map(|v| i64v(*v)).unwrap_or(0).max(16)
+                args.get(2).map(|v| i64v(*v)).unwrap_or(0).max(0)
             };
             if let Some(V::Ref(cb)) = args.get(1).copied() {
                 if cb != 0 {
                     let due_at = (now_ms() + delay.max(0)) as u64;
                     if crate::dbg_flag("OVELO_DRAINDBG") {
-                        eprintln!("[drain] push framecb h{cb} delay={delay} due_at={due_at}");
+                        let cls = class_of(vm, V::Ref(cb));
+                        eprintln!("[drain] push framecb h{cb} {cls} delay={delay} due_at={due_at}");
                     }
                     vm.frame_callbacks.push((cb, due_at));
                 }

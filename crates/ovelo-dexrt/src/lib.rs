@@ -3489,6 +3489,39 @@ impl Vm {
         }
         self.draining = true;
         let dbg = crate::dbg_flag("OVELO_DRAINDBG");
+        // Choreographer frame callbacks run in every drain flavour, not
+        // just full main-loop passes: a worker thread parked in a blocking
+        // future wait drains worker-only passes in a loop, and on this
+        // single-threaded VM the main tick never regains control while it
+        // does — so gating frames on `!workers_only` starves the frame
+        // clock exactly when the awaited condition depends on one (the
+        // bottom-sheet animation deadlock). Frame timing is not threaded
+        // here, so any drain may fire what is due.
+        let frame_nanos = V::I64(jdk::now_nanos());
+        let pending_before = self.frame_callbacks.len();
+        let oldest = self.frame_callbacks.iter().map(|(_, t)| *t).min();
+        let due_cbs: Vec<_> = self
+            .frame_callbacks
+            .extract_if(.., |(_, t)| *t <= now)
+            .collect();
+        if dbg && (!due_cbs.is_empty() || pending_before > 0) {
+            eprintln!(
+                "[drain] framecb due={} pending={} now={now} oldest={oldest:?} workers_only={workers_only}",
+                due_cbs.len(),
+                self.frame_callbacks.len()
+            );
+        }
+        for (cb, _) in due_cbs {
+            let before_steps = self.total_steps;
+            let out = self.call_virtual(cb, "doFrame", &[frame_nanos]);
+            if dbg {
+                eprintln!(
+                    "[drain] doFrame h{cb} steps={} out={:?}",
+                    self.total_steps - before_steps,
+                    out
+                );
+            }
+        }
         if !workers_only {
             // Host-side async deliveries before guest work: finished coil
             // image fetches become drawables, and services that stopped
@@ -3564,35 +3597,6 @@ impl Vm {
                 let _ = self.call_virtual(h, "onDestroy", &[]);
             }
             jdk::view::deliver_attach_callbacks(self);
-            // Choreographer frame callbacks — `drain_runnables` runs once
-            // per frame tick, so a due callback fires on the next pass; one
-            // that reposts itself lands in `frame_callbacks` again (the
-            // Recomposer's loop works exactly that way).
-            let frame_nanos = V::I64(jdk::now_nanos());
-            let pending_before = self.frame_callbacks.len();
-            let oldest = self.frame_callbacks.iter().map(|(_, t)| *t).min();
-            let due_cbs: Vec<_> = self
-                .frame_callbacks
-                .extract_if(.., |(_, t)| *t <= now)
-                .collect();
-            if dbg && (!due_cbs.is_empty() || pending_before > 0) {
-                eprintln!(
-                    "[drain] framecb due={} pending={} now={now} oldest={oldest:?}",
-                    due_cbs.len(),
-                    self.frame_callbacks.len()
-                );
-            }
-            for (cb, _) in due_cbs {
-                let before_steps = self.total_steps;
-                let out = self.call_virtual(cb, "doFrame", &[frame_nanos]);
-                if dbg {
-                    eprintln!(
-                        "[drain] doFrame h{cb} steps={} out={:?}",
-                        self.total_steps - before_steps,
-                        out
-                    );
-                }
-            }
         }
         let mut ran = 0usize;
         for _ in 0..max {
@@ -3633,6 +3637,18 @@ impl Vm {
                 let Some((r, on_main)) = idx.and_then(|i| self.pending_runnables.remove(i)) else {
                     break;
                 };
+                // A runnable that is also registered as a frame callback
+                // (compose's AndroidUiDispatcher dispatch object is exactly
+                // that) must run through doFrame, not the plain queue: the
+                // frame registration carries the timing the animation clock
+                // awaits, and letting the handler copy win the race leaves
+                // the object cancelling its own frame registration every
+                // pass — the clock never fires and time-based animation
+                // dies. Real frames always come on this VM, so the handler
+                // backup never needs to run first.
+                if on_main && self.frame_callbacks.iter().any(|(cb, _)| *cb == r) {
+                    continue;
+                }
                 if !on_main && self.worker_coroutines.contains_key(&r) {
                     self.worker_waiters.entry(r).or_default().push_back(on_main);
                     continue;
