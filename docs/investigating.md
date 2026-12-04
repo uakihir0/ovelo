@@ -560,3 +560,23 @@ nodedump instrumentation itself is suspect — `getOuterCoordinator` probe
 returned null even for the root on tasks.org, so the accessor name may
 be wrong (K-9 is unobfuscated, so once fixed the position tree can be
 read directly for the exact divergence).
+
+## 2026-12-04 — hit-test exonerated; race reinstated; introspection breakthrough
+
+Follow-up to the hit-dispatch evidence: nodedump was reworked to read
+instance fields directly (R8 inlines small accessors even in
+unobfuscated dexes — the methods are simply absent from class data, so
+method-driven probes return null regardless of reality). Results on
+K-9: the root LayoutNode is attached (`owner` live) and correctly
+measured (360×640, `measuredOnce=1`); descendants carry real sizes
+(360×337, 246×72, 165×28…) though a family of leaf nodes measures 0×0
+(possibly spacers/semantics — unresolved). Text measurement itself is
+healthy at the StaticLayout level (real widths/heights in TEXTMEAS).
+Crucially, a click at dex (180,477) — the rendered Get started position —
+was `claimed=true` on both down and up, so hit-testing does work at
+least sometimes and the earlier layout/render divergence reading was
+premature (the dumped tree is depth-limited and partial). The honest
+state: hit+claim can succeed while navigation still stalls — compose's
+`clickable` gesture detection is coroutine-based, returning the prime
+suspect to the suspension/resumption race, consistent with the
+non-deterministic navigation successes observed across runs.
