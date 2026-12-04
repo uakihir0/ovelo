@@ -1832,6 +1832,16 @@ Remaining churn leaf — mechanism CONFIRMED by black-box experiment
   in the past for most of the day. The earlier "TZ=UTC does not change
   the churn" observation is inconsistent with this and needs re-
   verification (the env may not have propagated to the tz lookup).
+- RUNTIME TRACE (OVELO_TIMEDBG, instrumentation merged) shows two
+  anomalies in the conversion chain: (1) the dominant conversions
+  operate on input -62167219200000 ms — the proleptic year-0/1 epoch,
+  i.e. the guest chain runs on a DEFAULT/zero datetime rather than real
+  timestamps, so midnight() arithmetic collapses regardless of zone
+  handling; (2) zone offsets are read as -28800000 ms (-8h) on this
+  host. One real-time row converts in=1796428799000 -> +8h. Next probe:
+  trace where the year-0 datetime enters — suspects are a defaulted
+  parse/format round-trip inside org.tasks.time.DateTime or a zeroed
+  receiver in the java.time host-object paths.
 - NEXT UNIT: unify the java.time representation on real epoch millis
   with the offset applied exactly once at civil-field boundaries
   (LocalDate/LocalTime/LocalDateTime/ZonedDateTime/Instant/atStartOfDay/

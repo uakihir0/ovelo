@@ -861,7 +861,12 @@ fn zoneddatetime_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V
             "Ljava/time/LocalDateTime;",
             HostState::Millis(ms),
         ))),
-        "toInstant" => Some(Some(host(vm, "Ljava/time/Instant;", HostState::Millis(ms)))),
+        "toInstant" => {
+            if std::env::var("OVELO_TIMEDBG").is_ok() {
+                eprintln!("[time] ZonedDateTime.toInstant ms={ms}");
+            }
+            Some(Some(host(vm, "Ljava/time/Instant;", HostState::Millis(ms))))
+        }
         "getZone" => Some(Some(host(
             vm,
             "Ljava/time/ZoneId;",
@@ -1518,6 +1523,9 @@ fn localdate_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
             HostState::Millis(ms),
         ))),
         "atStartOfDay" => {
+            if std::env::var("OVELO_TIMEDBG").is_ok() {
+                eprintln!("[time] atStartOfDay in={ms} zoned={}", args.len() > 1);
+            }
             let zoned = args.len() > 1;
             Some(Some(host(
                 vm,
@@ -1667,6 +1675,12 @@ fn localdatetime_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V
     // shares the millis model, so this is a pure re-wrap minus the offset.
     if name == "atZone" || name == "atOffset" {
         let zoned = ms - zone_off_ms(vm, args.get(1).copied().unwrap_or(V::I64(0)));
+        if std::env::var("OVELO_TIMEDBG").is_ok() {
+            eprintln!(
+                "[time] atZone in={ms} off={} out={zoned}",
+                zone_off_ms(vm, args.get(1).copied().unwrap_or(V::I64(0)))
+            );
+        }
         return Ok(Some(Some(host(
             vm,
             "Ljava/time/ZonedDateTime;",
