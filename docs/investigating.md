@@ -438,3 +438,20 @@ compilation of the dialog tree's measure/layout methods. Implications:
 appear fast; (b) interaction starvation during the first pass is real
 but transient; (c) the fix direction is ahead-of-time or cached
 compilation coverage (the aot module) rather than measure-pass capping.
+
+## 2026-12-04 — MF fragment interception: name-based host interception is impossible in R8-obfuscated apps
+
+The #429 dynscan diagnostics settle the question: in Material Files
+`getSupportFragmentManager` returns null and a heap-wide scan finds
+ZERO objects assignable to `androidx.fragment.app.FragmentManagerImpl` —
+because R8 merging renames the androidx classes themselves, so the
+unobfuscated names the interception keys on do not exist in the dex at
+all. The observed `android.app.FragmentManager` transaction (headless
+`Luh2`) is a red herring — the real fragment machinery runs fully
+inside dex under obfuscated names. Consequences: (a) the #429 scan can
+only help NON-obfuscated androidx apps (it is harmless and correct for
+those); (b) MF-class interception requires structure-based detection
+(scanning for store-shaped object graphs: a manager object with a map
+field and fragment-list fields) or offset-level tracing, not class
+names; (c) the legacy `android.app` interception already drives full
+lifecycle correctly — keep it as-is.
