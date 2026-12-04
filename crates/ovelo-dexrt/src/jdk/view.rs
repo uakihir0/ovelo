@@ -13542,6 +13542,22 @@ pub(crate) fn dispatch_touch(
                 return Ok(true);
             }
         }
+        // Host-base `View.onTouchEvent` semantics for editable text:
+        // `has_dex_virtual` only covers dex overrides, so a material
+        // EditText whose chain bottoms out in the host View would never
+        // claim the gesture — no focus, no input connection, keys lost.
+        // AOSP editable text views are clickable: consume the gesture and
+        // take focus on ACTION_DOWN.
+        if class_of(vm, V::Ref(v)).contains("EditText") {
+            if action == 0 {
+                clear_window_focus(vm);
+                pseudo_set(vm, v, P_FOCUSED, V::I32(1));
+                if dbg {
+                    eprintln!("[touchdbg] h{v} edittext focus+claim");
+                }
+            }
+            return Ok(true);
+        }
         // AOSP `View.onTouchEvent`: a clickable view consumes the touch
         // and `performClick` fires the OnClickListener on ACTION_UP.
         // The deepest ancestor with a listener wins.
