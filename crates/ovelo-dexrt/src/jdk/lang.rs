@@ -1032,6 +1032,14 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
         }
         "compareToIgnoreCase" => {
             let n = sv(vm, args[1]).unwrap_or_default();
+            // ASCII fast path: byte-wise folding without either
+            // allocation (Kotlin's lowercase compare cadence lowers
+            // here in text-heavy loops).
+            if t.is_ascii() && n.is_ascii() {
+                let cmp = t.bytes().map(|b| b.to_ascii_lowercase())
+                    .cmp(n.bytes().map(|b| b.to_ascii_lowercase()));
+                return Ok(Some(Some(V::I32(cmp as i32))));
+            }
             let fold = |s: &str| s.chars().flat_map(|c| c.to_lowercase()).collect::<String>();
             Some(V::I32(super::collect::java_string_cmp(&fold(&t), &fold(&n))))
         }
