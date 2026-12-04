@@ -1299,6 +1299,15 @@ fn numeric_cmp_value(a: V, b: V) -> Option<i32> {
 }
 
 pub(crate) fn java_string_cmp(a: &str, b: &str) -> i32 {
+    // ASCII fast path: byte order == UTF-16 unit order and the byte
+    // slice compares without allocating — sorted-map key scans call
+    // this per comparison, so the two Vec allocations were pure churn
+    // on the dominant path. Non-ASCII needs the unit ordering: lead
+    // surrogates (0xD800..) sort below U+E000..U+FFFF, diverging from
+    // byte order.
+    if a.is_ascii() && b.is_ascii() {
+        return a.cmp(b) as i32;
+    }
     let x: Vec<u16> = a.encode_utf16().collect();
     let y: Vec<u16> = b.encode_utf16().collect();
     x.cmp(&y) as i32
