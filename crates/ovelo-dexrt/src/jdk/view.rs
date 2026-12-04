@@ -18642,14 +18642,15 @@ fn layout_dialog_root(vm: &mut Vm, dialog: u32, root: u32) {
             detach(vm, old_parent, V::Ref(root), false);
         }
     }
-    // Full-window compose dialog content must NOT join the activity's
-    // compose tree: compose lays out only the children it knows, so the
-    // attached root is never measured, positioned or drawn there. It is
-    // an independent window — keep it parentless so the overlay pass
-    // materializes it like the activity content itself.
-    if !fullwindow {
-        attach_at(vm, parent, V::Ref(root), None, false, None);
-    }
+    // Full-window compose dialog content renders through the overlay
+    // pass, not the activity's compose tree — but it must still be
+    // attached: Compose creates its composition in onAttachedToWindow
+    // (resolving the window recomposer through the owner chain above),
+    // so a never-attached dialog composes NOTHING — the capture yields
+    // only the view's bare translate skeleton. Compose ignores children
+    // it does not know when laying out its own tree, so the attachment
+    // is invisible to the activity's rendering either way.
+    attach_at(vm, parent, V::Ref(root), None, false, None);
     vm.view_roots.retain(|r| *r != root);
     vm.view_roots.push(root);
     let (ww, wh) = vm.window_size;
