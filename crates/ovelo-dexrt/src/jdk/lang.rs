@@ -1804,7 +1804,16 @@ fn boxed_call(
             };
             Some(Some(jstr(vm, &t)))
         }
-        "toUnsignedString" => Some(Some(jstr(vm, &format!("{}", i32v(args[0]) as u32)))),
+        "toUnsignedString" => {
+            // Width follows the receiver class — Long.toUnsignedString
+            // renders the full u64.
+            let u = if class == "Ljava/lang/Long;" {
+                i64v(args[0]) as u64
+            } else {
+                i32v(args[0]) as u32 as u64
+            };
+            Some(Some(jstr(vm, &format!("{u}"))))
+        }
         "toString" if args.len() == 1 => {
             let p = params(sig);
             if p.first() == Some(&"Ljava/lang/String;") {
