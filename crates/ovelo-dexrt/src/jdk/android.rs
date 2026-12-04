@@ -15417,6 +15417,25 @@ fn graphics_call(
                 HostState::Empty,
             )))
         }
+        // ColorDrawable's color int is the whole object — the dex ctor
+        // must store it in the slot the rendering path reads, or every
+        // programmatic color drawable renders transparent.
+        ("Landroid/graphics/drawable/ColorDrawable;", "<init>") => {
+            if let V::Ref(h) = args[0] {
+                if let Some(c) = args.get(1).copied() {
+                    if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(h) {
+                        *state = HostState::Slot(c);
+                    }
+                }
+            }
+            Some(None)
+        }
+        // RippleDrawable/Drawable base mutations ovelo does not model —
+        // the constructor arguments (content/mask/ripple color) matter
+        // for rendering only, and setState on the base class never
+        // changes state (real Android returns false when nothing changed).
+        ("Landroid/graphics/drawable/RippleDrawable;", "<init>") => Some(None),
+        ("Landroid/graphics/drawable/Drawable;", "setState") => Some(Some(V::I32(0))),
         // Accessibility is never active in the runtime; answering false
         // keeps compose's accessibility branches on the cheap path.
         (
