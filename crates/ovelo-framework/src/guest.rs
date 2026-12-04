@@ -2509,6 +2509,12 @@ impl GuestUi {
             && cached_size == (ow, oh)
             && (cached_seq == cur_seq || self.pump_captured.contains(&h));
         let capture = valid_size && !cache_fresh;
+        if std::env::var("OVELO_OPSDBG").is_ok() && info.desc.contains("MonthView") {
+            eprintln!(
+                "[opsdbg] monthview h{h} frame={:?} ow={ow} oh={oh} valid={valid_size} cache_fresh={cache_fresh} capture={capture}",
+                info.frame
+            );
+        }
         let popdbg = std::env::var("OVELO_POPDBG").is_ok();
         let ops = if capture {
             let raw = Rc::new(vm.guest_draw_ops_raw(h, ow, oh));
