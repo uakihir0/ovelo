@@ -1251,11 +1251,19 @@ fn strbuf(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<V>
                     // `append(CharSequence, start, end)` appends the
                     // char-range view — kotlin's replace/split builders
                     // rely on it (appending the whole input instead
-                    // duplicated the source into the output).
+                    // duplicated the source into the output). Indexes
+                    // are UTF-16 units per the CharSequence contract.
                     let t = sv(vm, args[1]).unwrap_or_default();
-                    let lo = i32v(args[2]).max(0) as usize;
-                    let hi = i32v(args[3]).max(0) as usize;
-                    t.chars().skip(lo).take(hi.saturating_sub(lo)).collect()
+                    let (loi, hii) = (i32v(args[2]), i32v(args[3]));
+                    let ulen = t.encode_utf16().count();
+                    if loi < 0 || hii < loi || hii as usize > ulen {
+                        return Err(vm.throw_builtin(
+                            "Ljava/lang/IndexOutOfBoundsException;",
+                            &format!("start {loi}, end {hii}, length {ulen}"),
+                        ));
+                    }
+                    let (sb, eb) = (utf16_byte(&t, loi as usize), utf16_byte(&t, hii as usize));
+                    t[sb..eb].to_string()
                 }
                 _ => v_to_s(vm, args[1]),
             };
