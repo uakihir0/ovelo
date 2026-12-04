@@ -8743,7 +8743,7 @@ fn digest_call_impl(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
     }
 }
 
-fn byte_arr(vm: &mut Vm, bytes: &[u8]) -> V {
+pub(crate) fn byte_arr(vm: &mut Vm, bytes: &[u8]) -> V {
     arr(
         vm,
         "B",

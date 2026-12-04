@@ -2,6 +2,7 @@
 //! enough for calculator-style arithmetic and formatting, while keeping
 //! Java's value-object semantics rather than identity-only host stubs.
 
+use crate::jdk::io::byte_arr;
 use crate::value::{HostState, Obj, V};
 use crate::{Rt, Vm};
 
@@ -201,6 +202,35 @@ fn bi_parts(vm: &Vm, h: u32) -> Option<(i32, Vec<u8>)> {
         }
         _ => None,
     }
+}
+
+fn h_of(v: V) -> u32 {
+    match v {
+        V::Ref(h) => h,
+        _ => 0,
+    }
+}
+
+fn bi_to_big(vm: &Vm, h: u32) -> Option<num_bigint::BigInt> {
+    let (sign, mag) = bi_parts(vm, h)?;
+    let s = match sign {
+        x if x < 0 => num_bigint::Sign::Minus,
+        0 => num_bigint::Sign::NoSign,
+        _ => num_bigint::Sign::Plus,
+    };
+    Some(num_bigint::BigInt::from_bytes_be(s, &mag))
+}
+
+fn big_to_bi(vm: &mut Vm, v: num_bigint::BigInt) -> V {
+    let (sign, mag) = v.to_bytes_be();
+    let signum = match sign {
+        num_bigint::Sign::Minus => -1,
+        num_bigint::Sign::NoSign => 0,
+        num_bigint::Sign::Plus => 1,
+    };
+    let mut parts = vec![V::I32(signum)];
+    parts.extend(mag.iter().map(|b| V::I32(*b as i32)));
+    host(vm, "Ljava/math/BigInteger;", HostState::List(parts))
 }
 
 fn trim_mag(mut bytes: Vec<u8>) -> Vec<u8> {
@@ -475,6 +505,155 @@ pub(crate) fn call(
                     _ => "0".into(),
                 };
                 Some(Some(jdynstr(vm, &text)))
+            }
+            "add" | "subtract" | "multiply" | "divide" | "remainder" | "gcd" | "pow"
+            | "min" | "max" | "and" | "or" | "xor" | "andNot" | "mod" | "modPow" => {
+                let a = bi_to_big(vm, h_of(args[0])).unwrap_or_default();
+                let b = args.get(1).map(|v| bi_to_big(vm, h_of(*v)).unwrap_or_default()).unwrap_or_default();
+                use num_bigint::BigInt;
+                let out = match name {
+                    "add" => a + b,
+                    "subtract" => a - b,
+                    "multiply" => a * b,
+                    "divide" => if b == BigInt::default() { return Err(vm.throw_builtin("Ljava/lang/ArithmeticException;", "/ by zero")); } else { a / b },
+                    "remainder" => a % b.clone(),
+                    "mod" => {
+                        if b.sign() == num_bigint::Sign::Minus || b == BigInt::default() {
+                            return Err(vm.throw_builtin("Ljava/lang/ArithmeticException;", "modulus not positive"));
+                        }
+                        let r = a.clone() % b.clone();
+                        if r.sign() == num_bigint::Sign::Minus { r + b } else { r }
+                    }
+                    "gcd" => num_integer::Integer::gcd(&a, &b),
+                    "pow" => {
+                        let e = b.to_u32_digits().1.first().copied().unwrap_or(0);
+                        a.pow(e)
+                    }
+                    "modPow" => {
+                        // modPow(exponent, modulus) — three args
+                        let m = args.get(2).map(|v| bi_to_big(vm, h_of(*v)).unwrap_or_default()).unwrap_or_default();
+                        if m == BigInt::default() {
+                            return Err(vm.throw_builtin("Ljava/lang/ArithmeticException;", "modulus not positive"));
+                        }
+                        a.modpow(&b, &m)
+                    }
+                    "min" => a.min(b),
+                    "max" => a.max(b),
+                    "and" => a & b,
+                    "or" => a | b,
+                    "xor" => a ^ b,
+                    "andNot" => a & !b,
+                    _ => unreachable!(),
+                };
+                Some(Some(big_to_bi(vm, out)))
+            }
+            "negate" | "abs" | "not" => {
+                let a = bi_to_big(vm, h_of(args[0])).unwrap_or_default();
+                let out = match name {
+                    "negate" => -a,
+                    "abs" => num_bigint::BigInt::from(a.magnitude().clone()),
+                    _ => !a,
+                };
+                Some(Some(big_to_bi(vm, out)))
+            }
+            "shiftLeft" | "shiftRight" => {
+                let a = bi_to_big(vm, h_of(args[0])).unwrap_or_default();
+                let n = args.get(1).map(|v| i64v(*v)).unwrap_or(0);
+                let sh = n.unsigned_abs() as usize;
+                let out = if (name == "shiftLeft") == (n >= 0) { a << sh } else { a >> sh };
+                Some(Some(big_to_bi(vm, out)))
+            }
+            "compareTo" => {
+                let a = bi_to_big(vm, h_of(args[0])).unwrap_or_default();
+                let b = args.get(1).map(|v| bi_to_big(vm, h_of(*v)).unwrap_or_default()).unwrap_or_default();
+                Some(Some(V::I32(match a.cmp(&b) {
+                    std::cmp::Ordering::Less => -1,
+                    std::cmp::Ordering::Equal => 0,
+                    std::cmp::Ordering::Greater => 1,
+                })))
+            }
+            "equals" => {
+                let eq = match args.get(1) {
+                    Some(V::Ref(bh)) if *bh != 0 => {
+                        bi_to_big(vm, h_of(args[0])).zip(bi_to_big(vm, *bh)).is_some_and(|(a, b)| a == b)
+                    }
+                    _ => false,
+                };
+                Some(Some(V::I32(eq as i32)))
+            }
+            "hashCode" => {
+                let a = bi_to_big(vm, h_of(args[0])).unwrap_or_default();
+                let (_, digits) = a.to_u32_digits();
+                let mut h: i32 = 0;
+                for d in digits {
+                    h = h.wrapping_mul(31).wrapping_add(d as i32);
+                }
+                if a.sign() == num_bigint::Sign::Minus {
+                    h = h.wrapping_neg();
+                }
+                Some(Some(V::I32(h)))
+            }
+            "signum" => {
+                let (sign, _) = bi_parts(vm, h_of(args[0])).unwrap_or((0, Vec::new()));
+                Some(Some(V::I32(sign)))
+            }
+            "testBit" => {
+                let a = bi_to_big(vm, h_of(args[0])).unwrap_or_default();
+                let n = args.get(1).map(|v| i64v(*v)).unwrap_or(0).max(0) as u64;
+                Some(Some(V::I32(a.bit(n) as i32)))
+            }
+            "setBit" | "clearBit" | "flipBit" => {
+                let a = bi_to_big(vm, h_of(args[0])).unwrap_or_default();
+                let n = args.get(1).map(|v| i64v(*v)).unwrap_or(0).max(0) as u64;
+                let mask = num_bigint::BigInt::from(1u32) << n;
+                let out = match name {
+                    "setBit" => a | mask,
+                    "clearBit" => a & !mask,
+                    _ => a ^ mask,
+                };
+                Some(Some(big_to_bi(vm, out)))
+            }
+            "bitCount" => {
+                let a = bi_to_big(vm, h_of(args[0])).unwrap_or_default();
+                let (_, mag) = a.to_bytes_be();
+                let count: u32 = mag.iter().map(|b| b.count_ones()).sum();
+                Some(Some(V::I32(count as i32)))
+            }
+            "toByteArray" => {
+                // Two's-complement big-endian, minimal length.
+                let (sign, mag) = bi_parts(vm, h_of(args[0])).unwrap_or((0, Vec::new()));
+                let bytes: Vec<u8> = if sign >= 0 {
+                    let mut b = mag.clone();
+                    if b.first().is_some_and(|x| x & 0x80 != 0) {
+                        b.insert(0, 0);
+                    }
+                    if b.is_empty() { vec![0] } else { b }
+                } else {
+                    // two's complement of the magnitude
+                    let mut b: Vec<u8> = mag.iter().map(|x| !x).collect();
+                    for x in b.iter_mut().rev() {
+                        let (nv, c) = x.overflowing_add(1);
+                        *x = nv;
+                        if !c { break }
+                    }
+                    if b.first().is_some_and(|x| x & 0x80 == 0) {
+                        b.insert(0, 0xff);
+                    }
+                    b
+                };
+                Some(Some(byte_arr(vm, &bytes)))
+            }
+            "doubleValue" | "floatValue" => {
+                let a = bi_to_big(vm, h_of(args[0])).unwrap_or_default();
+                let (_, digits) = a.to_u64_digits();
+                let mut f = 0f64;
+                for d in digits.iter().rev() {
+                    f = f * 18446744073709551616.0 + *d as f64;
+                }
+                if a.sign() == num_bigint::Sign::Minus {
+                    f = -f;
+                }
+                Some(Some(V::F64(f)))
             }
             "intValue" => {
                 let (sign, mag) = match this {
