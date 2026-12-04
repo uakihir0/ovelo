@@ -769,3 +769,34 @@ decompile in jadx, suggesting complex control flow) or coordinator-chain
 reuse mismatch: entities inserted into chains other than the ones the
 hit-test traverses. Next steps: instrument or bytecode-analyze the
 structuralUpdate insertion path and the aggregate-bit propagation.
+
+## K-9 level-2: hit-test produces zero hits — delivery-stage narrowing (cont.257)
+
+Valid-capture evidence chain (boot-verified runs, synchronous-dispatch
+interleaving):
+
+- **HitPathTracker shows ZERO activity post-click2** — no `addHitPath`,
+  no `dispatchChanges` — versus click1's `addHitPath` + `dispatchChanges`:
+  the HitTestResult is empty; hit-test finds no valid hit anywhere on
+  screen despite traversing deeply (LayoutNode.hitTest recursion ×15,
+  coordinator hitTest ×33 per click).
+- **Modifier chains are structurally perfect post-nav** (new nodedump
+  chain instrumentation): `SuspendingPointerInputModifierNodeImpl`
+  present with correct `kindSet=17`/`aggregateChildKindSet` and correct
+  upward aggregate propagation — kindset/insertion corruption ruled out.
+- Node positions correct and not piled; full-screen sweep including
+  near-origin clicks yields no claims; 10 s post-nav wait does not help;
+  no exceptions thrown (`OVELO_THROWDBG` census).
+- `isInLayer` evaluates 0× post-nav vs 56× pre-nav — the hit-test never
+  enters layer-hit processing.
+- Yet full-screen (360×640 at origin) input-bearing container nodes
+  exist in the post-nav tree — geometry alone cannot explain a total
+  miss if the traversal passes through them.
+
+Prime remaining suspect: the hit-test traversal does not pass through the
+nodes that carry the input entities — the post-recomposition tree seen by
+the hit-test child-iteration (zSorted/children vectors at hit time)
+diverges from the tree nodedump walks, or the descent stops at the
+navigation-transition layer boundary. Next: compare hit-test recursion
+depth against tree depth per node identity; inspect layer inverse-transform
+handling in the hit path.
