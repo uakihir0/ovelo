@@ -11187,6 +11187,9 @@ fn context_call(
             // runner drains into a real second-Activity dispatch. The
             // Intent travels with the launch so the target's getIntent
             // sees the caller's extras/URI.
+            if crate::dbg_flag("OVELO_ACTDBG") {
+                eprintln!("[actdbg] {name} fired args1={:?}", args.get(1));
+            }
             if let Some(V::Ref(ih)) = args.get(1).copied() {
                 let action = pseudo_get(vm, ih, P_ACTION).and_then(|v| sv(vm, v));
                 if name == "startActivityForResult"
@@ -11357,6 +11360,9 @@ fn context_call(
                             _ => (0, request_code),
                         })
                     });
+                    if crate::dbg_flag("OVELO_ACTDBG") {
+                        eprintln!("[actdbg]   pending launch -> {d}");
+                    }
                     vm.pending_activity = Some((d, clone_intent(vm, ih), target_package));
                 } else if action.as_deref() == Some("android.intent.action.VIEW")
                     && host_open_file_intent(vm, ih)
