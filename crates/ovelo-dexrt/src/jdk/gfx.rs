@@ -30,6 +30,10 @@ const PK_STRIKETHRU: u32 = 0xFFFD_FF10;
 const PK_FAKEBOLD: u32 = 0xFFFD_FF11;
 const PK_ANTIALIAS: u32 = 0xFFFD_FF12;
 const PK_TYPEFACE: u32 = 0xFFFD_FF13;
+const PK_SHADER: u32 = 0xFFFD_FF14;
+const PK_MASKFILTER: u32 = 0xFFFD_FF15;
+const PK_PATHEFFECT: u32 = 0xFFFD_FF16;
+const PK_XFERMODE: u32 = 0xFFFD_FF17;
 /// Paint → ColorFilter handle; ColorFilter → packed ARGB tint.
 const PK_CFILTER: u32 = 0xFFFD_FF06;
 const PK_CFCOLOR: u32 = 0xFFFD_FF07;
@@ -2494,10 +2498,6 @@ fn paint_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
         | "setLinearText"
         | "setDither"
         | "setFilterBitmap"
-        | "setMaskFilter"
-        | "setPathEffect"
-        | "setShader"
-        | "setXfermode"
         | "setShadowLayer"
         | "setHinting"
         | "setElegantTextHeight"
@@ -2540,6 +2540,22 @@ fn paint_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
         }
         "setTypeface" => {
             pseudo_set(vm, h, PK_TYPEFACE, arg(args, 1));
+            Some(None)
+        }
+        "setShader" => {
+            pseudo_set(vm, h, PK_SHADER, arg(args, 1));
+            Some(None)
+        }
+        "setMaskFilter" => {
+            pseudo_set(vm, h, PK_MASKFILTER, arg(args, 1));
+            Some(None)
+        }
+        "setPathEffect" => {
+            pseudo_set(vm, h, PK_PATHEFFECT, arg(args, 1));
+            Some(None)
+        }
+        "setXfermode" => {
+            pseudo_set(vm, h, PK_XFERMODE, arg(args, 1));
             Some(None)
         }
         "setTextScaleX" => {
@@ -2585,7 +2601,10 @@ fn paint_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
         "isElegantTextHeight" => Some(Some(V::I32(0))),
         "getTypeface" => Some(Some(pseudo_get(vm, h, PK_TYPEFACE).unwrap_or(V::Ref(0)))),
         "getStrokeMiter" => Some(Some(pseudo_get(vm, h, PK_MITER).unwrap_or(V::F32(4.0)))),
-        "getShader" | "getMaskFilter" | "getPathEffect" | "getXfermode" => Some(Some(V::Ref(0))),
+        "getShader" => Some(Some(pseudo_get(vm, h, PK_SHADER).unwrap_or(V::Ref(0)))),
+        "getMaskFilter" => Some(Some(pseudo_get(vm, h, PK_MASKFILTER).unwrap_or(V::Ref(0)))),
+        "getPathEffect" => Some(Some(pseudo_get(vm, h, PK_PATHEFFECT).unwrap_or(V::Ref(0)))),
+        "getXfermode" => Some(Some(pseudo_get(vm, h, PK_XFERMODE).unwrap_or(V::Ref(0)))),
         "setBlendMode" => {
             pseudo_set(vm, h, PK_BLEND, arg(args, 1));
             Some(None)
