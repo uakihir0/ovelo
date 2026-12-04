@@ -2636,6 +2636,7 @@ const P_ADAPTERVIEW_SCROLL_POS: u32 = u32::MAX - 905;
 const P_EXPANDABLE_GROUP_POS: u32 = u32::MAX - 1170;
 const P_EXPANDABLE_CHILD_POS: u32 = u32::MAX - 1171;
 const P_EXPANDABLE_EXPANDED: u32 = u32::MAX - 1172;
+const P_SEARCH_QUERY_LISTENER: u32 = u32::MAX - 1173;
 /// AdapterView.OnItemSelectedListener registered via setOnItemSelectedListener.
 const P_ITEM_SELECTED_LISTENER: u32 = u32::MAX - 1031;
 /// Synthetic legacy-preference row state: the preference key string and
@@ -3789,6 +3790,37 @@ pub(crate) fn call(
                 }
             }
             Some(None)
+        }
+        "filter"
+            if class == "Landroid/widget/Filter;"
+                || vm.assignable_desc(&class_of(vm, V::Ref(this)), "Landroid/widget/Filter;") =>
+        {
+            // The platform posts filtering to a worker and publication back
+            // to the UI thread. Ovelo's drain loop is already serialized, so
+            // run the pair synchronously; adapters depend on the immediate
+            // notifyDataSetChanged side effect for deterministic input tests.
+            let constraint = args.get(1).copied().unwrap_or(V::Ref(0));
+            let results = vm
+                .call_virtual(this, "performFiltering", &[constraint])
+                .ok()
+                .flatten()
+                .unwrap_or(V::Ref(0));
+            let _ = vm.call_virtual(this, "publishResults", &[constraint, results]);
+            Some(None)
+        }
+        "convertResultToString"
+            if class == "Landroid/widget/Filter;"
+                || vm.assignable_desc(&class_of(vm, V::Ref(this)), "Landroid/widget/Filter;") =>
+        {
+            let value = args.get(1).copied().unwrap_or(V::Ref(0));
+            Some(Some(match value {
+                V::Ref(h) if h != 0 => vm
+                    .call_virtual(h, "toString", &[])
+                    .ok()
+                    .flatten()
+                    .unwrap_or(value),
+                _ => value,
+            }))
         }
         // ---------- inflation ----------
         "<init>" if class.ends_with("LayoutParams;") => {
@@ -5688,7 +5720,7 @@ pub(crate) fn call(
                     if action == 1 && cls.contains("ActionMenuItemView") {
                         let _ = vm.call_virtual(this, "onClick", &[V::Ref(this)]);
                         Some(Some(V::I32(1)))
-                    } else if cls.contains("EditText") {
+                    } else if is_edit_text(vm, this) {
                         // AOSP editable text views are clickable: the
                         // gesture is consumed and ACTION_DOWN takes focus
                         // (the IME/input-connection bind keys off the
@@ -5724,6 +5756,32 @@ pub(crate) fn call(
                 },
             )))
         }
+        "setOnQueryTextListener" if is_search_view(vm, this) => {
+            pseudo_set(
+                vm,
+                this,
+                P_SEARCH_QUERY_LISTENER,
+                args.get(1).copied().unwrap_or(V::Ref(0)),
+            );
+            Some(None)
+        }
+        "setQuery" if is_search_view(vm, this) => {
+            let text = args.get(1).copied().unwrap_or(V::Ref(0));
+            set_text_value(vm, this, text);
+            notify_search_query_changed(vm, this, text);
+            if i32v(args.get(2).copied().unwrap_or(V::I32(0))) != 0 {
+                submit_search_query(vm, this);
+            }
+            Some(None)
+        }
+        "getQuery" if is_search_view(vm, this) => {
+            Some(Some(pseudo_get(vm, this, P_TEXT).unwrap_or(V::Ref(0))))
+        }
+        "isIconified" | "isIconfiedByDefault" if is_search_view(vm, this) => {
+            Some(Some(V::I32(0)))
+        }
+        "setIconified" | "setIconifiedByDefault" | "onActionViewExpanded"
+        | "onActionViewCollapsed" if is_search_view(vm, this) => Some(None),
         "addTextChangedListener" => {
             let w = args.get(1).copied().unwrap_or(V::Ref(0));
             if matches!(w, V::Ref(r) if r != 0) {
@@ -14093,12 +14151,47 @@ pub(crate) fn offer_input_connection(vm: &mut Vm, view: u32) -> ovelo_error::Res
     Ok(conn != 0)
 }
 
+fn is_search_view(vm: &Vm, h: u32) -> bool {
+    if h == 0 {
+        return false;
+    }
+    let desc = class_of(vm, V::Ref(h));
+    desc.contains("SearchView") || vm.extends_named(&desc, "SearchView")
+}
+
 fn is_edit_text(vm: &Vm, h: u32) -> bool {
     if h == 0 {
         return false;
     }
     let desc = class_of(vm, V::Ref(h));
-    desc.contains("EditText") || vm.extends_named(&desc, "EditText")
+    desc.contains("EditText")
+        || is_search_view(vm, h)
+        || vm.extends_named(&desc, "EditText")
+}
+
+fn notify_search_query_changed(vm: &mut Vm, view: u32, text: V) {
+    if !is_search_view(vm, view) {
+        return;
+    }
+    if let Some(V::Ref(listener)) = pseudo_get(vm, view, P_SEARCH_QUERY_LISTENER) {
+        if listener != 0 {
+            let _ = vm.call_virtual(listener, "onQueryTextChange", &[text]);
+        }
+    }
+}
+
+fn submit_search_query(vm: &mut Vm, view: u32) -> bool {
+    if !is_search_view(vm, view) {
+        return false;
+    }
+    let text = pseudo_get(vm, view, P_TEXT).unwrap_or(V::Ref(0));
+    match pseudo_get(vm, view, P_SEARCH_QUERY_LISTENER) {
+        Some(V::Ref(listener)) if listener != 0 => matches!(
+            vm.call_virtual(listener, "onQueryTextSubmit", &[text]),
+            Ok(Some(v)) if i32v(v) != 0
+        ),
+        _ => false,
+    }
 }
 
 fn key_scan_roots(vm: &Vm) -> Vec<u32> {
@@ -14342,6 +14435,9 @@ pub(crate) fn dispatch_key(
                     pseudo_get(vm, view, P_EDITOR_LISTENER)
                 );
             }
+            if submit_search_query(vm, view) {
+                return Ok(true);
+            }
             if let Some(V::Ref(listener)) = pseudo_get(vm, view, P_EDITOR_LISTENER) {
                 if listener != 0 {
                     let handled = vm
@@ -14465,6 +14561,7 @@ pub(crate) fn dispatch_key(
                     );
                 }
                 notify_text_changed_watchers(vm, view, new_v, start, removed, added);
+                notify_search_query_changed(vm, view, new_v);
                 return Ok(true);
             }
         }
