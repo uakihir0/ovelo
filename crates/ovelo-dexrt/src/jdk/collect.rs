@@ -241,6 +241,8 @@ const P_ITER_LASTV: u32 = u32::MAX - 53;
 // the backing map, not just the detached entry object.
 const P_ENTRY_MAP: u32 = u32::MAX - 916;
 const P_TREE_COMPARATOR: u32 = u32::MAX - 940;
+const P_JOINER_PREFIX: u32 = u32::MAX - 995;
+const P_JOINER_SUFFIX: u32 = u32::MAX - 996;
 
 /// Copy-on-write collections iterate the array as of iterator
 /// creation — never the live list (Java spec: the snapshot does not
@@ -518,22 +520,99 @@ pub(crate) fn call(
     } else if class == "Ljava/util/BitSet;" {
         bitset_call(vm, name, sig, args)
     } else if class == "Ljava/util/StringJoiner;" {
+        // Real joiner state: the constructor's delimiter/prefix/suffix
+        // live in pseudo fields — the hardcoded ", " delimiter produced
+        // wrong output for every non-comma joiner, and toString dropped
+        // prefix/suffix entirely.
+        let h = match args.first().copied() {
+            Some(V::Ref(h)) => h,
+            _ => 0,
+        };
         match name {
+            "<init>" => {
+                let delim = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0)))
+                    .unwrap_or_else(|| ",".into());
+                let dv = jstr(vm, &delim);
+                pseudo_set(vm, h, P_DATA, dv);
+                if args.len() > 2 {
+                    let pre = sv(vm, args.get(2).copied().unwrap_or(V::Ref(0)))
+                        .unwrap_or_default();
+                    let pv = jstr(vm, &pre);
+                    pseudo_set(vm, h, P_JOINER_PREFIX, pv);
+                }
+                if args.len() > 3 {
+                    let suf = sv(vm, args.get(3).copied().unwrap_or(V::Ref(0)))
+                        .unwrap_or_default();
+                    let svv = jstr(vm, &suf);
+                    pseudo_set(vm, h, P_JOINER_SUFFIX, svv);
+                }
+                Some(None)
+            }
             "add" => {
-                let h = match args[0] {
-                    V::Ref(h) => h,
-                    _ => 0,
-                };
-                let add = sv(vm, args[1]).unwrap_or_default();
+                let add = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+                let delim = pseudo_get(vm, h, P_DATA)
+                    .and_then(|v| sv(vm, v))
+                    .unwrap_or_else(|| ",".into());
                 if let Some(Obj::Host {
                     state: HostState::StrBuf(b),
                     ..
                 }) = vm.heap.get_mut(h)
                 {
                     if !b.is_empty() {
-                        b.push_str(", ");
+                        b.push_str(&delim);
                     }
                     b.push_str(&add);
+                }
+                Some(Some(args[0]))
+            }
+            "toString" => {
+                let body = match vm.heap.get(h) {
+                    Some(Obj::Host {
+                        state: HostState::StrBuf(b),
+                        ..
+                    }) => b.clone(),
+                    _ => String::new(),
+                };
+                let pre = pseudo_get(vm, h, P_JOINER_PREFIX)
+                    .and_then(|v| sv(vm, v))
+                    .unwrap_or_default();
+                let suf = pseudo_get(vm, h, P_JOINER_SUFFIX)
+                    .and_then(|v| sv(vm, v))
+                    .unwrap_or_default();
+                // Empty joiner: prefix+suffix only when both are set
+                // (Java contract: emptyValue defaults to prefix+suffix).
+                let out = if body.is_empty() && (pre.is_empty() && suf.is_empty()) {
+                    body
+                } else {
+                    format!("{pre}{body}{suf}")
+                };
+                Some(Some(jstr(vm, &out)))
+            }
+            "merge" => {
+                let other = match args.get(1).copied() {
+                    Some(V::Ref(oh)) if oh != 0 => match vm.heap.get(oh) {
+                        Some(Obj::Host {
+                            state: HostState::StrBuf(b),
+                            ..
+                        }) => b.clone(),
+                        _ => String::new(),
+                    },
+                    _ => String::new(),
+                };
+                if !other.is_empty() {
+                    let delim = pseudo_get(vm, h, P_DATA)
+                        .and_then(|v| sv(vm, v))
+                        .unwrap_or_else(|| ",".into());
+                    if let Some(Obj::Host {
+                        state: HostState::StrBuf(b),
+                        ..
+                    }) = vm.heap.get_mut(h)
+                    {
+                        if !b.is_empty() {
+                            b.push_str(&delim);
+                        }
+                        b.push_str(&other);
+                    }
                 }
                 Some(Some(args[0]))
             }
@@ -549,17 +628,114 @@ pub(crate) fn call(
     } else if class == "Ljava/util/concurrent/CountDownLatch;" {
         latch_call(vm, name, args)?
     } else if class == "Ljava/util/concurrent/Semaphore;" {
+        // A real counting semaphore: permit count lives in the object's
+        // P_DATA pseudo. The constant-answer stub (availablePermits==1,
+        // tryAcquire==true, acquire/release no-ops) made bounded-resource
+        // idioms — connection pools, bounded executors — completely
+        // inert: nothing ever blocked, nothing ever bounded.
+        let sem_count = |vm: &Vm, h: u32| -> i32 {
+            match pseudo_get(vm, h, P_DATA) {
+                Some(V::I32(n)) => n,
+                _ => 1,
+            }
+        };
+        let h = match args.first().copied() {
+            Some(V::Ref(h)) => h,
+            _ => 0,
+        };
         match name {
-            "acquire" | "release" | "tryAcquire" | "drainPermits" => {
-                if name == "tryAcquire" || name == "drainPermits" {
-                    Some(Some(V::I32(1)))
+            "<init>" => {
+                pseudo_set(vm, h, P_DATA, V::I32(i32v(args.get(1).copied().unwrap_or(V::I32(1)))));
+                None
+            }
+            "acquire" => {
+                let need = if args.len() > 1 {
+                    i32v(args[1])
                 } else {
-                    Some(None)
+                    1
+                };
+                loop {
+                    let cur = sem_count(vm, h);
+                    if cur >= need {
+                        pseudo_set(vm, h, P_DATA, V::I32(cur - need));
+                        break;
+                    }
+                    // Out of permits — park until a release wakes us,
+                    // mirroring the blocking-queue take machinery.
+                    let runnable = vm.cur_runnable;
+                    let can_suspend = runnable != 0 && vm.worker_yielders.contains_key(&runnable);
+                    if !can_suspend {
+                        // Non-suspendable context (main thread edge):
+                        // fall through rather than deadlock — same
+                        // lenient direction the queue take uses.
+                        break;
+                    }
+                    vm.queue_waiters.entry(h).or_default().push(runnable);
+                    vm.park_waiters.insert(runnable);
+                    if vm.cur_thread != 0 {
+                        vm.parked_thread_runnable.insert(vm.cur_thread, runnable);
+                    }
+                    if crate::jdk::suspend_worker_until(vm, u64::MAX) {
+                        if let Some(waiters) = vm.queue_waiters.get_mut(&h) {
+                            waiters.retain(|w| *w != runnable);
+                            if waiters.is_empty() {
+                                vm.queue_waiters.remove(&h);
+                            }
+                        }
+                        vm.park_waiters.remove(&runnable);
+                        vm.parked_thread_runnable.remove(&vm.cur_thread);
+                        vm.sleep_until.remove(&runnable);
+                    } else {
+                        break;
+                    }
+                }
+                None
+            }
+            "release" => {
+                let n = if args.len() > 1 {
+                    i32v(args[1])
+                } else {
+                    1
+                };
+                let cur = sem_count(vm, h);
+                pseudo_set(vm, h, P_DATA, V::I32(cur + n));
+                if let Some(waiters) = vm.queue_waiters.remove(&h) {
+                    for waiter in waiters {
+                        vm.wake_runnable(waiter);
+                    }
+                }
+                None
+            }
+            "tryAcquire" => {
+                let need = if args.len() > 2 {
+                    // tryAcquire(permits, timeout, unit) — the timeout
+                    // form still answers immediately when permits are
+                    // available; a contended wait is a rare edge.
+                    i32v(args[1])
+                } else if args.len() > 1 && matches!(args[1], V::I32(_) | V::I64(_)) {
+                    // tryAcquire(permits) — but careful: bare tryAcquire()
+                    // has no second arg at all.
+                    i32v(args[1])
+                } else {
+                    1
+                };
+                let cur = sem_count(vm, h);
+                if cur >= need {
+                    pseudo_set(vm, h, P_DATA, V::I32(cur - need));
+                    Some(V::I32(1))
+                } else {
+                    Some(V::I32(0))
                 }
             }
-            "availablePermits" => Some(Some(V::I32(1))),
-            _ => None,
+            "drainPermits" => {
+                let cur = sem_count(vm, h);
+                pseudo_set(vm, h, P_DATA, V::I32(0));
+                Some(V::I32(cur.max(0)))
+            }
+            "availablePermits" => Some(V::I32(sem_count(vm, h).max(0))),
+            _ => return Ok(None),
         }
+        .map(Some)
     } else if class == "Landroid/util/Pair;" || class == "Landroidx/core/util/Pair;" {
         pair_call(vm, name, args)?
     } else if class.starts_with("Landroid/util/Sparse")
@@ -1299,6 +1475,15 @@ fn numeric_cmp_value(a: V, b: V) -> Option<i32> {
 }
 
 pub(crate) fn java_string_cmp(a: &str, b: &str) -> i32 {
+    // ASCII fast path: byte order == UTF-16 unit order and the byte
+    // slice compares without allocating — sorted-map key scans call
+    // this per comparison, so the two Vec allocations were pure churn
+    // on the dominant path. Non-ASCII needs the unit ordering: lead
+    // surrogates (0xD800..) sort below U+E000..U+FFFF, diverging from
+    // byte order.
+    if a.is_ascii() && b.is_ascii() {
+        return a.cmp(b) as i32;
+    }
     let x: Vec<u16> = a.encode_utf16().collect();
     let y: Vec<u16> = b.encode_utf16().collect();
     x.cmp(&y) as i32
@@ -1545,10 +1730,12 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
             return Ok(Some(None));
         }
         "<init>" => {
-            if params(sig).first() == Some(&"Ljava/util/Comparator;")
-                && is_tree_set_obj(vm, args[0])
-            {
-                pseudo_set(vm, h, P_TREE_COMPARATOR, args[1]);
+            if let Some(pos) = params(sig).iter().position(|p| *p == "Ljava/util/Comparator;") {
+                if is_tree_set_obj(vm, args[0]) || is_pq_obj(vm, args[0]) {
+                    if let Some(c) = args.get(pos + 1).copied() {
+                        pseudo_set(vm, h, P_TREE_COMPARATOR, c);
+                    }
+                }
             }
             if params(sig).first() == Some(&"Ljava/util/SortedSet;") && is_tree_set_obj(vm, args[0])
             {
@@ -1679,11 +1866,22 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
         "removeFirst" | "removeLast" | "pop" | "poll" | "pollFirst" | "pollLast" => {
             let stack_pop =
                 name == "pop" && vm.assignable_desc(&class_of(vm, args[0]), "Ljava/util/Stack;");
+            let pq_idx = if name == "poll" && is_pq_obj(vm, args[0]) {
+                pq_min_index(vm, h)
+            } else {
+                None
+            };
             let l = match list_mut(vm, h) {
                 Some(l) => l,
                 None => return Ok(None),
             };
-            let v = if matches!(name, "removeFirst" | "poll" | "pollFirst")
+            let v = if let Some(i) = pq_idx {
+                if i < l.len() {
+                    l.remove(i)
+                } else {
+                    V::Ref(0)
+                }
+            } else if matches!(name, "removeFirst" | "poll" | "pollFirst")
                 || (name == "pop" && !stack_pop)
             {
                 if l.is_empty() {
@@ -1841,7 +2039,14 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
             }
             let stack_peek =
                 name == "peek" && vm.assignable_desc(&class_of(vm, args[0]), "Ljava/util/Stack;");
-            let i = if name == "peekLast" || stack_peek {
+            let pq_idx = if name == "peek" && is_pq_obj(vm, args[0]) {
+                pq_min_index(vm, h)
+            } else {
+                None
+            };
+            let i = if let Some(i) = pq_idx {
+                i
+            } else if name == "peekLast" || stack_peek {
                 list_len(vm, h).unwrap_or(0).wrapping_sub(1)
             } else {
                 0
@@ -2321,6 +2526,17 @@ fn map_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
             Some(None)
         }
         "<init>" => {
+            // TreeMap(Comparator): remember the comparator so key
+            // ordering, views and comparator() all consult it instead
+            // of silently falling back to natural ordering.
+            if sig.contains("Ljava/util/Comparator;") {
+                if let Some(V::Ref(c)) = args.get(1).copied() {
+                    if c != 0 {
+                        pseudo_set(vm, h, P_TREE_COMPARATOR, V::Ref(c));
+                    }
+                }
+                return Ok(Some(None));
+            }
             // Copy ctor HashMap(Map)/LinkedHashMap(Map) — kotlin
             // `Map.toMap` materializes its copy through it; without a
             // copy the destination starts empty and callers iterate
@@ -2592,7 +2808,13 @@ fn map_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
             // HashMap`) keep pairs in a lazily-minted backing — guest
             // serializers iterate these views (JsonStringWriter
             // emitted `{}` when they came back empty).
-            let pairs: Vec<(V, V)> = map_pairs_of(vm, h);
+            let mut pairs: Vec<(V, V)> = map_pairs_of(vm, h);
+            // Sorted-map iteration is in key order, not insertion
+            // order — TreeMap callers (lru-ish caches, priority views)
+            // read entries expecting the sort.
+            if runtime_class_is_a(vm, &class, "Ljava/util/TreeMap;") {
+                sort_pairs_for(vm, h, &mut pairs);
+            }
             let out: Vec<V> = match name {
                 "entrySet" => pairs
                     .into_iter()
@@ -2734,7 +2956,7 @@ fn map_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
         "ceilingKey" | "floorKey" | "higherKey" | "lowerKey" | "firstKey" | "lastKey" => {
             let pairs = map_pairs(vm, h);
             let nm = nav_name(name, nav_desc(vm, h));
-            match nav_pick(vm, &pairs, nm, args.get(1).copied()) {
+            match nav_pick(vm, h, &pairs, nm, args.get(1).copied()) {
                 Some((k, _)) => Some(Some(k)),
                 None if name == "firstKey" || name == "lastKey" => {
                     return Err(vm.throw_builtin("Ljava/util/NoSuchElementException;", name));
@@ -2746,7 +2968,7 @@ fn map_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
         | "lastEntry" => {
             let pairs = map_pairs(vm, h);
             let nm = nav_name(name, nav_desc(vm, h));
-            Some(Some(match nav_pick(vm, &pairs, nm, args.get(1).copied()) {
+            Some(Some(match nav_pick(vm, h, &pairs, nm, args.get(1).copied()) {
                 Some((k, v)) => entry_of(vm, k, v),
                 None => V::Ref(0),
             }))
@@ -2759,7 +2981,7 @@ fn map_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
                 "last"
             };
             let op = nav_name(op, nav_desc(vm, h));
-            match nav_pick(vm, &pairs, op, None) {
+            match nav_pick(vm, h, &pairs, op, None) {
                 Some((k, v)) => {
                     let _ = map_remove(vm, h, k);
                     Some(Some(entry_of(vm, k, v)))
@@ -2834,7 +3056,7 @@ fn map_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
         }
         "navigableKeySet" | "descendingKeySet" => {
             let mut keys: Vec<V> = map_pairs(vm, h).into_iter().map(|(k, _)| k).collect();
-            sort_keys(vm, &mut keys);
+            sort_keys_for(vm, h, &mut keys);
             if (name == "descendingKeySet") != nav_desc(vm, h) {
                 keys.reverse();
             }
@@ -2846,7 +3068,7 @@ fn map_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
         }
         "descendingMap" => {
             let mut pairs = map_pairs(vm, h);
-            sort_pairs(vm, &mut pairs);
+            sort_pairs_for(vm, h, &mut pairs);
             // descendingMap() of a descending view is ascending again.
             let desc_view = !nav_desc(vm, h);
             if desc_view {
@@ -2858,7 +3080,9 @@ fn map_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
             }
             Some(Some(v))
         }
-        "comparator" => Some(Some(V::Ref(0))),
+        "comparator" => Some(Some(
+            pseudo_get(vm, h, P_TREE_COMPARATOR).unwrap_or(V::Ref(0)),
+        )),
         _ => {
             let _ = sig;
             None
@@ -2898,6 +3122,17 @@ fn key_cmp(vm: &mut Vm, a: V, b: V) -> std::cmp::Ordering {
     Ordering::Equal
 }
 
+fn tree_key_cmp(vm: &mut Vm, h: u32, a: V, b: V) -> std::cmp::Ordering {
+    if let Some(V::Ref(c)) = pseudo_get(vm, h, P_TREE_COMPARATOR) {
+        if c != 0 {
+            if let Ok(n) = comparator_dispatch(vm, c, a, b) {
+                return n.cmp(&0);
+            }
+        }
+    }
+    key_cmp(vm, a, b)
+}
+
 fn sort_keys(vm: &mut Vm, keys: &mut [V]) {
     // insertion sort — these maps stay small, and `sort_by` can't take
     // a `&mut Vm` comparator.
@@ -2910,9 +3145,42 @@ fn sort_keys(vm: &mut Vm, keys: &mut [V]) {
     }
 }
 
-fn sort_pairs(vm: &mut Vm, pairs: &mut [(V, V)]) {
+fn is_pq_obj(vm: &Vm, v: V) -> bool {
+    runtime_class_is_a(vm, &class_of(vm, v), "Ljava/util/PriorityQueue;")
+}
+
+/// Index of the minimum element under the queue's ordering
+/// (comparator when the constructor supplied one, natural otherwise).
+fn pq_min_index(vm: &mut Vm, h: u32) -> Option<usize> {
+    let items = list_snapshot(vm, h)?;
+    if items.is_empty() {
+        return None;
+    }
+    let mut best = 0;
+    for i in 1..items.len() {
+        if tree_key_cmp(vm, h, items[i], items[best]) == std::cmp::Ordering::Less {
+            best = i;
+        }
+    }
+    Some(best)
+}
+
+fn sort_keys_for(vm: &mut Vm, h: u32, keys: &mut [V]) {
+    if pseudo_get(vm, h, P_TREE_COMPARATOR).is_none() {
+        return sort_keys(vm, keys);
+    }
+    for i in 1..keys.len() {
+        let mut j = i;
+        while j > 0 && tree_key_cmp(vm, h, keys[j], keys[j - 1]) == std::cmp::Ordering::Less {
+            keys.swap(j, j - 1);
+            j -= 1;
+        }
+    }
+}
+
+fn sort_pairs_for(vm: &mut Vm, h: u32, pairs: &mut [(V, V)]) {
     let mut keys: Vec<V> = pairs.iter().map(|(k, _)| *k).collect();
-    sort_keys(vm, &mut keys);
+    sort_keys_for(vm, h, &mut keys);
     let mut out = Vec::with_capacity(pairs.len());
     for k in keys {
         if let Some(pos) = pairs.iter().position(|(pk, _)| *pk == k) {
@@ -2921,6 +3189,7 @@ fn sort_pairs(vm: &mut Vm, pairs: &mut [(V, V)]) {
     }
     pairs.clone_from_slice(&out);
 }
+
 
 /// True when `h` is a `descendingMap()` view — key navigation inverts.
 fn nav_desc(vm: &Vm, h: u32) -> bool {
@@ -2956,8 +3225,15 @@ fn nav_name(name: &str, desc: bool) -> &str {
 /// `first/last` scan the extremes; `ceiling/floor/higher/lower` take a
 /// pivot and pick the nearest key on the required side. `name` is the
 /// called method (`ceilingKey`, `firstEntry`, …) or a bare `first`/`last`.
-fn nav_pick(vm: &mut Vm, pairs: &[(V, V)], name: &str, pivot: Option<V>) -> Option<(V, V)> {
+fn nav_pick(
+    vm: &mut Vm,
+    owner: u32,
+    pairs: &[(V, V)],
+    name: &str,
+    pivot: Option<V>,
+) -> Option<(V, V)> {
     use std::cmp::Ordering::*;
+    let kcmp = |vm: &mut Vm, a: V, b: V| tree_key_cmp(vm, owner, a, b);
     let base = name
         .trim_end_matches("Key")
         .trim_end_matches("Entry")
@@ -2966,23 +3242,23 @@ fn nav_pick(vm: &mut Vm, pairs: &[(V, V)], name: &str, pivot: Option<V>) -> Opti
     for &(k, v) in pairs {
         let take = match base.as_str() {
             "ceiling" => {
-                pivot.is_some_and(|p| key_cmp(vm, k, p) != Less)
-                    && best.is_none_or(|(bk, _)| key_cmp(vm, k, bk) == Less)
+                pivot.is_some_and(|p| kcmp(vm, k, p) != Less)
+                    && best.is_none_or(|(bk, _)| kcmp(vm, k, bk) == Less)
             }
             "floor" => {
-                pivot.is_some_and(|p| key_cmp(vm, k, p) != Greater)
-                    && best.is_none_or(|(bk, _)| key_cmp(vm, k, bk) == Greater)
+                pivot.is_some_and(|p| kcmp(vm, k, p) != Greater)
+                    && best.is_none_or(|(bk, _)| kcmp(vm, k, bk) == Greater)
             }
             "higher" => {
-                pivot.is_some_and(|p| key_cmp(vm, k, p) == Greater)
-                    && best.is_none_or(|(bk, _)| key_cmp(vm, k, bk) == Less)
+                pivot.is_some_and(|p| kcmp(vm, k, p) == Greater)
+                    && best.is_none_or(|(bk, _)| kcmp(vm, k, bk) == Less)
             }
             "lower" => {
-                pivot.is_some_and(|p| key_cmp(vm, k, p) == Less)
-                    && best.is_none_or(|(bk, _)| key_cmp(vm, k, bk) == Greater)
+                pivot.is_some_and(|p| kcmp(vm, k, p) == Less)
+                    && best.is_none_or(|(bk, _)| kcmp(vm, k, bk) == Greater)
             }
-            "first" => best.is_none_or(|(bk, _)| key_cmp(vm, k, bk) == Less),
-            "last" => best.is_none_or(|(bk, _)| key_cmp(vm, k, bk) == Greater),
+            "first" => best.is_none_or(|(bk, _)| kcmp(vm, k, bk) == Less),
+            "last" => best.is_none_or(|(bk, _)| kcmp(vm, k, bk) == Greater),
             _ => false,
         };
         if take {
@@ -3435,7 +3711,10 @@ fn collections_static(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V
         "binarySearch" => {
             // Contract: a miss returns -(insertion point) - 1, not -1 —
             // callers use the encoding to insert in sorted order.
-            // Natural ordering assumed (comparator overload TODO).
+            let comparator = match args.get(2) {
+                Some(V::Ref(c)) if *c != 0 => *c,
+                _ => 0,
+            };
             let idx = match args[0] {
                 V::Ref(h) => {
                     let items = list_snapshot(vm, h).unwrap_or_default();
@@ -3444,7 +3723,13 @@ fn collections_static(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V
                     let mut found: Option<usize> = None;
                     while lo < hi {
                         let mid = (lo + hi) / 2;
-                        let c = natural_cmp(vm, items[mid], args[1]);
+                        let c = if comparator != 0 {
+                            vm.call_virtual_rt(comparator, "compare", &[items[mid], args[1]])?
+                                .map(i32v)
+                                .unwrap_or(0)
+                        } else {
+                            natural_cmp(vm, items[mid], args[1])
+                        };
                         if c == 0 {
                             found = Some(mid);
                             break;
@@ -3465,18 +3750,34 @@ fn collections_static(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V
         }
         "indexOfSubList" | "lastIndexOfSubList" => Some(Some(V::I32(-1))),
         "min" | "max" => {
+            let comparator = match args.get(1) {
+                Some(V::Ref(c)) if *c != 0 => *c,
+                _ => 0,
+            };
             let l = match args[0] {
                 V::Ref(h) => list_snapshot(vm, h).unwrap_or_default(),
                 _ => vec![],
             };
-            let best = l.into_iter().reduce(|a, b| {
-                let c = natural_cmp(vm, a, b);
-                if (name == "min" && c < 0) || (name == "max" && c > 0) {
-                    a
-                } else {
-                    b
-                }
-            });
+            let mut best: Option<V> = None;
+            for b in l {
+                best = Some(match best {
+                    None => b,
+                    Some(a) => {
+                        let c = if comparator != 0 {
+                            vm.call_virtual_rt(comparator, "compare", &[a, b])?
+                                .map(i32v)
+                                .unwrap_or(0)
+                        } else {
+                            natural_cmp(vm, a, b)
+                        };
+                        if (name == "min" && c < 0) || (name == "max" && c > 0) {
+                            a
+                        } else {
+                            b
+                        }
+                    }
+                });
+            }
             Some(Some(best.unwrap_or(V::Ref(0))))
         }
         "fill" | "copy" | "replaceAll" | "rotate" => {
@@ -3485,6 +3786,63 @@ fn collections_static(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V
                     if let Some(l) = list_mut(vm, h) {
                         for e in l.iter_mut() {
                             *e = args[1];
+                        }
+                    }
+                }
+            } else if name == "copy" {
+                // copy(dest, src): replace dest's leading elements with
+                // src's. A short dest throws IndexOutOfBoundsException
+                // per contract — silent truncation made defensive-copy
+                // idioms diverge from the source.
+                if let (V::Ref(dh), V::Ref(sh)) = (args[0], args[1]) {
+                    let src_items = list_snapshot(vm, sh).unwrap_or_default();
+                    let dlen = list_snapshot(vm, dh).map(|l| l.len()).unwrap_or(0);
+                    if src_items.len() > dlen {
+                        return Err(vm.throw_builtin(
+                            "Ljava/lang/IndexOutOfBoundsException;",
+                            &format!(
+                                "copy: source size {} exceeds destination size {dlen}",
+                                src_items.len()
+                            ),
+                        ));
+                    }
+                    if let Some(l) = list_mut(vm, dh) {
+                        for (i, v) in src_items.into_iter().enumerate() {
+                            l[i] = v;
+                        }
+                    }
+                }
+            } else if name == "rotate" {
+                // rotate(list, distance): positive distances rotate
+                // right; mod-normalize so over-length distances don't
+                // panic the slicing.
+                if let V::Ref(h) = args[0] {
+                    if let Some(l) = list_mut(vm, h) {
+                        let n = l.len();
+                        if n > 0 {
+                            let d = i32v(args[1]).rem_euclid(n as i32) as usize;
+                            l.rotate_right(d);
+                        }
+                    }
+                }
+            } else if name == "replaceAll" {
+                // replaceAll(list, UnaryOperator): apply the operator to
+                // each element through the same virtual dispatch other
+                // functional interfaces use — the silent no-op left
+                // bulk-update idioms (trim all, normalize all) unapplied.
+                if let (V::Ref(h), V::Ref(op)) = (args[0], args.get(1).copied().unwrap_or(V::Ref(0)))
+                {
+                    if op != 0 {
+                        let items = list_snapshot(vm, h).unwrap_or_default();
+                        let mut out = Vec::with_capacity(items.len());
+                        for v in items {
+                            let r = vm
+                                .call_virtual_rt(op, "apply", &[v])?
+                                .unwrap_or(v);
+                            out.push(r);
+                        }
+                        if let Some(l) = list_mut(vm, h) {
+                            *l = out;
                         }
                     }
                 }
@@ -3500,7 +3858,21 @@ fn collections_static(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V
             };
             Some(Some(V::I32(n as i32)))
         }
-        "disjoint" => Some(Some(V::I32(0))),
+        "disjoint" => {
+            // True iff the collections share no element — the constant
+            // false answer made `checkNotNull(disjoint(...))`-style
+            // invariants and dedup guards take the wrong branch.
+            let a = match args[0] {
+                V::Ref(h) => list_snapshot(vm, h).unwrap_or_default(),
+                _ => vec![],
+            };
+            let b = match args[1] {
+                V::Ref(h) => list_snapshot(vm, h).unwrap_or_default(),
+                _ => vec![],
+            };
+            let shared = a.iter().any(|x| b.iter().any(|y| value_eq(vm, *x, *y)));
+            Some(Some(V::I32((!shared) as i32)))
+        }
         "addAll" => {
             // Collections.addAll(c, T... elements): the vararg arrives
             // as a single T[] arg — push its elements, not the array
@@ -5917,7 +6289,8 @@ mod vector_tests {
 
 #[cfg(test)]
 mod park_drain_tests {
-    use crate::jdk::V;
+    use super::P_TREE_COMPARATOR;
+    use crate::jdk::{pseudo_set, V};
     use crate::Vm;
     use ovelo_dex::testdex::*;
 
@@ -5926,6 +6299,534 @@ mod park_drain_tests {
     // return Ok — the unwind kills the waiter's Java stack and with it
     // every compose-resources `stringResource` load (tasks.org's splash
     // never lifted for exactly this reason).
+    // Comparator overloads of Collections.binarySearch/min/max must
+    // actually consult the comparator — silently falling back to natural
+    // ordering returns wrong positions for custom-ordered collections.
+    // The dex comparator returns a constant +1 (every pair ordered
+    // "greater"), which produces observably different results than the
+    // natural path on the same input.
+    #[test]
+    fn collections_comparator_overloads_consult_the_comparator() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ltest/Cmp;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "compare",
+                ret: "I",
+                params: &["Ljava/lang/Object;", "Ljava/lang/Object;"],
+                is_virtual: true,
+                regs: 4,
+                ins: 3,
+                outs: 0,
+                // const/4 v3,#1 = 0x12|(3<<8)|(1<<12); return v3 = 0x0f|(3<<8)
+                insns: vec![0x1312, 0x030f],
+                tries: vec![],
+                lits: &[],
+            }],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let cmp = vm.instantiate("Ltest/Cmp;").expect("comparator class");
+
+        // ascending list [1,2,3] of boxed integers
+        let list = V::Ref(vm.alloc_host("Ljava/util/ArrayList;", crate::value::HostState::List(vec![])));
+        if let V::Ref(lh) = list {
+            let boxed: Vec<V> = [1, 2, 3].into_iter().map(|i| crate::jdk::boxed_integer(&mut vm, i)).collect();
+            if let Some(crate::value::Obj::Host {
+                state: crate::value::HostState::List(items),
+                ..
+            }) = vm.heap.get_mut(lh)
+            {
+                items.extend(boxed);
+            }
+        }
+        let two = crate::jdk::boxed_integer(&mut vm, 2);
+
+        // natural ordering finds 2 at index 1
+        let natural = crate::jdk::call(
+            &mut vm,
+            "Ljava/util/Collections;",
+            "binarySearch",
+            "(Ljava/util/List;Ljava/lang/Object;)I",
+            &[list, two],
+        );
+        assert_eq!(natural.ok().flatten(), Some(Some(V::I32(1))));
+
+        // constant-+1 comparator: every probe reads as "mid > key", so
+        // the search collapses to insertion point 0 → -1
+        let custom = crate::jdk::call(
+            &mut vm,
+            "Ljava/util/Collections;",
+            "binarySearch",
+            "(Ljava/util/List;Ljava/lang/Object;Ljava/util/Comparator;)I",
+            &[list, two, V::Ref(cmp)],
+        );
+        assert_eq!(
+            custom.ok().flatten(),
+            Some(Some(V::I32(-1))),
+            "comparator result must drive the search"
+        );
+
+        // min with the constant-+1 comparator: b always wins → last
+        // element (3), vs natural minimum 1
+        let minv = crate::jdk::call(
+            &mut vm,
+            "Ljava/util/Collections;",
+            "min",
+            "(Ljava/util/Collection;Ljava/util/Comparator;)Ljava/lang/Object;",
+            &[list, V::Ref(cmp)],
+        );
+        let three = crate::jdk::boxed_integer(&mut vm, 3);
+        assert_eq!(minv.ok().flatten(), Some(Some(three)));
+    }
+
+    // TreeMap iteration must be in key order, not insertion order —
+    // keySet/entrySet/values previously exposed raw backing order for
+    // every TreeMap. And a constructor comparator must drive that
+    // order (and round-trip through comparator()) instead of being
+    // dropped.
+    // PriorityQueue poll/peek must return the minimum under the
+    // queue's ordering — they previously popped insertion order, so
+    // schedulers built on PriorityQueue fired in arrival order. A
+    // constructor comparator must drive the ordering as well.
+    // Collections.copy/replaceAll/rotate/disjoint were silent no-ops
+    // (or a constant wrong answer for disjoint): defensive-copy idioms
+    // diverged, rotations never happened, bulk updates never applied,
+    // and disjoint() always claimed overlap.
+    // Semaphore was fully inert: acquire/release no-ops, tryAcquire
+    // always true, availablePermits always 1 — bounded-resource idioms
+    // neither blocked nor bounded. Pin the counting semantics.
+    // java.util.Observable was an inert stub: addObserver/notifyObservers
+    // did nothing, so every observer-mediated update silently never
+    // fired. The observer list, changed flag and delivery contract are
+    // real state now.
+    #[test]
+    fn observable_tracks_observers_and_changed_flag() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ltest/T;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let obs = crate::jdk::host(
+            &mut vm,
+            "Ljava/util/Observable;",
+            crate::value::HostState::Empty,
+        );
+        let call = |vm: &mut crate::Vm, name: &str, args: &[crate::jdk::V]| {
+            let mut a = vec![obs];
+            a.extend_from_slice(args);
+            crate::jdk::call(vm, "Ljava/util/Observable;", name, "", &a)
+        };
+        let observer = crate::jdk::host(
+            &mut vm,
+            "Ljava/util/Observer;",
+            crate::value::HostState::Empty,
+        );
+        // No observers yet; hasChanged false.
+        match call(&mut vm, "countObservers", &[]) {
+            Ok(Some(Some(crate::jdk::V::I32(0)))) => {}
+            _ => panic!("countObservers initial"),
+        }
+        match call(&mut vm, "hasChanged", &[]) {
+            Ok(Some(Some(crate::jdk::V::I32(0)))) => {}
+            _ => panic!("hasChanged initial"),
+        }
+        // Registering twice must not duplicate (JDK Set semantics).
+        let _ = call(&mut vm, "addObserver", &[observer]);
+        let _ = call(&mut vm, "addObserver", &[observer]);
+        match call(&mut vm, "countObservers", &[]) {
+            Ok(Some(Some(crate::jdk::V::I32(1)))) => {}
+            _ => panic!("countObservers after add"),
+        }
+        // setChanged -> hasChanged true; notifyObservers clears it.
+        let _ = call(&mut vm, "setChanged", &[]);
+        match call(&mut vm, "hasChanged", &[]) {
+            Ok(Some(Some(crate::jdk::V::I32(1)))) => {}
+            _ => panic!("hasChanged after set"),
+        }
+        let _ = call(&mut vm, "notifyObservers", &[]);
+        match call(&mut vm, "hasChanged", &[]) {
+            Ok(Some(Some(crate::jdk::V::I32(0)))) => {}
+            _ => panic!("hasChanged after notify"),
+        }
+        // deleteObserver removes the registration.
+        let _ = call(&mut vm, "deleteObserver", &[observer]);
+        match call(&mut vm, "countObservers", &[]) {
+            Ok(Some(Some(crate::jdk::V::I32(0)))) => {}
+            _ => panic!("countObservers after delete"),
+        }
+    }
+
+    // StringJoiner hardcoded a ", " delimiter and dropped
+    // prefix/suffix: joiners built with any other delimiter produced
+    // wrong output, and bracketed joiners lost their brackets.
+    #[test]
+    fn string_joiner_honors_delimiter_prefix_suffix() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ltest/T;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let joiner = V::Ref(vm.alloc_host(
+            "Ljava/util/StringJoiner;",
+            crate::value::HostState::StrBuf(String::new()),
+        ));
+        let call = |vm: &mut Vm, name: &str, args: &[V]| {
+            let mut a = vec![joiner];
+            a.extend_from_slice(args);
+            crate::jdk::call(vm, "Ljava/util/StringJoiner;", name, "", &a)
+        };
+        let js = |vm: &mut Vm, t: &str| crate::jdk::jstr(vm, t);
+        // StringJoiner("|", "[", "]")
+        let d = js(&mut vm, "|");
+        let pre = js(&mut vm, "[");
+        let suf = js(&mut vm, "]");
+        let _ = call(&mut vm, "<init>", &[d, pre, suf]);
+        let x = js(&mut vm, "a");
+        let y = js(&mut vm, "b");
+        let _ = call(&mut vm, "add", &[x]);
+        let _ = call(&mut vm, "add", &[y]);
+        match call(&mut vm, "toString", &[]) {
+            Ok(Some(Some(out))) => assert_eq!(crate::jdk::sv(&vm, out).as_deref(), Some("[a|b]")),
+            _ => panic!("toString unresolved"),
+        }
+    }
+
+    #[test]
+    fn semaphore_counts_permits() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ltest/T;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let sem = V::Ref(vm.alloc_host("Ljava/util/concurrent/Semaphore;", crate::value::HostState::Empty));
+        let call = |vm: &mut Vm, name: &str, args: &[V]| {
+            let mut a = vec![sem];
+            a.extend_from_slice(args);
+            crate::jdk::call(
+                vm,
+                "Ljava/util/concurrent/Semaphore;",
+                name,
+                "",
+                &a,
+            )
+        };
+        // ctor with 2 permits
+        let _ = call(&mut vm, "<init>", &[V::I32(2)]);
+        let avail = |vm: &mut Vm| match call(vm, "availablePermits", &[]) {
+            Ok(Some(Some(V::I32(i)))) => i,
+            _ => -1,
+        };
+        assert_eq!(avail(&mut vm), 2);
+        let try1 = |vm: &mut Vm| match call(vm, "tryAcquire", &[]) {
+            Ok(Some(Some(V::I32(i)))) => i,
+            _ => -1,
+        };
+        assert_eq!(try1(&mut vm), 1);
+        assert_eq!(try1(&mut vm), 1);
+        // exhausted — the constant-true stub would keep answering 1
+        assert_eq!(try1(&mut vm), 0);
+        assert_eq!(avail(&mut vm), 0);
+        // release restores
+        let _ = call(&mut vm, "release", &[]);
+        assert_eq!(avail(&mut vm), 1);
+        assert_eq!(try1(&mut vm), 1);
+        // drainPermits takes everything and reports the count —
+        // the count is 0 here (2 ctor - 2 acquired), so release twice
+        // first.
+        let _ = call(&mut vm, "release", &[]);
+        let _ = call(&mut vm, "release", &[]);
+        match call(&mut vm, "drainPermits", &[]) {
+            Ok(Some(Some(V::I32(i)))) => assert_eq!(i, 2),
+            _ => panic!("drainPermits returned unexpected shape"),
+        }
+        assert_eq!(avail(&mut vm), 0);
+    }
+
+    #[test]
+    fn collections_copy_rotate_replaceall_disjoint_act() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ltest/Op;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "apply",
+                ret: "Ljava/lang/Object;",
+                params: &["Ljava/lang/Object;"],
+                is_virtual: true,
+                regs: 3,
+                ins: 2,
+                outs: 0,
+                // v0 scratch, v1=this, v2=arg: const/4 v0,#0;
+                // return-object v0 — a constant-null operator.
+                insns: vec![0x0012, 0x0011],
+                tries: vec![],
+                lits: &[],
+            }],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let op = vm.instantiate("Ltest/Op;").expect("operator class");
+
+        let mklist = |vm: &mut Vm, vals: &[i32]| -> V {
+            let h = vm.alloc_host("Ljava/util/ArrayList;", crate::value::HostState::List(vec![]));
+            let items: Vec<V> = vals.iter().map(|k| crate::jdk::boxed_integer(vm, *k)).collect();
+            if let Some(crate::value::Obj::Host {
+                state: crate::value::HostState::List(l),
+                ..
+            }) = vm.heap.get_mut(h)
+            {
+                l.extend(items);
+            }
+            V::Ref(h)
+        };
+        let vals = |vm: &Vm, list: V| -> Vec<i32> {
+            if let V::Ref(h) = list {
+                if let Some(crate::value::Obj::Host {
+                    state: crate::value::HostState::List(l),
+                    ..
+                }) = vm.heap.get(h)
+                {
+                    return l
+                        .iter()
+                        .map(|v| match v {
+                            V::Ref(rh) => match crate::jdk::slot_of(vm, *rh) {
+                                Some(V::I32(i)) => i,
+                                _ => -99,
+                            },
+                            _ => -99,
+                        })
+                        .collect();
+                }
+            }
+            vec![]
+        };
+        let call1 = |vm: &mut Vm, name: &str, sig: &str, args: &[V]| {
+            crate::jdk::call(vm, "Ljava/util/Collections;", name, sig, args)
+        };
+
+        // copy: leading elements replaced, tail preserved
+        let dest = mklist(&mut vm, &[0, 0, 0]);
+        let srcl = mklist(&mut vm, &[1, 2]);
+        let _ = call1(&mut vm, "copy", "(Ljava/util/List;Ljava/util/List;)V", &[dest, srcl]);
+        assert_eq!(vals(&vm, dest), vec![1, 2, 0]);
+
+        // rotate: positive distance rotates right, mod-normalized
+        let r = mklist(&mut vm, &[1, 2, 3, 4]);
+        let _ = call1(&mut vm, "rotate", "(Ljava/util/List;I)V", &[r, V::I32(1)]);
+        assert_eq!(vals(&vm, r), vec![4, 1, 2, 3]);
+        let _ = call1(&mut vm, "rotate", "(Ljava/util/List;I)V", &[r, V::I32(-1)]);
+        assert_eq!(vals(&vm, r), vec![1, 2, 3, 4]);
+
+        // replaceAll: the constant-null operator nulls every element
+        let rl = mklist(&mut vm, &[1, 2]);
+        let _ = call1(
+            &mut vm,
+            "replaceAll",
+            "(Ljava/util/List;Ljava/util/function/UnaryOperator;)V",
+            &[rl, V::Ref(op)],
+        );
+        assert_eq!(vals(&vm, rl), vec![-99, -99]);
+
+        // disjoint: true iff no shared element
+        let a = mklist(&mut vm, &[1, 2]);
+        let b = mklist(&mut vm, &[3]);
+        let c = mklist(&mut vm, &[2]);
+        let dj = |vm: &mut Vm, x: V, y: V| match call1(
+            vm,
+            "disjoint",
+            "(Ljava/util/Collection;Ljava/util/Collection;)Z",
+            &[x, y],
+        ) {
+            Ok(Some(Some(V::I32(i)))) => i,
+            _ => -1,
+        };
+        assert_eq!(dj(&mut vm, a, b), 1);
+        assert_eq!(dj(&mut vm, a, c), 0);
+    }
+
+    #[test]
+    fn priority_queue_polls_minimum_under_ordering() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ltest/Cmp;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "compare",
+                ret: "I",
+                params: &["Ljava/lang/Object;", "Ljava/lang/Object;"],
+                is_virtual: true,
+                regs: 4,
+                ins: 3,
+                outs: 0,
+                insns: vec![0x1312, 0x030f], // constant +1
+                tries: vec![],
+                lits: &[],
+            }],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let cmp = vm.instantiate("Ltest/Cmp;").expect("comparator class");
+
+        let pq = V::Ref(vm.alloc_host("Ljava/util/PriorityQueue;", crate::value::HostState::List(vec![])));
+        let boxed: Vec<V> = [3, 1, 2].into_iter().map(|k| crate::jdk::boxed_integer(&mut vm, k)).collect();
+        if let V::Ref(h) = pq {
+            if let Some(crate::value::Obj::Host {
+                state: crate::value::HostState::List(items),
+                ..
+            }) = vm.heap.get_mut(h)
+            {
+                items.extend(boxed);
+            }
+        }
+        let poll = |vm: &mut Vm, q: V| match crate::jdk::call(
+            vm,
+            "Ljava/util/PriorityQueue;",
+            "poll",
+            "()Ljava/lang/Object;",
+            &[q],
+        ) {
+            Ok(Some(Some(V::Ref(r)))) => match crate::jdk::slot_of(vm, r) {
+                Some(V::I32(i)) => i,
+                _ => -1,
+            },
+            _ => -1,
+        };
+        // natural ordering: 1, then 2, then 3 regardless of insertion order
+        assert_eq!(poll(&mut vm, pq), 1);
+        assert_eq!(poll(&mut vm, pq), 2);
+
+        // constant-+1 comparator: nothing is ever "less", so the scan
+        // keeps index 0 — the remaining insertion-order front (3)
+        let custom = V::Ref(vm.alloc_host("Ljava/util/PriorityQueue;", crate::value::HostState::List(vec![])));
+        let boxed2: Vec<V> = [3, 1, 2].into_iter().map(|k| crate::jdk::boxed_integer(&mut vm, k)).collect();
+        if let V::Ref(ch) = custom {
+            pseudo_set(&mut vm, ch, P_TREE_COMPARATOR, V::Ref(cmp));
+            if let Some(crate::value::Obj::Host {
+                state: crate::value::HostState::List(items),
+                ..
+            }) = vm.heap.get_mut(ch)
+            {
+                items.extend(boxed2);
+            }
+        }
+        assert_eq!(poll(&mut vm, custom), 3);
+    }
+
+    #[test]
+    fn treemap_iteration_is_key_sorted_and_comparator_aware() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ltest/Cmp;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "compare",
+                ret: "I",
+                params: &["Ljava/lang/Object;", "Ljava/lang/Object;"],
+                is_virtual: true,
+                regs: 4,
+                ins: 3,
+                outs: 0,
+                insns: vec![0x1312, 0x030f], // constant +1
+                tries: vec![],
+                lits: &[],
+            }],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let cmp = vm.instantiate("Ltest/Cmp;").expect("comparator class");
+
+        let insert = |vm: &mut Vm, map: V, keys: [i32; 3]| {
+            for k in keys {
+                let key = crate::jdk::boxed_integer(vm, k);
+                let _ = crate::jdk::call(
+                    vm,
+                    "Ljava/util/TreeMap;",
+                    "put",
+                    "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;",
+                    &[map, key, key],
+                );
+            }
+        };
+        let keyset_order = |vm: &mut Vm, map: V| -> Vec<i32> {
+            let ks = crate::jdk::call(
+                vm,
+                "Ljava/util/TreeMap;",
+                "keySet",
+                "()Ljava/util/Set;",
+                &[map],
+            );
+            let Some(Some(V::Ref(kh))) = ks.ok().flatten() else {
+                return vec![];
+            };
+            match vm.heap.get(kh) {
+                Some(crate::value::Obj::Host {
+                    state: crate::value::HostState::List(items),
+                    ..
+                }) => items
+                    .iter()
+                    .map(|v| match v {
+                        V::Ref(rh) => match crate::jdk::slot_of(vm, *rh) {
+                            Some(V::I32(i)) => i,
+                            _ => -1,
+                        },
+                        V::I32(i) => *i,
+                        _ => -1,
+                    })
+                    .collect(),
+                _ => vec![],
+            }
+        };
+
+        // natural TreeMap: insert 2,1,3 — iteration must be 1,2,3
+        let plain = V::Ref(vm.alloc_host("Ljava/util/TreeMap;", crate::value::HostState::Map(vec![])));
+        insert(&mut vm, plain, [2, 1, 3]);
+        assert_eq!(keyset_order(&mut vm, plain), vec![1, 2, 3]);
+
+        // comparator TreeMap: constant +1 never swaps — insertion order
+        // 2,1,3 is preserved, observably different from natural
+        let custom = V::Ref(vm.alloc_host("Ljava/util/TreeMap;", crate::value::HostState::Map(vec![])));
+        if let V::Ref(ch) = custom {
+            pseudo_set(&mut vm, ch, P_TREE_COMPARATOR, V::Ref(cmp));
+        }
+        insert(&mut vm, custom, [2, 1, 3]);
+        assert_eq!(keyset_order(&mut vm, custom), vec![2, 1, 3]);
+
+        // comparator() round-trips the stored comparator
+        let back = crate::jdk::call(
+            &mut vm,
+            "Ljava/util/TreeMap;",
+            "comparator",
+            "()Ljava/util/Comparator;",
+            &[custom],
+        );
+        assert_eq!(back.ok().flatten(), Some(Some(V::Ref(cmp))));
+    }
+
     #[test]
     fn drain_park_returns_in_place_inside_run_blocking() {
         let (bytes, _ix) = build(&[C {

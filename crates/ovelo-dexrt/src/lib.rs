@@ -794,6 +794,14 @@ pub struct Vm {
     /// conservative scan only covers (sp - slack)..base instead of
     /// the whole 64MiB reservation.
     pub(crate) worker_stack_sp: HashMap<u32, usize>,
+    /// Resume generation per worker runnable — bumped every time its
+    /// coroutine actually executes. While a coroutine is suspended its
+    /// stack memory cannot change, so the conservative-scan root set is
+    /// stable until the next resume and can be cached per generation.
+    pub(crate) worker_resume_gen: HashMap<u32, u64>,
+    /// Cached conservative-scan roots per worker runnable, keyed by the
+    /// resume generation they were captured at.
+    pub(crate) worker_scan_cache: HashMap<u32, (u64, Vec<u32>)>,
     /// Runnable -> its live coroutine yielder while the activation is
     /// suspended or executing.
     pub(crate) worker_yielders: HashMap<u32, usize>,
@@ -1460,6 +1468,8 @@ impl Vm {
             worker_coroutines: HashMap::new(),
             worker_stack_ranges: HashMap::new(),
             worker_stack_sp: HashMap::new(),
+            worker_resume_gen: HashMap::new(),
+            worker_scan_cache: HashMap::new(),
             worker_yielders: HashMap::new(),
             coroutine_sleepers: HashMap::new(),
             coroutine_ready: hashbrown::HashSet::new(),
@@ -1551,6 +1561,12 @@ impl Vm {
         for p in declared {
             self.granted_permissions.insert(p.clone());
         }
+    }
+
+    /// Whether any foreground/started service is still keeping the
+    /// application process alive after its last activity finishes.
+    pub fn has_started_services(&self) -> bool {
+        !self.service_started.is_empty()
     }
 
     /// Merge another DEX (classes2.dex, …) into the shared index space.
@@ -2102,7 +2118,7 @@ impl Vm {
                     let Ok(mid) = d.method(m.method_idx) else {
                         continue;
                     };
-                    if d.string(mid.name_idx).map(|n| n == name).unwrap_or(false)
+                    if d.string_rc(mid.name_idx).map(|n| &*n == name).unwrap_or(false)
                         && proto_sig(d, mid.proto_idx as u32)
                             .map(|s| s == proto_desc)
                             .unwrap_or(false)
@@ -2420,7 +2436,7 @@ impl Vm {
                     let Ok(mid) = d.method(m.method_idx) else {
                         continue;
                     };
-                    if d.string(mid.name_idx).ok().as_deref() != Some("<init>") {
+                    if d.string_rc(mid.name_idx).ok().as_deref() != Some("<init>") {
                         continue;
                     }
                     let params: Vec<String> = d
@@ -2566,11 +2582,11 @@ impl Vm {
                     let Ok(mid) = d.method(m.method_idx) else {
                         continue;
                     };
-                    match d.string(mid.name_idx) {
-                        Ok(n) if n == "inflate" => inflate = true,
-                        Ok(n) if n == "isAutoMirrored" => mirrored = true,
-                        Ok(n) if n == "canApplyTheme" => theme = true,
-                        Ok(n) if n == "isRunning" || n == "start" || n == "stop" => {
+                    match d.string_rc(mid.name_idx) {
+                        Ok(n) if &*n == "inflate" => inflate = true,
+                        Ok(n) if &*n == "isAutoMirrored" => mirrored = true,
+                        Ok(n) if &*n == "canApplyTheme" => theme = true,
+                        Ok(n) if &*n == "isRunning" || &*n == "start" || &*n == "stop" => {
                             animatable = true
                         }
                         _ => {}
@@ -3608,8 +3624,24 @@ impl Vm {
         // recycle live memory, so both halves of every word count —
         // the V::Ref(u32) payload's offset inside its enum cell is
         // layout-dependent.
+        let precise_len = roots.len();
+        let mut scan_roots: Vec<u32> = Vec::new();
         let heap_len = self.heap.len();
+        let scan_loop_start = std::time::Instant::now();
+        let mut scanned_fresh = 0usize;
         for (r, (start, end)) in self.worker_stack_ranges.clone() {
+            // Cache per resume generation: a suspended coroutine's stack
+            // memory cannot change, so its scan result is stable until
+            // it resumes. Parked coroutines — the overwhelming majority
+            // in idle workloads — cost nothing after their first scan.
+            let gen = self.worker_resume_gen.get(&r).copied().unwrap_or(0);
+            if let Some((cached_gen, cached)) = self.worker_scan_cache.get(&r) {
+                if *cached_gen == gen {
+                    scan_roots.extend(cached.iter().copied());
+                    continue;
+                }
+            }
+            scanned_fresh += 1;
             // Narrow to the used region: frames grow down from base, so
             // nothing below the yield-time SP (minus slack for the
             // yielder machinery's own frames) can hold live refs.
@@ -3622,6 +3654,7 @@ impl Vm {
             let bytes = end - start;
             let words = bytes / 8;
             let base = start as *const usize;
+            let mut mine: Vec<u32> = Vec::new();
             for wi in 0..words {
                 // SAFETY: the range covers the live Vec backing store,
                 // committed zero-filled memory owned by the suspended coroutine.
@@ -3630,13 +3663,75 @@ impl Vm {
                 for half in [w & 0xffff_ffff, w >> 32] {
                     // Handles are slot index + 1: valid range 1..=len.
                     if half != 0 && half <= heap_len {
-                        roots.push(half as u32);
+                        mine.push(half as u32);
                     }
                 }
             }
+            scan_roots.extend(mine.iter().copied());
+            self.worker_scan_cache.insert(r, (gen, mine));
         }
+        if crate::dbg_flag("OVELO_MEMDBG") {
+            eprintln!(
+                "[gc-scan] fresh={scanned_fresh} cached={} scan_ms={:.2}",
+                self.worker_stack_ranges.len() - scanned_fresh,
+                scan_loop_start.elapsed().as_secs_f64() * 1000.0
+            );
+        }
+        if crate::dbg_flag("OVELO_GCPAIRS") {
+            // Measure conservative-scan false pinning: reachability from
+            // precise roots alone vs with the scan roots added. Handles
+            // are dense small integers, so any loop counter or index in
+            // a suspended frame can pin a random slot.
+            let precise_reach = self.heap.count_reachable(roots.iter().copied());
+            let total_reach = self
+                .heap
+                .count_reachable(roots.iter().copied().chain(scan_roots.iter().copied()));
+            eprintln!(
+                "[gcpairs] precise={precise_reach} with_scan={total_reach} scan_roots={} pinned_extra={}",
+                scan_roots.len(),
+                total_reach.saturating_sub(precise_reach)
+            );
+            let _ = precise_len;
+        }
+        roots.extend(scan_roots);
         roots.extend(extra_roots);
+        // OVELO_GCFREED: profile the churn — which classes the sweep is
+        // about to reclaim. Diffing live handles across the collect is
+        // the only way to see the garbage mix; live censuses can't
+        // distinguish allocation hot spots from retained state.
+        let pre: Option<std::collections::HashMap<u32, String>> =
+            if crate::dbg_flag("OVELO_GCFREED") {
+                let mut m = std::collections::HashMap::new();
+                for h in self.heap.live_handles() {
+                    let d = match self.heap.get(h) {
+                        Some(Obj::Host { desc, .. }) => desc.clone(),
+                        Some(Obj::Instance { class_idx, .. }) => self
+                            .type_desc_of(*class_idx)
+                            .unwrap_or_else(|_| "?".into()),
+                        Some(Obj::Array { .. }) => "[array]".into(),
+                        Some(Obj::Str(_)) => "[str]".into(),
+                        _ => continue,
+                    };
+                    m.insert(h, d);
+                }
+                Some(m)
+            } else {
+                None
+            };
         let freed = self.heap.collect(roots);
+        if let Some(pre) = pre {
+            let mut counts: std::collections::HashMap<String, usize> =
+                std::collections::HashMap::new();
+            for (h, d) in pre {
+                if self.heap.get(h).is_none() {
+                    *counts.entry(d).or_insert(0) += 1;
+                }
+            }
+            let mut v: Vec<_> = counts.into_iter().collect();
+            v.sort_by_key(|(_, c)| std::cmp::Reverse(*c));
+            v.truncate(12);
+            eprintln!("[gcfreed] freed={freed} top: {v:?}");
+        }
         // Evict bookkeeping for objects this collect just reclaimed —
         // keeps the maps bounded and stops dead entries pointing at
         // recycled handles.
@@ -3646,8 +3741,13 @@ impl Vm {
         self.throw_sites.retain(|h, _| self.heap.get(*h).is_some());
         self.unpark_permits.retain(|h| self.heap.get(*h).is_some());
         self.int_intern.retain(|_, h| self.heap.get(*h).is_some());
-        // Next collection when the heap grows another ~50%.
-        self.gc_mark = (self.heap.len() * 3 / 2).max(65_536);
+        // Next collection when occupied slots (live + uncollected
+        // garbage) grow ~50% over the post-collect live footprint.
+        // Keying off len instead — a never-shrinking high-water mark —
+        // let garbage accumulate proportional to the worst churn peak
+        // rather than the live set, because freed slots are recycled
+        // without len ever growing again.
+        self.gc_mark = (self.heap.occupied() * 3 / 2).max(16_384);
         if crate::dbg_flag("OVELO_MEMDBG") {
             eprintln!(
                 "[gc] freed {freed} slots={} mark={} scan_ms={:.1}",
@@ -4556,6 +4656,31 @@ impl Vm {
     }
 
     /// Independent popup/dialog roots pending above the activity content.
+    /// Per-tick fallback frame sweep over popup/dialog roots: dialog
+    /// content inflates asynchronously AFTER layout_dialog_root runs, so
+    /// late-attaching children never got frames (cont.271). Repeating the
+    /// sweep each refresh tick gives eventual consistency; it no-ops on
+    /// nodes the proper layout machinery already framed.
+    pub fn sweep_popup_frames(&mut self) {
+        let roots = self.view_roots.clone();
+        let mut changed = false;
+        for r in roots {
+            if jdk::view::ensure_subtree_frames(self, r) {
+                changed = true;
+            }
+        }
+        // frame_set is gen-silent: without this bump the materializer's
+        // short-circuit never re-scans after the sweep fills frames, and
+        // the dialog only appears several seconds later when some
+        // unrelated mutation happens to bump the gens (the multi-second
+        // render delay of cont.273).
+        if changed {
+            self.draw_gen = self.draw_gen.wrapping_add(1);
+        }
+    }
+
+    /// Handles of the popup/overlay view roots (notification panels,
+    /// dialog content) that draw outside the main window hierarchy.
     pub fn popup_view_roots(&self) -> Vec<u32> {
         self.view_roots
             .iter()
@@ -9438,6 +9563,31 @@ impl Vm {
             .map(|i| i.offset as usize)
             .unwrap_or(pc + 1);
         let op = ins.opcode;
+        if crate::dbg_flag("OVELO_ITRACE") {
+            thread_local! {
+                static IFLT: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+                static IMATCH: std::cell::RefCell<std::collections::HashMap<usize, bool>> = std::cell::RefCell::new(std::collections::HashMap::new());
+            }
+            let midx_key = fr.loc.midx as usize;
+            let m = IMATCH.with(|c| {
+                if let Some(v) = c.borrow().get(&midx_key) {
+                    return *v;
+                }
+                let md = self.describe_method(fr.loc.midx);
+                let v = IFLT.with(|f| {
+                    let mut fm = f.borrow_mut();
+                    if fm.is_none() {
+                        *fm = Some(std::env::var("OVELO_ITRACE").unwrap_or_default());
+                    }
+                    fm.as_ref().is_some_and(|s| s.split(',').any(|p| md.contains(p.trim())))
+                });
+                c.borrow_mut().insert(midx_key, v);
+                v
+            });
+            if m {
+                eprintln!("[itrace] {:x} op{:02x} r{:?}", pc, op, ins.regs);
+            }
+        }
         let regs = &ins.regs;
         let r = |i: usize| Self::reg(fr, regs.get(i).copied().unwrap_or(0) as usize);
         // Instruction indexes are dex-local; `di` is the frame's dex.
@@ -10724,11 +10874,105 @@ mod tests {
 
     use ovelo_dex::testdex::*;
 
+    // Regression test for the render-delay fix (#485): when the popup
+    // frame sweep assigns frames it must bump draw_gen so the
+    // materializer's short-circuit re-scans on the next tick — silently
+    // assigned frames never reached the screen for seconds (cont.273).
+    // Equally: a no-change sweep must NOT bump (per-tick re-materialize
+    // would spin a core).
+    #[test]
+    fn sweep_popup_frames_bumps_draw_gen_only_on_change() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Landroid/view/View;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let parent = vm.alloc_instance_raw("Landroid/view/View;").unwrap();
+        let child = vm.alloc_instance_raw("Landroid/view/View;").unwrap();
+        jdk::view::build_unframed_pair(&mut vm, parent, child);
+        vm.view_roots.push(parent);
+
+        let before = vm.draw_gen;
+        vm.sweep_popup_frames();
+        assert!(
+            vm.draw_gen != before,
+            "sweep that assigns frames must signal re-materialize"
+        );
+        let settled = vm.draw_gen;
+        vm.sweep_popup_frames();
+        assert_eq!(
+            vm.draw_gen, settled,
+            "idempotent sweep must not bump — steady state stays quiet"
+        );
+    }
+
     // Regression test for the int_intern retention fix: interning
     // dedups live boxing but must not retain — an unreferenced interned
     // integer collects and its table entry is evicted (measured leak:
     // 10,810 interned integers = 64% of the post-collect live heap on
     // tasks.org idle).
+    // count_reachable powers the scan-pinning measurement: a root set
+    // that references an object chain counts exactly the reachable
+    // objects, and dropping the root drops the count.
+    #[test]
+    fn count_reachable_reflects_rootedness() {
+        let c = cls("LT;", vec![]);
+        let (bytes, _ix) = build(&[c]);
+        let mut v = vm(bytes);
+        let inner = v.alloc_host("Ljava/lang/Object;", crate::value::HostState::Empty);
+        let outer = v.alloc_host(
+            "Ljava/lang/Object;",
+            crate::value::HostState::Slot(V::Ref(inner)),
+        );
+        let _noise = v.alloc_host("Ljava/lang/Object;", crate::value::HostState::Empty);
+        let rooted = v.heap.count_reachable([outer]);
+        let unrooted = v.heap.count_reachable([]);
+        assert!(
+            rooted >= 2,
+            "outer+inner reachable through the slot: {rooted}"
+        );
+        assert!(
+            rooted > unrooted,
+            "unrooted noise must not count: rooted={rooted} unrooted={unrooted}"
+        );
+    }
+
+    // The collection trigger must key off occupied slots (live +
+    // uncollected garbage), not the never-shrinking slot-array
+    // high-water mark: freed slots are recycled without len growing, so
+    // a len-keyed mark lets garbage accumulate proportional to the worst
+    // churn peak instead of the live footprint.
+    #[test]
+    fn gc_mark_tracks_occupied_not_highwater_len() {
+        let c = cls("LT;", vec![]);
+        let (bytes, _ix) = build(&[c]);
+        let mut v = vm(bytes);
+        // Churn 30k temporaries, then keep only a handful live.
+        for _ in 0..30_000 {
+            v.alloc_host("Ljava/lang/Object;", crate::value::HostState::Empty);
+        }
+        let keep: Vec<u32> = (0..10)
+            .map(|_| v.alloc_host("Ljava/lang/Object;", crate::value::HostState::Empty))
+            .collect();
+        let freed = v.collect_garbage(&mut keep.iter().copied());
+        assert!(freed > 20_000, "temporaries must be swept: {freed}");
+        let len = v.heap.len();
+        let occupied = v.heap.occupied();
+        assert!(occupied < 1_000, "live footprint small: {occupied}");
+        assert!(
+            v.gc_mark < len,
+            "mark {} must track occupied (~{}), not high-water len {}",
+            v.gc_mark,
+            occupied * 3 / 2,
+            len
+        );
+    }
+
     #[test]
     fn gc_evicts_dead_int_intern_entries() {
         let c = cls("LT;", vec![]);
@@ -10794,6 +11038,70 @@ mod tests {
             v.heap.get(h).is_none(),
             "unreferenced object must collect once the scan range is gone"
         );
+    }
+
+    // Scan-result caching: a suspended coroutine's roots are cached per
+    // resume generation — the cached set is reused while the generation
+    // is unchanged and recomputed after a bump, so references written by
+    // a fresh activation are never missed.
+    #[test]
+    fn gc_scan_cache_invalidates_on_resume_generation() {
+        let c = cls("LT;", vec![]);
+        let (bytes, _ix) = build(&[c]);
+        let mut v = vm(bytes);
+        let h1 = v.heap.alloc(Obj::Array {
+            elem: "B".into(),
+            data: vec![V::I32(1)],
+        });
+        let h2 = v.heap.alloc(Obj::Array {
+            elem: "B".into(),
+            data: vec![V::I32(2)],
+        });
+        let mut mem = vec![0u128; 8];
+        // SAFETY: memory layout reinterpretation of the test buffer itself.
+        #[allow(unsafe_code)]
+        let bytes = unsafe {
+            std::slice::from_raw_parts_mut(mem.as_mut_ptr() as *mut u8, mem.len() * 16)
+        };
+        bytes[4..8].copy_from_slice(&(h1 as u32).to_le_bytes());
+        let start = mem.as_ptr() as usize;
+        v.worker_stack_ranges.insert(999999, (start, start + mem.len() * 16));
+
+        // First scan at generation 0: h1 rooted, cache populated. h2 is
+        // not yet embedded anywhere — keep it alive through an extra
+        // root or the first sweep reclaims it before the test starts.
+        v.collect_garbage(&mut std::iter::once(h2));
+        assert!(v.heap.get(h1).is_some(), "h1 must survive the first scan");
+        assert!(v.worker_scan_cache.contains_key(&999999));
+
+        // The coroutine "runs again": memory contents change — h1's word
+        // is overwritten, h2's appears.
+        bytes[4..8].copy_from_slice(&0u32.to_le_bytes());
+        bytes[64..68].copy_from_slice(&(h2 as u32).to_le_bytes());
+
+        // Without a generation bump the cached roots are reused: h2 is
+        // not yet scan-rooted (it can still be kept by other roots, so
+        // only assert h1 stays pinned by the stale cache).
+        v.collect_garbage(&mut std::iter::once(h2));
+        assert!(
+            v.heap.get(h1).is_some(),
+            "stale cache still pins h1 — proves the cache is in use"
+        );
+
+        // After the resume generation bumps, the rescan must root h2 and
+        // release h1.
+        v.worker_resume_gen.insert(999999, 1);
+        v.collect_garbage(&mut std::iter::empty());
+        assert!(
+            v.heap.get(h2).is_some(),
+            "post-resume scan must root the newly written reference"
+        );
+        assert!(
+            v.heap.get(h1).is_none(),
+            "stale reference must collect once the cache invalidates"
+        );
+        v.worker_stack_ranges.remove(&999999);
+        let _keep = mem.as_ptr();
     }
 
     fn vm(bytes: Vec<u8>) -> Vm {

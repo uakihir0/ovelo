@@ -1072,6 +1072,8 @@ pub(crate) fn run_on_worker(
     }
     let mut co = vm.worker_coroutines.remove(&r).expect("worker coroutine");
     let resumed = co.resume((vm as *mut Vm, r));
+    // The coroutine executed — invalidate its cached scan roots.
+    *vm.worker_resume_gen.entry(r).or_insert(0) += 1;
     let v = match resumed {
         corosensei::CoroutineResult::Yield(()) => {
             let due = vm.sleep_until.get(&r).copied().unwrap_or(0);
@@ -1082,6 +1084,8 @@ pub(crate) fn run_on_worker(
         corosensei::CoroutineResult::Return(out) => {
             vm.worker_stack_ranges.remove(&r);
             vm.worker_stack_sp.remove(&r);
+            vm.worker_resume_gen.remove(&r);
+            vm.worker_scan_cache.remove(&r);
             if let Some(waiting) = vm.worker_waiters.remove(&r) {
                 for on_main in waiting {
                     vm.pending_runnables.push_back((r, on_main));
@@ -2339,6 +2343,17 @@ pub(crate) fn class_of(vm: &Vm, v: V) -> String {
         V::F32(_) => "F".into(),
         V::F64(_) => "D".into(),
     }
+}
+
+/// Whether a class descriptor names the compose view host. Exact match
+/// on `AndroidComposeView` covers unobfuscated apps; R8-renamed classes
+/// keep their package in practice (orgzly: `Landroidx/compose/ui/platform/j;`
+/// style), so the widened package match keeps compose integration working
+/// for obfuscated apps. Within that package the compose view host is the
+/// only view-like ancestor hit-test walks encounter, so over-matching is
+/// not a practical risk. See investigating.md cont.265.
+pub(crate) fn is_compose_view_desc(desc: &str) -> bool {
+    desc.contains("AndroidComposeView") || desc.contains("androidx/compose/ui/platform/")
 }
 
 // ---------------------------------------------------------------------

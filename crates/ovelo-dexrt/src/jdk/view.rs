@@ -184,6 +184,10 @@ const P_NAV_LISTENER: u32 = u32::MAX - 953;
 const P_NAV_ICON: u32 = u32::MAX - 954;
 const P_POPUP_MENU_OWNER: u32 = u32::MAX - 955;
 const P_POPUP_ANCHOR: u32 = u32::MAX - 956;
+/// Pseudo key: marks a view as part of the actionbar tab strip, and on
+/// the strip row carries no data — the row's P_POPUP_OWNER is the
+/// ActionBar host object and P_POPUP_POS the tab index.
+const P_TAB_STRIP: u32 = u32::MAX - 957;
 
 /// Backing store key on a dex menu object (`Obj::Instance` — e.g.
 /// androidx `MenuBuilder`): the item list lives on a lazily-minted host
@@ -373,6 +377,9 @@ const P_ME_DOWN_TIME: u32 = u32::MAX - 60;
 const P_ME_EVENT_TIME: u32 = u32::MAX - 61;
 const P_ME_RAWX: u32 = u32::MAX - 62;
 const P_ME_RAWY: u32 = u32::MAX - 63;
+const P_VT_SAMPLES: u32 = u32::MAX - 1401;
+const P_VT_VX: u32 = u32::MAX - 1402;
+const P_VT_VY: u32 = u32::MAX - 1403;
 
 /// Lazily mint a per-view `ViewTreeObserver` — guests register
 /// `OnGlobalLayoutListener`s on it; `fire_global_layout` (called from
@@ -2629,6 +2636,12 @@ const P_ITEM_SELECTED_LISTENER: u32 = u32::MAX - 1031;
 /// the row's ON/OFF state label view.
 pub(crate) const P_PREFERENCE_KEY: u32 = u32::MAX - 1032;
 pub(crate) const P_PREFERENCE_STATE_VIEW: u32 = u32::MAX - 1033;
+/// Notification content captured from Notification$Builder and the
+/// synthetic status-bar-style overlay generated for it.
+pub(crate) const P_NOTIF_TITLE: u32 = u32::MAX - 1035;
+pub(crate) const P_NOTIF_TEXT: u32 = u32::MAX - 1036;
+pub(crate) const P_NOTIF_ACTIONS: u32 = u32::MAX - 1037;
+pub(crate) const P_NOTIF_ID: u32 = u32::MAX - 1038;
 pub(crate) const P_LP_WIDTH: u32 = u32::MAX - 813;
 pub(crate) const P_LP_HEIGHT: u32 = u32::MAX - 814;
 const P_LP_WEIGHT: u32 = u32::MAX - 815;
@@ -3623,6 +3636,11 @@ pub(crate) fn call(
                     }
                 }
                 list_popup_dismiss(vm, popup);
+            } else if owner_desc.contains("ActionBar") {
+                // Tab strip row tap: run the ActionBar selection
+                // lifecycle (unselect/select listener calls plus the
+                // fragment transaction commit).
+                super::android::actionbar_select_tab(vm, popup, pos);
             } else if let V::Ref(listener) = lpw_field(vm, popup, "listener") {
                 if listener != 0 {
                     let _ = vm.call_virtual(
@@ -3825,6 +3843,91 @@ pub(crate) fn call(
         }
         // ---------- MotionEvent ----------
         "<init>" if class == "Landroid/view/MotionEvent;" || class == "Landroid/view/KeyEvent;" => {
+            Some(None)
+        }
+        // ---------- VelocityTracker ----------
+        // Real sample tracking + finite-difference velocity: the bare
+        // stub made every velocity zero, killing fling detection and
+        // velocity-gated swipe gestures (top of the post-#487 stub
+        // census — 70 addMovement hits in one counter session).
+        "obtain" if class == "Landroid/view/VelocityTracker;" => {
+            let h = vm.alloc_host("Landroid/view/VelocityTracker;", HostState::Empty);
+            Some(Some(V::Ref(h)))
+        }
+        "<init>" if class == "Landroid/view/VelocityTracker;" => Some(None),
+        "addMovement" if class == "Landroid/view/VelocityTracker;" => {
+            if let Some(V::Ref(ev)) = args.get(1).copied() {
+                let x = pseudo_get(vm, ev, P_ME_X).unwrap_or(V::F32(0.0));
+                let y = pseudo_get(vm, ev, P_ME_Y).unwrap_or(V::F32(0.0));
+                let t = pseudo_get(vm, ev, P_ME_EVENT_TIME).unwrap_or(V::I64(now_ms()));
+                let arr = match pseudo_get(vm, this, P_VT_SAMPLES) {
+                    Some(V::Ref(a)) if a != 0 => a,
+                    _ => {
+                        let a = vm.heap.alloc(Obj::Array {
+                            elem: "F".to_string(),
+                            data: Vec::new(),
+                        });
+                        pseudo_set(vm, this, P_VT_SAMPLES, V::Ref(a));
+                        a
+                    }
+                };
+                if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(arr) {
+                    data.push(x);
+                    data.push(y);
+                    data.push(t);
+                    // keep the newest 20 triples
+                    while data.len() > 60 {
+                        data.drain(0..3);
+                    }
+                }
+            }
+            Some(None)
+        }
+        "computeVelocity" if class == "Landroid/view/VelocityTracker;" => {
+            let units = f64v(args.get(1).copied().unwrap_or(V::I32(1000)));
+            let maxv = args.get(2).map(|v| f64v(*v)).unwrap_or(f64::MAX);
+            let mut vx = 0f64;
+            let mut vy = 0f64;
+            if let Some(V::Ref(arr)) = pseudo_get(vm, this, P_VT_SAMPLES) {
+                if let Some(Obj::Array { data, .. }) = vm.heap.get(arr) {
+                    if data.len() >= 6 {
+                        // window: samples within 100ms of the newest
+                        let n = data.len();
+                        let newest_t = i64v(data[n - 1]);
+                        let mut first = 0usize;
+                        for i in (0..n / 3).rev() {
+                            if newest_t - i64v(data[i * 3 + 2]) > 100 {
+                                first = (i + 1).min(n / 3 - 1);
+                                break;
+                            }
+                        }
+                        let li = n / 3 - 1;
+                        let dt = (i64v(data[li * 3 + 2]) - i64v(data[first * 3 + 2])) as f64;
+                        if dt > 0.0 {
+                            vx = (f64v(data[li * 3]) - f64v(data[first * 3])) / dt * units;
+                            vy = (f64v(data[li * 3 + 1]) - f64v(data[first * 3 + 1])) / dt * units;
+                            vx = vx.clamp(-maxv, maxv);
+                            vy = vy.clamp(-maxv, maxv);
+                        }
+                    }
+                }
+            }
+            pseudo_set(vm, this, P_VT_VX, V::F32(vx as f32));
+            pseudo_set(vm, this, P_VT_VY, V::F32(vy as f32));
+            Some(None)
+        }
+        "getXVelocity" | "getYVelocity" if class == "Landroid/view/VelocityTracker;" => {
+            let key = if name == "getXVelocity" { P_VT_VX } else { P_VT_VY };
+            Some(Some(pseudo_get(vm, this, key).unwrap_or(V::F32(0.0))))
+        }
+        "clear" | "recycle" if class == "Landroid/view/VelocityTracker;" => {
+            if let Some(V::Ref(arr)) = pseudo_get(vm, this, P_VT_SAMPLES) {
+                if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(arr) {
+                    data.clear();
+                }
+            }
+            pseudo_set(vm, this, P_VT_VX, V::F32(0.0));
+            pseudo_set(vm, this, P_VT_VY, V::F32(0.0));
             Some(None)
         }
         // ---------- KeyEvent ----------
@@ -6191,6 +6294,31 @@ pub(crate) fn call(
                     return Err(e);
                 }
                 grid_child_width_fixup(vm, this);
+                // ConstraintLayout's dex solver can collapse 0dp text
+                // children when a wrap-content compound control has no
+                // usable intrinsic widget width. Keep the parent's inner
+                // width as a conservative fallback: long text is already
+                // ellipsized by the view, while zero width makes the row
+                // completely unreadable (Fossify Clock alarm rows).
+                if class_of(vm, V::Ref(this)).contains("ConstraintLayout") {
+                    let inner_w = (r - l).max(0);
+                    for child in children(vm, this) {
+                        let V::Ref(ch) = child else { continue };
+                        let cd = class_of(vm, V::Ref(ch));
+                        if !cd.contains("TextView") && !vm.extends_named(&cd, "TextView") {
+                            continue;
+                        }
+                        let (cl, ct, cr, cb) = (
+                            pint(vm, ch, P_LEFT),
+                            pint(vm, ch, P_TOP),
+                            pint(vm, ch, P_RIGHT),
+                            pint(vm, ch, P_BOTTOM),
+                        );
+                        if cr == cl && cb > ct && inner_w > 0 {
+                            frame_set(vm, ch, cl, ct, cl + inner_w, cb);
+                        }
+                    }
+                }
                 // AOSP clears PFLAG_LAYOUT_REQUESTED once the view is laid out.
                 pseudo_set(vm, this, P_LAYOUT_REQ, V::I32(0));
             } else {
@@ -9701,7 +9829,14 @@ fn measure_child(
     // preserve its essential measurement contract or the content root is
     // measured full-height and its bottom-constrained controls land below
     // the window (Music Player's tab bar did exactly that).
+    // AndroidX may already have reduced the offered spec before calling
+    // measureChildWithMargins; subtract the bar only when the offer still
+    // spans the parent's own incoming measure height. Otherwise the
+    // reduction is applied twice and bottom-aligned content becomes
+    // unreachable (Fossify Clock's tabs sat one app-bar height low).
     if lp_h == -1 && vm.extends_named(&class_of(vm, V::Ref(parent)), "CoordinatorLayout") {
+        let parent_measure_h = pint(vm, parent, P_MEAS_H) & 0x00FF_FFFF;
+        let offered_h = spec_size(Some(V::I32(ph)));
         let mut prior_bar_h = 0;
         for sibling in children(vm, parent) {
             let V::Ref(sh) = sibling else { continue };
@@ -9721,7 +9856,7 @@ fn measure_child(
                 prior_bar_h = prior_bar_h.max(mh);
             }
         }
-        if prior_bar_h > 0 {
+        if prior_bar_h > 0 && offered_h >= parent_measure_h {
             h_used = h_used.max(prior_bar_h);
         }
     }
@@ -12891,6 +13026,13 @@ pub(crate) fn dispatch_touch(
     fn collect_hits(vm: &Vm, h: u32, x: i32, y: i32, ox: i32, oy: i32, out: &mut Vec<u32>) {
         // AOSP: INVISIBLE/GONE views can't receive touches.
         if pint(vm, h, P_VIS) != 0 {
+            if crate::dbg_flag("OVELO_TOUCHDBG") {
+                eprintln!(
+                    "[touchdbg]   reject h{h} {} vis={}",
+                    vm.dbg_class_of(h),
+                    pint(vm, h, P_VIS)
+                );
+            }
             return;
         }
         let tx = f64v(pseudo_get(vm, h, P_TRANSX).unwrap_or(V::F32(0.0))) as i32;
@@ -12907,6 +13049,12 @@ pub(crate) fn dispatch_touch(
         }
         let inside = x >= l && x < r && y >= t && y < b;
         if !inside && r > l && b > t {
+            if crate::dbg_flag("OVELO_TOUCHDBG") {
+                eprintln!(
+                    "[touchdbg]   skip h{h} {} outside {l},{t},{r},{b}",
+                    vm.dbg_class_of(h)
+                );
+            }
             return;
         }
         // Later children draw on top. Collect every overlapping branch rather
@@ -13087,7 +13235,7 @@ pub(crate) fn dispatch_touch(
                     for hit in hits.iter().copied() {
                         let mut cur_pref = hit;
                         for _ in 0..32 {
-                            if class_of(vm, V::Ref(cur_pref)).contains("AndroidComposeView") {
+                            if crate::jdk::is_compose_view_desc(&class_of(vm, V::Ref(cur_pref))) {
                                 break;
                             }
                             let interactive = interactive_view(vm, cur_pref);
@@ -13114,7 +13262,7 @@ pub(crate) fn dispatch_touch(
                 let mut composed = v;
                 let mut cur = v;
                 for _ in 0..32 {
-                    if class_of(vm, V::Ref(cur)).contains("AndroidComposeView") {
+                    if crate::jdk::is_compose_view_desc(&class_of(vm, V::Ref(cur))) {
                         composed = cur;
                         break;
                     }
@@ -14072,13 +14220,23 @@ pub(crate) fn dispatch_key(
     }
 
     let mut ime_view = 0;
-    for root in key_scan_roots(vm).iter().rev() {
-        if matches!(pseudo_get(vm, *root, P_PARENT), Some(V::Ref(p)) if p != 0) {
-            continue;
-        }
-        if let Some(v) = input_view(vm, *root, 0) {
-            ime_view = v;
-            break;
+    // Text input belongs to the FOCUSED editor's connection. The bare
+    // root scan below grabs the first input-capable view in scan order —
+    // and every TextView (including toolbar menu items) exposes
+    // onCreateInputConnection, so a focused EditText in a dialog lost
+    // every keystroke to a stray menu item (keepassdx vault creation).
+    if let Some(fe) = focused_edit {
+        ime_view = input_view(vm, fe, 0).unwrap_or(fe);
+    }
+    if ime_view == 0 {
+        for root in key_scan_roots(vm).iter().rev() {
+            if matches!(pseudo_get(vm, *root, P_PARENT), Some(V::Ref(p)) if p != 0) {
+                continue;
+            }
+            if let Some(v) = input_view(vm, *root, 0) {
+                ime_view = v;
+                break;
+            }
         }
     }
     if ime_view != 0 {
@@ -15375,6 +15533,66 @@ fn ensure_legacy_action_chrome(vm: &mut Vm, activity: u32, ab: u32) {
         pseudo_set(vm, tv, P_TEXT_DISPLAY, text);
         frame_set(vm, tv, text_x, 5, vm.window_size.0 - 120, 29);
         pseudo_set(vm, tv, P_LAYOUT_DONE, V::I32(1));
+    }
+
+    // Tab strip: when the activity's ActionBar carries tabs, render one
+    // row per tab along the bottom of the bar. Rows are clickable and
+    // drive the selection lifecycle through the popup-owner click arm.
+    for c in children(vm, ab) {
+        if let V::Ref(ch) = c {
+            if pseudo_get(vm, ch, P_TAB_STRIP).is_some() {
+                detach(vm, ab, c, false);
+            }
+        }
+    }
+    let bar_obj = vm.heap.live_handles().into_iter().find(|h| {
+        class_of(vm, V::Ref(*h)) == "Landroid/app/ActionBar;"
+            && pseudo_get(vm, *h, P_ACTIONBAR_ACTIVITY) == Some(V::Ref(activity))
+    });
+    if let Some(bar) = bar_obj {
+        let tabs = super::android::actionbar_tabs(vm, bar);
+        if !tabs.is_empty() {
+            let selected = pseudo_get(vm, bar, super::android::P_AB_SELECTED)
+                .map(i32v)
+                .unwrap_or(0);
+            let n = tabs.len() as i32;
+            let ww = vm.window_size.0;
+            let row_w = ((ww - text_x - 8) / n.max(1)).max(48);
+            for (i, tab) in tabs.iter().enumerate() {
+                let V::Ref(th) = tab else { continue };
+                let text = pseudo_get(vm, *th, super::android::P_TAB_TEXT)
+                    .and_then(|v| sv(vm, v))
+                    .unwrap_or_default();
+                if text.is_empty() {
+                    continue;
+                }
+                let row = vm.alloc_host("Landroid/widget/TextView;", HostState::Empty);
+                pseudo_set(vm, row, P_IS_VIEW, V::I32(1));
+                pseudo_set(vm, row, P_CLICKABLE, V::I32(1));
+                pseudo_set(vm, row, P_TAB_STRIP, V::I32(1));
+                let sel = i as i32 == selected;
+                let color = if sel {
+                    0xffff_ffffu32 as i32
+                } else {
+                    0xffaa_aaaau32 as i32
+                };
+                let t = jstr(vm, &text.to_uppercase());
+                pseudo_set(vm, row, P_TEXT, t);
+                pseudo_set(vm, row, P_TEXT_DISPLAY, t);
+                pseudo_set(vm, row, P_TSIZE, V::F32(13.0));
+                pseudo_set(vm, row, P_TCOLOR, V::I32(color));
+                let x = text_x + i as i32 * row_w;
+                frame_set(vm, row, x, 30, x + row_w - 6, 54);
+                pseudo_set(vm, row, P_LAYOUT_DONE, V::I32(1));
+                // Synthetic listener object: the click dispatch resolves
+                // the owner (the ActionBar) and tab position off it.
+                let listener = vm.alloc_host("Lovelo/TabStripClickListener;", HostState::Empty);
+                pseudo_set(vm, listener, P_POPUP_OWNER, V::Ref(bar));
+                pseudo_set(vm, listener, P_POPUP_POS, V::I32(i as i32));
+                pseudo_set(vm, row, P_LISTENER, V::Ref(listener));
+                attach(vm, ab, V::Ref(row));
+            }
+        }
     }
     let subtitle = match pseudo_get(vm, activity, P_ACTIVITY_ACTION_BAR) {
         Some(V::Ref(actionbar)) if actionbar != 0 => {
@@ -16876,6 +17094,136 @@ fn spinner_dropdown_show(vm: &mut Vm, spinner: u32) {
     }
 }
 
+/// Render a posted notification as a persistent top overlay. Android media
+/// apps often expose their entire foreground-service UI only through a
+/// notification, so silently accepting `notify` makes a working service
+/// look completely dead on desktop.
+pub(crate) fn notification_show(vm: &mut Vm, notification: u32, id: i32) {
+    if let Some(V::Ref(old)) = pseudo_get(vm, notification, P_POPUP_ROOT) {
+        if old != 0 {
+            notification_detach(vm, old);
+        }
+    }
+    let title = pseudo_get(vm, notification, P_NOTIF_TITLE)
+        .and_then(|v| text_value_string(vm, v))
+        .unwrap_or_default();
+    let body = pseudo_get(vm, notification, P_NOTIF_TEXT)
+        .and_then(|v| text_value_string(vm, v))
+        .unwrap_or_default();
+    let actions: Vec<String> = match pseudo_get(vm, notification, P_NOTIF_ACTIONS) {
+        Some(V::Ref(list)) if list != 0 => match vm.heap.get(list) {
+            Some(Obj::Host {
+                state: HostState::List(items),
+                ..
+            }) => items
+                .iter()
+                .filter_map(|v| text_value_string(vm, *v))
+                .collect(),
+            _ => Vec::new(),
+        },
+        _ => Vec::new(),
+    };
+    if title.is_empty() && body.is_empty() && actions.is_empty() {
+        return;
+    }
+    // Service-only processes (a music player whose launcher finishes after
+    // starting the foreground service) have no activity content at all.
+    // The notification root still has to become an independent popup root:
+    // otherwise the only UI Android exposes for that process is invisible.
+    let parent = activity_content(vm, vm.cur_activity).unwrap_or(0);
+
+    let root = vm.alloc_host("Landroid/widget/LinearLayout;", HostState::Empty);
+    pseudo_set(vm, root, P_IS_VIEW, V::I32(1));
+    pseudo_set(vm, root, P_IS_GROUP, V::I32(1));
+    pseudo_set(vm, root, P_ORIENTATION, V::I32(1));
+    // Keep the independent root transparent. In a service-only process it
+    // may become the primary materialized root and be stretched to the
+    // window; the visible notification chrome belongs to the child panel.
+    pseudo_set(vm, root, P_BGCOLOR, V::I32(0));
+
+    let (ww, _) = vm.window_size;
+    let width = (ww - 12).max(120);
+    let panel = vm.alloc_host("Landroid/widget/LinearLayout;", HostState::Empty);
+    pseudo_set(vm, panel, P_IS_VIEW, V::I32(1));
+    pseudo_set(vm, panel, P_IS_GROUP, V::I32(1));
+    pseudo_set(vm, panel, P_ORIENTATION, V::I32(1));
+    pseudo_set(vm, panel, P_BGCOLOR, V::I32(0xee20_2020u32 as i32));
+    for (key, pad) in [(P_PAD_L, 12), (P_PAD_T, 8), (P_PAD_R, 12), (P_PAD_B, 8)] {
+        pseudo_set(vm, panel, key, V::I32(pad));
+    }
+    attach_at(vm, root, V::Ref(panel), None, false, None);
+    let mut y = 8;
+    let mut add_label = |vm: &mut Vm, text: &str, size: f32, color: i32, height: i32| {
+        if text.is_empty() {
+            return;
+        }
+        let label = vm.alloc_host("Landroid/widget/TextView;", HostState::Empty);
+        pseudo_set(vm, label, P_IS_VIEW, V::I32(1));
+        let text_obj = jstr(vm, text);
+        pseudo_set(vm, label, P_TEXT, text_obj);
+        pseudo_set(vm, label, P_TSIZE, V::F32(size));
+        pseudo_set(vm, label, P_TCOLOR, V::I32(color));
+        frame_set(vm, label, 12, y, width - 12, y + height);
+        attach_at(vm, panel, V::Ref(label), None, false, None);
+        y += height + 2;
+    };
+    add_label(vm, &title, 15.0, 0xffff_ffffu32 as i32, 22);
+    add_label(vm, &body, 13.0, 0xffcc_ccccu32 as i32, 20);
+    if !actions.is_empty() {
+        add_label(vm, &actions.join("    "), 13.0, 0xff8a_d0ffu32 as i32, 22);
+    }
+    let height = (y + 8).clamp(48, 120);
+    frame_set(vm, panel, 6, 20, 6 + width, 20 + height);
+    let (pl, pt) = if parent != 0 {
+        (pint(vm, parent, P_LEFT), pint(vm, parent, P_TOP))
+    } else {
+        (0, 0)
+    };
+    frame_set(vm, root, 6 - pl, 20 - pt, 6 - pl + width, 20 - pt + height);
+    if parent != 0 {
+        attach_at(vm, parent, V::Ref(root), None, false, None);
+    }
+    vm.view_roots.retain(|r| *r != root);
+    vm.view_roots.push(root);
+    pseudo_set(vm, root, P_POPUP_ROOT, V::Ref(notification));
+    pseudo_set(vm, notification, P_POPUP_ROOT, V::Ref(root));
+    pseudo_set(vm, notification, P_NOTIF_ID, V::I32(id));
+    mark_layout_requested(vm, root);
+}
+
+fn notification_detach(vm: &mut Vm, root: u32) {
+    if let Some(V::Ref(parent)) = pseudo_get(vm, root, P_PARENT) {
+        if parent != 0 {
+            detach(vm, parent, V::Ref(root), false);
+        }
+    }
+    vm.view_roots.retain(|r| *r != root);
+    if let Some(V::Ref(n)) = pseudo_get(vm, root, P_POPUP_ROOT) {
+        if n != 0 {
+            pseudo_set(vm, n, P_POPUP_ROOT, V::Ref(0));
+        }
+    }
+}
+
+/// Cancel all overlays whose notification id matches. Scanning the small
+/// live heap here avoids a second manager-side registry for a rarely used
+/// API.
+pub(crate) fn notification_cancel(vm: &mut Vm, id: i32) {
+    let hits: Vec<u32> = vm
+        .heap
+        .live_handles()
+        .into_iter()
+        .filter(|h| id == -1 || matches!(pseudo_get(vm, *h, P_NOTIF_ID), Some(v) if i32v(v) == id))
+        .collect();
+    for n in hits {
+        if let Some(V::Ref(root)) = pseudo_get(vm, n, P_POPUP_ROOT) {
+            if root != 0 {
+                notification_detach(vm, root);
+            }
+        }
+    }
+}
+
 fn ov_popup_show(vm: &mut Vm, a: &[V]) -> ovelo_error::Result<Option<V>> {
     if let Some(V::Ref(popup)) = a.first().copied() {
         list_popup_show(vm, popup);
@@ -17408,6 +17756,94 @@ fn dialog_root_for_view(vm: &Vm, view: u32) -> Option<(u32, u32)> {
     None
 }
 
+/// Fallback frame sweep for dialog subtrees. The dex onLayout chain is
+/// race-prone for dialog panels: when it straggles, descendants keep
+/// frame=None forever because group_layout_fallback skips P_POPUP_ROOT
+/// children once the panel is attached — so no later pass ever rescues
+/// them. This sweep only fills nodes the proper machinery missed: a
+/// container whose children are ALL frameless gets one group_layout_fallback
+/// pass; containers with even one framed child are left untouched so
+/// correct dex layout is never disturbed. Recurses the whole subtree.
+/// Test support: build a framed parent + measured-but-unframed single
+/// child pair (the exact shape the sweep rescues). pub(crate) for the
+/// sweep gen-signaling test in lib.rs.
+#[cfg(test)]
+pub(crate) fn build_unframed_pair(vm: &mut Vm, parent: u32, child: u32) {
+    let arr = children_arr(vm, parent).unwrap();
+    if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(arr) {
+        data.push(V::Ref(child));
+    }
+    frame_set(vm, parent, 0, 0, 288, 384);
+    pseudo_set(vm, child, P_MEAS_W, V::I32(200));
+    pseudo_set(vm, child, P_MEAS_H, V::I32(100));
+}
+
+pub(crate) fn ensure_subtree_frames(vm: &mut Vm, h: u32) -> bool {
+    let mut changed = false;
+    let l = pint(vm, h, P_LEFT);
+    let t = pint(vm, h, P_TOP);
+    let r = pint(vm, h, P_RIGHT);
+    let b = pint(vm, h, P_BOTTOM);
+    if r - l > 0 && b - t > 0 {
+        let kids = children(vm, h);
+        let any_framed = kids.iter().any(|c| {
+            if let V::Ref(ch) = c {
+                *ch != 0 && pint(vm, *ch, P_RIGHT) - pint(vm, *ch, P_LEFT) > 0
+            } else {
+                false
+            }
+        });
+        if !any_framed && kids.len() > 1 {
+            let before: Vec<(u32, i32)> = kids
+                .iter()
+                .filter_map(|c| {
+                    if let V::Ref(ch) = c {
+                        Some((*ch, pint(vm, *ch, P_RIGHT)))
+                    } else {
+                        None
+                    }
+                })
+                .collect();
+            group_layout_fallback(vm, h, l, t, r, b);
+            for (ch, oldr) in before {
+                if pint(vm, ch, P_RIGHT) != oldr {
+                    changed = true;
+                }
+            }
+        }
+        if !any_framed && kids.len() == 1 {
+            // Single-child nested containers (the common dialog chain:
+            // FrameLayout > FrameLayout > …) need no layout policy — the
+            // child fills the parent's content box. Children frames are
+            // parent-content-relative, so the origin is (0,0).
+            if let Some(V::Ref(ch)) = kids.first() {
+                if *ch != 0
+                    && pint(vm, *ch, P_RIGHT) - pint(vm, *ch, P_LEFT) <= 0
+                    && pseudo_get(vm, *ch, P_POPUP_ROOT).is_none()
+                {
+                    let cw = (pint(vm, *ch, P_MEAS_W) & 0x00FF_FFFF).min(r - l);
+                    let chh = (pint(vm, *ch, P_MEAS_H) & 0x00FF_FFFF).min(b - t);
+                    if frame_set(vm, *ch, 0, 0, if cw > 0 { cw } else { r - l }, if chh > 0 { chh } else { b - t }) {
+                        changed = true;
+                    }
+                }
+            }
+        }
+    }
+    for c in children(vm, h) {
+        if let V::Ref(ch) = c {
+            if ch != 0
+                && !view_is_gone(vm, ch)
+                && pseudo_get(vm, ch, P_POPUP_ROOT).is_none()
+                && ensure_subtree_frames(vm, ch)
+            {
+                changed = true;
+            }
+        }
+    }
+    changed
+}
+
 fn layout_dialog_root(vm: &mut Vm, dialog: u32, root: u32) {
     let content = match pseudo_get(vm, root, P_DIALOG_CONTENT) {
         Some(V::Ref(h)) if h != 0 => h,
@@ -17487,6 +17923,7 @@ fn layout_dialog_root(vm: &mut Vm, dialog: u32, root: u32) {
     vm.view_roots.push(root);
     pseudo_set(vm, root, P_POPUP_ROOT, V::Ref(dialog));
     pseudo_set(vm, dialog, P_POPUP_ROOT, V::Ref(root));
+    ensure_subtree_frames(vm, root);
     mark_layout_requested(vm, root);
     if crate::dbg_flag("OVELO_FRAGDBG") {
         let n = children(vm, parent).len();
@@ -18594,6 +19031,167 @@ mod tests {
     use super::*;
     use ovelo_dex::testdex::*;
 
+    // Regression test for the popup frame sweep gen-signaling fix (#485):
+    // the sweep must frame a never-laid-out single child from its measured
+    // dimensions, report the change exactly once, and idempotently no-op
+    // afterwards — the gen bump depends on this precise change reporting
+    // (a false positive would spin re-materialize forever; a false
+    // negative reintroduces the multi-second dialog render delay).
+    fn bare_view(vm: &mut Vm) -> u32 {
+        vm.alloc_instance_raw("Landroid/view/View;").unwrap()
+    }
+
+    fn test_vm() -> Vm {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Landroid/view/View;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    fn add_child(vm: &mut Vm, parent: u32, child: u32) {
+        let arr = children_arr(vm, parent).unwrap();
+        if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(arr) {
+            data.push(V::Ref(child));
+        }
+    }
+
+    // Regression for the VelocityTracker implementation: real sample
+    // tracking + finite-difference velocity. The bare stub answered zero
+    // velocity always, killing fling detection and velocity-gated swipe
+    // gestures — it was the top of the post-#487 true-stub census
+    // (70 addMovement hits in a single counter session).
+    #[test]
+    fn velocity_tracker_computes_real_velocity() {
+        let mut vm = test_vm();
+        let tracker = match call(
+            &mut vm,
+            "Landroid/view/VelocityTracker;",
+            "obtain",
+            "()Landroid/view/VelocityTracker;",
+            &[],
+        ) {
+            Ok(Some(Some(V::Ref(h)))) if h != 0 => h,
+            _ => panic!("obtain must return a tracker"),
+        };
+        // three samples moving upward 100px in 50ms → vy = -2000 px/s
+        // (upward is negative y in Android coords)
+        let mk = |vm: &mut Vm, x: f32, y: f32, t: i64| -> u32 {
+            let ev = vm.alloc_host("Landroid/view/MotionEvent;", HostState::Empty);
+            pseudo_set(vm, ev, P_ME_X, V::F32(x));
+            pseudo_set(vm, ev, P_ME_Y, V::F32(y));
+            pseudo_set(vm, ev, P_ME_EVENT_TIME, V::I64(t));
+            ev
+        };
+        let e1 = mk(&mut vm, 50.0, 300.0, 1000);
+        let e2 = mk(&mut vm, 50.0, 250.0, 1025);
+        let e3 = mk(&mut vm, 50.0, 200.0, 1050);
+        for ev in [e1, e2, e3] {
+            call(
+                &mut vm,
+                "Landroid/view/VelocityTracker;",
+                "addMovement",
+                "(Landroid/view/MotionEvent;)V",
+                &[V::Ref(tracker), V::Ref(ev)],
+            )
+            .ok();
+        }
+        call(
+            &mut vm,
+            "Landroid/view/VelocityTracker;",
+            "computeVelocity",
+            "(I)V",
+            &[V::Ref(tracker), V::I32(1000)],
+        )
+        .ok();
+        let vy = match call(
+            &mut vm,
+            "Landroid/view/VelocityTracker;",
+            "getYVelocity",
+            "()F",
+            &[V::Ref(tracker)],
+        ) {
+            Ok(Some(Some(V::F32(v)))) => v,
+            _ => panic!("getYVelocity must answer"),
+        };
+        assert!(
+            (vy - -2000.0).abs() < 1.0,
+            "100px upward in 50ms must be -2000 px/s, got {vy}"
+        );
+        let vx = match call(
+            &mut vm,
+            "Landroid/view/VelocityTracker;",
+            "getXVelocity",
+            "()F",
+            &[V::Ref(tracker)],
+        ) {
+            Ok(Some(Some(V::F32(v)))) => v,
+            _ => panic!("getXVelocity must answer"),
+        };
+        assert!(vx.abs() < 0.01, "no horizontal motion, got {vx}");
+        // clear resets
+        call(
+            &mut vm,
+            "Landroid/view/VelocityTracker;",
+            "clear",
+            "()V",
+            &[V::Ref(tracker)],
+        )
+        .ok();
+        assert_eq!(
+            pseudo_get(&vm, tracker, P_VT_VY),
+            Some(V::F32(0.0)),
+            "clear must zero the velocity"
+        );
+    }
+
+    #[test]
+    fn ensure_subtree_frames_reports_change_exactly_once() {
+        let mut vm = test_vm();
+        let parent = bare_view(&mut vm);
+        let child = bare_view(&mut vm);
+        add_child(&mut vm, parent, child);
+        frame_set(&mut vm, parent, 0, 0, 288, 384);
+        pseudo_set(&mut vm, child, P_MEAS_W, V::I32(200));
+        pseudo_set(&mut vm, child, P_MEAS_H, V::I32(100));
+
+        assert!(
+            ensure_subtree_frames(&mut vm, parent),
+            "first sweep must report the frame assignment"
+        );
+        assert_eq!(pint(&vm, child, P_RIGHT) - pint(&vm, child, P_LEFT), 200);
+        assert_eq!(
+            pint(&vm, child, P_BOTTOM) - pint(&vm, child, P_TOP),
+            100
+        );
+        assert!(
+            !ensure_subtree_frames(&mut vm, parent),
+            "second sweep must be a silent no-op — frames already correct"
+        );
+    }
+
+    #[test]
+    fn ensure_subtree_frames_never_overwrites_laid_out_frames() {
+        let mut vm = test_vm();
+        let parent = bare_view(&mut vm);
+        let child = bare_view(&mut vm);
+        add_child(&mut vm, parent, child);
+        frame_set(&mut vm, parent, 0, 0, 288, 384);
+        // The dex layout machinery framed the child properly first.
+        frame_set(&mut vm, child, 10, 20, 110, 70);
+        assert!(
+            !ensure_subtree_frames(&mut vm, parent),
+            "framed child must be left untouched and unreported"
+        );
+        assert_eq!(pint(&vm, child, P_LEFT), 10);
+        assert_eq!(pint(&vm, child, P_TOP), 20);
+    }
+
     // Regression test for the attach-before-measure ordering fix (#263):
     // a view whose window-attach callback is still drain-queued must have
     // that callback delivered synchronously when a measure arrives first,
@@ -18903,6 +19501,208 @@ mod tests {
         let V::Ref(hc) = c else { panic!() };
         let eq2 = crate::jdk::collect::collections_eq(&mut vm, ha, hc, 0).ok().flatten();
         assert_eq!(eq2, Some(false));
+    }
+
+    // Foreground-service notifications (PR #161 salvage): a posted
+    // notification materializes as a top overlay carrying the builder's
+    // title/text/action rows, and cancel detaches it — silently dropping
+    // notify makes a working media service look completely dead.
+    #[test]
+    fn notification_show_renders_overlay_and_cancel_detaches() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Landroid/view/View;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let notif = vm.alloc_host("Landroid/app/Notification;", HostState::Empty);
+        let title = crate::jdk::jstr(&mut vm, "Now Playing");
+        pseudo_set(&mut vm, notif, P_NOTIF_TITLE, title);
+        let body = crate::jdk::jstr(&mut vm, "Some Track");
+        pseudo_set(&mut vm, notif, P_NOTIF_TEXT, body);
+
+        notification_show(&mut vm, notif, 7);
+        let root = match pseudo_get(&vm, notif, P_POPUP_ROOT) {
+            Some(V::Ref(r)) if r != 0 => r,
+            other => panic!("no overlay root: {other:?}"),
+        };
+        assert!(vm.view_roots.contains(&root), "overlay must be a view root");
+        // title text materialized somewhere in the overlay subtree
+        let mut found = false;
+        for h in vm.heap.live_handles() {
+            if let Some(v) = pseudo_get(&vm, h, P_TEXT) {
+                if crate::jdk::sv(&vm, v).as_deref() == Some("Now Playing") {
+                    found = true;
+                }
+            }
+        }
+        assert!(found, "overlay must carry the title text");
+
+        notification_cancel(&mut vm, 7);
+        assert!(
+            !vm.view_roots.contains(&root),
+            "cancel must detach the overlay"
+        );
+    }
+
+    // Coordinator measure guard: with a match_parent content child under
+    // a CoordinatorLayout whose preceding sibling is an AppBarLayout, the
+    // app-bar height is subtracted only while the offered spec still
+    // spans the parent's measure height — a pre-reduced offer must not be
+    // reduced twice.
+    #[test]
+    fn coordinator_measure_subtracts_appbar_only_when_offer_spans_parent() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Landroidx/coordinatorlayout/widget/CoordinatorLayout;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const EXACTLY: i32 = 1 << 30;
+        let parent = vm.alloc_instance_raw("Landroidx/coordinatorlayout/widget/CoordinatorLayout;").unwrap();
+        pseudo_set(&mut vm, parent, P_IS_VIEW, V::I32(1));
+        pseudo_set(&mut vm, parent, P_IS_GROUP, V::I32(1));
+        // parent measured height 600 (packed EXACTLY spec bits tolerated by the mask)
+        pseudo_set(&mut vm, parent, P_MEAS_H, V::I32(600));
+
+        // preceding sibling: AppBarLayout measured 100
+        let bar = vm.alloc_host("Lcom/google/android/material/appbar/AppBarLayout;", HostState::Empty);
+        pseudo_set(&mut vm, bar, P_IS_VIEW, V::I32(1));
+        pseudo_set(&mut vm, bar, P_MEAS_H, V::I32(100));
+        attach(&mut vm, parent, V::Ref(bar));
+
+        // content child, match_parent height via its LayoutParams
+        let child = vm.alloc_host("Landroid/widget/FrameLayout;", HostState::Empty);
+        pseudo_set(&mut vm, child, P_IS_VIEW, V::I32(1));
+        let lp = vm.alloc_host("Landroid/view/ViewGroup$MarginLayoutParams;", HostState::Empty);
+        crate::jdk::pseudo_set(&mut vm, lp, P_LP_HEIGHT, V::I32(-1));
+        crate::jdk::pseudo_set(&mut vm, lp, P_LP_WIDTH, V::I32(-1));
+        crate::jdk::pseudo_set(&mut vm, child, P_LP, V::Ref(lp));
+        attach(&mut vm, parent, V::Ref(child));
+
+        // case 1: offer spans the parent's full height (600) -> subtract 100.
+        measure_child(&mut vm, parent, child, EXACTLY | 400, 0, EXACTLY | 600, 0, true);
+        let h1 = pint(&vm, child, P_MEAS_H) & 0x00FF_FFFF;
+        assert_eq!(h1, 500, "full-height offer must be reduced by the bar");
+
+        // case 2: offer already reduced to 500 -> no double subtraction.
+        measure_child(&mut vm, parent, child, EXACTLY | 400, 0, EXACTLY | 500, 0, true);
+        let h2 = pint(&vm, child, P_MEAS_H) & 0x00FF_FFFF;
+        assert_eq!(h2, 500, "pre-reduced offer must not be reduced twice");
+    }
+
+    // Actionbar tab strip (PR #161 salvage): an actionbar with tabs
+    // renders one clickable row per tab into the bar container, and the
+    // selected tab's row carries the highlight color.
+    #[test]
+    fn actionbar_tab_strip_rows_materialize() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Landroid/view/View;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let activity = vm.alloc_host("Landroid/app/Activity;", HostState::Empty);
+        let ab = vm.alloc_host("Landroid/view/ViewGroup;", HostState::Empty);
+        pseudo_set(&mut vm, ab, P_IS_VIEW, V::I32(1));
+        pseudo_set(&mut vm, ab, P_IS_GROUP, V::I32(1));
+        let bar = vm.alloc_host("Landroid/app/ActionBar;", HostState::Empty);
+        pseudo_set(&mut vm, bar, P_ACTIONBAR_ACTIVITY, V::Ref(activity));
+        for (i, label) in ["ONE", "TWO"].iter().enumerate() {
+            let tab = vm.alloc_host("Landroid/app/ActionBar$Tab;", HostState::Empty);
+            let t = crate::jdk::jstr(&mut vm, label);
+            pseudo_set(&mut vm, tab, super::android::P_TAB_TEXT, t);
+            pseudo_set(&mut vm, tab, super::android::P_TAB_POSITION, V::I32(i as i32));
+            let list = super::android::actionbar_tabs_list(&mut vm, bar);
+            if let Some(Obj::Host {
+                state: HostState::List(items),
+                ..
+            }) = vm.heap.get_mut(list)
+            {
+                items.push(V::Ref(tab));
+            }
+        }
+        pseudo_set(&mut vm, bar, super::android::P_AB_SELECTED, V::I32(1));
+
+        ensure_legacy_action_chrome(&mut vm, activity, ab);
+        let rows: Vec<u32> = children(&vm, ab)
+            .iter()
+            .filter_map(|c| match c {
+                V::Ref(h) if pseudo_get(&vm, *h, P_TAB_STRIP).is_some() => Some(*h),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(rows.len(), 2, "one strip row per tab");
+        // second row selected -> white highlight, first -> grey
+        let c0 = pseudo_get(&vm, rows[0], P_TCOLOR).map(i32v).unwrap_or(0);
+        let c1 = pseudo_get(&vm, rows[1], P_TCOLOR).map(i32v).unwrap_or(0);
+        assert_eq!(c0, 0xffaa_aaaau32 as i32, "unselected row grey");
+        assert_eq!(c1, 0xffff_ffffu32 as i32, "selected row highlighted");
+    }
+
+    // Zero-width text readability (PR #161 salvage): a ConstraintLayout
+    // whose dex solver collapses a 0dp text child to zero width keeps the
+    // parent's inner width as a conservative fallback — the row stays
+    // readable (ellipsized) instead of invisible.
+    #[test]
+    fn constraint_layout_zero_width_text_child_expands() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ltest/ConstraintLayout;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "onLayout",
+                ret: "V",
+                params: &["Z", "I", "I", "I", "I"],
+                is_virtual: true,
+                regs: 6,
+                ins: 6,
+                outs: 0,
+                insns: vec![0x000e], // return-void
+                tries: vec![],
+                lits: &[],
+            }],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let parent = vm.alloc_instance_raw("Ltest/ConstraintLayout;").unwrap();
+        let child = vm.alloc_host("Landroid/widget/TextView;", HostState::Empty);
+        // collapsed by the solver: zero width, nonzero height
+        for (key, v) in [
+            (P_LEFT, 10),
+            (P_TOP, 10),
+            (P_RIGHT, 10),
+            (P_BOTTOM, 50),
+        ] {
+            pseudo_set(&mut vm, child, key, V::I32(v));
+        }
+        attach(&mut vm, parent, V::Ref(child));
+
+        let _ = call(
+            &mut vm,
+            "Ltest/ConstraintLayout;",
+            "layout",
+            "(IIII)V",
+            &[V::Ref(parent), V::I32(0), V::I32(0), V::I32(400), V::I32(300)],
+        );
+        let w = pint(&vm, child, P_RIGHT) - pint(&vm, child, P_LEFT);
+        assert_eq!(w, 400, "collapsed text child must expand to the inner width");
+        // height untouched
+        assert_eq!(pint(&vm, child, P_BOTTOM) - pint(&vm, child, P_TOP), 40);
     }
 
     // Legacy preference toggle rows (PR #161 salvage): a tap on a

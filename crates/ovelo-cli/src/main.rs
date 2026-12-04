@@ -2531,9 +2531,11 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                 if pop_finished_activity(vm, this) {
                     ui2.borrow_mut().invalidate_dex_tree();
                     println!("activity finished — restoring previous");
-                } else {
+                } else if !vm.has_started_services() {
                     // Finishing the root activity terminates an Android
-                    // application; there is no prior activity to restore.
+                    // application unless a started/foreground service is
+                    // keeping the process alive (music players rely on
+                    // exactly that notification-only lifetime).
                     w.request_exit();
                 }
             }
@@ -2564,12 +2566,13 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                 // between dex activations (collect_garbage gates itself).
                 if std::env::var_os("OVELO_MEMDBG").is_some() {
                     eprintln!(
-                        "[mem] frame={dex_frame} heap={} mark={}",
+                        "[mem] frame={dex_frame} heap={} occupied={} mark={}",
                         vm.heap.len(),
+                        vm.heap.occupied(),
                         vm.gc_mark
                     );
                 }
-                if vm.heap.len() >= vm.gc_mark {
+                if vm.heap.occupied() >= vm.gc_mark {
                     let mut roots = ui2.borrow().guest_handles().into_iter();
                     vm.collect_garbage(&mut roots);
                 }
@@ -2581,6 +2584,7 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                 // their progress as a layout change re-ran the recursive
                 // interpreter measure pass on every tick.
                 if vm.view_gen != vm.layout_gen_done.get()
+                    || vm.scroll_animation_active()
                     || dex_frame.is_multiple_of(600)
                     || (std::env::var_os("OVELO_RVDBG").is_some() && dex_frame.is_multiple_of(120))
                 {

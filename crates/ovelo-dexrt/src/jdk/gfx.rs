@@ -3777,16 +3777,31 @@ fn path_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             // receiver unchanged — a wrong-shape artifact beats dropping
             // the call entirely, and a real implementation needs a scanline
             // clipper the runtime does not have.
-            let (a_idx, op_idx) = if args.len() >= 4 { (1, 3) } else { (1, 2) };
-            let opname = enum_name(vm, arg(args, op_idx));
-            if opname.as_deref() == Some("UNION") {
-                if let V::Ref(src) = arg(args, a_idx) {
-                    if let Some((cmds, _)) = path_clone(vm, src) {
-                        with_path(vm, h, |dst| dst.extend(cmds));
+            // `op(Path, Path, Op)Z` (API 19) returns whether the op
+            // succeeded — the compose hit-test path (`withinLayerBounds` →
+            // `isInPath`) depends on it; answering void there killed the
+            // entire hit-test recursion with a result marshaling error.
+            if args.len() >= 4 {
+                let opname = enum_name(vm, arg(args, 3));
+                if opname.as_deref() == Some("UNION") {
+                    if let V::Ref(src) = arg(args, 1) {
+                        if let Some((cmds, _)) = path_clone(vm, src) {
+                            with_path(vm, h, |dst| dst.extend(cmds));
+                        }
                     }
                 }
+                Some(Some(V::I32(1)))
+            } else {
+                let opname = enum_name(vm, arg(args, 2));
+                if opname.as_deref() == Some("UNION") {
+                    if let V::Ref(src) = arg(args, 1) {
+                        if let Some((cmds, _)) = path_clone(vm, src) {
+                            with_path(vm, h, |dst| dst.extend(cmds));
+                        }
+                    }
+                }
+                Some(None)
             }
-            Some(None)
         }
         "addPath" => {
             if let V::Ref(src) = arg(args, 1) {
@@ -5545,6 +5560,38 @@ mod tests {
         assert!(matches!(r, Ok(Some(None))));
         let (cmds, _) = path_clone(&vm, dst).expect("backing");
         assert_eq!(cmds.len(), 2, "union must append the source contour");
+    }
+
+    // Regression test for the K-9 hit-test kill (#465): the API-19 boolean
+    // overload `op(Path, Path, Op)Z` must return a boolean result — answering
+    // void there made the dex-side result unmarshaling raise a Vm error that
+    // silently killed compose's entire hit-test recursion whenever a clip-path
+    // layer was in the hit path (every post-navigation touch died invisibly).
+    #[test]
+    fn path_op_boolean_overload_returns_success() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let dst = vm.alloc_host("Landroid/graphics/Path;", HostState::Empty);
+        let srcp = vm.alloc_host("Landroid/graphics/Path;", HostState::Empty);
+        backing_path_h(&mut vm, dst);
+        backing_path_h(&mut vm, srcp);
+        let op = vm.alloc_host("Landroid/graphics/Path$Op;", HostState::Empty);
+        let nm = vm.heap.intern_str("UNION");
+        pseudo_set(&mut vm, op, P_DATA, V::Ref(nm));
+        let oargs = [V::Ref(dst), V::Ref(dst), V::Ref(srcp), V::Ref(op)];
+        let r = path_call(&mut vm, "op", &oargs);
+        assert!(
+            matches!(r, Ok(Some(Some(V::I32(1))))),
+            "boolean overload must return success, not void"
+        );
     }
 
     // clipPath records a bounding-box clip op (renderer approximation) —

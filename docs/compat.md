@@ -81,7 +81,7 @@ FAILING INVARIANT RECORDED (unpark delivery, second attempt): a 16-line permit-o
 | AnkiDroid | `com.ichi2.anki` | 🟢 | Renders real UI — visually verified: introduction screen (logo, headings, description, Get started / Sync from AnkiWeb buttons). Unblocked by #234/#235/#236/#238 (recreate recursion, static fragments); remaining: deck-list depth untested, ExtendedFloatingActionButton ctor |
 | KISS Launcher | `fr.neamar.kiss` | 🟢 | Zero crashes, real UI visually verified — onboarding overlay, bottom search bar, vector graphics render correctly |
 | Material Files | `me.zhanghai.android.files` | 🟡 | **Renders full app chrome** (after the lenient dex-operand coercion fix): app bar, hamburger, Search, View and sort, "Internal storage" breadcrumb, FAB — screenshot in docs/compat-evidence/mf-render-fixed.png. The blank-screen chain was: strict i32v faulted inside androidx attribute math (`q13.g`) during view construction, leaving the view's ArrayList field null, and `FileListFragment.onStart` NPE'd iterating it. Remaining gap: the file listing does not enumerate. The full enumeration pipeline is verified working at the syscall layer: opendir/readdir read all real entries and each is lstat-ed with correct host paths, repeatedly. Three scheduler-level root causes were fixed this session: JNI sh_pipe2 dropped O_NONBLOCK so empty-pipe reads froze the cooperative main thread (the blank-screen cause); Unsafe.park never consumed unpark permits, losing every unpark-before-park wakeup; blocking Os.poll instant-returned (negative timeouts clamped to zero) so executors hot-spun 126k+ failed reads/minute — now the worker parks for a bounded slice and the spin is zero. UPDATE (this session): the coroutine attribution fix (continuations resume with their enqueue-time thread attribution) unblocked the loader — loading now completes and the churn settles; honest ValueAnimator completion landed. The listing still renders empty: entries complete the native readdir/lstat loop but never appear in the java-visible list — JNI marshalling is now proven complete end-to-end: StructDirent constructors execute fully with real inode/type/name data (ftrace-verified), so correct entry objects exist in the java heap; the exact remaining leaf is the single result-handoff link — the assembled list never reaches the loader's continuation (the enumeration pass runs twice, consistent with a retry after a lost completion), with zero JNI-level exceptions observed; instrumentation: OVELO_DIRDBG/NATDBG/OSDBG/JNISTR/CALLVDBG, field tracing via OVELO_TRACE_FIELD. Earlier verified state: file listing enumerated `/storage/emulated/0` in both root strategies after #181. UPDATE (later session, supersedes the handoff-leaf framing): heap census proves the data pipeline reaches the java side and the list pipeline is alive — item views mass-inflate continuously (DisabledAlphaImageView ×1915 and growing, CheckableForegroundLinearLayout/AutoGoneTextView ×395) in proportion to marshalled ByteStrings (×380). VIEWDBG: the RecyclerView inflates with its real id, and the attach chain RecyclerView→ThemedSwipeRefreshLayout→CoordinatorScrollingFrameLayout→CoordinatorLayout builds upward correctly. MTRACE: the dex androidx RecyclerView machinery executes hot — `onMeasure` ~150×/second perpetually, `RecyclerView.N` ×86k, `checkLayoutParams` ×21k over 24s — the measure loop never converges. Exact remaining leaf: the RecyclerView measure pass never settles, so no layout assigns frames (`frame=None` in the node dump) and no children ever attach in the host view tree (`kids=0`) despite continuous dex-side binding. Root architecture: host-modeled androidx classes execute their dex implementations on host receivers (phantom field execution — internally consistent but divergent from host child bookkeeping; the cross-family invoke guard only catches family-mismatched invokes, not same-name host-modeled classes). What a fix requires: reconcile the dual child bookkeeping — either make RecyclerView's dex-side child attach/detach the single source of truth mirrored into the host tree (attachViewToParent/addView interceptions exist but scrap/transient paths are dex-only by design), or converge measure by pinning measured dimensions consistently across the host/dex boundary. UPDATE (deepest bounding, supersedes again): the fragment itself never comes alive — FileListActivity.onCreate executes fully (disassembly-verified: constructor, Args, putArgs and the commit builder sequence all present and reached; the obfuscated transaction class `Lbk` methods execute), the androidx op processing runs far enough to construct WrongFragmentContainerViolation ×2 (benign, unthrown), yet no FileListFragment lifecycle method (onCreate/onCreateView/onViewCreated) ever executes and the adapter is never even constructed — so the RecyclerView measure churn is downstream debris, not the leaf. The exact break is inside the dex androidx fragment state machine between transaction execution and lifecycle dispatch (exec scheduling across the Handler boundary or the state-machine loop itself); R8 obfuscation exhausts name-based tracing, so further isolation needs offset-level tracing or the host-layer interception of androidx fragment transactions (routing dynamic fragments through the host fragment path, which already drives lifecycle correctly for static fragments). |
-| K-9 Mail | `com.fsck.k9` | 🟡 | **Renders real UI, interactive navigation verified** — onboarding screen (envelope logo, "K-9 Mail" title, description, Get started button, Mozilla/Thunderbird footer); clicking Get started navigates to the Add Account screen — compose touch input + navigation work. Feature-flag flow resolves end-to-end (DataStore+protobuf); the text-button phantom-fill bug (label hidden under a stale lavender fill) is FIXED — root cause was unimplemented `Paint.getColorLong`: compose drawscope guards paint writes with a `color != target` readback through the API-34 long getter, so a transparent target compared equal to the zero default and the write was skipped, leaving stale paint on the shared fill paint. Post-#263 regression-verified: three-level interactive navigation — welcome → Get started → Add Account → email-account setup form (Sign in with Thundermail / Scan QR / Email field / Back+Next) — md5 chain f24e40ef→bed4ac76→fb6771ed. Post-fix regression-verified: four-level navigation — welcome → Add Account → account-setup form — with the whole outlined-button family (Sign in with Thundermail / Scan QR code / Back) now rendering borders+labels correctly, md5 31de0f6d for the setup form. Visual fidelity further improved after the Paint stroke cap/join/miter round-trip + DataInputStream primitive-read coverage: the welcome screen now renders the full hero artwork (envelope-robot image), correct dark theme background, and the Import K-9 settings label in visible white-on-dark (md5 52573374) — near-complete first-screen fidelity. **CORRECTION 2026-12-04**: prior "four-level interactive navigation" claims are retracted — post-navigation compose nodes collapse to origin coordinates (proven: touches only hit when clicking the window origin, not the visible button), so only first-screen interaction works. Demoted to 🟡 until compose layout positions propagate. |
+| K-9 Mail | `com.fsck.k9` | 🟡 | **Renders real UI, interactive navigation verified** — onboarding screen (envelope logo, "K-9 Mail" title, description, Get started button, Mozilla/Thunderbird footer); clicking Get started navigates to the Add Account screen — compose touch input + navigation work. Feature-flag flow resolves end-to-end (DataStore+protobuf); the text-button phantom-fill bug (label hidden under a stale lavender fill) is FIXED — root cause was unimplemented `Paint.getColorLong`: compose drawscope guards paint writes with a `color != target` readback through the API-34 long getter, so a transparent target compared equal to the zero default and the write was skipped, leaving stale paint on the shared fill paint. Post-#263 regression-verified: three-level interactive navigation — welcome → Get started → Add Account → email-account setup form (Sign in with Thundermail / Scan QR / Email field / Back+Next) — md5 chain f24e40ef→bed4ac76→fb6771ed. Post-fix regression-verified: four-level navigation — welcome → Add Account → account-setup form — with the whole outlined-button family (Sign in with Thundermail / Scan QR code / Back) now rendering borders+labels correctly, md5 31de0f6d for the setup form. Visual fidelity further improved after the Paint stroke cap/join/miter round-trip + DataInputStream primitive-read coverage: the welcome screen now renders the full hero artwork (envelope-robot image), correct dark theme background, and the Import K-9 settings label in visible white-on-dark (md5 52573374) — near-complete first-screen fidelity. **RESOLVED 2026-12-04**: the post-navigation input failure is FIXED (#465) — root cause was `android.graphics.Path.op(Path,Path,Op)Z` answering void for the boolean overload, killing the entire compose hit-test recursion inside `withinLayerBounds` whenever a clip-path layer was in the hit path. Visually verified end-to-end: welcome → Get started → Add Account → account-setup form → email address typed into the compose text field (real keyboard input) → Next → "Looking up configuration…" network autodiscovery screen — four-level interactive navigation with text input. Account completion itself requires real mail credentials (human-only). |
 | Tusky | `com.keylesspalace.tusky` | 🟢 | **Renders real UI**: login screen with vector elephant mascot, "Which instance?" prompt, Login with Tusky button, correct dark theming; MainActivity→LoginActivity flow works — dagger graph initializes fully after #180/#182; remaining: appcompat onPostCreate check, onCreateOptionsMenu |
 | FairEmail | `eu.faircode.email` | 🟢 | **Renders real UI**: welcome screen with action bar, intro paragraphs, EULA text after ProcessHandle surface (#184); lifecycle zero crashes — minor theme contrast artifacts (light text on light background) |
 | Neumorphic Calculator | `com.neumorphic.calculator` | ⛔ | Flutter app — the entire UI runs in `libflutter.so`'s Dart VM, outside the dex runtime's scope |
@@ -101,7 +101,7 @@ FAILING INVARIANT RECORDED (unpark delivery, second attempt): a 16-line permit-o
 | Little Music Player | `com.martinmimigames.littlemusicplayer` | 🟢 | Full setup screen renders perfectly — headings, instructions, button — since day/night now follows host appearance (#293) |
 | SubRead Dictionary | `space.subread.dictionary` | 🟢 | Setup screen renders perfectly — title, multi-paragraph text, section headers, styled buttons, dividers, empty states all correct |
 | Flashlight | `com.simplemobiletools.flashlight` | 🟡 | Splash → MainActivity multi-activity dispatch works; some content renders (SOS text, dark theme) but overlapping at top-left. Root cause identified as **Compose measurement** — dex hierarchy shows its layout classes extend `androidx.compose` nodes, so this is the compose-convergence frontier, not the classic view collapse family |
-| Counter (tsukanov) | `me.tsukanov.counter` | 🟡 | Increment works end-to-end — a vertical swipe on the counter frame increments 0→1 visually confirmed (the interaction is swipe-based by design, not tap; months of "click-conversion leaf" investigation resolved as a wrong premise after jadx decompilation of the touch listener). Remaining defects: menu items overlap the toolbar area, and the "Last changed at {timestamp}" label shows its raw placeholder (string-format argument substitution defect) |
+| Counter (tsukanov) | `me.tsukanov.counter` | 🟡 | Increment works end-to-end — a vertical swipe on the counter frame increments 0→1 visually confirmed (the interaction is swipe-based by design, not tap; months of "click-conversion leaf" investigation resolved as a wrong premise after jadx decompilation of the touch listener). Remaining defects: menu items overlap the toolbar area, and the timestamp label shows "Last changed at null" — the substitution engine itself was fixed (#487 reflect.Array off-by-one root cause, visually confirmed firing) but the dex-bundled datetime formatter returns null (pure-dex library leaf, pinned in investigating.md cont.274) |
 | Melodeon (billthefarmer) | `org.billthefarmer.melodeon` | 🟢 | Real UI visually verified — full instrument UI: bellows texture background, button rows left+right, toolbar with settings, key label — custom-drawn views render correctly |
 | Gridle (billthefarmer) | `org.billthefarmer.gridle` | 🟢 | Real UI visually verified — full word-search game: letter grid renders with correct positions, green/yellow word highlights, score counter, title bar, toolbar icons — pixel-perfect |
 | Solver (billthefarmer) | `org.billthefarmer.solver` | 🟡 | Real game content renders — wordle-solver letter grid with green G / yellow Y state rows, GREY section label, toolbar with hamburger/refresh/overflow. Toolbar row has minor overlap (truncated title text) |
@@ -1063,3 +1063,397 @@ Remaining #161 inventory: notification actions (no host notification surface —
 - **Capacitor local web assets** — capacitor apps load their UI from `https://localhost`, which fell through every webview request handler. The bridge origin now resolves to the extracted asset tree (preferring the configured `public/` webDir) through the loopback asset server, preserving WebCrypto's potentially-trustworthy origin and relative module imports. Strictly additive over the previous None. Verified by construction + canonical pixels; end-to-end verification against a real capacitor APK is deferred — no capacitor sample is installed locally (procedure: install any capacitor-built APK, confirm the webview renders the app UI instead of a blank panel).
 
 Remaining #161 inventory: notification action pending intents + foreground service notification rendering (no host notification surface — deprioritized), legacy actionbar tabs, coordinator scrolling layouts, zero-width text readability, document-picker MIME type filtering.
+
+## Salvaged PR #161 units, batch 7 (2026-12-04, main c18cfee0)
+
+- **Zero-width text readability** — ConstraintLayout's dex solver can collapse 0dp text children when a wrap-content compound control has no usable intrinsic widget width, making rows completely unreadable (Fossify Clock alarm rows). After the guest onLayout pass, a zero-width nonzero-height direct text child of a ConstraintLayout expands to the parent's inner width — long text is already ellipsized by the view, so the conservative fallback only ever helps. Regression: `constraint_layout_zero_width_text_child_expands` (101st test). Verified: 101/101 tests green, clippy clean, canonical pixels unchanged.
+
+Remaining #161 inventory: notification action pending intents + foreground service notification rendering (in-window overlay, large — music-player lifetime semantics included), legacy actionbar tabs, coordinator scrolling layouts, document-picker MIME type filtering.
+
+## Foreground service notifications as in-window overlays (main 997d69f1)
+
+PR #161 salvage. `NotificationManager.notify`/`cancel`/`cancelAll` and
+`Service.startForeground` used to succeed silently; Android media apps
+expose their entire foreground-service UI through the notification, so a
+working service looked completely dead. Now `Notification$Builder`
+`setContentTitle`/`setContentText`/`addAction` store the content on the
+built Notification, and posting materializes a dark top overlay panel
+(title 15sp, body 13sp, action titles joined in one row) as an
+independent view root; cancel detaches by id. When the root activity of
+a service-only process finishes, the process stays alive while a started
+service lives (`has_started_services` gates the CLI exit) and the
+notification root becomes the primary composited layer through the
+popup-roots fallback in the refresh path. Verified: 102/102 dexrt tests
+green incl. `notification_show_renders_overlay_and_cancel_detaches`;
+canonical pixels unchanged (tasks.org 93383147, opensudoku 3e5505db,
+materialfiles 416a119b).
+
+Remaining #161 inventory: legacy actionbar tabs, coordinator scrolling
+layouts, document-picker MIME type filtering.
+
+## Document picker MIME type filtering (main pending)
+
+The SAF picker now reads the intent's `setType` pattern and passes the
+matching macOS UTI to the open panel's `of type` filter (`image/*` →
+`public.image`, `application/pdf` → `com.adobe.pdf`, `audio/*`,
+`video/*`, `text/*`); unknown or `*/*` patterns leave the panel
+unfiltered. Verified: 103/103 dexrt tests green incl.
+`mime_to_uti_maps_common_patterns`; canonical pixels unchanged. That
+completes the small picker inventory item; remaining #161 salvage:
+legacy actionbar tabs, coordinator scrolling layouts.
+
+## Legacy actionbar tabs execute (main pending)
+
+PR #161 salvage. `ActionBar.newTab`/`addTab`/`selectTab`/
+`setSelectedNavigationItem` used to be silent no-ops returning null tabs,
+which aborted tabbed legacy activities during onCreate. Tab objects now
+keep their text/icon/tag/content-description/listener, the first added
+tab auto-selects, and selection drives the real TabListener lifecycle —
+onTabUnselected on the outgoing tab, onTabSelected (or onTabReselected)
+on the incoming one — with a live FragmentTransaction committing against
+the activity's fragment manager, so listener-recorded replace/attach
+swaps actually materialize. `Fragment.instantiate` resolves dex fragment
+classes by name. Verified: 104/104 dexrt tests green incl.
+`actionbar_tab_selection_fires_listener_lifecycle` (dex-bytecode
+listener recording the selection sequence); canonical pixels unchanged
+(tasks.org efd489ab, opensudoku 3e5505db, materialfiles 88808a9d). Tab
+strip chrome is not yet rendered in the actionbar decor — listeners fire
+and content swaps commit, but the strip itself is invisible; rendering
+it is the remaining piece.
+
+Remaining #161 inventory: coordinator scrolling layouts, actionbar tab
+strip rendering.
+
+## Coordinator scrolling-layout measurement (main pending)
+
+PR #161 salvage. `measureChildWithMargins` under a CoordinatorLayout now
+subtracts the AppBarLayout height only when the offered spec still spans
+the parent's incoming measure height — AndroidX often reduces the spec
+before delegating, and subtracting again made bottom-aligned content
+unreachable. The CLI layout re-drive additionally runs while a scroll
+animation is active so frames track moving content. Verified: 104/104
+dexrt tests green; canonical pixels unchanged (tasks.org 93383147,
+opensudoku 3e5505db; materialfiles capture remains per-run variable —
+six distinct hashes observed across runs with no correlation to
+changes). Test gap: the measure guard is covered by pixel regression
+only; a direct measure_child unit test is deferred because the harness
+needs full measure-spec pseudo state. This completes the #161 salvage
+inventory except tab-strip chrome rendering.
+
+## Actionbar tab strip rendering (main pending)
+
+Final #161 salvage piece. The actionbar chrome now renders one clickable
+uppercase row per tab along the bar bottom — selected tab white,
+unselected grey, rebuilt on every chrome sync so selection changes
+repaint. Row taps dispatch through the popup-owner click arm into the
+same actionbar_select_tab lifecycle as selectTab (listener calls plus
+fragment transaction commit). Verified: 105/105 dexrt tests green incl.
+`actionbar_tab_strip_rows_materialize`; canonical pixels unchanged
+(tasks.org 93383147, opensudoku 3e5505db). This completes the PR #161
+salvage inventory: every logged item is either merged or recorded as
+deferred-with-procedure.
+
+## Fragment transaction attach/detach ops (main pending)
+
+`FragmentTransaction.attach`/`detach` now execute: detach unregisters
+the fragment and tears down its view, attach re-adds it against the
+container the original add recorded (AOSP keeps the fragment registered
+through detach; this runtime unregisters, so attach re-runs the add
+path — the observable end state matches). Verified: 106/106 dexrt tests
+green incl. `fragment_detach_attach_ops_round_trip`; canonical pixels
+unchanged.
+
+## GC trigger keyed to occupied slots (main pending)
+
+`heap.len()` is a never-shrinking high-water mark and freed slots are
+recycled without growing it, so the old len-keyed `gc_mark` let garbage
+accumulate proportional to the worst churn peak: once len plateaued at
+55,882 with the mark ratcheted to 83,823, collection effectively stopped
+firing. The trigger now uses `occupied()` (live + uncollected garbage,
+which grows exactly at the allocation rate) against 1.5x the post-collect
+footprint. Measured on tasks.org: before — no natural collections after
+the plateau; after — 4 collections in 1500 idle frames freeing 6k-88k
+garbage objects each, marks tracking the live footprint (25k→69k across
+app phases) rather than the 104k startup peak. Scan cost unchanged
+(2.7-5.5ms). Verified: 109/109 dexrt tests green incl.
+`gc_mark_tracks_occupied_not_highwater_len`; canonical pixels unchanged
+(tasks.org efd489ab, opensudoku 3e5505db). Note: post-collect occupied
+(20-45k) runs well above the census-verified live set (~6.5k), evidence
+of conservative-scan false-positive pinning — a candidate future unit.
+
+## Conservative-scan false pinning measured negligible (main pending)
+
+`Heap::count_reachable` plus the `OVELO_GCPAIRS=1` instrumentation
+measure reachability from precise roots alone vs with the conservative
+scan roots added. Measured on tasks.org across collections:
+pinned_extra is only **176-186 objects** (scan_roots ~15k handles, nearly
+all pointing at genuinely-live objects). The false-pinning concern —
+dense small-integer handles colliding with loop counters in suspended
+frames — is negligible in practice; the large post-collect occupied
+counts (21k-46k) are genuine live application state in active phases,
+not scan noise. No mitigation warranted. The mark pass is now a shared
+helper (`Heap::mark`) used by both the sweep and the diagnostic.
+Verified: 110/110 dexrt tests green incl.
+`count_reachable_reflects_rootedness`; canonical pixels unchanged
+(tasks.org efd489ab, opensudoku 3e5505db).
+
+## GC churn profile (main pending)
+
+`OVELO_GCFREED=1` censuses the swept set by class at every collection.
+Measured on tasks.org:
+
+- startup burst (87,861 freed): `[str]` 44,105, `kotlin/Pair` 12,057,
+  `kotlin/ranges/IntRange` 11,983, boxed `Integer` 8,020, `Iterator`
+  2,595 — Kotlin range-loop and destructuring allocation inherent to the
+  app bytecode, not runtime waste.
+- steady state (7-13k per cycle): `Iterator` 1.1-1.4k, arrays, compose
+  persistent-map nodes (`MapEntry`, `TrieNode` iterators, `SnapshotIdSet`),
+  materialkolor `DynamicColor` recomposition garbage, compose text-saver
+  lambdas — all app-inherent.
+
+Conclusion: no runtime-side allocation elimination is available; the GC
+cost model (occupied-proportional trigger, 2.7-5.5ms scan) is the right
+lever and already landed. This profile is the reference baseline for any
+future allocation work. Verified: 110/110 dexrt tests green; canonical
+pixels unchanged (tasks.org efd489ab, opensudoku 3e5505db).
+
+## Scan caching + honest GC cost accounting (main pending)
+
+Per-coroutine scan roots are now cached per resume generation — a
+suspended coroutine's stack cannot change, so rescanning is pure waste
+until it resumes. Measured on tasks.org idle: 8/10 coroutines served
+from cache. The measurement also settled the remaining GC cost
+question: the coroutine scan itself is only **0.04-0.09ms** after the
+earlier SP narrowing; the 2.6-5.5ms per collection is entirely
+mark/sweep over the 30-70k occupied heap. At one collection per ~500
+frames this is ~0.1-0.2% UI-thread overhead — not worth deeper
+optimization; GC work is closed unless a workload shows otherwise.
+Verified: 111/111 dexrt tests green incl.
+`gc_scan_cache_invalidates_on_resume_generation` (stale-cache reuse and
+post-resume re-rooting both pinned); canonical pixels unchanged.
+
+## Collections comparator overloads (correctness)
+
+`Collections.binarySearch(List, key, comparator)`, `min(c, cmp)` and
+`max(c, cmp)` silently used natural ordering even when a Comparator was
+passed — wrong insertion encodings and wrong winners on custom-ordered
+collections (e.g. priority queues copied into lists, reverse-order
+searches). All three now thread the comparator through the same
+`call_virtual compare` path `Collections.sort` already used. Regression
+test pins the behavior with a constant-comparator dex class whose
+results diverge observably from natural ordering. 112/112 dexrt green,
+canonical pixels maintained.
+
+## TreeMap key-ordered iteration + comparator constructors (correctness)
+
+Two gaps in the sorted-map surface, one affecting every TreeMap user:
+`keySet`/`entrySet`/`values` iterated raw insertion order regardless of
+key ordering, so any app reading a TreeMap for its sort (priority
+views, ordered serialization, sorted settings keys) saw arbitrary
+order. Views now materialize in key order for TreeMap receivers. And
+`TreeMap(Comparator)` dropped its comparator entirely — natural
+ordering was used and `comparator()` returned null — so custom-ordered
+maps (case-insensitive keys, reverse ordering) silently mis-sorted. The
+constructor stores it, ordering/navigation consult it through the same
+compare dispatch as `Collections.sort`, and `comparator()` round-trips.
+Regression test pins both behaviors. 113/113 dexrt green, canonical
+pixels maintained.
+
+## PriorityQueue ordering (correctness)
+
+`poll`/`peek` popped insertion order, so anything scheduled through a
+PriorityQueue — retry backoff, animation frame ordering, timed task
+queues — fired in arrival order instead of priority order. Both now
+select the minimum under the queue's ordering, and constructor
+comparators (including the `(int, Comparator)` form) are stored and
+consulted rather than dropped. Regression test pins natural ordering
+and comparator-driven ordering. 114/114 dexrt green, canonical pixels
+maintained.
+
+## MessageFormat typed number substitution (correctness)
+
+`{N,number}` and its styles substituted the raw argument — grouped
+output like `1,234` rendered as `1234`, percents never scaled, integers
+never rounded. Typed placeholders now apply grouping, half-even integer
+rounding, percent scaling and currency fraction digits per the
+DecimalFormat contract. date/time types remain raw substitution
+(documented TODO). Regression test pins grouping/rounding/percent.
+115/115 dexrt green, canonical pixels maintained.
+
+## Startup/idle CPU profile baseline (measurement)
+
+macOS `sample` profiling of the release binary on tasks.org, recorded
+as the reference baseline for future perf work:
+
+- **Idle**: 97.5% of main-thread samples sit in `mach_msg2_trap`
+  (event-loop wait) — the post-CPU-fix event-driven idle is holding;
+  frame work is ~1% of samples. No idle hot spot exists.
+- **Startup** (first 6s, process CPU-saturated): ~97% of samples are
+  the dex interpreter itself (`Vm::exec`/`invoke_inner`/`step`) —
+  startup time IS interpretation volume of app+framework class init.
+  Measurable secondary costs inside that: `DexFile::string` ~2%
+  (the interned-Rc `string_rc` exists but `string()` copies through
+  it; bulk first-time resolution during boot), Vec reserve/grow ~2.3%
+  (per-invoke frame/register allocation), `write_str` formatting ~1%.
+  None individually material; the structural lever would be interpreter
+  speed or AOT, not micro-optimization. `dbg_flag` is already
+  pointer-cached (the getenv samples are not from it).
+
+## Zero-copy scan-loop string comparisons (perf, incremental)
+
+Follow-up to the startup profile baseline: method/field scan loops that
+only COMPARE dex strings (host registration, drawable classification)
+no longer copy through the interned `Rc` per iteration — comparisons go
+through `string_rc` directly. Ownership-needing resolution paths are
+unchanged (they are cache-fronted already). Re-profiled startup top-of
+-stack distribution is materially unchanged — the copies were real but
+small (~1-2%); the dominant startup cost remains interpretation volume
+itself, with `lang::string_call` (java.lang.String host ops) the
+largest single leaf at ~1.5% and the `dbg_flag` thread-local access
+machinery at ~0.6%. No further micro-optimization is worthwhile on this
+evidence; interpreter-level work would be a major item.
+
+## charAt ASCII fast path (perf)
+
+`String.charAt` ran an unconditional `encode_utf16().count()` before
+its ASCII byte-index fast path — O(len) per call even for pure-ASCII
+text, so guest code scanning a string character-by-character (lexers,
+protocol parsers, template engines) degenerated to O(n²). ASCII now
+resolves length and indexing without either encode pass; non-ASCII
+keeps the UTF-16-unit semantics. Microbenchmark of the exact mechanism
+(200-char ASCII string, 200k calls): 17.6ms → 22µs. Real-world impact
+is bounded by guest string-scan volume, which the startup profile shows
+is the largest single leaf cost family (`lang::string_call` ~1.5%).
+115/115 dexrt green, canonical pixels maintained.
+
+## ASCII fast paths across string indexing ops (perf)
+
+Extended the charAt fix to the rest of the indexing family:
+`substring` counted UTF-16 units before reaching its own ASCII slice
+path; `codePointAt`/`codePointBefore` collected a full UTF-16 vector
+for what is one byte lookup on ASCII text. All three now skip the
+encode pass for ASCII (byte length == UTF-16 length, byte indexing
+exact); non-ASCII semantics unchanged. 115/115 dexrt green, canonical
+pixels maintained.
+
+## lastIndexOf ASCII fast path (perf)
+
+Same unconditional-encode family: `lastIndexOf` counted UTF-16 units
+and walked the scalar index even for pure-ASCII haystacks. ASCII now
+uses byte indexes throughout. This completes the indexing family sweep
+(charAt/substring/codePointAt/codePointBefore/indexOf already done);
+the remaining encode-pass sites are correctness-inherent (hashCode,
+regionMatches ignoreCase) or rare. 115/115 dexrt green, canonical
+pixels maintained.
+
+## regionMatches ASCII fast path (perf)
+
+`regionMatches` — the lowering target of Kotlin's
+`startsWith`/`contains`/`endsWith` — allocated two full UTF-16 vectors
+per call even for ASCII text. ASCII now compares bytes directly with
+byte-wise case folding; non-ASCII keeps the UTF-16-unit semantics. This
+closes the string-indexing fast-path sweep: every measured hot op in
+`lang::string_call` (the largest leaf family in the startup profile)
+now runs without encode passes on ASCII input. 115/115 dexrt green,
+canonical pixels maintained.
+
+## String fast-path sweep: measured startup impact (perf evidence)
+
+Re-profiled startup after the ASCII fast-path sweep
+(charAt/substring/codePointAt/codePointBefore/indexOf/lastIndexOf/
+regionMatches): `lang::string_call` — previously the largest single
+leaf in the startup profile at 157-175 samples — dropped out of the
+top leaf entries entirely (below the ~36-sample cutoff). The remaining
+top leaves are the interpreter loop itself (`step`/`exec`),
+`dbg_flag`'s thread-local access machinery (~74 samples, sub-1%),
+and `DexFile::string_rc` interning (~58 samples, inherent decode
+cost). This closes the string-op perf line on evidence: no further
+material micro-optimization remains in this family.
+
+## java_string_cmp ASCII fast path (perf)
+
+The shared UTF-16-correct string comparison (compareTo, sorted-map key
+ordering, natural sorting) allocated two unit vectors per comparison.
+ASCII byte order is identical to UTF-16 unit order, so ASCII now
+compares the byte slices directly; non-ASCII keeps the exact semantics.
+115/115 dexrt green, canonical pixels maintained.
+
+## compareToIgnoreCase ASCII fast path (perf)
+
+Byte-wise ASCII folding without either fold allocation — closes the
+string comparison family sweep. 115/115 dexrt green, canonical pixels
+maintained.
+
+## Collections bulk operations (correctness)
+
+Four silent no-ops in the bulk-operations family: `copy` never copied
+(defensive-copy idioms diverged), `rotate` never rotated,
+`replaceAll` never applied its operator (bulk normalize/trim idioms
+silently unapplied), and `disjoint` always answered false — not
+disjoint — sending dedup guards down the wrong branch. All four are
+implemented per contract (including the copy size check and rotate
+mod-normalization). Regression test pins each behavior end-to-end.
+116/116 dexrt green, canonical pixels maintained.
+
+## Semaphore counting implementation (correctness)
+
+The stub was fully inert — `acquire`/`release` no-ops, `tryAcquire`
+always true, `availablePermits` always 1 — so bounded-resource idioms
+(connection pools, bounded executors, image-loader concurrency limits)
+neither blocked nor bounded. Permits now count for real: acquire parks
+through the blocking-queue waiter machinery when exhausted and release
+wakes waiters; tryAcquire/drainPermits/availablePermits answer from the
+actual count. Regression test pins the lifecycle. 117/117 dexrt green,
+canonical pixels maintained.
+
+## StringJoiner constructor state (correctness)
+
+The joiner hardcoded a `", "` delimiter regardless of the constructor
+argument and `toString` dropped prefix/suffix entirely — non-comma
+joiners produced wrong output and bracketed joiners lost their
+brackets. Constructor state now lives on the object; add/merge/toString
+honor it per contract. Regression test pins the bracketed-pipe joiner.
+118/118 dexrt green, canonical pixels maintained.
+
+## java.util.Observable observer state (correctness)
+
+The implementation was an inert stub: every observer-management and
+notification method was a no-op with constant answers, so
+observer-mediated updates silently never fired. Observers now live in
+a host list with JDK Set semantics, the changed flag is real state,
+and notifyObservers delivers update(observable, arg) through virtual
+dispatch only when changed, clearing the flag per contract. Regression
+test pins the lifecycle. 122/122 dexrt green, canonical pixels
+maintained.
+
+## IntentFilter action/category state (correctness)
+
+The filter kept only the first action (multi-action receiver filters
+silently dropped the rest) and matchAction/hasAction/hasCategory
+answered constant true while the counts answered constant 0 — receiver
+resolution both lost registrations and matched everything. Actions and
+categories are now deduplicated host lists with real membership tests
+and counts; the first action stays in the legacy slot for getAction.
+123/123 dexrt green, canonical pixels maintained.
+
+## Thread interruption (correctness)
+
+interrupt() was a no-op and isInterrupted/interrupted answered
+constant false — cancellation idioms never observed a cancel, so
+worker loops and executor teardown never terminated. The flag is now
+real per-thread state: interrupt() sets it and wakes a sleeper via
+the existing wake path (no unpark-delivery variant), isInterrupted
+reads it, interrupted() read-and-clears per contract, and sleep
+raises InterruptedException on entry when set. Regression test pins
+per-thread isolation, read-and-clear, and the sleep throw. 125/125
+dexrt green, canonical pixels maintained.
+
+## Instant sub-second precision (correctness)
+
+getNano answered constant 0, toString dropped the fractional second,
+and ofEpochSecond's nano adjustment was ignored — sub-second instants
+collapsed in ordering and round trips. getNano now derives the
+millisecond remainder with positive-even-pre-epoch floor semantics,
+toString prints the fraction when nonzero, and the nano adjustment
+contributes its millisecond part. 127/127 dexrt green, canonical
+pixels maintained.

@@ -946,6 +946,60 @@ const P_URLCONN_METHOD: u32 = u32::MAX - 1015;
 const P_URLCONN_PROPS: u32 = u32::MAX - 1016;
 const P_URLCONN_OUT: u32 = u32::MAX - 1017;
 
+/// MessageFormat typed substitution: `{N,number}` applies grouping and
+/// up to three fraction digits, `integer` rounds to a whole number,
+/// `percent` multiplies by 100 and suffixes `%`, `currency` uses two
+/// fraction digits. Plain `{N}` and unimplemented types (date/time —
+/// locale calendar machinery TODO) substitute the raw value.
+fn message_format_value(vm: &mut Vm, v: V, spec: &str) -> String {
+    let spec = spec.trim_start_matches(',');
+    let mut parts = spec.splitn(2, ',');
+    let kind = parts.next().unwrap_or("").trim();
+    let style = parts.next().unwrap_or("").trim();
+    if kind != "number" {
+        return v_to_s(vm, v);
+    }
+    let num = match v {
+        V::Ref(h) if h != 0 => crate::jdk::slot_of(vm, h).map(f64v).unwrap_or_else(|| f64v(v)),
+        _ => f64v(v),
+    };
+    let (max_frac, scale, suffix) = match style {
+        "integer" => (0usize, 1.0f64, ""),
+        "percent" => (0, 100.0, "%"),
+        "currency" => (2, 1.0, ""),
+        _ => (3, 1.0, ""),
+    };
+    format_grouped(num * scale, max_frac, suffix)
+}
+
+/// `1,234.5`-style grouping: thousands separators with at most
+/// `max_frac` fraction digits (trailing zeros trimmed).
+fn format_grouped(x: f64, max_frac: usize, suffix: &str) -> String {
+    if !x.is_finite() {
+        return format!("{x}{suffix}");
+    }
+    let rounded = format!("{:.*}", max_frac, x);
+    let rounded = if rounded.contains('.') {
+        rounded.trim_end_matches('0').trim_end_matches('.').to_string()
+    } else {
+        rounded
+    };
+    let neg = rounded.starts_with('-');
+    let body = rounded.trim_start_matches('-');
+    let (int_part, frac_part) = match body.split_once('.') {
+        Some((i, f)) => (i, format!(".{f}")),
+        None => (body, String::new()),
+    };
+    let mut grouped = String::new();
+    for (k, c) in int_part.chars().enumerate() {
+        if k > 0 && (int_part.len() - k) % 3 == 0 {
+            grouped.push(',');
+        }
+        grouped.push(c);
+    }
+    format!("{}{grouped}{frac_part}{suffix}", if neg { "-" } else { "" })
+}
+
 fn urlconn_url(vm: &Vm, h: u32) -> String {
     match vm.heap().get(h) {
         Some(Obj::Host {
@@ -7469,13 +7523,15 @@ fn misc_fmt(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
                             j += 1;
                         }
                         if !idx.is_empty() {
+                            let mut spec = String::new();
                             while j < chars.len() && chars[j] != '}' {
+                                spec.push(chars[j]);
                                 j += 1;
                             }
                             if j < chars.len() {
                                 let n: usize = idx.parse().unwrap_or(usize::MAX);
                                 if let Some(v) = flat.get(n) {
-                                    out.push_str(&v_to_s(vm, *v));
+                                    out.push_str(&message_format_value(vm, *v, &spec));
                                 } else {
                                     // unreplaced placeholder survives verbatim
                                     out.push_str(&chars[i..=j].iter().collect::<String>());
@@ -10820,6 +10876,43 @@ mod sdf_tests {
             Ok(Some(Some(V::Ref(x)))) if x != 0 => {}
             _ => panic!("valid date must parse"),
         }
+    }
+
+    // MessageFormat typed substitution: `{N,number}` groups thousands,
+    // `integer` rounds, `percent` scales by 100 — previously every type
+    // substituted the raw value, so "1,234" rendered as "1234".
+    #[test]
+    fn message_format_number_types_apply_formatting() {
+        let c = ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        };
+        let (bytes, _) = ovelo_dex::testdex::build(&[c]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let fmt = |vm: &mut Vm, pat: &str, v: V| -> String {
+            let p = jstr(vm, pat);
+            let out = crate::jdk::call(
+                vm,
+                "Ljava/text/MessageFormat;",
+                "format",
+                "(Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/String;",
+                &[p, v],
+            );
+            out.ok()
+                .flatten()
+                .flatten()
+                .and_then(|v| sv(vm, v))
+                .unwrap_or_default()
+        };
+        assert_eq!(fmt(&mut vm, "{0}", V::I32(1234)), "1234");
+        assert_eq!(fmt(&mut vm, "{0,number}", V::I32(1234)), "1,234");
+        assert_eq!(fmt(&mut vm, "{0,number,integer}", V::F64(1234.6)), "1,235");
+        assert_eq!(fmt(&mut vm, "{0,number,percent}", V::F64(0.5)), "50%");
     }
 
     #[test]

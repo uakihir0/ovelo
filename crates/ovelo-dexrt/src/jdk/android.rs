@@ -1308,6 +1308,48 @@ fn observable_list(vm: &Vm, this: u32) -> Option<V> {
     }
 }
 
+const P_FILTER_ACTIONS: u32 = u32::MAX - 1040;
+const P_FILTER_CATEGORIES: u32 = u32::MAX - 1041;
+
+fn filter_string_list(vm: &mut Vm, h: u32, key: u32) -> u32 {
+    if let Some(V::Ref(l)) = pseudo_get(vm, h, key) {
+        if l != 0 {
+            return l;
+        }
+    }
+    let v = host(vm, "Ljava/util/ArrayList;", HostState::List(vec![]));
+    let V::Ref(l) = v else { unreachable!() };
+    pseudo_set(vm, h, key, V::Ref(l));
+    l
+}
+
+fn filter_list_contains(vm: &Vm, h: u32, key: u32, probe: Option<&str>) -> bool {
+    let Some(probe) = probe else { return false };
+    let Some(V::Ref(l)) = pseudo_get(vm, h, key) else {
+        return false;
+    };
+    match vm.heap.get(l) {
+        Some(Obj::Host {
+            state: HostState::List(items),
+            ..
+        }) => items.iter().any(|v| sv(vm, *v).as_deref() == Some(probe)),
+        _ => false,
+    }
+}
+
+fn filter_list_len(vm: &Vm, h: u32, key: u32) -> usize {
+    let Some(V::Ref(l)) = pseudo_get(vm, h, key) else {
+        return 0;
+    };
+    match vm.heap.get(l) {
+        Some(Obj::Host {
+            state: HostState::List(items),
+            ..
+        }) => items.len(),
+        _ => 0,
+    }
+}
+
 pub(crate) fn call(
     vm: &mut Vm,
     class: &str,
@@ -2707,6 +2749,14 @@ pub(crate) fn call(
                 {
                     if sv(vm, action).is_some() {
                         pseudo_set(vm, h, P_DATA, action);
+                        let list = filter_string_list(vm, h, P_FILTER_ACTIONS);
+                        if let Some(Obj::Host {
+                            state: HostState::List(items),
+                            ..
+                        }) = vm.heap.get_mut(list)
+                        {
+                            items.push(action);
+                        }
                     }
                 }
                 Some(None)
@@ -2715,13 +2765,69 @@ pub(crate) fn call(
                 if let (Some(V::Ref(h)), Some(action)) =
                     (args.first().copied(), args.get(1).copied())
                 {
-                    if pseudo_get(vm, h, P_DATA).is_none() {
-                        pseudo_set(vm, h, P_DATA, action);
+                    if action != V::Ref(0) && action != V::I32(0) {
+                        // First action keeps the legacy P_DATA slot for
+                        // getAction; the full list lives in
+                        // P_FILTER_ACTIONS so multi-action filters —
+                        // the common receiver-registration idiom — no
+                        // longer drop every action after the first.
+                        if pseudo_get(vm, h, P_DATA).is_none() {
+                            pseudo_set(vm, h, P_DATA, action);
+                        }
+                        let list = filter_string_list(vm, h, P_FILTER_ACTIONS);
+                        let text = sv(vm, action).unwrap_or_default();
+                        let dup = match vm.heap.get(list) {
+                            Some(Obj::Host {
+                                state: HostState::List(items),
+                                ..
+                            }) => items
+                                .iter()
+                                .any(|v| sv(vm, *v).as_deref() == Some(text.as_str())),
+                            _ => false,
+                        };
+                        if !dup {
+                            if let Some(Obj::Host {
+                                state: HostState::List(items),
+                                ..
+                            }) = vm.heap.get_mut(list)
+                            {
+                                items.push(action);
+                            }
+                        }
                     }
                 }
                 Some(None)
             }
-            "addCategory" | "addDataScheme" | "addDataType" | "addDataAuthority"
+            "addCategory" => {
+                if let (Some(V::Ref(h)), Some(cat)) =
+                    (args.first().copied(), args.get(1).copied())
+                {
+                    if cat != V::Ref(0) && cat != V::I32(0) {
+                        let list = filter_string_list(vm, h, P_FILTER_CATEGORIES);
+                        let text = sv(vm, cat).unwrap_or_default();
+                        let dup = match vm.heap.get(list) {
+                            Some(Obj::Host {
+                                state: HostState::List(items),
+                                ..
+                            }) => items
+                                .iter()
+                                .any(|v| sv(vm, *v).as_deref() == Some(text.as_str())),
+                            _ => false,
+                        };
+                        if !dup {
+                            if let Some(Obj::Host {
+                                state: HostState::List(items),
+                                ..
+                            }) = vm.heap.get_mut(list)
+                            {
+                                items.push(cat);
+                            }
+                        }
+                    }
+                }
+                Some(None)
+            }
+            "addDataScheme" | "addDataType" | "addDataAuthority"
             | "addDataPath" | "setPriority" => Some(None),
             "getAction" => Some(Some(
                 args.first()
@@ -2732,9 +2838,42 @@ pub(crate) fn call(
                     })
                     .unwrap_or(V::Ref(0)),
             )),
-            "matchAction" | "hasAction" | "hasCategory" => Some(Some(V::I32(1))),
+            "matchAction" | "hasAction" => {
+                // Membership test against the real action list instead
+                // of constant true — constant true made every receiver
+                // resolution and launcher query match every filter.
+                let h = match args.first().copied() {
+                    Some(V::Ref(h)) => h,
+                    _ => 0,
+                };
+                let probe = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0)));
+                let hit = filter_list_contains(vm, h, P_FILTER_ACTIONS, probe.as_deref());
+                Some(Some(V::I32(hit as i32)))
+            }
+            "hasCategory" => {
+                let h = match args.first().copied() {
+                    Some(V::Ref(h)) => h,
+                    _ => 0,
+                };
+                let probe = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0)));
+                let hit = filter_list_contains(vm, h, P_FILTER_CATEGORIES, probe.as_deref());
+                Some(Some(V::I32(hit as i32)))
+            }
             "match" => Some(Some(V::I32(0))),
-            "countActions" | "countCategories" => Some(Some(V::I32(0))),
+            "countActions" => {
+                let h = match args.first().copied() {
+                    Some(V::Ref(h)) => h,
+                    _ => 0,
+                };
+                Some(Some(V::I32(filter_list_len(vm, h, P_FILTER_ACTIONS) as i32)))
+            }
+            "countCategories" => {
+                let h = match args.first().copied() {
+                    Some(V::Ref(h)) => h,
+                    _ => 0,
+                };
+                Some(Some(V::I32(filter_list_len(vm, h, P_FILTER_CATEGORIES) as i32)))
+            }
             "create" => Some(Some(host(vm, class, HostState::Empty))),
             "describeContents" | "writeToParcel" => Some(None),
             _ => None,
@@ -2841,6 +2980,7 @@ pub(crate) fn call(
         || class.ends_with("Application;")
         || class.ends_with("Service;")
         || class == "Landroid/app/ActionBar;"
+        || class == "Landroid/app/ActionBar$Tab;"
         // Dex-defined Context subclasses (custom Application/Service
         // classes like `PFSudoku extends MultiDexApplication`) — walk
         // the dex hierarchy to the framework Context.
@@ -5159,8 +5299,40 @@ pub(crate) fn call(
         || class == "Landroid/app/NotificationManagerCompat;"
     {
         match name {
-            // notify/cancel are presentation-only — succeed silently.
-            "cancel" | "cancelAll" | "notify" => Some(None),
+            "notify" => {
+                let id = args
+                    .iter()
+                    .skip(1)
+                    .filter_map(|v| match v {
+                        V::I32(i) => Some(*i),
+                        _ => None,
+                    })
+                    .next()
+                    .unwrap_or(0);
+                if let Some(V::Ref(nh)) = args.last().copied() {
+                    if nh != 0 {
+                        view::notification_show(vm, nh, id);
+                    }
+                }
+                Some(None)
+            }
+            "cancel" => {
+                let id = args
+                    .iter()
+                    .skip(1)
+                    .filter_map(|v| match v {
+                        V::I32(i) => Some(*i),
+                        _ => None,
+                    })
+                    .next()
+                    .unwrap_or(0);
+                view::notification_cancel(vm, id);
+                Some(None)
+            }
+            "cancelAll" => {
+                view::notification_cancel(vm, -1);
+                Some(None)
+            }
             "areNotificationsEnabled" => Some(Some(V::I32(1))),
             // Android never returns null here — an empty list when no
             // channels exist. Tusky iterates the result unconditionally
@@ -7623,12 +7795,46 @@ fn notification_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option
             }
             Some(Some(args[0]))
         }
+        "setContentTitle" | "setContentText" | "setSubText" => {
+            let notification = notification_target(vm, args[0]);
+            if let V::Ref(nh) = notification {
+                let key = match name {
+                    "setContentTitle" => view::P_NOTIF_TITLE,
+                    "setContentText" => view::P_NOTIF_TEXT,
+                    _ => view::P_NOTIF_TITLE,
+                };
+                if let Some(v) = args.get(1).copied() {
+                    pseudo_set(vm, nh, key, v);
+                }
+            }
+            Some(Some(args[0]))
+        }
+        "addAction" => {
+            let notification = notification_target(vm, args[0]);
+            if let V::Ref(nh) = notification {
+                let list = match pseudo_get(vm, nh, view::P_NOTIF_ACTIONS) {
+                    Some(V::Ref(h)) if h != 0 => V::Ref(h),
+                    _ => {
+                        let h = host(vm, "Ljava/util/ArrayList;", HostState::List(vec![]));
+                        pseudo_set(vm, nh, view::P_NOTIF_ACTIONS, h);
+                        h
+                    }
+                };
+                if let (V::Ref(lh), Some(title)) = (list, args.get(2).copied()) {
+                    if let Some(Obj::Host {
+                        state: HostState::List(items),
+                        ..
+                    }) = vm.heap.get_mut(lh)
+                    {
+                        items.push(title);
+                    }
+                }
+            }
+            Some(Some(args[0]))
+        }
         "setMediaSession"
         | "setShowActionsInCompactView"
         | "setStyle"
-        | "setContentTitle"
-        | "setContentText"
-        | "setSubText"
         | "setContentInfo"
         | "setTicker"
         | "setSmallIcon"
@@ -7664,7 +7870,6 @@ fn notification_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option
         | "setNumber"
         | "setBadgeIconType"
         | "setProgress"
-        | "addAction"
         | "extend" => Some(Some(args[0])),
         _ => None,
     }
@@ -8782,16 +8987,41 @@ fn host_open_ext_allowed(ext: &str) -> bool {
 /// runloop integration, and blocking the caller matches the Android
 /// contract where the picking app is backgrounded while the user
 /// chooses.
-fn host_pick_document(vm: &mut Vm) -> Option<String> {
+/// Map a MIME type pattern from `Intent.setType` to a macOS uniform type
+/// identifier for the open panel's `of type` filter. Covers the patterns
+/// Android apps actually pass; anything unknown or `*/*` leaves the panel
+/// unfiltered rather than hiding every file.
+fn mime_to_uti(mime: &str) -> Option<&'static str> {
+    match mime {
+        "*/*" | "" => None,
+        "image/*" => Some("public.image"),
+        "image/png" => Some("public.png"),
+        "image/jpeg" => Some("public.jpeg"),
+        "image/gif" => Some("com.compuserve.gif"),
+        "audio/*" => Some("public.audio"),
+        "video/*" => Some("public.movie"),
+        "application/pdf" => Some("com.adobe.pdf"),
+        m if m.starts_with("text/") => Some("public.text"),
+        _ => None,
+    }
+}
+
+fn host_pick_document(vm: &mut Vm, mime: Option<String>) -> Option<String> {
     let path = if let Some(p) = vm.picker_file_override.clone() {
         Some(p)
     } else if let Ok(p) = std::env::var("OVELO_PICKER_FILE") {
         let p = p.trim();
         (!p.is_empty()).then(|| std::path::PathBuf::from(p))
     } else {
+        let script = match mime.as_deref().and_then(mime_to_uti) {
+            Some(uti) => format!(
+                "POSIX path of (choose file with prompt \"Choose a file\" of type {{\"{uti}\"}})"
+            ),
+            None => "POSIX path of (choose file with prompt \"Choose a file\")".to_string(),
+        };
         let out = std::process::Command::new("osascript")
             .arg("-e")
-            .arg("POSIX path of (choose file with prompt \"Choose a file\")")
+            .arg(&script)
             .stdin(std::process::Stdio::null())
             .stderr(std::process::Stdio::null())
             .output()
@@ -10654,6 +10884,13 @@ fn context_call(
             let file = sv(vm, args[1]).unwrap_or_default();
             Some(Some(prefs_file(vm, &file)))
         }
+        "getText" if class == "Landroid/app/ActionBar$Tab;" => {
+            let this = match args.first() {
+                Some(V::Ref(h)) => *h,
+                _ => 0,
+            };
+            Some(Some(pseudo_get(vm, this, P_TAB_TEXT).unwrap_or(V::Ref(0))))
+        }
         "getString" | "getText" => {
             // Context.getString resolves through resources, not to "" —
             // apps read defaults this way (NewPipe's saved_tabs JSON
@@ -10982,7 +11219,15 @@ fn context_call(
                     // callback to continue their flow, and silence leaves
                     // them stuck exactly like a dropped listener.
                     let request = args.get(2).map(|v| i32v(*v)).unwrap_or(-1);
-                    let (code, data) = match host_pick_document(vm) {
+                    let mime = args
+                        .get(1)
+                        .copied()
+                        .and_then(|v| match v {
+                            V::Ref(ih) if ih != 0 => pseudo_get(vm, ih, P_TYPE),
+                            _ => None,
+                        })
+                        .and_then(|v| sv(vm, v));
+                    let (code, data) = match host_pick_document(vm, mime) {
                         Some(uri) => {
                             let uh = host(vm, "Landroid/net/Uri;", HostState::StrBuf(uri));
                             let data =
@@ -11146,6 +11391,15 @@ fn context_call(
                 Some(sh)
             })();
             Some(Some(if svc.is_some() { component } else { V::Ref(0) }))
+        }
+        "startForeground" => {
+            let id = args.get(1).map(|v| i32v(*v)).unwrap_or(0);
+            if let Some(V::Ref(nh)) = args.get(2).copied() {
+                if nh != 0 {
+                    view::notification_show(vm, nh, id);
+                }
+            }
+            Some(None)
         }
         "stopSelf" | "stopSelfResult" => {
             // AOSP: stopSelf marks the service stopped — without
@@ -12085,6 +12339,121 @@ fn context_call(
             }
             Some(None)
         }
+        // Legacy tab object. Old activities chain
+        // `getActionBar().newTab().setText(...)` during onCreate, so a null
+        // tab aborts the whole content setup.
+        "newTab" if class == "Landroid/app/ActionBar;" => Some(Some(host(
+            vm,
+            "Landroid/app/ActionBar$Tab;",
+            HostState::Empty,
+        ))),
+        "setText" | "setIcon" | "setTag" | "setContentDescription" | "setTabListener"
+            if class == "Landroid/app/ActionBar$Tab;" =>
+        {
+            if let (Some(V::Ref(this)), Some(v)) = (args.first().copied(), args.get(1).copied()) {
+                let key = match name {
+                    "setText" => P_TAB_TEXT,
+                    "setIcon" => P_TAB_ICON,
+                    "setTag" => P_TAB_TAG,
+                    "setTabListener" => P_TAB_LISTENER,
+                    _ => P_TAB_DESC,
+                };
+                pseudo_set(vm, this, key, v);
+            }
+            Some(Some(args[0]))
+        }
+        "getIcon" | "getTag" | "getContentDescription"
+            if class == "Landroid/app/ActionBar$Tab;" =>
+        {
+            let key = match name {
+                "getIcon" => P_TAB_ICON,
+                "getTag" => P_TAB_TAG,
+                _ => P_TAB_DESC,
+            };
+            let this = match args.first() {
+                Some(V::Ref(h)) => *h,
+                _ => 0,
+            };
+            Some(Some(pseudo_get(vm, this, key).unwrap_or(V::Ref(0))))
+        }
+        "getPosition" if class == "Landroid/app/ActionBar$Tab;" => {
+            let this = match args.first() {
+                Some(V::Ref(h)) => *h,
+                _ => 0,
+            };
+            Some(Some(V::I32(
+                pseudo_get(vm, this, P_TAB_POSITION).map(i32v).unwrap_or(0),
+            )))
+        }
+        "addTab" if class == "Landroid/app/ActionBar;" => {
+            if let (Some(V::Ref(bar)), Some(tab @ V::Ref(tabh))) =
+                (args.first().copied(), args.get(1).copied())
+            {
+                let list = actionbar_tabs_list(vm, bar);
+                let pos = actionbar_tabs(vm, bar).len() as i32;
+                pseudo_set(vm, tabh, P_TAB_POSITION, V::I32(pos));
+                if let Some(Obj::Host {
+                    state: HostState::List(items),
+                    ..
+                }) = vm.heap.get_mut(list)
+                {
+                    items.push(tab);
+                }
+                let explicit = args
+                    .iter()
+                    .skip(2)
+                    .any(|v| matches!(v, V::I32(1) | V::I64(1)));
+                if pos == 0 || explicit {
+                    actionbar_select_tab(vm, bar, pos);
+                }
+            }
+            Some(None)
+        }
+        "selectTab" if class == "Landroid/app/ActionBar;" => {
+            if let (Some(V::Ref(bar)), Some(V::Ref(tabh))) =
+                (args.first().copied(), args.get(1).copied())
+            {
+                let index = pseudo_get(vm, tabh, P_TAB_POSITION).map(i32v).unwrap_or(0);
+                actionbar_select_tab(vm, bar, index);
+            }
+            Some(None)
+        }
+        "setSelectedNavigationItem" if class == "Landroid/app/ActionBar;" => {
+            if let Some(V::Ref(bar)) = args.first().copied() {
+                let index = i32v(args.get(1).copied().unwrap_or(V::I32(0)));
+                actionbar_select_tab(vm, bar, index);
+            }
+            Some(None)
+        }
+        "getSelectedNavigationIndex" if class == "Landroid/app/ActionBar;" => {
+            let bar = match args.first() {
+                Some(V::Ref(h)) => *h,
+                _ => 0,
+            };
+            Some(Some(V::I32(
+                pseudo_get(vm, bar, P_AB_SELECTED).map(i32v).unwrap_or(0),
+            )))
+        }
+        "getTabCount" if class == "Landroid/app/ActionBar;" => {
+            let bar = match args.first() {
+                Some(V::Ref(h)) => *h,
+                _ => 0,
+            };
+            Some(Some(V::I32(actionbar_tabs(vm, bar).len() as i32)))
+        }
+        "getTabAt" if class == "Landroid/app/ActionBar;" => {
+            let bar = match args.first() {
+                Some(V::Ref(h)) => *h,
+                _ => 0,
+            };
+            let index = i32v(args.get(1).copied().unwrap_or(V::I32(0)));
+            Some(Some(
+                actionbar_tabs(vm, bar)
+                    .get(index.max(0) as usize)
+                    .copied()
+                    .unwrap_or(V::Ref(0)),
+            ))
+        }
         "setHomeButtonEnabled"
         | "setHomeAsUpIndicator"
         | "setHomeActionContentDescription"
@@ -12093,10 +12462,7 @@ fn context_call(
         | "setBackgroundDrawable"
         | "setStackedBackgroundDrawable"
         | "setSplitBackgroundDrawable"
-        | "setSelectedNavigationItem"
         | "setListNavigationCallbacks"
-        | "selectTab"
-        | "addTab"
         | "removeTab"
         | "removeTabAt"
         | "removeAllTabs"
@@ -12105,9 +12471,7 @@ fn context_call(
         | "hide" => Some(None),
         "isShowing" | "isTitleTruncated" | "isShowingOverflowMenu" => Some(Some(V::I32(0))),
         "getHeight"
-        | "getSelectedNavigationIndex"
-        | "getNavigationItemCount"
-        | "getTabCount" => Some(Some(V::I32(0))),
+        | "getNavigationItemCount" => Some(Some(V::I32(0))),
         "getDisplayOptions" => Some(Some(match args[0] {
             V::Ref(this) => pseudo_get(vm, this, P_AB_DISPLAYOPTS).unwrap_or(V::I32(0)),
             _ => V::I32(0),
@@ -16850,6 +17214,14 @@ pub(crate) const P_FRAG_TAG: u32 = u32::MAX - 932;
 pub(crate) const P_FRAG_CONTAINER: u32 = u32::MAX - 933;
 pub(crate) const P_FRAG_MANAGER: u32 = u32::MAX - 934;
 pub(crate) const P_FRAG_TX_FM: u32 = u32::MAX - 935;
+pub(crate) const P_TAB_TEXT: u32 = u32::MAX - 1160;
+pub(crate) const P_TAB_ICON: u32 = u32::MAX - 1161;
+pub(crate) const P_TAB_TAG: u32 = u32::MAX - 1162;
+pub(crate) const P_TAB_LISTENER: u32 = u32::MAX - 1163;
+pub(crate) const P_TAB_DESC: u32 = u32::MAX - 1164;
+pub(crate) const P_AB_TABS: u32 = u32::MAX - 1165;
+pub(crate) const P_AB_SELECTED: u32 = u32::MAX - 1166;
+pub(crate) const P_TAB_POSITION: u32 = u32::MAX - 1167;
 pub(crate) const P_FRAG_OP: u32 = u32::MAX - 936;
 pub(crate) const P_FRAG_PARENTV: u32 = u32::MAX - 937;
 pub(crate) const P_FRAG_DIALOG: u32 = u32::MAX - 938;
@@ -17236,10 +17608,106 @@ fn fragment_tx_commit(vm: &mut Vm, tx: u32) {
                 }
                 fragment_attach(vm, fm, frag, container, tag);
             }
-            3 => fragment_detach(vm, fm, frag),
+            3 | 5 => fragment_detach(vm, fm, frag),
+            4 => {
+                // AOSP attach re-creates the view of a still-registered
+                // fragment. This runtime's detach unregisters, so attach
+                // re-runs the full add path against the container the
+                // original add recorded — the observable end state (view
+                // back in the container, fragment reachable through the
+                // manager) matches either way.
+                let container = crate::jdk::pseudo_get(vm, frag, P_FRAG_CONTAINER)
+                    .map(i32v)
+                    .unwrap_or(0);
+                let tag = crate::jdk::pseudo_get(vm, frag, P_FRAG_TAG).unwrap_or(V::Ref(0));
+                fragment_attach(vm, fm, frag, container, tag);
+            }
             _ => {}
         }
     }
+}
+
+pub(crate) fn actionbar_tabs_list(vm: &mut Vm, bar: u32) -> u32 {
+    if let Some(V::Ref(list)) = pseudo_get(vm, bar, P_AB_TABS) {
+        if list != 0 {
+            return list;
+        }
+    }
+    let list = host(vm, "Ljava/util/ArrayList;", HostState::List(vec![]));
+    if let V::Ref(h) = list {
+        pseudo_set(vm, bar, P_AB_TABS, V::Ref(h));
+        return h;
+    }
+    0
+}
+
+pub(crate) fn actionbar_tabs(vm: &Vm, bar: u32) -> Vec<V> {
+    match pseudo_get(vm, bar, P_AB_TABS) {
+        Some(V::Ref(list)) => match vm.heap.get(list) {
+            Some(Obj::Host {
+                state: HostState::List(items),
+                ..
+            }) => items.clone(),
+            _ => vec![],
+        },
+        _ => vec![],
+    }
+}
+
+/// Select a legacy actionbar tab and drive the TabListener lifecycle the
+/// way `android.app.ActionBar` does: unselect the old tab, select the new
+/// one, and commit the fragment transaction the listener recorded its
+/// content swaps into. Without the transaction the listener's
+/// replace/attach calls vanish and the tab strip flips nothing.
+pub(crate) fn actionbar_select_tab(vm: &mut Vm, bar: u32, index: i32) {
+    let tabs = actionbar_tabs(vm, bar);
+    let Some(tab) = tabs.get(index.max(0) as usize).copied() else {
+        return;
+    };
+    let cur = pseudo_get(vm, bar, P_AB_SELECTED).map(i32v).unwrap_or(-1);
+    let activity = match pseudo_get(vm, bar, view::P_ACTIONBAR_ACTIVITY) {
+        Some(V::Ref(a)) => a,
+        _ => 0,
+    };
+    let fm = match pseudo_get(vm, activity, P_FRAG_MANAGER) {
+        Some(V::Ref(h)) if h != 0 => h,
+        _ => {
+            let h = vm.alloc_host("Landroid/app/FragmentManager;", HostState::List(vec![]));
+            pseudo_set(vm, h, P_FRAG_ACTIVITY, V::Ref(activity));
+            pseudo_set(vm, activity, P_FRAG_MANAGER, V::Ref(h));
+            h
+        }
+    };
+    let txv = vm.alloc_host("Landroid/app/FragmentTransaction;", HostState::List(vec![]));
+    pseudo_set(vm, txv, P_FRAG_TX_FM, V::Ref(fm));
+    let tx = V::Ref(txv);
+    if cur != index {
+        if let Some(Some(V::Ref(oldh))) = (cur >= 0)
+            .then(|| tabs.get(cur as usize).copied())
+            .flatten()
+            .map(|v| match v {
+                V::Ref(h) => Some(V::Ref(h)),
+                _ => None,
+            })
+        {
+            if let Some(V::Ref(listener)) = pseudo_get(vm, oldh, P_TAB_LISTENER) {
+                let _ = vm.call_virtual(listener, "onTabUnselected", &[V::Ref(oldh), tx]);
+            }
+        }
+        pseudo_set(vm, bar, P_AB_SELECTED, V::I32(index));
+        if let V::Ref(tabh) = tab {
+            pseudo_set(vm, tabh, P_TAB_POSITION, V::I32(index));
+            if let Some(V::Ref(listener)) = pseudo_get(vm, tabh, P_TAB_LISTENER) {
+                let _ = vm.call_virtual(listener, "onTabSelected", &[tab, tx]);
+            }
+        }
+    } else if let V::Ref(tabh) = tab {
+        // Reselecting the current tab still fires onTabReselected.
+        if let Some(V::Ref(listener)) = pseudo_get(vm, tabh, P_TAB_LISTENER) {
+            let _ = vm.call_virtual(listener, "onTabReselected", &[tab, tx]);
+        }
+    }
+    fragment_tx_commit(vm, txv);
 }
 
 fn fragment_manager_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
@@ -17289,6 +17757,34 @@ fn fragment_tx_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
         return None;
     };
     match name {
+        "attach" | "detach" => {
+            // AOSP detach tears down the fragment's view but keeps it
+            // registered with the manager; attach re-creates the view in
+            // the container the original add used. Legacy tab listeners
+            // swap content almost exclusively through this pair.
+            let kind = if name == "attach" { 4 } else { 5 };
+            let frag = args[1..]
+                .iter()
+                .filter_map(|a| match a {
+                    V::Ref(h) if *h != 0 => Some(*h),
+                    _ => None,
+                })
+                .next()
+                .unwrap_or(0);
+            if frag != 0 {
+                let op =
+                    vm.alloc_host("Landroid/app/FragmentTransaction;", HostState::Slot(V::Ref(frag)));
+                crate::jdk::pseudo_set(vm, op, P_FRAG_OP, V::I32(kind));
+                if let Some(Obj::Host {
+                    state: HostState::List(l),
+                    ..
+                }) = vm.heap.get_mut(tx)
+                {
+                    l.push(V::Ref(op));
+                }
+            }
+            Some(Some(args[0]))
+        }
         "add" | "replace" | "remove" => {
             // Overloads: add(int, Fragment[, String]) / add(Fragment, String)
             // / replace(...) / remove(Fragment). Pick the pieces out of the
@@ -17364,7 +17860,7 @@ fn fragment_tx_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
         // Fluent configuration calls all hand the transaction back.
         "addToBackStack" | "disallowAddToBackStack" | "setTransition" | "setTransitionStyle"
         | "setCustomAnimations" | "setBreadCrumbTitle" | "setBreadCrumbShortTitle"
-        | "setBreadCrumbText" | "hide" | "show" | "detach" | "attach" | "setPrimaryNavigationFragment"
+        | "setBreadCrumbText" | "hide" | "show" | "setPrimaryNavigationFragment"
         | "setReorderingAllowed" => Some(Some(args[0])),
         "isEmpty" => Some(Some(V::I32(0))),
         _ => None,
@@ -17494,6 +17990,15 @@ fn fragment_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
     let V::Ref(frag) = args.first().copied().unwrap_or(V::Ref(0)) else {
         return None;
     };
+    if name == "instantiate" {
+        let fname = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+        let desc = if fname.starts_with('L') {
+            fname
+        } else {
+            format!("L{};", fname.replace('.', "/"))
+        };
+        return Some(Some(vm.instantiate(&desc).map(V::Ref).unwrap_or(V::Ref(0))));
+    }
     match name {
         "onCreateView" if is_list_fragment(vm, frag) => Some(Some(list_fragment_view(vm, frag))),
         "getListView" if is_list_fragment(vm, frag) => Some(Some(list_fragment_view(vm, frag))),
@@ -17675,6 +18180,202 @@ mod host_field_tests {
 
     // Legacy PreferenceFragment: addPreferencesFromResource captures the
     // XML res id for the materialization fallback.
+    // Fragment attach/detach ops (PR #161 finish): detach unregisters
+    // the fragment and attach re-adds it against the recorded container,
+    // so a tab listener's detach/attach swap round-trips through the
+    // fragment manager instead of vanishing.
+    #[test]
+    fn fragment_detach_attach_ops_round_trip() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Landroid/view/View;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let activity = vm.alloc_host("Landroid/app/Activity;", HostState::Empty);
+        let fm = vm.alloc_host("Landroid/app/FragmentManager;", HostState::List(vec![]));
+        pseudo_set(&mut vm, fm, P_FRAG_ACTIVITY, V::Ref(activity));
+        let frag = vm.alloc_host("Landroid/app/Fragment;", HostState::Empty);
+
+        // add + commit: fragment registered with its container recorded.
+        let tx = vm.alloc_host("Landroid/app/FragmentTransaction;", HostState::List(vec![]));
+        pseudo_set(&mut vm, tx, P_FRAG_TX_FM, V::Ref(fm));
+        let op = vm.alloc_host("Landroid/app/FragmentTransaction;", HostState::Slot(V::Ref(frag)));
+        pseudo_set(&mut vm, op, P_FRAG_OP, V::I32(1));
+        pseudo_set(&mut vm, op, P_FRAG_CONTAINER, V::I32(16_908_290));
+        if let Some(Obj::Host {
+            state: HostState::List(l),
+            ..
+        }) = vm.heap.get_mut(tx)
+        {
+            l.push(V::Ref(op));
+        }
+        fragment_tx_commit(&mut vm, tx);
+        assert!(
+            frag_entries(&vm, fm).contains(&frag),
+            "add must register the fragment"
+        );
+
+        // detach op (kind 5): unregisters.
+        let tx2 = vm.alloc_host("Landroid/app/FragmentTransaction;", HostState::List(vec![]));
+        pseudo_set(&mut vm, tx2, P_FRAG_TX_FM, V::Ref(fm));
+        let op = vm.alloc_host("Landroid/app/FragmentTransaction;", HostState::Slot(V::Ref(frag)));
+        pseudo_set(&mut vm, op, P_FRAG_OP, V::I32(5));
+        if let Some(Obj::Host {
+            state: HostState::List(l),
+            ..
+        }) = vm.heap.get_mut(tx2)
+        {
+            l.push(V::Ref(op));
+        }
+        fragment_tx_commit(&mut vm, tx2);
+        assert!(
+            !frag_entries(&vm, fm).contains(&frag),
+            "detach must unregister the fragment"
+        );
+
+        // attach op (kind 4): re-registers against the recorded container.
+        let tx3 = vm.alloc_host("Landroid/app/FragmentTransaction;", HostState::List(vec![]));
+        pseudo_set(&mut vm, tx3, P_FRAG_TX_FM, V::Ref(fm));
+        let op = vm.alloc_host("Landroid/app/FragmentTransaction;", HostState::Slot(V::Ref(frag)));
+        pseudo_set(&mut vm, op, P_FRAG_OP, V::I32(4));
+        if let Some(Obj::Host {
+            state: HostState::List(l),
+            ..
+        }) = vm.heap.get_mut(tx3)
+        {
+            l.push(V::Ref(op));
+        }
+        fragment_tx_commit(&mut vm, tx3);
+        assert!(
+            frag_entries(&vm, fm).contains(&frag),
+            "attach must re-register the fragment"
+        );
+    }
+
+    // Legacy actionbar tabs (PR #161 salvage): addTab auto-selects the
+    // first tab firing onTabSelected, and selectTab fires onTabUnselected
+    // on the old tab plus onTabSelected on the new one — previously the
+    // whole tab surface was a silent no-op so tabbed legacy content never
+    // materialized.
+    #[test]
+    fn actionbar_tab_selection_fires_listener_lifecycle() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ltest/TabListener;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[("I", "calls")],
+            methods: vec![
+                M {
+                    name: "onTabSelected",
+                    ret: "V",
+                    params: &["Landroid/app/ActionBar$Tab;", "Landroid/app/FragmentTransaction;"],
+                    is_virtual: true,
+                    regs: 4,
+                    ins: 3,
+                    outs: 0,
+                    insns: vec![0x1012, 0x1059, 0x0000, 0x000e],
+                    tries: vec![],
+                    lits: &[],
+                },
+                M {
+                    name: "onTabUnselected",
+                    ret: "V",
+                    params: &["Landroid/app/ActionBar$Tab;", "Landroid/app/FragmentTransaction;"],
+                    is_virtual: true,
+                    regs: 4,
+                    ins: 3,
+                    outs: 0,
+                    insns: vec![0x2012, 0x1059, 0x0000, 0x000e],
+                    tries: vec![],
+                    lits: &[],
+                },
+                M {
+                    name: "onTabReselected",
+                    ret: "V",
+                    params: &["Landroid/app/ActionBar$Tab;", "Landroid/app/FragmentTransaction;"],
+                    is_virtual: true,
+                    regs: 4,
+                    ins: 3,
+                    outs: 0,
+                    insns: vec![0x000e],
+                    tries: vec![],
+                    lits: &[],
+                },
+            ],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let listener = vm
+            .instantiate("Ltest/TabListener;")
+            .expect("listener class");
+        let activity = vm.alloc_host("Landroid/app/Activity;", HostState::Empty);
+        let bar = vm.alloc_host("Landroid/app/ActionBar;", HostState::Empty);
+        pseudo_set(&mut vm, bar, view::P_ACTIONBAR_ACTIVITY, V::Ref(activity));
+
+        // addTab(tab0) — first tab auto-selects and fires onTabSelected.
+        let tab0 = vm.alloc_host("Landroid/app/ActionBar$Tab;", HostState::Empty);
+        pseudo_set(&mut vm, tab0, P_TAB_LISTENER, V::Ref(listener));
+        let list = actionbar_tabs_list(&mut vm, bar);
+        pseudo_set(&mut vm, tab0, P_TAB_POSITION, V::I32(0));
+        if let Some(Obj::Host {
+            state: HostState::List(items),
+            ..
+        }) = vm.heap.get_mut(list)
+        {
+            items.push(V::Ref(tab0));
+        }
+        actionbar_select_tab(&mut vm, bar, 0);
+        let key = vm
+            .field_keys_named("calls", "I")
+            .first()
+            .map(|(_, g)| *g)
+            .expect("calls field key");
+        let read_calls = |vm: &Vm| match vm.heap.get(listener) {
+            Some(Obj::Instance { fields, .. }) => fields.get(&key).copied(),
+            _ => None,
+        };
+        assert_eq!(
+            read_calls(&vm),
+            Some(V::I32(1)),
+            "first selection must fire onTabSelected"
+        );
+
+        // add tab1 and select it: unselected fires on tab0's listener…
+        // both tabs share the listener here, so selection writes 1 last.
+        let tab1 = vm.alloc_host("Landroid/app/ActionBar$Tab;", HostState::Empty);
+        pseudo_set(&mut vm, tab1, P_TAB_LISTENER, V::Ref(listener));
+        pseudo_set(&mut vm, tab1, P_TAB_POSITION, V::I32(1));
+        if let Some(Obj::Host {
+            state: HostState::List(items),
+            ..
+        }) = vm.heap.get_mut(list)
+        {
+            items.push(V::Ref(tab1));
+        }
+        actionbar_select_tab(&mut vm, bar, 1);
+        assert_eq!(
+            read_calls(&vm),
+            Some(V::I32(1)),
+            "selecting tab1 must end with onTabSelected (after unselect)"
+        );
+    }
+
+    // Picker MIME filtering: image/* maps to a UTI the open panel can
+    // filter on; unmapped/blank patterns leave the panel unfiltered.
+    #[test]
+    fn mime_to_uti_maps_common_patterns() {
+        assert_eq!(mime_to_uti("image/*"), Some("public.image"));
+        assert_eq!(mime_to_uti("application/pdf"), Some("com.adobe.pdf"));
+        assert_eq!(mime_to_uti("audio/mpeg"), None);
+        assert_eq!(mime_to_uti("*/*"), None);
+    }
+
     #[test]
     fn add_preferences_from_resource_stores_xml_id() {
         let (bytes, _ix) = build(&[C {
@@ -18577,4 +19278,73 @@ mod host_field_tests {
             );
         }
     }
+
+    // IntentFilter dropped every action after the first and answered
+    // matchAction/hasAction/hasCategory constant true — receiver
+    // resolution and launcher queries matched everything. Actions and
+    // categories are real membership-tested lists now.
+    #[test]
+    fn intent_filter_membership_is_real() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ltest/T;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let filter = host(
+            &mut vm,
+            "Landroid/content/IntentFilter;",
+            crate::value::HostState::Empty,
+        );
+        let call = |vm: &mut crate::Vm, name: &str, args: &[V]| {
+            let mut a = vec![filter];
+            a.extend_from_slice(args);
+            super::call(vm, "Landroid/content/IntentFilter;", name, "", &a)
+        };
+        let boot = jstr(&mut vm, "android.intent.action.BOOT_COMPLETED");
+        let _ = call(&mut vm, "<init>", &[boot]);
+        let air = jstr(&mut vm, "android.intent.action.AIRPLANE_MODE");
+        let _ = call(&mut vm, "addAction", &[air]);
+        // Two distinct actions retained.
+        match call(&mut vm, "countActions", &[]) {
+            Ok(Some(Some(V::I32(2)))) => {}
+            _ => panic!("countActions must count both actions"),
+        }
+        // Membership probes.
+        let probe = jstr(&mut vm, "android.intent.action.AIRPLANE_MODE");
+        match call(&mut vm, "hasAction", &[probe]) {
+            Ok(Some(Some(V::I32(1)))) => {}
+            _ => panic!("hasAction must match a registered action"),
+        }
+        let miss = jstr(&mut vm, "android.intent.action.UNRELATED");
+        match call(&mut vm, "hasAction", &[miss]) {
+            Ok(Some(Some(V::I32(0)))) => {}
+            _ => panic!("hasAction must reject an unregistered action"),
+        }
+        // Duplicate adds do not double-count.
+        let air2 = jstr(&mut vm, "android.intent.action.AIRPLANE_MODE");
+        let _ = call(&mut vm, "addAction", &[air2]);
+        match call(&mut vm, "countActions", &[]) {
+            Ok(Some(Some(V::I32(2)))) => {}
+            _ => panic!("duplicate action must not double-count"),
+        }
+        // Categories.
+        let cat = jstr(&mut vm, "android.intent.category.DEFAULT");
+        let _ = call(&mut vm, "addCategory", &[cat]);
+        let probe2 = jstr(&mut vm, "android.intent.category.DEFAULT");
+        match call(&mut vm, "hasCategory", &[probe2]) {
+            Ok(Some(Some(V::I32(1)))) => {}
+            _ => panic!("hasCategory must match a registered category"),
+        }
+        let miss2 = jstr(&mut vm, "android.intent.category.HOME");
+        match call(&mut vm, "hasCategory", &[miss2]) {
+            Ok(Some(Some(V::I32(0)))) => {}
+            _ => panic!("hasCategory must reject an unregistered category"),
+        }
+    }
+
 }

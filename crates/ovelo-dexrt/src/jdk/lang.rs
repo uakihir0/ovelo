@@ -735,6 +735,20 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
             // is the UTF-16 length (matching `length`). Scalar indexing
             // made valid indexes throw (OpenSudoku blank window).
             let cii = i32v(args[1]);
+            // ASCII fast path first: byte length == UTF-16 length and
+            // byte indexing is exact, so neither encode pass runs. The
+            // unconditional count() made every charAt O(n) — a string
+            // scan loop degenerated to O(n²) even for ASCII text.
+            if t.is_ascii() {
+                let len = t.len();
+                if cii < 0 || cii as usize >= len {
+                    return Err(vm.throw_builtin(
+                        "Ljava/lang/StringIndexOutOfBoundsException;",
+                        &format!("index {cii}, length {len}"),
+                    ));
+                }
+                return Ok(Some(Some(V::I32(t.as_bytes()[cii as usize] as i32))));
+            }
             let u16len = t.encode_utf16().count();
             if cii < 0 || cii as usize >= u16len {
                 return Err(vm.throw_builtin(
@@ -743,11 +757,7 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
                 ));
             }
             let ci = cii as usize;
-            let r = if t.is_ascii() {
-                t.as_bytes()[ci] as i32
-            } else {
-                t.encode_utf16().nth(ci).map(|u| u as i32).unwrap_or(0)
-            };
+            let r = t.encode_utf16().nth(ci).map(|u| u as i32).unwrap_or(0);
             if std::env::var("OVELO_STRDBG").is_ok() && t.len() < 40 {
                 eprintln!(
                     "[strdbg] charAt({t:?}, {}) -> {r} '{}'",
@@ -761,6 +771,15 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
             // UTF-16 unit indexing with surrogate-pair combination,
             // matching charAt/length — and out-of-range throws.
             let idx = i32v(args[1]);
+            if t.is_ascii() {
+                if idx < 0 || idx as usize >= t.len() {
+                    return Err(vm.throw_builtin(
+                        "Ljava/lang/IndexOutOfBoundsException;",
+                        &format!("index {idx}, length {}", t.len()),
+                    ));
+                }
+                return Ok(Some(Some(V::I32(t.as_bytes()[idx as usize] as i32))));
+            }
             let units: Vec<u16> = t.encode_utf16().collect();
             if idx < 0 || idx as usize >= units.len() {
                 return Err(vm.throw_builtin(
@@ -781,6 +800,15 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
         }
         "codePointBefore" => {
             let i = i32v(args[1]);
+            if t.is_ascii() {
+                if i <= 0 || i as usize > t.len() {
+                    return Err(vm.throw_builtin(
+                        "Ljava/lang/IndexOutOfBoundsException;",
+                        &format!("index {i}, length {}", t.len()),
+                    ));
+                }
+                return Ok(Some(Some(V::I32(t.as_bytes()[i as usize - 1] as i32))));
+            }
             let units: Vec<u16> = t.encode_utf16().collect();
             if i <= 0 || i as usize > units.len() {
                 return Err(vm.throw_builtin(
@@ -850,10 +878,16 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
             // at or before `from` — so the search window extends only
             // far enough to hold a match starting there. Char-index
             // conversions mirror indexOf above.
-            let nunits = n.encode_utf16().count();
-            let tunits = t.encode_utf16().count();
+            // ASCII fast path: unit index == byte index throughout, so
+            // neither encode pass nor the scalar walk runs.
+            let ascii = t.is_ascii() && n.is_ascii();
+            let nunits = if ascii { n.len() } else { n.encode_utf16().count() };
+            let tunits = if ascii { t.len() } else { t.encode_utf16().count() };
             // UTF-16 unit space throughout, matching indexOf/charAt.
             let u2b = |uidx: usize| {
+                if ascii {
+                    return uidx.min(t.len());
+                }
                 let mut units = 0usize;
                 for (bi, c) in t.char_indices() {
                     if units >= uidx {
@@ -877,7 +911,13 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
             };
             Some(V::I32(
                 hay.rfind(&n)
-                    .map(|i| hay[..i].encode_utf16().count() as i32)
+                    .map(|i| {
+                        if ascii {
+                            i as i32
+                        } else {
+                            hay[..i].encode_utf16().count() as i32
+                        }
+                    })
                     .unwrap_or(-1),
             ))
         }
@@ -992,6 +1032,14 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
         }
         "compareToIgnoreCase" => {
             let n = sv(vm, args[1]).unwrap_or_default();
+            // ASCII fast path: byte-wise folding without either
+            // allocation (Kotlin's lowercase compare cadence lowers
+            // here in text-heavy loops).
+            if t.is_ascii() && n.is_ascii() {
+                let cmp = t.bytes().map(|b| b.to_ascii_lowercase())
+                    .cmp(n.bytes().map(|b| b.to_ascii_lowercase()));
+                return Ok(Some(Some(V::I32(cmp as i32))));
+            }
             let fold = |s: &str| s.chars().flat_map(|c| c.to_lowercase()).collect::<String>();
             Some(V::I32(super::collect::java_string_cmp(&fold(&t), &fold(&n))))
         }
@@ -1021,6 +1069,27 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
                 )
             };
             let n = sv(vm, args[other_idx]).unwrap_or_default();
+            // ASCII fast path: unit index == byte index and case folding
+            // is byte-wise — Kotlin's startsWith/contains lower here, so
+            // the double full-string Vec allocation was per-call pure
+            // overhead on the dominant path.
+            if t.is_ascii() && n.is_ascii() {
+                let (ab, bb) = (t.as_bytes(), n.as_bytes());
+                let in_range = to.checked_add(len).is_some_and(|e| e <= ab.len())
+                    && oo.checked_add(len).is_some_and(|e| e <= bb.len());
+                let eq = in_range && {
+                    let a = &ab[to..to + len];
+                    let b = &bb[oo..oo + len];
+                    if ic {
+                        a.iter()
+                            .map(|u| u.to_ascii_lowercase())
+                            .eq(b.iter().map(|u| u.to_ascii_lowercase()))
+                    } else {
+                        a == b
+                    }
+                };
+                return Ok(Some(Some(V::I32(eq as i32))));
+            }
             // Offsets and len are UTF-16 code units — compare on the
             // encoded units (BMP case folding per unit, like Java's
             // char-level comparison).
@@ -1041,7 +1110,13 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
         }
         "substring" | "subSequence" => {
             let bi = i32v(args[1]);
-            let total = t.encode_utf16().count();
+            // ASCII: byte length == UTF-16 length and byte slicing is
+            // exact — skip the encode pass (O(len) per call otherwise).
+            let total = if t.is_ascii() {
+                t.len()
+            } else {
+                t.encode_utf16().count()
+            };
             let ei = if args.len() > 2 { i32v(args[2]) } else { total as i32 };
             // StringIndexOutOfBoundsException on negative, reversed or
             // over-length ranges — clamping hides guest bugs the
@@ -3867,6 +3942,8 @@ fn classloader_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
 // ---------------------------------------------------------------------
 // Thread
 
+const P_INTERRUPTED: u32 = u32::MAX - 1050;
+
 fn thread_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     Ok(match name {
         "currentThread" => {
@@ -3935,8 +4012,24 @@ fn thread_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opt
             };
             Some(Some(V::I32(alive as i32)))
         }
-        "isDaemon" | "isVirtual" | "isInterrupted" | "interrupted" | "isCCLOverriden" => {
-            Some(Some(V::I32(0)))
+        "isDaemon" | "isVirtual" | "isCCLOverriden" => Some(Some(V::I32(0))),
+        "isInterrupted" => {
+            let flag = match args.first() {
+                Some(V::Ref(h)) => {
+                    matches!(pseudo_get(vm, *h, P_INTERRUPTED), Some(V::I32(1)))
+                }
+                _ => false,
+            };
+            Some(Some(V::I32(flag as i32)))
+        }
+        "interrupted" => {
+            // Static: current thread's flag, read-and-clear per contract.
+            let cur = vm.cur_thread;
+            let was = matches!(pseudo_get(vm, cur, P_INTERRUPTED), Some(V::I32(1)));
+            if was {
+                pseudo_set(vm, cur, P_INTERRUPTED, V::I32(0));
+            }
+            Some(Some(V::I32(was as i32)))
         }
         "holdsLock" => Some(Some(V::I32(1))),
         "activeCount" => Some(Some(V::I32(1))),
@@ -4049,6 +4142,17 @@ fn thread_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opt
             Some(None)
         }
         "sleep" => {
+            // Contract: entering sleep on an interrupted thread throws
+            // InterruptedException and clears the flag — the wakeup a
+            // cancel-joining shutdown depends on.
+            let cur = vm.cur_thread;
+            if cur != 0 && matches!(pseudo_get(vm, cur, P_INTERRUPTED), Some(V::I32(1))) {
+                pseudo_set(vm, cur, P_INTERRUPTED, V::I32(0));
+                return Err(vm.throw_builtin(
+                    "Ljava/lang/InterruptedException;",
+                    "sleep interrupted",
+                ));
+            }
             // A guest thread can't really suspend: on a worker context
             // record the requested wake time and unwind with ovelo.park
             // — the drain requeues the runnable into delayed_runnables
@@ -4131,9 +4235,31 @@ fn thread_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opt
             }
             Some(None)
         }
+        "interrupt" => {
+            // Real interruption state: interrupt was a no-op while
+            // isInterrupted/interrupted answered constant false, so
+            // cancellation idioms — worker loops polling interrupted(),
+            // shutdown-and-await executor teardown — never observed the
+            // cancel and either never terminated or never stopped
+            // processing. The flag is a pseudo on the thread object;
+            // sleep (the dominant blocking wakeup) raises
+            // InterruptedException per contract, clearing the flag.
+            if let Some(V::Ref(h)) = args.first() {
+                pseudo_set(vm, *h, P_INTERRUPTED, V::I32(1));
+                // Wake a thread parked in sleep so it observes the
+                // interrupt promptly instead of after its full delay.
+                let t = pseudo_get(vm, *h, P_TARGET).unwrap_or(V::Ref(*h));
+                if let V::Ref(r) = t {
+                    if vm.runnable_thread.get(&r) == Some(h) {
+                        vm.wake_runnable(r);
+                    }
+                }
+            }
+            Some(None)
+        }
+
         "setPriority"
         | "setDaemon"
-        | "interrupt"
         | "yield"
         | "setUncaughtExceptionHandler"
         | "setDefaultUncaughtExceptionHandler"
@@ -5223,7 +5349,12 @@ fn reflect_call(
                 Some(Some(new_array_dims(vm, &comp, &dims)))
             }
             "getLength" => {
-                let n = match args.get(1) {
+                // Static method: args are receiverless — the array is
+                // args[0], not args[1]. Reading args[1] always answered
+                // 0, silently collapsing every reflection-driven array
+                // scan (token-template engines like counter's
+                // last-changed substitution never matched their tokens).
+                let n = match args.first() {
                     Some(V::Ref(a)) => match vm.heap.get(*a) {
                         Some(Obj::Array { data, .. }) => data.len() as i32,
                         _ => 0,
@@ -5234,7 +5365,7 @@ fn reflect_call(
             }
             "get" | "getInt" | "getLong" | "getBoolean" | "getByte" | "getShort" | "getChar"
             | "getFloat" | "getDouble" => {
-                let v = match (args.get(1), args.get(2)) {
+                let v = match (args.first(), args.get(1)) {
                     (Some(V::Ref(a)), Some(i)) => match vm.heap.get(*a) {
                         Some(Obj::Array { data, .. }) => {
                             data.get(i32v(*i) as usize).copied().unwrap_or(V::Ref(0))
@@ -5247,7 +5378,7 @@ fn reflect_call(
             }
             "set" | "setInt" | "setLong" | "setBoolean" | "setByte" | "setShort" | "setChar"
             | "setFloat" | "setDouble" => {
-                if let (Some(V::Ref(a)), Some(i), Some(v)) = (args.get(1), args.get(2), args.get(3))
+                if let (Some(V::Ref(a)), Some(i), Some(v)) = (args.first(), args.get(1), args.get(2))
                 {
                     let (a, i, v) = (*a, i32v(*i) as usize, *v);
                     if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(a) {
@@ -6072,4 +6203,153 @@ mod strbuf_utf16_tests {
             _ => panic!("toString failed"),
         }
     }
+// Regression for the reflect.Array receiverless-static off-by-one:
+    // getLength/get/set read args[1..] as if a receiver padded the front,
+    // but dex invoke-static passes receiverless args — getLength always
+    // answered 0, silently collapsing reflection-driven array scans
+    // (counter's token-template substitution never matched, leaving the
+    // raw "{timestamp}" placeholder on screen).
+    #[test]
+    fn reflect_array_statics_use_receiverless_args() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let arr = vm.heap.alloc(Obj::Array {
+            elem: "I".to_string(),
+            data: vec![V::I32(10), V::I32(20), V::I32(30)],
+        });
+        let r = call(
+            &mut vm,
+            "Ljava/lang/reflect/Array;",
+            "getLength",
+            "(Ljava/lang/Object;)I",
+            &[V::Ref(arr)],
+        );
+        match r {
+            Ok(Some(Some(V::I32(3)))) => {}
+            _ => panic!("getLength must read args[0]"),
+        }
+        let g = call(
+            &mut vm,
+            "Ljava/lang/reflect/Array;",
+            "get",
+            "(Ljava/lang/Object;I)Ljava/lang/Object;",
+            &[V::Ref(arr), V::I32(1)],
+        );
+        match g {
+            Ok(Some(Some(V::I32(20)))) => {}
+            _ => panic!("get must index the real array"),
+        }
+        call(
+            &mut vm,
+            "Ljava/lang/reflect/Array;",
+            "setInt",
+            "(Ljava/lang/Object;II)V",
+            &[V::Ref(arr), V::I32(0), V::I32(99)],
+        )
+        .ok();
+        match vm.heap.get(arr) {
+            Some(Obj::Array { data, .. }) => {
+                assert!(matches!(data[0], V::I32(99)), "set must write args[2] into the array");
+            }
+            _ => panic!("array lost"),
+        }
+    }
+
+    // Thread.interrupt was a no-op while isInterrupted/interrupted
+    // answered constant false — cancellation idioms never observed the
+    // cancel. The flag is real per-thread state now, interrupted()
+    // read-and-clears per contract, and sleep raises
+    // InterruptedException on entry when the flag is set.
+    #[test]
+    fn thread_interrupt_flag_lifecycle_is_real() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ljava/lang/Thread;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let t = host(&mut vm, "Ljava/lang/Thread;", HostState::Empty);
+        // interrupt() marks the target.
+        let r = call(
+            &mut vm,
+            "Ljava/lang/Thread;",
+            "interrupt",
+            "()V",
+            &[t],
+        );
+        assert!(matches!(r, Ok(Some(None))), "interrupt must be handled");
+        match call(
+            &mut vm,
+            "Ljava/lang/Thread;",
+            "isInterrupted",
+            "()Z",
+            &[t],
+        ) {
+            Ok(Some(Some(V::I32(1)))) => {}
+            _ => panic!("isInterrupted must observe the flag"),
+        }
+        // A different thread is unaffected.
+        let other = host(&mut vm, "Ljava/lang/Thread;", HostState::Empty);
+        match call(
+            &mut vm,
+            "Ljava/lang/Thread;",
+            "isInterrupted",
+            "()Z",
+            &[other],
+        ) {
+            Ok(Some(Some(V::I32(0)))) => {}
+            _ => panic!("isInterrupted must be per-thread"),
+        }
+        // Static interrupted() read-and-clears the current thread.
+        // cur_thread is 0 in a bare test VM — point it at a real
+        // thread object the way the runtime does at startup.
+        let V::Ref(cur) = t else { panic!() };
+        vm.cur_thread = cur;
+        pseudo_set(&mut vm, cur, P_INTERRUPTED, V::I32(1));
+        match call(
+            &mut vm,
+            "Ljava/lang/Thread;",
+            "interrupted",
+            "()Z",
+            &[],
+        ) {
+            Ok(Some(Some(V::I32(1)))) => {}
+            _ => panic!("interrupted must observe the current thread's flag"),
+        }
+        match call(
+            &mut vm,
+            "Ljava/lang/Thread;",
+            "interrupted",
+            "()Z",
+            &[],
+        ) {
+            Ok(Some(Some(V::I32(0)))) => {}
+            _ => panic!("interrupted must clear the flag"),
+        }
+        // sleep() on an interrupted thread raises InterruptedException.
+        pseudo_set(&mut vm, cur, P_INTERRUPTED, V::I32(1));
+        let r = call(
+            &mut vm,
+            "Ljava/lang/Thread;",
+            "sleep",
+            "(J)V",
+            &[V::I64(1)],
+        );
+        assert!(r.is_err(), "sleep must throw when the flag is set");
+    }
+
 }
+
+

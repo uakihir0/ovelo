@@ -810,6 +810,14 @@ impl Heap {
         self.objs.len()
     }
 
+    /// Slots currently holding an object (live plus not-yet-swept
+    /// garbage). Unlike `len` — a never-shrinking high-water mark —
+    /// this grows exactly at the allocation rate, so it is the right
+    /// input for the collection trigger.
+    pub fn occupied(&self) -> usize {
+        self.objs.len() - self.free.len()
+    }
+
     /// True when no objects were ever allocated.
     pub fn is_empty(&self) -> bool {
         self.objs.is_empty()
@@ -827,7 +835,10 @@ impl Heap {
     /// Stop-the-world mark-sweep: `roots` plus every interned string
     /// are kept; unmarked slots are freed and their handles recycled.
     /// Returns the number of freed objects.
-    pub fn collect(&mut self, roots: impl IntoIterator<Item = u32>) -> usize {
+    /// Read-only mark pass: reachability bitset from `roots` plus the
+    /// interned strings. Shared by the sweep and by diagnostics that
+    /// measure which root group keeps how much alive.
+    fn mark(&self, roots: impl IntoIterator<Item = u32>) -> Vec<bool> {
         fn handle(v: &V) -> Option<u32> {
             match v {
                 V::Ref(h) if *h != 0 => Some(*h),
@@ -888,6 +899,19 @@ impl Heap {
                 _ => {}
             }
         }
+        marked
+    }
+
+    /// Number of objects reachable from these roots, for diagnostics.
+    pub fn count_reachable(&self, roots: impl IntoIterator<Item = u32>) -> usize {
+        self.mark(roots).into_iter().filter(|m| *m).count()
+    }
+
+    /// Stop-the-world mark-sweep: `roots` plus every interned string
+    /// are kept; unmarked slots are freed and their handles recycled.
+    /// Returns the number of freed objects.
+    pub fn collect(&mut self, roots: impl IntoIterator<Item = u32>) -> usize {
+        let marked = self.mark(roots);
         if crate::dbg_flag("OVELO_MEMDBG") {
             let mut kinds: HashMap<&'static str, usize> = HashMap::new();
             for (i, slot) in self.objs.iter().enumerate() {
