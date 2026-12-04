@@ -17113,6 +17113,14 @@ fn app_info_for_package(vm: &mut Vm, pkg: &str) -> V {
         pseudo_set(vm, h, P_APP_COMPONENT_FACTORY, cv);
     }
     if let Some(info) = installed.as_ref() {
+        let flags = if info.manifest.debuggable { 0x2 } else { 0 };
+        named_field_write(
+            vm,
+            h,
+            "Landroid/content/pm/ApplicationInfo;",
+            "flags",
+            V::I32(flags),
+        );
         if let Some(min) = info.manifest.min_sdk {
             pseudo_set(vm, h, P_APP_MIN_SDK, V::I32(min as i32));
         }

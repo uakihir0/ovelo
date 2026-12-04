@@ -493,6 +493,9 @@ pub struct ManifestInfo {
     /// `application/@android:label` — a string resource reference or a
     /// literal string (PackageItemInfo.loadLabel's app name).
     pub label: Option<Value>,
+    /// `application/@android:debuggable` — controls ApplicationInfo's
+    /// FLAG_DEBUGGABLE bit (used by package inspectors as a star badge).
+    pub debuggable: bool,
     /// `<meta-data>` entries: (owner, name, value) — owner is the
     /// qualified activity name for activity-scoped entries, "" for
     /// application-scoped ones. Provider meta-data is not collected.
@@ -702,6 +705,14 @@ pub fn parse_manifest(b: &[u8]) -> Result<ManifestInfo> {
                     Some(Value::Reference(r)) => Some(*r),
                     _ => None,
                 };
+                info.debuggable = el
+                    .android("debuggable")
+                    .and_then(|v| match v {
+                        Value::Int(i) => Some(*i != 0),
+                        Value::Str(s) => Some(s == "true"),
+                        _ => None,
+                    })
+                    .unwrap_or(false);
                 info.label = el.android("label").and_then(|v| match v {
                     Value::Reference(r) => Some(Value::Reference(*r)),
                     Value::Str(s) => Some(Value::Str(s.clone())),
