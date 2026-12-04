@@ -522,3 +522,23 @@ that suspend are never re-dispatched, so any navigation depending on a
 suspending coroutine stalls. The K-9 welcome→add-account transition is
 the cheapest live reproducer of the working-vs-stalling boundary: level
 1 = works, level 2 = suspension leaf.
+
+## 2026-12-04 — suspension leaf is a RACE, not a hard wall
+
+The tasks.org analysis concluded "resumption after the first real
+suspension never happens", but the K-9 compat entry documents a
+md5-verified four-level navigation chain (welcome → Add Account →
+account-setup form) — transitions that must cross suspension boundaries.
+Yet a live re-test today reproduced the stall: level 1 completes,
+clicking "Add an email account" never advances across repeated clicks
+and long waits. Both observations are true, so the leaf cannot be a
+deterministic missing dispatch: suspended continuations DO sometimes
+re-dispatch and complete. Reframed hypothesis: the re-dispatch path is
+racy or starvation-prone — e.g. the continuation is re-enqueued but
+loses drain selection against higher-priority spinners, or the enqueue
+races with drain-loop quiescence detection (a dispatch landing exactly
+as the loop decides nothing is pending may never be re-examined).
+Fix-direction consequence: instrumentation should correlate the exact
+enqueue→execute latency distribution for post-suspension dispatches
+versus launch-time ones, and inspect the quiescence/wake logic for a
+lost-wakeup window rather than assuming a missing mechanism.
