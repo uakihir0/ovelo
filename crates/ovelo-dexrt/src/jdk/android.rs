@@ -28,6 +28,8 @@ const P_AUDIO_BUFFER_SIZE: u32 = u32::MAX - 323;
 const P_AUDIO_SESSION: u32 = u32::MAX - 324;
 const P_AUDIO_TRANSFER: u32 = u32::MAX - 325;
 const P_AUDIO_PLAYING: u32 = u32::MAX - 326;
+const P_SOUNDPOOL_NEXT_SOUND: u32 = u32::MAX - 1017;
+const P_SOUNDPOOL_NEXT_STREAM: u32 = u32::MAX - 1018;
 const P_AUDIO_START_MS: u32 = u32::MAX - 327;
 const P_AUDIO_WRITTEN: u32 = u32::MAX - 328;
 const P_AUDIO_CONSUMED_BASE: u32 = u32::MAX - 333;
@@ -2265,6 +2267,7 @@ pub(crate) fn call(
     } else if class == "Landroid/media/MediaRecorder;"
         || class == "Landroid/media/MediaPlayer;"
         || class.starts_with("Landroid/media/Audio")
+        || class.starts_with("Landroid/media/SoundPool")
         || class.starts_with("Landroid/media/session/PlaybackState")
         || class == "Landroid/media/MediaMetadataRetriever;"
     {
@@ -6515,6 +6518,58 @@ fn audio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
             "getUsage" => Some(Some(V::I32(0))),
             "getContentType" => Some(Some(V::I32(0))),
             "getFlags" => Some(Some(V::I32(0))),
+            _ => Some(None),
+        });
+    }
+    // SoundPool$Builder / SoundPool — the pool is a small integer-id
+    // state machine: load() hands out increasing sound ids, play()
+    // hands out increasing stream ids, unload/stop release them.
+    // There is no host audio backend for short effects today, so
+    // playback itself is a no-op — but the id contract is what apps
+    // gate on (a 0/negative sound id reads as "load failed" and
+    // disables UI feedback paths or, worse, error branches).
+    if class == "Landroid/media/SoundPool$Builder;" {
+        return Ok(match name {
+            "setMaxStreams" | "setAudioAttributes" => Some(Some(V::Ref(this))),
+            "build" => {
+                let p = host(vm, "Landroid/media/SoundPool;", HostState::Empty);
+                if let V::Ref(h) = p {
+                    pseudo_set(vm, h, P_SOUNDPOOL_NEXT_SOUND, V::I32(1));
+                    pseudo_set(vm, h, P_SOUNDPOOL_NEXT_STREAM, V::I32(1));
+                }
+                Some(Some(p))
+            }
+            "<init>" => Some(None),
+            _ => None,
+        });
+    }
+    if class == "Landroid/media/SoundPool;" {
+        return Ok(match name {
+            "<init>" => {
+                pseudo_set(vm, this, P_SOUNDPOOL_NEXT_SOUND, V::I32(1));
+                pseudo_set(vm, this, P_SOUNDPOOL_NEXT_STREAM, V::I32(1));
+                Some(None)
+            }
+            "load" => {
+                let next = match pseudo_get(vm, this, P_SOUNDPOOL_NEXT_SOUND) {
+                    Some(V::I32(n)) => n,
+                    _ => 1,
+                };
+                pseudo_set(vm, this, P_SOUNDPOOL_NEXT_SOUND, V::I32(next + 1));
+                Some(Some(V::I32(next)))
+            }
+            "play" => {
+                let next = match pseudo_get(vm, this, P_SOUNDPOOL_NEXT_STREAM) {
+                    Some(V::I32(n)) => n,
+                    _ => 1,
+                };
+                pseudo_set(vm, this, P_SOUNDPOOL_NEXT_STREAM, V::I32(next + 1));
+                Some(Some(V::I32(next)))
+            }
+            "unload" => Some(Some(V::I32(1))),
+            "pause" | "resume" | "stop" | "setVolume" | "setRate" | "setPriority"
+            | "setLoop" | "pauseAll" | "resumeAll" | "release" | "autoPause"
+            | "autoResume" => Some(None),
             _ => Some(None),
         });
     }
