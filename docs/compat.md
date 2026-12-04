@@ -1625,3 +1625,7 @@ Constant null failed every parse. Leading-numeric parsing implemented. 153/153 d
 ## NumberFormat.parse (correctness)
 
 Fed into the date parser — numeric input answered garbage. Now parses numbers. 153/153 dexrt green, canonical pixels maintained.
+
+## java.util.Scanner (correctness)
+
+Inert stub — every scan saw empty input. Real whitespace tokenization over string/stream sources. Exhaustion is lenient-null (contract exception needs fallible dispatch). 154/154 dexrt green, canonical pixels maintained.
