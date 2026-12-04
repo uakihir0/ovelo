@@ -9458,6 +9458,89 @@ mod datainput_tests {
         }
     }
 
+    // Regression for the WorkManager input-blob truncation (#418):
+    // writeUTF must emit a big-endian u16 length prefix followed by
+    // modified UTF-8 (NUL as 0xC0 0x80, supplementary chars as
+    // surrogate pairs), and readUTF must decode the same bytes back —
+    // when writeUTF was unimplemented androidx.work.Data blobs
+    // truncated after the first type byte and workers rehydrated
+    // empty actions.
+    #[test]
+    fn writeutf_readutf_modified_utf8_round_trip() {
+        fn mk(sup: &'static str, class: &'static str) -> ovelo_dex::testdex::C {
+            ovelo_dex::testdex::C {
+                ext: false,
+                class,
+                sup: Some(sup),
+                ifaces: &[],
+                sfields: &[],
+                ifields: &[],
+                methods: vec![],
+            }
+        }
+        let (bytes, _) = ovelo_dex::testdex::build(&[
+            mk("Ljava/io/DataOutputStream;", "LMyDOS;"),
+            mk("Ljava/io/DataInputStream;", "LMyDIS2;"),
+        ]);
+        let mut vm = Vm::new(DexFile::open(bytes).unwrap()).unwrap();
+        // ASCII + NUL + U+00E9 (2-byte) + U+3042 (3-byte) + U+1F600 (surrogate pair)
+        let text = "a\u{0}\u{e9}\u{3042}\u{1f600}z";
+        let svh = jstr(&mut vm, text);
+        // sink: ByteArrayOutputStream
+        let sink = host(
+            &mut vm,
+            "Ljava/io/ByteArrayOutputStream;",
+            HostState::Bytes(std::rc::Rc::new(Vec::new()), 0),
+        );
+        let sink_h = match sink { V::Ref(h) => h, _ => 0 };
+        let dos = vm.alloc_instance_raw("LMyDOS;").unwrap();
+        pseudo_set(&mut vm, dos, P_DATA, V::Ref(sink_h));
+        let w = stream_call(&mut vm, "writeUTF", &[V::Ref(dos), svh]);
+        assert!(matches!(w, Ok(Some(None))), "writeUTF returns void");
+        // extract written bytes
+        let written = match vm.heap.get(sink_h) {
+            Some(Obj::Host { state: HostState::Bytes(d, _), .. }) => d.as_ref().clone(),
+            _ => panic!("sink missing"),
+        };
+        // expected encoding: len prefix then bytes
+        let mut body: Vec<u8> = Vec::new();
+        for ch in text.chars() {
+            let mut buf16 = [0u16; 2];
+            for u in ch.encode_utf16(&mut buf16).iter() {
+                let u = *u;
+                if u != 0 && u < 0x80 {
+                    body.push(u as u8);
+                } else if u < 0x800 {
+                    body.push(0xC0 | (u >> 6) as u8);
+                    body.push(0x80 | (u & 0x3F) as u8);
+                } else {
+                    body.push(0xE0 | (u >> 12) as u8);
+                    body.push(0x80 | ((u >> 6) & 0x3F) as u8);
+                    body.push(0x80 | (u & 0x3F) as u8);
+                }
+            }
+        }
+        let mut expect = (body.len() as u16).to_be_bytes().to_vec();
+        expect.extend_from_slice(&body);
+        assert_eq!(written, expect, "length prefix + modified UTF-8 body");
+        // NUL must be the overlong 0xC0 0x80 pair, never a raw zero
+        assert!(!body.iter().any(|b| *b == 0), "raw NUL in body");
+        // round-trip: readUTF over the same bytes decodes the original text
+        let src = host(
+            &mut vm,
+            "Ljava/io/ByteArrayInputStream;",
+            HostState::Bytes(std::rc::Rc::new(written), 0),
+        );
+        let src_h = match src { V::Ref(h) => h, _ => 0 };
+        let dis = vm.alloc_instance_raw("LMyDIS2;").unwrap();
+        pseudo_set(&mut vm, dis, P_DATA, V::Ref(src_h));
+        let r = stream_call(&mut vm, "readUTF", &[V::Ref(dis)]);
+        match r {
+            Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).as_deref(), Some(text), "round trip"),
+            _ => panic!("readUTF failed"),
+        }
+    }
+
     // Regression for the find() literal fallback spin: when the pattern
     // failed to compile, `found` answered true whenever the literal
     // appeared ANYWHERE in the text, but no spans were stored and the
