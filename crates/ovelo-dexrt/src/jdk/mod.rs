@@ -5254,11 +5254,28 @@ pub(crate) fn host_supers(d: &str) -> &'static [&'static str] {
         | "Landroid/database/MatrixCursor;"
         | "Landroid/database/CursorWrapper;"
         | "Landroid/database/sqlite/SQLiteDatabase;"
-        | "Landroid/database/sqlite/SQLiteOpenHelper;"
-        | "Landroid/database/sqlite/SQLiteStatement;"
-        | "Landroid/database/sqlite/SQLiteProgram;"
-        | "Landroid/database/sqlite/SQLiteQuery;"
-        | "Landroid/database/sqlite/SQLiteClosable;" => {
+        | "Landroid/database/sqlite/SQLiteOpenHelper;" => {
+            &["Ljava/io/Closeable;", "Ljava/lang/AutoCloseable;", OBJ]
+        }
+        // Real hierarchy: SQLiteQuery/SQLiteStatement extend SQLiteProgram
+        // extends SQLiteClosable — Room's cursor factory check-casts the
+        // query it receives to SQLiteProgram, which a flat hierarchy
+        // rejects.
+        "Landroid/database/sqlite/SQLiteQuery;"
+        | "Landroid/database/sqlite/SQLiteStatement;" => &[
+            "Landroid/database/sqlite/SQLiteProgram;",
+            "Landroid/database/sqlite/SQLiteClosable;",
+            "Ljava/io/Closeable;",
+            "Ljava/lang/AutoCloseable;",
+            OBJ,
+        ],
+        "Landroid/database/sqlite/SQLiteProgram;" => &[
+            "Landroid/database/sqlite/SQLiteClosable;",
+            "Ljava/io/Closeable;",
+            "Ljava/lang/AutoCloseable;",
+            OBJ,
+        ],
+        "Landroid/database/sqlite/SQLiteClosable;" => {
             &["Ljava/io/Closeable;", "Ljava/lang/AutoCloseable;", OBJ]
         }
         "Landroid/database/DatabaseUtils;"
