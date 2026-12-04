@@ -541,3 +541,13 @@ further symptom-level work.
   case-insensitive. Input-validation branches that rely on the
   throw now behave per the Java contract. 67/67 green, both
   verified apps pixel-stable.
+
+### 2026-12-04 startup profile + cold-start improvement
+
+- Startup leaf-profile: allocation traffic (malloc/free/memmove)
+  dominates busy time — the structural cost aligned with the
+  GC-starvation architecture; the interpreter core (`Vm::step`) is a
+  small fraction. Debug-flag lookups are already thread-local-cached.
+- **Cold start improved 4.3s → 3.6s** (tasks.org time-to-baseline-
+  render, 0.5s quantization) after the find_method_by_sig
+  memoization batch.
