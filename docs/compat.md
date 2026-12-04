@@ -2034,3 +2034,30 @@ blocking leaf for compose app interactivity: find why the repost from
 inside a frame callback never lands (either the callback's doFrame
 execution aborts before the repost — check for swallowed exceptions in
 that path — or the repost is dropped/overwritten in frame_callbacks).
+
+## tasks.org compose measure chain — precise characterization (2026-12-05, fourth update)
+
+Full measurement chain for the invisible-rows leaf:
+
+- `AndroidComposeView.onRequestMeasure` fires 493x in a 12 s interaction
+  (layout-node invalidation reaches the owner continuously) but
+  `measureAndLayout` executes only 3x — invalidations pile up unserviced.
+- Host-driven measure IS dispatched: 617/617 viewdbg measure entries
+  report onMeasure=true (the dispatch path works), and frame callbacks
+  execute (7 per 22 s, up to 1.2M dex steps each) with reposting intact.
+- LazyList items compose and measure (LazyLayoutMeasuredItem.getPlaceables
+  16x per run) yet rows never appear even after 60 s.
+- The system goes genuinely idle after startup (stepdbg: ~2k steps/5 s,
+  pending=0 ready=0; coroutine worker sleepers hold legitimate ~50 s
+  keep-alive deadlines). No continuous frame work exists — consistent
+  with animations never starting their frame loop.
+- Native sample profile: main thread ~90% idle in the event loop;
+  worker threads busy ~55% without stepping — park-side waiting.
+- OVELO_COMPOSE_EXACT and OVELO_COMPOSE_FORCEDRIVE do not change the
+  outcome; the re-drive (now default) is not the frame-cost driver
+  (identical 2.27M doFrame steps with it disabled).
+
+The residual leaf is therefore inside the dex-side measureAndLayout
+execution itself: it runs rarely, and when it runs it does not produce
+placed non-zero frames for lazy content. This is the deepest compose
+internals leaf; everything upstream of it is verified working.
