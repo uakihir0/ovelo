@@ -5645,6 +5645,27 @@ mod park_tests {
     // the coroutine wakeup-propagation failure (kotlinx selectors commonly
     // complete in the unpark-before-park order).
     #[test]
+    fn charset_round_trip_variants() {
+        // Latin-1: high bytes survive as direct char mappings; chars
+        // beyond U+00FF degrade to '?'.
+        let bs = super::charset_encode("caf\u{e9}", "ISO-8859-1");
+        assert_eq!(bs, vec![b'c', b'a', b'f', 0xE9]);
+        assert_eq!(super::charset_decode(&bs, "iso8859_1"), "caf\u{e9}");
+        assert_eq!(super::charset_encode("\u{4e16}", "ISO-8859-1"), vec![b'?']);
+        // US-ASCII replaces high bytes with U+FFFD on decode.
+        assert_eq!(super::charset_decode(&[0x41, 0x80], "US-ASCII"), "A\u{FFFD}");
+        // UTF-16 bare writes a BE BOM; decode detects both BOMs.
+        let be = super::charset_encode("AB", "UTF-16");
+        assert_eq!(be, vec![0xFE, 0xFF, 0, 0x41, 0, 0x42]);
+        assert_eq!(super::charset_decode(&be, "UTF-16"), "AB");
+        let le = super::charset_encode("AB", "UTF-16LE");
+        assert_eq!(super::charset_decode(&le, "UTF-16LE"), "AB");
+        // Non-BMP text round-trips through the UTF-16 family.
+        let em = super::charset_encode("\u{1F3B2}", "UTF-16BE");
+        assert_eq!(super::charset_decode(&em, "utf_16be"), "\u{1F3B2}");
+    }
+
+    #[test]
     fn park_consumes_prior_unpark_permit() {
         let (bytes, _ix) = build(&[C {
             ext: false,
