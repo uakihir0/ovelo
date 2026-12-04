@@ -4152,8 +4152,23 @@ fn reflect_call(
                     Some(V::Ref(h)) => class_desc_of(vm, h).unwrap_or_default(),
                     _ => String::new(),
                 };
-                if let Ok(h) = vm.alloc_instance_raw(&d) {
-                    return Ok(Some(Some(V::Ref(h))));
+                match vm.alloc_instance_raw(&d) {
+                    Ok(h) => {
+                        if crate::dbg_flag("OVELO_ALLOCDBG") {
+                            eprintln!("[allocdbg] reflective allocateInstance {d} ok");
+                        }
+                        return Ok(Some(Some(V::Ref(h))));
+                    }
+                    Err(e) => {
+                        if crate::dbg_flag("OVELO_ALLOCDBG") {
+                            eprintln!("[allocdbg] reflective allocateInstance {d} ERR {e}");
+                        }
+                        let t = vm.throw_builtin(
+                            "Ljava/lang/InstantiationException;",
+                            &format!("{d}: {e}"),
+                        );
+                        return Err(t);
+                    }
                 }
             }
             let res = match meth_idx(vm, h) {
@@ -4300,9 +4315,12 @@ fn reflect_call(
                         // then fall back to an opaque placeholder for
                         // guest-owned fields we can't decode.
                         _ if name == "get" => {
-                            let v = vm
-                                .probe_static_named(&owner, &member)
-                                .or_else(|| crate::jdk::sfield(vm, &owner, &member, OBJ));
+                            let v = if owner == "Lsun/misc/Unsafe;" && member == "theUnsafe" {
+                                Some(host(vm, "Lsun/misc/Unsafe;", HostState::Empty))
+                            } else {
+                                vm.probe_static_named(&owner, &member)
+                                    .or_else(|| crate::jdk::sfield(vm, &owner, &member, OBJ))
+                            };
                             if crate::dbg_flag("OVELO_REFDBG") {
                                 let hit = v.map(|v| !matches!(v, V::Ref(0))).unwrap_or(false);
                                 eprintln!("[refdbg] Field.get(null) {owner}.{member} hit={hit}");
@@ -4601,6 +4619,9 @@ fn unsafe_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 },
             )
             .unwrap_or_default();
+            if crate::dbg_flag("OVELO_ALLOCDBG") {
+                eprintln!("[allocdbg] allocateInstance {d}");
+            }
             match vm.alloc_instance_raw(&d) {
                 Ok(h) => Some(V::Ref(h)),
                 Err(e) => {

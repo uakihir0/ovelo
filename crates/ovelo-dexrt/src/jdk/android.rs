@@ -14071,7 +14071,12 @@ fn handler_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 }
             }
             if crate::dbg_flag("OVELO_POSTDBG") {
-                eprintln!("[postdbg] {name} argc={} a0ref={} a1ref={}", args.len(), matches!(args.first(), Some(V::Ref(_))), matches!(args.get(1), Some(V::Ref(_))));
+                eprintln!(
+                    "[postdbg] {name} argc={} a0ref={} a1ref={}",
+                    args.len(),
+                    matches!(args.first(), Some(V::Ref(_))),
+                    matches!(args.get(1), Some(V::Ref(_)))
+                );
             }
             if let Some(r) = args
                 .get(1)
