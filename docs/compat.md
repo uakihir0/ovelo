@@ -1505,3 +1505,13 @@ formatter zone — zone-carrying timestamps contradicted their own wall
 fields. The offset now flows through clock_pattern_zoned: RFC-822
 ±HHMM for Z, ISO variants for X/x, GMT±HH:MM for z. 131/131 dexrt
 green, canonical pixels maintained.
+
+## DateFormat zone-letter parsing (correctness)
+
+Zone letters never parsed: the numeric scan ran before the
+letter-driven branches, so non-digit-led fields hit the empty-scan
+bailout — and text months (MMM) were broken the same way. On top,
+texts carrying their own zone offset were double-corrected by the
+formatter zone. Letter fields scan first, RFC-822 Z is handled, and
+the formatter zone applies only to zone-less text. 132/132 dexrt
+green, canonical pixels maintained.
