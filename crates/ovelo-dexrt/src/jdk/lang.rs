@@ -878,10 +878,16 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
             // at or before `from` — so the search window extends only
             // far enough to hold a match starting there. Char-index
             // conversions mirror indexOf above.
-            let nunits = n.encode_utf16().count();
-            let tunits = t.encode_utf16().count();
+            // ASCII fast path: unit index == byte index throughout, so
+            // neither encode pass nor the scalar walk runs.
+            let ascii = t.is_ascii() && n.is_ascii();
+            let nunits = if ascii { n.len() } else { n.encode_utf16().count() };
+            let tunits = if ascii { t.len() } else { t.encode_utf16().count() };
             // UTF-16 unit space throughout, matching indexOf/charAt.
             let u2b = |uidx: usize| {
+                if ascii {
+                    return uidx.min(t.len());
+                }
                 let mut units = 0usize;
                 for (bi, c) in t.char_indices() {
                     if units >= uidx {
@@ -905,7 +911,13 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
             };
             Some(V::I32(
                 hay.rfind(&n)
-                    .map(|i| hay[..i].encode_utf16().count() as i32)
+                    .map(|i| {
+                        if ascii {
+                            i as i32
+                        } else {
+                            hay[..i].encode_utf16().count() as i32
+                        }
+                    })
                     .unwrap_or(-1),
             ))
         }
