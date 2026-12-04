@@ -2203,12 +2203,20 @@ impl GuestUi {
                             }
                             _ => None,
                         };
-                        if dc.is_some() || ic.is_some() {
-                            eprintln!("[tintdbg] pump view h{h} bg=d{dh} dc={dc:?} inner={inner:?} innerdc={ic:?}");
+                        let bt = ovelo_dexrt::pseudo_get(vm, h, 0xFFFD_FFDFu64);
+                        if dc.is_some() || ic.is_some() || bt.is_some() {
+                            eprintln!("[tintdbg] pump view h{h} bg=d{dh} dc={dc:?} inner={inner:?} innerdc={ic:?} bgtint={bt:?}");
                         }
                     }
                 }
-                let color = match bg {
+                // A programmatic background tint (setBackgroundTintList —
+                // fossify/material setColors) recolors the background mask;
+                // it outranks whatever color the drawable itself carries.
+                let tint_color = match ovelo_dexrt::pseudo_get(vm, h, 0xFFFD_FFDFu64) {
+                    Some(V::I32(raw)) => Some(argb(raw)),
+                    _ => None,
+                };
+                let color = tint_color.or(match bg {
                     V::Ref(dh) if dh != 0 => {
                         match ovelo_dexrt::pseudo_get(vm, dh, ovelo_dexrt::P_DRAW_COLOR) {
                             Some(V::I32(raw)) => Some(argb(raw)),
@@ -2228,7 +2236,7 @@ impl GuestUi {
                         }
                     }
                     _ => None,
-                };
+                });
                 let mut g = rc.borrow_mut();
                 let v = g.view_mut();
                 if v.background != color {
