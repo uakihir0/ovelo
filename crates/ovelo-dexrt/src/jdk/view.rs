@@ -10837,7 +10837,12 @@ fn view_text_size(vm: &mut Vm, this: u32) -> f32 {
             _ => None,
         }
     })
-    .unwrap_or(56.0)
+    .unwrap_or_else(|| {
+        std::env::var("OVELO_TSIZE")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(56.0)
+    })
     .abs()
     .max(1.0)
 }
