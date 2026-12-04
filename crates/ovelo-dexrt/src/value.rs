@@ -84,6 +84,25 @@ pub enum Obj {
     },
 }
 
+/// Shared listener backing a `java.net.ServerSocket`. The acceptor
+/// thread owns a cloned listener and queues accepted streams; the guest
+/// `accept()` pops them.
+#[derive(Debug, Default)]
+pub struct ServerSocketState {
+    /// Accepted-but-not-yet-consumed streams.
+    pub accepted: std::sync::Arc<std::sync::Mutex<std::collections::VecDeque<std::net::TcpStream>>>,
+    /// Set when the server socket closes — the acceptor thread exits.
+    pub closed: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    /// Local port after a successful bind (0 when unbound).
+    pub local_port: u16,
+    /// `setSoTimeout` accept timeout in milliseconds (0 = forever).
+    pub accept_timeout_ms: u64,
+    /// Whether a bind ever succeeded.
+    pub bound: bool,
+    /// Whether the listener has been closed.
+    pub is_closed: bool,
+}
+
 /// Shared endpoint backing a `java.net.Socket` and its streams.
 #[derive(Debug, Default)]
 pub struct SocketState {
@@ -294,6 +313,8 @@ pub enum HostState {
     /// A connected or connectable network socket. Input/output stream
     /// objects share this cell with the owning Socket.
     Socket(std::rc::Rc<std::cell::RefCell<SocketState>>),
+    /// A listening server socket (`java.net.ServerSocket`).
+    ServerSocket(std::rc::Rc<std::cell::RefCell<ServerSocketState>>),
     /// A decoded image (`Bitmap`).
     Bitmap {
         /// Width in pixels.
