@@ -1364,6 +1364,17 @@ pub(crate) fn call(
                 let _ = vm.call_virtual(h, "stopSelf", &[start_id]);
                 return Ok(Some(Some(V::I32(1))));
             }
+            if vm.assignable_desc(&desc, "Landroid/app/Service;") {
+                // AOSP Service.onStartCommand base implementation: dex
+                // subclasses that call super.onStartCommand through a chain
+                // of abstract dex superclasses (keepassdx
+                // DatabaseTaskNotificationService → LockNotificationServiceParam)
+                // resolve to the host Service class, which has no dex body —
+                // without this arm the invoke fell through every builtin and
+                // died unresolved, killing the service's work at +0004.
+                // Base semantics: START_STICKY.
+                return Ok(Some(Some(V::I32(1))));
+            }
         }
     }
     if class == SENSOR_RUNNER && name == "run" {
