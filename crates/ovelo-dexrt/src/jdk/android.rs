@@ -16261,7 +16261,13 @@ fn app_info_for_package(vm: &mut Vm, pkg: &str) -> V {
             _ => {}
         }
     }
-    let bundle = meta_bundle(vm, "");
+    let bundle = if let Some(info) = installed.as_ref() {
+        meta_bundle_entries(vm, "", &info.manifest.meta_data)
+    } else if vm.guest_package.as_deref() == Some(pkg) {
+        meta_bundle(vm, "")
+    } else {
+        host(vm, "Landroid/os/Bundle;", HostState::Map(vec![]))
+    };
     pseudo_set(vm, h, P_METABUNDLE, bundle);
     V::Ref(h)
 }
@@ -16278,10 +16284,18 @@ pub(crate) const P_METABUNDLE: u32 = u32::MAX - 1020;
 /// Build a Bundle of the manifest `<meta-data>` entries belonging to
 /// `owner` ("" selects application-scoped entries).
 pub(crate) fn meta_bundle(vm: &mut Vm, owner: &str) -> V {
+    let entries = vm.manifest_meta_data.clone();
+    meta_bundle_entries(vm, owner, &entries)
+}
+
+fn meta_bundle_entries(
+    vm: &mut Vm,
+    owner: &str,
+    manifest_entries: &[(String, String, ovelo_apk::manifest::Value)],
+) -> V {
     use ovelo_apk::manifest::Value as MV;
     let mut entries: Vec<(V, V)> = Vec::new();
-    let owned: Vec<(String, MV)> = vm
-        .manifest_meta_data
+    let owned: Vec<(String, MV)> = manifest_entries
         .iter()
         .filter(|(o, _, _)| o == owner)
         .map(|(_, n, v)| (n.clone(), v.clone()))
