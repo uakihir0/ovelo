@@ -1755,6 +1755,11 @@ installed apps (tasks.org, OpenSudoku, Material Files, K-9):
   was swallowed and the 1000ms fallback declared `ConstraintsNotMet` —
   every network-constrained work item cancelled into a reschedule loop.
 
+- **Spliterator.trySplit/characteristics**: unhandled — parallel
+  stream pipelines relying on the split contract silently stalled.
+  Iter-backed cursors now split their front half off as a fresh
+  ORDERED|SIZED spliterator, singletons answering null per spec.
+
 ### Active investigation leaf: WorkManager cancel/reschedule churn
 
 tasks.org's BackupWork/RefreshWork now enqueue and start (the chain
