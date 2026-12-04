@@ -15510,7 +15510,13 @@ fn toggle_menu_popup(vm: &mut Vm, menu: u32, decor: u32, only_overflow: bool) {
         attach(vm, root, V::Ref(row));
     }
     let height = row_h * items.len() as i32;
-    let x = (vm.window_size.0 - width - 4).max(0);
+    // Host decor frames use surface pixels, while vm.window_size follows
+    // the window's logical size on HiDPI hosts. Anchor the synthetic
+    // overflow panel in the decor's own coordinate space or its hit box
+    // is shifted left/up and taps inside the visible panel miss it.
+    let decor_w =
+        (pint(vm, decor, P_RIGHT) - pint(vm, decor, P_LEFT)).max(vm.window_size.0);
+    let x = (decor_w - width - 4).max(0);
     frame_set(vm, root, x, 56, x + width, 56 + height);
     pseudo_set(vm, menu, P_POPUP_ROOT, V::Ref(root));
     attach(vm, decor, V::Ref(root));
@@ -15736,7 +15742,6 @@ pub(crate) fn sync_legacy_action_bar(vm: &mut Vm, activity: u32) {
         Some(V::Ref(m)) if m != 0 => m,
         _ => return,
     };
-    list_popup_dismiss(vm, menu);
 
     struct Entry {
         item: u32,

@@ -4806,7 +4806,14 @@ impl Vm {
     /// registered on this activity that called setHasOptionsMenu(true).
     pub fn dispatch_legacy_options_menu(&mut self, activity: u32, menu: V, method: &str) {
         for frag in jdk::android::legacy_options_menu_fragments(self, activity) {
-            let _ = self.call_virtual(frag, method, &[menu]);
+            let args = if method == "onCreateOptionsMenu" {
+                let inflater = self
+                    .alloc_host("Landroid/view/MenuInflater;", crate::value::HostState::Empty);
+                vec![menu, V::Ref(inflater)]
+            } else {
+                vec![menu]
+            };
+            let _ = self.call_virtual(frag, method, &args);
         }
     }
 
