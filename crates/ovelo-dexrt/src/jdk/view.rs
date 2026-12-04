@@ -17973,7 +17973,13 @@ pub(crate) fn ensure_subtree_frames(vm: &mut Vm, h: u32) -> bool {
                 if cw0 <= 0 && ch0 <= 0 && is_edit_text(vm, ch) {
                     let mw = (pint(vm, ch, P_MEAS_W) & 0x00FF_FFFF).min(r - l);
                     let mh = (pint(vm, ch, P_MEAS_H) & 0x00FF_FFFF).min(b - t);
-                    let fw = if mw > 0 { mw } else { r - l };
+                    // Material edit fields are full-width in practice; the
+                    // broken measure pass that left the view zero-framed
+                    // often also produced a degenerate width (12px), which
+                    // is as untouchable as no frame at all. Fall back to
+                    // the parent's extent whenever the measurement is not
+                    // meaningfully wide.
+                    let fw = if mw > (r - l) / 2 { mw } else { r - l };
                     let fh = if mh > 0 { mh } else { (b - t) / 4 };
                     if frame_set(vm, ch, 0, 0, fw, fh.max(1)) {
                         changed = true;
