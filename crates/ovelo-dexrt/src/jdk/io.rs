@@ -1322,6 +1322,34 @@ fn atomic_file_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>
     }))
 }
 
+/// Decode java modified UTF-8 — identical to UTF-8 except the overlong
+/// two-byte NUL encoding 0xC0 0x80 and surrogate-pair-only supplementary
+/// characters (keys/values in practice are BMP text).
+fn java_mutf8_decode(bytes: &[u8]) -> String {
+    let mut units: Vec<u16> = Vec::new();
+    let mut i = 0;
+    while i < bytes.len() {
+        let b = bytes[i];
+        if b < 0x80 {
+            units.push(b as u16);
+            i += 1;
+        } else if b & 0xE0 == 0xC0 && i + 1 < bytes.len() {
+            let u = (((b & 0x1F) as u16) << 6) | (bytes[i + 1] as u16 & 0x3F);
+            units.push(u);
+            i += 2;
+        } else if b & 0xF0 == 0xE0 && i + 2 < bytes.len() {
+            let u = ((b as u16 & 0x0F) << 12)
+                | ((bytes[i + 1] as u16 & 0x3F) << 6)
+                | (bytes[i + 2] as u16 & 0x3F);
+            units.push(u);
+            i += 3;
+        } else {
+            i += 1;
+        }
+    }
+    String::from_utf16_lossy(&units)
+}
+
 fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     let this = match args.first() {
         Some(&V::Ref(h)) => h,
@@ -1496,6 +1524,89 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 return stream_call(vm, "write", &inner_args);
             }
         }
+    }
+    // DataOutputStream.writeUTF — modified UTF-8 (NUL as 0xC0 0x80,
+    // supplementary chars as surrogate pairs) with a big-endian u16
+    // length prefix. androidx.work.Data serializes its key/value map
+    // through this; when it was unimplemented the stream silently
+    // truncated after the first type byte, WorkManager input blobs
+    // stored 9 header bytes only, and every worker read an empty
+    // action — UseCaseWorker no-op'd to SUCCESS without doing anything
+    // (orgzly never seeded its Getting Started notebook).
+    if name == "writeUTF" {
+        let text = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+        let mut body: Vec<u8> = Vec::with_capacity(text.len() + 2);
+        for ch in text.chars() {
+            let mut buf = [0u16; 2];
+            for u in ch.encode_utf16(&mut buf).iter() {
+                let u = *u;
+                if u != 0 && u < 0x80 {
+                    body.push(u as u8);
+                } else if u < 0x800 {
+                    body.push(0xC0 | (u >> 6) as u8);
+                    body.push(0x80 | (u & 0x3F) as u8);
+                } else {
+                    body.push(0xE0 | (u >> 12) as u8);
+                    body.push(0x80 | ((u >> 6) & 0x3F) as u8);
+                    body.push(0x80 | (u & 0x3F) as u8);
+                }
+            }
+        }
+        let len = (body.len() as u16).to_be_bytes();
+        let mut bytes = len.to_vec();
+        bytes.extend_from_slice(&body);
+        if let Some(V::Ref(inner)) = pseudo_get(vm, this, P_DATA) {
+            if inner != 0 && inner != this {
+                let vals: Vec<V> = bytes.iter().map(|b| V::I32(*b as i8 as i32)).collect();
+                let ba = arr(vm, "B", vals);
+                let inner_args = vec![V::Ref(inner), ba, V::I32(0), V::I32(bytes.len() as i32)];
+                return stream_call(vm, "write", &inner_args);
+            }
+        }
+        return Ok(Some(None));
+    }
+    // readUTF mirrors writeUTF — WorkManager deserializes input data
+    // through it when rehydrating workers.
+    if name == "readUTF" {
+        // Read u16 length then that many modified-UTF8 bytes through the
+        // generic InputStream-level read() — it already forwards into
+        // host Bytes sinks.
+        // Fall through to the generic read implementation below — the
+        // InputStream-level read(byte[]) path already forwards into
+        // host Bytes sinks; decoding happens here after collecting.
+        if let Some(V::Ref(inner)) = pseudo_get(vm, this, P_DATA) {
+            if inner != 0 {
+                // length prefix
+                let mut lenb = [0u8; 2];
+                let mut got = 0usize;
+                for i in 0..2usize {
+                    let one = vec![V::Ref(inner)];
+                    if let Ok(Some(Some(V::I32(x)))) = stream_call(vm, "read", &one) {
+                        if x >= 0 { lenb[i] = x as u8; got += 1; }
+                    }
+                }
+                if got == 2 {
+                    let n = u16::from_be_bytes(lenb) as usize;
+                    let mut buf = vec![0u8; n];
+                    let mut filled = 0usize;
+                    while filled < n {
+                        let one = vec![V::Ref(inner)];
+                        match stream_call(vm, "read", &one) {
+                            Ok(Some(Some(V::I32(x)))) if x >= 0 => {
+                                buf[filled] = x as u8;
+                                filled += 1;
+                            }
+                            _ => break,
+                        }
+                    }
+                    // decode modified utf-8 (treat as utf-8 with the
+                    // overlong NUL exception — valid for BMP text keys)
+                    let text = java_mutf8_decode(&buf[..filled]);
+                    return Ok(Some(Some(jstr(vm, &text))));
+                }
+            }
+        }
+        return Ok(Some(Some(jstr(vm, ""))));
     }
     // Binary output wrappers (BufferedOutputStream/DataOutputStream)
     // record their sink in P_DATA. Forward byte writes into host-backed
