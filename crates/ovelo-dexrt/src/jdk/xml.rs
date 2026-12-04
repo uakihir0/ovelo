@@ -1201,6 +1201,11 @@ fn serialize_dom_node(vm: &Vm, h: u32, out: &mut String, depth: usize) {
     let Some((node_type, name, text, attrs, children, _, _)) = dom_parts(vm, h) else {
         return;
     };
+    let indent = |out: &mut String, depth: usize| {
+        for _ in 0..depth.saturating_sub(1) {
+            out.push_str("    ");
+        }
+    };
     match node_type {
         9 => {
             for child in children {
@@ -1218,16 +1223,31 @@ fn serialize_dom_node(vm: &Vm, h: u32, out: &mut String, depth: usize) {
                 out.push_str(&an);
                 out.push_str("=\"");
                 out.push_str(&xml_escape(&attr.value, true));
-                out.push('\"');
+                out.push('"');
             }
             if children.is_empty() {
                 out.push_str("/>");
             } else {
+                let text_only = children.iter().all(|child| {
+                    matches!(child, V::Ref(ch) if dom_parts(vm, *ch).is_some_and(|p| p.0 == 3))
+                });
                 out.push('>');
-                for child in children {
-                    if let V::Ref(ch) = child {
-                        serialize_dom_node(vm, ch, out, depth + 1);
+                if text_only {
+                    for child in children {
+                        if let V::Ref(ch) = child {
+                            serialize_dom_node(vm, ch, out, depth + 1);
+                        }
                     }
+                } else {
+                    for child in children {
+                        if let V::Ref(ch) = child {
+                            out.push('\n');
+                            indent(out, depth + 1);
+                            serialize_dom_node(vm, ch, out, depth + 1);
+                        }
+                    }
+                    out.push('\n');
+                    indent(out, depth);
                 }
                 out.push_str("</");
                 out.push_str(&name);
@@ -1756,7 +1776,7 @@ mod tests {
         };
         assert_eq!(
             out,
-            "<manifest><uses-sdk min=\"24\"/><application>name</application></manifest>"
+            "<manifest>\n    <uses-sdk min=\"24\"/>\n    <application>name</application>\n</manifest>"
         );
     }
 }
