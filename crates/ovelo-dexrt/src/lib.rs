@@ -4652,6 +4652,18 @@ impl Vm {
     }
 
     /// Independent popup/dialog roots pending above the activity content.
+    /// Per-tick fallback frame sweep over popup/dialog roots: dialog
+    /// content inflates asynchronously AFTER layout_dialog_root runs, so
+    /// late-attaching children never got frames (cont.271). Repeating the
+    /// sweep each refresh tick gives eventual consistency; it no-ops on
+    /// nodes the proper layout machinery already framed.
+    pub fn sweep_popup_frames(&mut self) {
+        let roots = self.view_roots.clone();
+        for r in roots {
+            jdk::view::ensure_subtree_frames(self, r);
+        }
+    }
+
     pub fn popup_view_roots(&self) -> Vec<u32> {
         self.view_roots
             .iter()

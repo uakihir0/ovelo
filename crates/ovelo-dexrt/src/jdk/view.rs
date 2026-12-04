@@ -17647,7 +17647,7 @@ fn dialog_root_for_view(vm: &Vm, view: u32) -> Option<(u32, u32)> {
 /// container whose children are ALL frameless gets one group_layout_fallback
 /// pass; containers with even one framed child are left untouched so
 /// correct dex layout is never disturbed. Recurses the whole subtree.
-fn ensure_subtree_frames(vm: &mut Vm, h: u32) {
+pub(crate) fn ensure_subtree_frames(vm: &mut Vm, h: u32) {
     let l = pint(vm, h, P_LEFT);
     let t = pint(vm, h, P_TOP);
     let r = pint(vm, h, P_RIGHT);
