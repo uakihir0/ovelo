@@ -1472,3 +1472,12 @@ approximation: DST-offset arithmetic at transition instants uses the
 single-pass offset, and getDSTSavings is still 0. Regression test is
 host-zone independent (fixed GMT+05:00). 128/128 dexrt green,
 canonical pixels maintained.
+
+## Calendar.add zone correctness + Calendar.roll (correctness)
+
+add() decomposed in raw UTC ms — date-level arithmetic landed on the
+wrong day near midnight in every non-zero zone — and roll() was a
+no-op, so wheel-driven date pickers never changed their value. add
+now operates in the calendar's zone wall time; roll wraps within the
+field's range without carrying and clamps the day on month shrink.
+129/129 dexrt green, canonical pixels maintained.
