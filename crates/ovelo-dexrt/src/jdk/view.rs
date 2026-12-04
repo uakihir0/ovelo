@@ -1883,10 +1883,34 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
         // sheet drew its scrim over white instead of over the dimmed
         // activity).
         .or_else(|| {
-            if pseudo_get(vm, h, P_POPUP_ROOT).is_some()
+            // The window canvas belongs to the window alone. Dialog and
+            // popup windows are transparent in AOSP so the dimmed activity
+            // shows through — there the fallback must not paint anywhere
+            // in the tree, or the compose surface ends up opaque white
+            // beneath its translucent scrim. Detect membership in a dialog
+            // window by walking the parent chain to a popup root.
+            let mut in_dialog = pseudo_get(vm, h, P_POPUP_ROOT).is_some()
                 || pint(vm, h, P_DIALOG_FULLWINDOW) != 0
-                || pseudo_get(vm, h, P_DIALOG_CONTENT).is_some()
-            {
+                || pseudo_get(vm, h, P_DIALOG_CONTENT).is_some();
+            if !in_dialog {
+                let mut cur = pseudo_get(vm, h, P_PARENT);
+                for _ in 0..64 {
+                    match cur {
+                        Some(V::Ref(p)) if p != 0 => {
+                            if pseudo_get(vm, p, P_POPUP_ROOT).is_some()
+                                || pint(vm, p, P_DIALOG_FULLWINDOW) != 0
+                                || pseudo_get(vm, p, P_DIALOG_CONTENT).is_some()
+                            {
+                                in_dialog = true;
+                                break;
+                            }
+                            cur = pseudo_get(vm, p, P_PARENT);
+                        }
+                        _ => break,
+                    }
+                }
+            }
+            if in_dialog {
                 return None;
             }
             crate::theme_color_for(vm, effective_theme, 0x0101_0054)
