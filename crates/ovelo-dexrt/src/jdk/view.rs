@@ -7809,11 +7809,22 @@ fn inflate_static_fragment(
             set_named_field_all(vm, frag, "mView", "Landroid/view/View;", V::Ref(fv));
         }
     }
+    if fv == 0 && crate::jdk::android::is_list_fragment(vm, frag) {
+        if let V::Ref(list) = crate::jdk::android::list_fragment_view(vm, frag) {
+            fv = list;
+        }
+    }
     if fv != 0 {
         if pseudo_get(vm, fv, P_PARENT).is_none() {
             attach_at(vm, container, V::Ref(fv), None, false, None);
         }
-        let _ = vm.call_virtual(frag, "onViewCreated", &[V::Ref(fv), V::Ref(0)]);
+        let ovc = vm.call_virtual(frag, "onViewCreated", &[V::Ref(fv), V::Ref(0)]);
+        if crate::dbg_flag("OVELO_FRAGDBG") {
+            match &ovc {
+                Ok(_) => eprintln!("[fragdbg] {class_name} onViewCreated ok"),
+                Err(e) => eprintln!("[fragdbg] {class_name} onViewCreated err {e}"),
+            }
+        }
         // Static fragments are materialized outside FragmentManager's
         // state machine. Drive the same resumed lifecycle or
         // repeatOnLifecycle(RESUMED) collectors never start.
@@ -14365,6 +14376,14 @@ pub(crate) fn attach_at(
                 });
             if let Some(v @ V::Ref(lp)) = lp {
                 if lp != 0 {
+                    if pseudo_get(vm, ch, P_LP_WIDTH).is_some()
+                        || pseudo_get(vm, ch, P_LP_HEIGHT).is_some()
+                    {
+                        let w = pseudo_get(vm, ch, P_LP_WIDTH).unwrap_or(V::I32(-2));
+                        let h = pseudo_get(vm, ch, P_LP_HEIGHT).unwrap_or(V::I32(-2));
+                        let lpdesc = class_of(vm, V::Ref(lp));
+                        lp_ctor(vm, &lpdesc, "(II)V", &[V::Ref(lp), w, h]);
+                    }
                     pseudo_set(vm, ch, P_LP, v);
                 }
             }

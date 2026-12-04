@@ -4596,6 +4596,9 @@ pub(crate) fn host_supers(d: &str) -> &'static [&'static str] {
         | "Landroid/content/pm/ServiceInfo;"
         | "Landroid/content/pm/ProviderInfo;" => &[OBJ],
         // ----- android.app
+        "Landroid/content/Loader;" => &[OBJ],
+        "Landroid/content/AsyncTaskLoader;" => &["Landroid/content/Loader;", OBJ],
+        "Landroid/app/ListFragment;" => &["Landroid/app/Fragment;", OBJ],
         "Landroid/app/Dialog;" => &[OBJ],
         "Landroid/app/AlertDialog;" => &["Landroid/app/Dialog;", OBJ],
         "Landroid/app/ProgressDialog;" => {

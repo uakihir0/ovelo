@@ -1456,6 +1456,7 @@ pub(crate) fn call(
             _ => None,
         }
     } else if class == "Landroid/app/Fragment;"
+        || class == "Landroid/app/ListFragment;"
         || class == "Landroid/app/DialogFragment;"
         || class == "Landroid/preference/PreferenceFragment;"
     {
@@ -3398,6 +3399,10 @@ pub(crate) fn call(
                 })
             }
         }
+    } else if desc_is_a(class, "Landroid/content/Loader;") {
+        loader_call(vm, name, args)?
+    } else if class == "Landroid/app/LoaderManager;" {
+        loader_manager_call(vm, name, args)?
     } else if class == "Landroid/content/ContentProvider;"
         || vm.assignable_desc(class, "Landroid/content/ContentProvider;")
     {
@@ -11798,8 +11803,25 @@ fn context_call(
             V::Ref(h) => pseudo_get(vm, h, P_IMMERSIVE).unwrap_or(V::I32(0)),
             _ => V::I32(0),
         })),
+        "getLoaderManager" => {
+            let act = match args.first() {
+                Some(V::Ref(h)) => *h,
+                _ => 0,
+            };
+            let existing = pseudo_get(vm, act, P_LOADER_MANAGER);
+            if let Some(v @ V::Ref(h)) = existing {
+                if h != 0 {
+                    return Ok(Some(Some(v)));
+                }
+            }
+            let lm = host(vm, "Landroid/app/LoaderManager;", HostState::Empty);
+            if let V::Ref(lh) = lm {
+                pseudo_set(vm, act, P_LOADER_MANAGER, V::Ref(lh));
+                pseudo_set(vm, lh, P_LOADER_CONTEXT, V::Ref(act));
+            }
+            Some(Some(lm))
+        }
         "getWindowManager"
-        | "getLoaderManager"
         | "getMediaController"
         | "getSearchEvent"
         | "getCallingActivity"
@@ -16833,6 +16855,10 @@ pub(crate) const P_FRAG_PARENTV: u32 = u32::MAX - 937;
 pub(crate) const P_FRAG_DIALOG: u32 = u32::MAX - 938;
 /// Preference XML resource id captured by addPreferencesFromResource.
 pub(crate) const P_FRAG_PREF_XML: u32 = u32::MAX - 1034;
+const P_LOADER_MANAGER: u32 = u32::MAX - 1035;
+const P_LOADER_CALLBACK: u32 = u32::MAX - 1036;
+const P_LOADER_STARTED: u32 = u32::MAX - 1037;
+const P_LOADER_CONTEXT: u32 = u32::MAX - 1038;
 const P_NOTIF_IMPORTANCE: u32 = u32::MAX - 939;
 const P_IMMERSIVE: u32 = u32::MAX - 940;
 const P_AB_DISPLAYOPTS: u32 = u32::MAX - 941;
@@ -17345,11 +17371,143 @@ fn fragment_tx_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
     }
 }
 
+pub(crate) fn is_list_fragment(vm: &mut Vm, frag: u32) -> bool {
+    let desc = class_of(vm, V::Ref(frag));
+    desc == "Landroid/app/ListFragment;" || vm.assignable_desc(&desc, "Landroid/app/ListFragment;")
+}
+
+pub(crate) fn list_fragment_view(vm: &mut Vm, frag: u32) -> V {
+    if let Some(v @ V::Ref(h)) = crate::jdk::pseudo_get(vm, frag, P_FRAG_VIEW) {
+        if h != 0 {
+            return v;
+        }
+    }
+    let list = host(vm, "Landroid/widget/ListView;", HostState::Empty);
+    if let V::Ref(h) = list {
+        pseudo_set(vm, h, view::P_IS_VIEW, V::I32(1));
+        pseudo_set(vm, h, view::P_IS_GROUP, V::I32(1));
+        pseudo_set(vm, h, view::P_VIEW_ID, V::I32(0x0102_000a));
+        pseudo_set(vm, h, view::P_LP_WIDTH, V::I32(-1));
+        pseudo_set(vm, h, view::P_LP_HEIGHT, V::I32(-1));
+        crate::jdk::pseudo_set(vm, frag, P_FRAG_VIEW, V::Ref(h));
+    }
+    list
+}
+
+fn loader_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+    let this = match args.first() {
+        Some(V::Ref(h)) if *h != 0 => *h,
+        _ => 0,
+    };
+    Ok(match name {
+        "<init>" => {
+            if let Some(ctx) = args.get(1).copied() {
+                pseudo_set(vm, this, P_LOADER_CONTEXT, ctx);
+            }
+            Some(None)
+        }
+        "getContext" => Some(Some(pseudo_get(vm, this, P_LOADER_CONTEXT).unwrap_or(V::Ref(0)))),
+        "isStarted" => Some(Some(pseudo_get(vm, this, P_LOADER_STARTED).unwrap_or(V::I32(0)))),
+        "isReset" | "isAbandoned" => Some(Some(V::I32(0))),
+        "takeContentChanged" => Some(Some(V::I32(0))),
+        "forceLoad" => {
+            let loaded = vm.call_virtual_rt(this, "loadInBackground", &[]);
+            if crate::dbg_flag("OVELO_LOADERDBG") {
+                eprintln!("[loaderdbg] forceLoad h{this} loaded={}", if loaded.is_ok() { "ok" } else { "err" });
+            }
+            let data = loaded.ok().flatten().unwrap_or(V::Ref(0));
+            let delivered = vm.call_virtual(this, "deliverResult", &[data]);
+            if crate::dbg_flag("OVELO_LOADERDBG") {
+                eprintln!("[loaderdbg] deliver h{this} data={data:?} result={}", if delivered.is_ok() { "ok" } else { "err" });
+            }
+            Some(None)
+        }
+        "deliverResult" => {
+            let data = args.get(1).copied().unwrap_or(V::Ref(0));
+            if let Some(V::Ref(cb)) = pseudo_get(vm, this, P_LOADER_CALLBACK) {
+                if cb != 0 {
+                    let _ = vm.call_virtual_rt(cb, "onLoadFinished", &[V::Ref(this), data]);
+                }
+            }
+            Some(None)
+        }
+        "onStartLoading" => {
+            let desc = crate::jdk::class_of(vm, V::Ref(this));
+            if desc.contains("AsyncTaskLoader")
+                || vm.assignable_desc(&desc, "Landroid/content/AsyncTaskLoader;")
+            {
+                let forced = vm.call_virtual(this, "forceLoad", &[]);
+                if crate::dbg_flag("OVELO_LOADERDBG") {
+                    eprintln!("[loaderdbg] start-force h{this} result={}", if forced.is_ok() { "ok" } else { "err" });
+                }
+            }
+            Some(None)
+        }
+        "onReleaseResources" | "onStopLoading" | "onReset" => Some(None),
+        _ => None,
+    })
+}
+
+fn loader_manager_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+    Ok(match name {
+        "initLoader" | "restartLoader" => {
+            let cb = args.get(3).copied().unwrap_or(V::Ref(0));
+            let id = args.get(1).copied().unwrap_or(V::I32(0));
+            let bundle = args.get(2).copied().unwrap_or(V::Ref(0));
+            let cbh = match cb {
+                V::Ref(h) => h,
+                _ => 0,
+            };
+            let loader = vm
+                .call_virtual_rt(cbh, "onCreateLoader", &[id, bundle])
+                .ok()
+                .flatten()
+                .unwrap_or(V::Ref(0));
+            if crate::dbg_flag("OVELO_LOADERDBG") {
+                eprintln!("[loaderdbg] initLoader cb={cb:?} loader={loader:?}");
+            }
+            if let V::Ref(h) = loader {
+                if h != 0 {
+                    pseudo_set(vm, h, P_LOADER_CALLBACK, cb);
+                    pseudo_set(vm, h, P_LOADER_STARTED, V::I32(1));
+                    if pseudo_get(vm, h, P_LOADER_CONTEXT).is_none() {
+                        if let Some(V::Ref(manager)) = args.first().copied() {
+                            if let Some(ctx) = pseudo_get(vm, manager, P_LOADER_CONTEXT) {
+                                pseudo_set(vm, h, P_LOADER_CONTEXT, ctx);
+                            }
+                        }
+                    }
+                    let started = vm.call_virtual(h, "onStartLoading", &[]);
+                    if crate::dbg_flag("OVELO_LOADERDBG") {
+                        eprintln!("[loaderdbg] onStartLoading h{h} result={}", if started.is_ok() { "ok" } else { "err" });
+                    }
+                }
+            }
+            Some(Some(loader))
+        }
+        "destroyLoader" => Some(None),
+        _ => None,
+    })
+}
+
 fn fragment_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
     let V::Ref(frag) = args.first().copied().unwrap_or(V::Ref(0)) else {
         return None;
     };
     match name {
+        "onCreateView" if is_list_fragment(vm, frag) => Some(Some(list_fragment_view(vm, frag))),
+        "getListView" if is_list_fragment(vm, frag) => Some(Some(list_fragment_view(vm, frag))),
+        "setListAdapter" if is_list_fragment(vm, frag) => {
+            let adapter = args.get(1).copied().unwrap_or(V::Ref(0));
+            crate::jdk::pseudo_set(vm, frag, P_DATA, adapter);
+            if let V::Ref(h) = list_fragment_view(vm, frag) {
+                let _ = vm.call_virtual(h, "setAdapter", &[adapter]);
+            }
+            Some(None)
+        }
+        "getListAdapter" if is_list_fragment(vm, frag) => Some(Some(
+            crate::jdk::pseudo_get(vm, frag, P_DATA).unwrap_or(V::Ref(0)),
+        )),
         "getView" => Some(Some(
             crate::jdk::pseudo_get(vm, frag, P_FRAG_VIEW).unwrap_or(V::Ref(0)),
         )),
@@ -17394,11 +17552,45 @@ fn fragment_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
                 as i32,
         ))),
         "isHidden" | "isDetached" | "isRemoving" => Some(Some(V::I32(0))),
+        "setHasOptionsMenu" | "setRetainInstance" | "setUserVisibleHint" => Some(None),
+        "getLoaderManager" => {
+            let act = crate::jdk::pseudo_get(vm, frag, P_FRAG_ACTIVITY).unwrap_or(V::Ref(0));
+            match act {
+                V::Ref(h) if h != 0 => {
+                    let lm = vm
+                        .call_virtual(h, "getLoaderManager", &[])
+                        .ok()
+                        .flatten()
+                        .unwrap_or(V::Ref(0));
+                    Some(Some(lm))
+                }
+                _ => Some(Some(V::Ref(0))),
+            }
+        }
+        "getString" | "getText" => {
+            let id = i64v(args.get(1).copied().unwrap_or(V::I32(0))) as u32;
+            let base = vm
+                .apk_res
+                .as_ref()
+                .and_then(|r| r.string_of(id))
+                .unwrap_or("")
+                .to_string();
+            let formatted = format_resource_string(vm, base, args, 2);
+            Some(Some(jstr(vm, &formatted)))
+        }
         // Lifecycle callbacks: the framework base implementations are
         // empty — dex subclasses override them, and explicit super.onX()
         // calls correctly execute nothing.
+        "onAttach" => {
+            if let Some(v @ V::Ref(h)) = args.get(1).copied() {
+                if h != 0 {
+                    crate::jdk::pseudo_set(vm, frag, P_FRAG_ACTIVITY, v);
+                }
+            }
+            Some(None)
+        }
         "onStart" | "onResume" | "onPause" | "onStop" | "onDestroy" | "onDestroyView"
-        | "onAttach" | "onDetach" | "onViewCreated" | "onActivityCreated" | "onCreate"
+        | "onDetach" | "onViewCreated" | "onActivityCreated" | "onCreate"
         | "onViewStateRestored" | "onSaveInstanceState" => Some(None),
         // DialogFragment.show(fm, tag): AOSP builds a transaction adding
         // the fragment and commits it — the dialog itself is created in
