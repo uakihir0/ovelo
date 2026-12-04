@@ -1335,3 +1335,13 @@ for what is one byte lookup on ASCII text. All three now skip the
 encode pass for ASCII (byte length == UTF-16 length, byte indexing
 exact); non-ASCII semantics unchanged. 115/115 dexrt green, canonical
 pixels maintained.
+
+## lastIndexOf ASCII fast path (perf)
+
+Same unconditional-encode family: `lastIndexOf` counted UTF-16 units
+and walked the scalar index even for pure-ASCII haystacks. ASCII now
+uses byte indexes throughout. This completes the indexing family sweep
+(charAt/substring/codePointAt/codePointBefore/indexOf already done);
+the remaining encode-pass sites are correctness-inherent (hashCode,
+regionMatches ignoreCase) or rare. 115/115 dexrt green, canonical
+pixels maintained.
