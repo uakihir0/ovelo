@@ -978,3 +978,18 @@ that address and the scan narrows to (sp − 8KiB slack)..base. Before/after
 int_intern fix the pre-collect heap peak is also down (104.9k → 77.6k
 slots). MEMDBG `[gc] freed` lines now carry scan_ms for future regression
 checks.
+
+### Post-collect live heap is flat — memory investigation closed (2026-12-04)
+Forced-collect census (OVELO_GCCENSUS=1) across 6+ consecutive ticks on
+tasks.org idle: total live objects constant at **6,432** — zero growth.
+The retained graph is genuine app state, not leaks: compose-resources
+table (ResourceItem 418, LanguageQualifier 409 — the app's string-resource
+cache, legitimately alive for the process lifetime), SingletonSet 386,
+SynchronizedLazyImpl 258, plus view/compose runtime singletons. The
+flatness also bounds conservative-scan false-positive pinning: any
+scan-pinned garbage is constant, not accumulating. Memory units landed
+this segment: GC unblocking via conservative coroutine-stack scan
+(0 → 78,889 objects freed first collect), int_intern eviction (live heap
+17.3k → 6.5k), scan narrowing to used stack region (68.9ms → 5.7ms per
+collect). Deferred FAB-tap / MF-listing real-device procedures are
+recorded in their entries above; no further investigation here.
