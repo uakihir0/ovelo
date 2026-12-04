@@ -1990,7 +1990,7 @@ impl Vm {
                 if class != class_desc {
                     continue;
                 }
-                if d.string(mid.name_idx)? != name {
+                if &*d.string_rc(mid.name_idx)? != name {
                     continue;
                 }
                 if proto_sig(d, mid.proto_idx as u32)? == proto_desc {
@@ -4779,7 +4779,7 @@ impl Vm {
         let cd = d.class_data_rc(def)?;
         for m in cd.direct_methods.iter().chain(cd.virtual_methods.iter()) {
             let mid = d.method(m.method_idx)?;
-            if d.string(mid.name_idx)? != name {
+            if &*d.string_rc(mid.name_idx)? != name {
                 continue;
             }
             let p = d.proto(mid.proto_idx as u32)?;
@@ -4864,7 +4864,7 @@ impl Vm {
         let cd = d.class_data_rc(def)?;
         for m in cd.direct_methods.iter().chain(cd.virtual_methods.iter()) {
             let mid = d.method(m.method_idx)?;
-            if d.string(mid.name_idx)? != "<init>" {
+            if &*d.string_rc(mid.name_idx)? != "<init>" {
                 continue;
             }
             let p = d.proto(mid.proto_idx as u32)?;
@@ -4901,7 +4901,7 @@ impl Vm {
             let cd = d.class_data_rc(def)?;
             for m in cd.direct_methods.iter().chain(cd.virtual_methods.iter()) {
                 let mid = d.method(m.method_idx)?;
-                if d.string(mid.name_idx)? != name {
+                if &*d.string_rc(mid.name_idx)? != name {
                     continue;
                 }
                 let p = d.proto(mid.proto_idx as u32)?;
