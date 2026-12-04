@@ -1011,3 +1011,11 @@ is recorded in the MF entry; session docs for CPU 94.3%→4.2%,
 zero-redrive cap, depth-0 deadlock, Matcher.find fallback, void-arm
 collapse, input harness, stub 2456→0, FileSystemException repro-harness
 are all present in their entries.
+
+Verification note: WaveLines is not installed in the current app set so a
+direct canvas-count delta measurement is unavailable; the reuse is
+verified by construction (the lock path reuses the cached canvas instead
+of minting per frame — strictly zero recurring allocation where used)
+plus 88/88 unit tests, clippy clean, and canonical pixel sweep on
+tasks.org/sudoku/MF. tasks.org does not use SurfaceView so its census is
+unaffected by design.
