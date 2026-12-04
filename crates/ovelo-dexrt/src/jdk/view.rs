@@ -16613,13 +16613,32 @@ fn popup_menu_show(vm: &mut Vm, popup: u32) {
         Some(V::Ref(h)) if h != 0 => h,
         _ => 0,
     };
-    let (ww, wh) = vm.window_size;
+    let activity = match pseudo_get(vm, popup, P_CONTEXT) {
+        Some(V::Ref(a)) if a != 0 => a,
+        _ => vm.cur_activity,
+    };
+    let Some(decor) = vm.decor_roots.get(&activity).copied() else {
+        return;
+    };
+    // Anchor frames are parent-relative (and often live inside several
+    // nested header containers), while the popup root is attached directly
+    // to the decor. Resolve the anchor through the same scroll-aware
+    // coordinate walk used by touch dispatch. The decor bounds are also
+    // authoritative here: `vm.window_size` is the logical window size,
+    // but legacy dex trees may be laid out in the surface-pixel space of
+    // a HiDPI host window.
+    let decor_w = pint(vm, decor, P_RIGHT) - pint(vm, decor, P_LEFT);
+    let decor_h = pint(vm, decor, P_BOTTOM) - pint(vm, decor, P_TOP);
+    let (ww, wh) = if decor_w > 0 && decor_h > 0 {
+        (decor_w, decor_h)
+    } else {
+        vm.window_size
+    };
     let (ar, abottom, atop) = if anchor != 0 {
-        (
-            pint(vm, anchor, P_RIGHT),
-            pint(vm, anchor, P_BOTTOM),
-            pint(vm, anchor, P_TOP),
-        )
+        let (ax, ay) = abs_origin_for_dispatch(vm, anchor);
+        let aw = pint(vm, anchor, P_RIGHT) - pint(vm, anchor, P_LEFT);
+        let ah = pint(vm, anchor, P_BOTTOM) - pint(vm, anchor, P_TOP);
+        (ax + aw, ay + ah, ay)
     } else {
         (ww, 56, 0)
     };
@@ -16632,13 +16651,6 @@ fn popup_menu_show(vm: &mut Vm, popup: u32) {
     };
     frame_set(vm, root, x, y, x + width, y + height);
 
-    let activity = match pseudo_get(vm, popup, P_CONTEXT) {
-        Some(V::Ref(a)) if a != 0 => a,
-        _ => vm.cur_activity,
-    };
-    let Some(decor) = vm.decor_roots.get(&activity).copied() else {
-        return;
-    };
     attach(vm, decor, V::Ref(root));
     vm.view_roots.retain(|r| *r != root);
     vm.view_roots.push(root);

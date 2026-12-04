@@ -3225,6 +3225,26 @@ fn canon_guest_path(path: &str) -> String {
 }
 
 pub(crate) fn fspath(vm: &Vm, guest: &str) -> std::path::PathBuf {
+    // ApplicationInfo.sourceDir exposes Android's canonical `/data/app`
+    // location to guests. The install store keeps the real APK elsewhere
+    // on the host; map the canonical per-package path back to that APK so
+    // legacy tools can open it through ordinary java.io/java.util.zip
+    // APIs exactly as they would on-device.
+    if guest == "/data/app/base.apk" {
+        if let Some(pkg) = vm.guest_package.as_deref() {
+            if let Some(path) = vm.installed_apk_paths.get(pkg) {
+                return path.clone();
+            }
+        }
+    }
+    if let Some(rest) = guest.strip_prefix("/data/app/") {
+        let mut parts = rest.split('/');
+        if let (Some(pkg), Some("base.apk"), None) = (parts.next(), parts.next(), parts.next()) {
+            if let Some(path) = vm.installed_apk_paths.get(pkg) {
+                return path.clone();
+            }
+        }
+    }
     // External-storage aliases resolve against external_root — shared
     // media the app-private guest_root has no business holding.
     for pre in [
