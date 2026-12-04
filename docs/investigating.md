@@ -1284,3 +1284,25 @@ FRAGDBG and read the exception type+site in the onShow window — the
 throw print names the precise failing point (ClassCastException =
 class fix insufficient/path bypassed; NPE = getButton object problem;
 anything else = missing API leaf).
+
+## cont.297 — BREAKTHROUGH: exact exception captured; class fix WORKED, getButton null is the last leaf
+
+kp24 TRACE_THROW captured the precise failure: the onShow lambda now
+gets PAST the cast (the #512 class fix works — execution reaches the
+rewiring!) and dies at +001b with `NullPointerException: null receiver
+calling Button.setOnClickListener — arg=Ref(0)`: `getButton(-1)`
+returns null. The invocation chain is dex-side: DialogFragment.onStart
+→ onShow. Two candidate mechanisms, in order: (1) TIMING — the
+dex-driven firing happens through the fragment lifecycle possibly
+before dialog_show has materialized the panel buttons, so even a
+correct lookup finds nothing; (2) OBJECT IDENTITY — the dialog object
+the dex passes to onShow may not be the same host object whose panel
+holds the synthetic buttons. NOTE the host-side firing (fragdbg
+listener print) and the dex-side firing both occur — the NPE'd one is
+the dex-side per the stack. NEXT PROBE: eprintln in dialog_button_ref
+printing panel handle + children count + which ids present, plus the
+dialog handle — one run distinguishes timing (children=0) from
+identity (panel=0/missing). FIX SKETCH for timing: defer the actual
+rewiring — or better, make getButton resilient by scanning the dialog
+object graph for the synthesized buttons; for identity: canonicalize
+the dialog handle through P_POPUP_ROOT.
