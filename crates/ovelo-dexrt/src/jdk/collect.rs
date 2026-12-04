@@ -5158,6 +5158,49 @@ fn uuid_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
             }
             Some(None)
         }
+        // Content equality over the 128 bits — identity equality made
+        // two parses of the same UUID unequal. KDBX header parsing maps
+        // the cipher UUID through `Intrinsics.areEqual` against the
+        // algorithm constants; the mismatch surfaced as
+        // "NoSuchAlgorithmException: UUID unrecognized" and killed every
+        // vault open.
+        "equals" => {
+            let a = match args.first() {
+                Some(V::Ref(h)) => uuid_bits(vm, *h),
+                _ => None,
+            };
+            let b = match args.get(1) {
+                Some(V::Ref(h)) if *h != 0 => uuid_bits(vm, *h),
+                _ => None,
+            };
+            Some(Some(V::I32((a.is_some() && a == b) as i32)))
+        }
+        "hashCode" => {
+            // java.util.UUID.hashCode: msb^lsb folded into 32 bits.
+            let h = match args.first() {
+                Some(V::Ref(h)) => uuid_bits(vm, *h).unwrap_or((0, 0)),
+                _ => (0, 0),
+            };
+            Some(Some(V::I32(
+                ((h.0 >> 32) as i32) ^ (h.0 as i32) ^ ((h.1 >> 32) as i32) ^ (h.1 as i32),
+            )))
+        }
+        "compareTo" => {
+            let a = match args.first() {
+                Some(V::Ref(h)) => uuid_bits(vm, *h).unwrap_or((0, 0)),
+                _ => (0, 0),
+            };
+            let b = match args.get(1) {
+                Some(V::Ref(h)) => uuid_bits(vm, *h).unwrap_or((0, 0)),
+                _ => (0, 0),
+            };
+            let ord = a.cmp(&b);
+            Some(Some(V::I32(match ord {
+                std::cmp::Ordering::Less => -1,
+                std::cmp::Ordering::Equal => 0,
+                std::cmp::Ordering::Greater => 1,
+            })))
+        }
         "randomUUID" => {
             let (msb, lsb) = random_uuid_bits();
             Some(Some(uuid_obj(vm, msb, lsb)))
