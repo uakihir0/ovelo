@@ -2217,11 +2217,51 @@ fn map_key_pos(vm: &mut Vm, h: u32, k: V) -> Option<usize> {
 }
 
 pub(crate) fn map_get(vm: &mut Vm, h: u32, k: V) -> Option<V> {
-    let i = map_key_pos(vm, h, k)?;
+    let i = map_key_pos(vm, h, k);
+    // OVELO_MAPDBG=<substring>: trace get/put for string keys containing
+    // it — pinned the counter "timestamp" template substitution leaf.
+    if let Some(f) = std::env::var_os("OVELO_MAPDBG") {
+        let f = f.to_string_lossy().to_string();
+        if !f.is_empty() {
+            if let V::Ref(kh) = k {
+                if let Some(Obj::Str(sk)) = vm.heap.get(kh) {
+                    if sk.contains(&f) || f == "*" {
+                        let pairs = map_pairs_for_lookup(vm, h);
+                        let keys: Vec<String> = pairs
+                            .iter()
+                            .filter_map(|(ek, _)| match ek {
+                                V::Ref(eh) => match vm.heap.get(*eh) {
+                                    Some(Obj::Str(es)) => Some(es.clone()),
+                                    _ => Some("?".into()),
+                                },
+                                _ => None,
+                            })
+                            .collect();
+                        if keys.iter().any(|k| k.contains("timestamp")) || f != "*" || sk.len() < 40 {
+                            eprintln!("[mapdbg] get {sk:?} hit={} keys={keys:?}", i.is_some());
+                        }
+                    }
+                }
+            }
+        }
+    }
+    let i = i?;
     map_pairs_for_lookup(vm, h).get(i).map(|(_, v)| *v)
 }
 
 pub(crate) fn map_put(vm: &mut Vm, h: u32, k: V, v: V) -> Option<V> {
+    if let Some(f) = std::env::var_os("OVELO_MAPDBG") {
+        let f = f.to_string_lossy().to_string();
+        if !f.is_empty() {
+            if let V::Ref(kh) = k {
+                if let Some(Obj::Str(sk)) = vm.heap.get(kh) {
+                    if sk.contains(&f) || sk.contains("timestamp") {
+                        eprintln!("[mapdbg] put {sk:?}");
+                    }
+                }
+            }
+        }
+    }
     let pos = map_key_pos(vm, h, k);
     let m = map_mut(vm, h)?;
     if let Some(i) = pos.filter(|i| *i < m.len()) {
