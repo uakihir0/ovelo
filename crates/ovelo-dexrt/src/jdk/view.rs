@@ -12927,6 +12927,13 @@ pub(crate) fn dispatch_touch(
     fn collect_hits(vm: &Vm, h: u32, x: i32, y: i32, ox: i32, oy: i32, out: &mut Vec<u32>) {
         // AOSP: INVISIBLE/GONE views can't receive touches.
         if pint(vm, h, P_VIS) != 0 {
+            if crate::dbg_flag("OVELO_TOUCHDBG") {
+                eprintln!(
+                    "[touchdbg]   reject h{h} {} vis={}",
+                    vm.dbg_class_of(h),
+                    pint(vm, h, P_VIS)
+                );
+            }
             return;
         }
         let tx = f64v(pseudo_get(vm, h, P_TRANSX).unwrap_or(V::F32(0.0))) as i32;
@@ -12943,6 +12950,12 @@ pub(crate) fn dispatch_touch(
         }
         let inside = x >= l && x < r && y >= t && y < b;
         if !inside && r > l && b > t {
+            if crate::dbg_flag("OVELO_TOUCHDBG") {
+                eprintln!(
+                    "[touchdbg]   skip h{h} {} outside {l},{t},{r},{b}",
+                    vm.dbg_class_of(h)
+                );
+            }
             return;
         }
         // Later children draw on top. Collect every overlapping branch rather
