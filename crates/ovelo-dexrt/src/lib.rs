@@ -666,6 +666,10 @@ pub struct Vm {
     /// by `FragmentTransaction.commit` (AOSP posts them to the main
     /// loop; running them inside the commit frame corrupts the caller).
     pub pending_frag_tx: Vec<u32>,
+    /// AsyncTaskLoader instances owed a background-load pass on the next
+    /// drain. Loading inline inside `initLoader` reverses AOSP ordering:
+    /// results can arrive before the activity's own onCreate finishes.
+    pub pending_loaders: std::collections::VecDeque<u32>,
     /// Per-instance recreate count — relaunches are capped because the
     /// same object is reused, so instance-intrinsic triggers can never
     /// resolve and would cycle once per frame tick.
@@ -1434,6 +1438,7 @@ impl Vm {
             pending_runnables: std::collections::VecDeque::new(),
             pending_recreate: Vec::new(),
             pending_frag_tx: Vec::new(),
+            pending_loaders: std::collections::VecDeque::new(),
             recreate_counts: HashMap::new(),
             view_posts_after_layout: Vec::new(),
             single_executors: hashbrown::HashSet::new(),
@@ -3159,6 +3164,7 @@ impl Vm {
     /// `delayed_runnables` between ticks) instead of on the idle cadence.
     pub fn has_queued_runnables(&self) -> bool {
         !self.pending_runnables.is_empty()
+            || !self.pending_loaders.is_empty()
             || !self.view_posts_after_layout.is_empty()
             || !self.delayed_runnables.is_empty()
             || !self.coroutine_sleepers.is_empty()
@@ -3488,6 +3494,7 @@ impl Vm {
             }));
         }
         roots.extend(self.pending_runnables.iter().map(|(h, _)| *h));
+        roots.extend(self.pending_loaders.iter().copied());
         roots.extend(self.view_posts_after_layout.iter().map(|(h, ..)| *h));
         roots.extend(self.single_executors.iter().copied());
         roots.extend(self.executor_active.keys().copied());
@@ -3983,6 +3990,7 @@ impl Vm {
             // instead of running an unbounded inner pass.
             jdk::http::drain_coil(self);
             jdk::android::drain_jobs(self);
+            jdk::android::drain_loaders(self);
             jdk::android::drain_frag_tx(self);
             jdk::android::drain_animators(self);
             jdk::view::drain_toasts(self);
@@ -4785,6 +4793,14 @@ impl Vm {
     /// code lands on the same store `getMenu`/`findItem` reach.
     pub fn menu_for(&mut self, activity: u32) -> V {
         jdk::view::menu_of(self, activity)
+    }
+
+    /// Fan an options-menu callback out to legacy framework fragments
+    /// registered on this activity that called setHasOptionsMenu(true).
+    pub fn dispatch_legacy_options_menu(&mut self, activity: u32, menu: V, method: &str) {
+        for frag in jdk::android::legacy_options_menu_fragments(self, activity) {
+            let _ = self.call_virtual(frag, method, &[menu]);
+        }
     }
 
     /// Route the androidx `MenuBuilder`/`SubMenuBuilder` and

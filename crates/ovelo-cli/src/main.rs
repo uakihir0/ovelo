@@ -1457,6 +1457,7 @@ fn run_activity_cbs(vm: &mut ovelo_dexrt::Vm, this: u32, callbacks: &[String]) {
                 vm.call_virtual(this, menu_cb, &[menu])
                     .inspect_err(|e| println!("callback {menu_cb} crashed: {e}"))
                     .ok();
+                vm.dispatch_legacy_options_menu(this, menu, menu_cb);
             }
             vm.sync_legacy_action_bar(this);
         }

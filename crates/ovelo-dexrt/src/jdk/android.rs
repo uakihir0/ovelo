@@ -17222,6 +17222,7 @@ pub(crate) const P_TAB_DESC: u32 = u32::MAX - 1164;
 pub(crate) const P_AB_TABS: u32 = u32::MAX - 1165;
 pub(crate) const P_AB_SELECTED: u32 = u32::MAX - 1166;
 pub(crate) const P_TAB_POSITION: u32 = u32::MAX - 1167;
+pub(crate) const P_FRAG_HAS_MENU: u32 = u32::MAX - 1168;
 pub(crate) const P_FRAG_OP: u32 = u32::MAX - 936;
 pub(crate) const P_FRAG_PARENTV: u32 = u32::MAX - 937;
 pub(crate) const P_FRAG_DIALOG: u32 = u32::MAX - 938;
@@ -17235,6 +17236,58 @@ const P_NOTIF_IMPORTANCE: u32 = u32::MAX - 939;
 const P_IMMERSIVE: u32 = u32::MAX - 940;
 const P_AB_DISPLAYOPTS: u32 = u32::MAX - 941;
 const P_AB_NAVMODE: u32 = u32::MAX - 942;
+
+pub(crate) fn ensure_legacy_fragment_manager(vm: &mut Vm, activity: u32) -> u32 {
+    if activity == 0 {
+        return 0;
+    }
+    if let Some(V::Ref(fm)) = pseudo_get(vm, activity, P_FRAG_MANAGER) {
+        if fm != 0 {
+            return fm;
+        }
+    }
+    let fm = vm.alloc_host("Landroid/app/FragmentManager;", HostState::List(vec![]));
+    pseudo_set(vm, fm, P_FRAG_ACTIVITY, V::Ref(activity));
+    pseudo_set(vm, activity, P_FRAG_MANAGER, V::Ref(fm));
+    fm
+}
+
+pub(crate) fn register_static_legacy_fragment(
+    vm: &mut Vm,
+    frag: u32,
+    activity: u32,
+    container_id: i32,
+    tag: V,
+) {
+    if frag == 0 || activity == 0 {
+        return;
+    }
+    let desc = class_of(vm, V::Ref(frag));
+    if !vm.assignable_desc(&desc, "Landroid/app/Fragment;") {
+        return;
+    }
+    let fm = ensure_legacy_fragment_manager(vm, activity);
+    if fm == 0 {
+        return;
+    }
+    pseudo_set(vm, frag, P_FRAG_ACTIVITY, V::Ref(activity));
+    pseudo_set(vm, frag, P_FRAG_MANAGER, V::Ref(fm));
+    pseudo_set(vm, frag, P_FRAG_CONTAINER, V::I32(container_id));
+    if !matches!(tag, V::Ref(0)) {
+        pseudo_set(vm, frag, P_FRAG_TAG, tag);
+    }
+    frag_list_push(vm, fm, frag);
+}
+
+pub(crate) fn legacy_options_menu_fragments(vm: &mut Vm, activity: u32) -> Vec<u32> {
+    let Some(V::Ref(fm)) = pseudo_get(vm, activity, P_FRAG_MANAGER) else {
+        return Vec::new();
+    };
+    frag_entries(vm, fm)
+        .into_iter()
+        .filter(|frag| pseudo_get(vm, *frag, P_FRAG_HAS_MENU) == Some(V::I32(1)))
+        .collect()
+}
 
 fn frag_entries(vm: &Vm, fm: u32) -> Vec<u32> {
     match vm.heap.get(fm) {
@@ -17907,14 +17960,16 @@ fn loader_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
         "isReset" | "isAbandoned" => Some(Some(V::I32(0))),
         "takeContentChanged" => Some(Some(V::I32(0))),
         "forceLoad" => {
-            let loaded = vm.call_virtual_rt(this, "loadInBackground", &[]);
-            if crate::dbg_flag("OVELO_LOADERDBG") {
-                eprintln!("[loaderdbg] forceLoad h{this} loaded={}", if loaded.is_ok() { "ok" } else { "err" });
-            }
-            let data = loaded.ok().flatten().unwrap_or(V::Ref(0));
-            let delivered = vm.call_virtual(this, "deliverResult", &[data]);
-            if crate::dbg_flag("OVELO_LOADERDBG") {
-                eprintln!("[loaderdbg] deliver h{this} data={data:?} result={}", if delivered.is_ok() { "ok" } else { "err" });
+            let desc = crate::jdk::class_of(vm, V::Ref(this));
+            if desc.contains("AsyncTaskLoader")
+                || vm.assignable_desc(&desc, "Landroid/content/AsyncTaskLoader;")
+            {
+                if !vm.pending_loaders.contains(&this) {
+                    vm.pending_loaders.push_back(this);
+                }
+                if crate::dbg_flag("OVELO_LOADERDBG") {
+                    eprintln!("[loaderdbg] forceLoad queued h{this}");
+                }
             }
             Some(None)
         }
@@ -17922,7 +17977,13 @@ fn loader_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             let data = args.get(1).copied().unwrap_or(V::Ref(0));
             if let Some(V::Ref(cb)) = pseudo_get(vm, this, P_LOADER_CALLBACK) {
                 if cb != 0 {
-                    let _ = vm.call_virtual_rt(cb, "onLoadFinished", &[V::Ref(this), data]);
+                    let finished = vm.call_virtual(cb, "onLoadFinished", &[V::Ref(this), data]);
+                    if crate::dbg_flag("OVELO_LOADERDBG") {
+                        match &finished {
+                            Ok(_) => eprintln!("[loaderdbg] onLoadFinished cb h{cb} ok"),
+                            Err(e) => eprintln!("[loaderdbg] onLoadFinished cb h{cb} err {e}"),
+                        }
+                    }
                 }
             }
             Some(None)
@@ -17942,6 +18003,34 @@ fn loader_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
         "onReleaseResources" | "onStopLoading" | "onReset" => Some(None),
         _ => None,
     })
+}
+
+pub(crate) fn drain_loaders(vm: &mut Vm) {
+    for _ in 0..vm.pending_loaders.len() {
+        let Some(loader) = vm.pending_loaders.pop_front() else {
+            break;
+        };
+        if pseudo_get(vm, loader, P_LOADER_STARTED) != Some(V::I32(1)) {
+            continue;
+        }
+        let loaded = vm.call_virtual(loader, "loadInBackground", &[]);
+        if crate::dbg_flag("OVELO_LOADERDBG") {
+            match &loaded {
+                Ok(v) => eprintln!("[loaderdbg] loadInBackground h{loader} ok {v:?}"),
+                Err(e) => eprintln!("[loaderdbg] loadInBackground h{loader} err {e}"),
+            }
+        }
+        let Ok(Some(data)) = loaded else {
+            continue;
+        };
+        let delivered = vm.call_virtual(loader, "deliverResult", &[data]);
+        if crate::dbg_flag("OVELO_LOADERDBG") {
+            match &delivered {
+                Ok(_) => eprintln!("[loaderdbg] deliver h{loader} data={data:?} ok"),
+                Err(e) => eprintln!("[loaderdbg] deliver h{loader} data={data:?} err {e}"),
+            }
+        }
+    }
 }
 
 fn loader_manager_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
@@ -18057,7 +18146,12 @@ fn fragment_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
                 as i32,
         ))),
         "isHidden" | "isDetached" | "isRemoving" => Some(Some(V::I32(0))),
-        "setHasOptionsMenu" | "setRetainInstance" | "setUserVisibleHint" => Some(None),
+        "setHasOptionsMenu" => {
+            let enabled = i32v(args.get(1).copied().unwrap_or(V::I32(0)));
+            crate::jdk::pseudo_set(vm, frag, P_FRAG_HAS_MENU, V::I32((enabled != 0) as i32));
+            Some(None)
+        }
+        "setRetainInstance" | "setUserVisibleHint" => Some(None),
         "getLoaderManager" => {
             let act = crate::jdk::pseudo_get(vm, frag, P_FRAG_ACTIVITY).unwrap_or(V::Ref(0));
             match act {
@@ -19140,6 +19234,55 @@ mod host_field_tests {
             Ok(Some(Some(V::I32(1)))) => {}
             _ => panic!("regionMatches region compare must match"),
         }
+    }
+
+    #[test]
+    fn static_legacy_fragment_registers_with_activity_manager() {
+        let mut vm = pm_test_vm();
+        let activity = vm.alloc_host("Landroid/app/Activity;", HostState::Empty);
+        let frag = vm.alloc_host("Landroid/app/ListFragment;", HostState::Empty);
+
+        register_static_legacy_fragment(&mut vm, frag, activity, 16_908_290, V::Ref(0));
+
+        let fm = match pseudo_get(&vm, activity, P_FRAG_MANAGER) {
+            Some(V::Ref(fm)) => fm,
+            _ => panic!("static fragment inflation must mint a legacy manager"),
+        };
+        assert!(frag_entries(&vm, fm).contains(&frag));
+        assert_eq!(
+            pseudo_get(&vm, frag, P_FRAG_MANAGER),
+            Some(V::Ref(fm)),
+            "fragment must point back at the owning manager"
+        );
+        assert_eq!(
+            pseudo_get(&vm, frag, P_FRAG_CONTAINER),
+            Some(V::I32(16_908_290))
+        );
+    }
+
+    #[test]
+    fn legacy_fragment_options_menu_flag_is_tracked() {
+        let mut vm = pm_test_vm();
+        let activity = vm.alloc_host("Landroid/app/Activity;", HostState::Empty);
+        let frag = vm.alloc_host("Landroid/app/ListFragment;", HostState::Empty);
+        register_static_legacy_fragment(&mut vm, frag, activity, 0, V::Ref(0));
+
+        assert!(legacy_options_menu_fragments(&mut vm, activity).is_empty());
+        fragment_call(&mut vm, "setHasOptionsMenu", &[V::Ref(frag), V::I32(1)]);
+        assert_eq!(legacy_options_menu_fragments(&mut vm, activity), vec![frag]);
+        fragment_call(&mut vm, "setHasOptionsMenu", &[V::Ref(frag), V::I32(0)]);
+        assert!(legacy_options_menu_fragments(&mut vm, activity).is_empty());
+    }
+
+    #[test]
+    fn loader_force_load_is_deferred_to_the_drain() {
+        let mut vm = pm_test_vm();
+        let loader = vm.alloc_host("Landroid/content/AsyncTaskLoader;", HostState::Empty);
+
+        let r = loader_call(&mut vm, "forceLoad", &[V::Ref(loader)]);
+
+        assert!(matches!(r, Ok(Some(None))));
+        assert!(vm.pending_loaders.contains(&loader));
     }
 
     fn pm_test_vm() -> Vm {

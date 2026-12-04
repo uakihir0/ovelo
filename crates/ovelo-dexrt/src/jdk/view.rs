@@ -7794,6 +7794,21 @@ fn inflate_static_fragment(
     let Ok(frag) = vm.instantiate_ctor(&desc, midx, &[]) else {
         return;
     };
+    if let V::Ref(act) = ctx {
+        let tag_text = attrset_value(vm, attrs, "tag").and_then(|v| match v {
+            V::Ref(_) => sv(vm, v),
+            V::I32(id) if id > 0 => vm
+                .apk_res
+                .as_ref()
+                .and_then(|r| r.entry_value(id as u32))
+                .and_then(|e| e.string.clone()),
+            _ => None,
+        });
+        let tag = tag_text
+            .map(|text| jstr(vm, &text))
+            .unwrap_or(V::Ref(0));
+        crate::jdk::android::register_static_legacy_fragment(vm, frag, act, id, tag);
+    }
     let mut host = 0u32;
     let mut manager = 0u32;
     if let V::Ref(act) = ctx {
@@ -9875,7 +9890,7 @@ fn measure_child(
         ws = 0;
     } else if parent_desc.contains("ScrollView") {
         hs = 0;
-    } else if lp_h == -2
+    } else if lp_h <= 0
         && (parent_desc.contains("AbsListView")
             || parent_desc.contains("ListView")
             || parent_desc.contains("GridView")
