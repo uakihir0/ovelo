@@ -884,3 +884,64 @@ fn breakiter_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ovelo_dex::testdex::*;
+
+    #[test]
+    fn collator_strength_round_trips_and_primary_compares_caselessly() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ljava/text/Collator;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let h = vm.alloc_instance_raw("Ljava/text/Collator;").unwrap();
+
+        let default = call(&mut vm, "Ljava/text/Collator;", "getStrength", "()I", &[V::Ref(h)]);
+        match default {
+            Ok(Some(Some(V::I32(2)))) => {}
+            other => panic!("default strength must be TERTIARY(2)"),
+        }
+
+        call(&mut vm, "Ljava/text/Collator;", "setStrength", "(I)V", &[V::Ref(h), V::I32(0)]).ok();
+        let after = call(&mut vm, "Ljava/text/Collator;", "getStrength", "()I", &[V::Ref(h)]);
+        match after {
+            Ok(Some(Some(V::I32(0)))) => {}
+            other => panic!("strength did not round-trip PRIMARY"),
+        }
+
+        let a = jstr(&mut vm, "Alpha");
+        let b = jstr(&mut vm, "alpha");
+        let cmp = call(
+            &mut vm,
+            "Ljava/text/Collator;",
+            "compare",
+            "(Ljava/lang/String;Ljava/lang/String;)I",
+            &[V::Ref(h), a, b],
+        );
+        match cmp {
+            Ok(Some(Some(V::I32(0)))) => {}
+            other => panic!("PRIMARY compare must treat case variants equal"),
+        }
+
+        call(&mut vm, "Ljava/text/Collator;", "setStrength", "(I)V", &[V::Ref(h), V::I32(2)]).ok();
+        let cmp2 = call(
+            &mut vm,
+            "Ljava/text/Collator;",
+            "compare",
+            "(Ljava/lang/String;Ljava/lang/String;)I",
+            &[V::Ref(h), a, b],
+        );
+        match cmp2 {
+            Ok(Some(Some(V::I32(x)))) if x != 0 => {}
+            other => panic!("TERTIARY compare must distinguish case variants"),
+        }
+    }
+}
