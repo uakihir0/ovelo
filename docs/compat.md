@@ -1558,3 +1558,9 @@ constant-name string through natural_cmp, inverting enum order (e.g.
 Layout.Alignment). Keys now order by source bytes; same-class host pairs
 with ordinal+name markers compare by ordinal. 139/139 dexrt green,
 canonical pixels maintained.
+
+## Arrays.equals0 (correctness)
+
+Constant true made every slice-equality probe answer "equal". Now
+element-wise with length check. 140/140 dexrt green, canonical pixels
+maintained.
