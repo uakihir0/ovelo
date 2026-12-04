@@ -1461,7 +1461,12 @@ fn localdate_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
             let dow = ((ldate_days(ms) + 3).rem_euclid(7)) + 1;
             Some(Some(day_of_week_obj(vm, dow)))
         }
-        "toEpochDay" => Some(Some(V::I64(ldate_days(ms)))),
+        "toEpochDay" => {
+            if std::env::var("OVELO_TIMEDBG").is_ok() {
+                eprintln!("[time] LocalDate.toEpochDay ms={ms} days={}", ldate_days(ms));
+            }
+            Some(Some(V::I64(ldate_days(ms))))
+        }
         "isLeapYear" => Some(Some(V::I32(
             (y % 4 == 0 && (y % 100 != 0 || y % 400 == 0)) as i32,
         ))),
