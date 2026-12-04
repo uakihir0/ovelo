@@ -2415,3 +2415,49 @@ pub(crate) fn bundled_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Opt
         Err(e) => Err(e),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ovelo_dex::testdex::*;
+
+    #[test]
+    fn sqlite_capacity_and_wal_round_trip() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Landroid/database/sqlite/SQLiteDatabase;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let h = vm.alloc_instance_raw("Landroid/database/sqlite/SQLiteDatabase;").unwrap();
+
+        sqlite_call(&mut vm, "setMaximumSize", &[V::Ref(h), V::I64(123456)]).ok();
+        match sqlite_call(&mut vm, "getMaximumSize", &[V::Ref(h)]) {
+            Ok(Some(Some(V::I64(123456)))) => {}
+            _ => panic!("maximumSize did not round-trip"),
+        }
+        sqlite_call(&mut vm, "setPageSize", &[V::Ref(h), V::I64(8192)]).ok();
+        match sqlite_call(&mut vm, "getPageSize", &[V::Ref(h)]) {
+            Ok(Some(Some(V::I64(8192)))) => {}
+            _ => panic!("pageSize did not round-trip"),
+        }
+        match sqlite_call(&mut vm, "isWriteAheadLoggingEnabled", &[V::Ref(h)]) {
+            Ok(Some(Some(V::I32(0)))) => {}
+            _ => panic!("WAL default must be off"),
+        }
+        sqlite_call(&mut vm, "enableWriteAheadLogging", &[V::Ref(h)]).ok();
+        match sqlite_call(&mut vm, "isWriteAheadLoggingEnabled", &[V::Ref(h)]) {
+            Ok(Some(Some(V::I32(1)))) => {}
+            _ => panic!("WAL did not round-trip on"),
+        }
+        sqlite_call(&mut vm, "disableWriteAheadLogging", &[V::Ref(h)]).ok();
+        match sqlite_call(&mut vm, "isWriteAheadLoggingEnabled", &[V::Ref(h)]) {
+            Ok(Some(Some(V::I32(0)))) => {}
+            _ => panic!("WAL did not round-trip off"),
+        }
+    }
+}
