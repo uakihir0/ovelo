@@ -1780,3 +1780,35 @@ run, "Status is null ; not doing any work"). Evidence so far:
 - `WM-Processor: Didn't find WorkSpec for id ...` appears for jobs the
   system service fires — the Room/SQLite work-spec write/read path may
   also be lossy; unverified which layer drops it.
+
+### WorkManager constraint chain FIXED; reschedule churn narrowed further (2026-12-05)
+
+Fixed and merged (df997cd8):
+
+- `NetworkRequest.canBeSatisfiedBy` implemented — was unhandled,
+  answering false for every request, so no network constraint ever
+  passed.
+- `onBlockedStatusChanged` now delivered after the initial
+  capabilities callback — androidx.work's SharedNetworkCallback refuses
+  to dispatch ANY constraint state while isBlocked is null, which made
+  the controller's 1000ms fallback synthesize ConstraintsNotMet.
+
+Measured on scripted org.tasks runs: the 1000ms fallback went 1->0,
+constraint cancellations 1->0, and work completions 0 -> ~37 per 14s
+window (BackupWork/RefreshWork/NotificationSchedulerWork/RemoteConfigWork
+run to SUCCESS).
+
+Remaining churn leaf (evidence gathered):
+
+- tasks.org BackupWork/RefreshWork still cycle at several iterations
+  per second, most schedules with zero latency.
+- The GUEST computes correct initial delays: setMinimumLatency is
+  called only a handful of times per run with sane values (~12h, ~22h,
+  ~5s) — the initial periodic enqueues are correct and sit pending.
+- The zero-latency flood therefore comes from a reschedule path that
+  never passes setMinimumLatency (interruption retry/replace cascade),
+  not from broken guest time math — TZ=UTC does not change the churn.
+- Open question: why the in-flight worker is re-cancelled after its
+  REPLACE-successor is enqueued with a 22h delay instead of the chain
+  quiescing. Next probe: correlate the schedule lines with the
+  SystemJobService fire path and the androidx backoff computation.
