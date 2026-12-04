@@ -3613,6 +3613,63 @@ fn collections_static(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V
                         }
                     }
                 }
+            } else if name == "copy" {
+                // copy(dest, src): replace dest's leading elements with
+                // src's. A short dest throws IndexOutOfBoundsException
+                // per contract — silent truncation made defensive-copy
+                // idioms diverge from the source.
+                if let (V::Ref(dh), V::Ref(sh)) = (args[0], args[1]) {
+                    let src_items = list_snapshot(vm, sh).unwrap_or_default();
+                    let dlen = list_snapshot(vm, dh).map(|l| l.len()).unwrap_or(0);
+                    if src_items.len() > dlen {
+                        return Err(vm.throw_builtin(
+                            "Ljava/lang/IndexOutOfBoundsException;",
+                            &format!(
+                                "copy: source size {} exceeds destination size {dlen}",
+                                src_items.len()
+                            ),
+                        ));
+                    }
+                    if let Some(l) = list_mut(vm, dh) {
+                        for (i, v) in src_items.into_iter().enumerate() {
+                            l[i] = v;
+                        }
+                    }
+                }
+            } else if name == "rotate" {
+                // rotate(list, distance): positive distances rotate
+                // right; mod-normalize so over-length distances don't
+                // panic the slicing.
+                if let V::Ref(h) = args[0] {
+                    if let Some(l) = list_mut(vm, h) {
+                        let n = l.len();
+                        if n > 0 {
+                            let d = i32v(args[1]).rem_euclid(n as i32) as usize;
+                            l.rotate_right(d);
+                        }
+                    }
+                }
+            } else if name == "replaceAll" {
+                // replaceAll(list, UnaryOperator): apply the operator to
+                // each element through the same virtual dispatch other
+                // functional interfaces use — the silent no-op left
+                // bulk-update idioms (trim all, normalize all) unapplied.
+                if let (V::Ref(h), V::Ref(op)) = (args[0], args.get(1).copied().unwrap_or(V::Ref(0)))
+                {
+                    if op != 0 {
+                        let items = list_snapshot(vm, h).unwrap_or_default();
+                        let mut out = Vec::with_capacity(items.len());
+                        for v in items {
+                            let r = vm
+                                .call_virtual_rt(op, "apply", &[v])?
+                                .unwrap_or(v);
+                            out.push(r);
+                        }
+                        if let Some(l) = list_mut(vm, h) {
+                            *l = out;
+                        }
+                    }
+                }
             }
             Some(None)
         }
@@ -3625,7 +3682,21 @@ fn collections_static(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V
             };
             Some(Some(V::I32(n as i32)))
         }
-        "disjoint" => Some(Some(V::I32(0))),
+        "disjoint" => {
+            // True iff the collections share no element — the constant
+            // false answer made `checkNotNull(disjoint(...))`-style
+            // invariants and dedup guards take the wrong branch.
+            let a = match args[0] {
+                V::Ref(h) => list_snapshot(vm, h).unwrap_or_default(),
+                _ => vec![],
+            };
+            let b = match args[1] {
+                V::Ref(h) => list_snapshot(vm, h).unwrap_or_default(),
+                _ => vec![],
+            };
+            let shared = a.iter().any(|x| b.iter().any(|y| value_eq(vm, *x, *y)));
+            Some(Some(V::I32((!shared) as i32)))
+        }
         "addAll" => {
             // Collections.addAll(c, T... elements): the vararg arrives
             // as a single T[] arg — push its elements, not the array
@@ -6145,6 +6216,114 @@ mod park_drain_tests {
     // queue's ordering — they previously popped insertion order, so
     // schedulers built on PriorityQueue fired in arrival order. A
     // constructor comparator must drive the ordering as well.
+    // Collections.copy/replaceAll/rotate/disjoint were silent no-ops
+    // (or a constant wrong answer for disjoint): defensive-copy idioms
+    // diverged, rotations never happened, bulk updates never applied,
+    // and disjoint() always claimed overlap.
+    #[test]
+    fn collections_copy_rotate_replaceall_disjoint_act() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ltest/Op;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "apply",
+                ret: "Ljava/lang/Object;",
+                params: &["Ljava/lang/Object;"],
+                is_virtual: true,
+                regs: 3,
+                ins: 2,
+                outs: 0,
+                // v0 scratch, v1=this, v2=arg: const/4 v0,#0;
+                // return-object v0 — a constant-null operator.
+                insns: vec![0x0012, 0x0011],
+                tries: vec![],
+                lits: &[],
+            }],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let op = vm.instantiate("Ltest/Op;").expect("operator class");
+
+        let mklist = |vm: &mut Vm, vals: &[i32]| -> V {
+            let h = vm.alloc_host("Ljava/util/ArrayList;", crate::value::HostState::List(vec![]));
+            let items: Vec<V> = vals.iter().map(|k| crate::jdk::boxed_integer(vm, *k)).collect();
+            if let Some(crate::value::Obj::Host {
+                state: crate::value::HostState::List(l),
+                ..
+            }) = vm.heap.get_mut(h)
+            {
+                l.extend(items);
+            }
+            V::Ref(h)
+        };
+        let vals = |vm: &Vm, list: V| -> Vec<i32> {
+            if let V::Ref(h) = list {
+                if let Some(crate::value::Obj::Host {
+                    state: crate::value::HostState::List(l),
+                    ..
+                }) = vm.heap.get(h)
+                {
+                    return l
+                        .iter()
+                        .map(|v| match v {
+                            V::Ref(rh) => match crate::jdk::slot_of(vm, *rh) {
+                                Some(V::I32(i)) => i,
+                                _ => -99,
+                            },
+                            _ => -99,
+                        })
+                        .collect();
+                }
+            }
+            vec![]
+        };
+        let call1 = |vm: &mut Vm, name: &str, sig: &str, args: &[V]| {
+            crate::jdk::call(vm, "Ljava/util/Collections;", name, sig, args)
+        };
+
+        // copy: leading elements replaced, tail preserved
+        let dest = mklist(&mut vm, &[0, 0, 0]);
+        let srcl = mklist(&mut vm, &[1, 2]);
+        let _ = call1(&mut vm, "copy", "(Ljava/util/List;Ljava/util/List;)V", &[dest, srcl]);
+        assert_eq!(vals(&vm, dest), vec![1, 2, 0]);
+
+        // rotate: positive distance rotates right, mod-normalized
+        let r = mklist(&mut vm, &[1, 2, 3, 4]);
+        let _ = call1(&mut vm, "rotate", "(Ljava/util/List;I)V", &[r, V::I32(1)]);
+        assert_eq!(vals(&vm, r), vec![4, 1, 2, 3]);
+        let _ = call1(&mut vm, "rotate", "(Ljava/util/List;I)V", &[r, V::I32(-1)]);
+        assert_eq!(vals(&vm, r), vec![1, 2, 3, 4]);
+
+        // replaceAll: the constant-null operator nulls every element
+        let rl = mklist(&mut vm, &[1, 2]);
+        let _ = call1(
+            &mut vm,
+            "replaceAll",
+            "(Ljava/util/List;Ljava/util/function/UnaryOperator;)V",
+            &[rl, V::Ref(op)],
+        );
+        assert_eq!(vals(&vm, rl), vec![-99, -99]);
+
+        // disjoint: true iff no shared element
+        let a = mklist(&mut vm, &[1, 2]);
+        let b = mklist(&mut vm, &[3]);
+        let c = mklist(&mut vm, &[2]);
+        let dj = |vm: &mut Vm, x: V, y: V| match call1(
+            vm,
+            "disjoint",
+            "(Ljava/util/Collection;Ljava/util/Collection;)Z",
+            &[x, y],
+        ) {
+            Ok(Some(Some(V::I32(i)))) => i,
+            _ => -1,
+        };
+        assert_eq!(dj(&mut vm, a, b), 1);
+        assert_eq!(dj(&mut vm, a, c), 0);
+    }
+
     #[test]
     fn priority_queue_polls_minimum_under_ordering() {
         let (bytes, _ix) = build(&[C {
