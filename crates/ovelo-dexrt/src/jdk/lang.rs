@@ -679,7 +679,16 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
         })),
         "isEmpty" => Some(V::I32(t.is_empty() as i32)),
         "charAt" => {
-            let ci = i32v(args[1]) as usize;
+            let cii = i32v(args[1]);
+            let total = if t.is_ascii() { t.len() } else { t.chars().count() };
+            // Out-of-range access throws — yielding NUL hides guest bugs.
+            if cii < 0 || cii as usize >= total {
+                return Err(vm.throw_builtin(
+                    "Ljava/lang/StringIndexOutOfBoundsException;",
+                    &format!("index {cii}, length {total}"),
+                ));
+            }
+            let ci = cii as usize;
             let r = if t.is_ascii() {
                 t.as_bytes().get(ci).map(|&b| b as i32).unwrap_or(0)
             } else {
