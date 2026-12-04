@@ -84,6 +84,8 @@ pub(crate) fn call(
         cipher_call(vm, name, args)?
     } else if class == "Ljavax/crypto/CipherOutputStream;" {
         cipher_stream_call(vm, name, args)?
+    } else if class == "Ljavax/crypto/CipherInputStream;" {
+        cipher_stream_call(vm, name, args)?
     } else if class == "Ljavax/crypto/spec/SecretKeySpec;" {
         key_spec_call(vm, name, args)?
     } else if class == "Ljava/util/zip/CRC32;" {
@@ -92,6 +94,8 @@ pub(crate) fn call(
         inflater_call(vm, name, args)?
     } else if class == "Ljava/util/zip/ZipInputStream;" {
         zip_stream_call(vm, name, args)
+    } else if class == "Ljava/util/zip/GZIPInputStream;" {
+        gzip_stream_call(vm, name, args)?
     } else if class == "Ljava/util/jar/JarFile;" || class == "Ljava/util/zip/ZipFile;" {
         zip_file_call(vm, class, name, args)
     } else if class == "Ljava/util/jar/JarEntry;" || class == "Ljava/util/zip/ZipEntry;" {
@@ -8266,12 +8270,75 @@ fn cipher_stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V
             }
             None
         }
+        "read" => {
+            // CipherInputStream: lazy full decryption on first read. The
+            // inner chain may cross dex stream layers (HmacBlockInputStream
+            // in the KDBX open path), so bytes come through the universal
+            // stream_read_all, then decrypt through the cipher's doFinal
+            // arm — the same single implementation the write side uses.
+            let this = match args.first() {
+                Some(V::Ref(h)) => *h,
+                _ => 0,
+            };
+            let decrypted = matches!(
+                vm.heap.get(this),
+                Some(Obj::Host {
+                    state: HostState::Bytes(..),
+                    ..
+                })
+            );
+            if !decrypted {
+                if let (Some(V::Ref(cipher)), Some(V::Ref(inner))) =
+                    (pseudo_get(vm, this, P_DATA2), pseudo_get(vm, this, P_DATA))
+                {
+                    if cipher != 0 && inner != 0 {
+                        let ct = stream_read_all(vm, inner)?;
+                        let arr = byte_arr(vm, &ct);
+                        let _ = cipher_call(vm, "update", &[V::Ref(cipher), arr]);
+                        if let Ok(Some(Some(V::Ref(out)))) =
+                            cipher_call(vm, "doFinal", &[V::Ref(cipher)])
+                        {
+                            let plain = array_bytes(vm, V::Ref(out), 0, None);
+                            replace_host_state(
+                                vm,
+                                V::Ref(this),
+                                "Ljavax/crypto/CipherInputStream;",
+                                HostState::Bytes(std::rc::Rc::new(plain), 0),
+                            );
+                        }
+                    }
+                }
+            }
+            Some(bytes_read(vm, this, args).unwrap_or(V::I32(-1)))
+        }
+        "available" => {
+            let this = match args.first() {
+                Some(V::Ref(h)) => *h,
+                _ => 0,
+            };
+            let n = match vm.heap.get(this) {
+                Some(Obj::Host {
+                    state: HostState::Bytes(data, pos),
+                    ..
+                }) => data.len().saturating_sub(*pos),
+                _ => 0,
+            };
+            Some(V::I32(n.min(i32::MAX as usize) as i32))
+        }
         "flush" | "close" => {
             let this = match args.first() {
                 Some(V::Ref(h)) => *h,
                 _ => 0,
             };
-            cipher_stream_finish(vm, this);
+            // stream_finish writes pending ciphertext into the sink — an
+            // output-only operation; input streams close silently.
+            let is_output = match vm.heap.get(this) {
+                Some(Obj::Host { desc, .. }) => desc == "Ljavax/crypto/CipherOutputStream;",
+                _ => false,
+            };
+            if is_output {
+                cipher_stream_finish(vm, this);
+            }
             if name == "close" {
                 if let Some(V::Ref(inner)) = pseudo_get(vm, this, P_DATA) {
                     if inner != 0 {
@@ -8783,6 +8850,177 @@ fn byte_stream_snapshot(vm: &Vm, v: V, depth: usize) -> Option<(std::rc::Rc<Vec<
             _ => None,
         })?;
     byte_stream_snapshot(vm, inner, depth + 1)
+}
+
+/// Read every remaining byte from a stream regardless of whether it is
+/// host-backed or a pure dex implementation: host streams answer through
+/// `stream_call`; dex streams (e.g. keepassdx's HmacBlockInputStream) are
+/// invoked virtually one byte at a time. Nested host wrappers previously
+/// fell silent at the dex boundary because the `stream_call` fast path has
+/// no answer for `Obj::Instance` streams.
+fn stream_read_all(vm: &mut Vm, inner: u32) -> Rt<Vec<u8>> {
+    let mut out = Vec::new();
+    let mut host_answered = false;
+    loop {
+        let arr = byte_arr(vm, &vec![0u8; 16384]);
+        match stream_call(vm, "read", &[V::Ref(inner), arr, V::I32(0), V::I32(16384)]) {
+            Ok(Some(Some(v))) => {
+                let n = i64v(v);
+                if n <= 0 {
+                    break;
+                }
+                host_answered = true;
+                let chunk = array_bytes(vm, arr, 0, Some(n as usize));
+                out.extend_from_slice(&chunk);
+            }
+            _ => break,
+        }
+    }
+    if host_answered || !matches!(vm.heap.get(inner), Some(Obj::Instance { .. })) {
+        return Ok(out);
+    }
+    // Dex stream: virtual one-byte reads. `read()` is abstract on
+    // InputStream, so the chain lookup lands on the concrete override.
+    let ci = match vm.heap.class_of(inner) {
+        Some(ci) => ci,
+        None => return Ok(out),
+    };
+    let midx = match vm.find_method_on_chain_sig(ci, "read", &[]) {
+        Ok(Some(m)) => m,
+        _ => return Ok(out),
+    };
+    for _ in 0..(1 << 22) {
+        let r = vm.invoke_no_host(midx, vec![V::Ref(inner)], crate::InvokeKind::Virtual)?;
+        match r {
+            Some(v) => {
+                let b = i64v(v);
+                if b < 0 {
+                    break;
+                }
+                out.push(b as u8);
+            }
+            None => break,
+        }
+    }
+    Ok(out)
+}
+
+/// Serve one buffered-read variant from a `HostState::Bytes` cursor:
+/// `read()`, `read(byte[])` and `read(byte[], off, len)` sharing the
+/// InputStream contract (-1 at EOF, byte count otherwise).
+fn bytes_read(vm: &mut Vm, this: u32, args: &[V]) -> Option<V> {
+    let (data, pos) = match vm.heap.get(this) {
+        Some(Obj::Host {
+            state: HostState::Bytes(data, pos),
+            ..
+        }) => (data.clone(), *pos),
+        _ => return Some(V::I32(-1)),
+    };
+    let avail = data.len().saturating_sub(pos);
+    if avail == 0 {
+        return Some(V::I32(-1));
+    }
+    if args.len() == 1 {
+        let b = data[pos];
+        if let Some(Obj::Host {
+            state: HostState::Bytes(_, p),
+            ..
+        }) = vm.heap.get_mut(this)
+        {
+            *p += 1;
+        }
+        return Some(V::I32(b as i32));
+    }
+    let len = match args.get(1) {
+        Some(V::Ref(h)) => match vm.heap.get(*h) {
+            Some(Obj::Array { data, .. }) => data.len(),
+            _ => 0,
+        },
+        _ => 0,
+    };
+    let off = args.get(2).map(|v| i64v(*v).max(0) as usize).unwrap_or(0);
+    let want = args
+        .get(3)
+        .map(|v| i64v(*v).max(0) as usize)
+        .unwrap_or(len.saturating_sub(off))
+        .min(len.saturating_sub(off));
+    let n = want.min(avail);
+    if n == 0 {
+        return Some(if want == 0 { V::I32(0) } else { V::I32(-1) });
+    }
+    if let Some(&V::Ref(dst)) = args.get(1) {
+        if let Some(Obj::Array { data: dst_data, .. }) = vm.heap.get_mut(dst) {
+            for i in 0..n {
+                if off + i < dst_data.len() {
+                    dst_data[off + i] = V::I32(data[pos + i] as i8 as i32);
+                }
+            }
+        }
+    }
+    if let Some(Obj::Host {
+        state: HostState::Bytes(_, p),
+        ..
+    }) = vm.heap.get_mut(this)
+    {
+        *p += n;
+    }
+    Some(V::I32(n as i32))
+}
+
+/// GZIPInputStream — eager full-input decompression. The KDBX open path
+/// nests dex stream layers (HmacBlockInputStream) beneath the gzip wrapper,
+/// so streaming pull-through is impossible without re-entrant dex
+/// execution mid-decompress; bounded vault-sized inputs make the buffered
+/// form correct and simple.
+fn gzip_stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+    Ok(Some(match name {
+        "<init>" => {
+            if let Some(V::Ref(this)) = args.first() {
+                let inner = args.get(1).copied().unwrap_or(V::Ref(0));
+                if let V::Ref(inner_h) = inner {
+                    if inner_h != 0 {
+                        let compressed = stream_read_all(vm, inner_h)?;
+                        let mut decoder =
+                            flate2::read::GzDecoder::new(compressed.as_slice());
+                        let mut plain = Vec::new();
+                        use std::io::Read as _;
+                        if decoder.read_to_end(&mut plain).is_err() {
+                            return Err(vm.throw_builtin(
+                                "Ljava/util/zip/ZipException;",
+                                "invalid gzip stream",
+                            ));
+                        }
+                        replace_host_state(
+                            vm,
+                            V::Ref(*this),
+                            "Ljava/util/zip/GZIPInputStream;",
+                            HostState::Bytes(std::rc::Rc::new(plain), 0),
+                        );
+                    }
+                }
+            }
+            None
+        }
+        "read" => match args.first() {
+            Some(V::Ref(this)) => Some(bytes_read(vm, *this, args).unwrap_or(V::I32(-1))),
+            _ => Some(V::I32(-1)),
+        },
+        "available" => match args.first() {
+            Some(V::Ref(this)) => {
+                let n = match vm.heap.get(*this) {
+                    Some(Obj::Host {
+                        state: HostState::Bytes(data, pos),
+                        ..
+                    }) => data.len().saturating_sub(*pos),
+                    _ => 0,
+                };
+                Some(V::I32(n.min(i32::MAX as usize) as i32))
+            }
+            _ => Some(V::I32(0)),
+        },
+        "close" => None,
+        _ => return Ok(None),
+    }))
 }
 
 fn zip_stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
