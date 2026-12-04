@@ -525,3 +525,19 @@ further symptom-level work.
   the class for name comparison. Dex tables are immutable after
   load, so answers are now memoized in a Rust-side cache (no guest
   heap cost). Idle CPU 4.0%→3.2%, render pixel-identical, 66/66.
+
+### 2026-12-04 zero-stub milestone + parse contract corrections
+
+- **Zero `[stub]` calls observed in all four apps**, both at startup
+  and through deep interaction (sudoku gameplay: menu → puzzle →
+  cell selects + digit entries; K-9 navigation; tasks.org/MF
+  startup). The stub-driven implementation campaign is exhausted at
+  the observable frontier — everything the apps invoke is implemented.
+- **Parse contract corrections**: parseInt/parseLong no longer trim
+  whitespace; parseFloat/parseDouble/parseUnsignedInt/
+  parseUnsignedLong and Integer/Long.decode throw
+  NumberFormatException on malformed input instead of silently
+  returning NaN/zero; decode accepts the `+` sign; parseBoolean is
+  case-insensitive. Input-validation branches that rely on the
+  throw now behave per the Java contract. 67/67 green, both
+  verified apps pixel-stable.
