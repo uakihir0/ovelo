@@ -2968,6 +2968,13 @@ fn file_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
     let std_path = fspath(vm, &path);
     match name {
         "<init>" => {
+            if std::env::var("OVELO_FILEDBG").is_ok() {
+                eprintln!(
+                    "[filedbg] <init>-entry nargs={} recv={:?}",
+                    args.len(),
+                    args.first()
+                );
+            }
             // File(path) / File(parent, child) — fold the args into the
             // receiver's stored path. A File parent contributes its own
             // stored path; everything else reads as its string form.
@@ -2986,11 +2993,18 @@ fn file_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
                 })
                 .filter(|p| !p.is_empty())
                 .collect();
+            let kinds: Vec<String> = args[1..]
+                .iter()
+                .map(|v| match v {
+                    V::Ref(kh) => format!("ref{kh}:{}", class_of(vm, *v)),
+                    other => format!("{other:?}"),
+                })
+                .collect();
             if let Some(V::Ref(h)) = args.first() {
                 if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(*h) {
                     let joined = parts.join("/");
                     if std::env::var("OVELO_FILEDBG").is_ok() {
-                        eprintln!("[filedbg] <init> parts={parts:?} -> {joined:?}");
+                        eprintln!("[filedbg] <init> h{h} parts={parts:?} kinds={kinds:?} -> {joined:?}");
                     }
                     *state = HostState::Path(joined);
                 }
@@ -3091,6 +3105,16 @@ fn file_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
                 .copied()
                 .and_then(|v| path_text(vm, v).or_else(|| sv(vm, v)))
                 .unwrap_or_default();
+            if std::env::var("OVELO_FILEDBG").is_ok() {
+                if let Some(V::Ref(th)) = args.get(1).copied() {
+                    let desc = match vm.heap.get(th) {
+                        Some(Obj::Host { state, .. }) => format!("host/{state:?}"),
+                        Some(Obj::Instance { .. }) => "instance".to_string(),
+                        _ => "other".to_string(),
+                    };
+                    eprintln!("[filedbg] renameTo target h{th} {desc} to={to:?}");
+                }
+            }
             let dst = fspath(vm, &to);
             let r = std::fs::rename(&std_path, &dst);
             if crate::dbg_flag("OVELO_FILEDBG") {

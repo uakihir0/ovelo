@@ -240,3 +240,41 @@ layout/draw walks showed per-frame String allocation in signature
 lookups (idle CPU 4.0→3.2%, cold start 4.3→3.6s). When comparing
 method names always use `&*dex.string_rc(idx)?` — `dex.string(idx)`
 copies the interned Rc into a fresh String per probe.
+
+
+## 2026-12-04 — orgzly WorkDatabase no_backup migration: evidence chain (unresolved, low impact)
+
+The migration fails exactly once per install:
+`Renaming /data/local/ovelo/databases/androidx.work.workdb to /data/local/ovelo/no_backup failed`.
+
+Established facts (OVELO_FILEDBG probes):
+
+- The `renameTo` target object is a host File whose stored path is the
+  bare directory `/data/local/ovelo/no_backup` — the child file name
+  is lost before the target File exists.
+- `java.io.File(File,String)` itself works: the same overload fires
+  later in the same run (`new File(noBackupDir, "androidx.work.workdb")`
+  for the lock-file path) and produces the correct combined path —
+  so neither the constructor implementation nor its dispatch is broken.
+- Ctor entry logging proves the migration NEVER invokes a 3-arg File
+  constructor before the rename — only single-string ctors for the
+  journal/shm/wal variants, whose paths are themselves corrupt in the
+  same way (`/data/local/ovelo/no_backup-journal` — the segment
+  `/androidx.work.workdb` is missing from every concatenated target).
+- The source-side paths (`databasePath.getPath() + suffix`) concatenate
+  correctly in the same loop, so plain string concatenation works.
+  The corruption is specific to however the target base path is
+  computed — either a `(File,String)`+`getPath()` round-trip that
+  degrades to the bare parent, or a multi-part string concatenation
+  dropping the middle segments. Control-flow forensics could not
+  decide between them without disassembly; the migration class is
+  R8-obfuscated inside orgzly so MTRACE-by-classname cannot attach.
+
+Impact assessment: LOW. WorkManager treats migration failure as
+non-fatal and keeps using the database in place — orgzly runs, its
+database layer works (orgzly.db and androidx.work.workdb both open),
+and the no_backup semantics are irrelevant on a single-user desktop
+host. The underlying dex-semantics defect (whatever drops the path
+middle segments) may bite elsewhere, so the chain is recorded here —
+but fixing WorkManager migration itself is not worth further
+investigation time compared to the compose-convergence line.
