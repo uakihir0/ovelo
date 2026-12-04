@@ -2387,6 +2387,10 @@ fn system_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opt
         "currentTimeMillis" => Some(Some(V::I64(now_ms()))),
         "nanoTime" => Some(Some(V::I64(now_nanos()))),
         "arraycopy" => {
+            // Null src/dst is an NPE, not a silent no-op.
+            if matches!(args[0], V::Ref(0)) || matches!(args[2], V::Ref(0)) {
+                return Err(vm.throw_builtin("Ljava/lang/NullPointerException;", "arraycopy null array"));
+            }
             let (V::Ref(src), V::Ref(dst)) = (args[0], args[2]) else {
                 return Ok(Some(None));
             };
@@ -2395,11 +2399,28 @@ fn system_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opt
             {
                 return Ok(Some(None));
             }
-            let (sp, dp, len) = (
-                i32v(args[1]) as usize,
-                i32v(args[3]) as usize,
-                i32v(args[4]) as usize,
+            let (spi, dpi, leni) = (i32v(args[1]), i32v(args[3]), i32v(args[4]));
+            let (slen, dlen) = (
+                match vm.heap.get(src) {
+                    Some(Obj::Array { data, .. }) => data.len() as i32,
+                    _ => 0,
+                },
+                match vm.heap.get(dst) {
+                    Some(Obj::Array { data, .. }) => data.len() as i32,
+                    _ => 0,
+                },
             );
+            // IndexOutOfBoundsException on negative or over-length
+            // positions/counts — clamping hid guest bugs.
+            if spi < 0 || dpi < 0 || leni < 0 || spi as i64 + leni as i64 > slen as i64 || dpi as i64 + leni as i64 > dlen as i64 {
+                return Err(vm.throw_builtin(
+                    "Ljava/lang/IndexOutOfBoundsException;",
+                    &format!("arraycopy srcPos {spi}, destPos {dpi}, length {leni}, src.length {slen}, dest.length {dlen}"),
+                ));
+            }
+            let (sp, dp, len) = (spi as usize, dpi as usize, leni as usize);
+            // Staging buffer gives correct memmove semantics for
+            // overlapping copies (already present, kept).
             let vals: Vec<V> = match vm.heap.get(src) {
                 Some(Obj::Array { data, .. }) => data.iter().skip(sp).take(len).copied().collect(),
                 _ => vec![],
