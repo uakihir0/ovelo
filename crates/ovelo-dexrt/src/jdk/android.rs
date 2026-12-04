@@ -451,6 +451,45 @@ fn installed_apk_info(vm: &Vm, pkg: &str) -> Option<ovelo_apk::ApkInfo> {
         .and_then(|b| ovelo_apk::inspect_apk(&b).ok())
 }
 
+/// Resource index for an installed package. The running APK uses the
+/// already-loaded global index; other installed packages are parsed
+/// lazily and cached because manifest/resource inspection otherwise
+/// re-reads and reparses the whole APK for every lookup.
+fn resources_for_package<'a>(vm: &'a mut Vm, pkg: &str) -> Option<&'a crate::res::ApkResources> {
+    if pkg.is_empty() || vm.guest_package.as_deref() == Some(pkg) {
+        return vm.apk_res.as_deref();
+    }
+    if !vm.installed_apk_res.contains_key(pkg) {
+        let bytes = vm
+            .installed_apk_paths
+            .get(pkg)
+            .and_then(|p| std::fs::read(p).ok())?;
+        let res = crate::res::ApkResources::open(bytes)?;
+        vm.installed_apk_res.insert(pkg.to_string(), Box::new(res));
+    }
+    vm.installed_apk_res.get(pkg).map(Box::as_ref)
+}
+
+fn asset_file_bytes(vm: &mut Vm, asset: u32, path: &str) -> Option<Vec<u8>> {
+    let res = match pseudo_package(vm, asset) {
+        Some(pkg) => resources_for_package(vm, &pkg),
+        None => vm.apk_res.as_deref(),
+    }?;
+    res.read(&format!("assets/{path}"))
+        .or_else(|| res.read(path))
+}
+
+fn pseudo_package(vm: &Vm, h: u32) -> Option<String> {
+    pseudo_get(vm, h, P_PACKAGE).and_then(|v| sv(vm, v))
+}
+
+fn resources_for_object<'a>(vm: &'a mut Vm, h: u32) -> Option<&'a crate::res::ApkResources> {
+    match pseudo_package(vm, h) {
+        Some(pkg) => resources_for_package(vm, &pkg),
+        None => vm.apk_res.as_deref(),
+    }
+}
+
 fn installed_package_names(vm: &Vm) -> Vec<String> {
     let mut names = vm.installed_apk_paths.keys().cloned().collect::<std::collections::BTreeSet<_>>();
     if let Some(pkg) = vm.guest_package.as_ref() {
@@ -8804,6 +8843,16 @@ fn intent_map_handle(vm: &mut Vm, h: u32) -> Option<u32> {
             state: HostState::Map(_),
             ..
         }) => Some(h),
+        // Framework Intent objects are host materializations. Their extras
+        // bundle is logically part of the object even when construction
+        // started as HostState::Empty; upgrade it in place or every
+        // putExtra silently evaporates before startActivity cloning.
+        Some(Obj::Host { state, .. }) if matches!(state, HostState::Empty) => {
+            if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(h) {
+                *state = HostState::Map(Vec::new());
+            }
+            Some(h)
+        }
         Some(Obj::Instance { .. }) => {
             if let Some(V::Ref(bh)) = pseudo_get(vm, h, P_MAP_BACKING) {
                 if matches!(
@@ -9389,6 +9438,9 @@ fn intent_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
         | "putStringArrayListExtra"
         | "putIntegerArrayListExtra"
         | "putParcelableArrayListExtra" => {
+            if crate::dbg_flag("OVELO_INTENTDBG") {
+                eprintln!("[intentdbg] putExtra h{h} key={:?}", sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))));
+            }
             intent_map_put(vm, h, args[1], args[2]);
             Some(Some(args[0]))
         }
@@ -9396,7 +9448,17 @@ fn intent_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
         | "getCharSequenceExtra"
         | "getSerializableExtra"
         | "getParcelableExtra"
-        | "getBundleExtra" => Some(Some(intent_map_get(vm, h, args[1]).unwrap_or(V::Ref(0)))),
+        | "getBundleExtra" => {
+            let out = intent_map_get(vm, h, args[1]).unwrap_or(V::Ref(0));
+            if crate::dbg_flag("OVELO_INTENTDBG") && name == "getStringExtra" {
+                eprintln!(
+                    "[intentdbg] getStringExtra key={:?} -> {:?}",
+                    sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))),
+                    sv(vm, out)
+                );
+            }
+            Some(Some(out))
+        }
         n if n.starts_with("get") && n.ends_with("Extra") => {
             // getIntExtra/getBooleanExtra/…: map get with default arg
             let v = intent_map_get(vm, h, args[1])
@@ -10994,11 +11056,20 @@ fn context_call(
             // int is what the reflective caller expects.
             Some(Some(boxed_integer(vm, vm.theme_id as i32)))
         }
-        "getAssets" => Some(Some(host(
-            vm,
-            "Landroid/content/res/AssetManager;",
-            HostState::Empty,
-        ))),
+        "getAssets" => {
+            let assets = host(
+                vm,
+                "Landroid/content/res/AssetManager;",
+                HostState::Empty,
+            );
+            if let (Some(V::Ref(cx)), V::Ref(ah)) = (args.first().copied(), assets) {
+                if let Some(pkg) = pseudo_package(vm, cx) {
+                    let pkg_v = jstr(vm, &pkg);
+                    pseudo_set(vm, ah, P_PACKAGE, pkg_v);
+                }
+            }
+            Some(Some(assets))
+        }
         "getSharedPreferences" => {
             let file = sv(vm, args[1]).unwrap_or_default();
             Some(Some(prefs_file(vm, &file)))
@@ -11805,6 +11876,23 @@ fn context_call(
                     vm.broadcast_receivers.retain(|(old, _, _)| *old != r);
                 }
                 Some(None)
+            } else if name == "createPackageContext" {
+                let pkg = args.get(1).and_then(|v| sv(vm, *v)).unwrap_or_default();
+                let known = vm.guest_package.as_deref() == Some(pkg.as_str())
+                    || vm.installed_apk_paths.contains_key(&pkg);
+                if !known {
+                    return Err(vm.throw_builtin(
+                        "Landroid/content/pm/PackageManager$NameNotFoundException;",
+                        &pkg,
+                    ));
+                }
+                let cx = host(vm, "Landroid/content/ContextWrapper;", HostState::Empty);
+                if let V::Ref(ch) = cx {
+                    let pkg_v = jstr(vm, &pkg);
+                    pseudo_set(vm, ch, P_PACKAGE, pkg_v);
+                    pseudo_set(vm, ch, P_TARGET, args.first().copied().unwrap_or(V::Ref(0)));
+                }
+                Some(Some(cx))
             } else if name.starts_with("create") || name == "getDisplay" {
                 Some(Some(V::Ref(0)))
             } else {
@@ -13284,10 +13372,29 @@ fn format_resource_string(vm: &mut Vm, base: String, args: &[V], start: usize) -
 fn resources_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     let res_id = || -> u32 { i64v(args.get(1).copied().unwrap_or(V::I32(0))) as u32 };
     Ok(match name {
+        "<init>" => {
+            // Resources(AssetManager, DisplayMetrics, Configuration):
+            // package contexts mint package-aware AssetManagers; keep the
+            // package association on the Resources wrapper too so manifest
+            // inspection resolves the target APK's string table.
+            if let (Some(V::Ref(this)), Some(V::Ref(assets))) =
+                (args.first().copied(), args.get(1).copied())
+            {
+                if let Some(pkg) = pseudo_package(vm, assets) {
+                    let pkg_v = jstr(vm, &pkg);
+                    pseudo_set(vm, this, P_PACKAGE, pkg_v);
+                }
+            }
+            Some(None)
+        }
         "getString" | "getText" => Some(Some(
-            match vm
-                .apk_res
-                .as_ref()
+            match args
+                .first()
+                .and_then(|v| match v {
+                    V::Ref(h) if *h != 0 => Some(*h),
+                    _ => None,
+                })
+                .and_then(|h| resources_for_object(vm, h))
                 .and_then(|r| r.string_of(res_id()).map(|s| s.to_string()))
             {
                 Some(s) => {
@@ -13691,9 +13798,13 @@ fn resources_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
                 }
             }
             "getResourceEntryName" => {
-                let n = vm
-                    .apk_res
-                    .as_ref()
+                let n = args
+                    .first()
+                    .and_then(|v| match v {
+                        V::Ref(h) if *h != 0 => Some(*h),
+                        _ => None,
+                    })
+                    .and_then(|h| resources_for_object(vm, h))
                     .and_then(|r| {
                         r.entry_name(i64v(args.get(1).copied().unwrap_or(V::I32(0))) as u32)
                     })
@@ -13712,9 +13823,13 @@ fn resources_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
                 }
             }
             "getResourceTypeName" => {
-                let n = vm
-                    .apk_res
-                    .as_ref()
+                let n = args
+                    .first()
+                    .and_then(|v| match v {
+                        V::Ref(h) if *h != 0 => Some(*h),
+                        _ => None,
+                    })
+                    .and_then(|h| resources_for_object(vm, h))
                     .and_then(|r| {
                         r.type_name(i64v(args.get(1).copied().unwrap_or(V::I32(0))) as u32)
                     })
@@ -14452,12 +14567,25 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
                 let vals: Vec<V> = names.iter().map(|n| jstr(vm, n)).collect();
                 return Ok(Some(Some(arr(vm, STRING, vals))));
             }
+            let asset_h = match args.first() {
+                Some(V::Ref(h)) => *h,
+                _ => 0,
+            };
+            let file_arg = if matches!(args.get(1), Some(V::I32(_))) { 2 } else { 1 };
+            let fname = sv(vm, args.get(file_arg).copied().unwrap_or(V::I32(0))).unwrap_or_default();
+            if name == "openXmlResourceParser" {
+                let elements = asset_file_bytes(vm, asset_h, &fname)
+                    .and_then(|b| ovelo_apk::manifest::parse_axml(&b).ok())
+                    .map(std::rc::Rc::new);
+                return Ok(Some(match elements {
+                    Some(elements) => Some(xml::parser_for_elements(vm, elements)),
+                    None => {
+                        return Err(vm.throw_builtin("Ljava/io/FileNotFoundException;", &fname))
+                    }
+                }));
+            }
             // Asset reads serve real bytes out of the APK's assets/ dir.
-            let fname = sv(vm, args.get(1).copied().unwrap_or(V::I32(0))).unwrap_or_default();
-            let bytes = vm.apk_res.as_ref().and_then(|r| {
-                r.read(&format!("assets/{fname}"))
-                    .or_else(|| r.read(&fname))
-            });
+            let bytes = asset_file_bytes(vm, asset_h, &fname);
             if crate::dbg_flag("OVELO_ASSETDBG") {
                 match &bytes {
                     Some(b) => {

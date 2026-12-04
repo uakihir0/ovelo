@@ -341,6 +341,10 @@ pub struct Vm {
     /// `getApplicationIcon` read and decode the APK lazily, so a
     /// non-launcher app doesn't pin every installed APK in memory.
     pub installed_apk_paths: std::collections::BTreeMap<String, std::path::PathBuf>,
+    /// Lazily parsed resource indexes for installed packages other than
+    /// the currently running APK. Package contexts and their
+    /// AssetManager/Resources objects resolve against these.
+    pub installed_apk_res: HashMap<String, Box<res::ApkResources>>,
     /// Last package-update timestamp per installed package, in Unix
     /// epoch milliseconds, for PackageInfo.firstInstallTime/lastUpdateTime.
     pub installed_apk_updated_at_ms: std::collections::BTreeMap<String, i64>,
@@ -1355,6 +1359,7 @@ impl Vm {
             activity_intent_filters: Vec::new(),
             service_intent_filters: Vec::new(),
             installed_apk_paths: std::collections::BTreeMap::new(),
+            installed_apk_res: HashMap::new(),
             installed_apk_updated_at_ms: std::collections::BTreeMap::new(),
             broadcast_receivers: Vec::new(),
             install_sessions: HashMap::new(),

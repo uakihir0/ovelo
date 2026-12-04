@@ -42,6 +42,21 @@ pub(crate) fn parser_or_throw(vm: &mut Vm, res_id: u32) -> Rt<V> {
     }
 }
 
+/// Pull parser over an already decoded binary-XML document. AssetManager
+/// uses this for `openXmlResourceParser("AndroidManifest.xml")`, where
+/// the XML is zip-backed directly rather than indexed by a resource id.
+pub(crate) fn parser_for_elements(vm: &mut Vm, elements: Rc<Vec<Element>>) -> V {
+    let events = xml_events(&elements);
+    V::Ref(vm.alloc_host(
+        PARSER,
+        HostState::Xml {
+            elements,
+            events,
+            pos: 0,
+        },
+    ))
+}
+
 fn code_of(e: XmlEvent) -> i32 {
     match e {
         XmlEvent::StartDocument => START_DOCUMENT,
