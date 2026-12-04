@@ -85,6 +85,23 @@ pub struct C {
     pub methods: Vec<M>,
 }
 
+thread_local! {
+    /// Extra field_ids `(class, type, name)` interned WITHOUT any class
+    /// declaring them — models references to inherited fields that name
+    /// a subclass or implementor (dex field refs are symbolic). Set by
+    /// the test before calling `build`; consumed (cleared) by it.
+    static EXTRA_FREFS: std::cell::RefCell<Vec<(String, String, String)>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// Register an undeclared field reference for the next `build` call.
+pub fn extra_fref(class: &str, ty: &str, name: &str) {
+    EXTRA_FREFS.with(|e| {
+        e.borrow_mut()
+            .push((class.to_string(), ty.to_string(), name.to_string()))
+    });
+}
+
 /// Index lookups for patching instructions.
 pub struct Ix {
     /// type_ids in order.
@@ -189,6 +206,13 @@ pub fn build(classes: &[C]) -> (Vec<u8>, Ix) {
             fields.push((c.class.to_string(), ty.to_string(), n.to_string()));
         }
     }
+    EXTRA_FREFS.with(|e| {
+        for tup in e.borrow_mut().drain(..) {
+            if !fields.contains(&tup) {
+                fields.push(tup);
+            }
+        }
+    });
     for t in &types {
         intern(&mut strings, t);
     }

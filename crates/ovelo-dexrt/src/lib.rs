@@ -1721,6 +1721,16 @@ impl Vm {
         out
     }
 
+    /// Canonical GIdx of the class DECLARING a (canonical) field. The
+    /// static storage slot and the `<clinit>` obligation both live on
+    /// this class — a reference naming a sub-interface or implementor
+    /// must still read/write here.
+    pub(crate) fn static_field_owner(&self, f: GIdx) -> Option<GIdx> {
+        let d = self.dex_of(f)?;
+        let fi = d.field(gl(f)).ok()?;
+        Some(self.canon(gx(gd(f), fi.class_idx as u32)))
+    }
+
     /// (canonical GIdx of the class itself, its &ClassDef) — `def`
     /// fields (`superclass_idx`, `interfaces_off`, …) are local to the
     /// DEFINING dex, whose index is `gd(canon_g)`.
@@ -8649,27 +8659,24 @@ impl Vm {
     /// over an earlier same-name hit on a shallower class.
     pub(crate) fn find_field_by_name(
         &self,
-        mut class_idx: GIdx,
+        class_idx: GIdx,
         name: &str,
         is_static: bool,
         want_ty: Option<&str>,
     ) -> Option<GIdx> {
-        let mut name_hit = None;
-        for _ in 0..64 {
-            let Some((cg, def)) = self.def_loc_of(class_idx) else {
-                return name_hit;
-            };
-            let Some(d) = self.dex_of(cg) else {
-                return name_hit;
-            };
-            let Ok(cd) = d.class_data_rc(def) else {
-                return name_hit;
-            };
+        // Scan one class's declared fields: an exact `(name, want_ty)`
+        // match returns immediately; the first same-name field is the
+        // fallback hit.
+        let scan = |class_idx: GIdx, name_hit: &mut Option<GIdx>| -> Option<GIdx> {
+            let (cg, def) = self.def_loc_of(class_idx)?;
+            let d = self.dex_of(cg)?;
+            let cd = d.class_data_rc(def).ok()?;
             let it = if is_static {
                 &cd.static_fields
             } else {
                 &cd.instance_fields
             };
+            let mut exact = None;
             for f in it {
                 if let Ok(fi) = d.field(f.field_idx) {
                     let Ok(fname) = d.string(fi.name_idx) else {
@@ -8680,18 +8687,83 @@ impl Vm {
                     }
                     if let Some(want) = want_ty {
                         if d.type_descriptor(fi.type_idx as u32).ok().as_deref() == Some(want) {
-                            return Some(gx(gd(cg), f.field_idx));
+                            exact = Some(gx(gd(cg), f.field_idx));
+                            break;
                         }
                     }
                     if name_hit.is_none() {
-                        name_hit = Some(gx(gd(cg), f.field_idx));
+                        *name_hit = Some(gx(gd(cg), f.field_idx));
                     }
                 }
             }
-            if def.superclass_idx == u32::MAX {
+            exact
+        };
+        // Superclass chain first — a declaration nearer the receiver
+        // wins over any inherited interface constant.
+        let mut name_hit = None;
+        let mut cur = class_idx;
+        let mut supers = Vec::new();
+        for _ in 0..64 {
+            supers.push(cur);
+            if let Some(exact) = scan(cur, &mut name_hit) {
+                return Some(exact);
+            }
+            if name_hit.is_some() {
                 return name_hit;
             }
-            class_idx = gx(gd(cg), def.superclass_idx);
+            let Some((cg, def)) = self.def_loc_of(cur) else {
+                break;
+            };
+            if def.superclass_idx == u32::MAX {
+                break;
+            }
+            cur = gx(gd(cg), def.superclass_idx);
+        }
+        // Interface constants are inherited by sub-interfaces and
+        // implementors alike (`ECFieldElement.ONE` resolving to the
+        // `ECConstants` declaration). Walk the transitive interface set
+        // of every class on the superclass chain.
+        let mut seen: Vec<String> = Vec::new();
+        let mut ifaces: Vec<GIdx> = Vec::new();
+        for c in &supers {
+            if let Some((cg, def)) = self.def_loc_of(*c) {
+                if def.interfaces_off != 0 {
+                    if let Some(d) = self.dex_of(cg) {
+                        if let Ok(list) = d.type_list(def.interfaces_off) {
+                            for j in list {
+                                ifaces.push(gx(gd(cg), j as u32));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        for _ in 0..256 {
+            let Some(i) = ifaces.pop() else {
+                break;
+            };
+            let id = self.type_desc_of(i).unwrap_or_default();
+            if seen.contains(&id) {
+                continue;
+            }
+            seen.push(id);
+            if let Some(exact) = scan(i, &mut name_hit) {
+                return Some(exact);
+            }
+            if name_hit.is_some() {
+                return name_hit;
+            }
+            if let Some((cg, def)) = self.def_loc_of(i) {
+                if def.interfaces_off != 0 {
+                    if let Some(d) = self.dex_of(cg) {
+                        if let Ok(list) = d.type_list(def.interfaces_off) {
+                            for j in list {
+                                ifaces.push(gx(gd(cg), j as u32));
+                            }
+                        }
+                    }
+                }
+            }
         }
         name_hit
     }
@@ -10315,8 +10387,15 @@ impl Vm {
             0x60..=0x66 => {
                 let fl = ins.idx.unwrap_or(0);
                 let f = self.canon_field(gi(fl));
-                let owner =
-                    self.canon(gi(self.dexes[di].field(fl).map_err(E::Vm)?.class_idx as u32));
+                // The static lives on the DECLARING class of the
+                // canonical field, not the class the reference happens
+                // to name: interface constants (`ECConstants.ONE`)
+                // reached through a sub-interface or implementor ref
+                // must initialize and read the declaring interface.
+                let owner = self.static_field_owner(f)
+                    .unwrap_or_else(|| {
+                        self.canon(gi(self.dexes[di].field(fl).map(|fi| fi.class_idx as u32).unwrap_or(0)))
+                    });
                 let main_dispatcher_static = self.dbg_field_name(f)
                     == "Lkotlinx/coroutines/internal/MainDispatcherLoader;.dispatcher";
                 if !main_dispatcher_static {
@@ -10398,8 +10477,10 @@ impl Vm {
             0x67..=0x6d => {
                 let fl = ins.idx.unwrap_or(0);
                 let f = self.canon_field(gi(fl));
-                let owner =
-                    self.canon(gi(self.dexes[di].field(fl).map_err(E::Vm)?.class_idx as u32));
+                let owner = self.static_field_owner(f)
+                    .unwrap_or_else(|| {
+                        self.canon(gi(self.dexes[di].field(fl).map(|fi| fi.class_idx as u32).unwrap_or(0)))
+                    });
                 self.ensure_init(owner)?;
                 self.classes
                     .entry(owner)
@@ -11371,6 +11452,73 @@ mod tests {
         }
         let mut v = vm(b);
         assert_eq!(v.run("LT;", "main", &[]).unwrap(), Some(V::I32(2)));
+    }
+
+    // Regression test for the interface-statics fix: a static field
+    // declared on an interface (`LI.x`) but referenced through an
+    // implementor (`LC.x`) must resolve to the declaring interface —
+    // triggering ITS `<clinit>` and reading the same storage slot the
+    // clinit wrote. BouncyCastle's `ECConstants.ONE` is exactly this
+    // shape: dex code reads the constant through `ECFieldElement` and
+    // the uninitialized child ref used to yield null (NPE inside EC
+    // point multiplication) because interface hierarchies were never
+    // walked and `owner` was the reference-side class.
+    #[test]
+    fn interface_static_resolves_to_declaring_interface() {
+        let iface = C {
+            class: "LI;",
+            sfields: &[("I", "x")],
+            methods: vec![M {
+                name: "<clinit>",
+                ret: "V",
+                params: &[],
+                is_virtual: false,
+                regs: 2,
+                ins: 0,
+                outs: 0,
+                insns: vec![
+                    0x7112, // const/4 v1,7
+                    0x0169, 0x0000, // sput v1,LI.x (patched)
+                    0x000e, // return-void
+                ],
+                tries: vec![],
+                lits: &[],
+            }],
+            ..cls("LI;", vec![])
+        };
+        let implementor = C {
+            class: "LC;",
+            ifaces: &["LI;"],
+            ..cls("LC;", vec![])
+        };
+        extra_fref("LC;", "I", "x");
+        let entry = C {
+            class: "LT;",
+            methods: vec![dir(
+                "main",
+                0,
+                vec![
+                    0x0060, 0x0000, // sget v0,LC.x (patched — refs the implementor)
+                    0x000f,         // return v0
+                ],
+            )],
+            ..cls("LT;", vec![])
+        };
+        let (mut b, ix) = build(&[iface, implementor, entry]);
+        let fx_decl = ix.f("LI;", "x");
+        let fx_ref = ix.f("LC;", "x");
+        assert_ne!(fx_decl, fx_ref);
+        for i in (0..b.len() - 4).step_by(2) {
+            let w = u16::from_le_bytes([b[i], b[i + 1]]);
+            if w == 0x0169 {
+                b[i + 2..i + 4].copy_from_slice(&(fx_decl as u16).to_le_bytes());
+            }
+            if w == 0x0060 {
+                b[i + 2..i + 4].copy_from_slice(&(fx_ref as u16).to_le_bytes());
+            }
+        }
+        let mut v = vm(b);
+        assert_eq!(v.run("LT;", "main", &[]).unwrap(), Some(V::I32(7)));
     }
 
     #[test]
