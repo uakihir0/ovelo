@@ -771,6 +771,15 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
             // UTF-16 unit indexing with surrogate-pair combination,
             // matching charAt/length — and out-of-range throws.
             let idx = i32v(args[1]);
+            if t.is_ascii() {
+                if idx < 0 || idx as usize >= t.len() {
+                    return Err(vm.throw_builtin(
+                        "Ljava/lang/IndexOutOfBoundsException;",
+                        &format!("index {idx}, length {}", t.len()),
+                    ));
+                }
+                return Ok(Some(Some(V::I32(t.as_bytes()[idx as usize] as i32))));
+            }
             let units: Vec<u16> = t.encode_utf16().collect();
             if idx < 0 || idx as usize >= units.len() {
                 return Err(vm.throw_builtin(
@@ -791,6 +800,15 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
         }
         "codePointBefore" => {
             let i = i32v(args[1]);
+            if t.is_ascii() {
+                if i <= 0 || i as usize > t.len() {
+                    return Err(vm.throw_builtin(
+                        "Ljava/lang/IndexOutOfBoundsException;",
+                        &format!("index {i}, length {}", t.len()),
+                    ));
+                }
+                return Ok(Some(Some(V::I32(t.as_bytes()[i as usize - 1] as i32))));
+            }
             let units: Vec<u16> = t.encode_utf16().collect();
             if i <= 0 || i as usize > units.len() {
                 return Err(vm.throw_builtin(
@@ -1051,7 +1069,13 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
         }
         "substring" | "subSequence" => {
             let bi = i32v(args[1]);
-            let total = t.encode_utf16().count();
+            // ASCII: byte length == UTF-16 length and byte slicing is
+            // exact — skip the encode pass (O(len) per call otherwise).
+            let total = if t.is_ascii() {
+                t.len()
+            } else {
+                t.encode_utf16().count()
+            };
             let ei = if args.len() > 2 { i32v(args[2]) } else { total as i32 };
             // StringIndexOutOfBoundsException on negative, reversed or
             // over-length ranges — clamping hides guest bugs the
