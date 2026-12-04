@@ -1983,6 +1983,7 @@ dependencies = [
  "hashbrown 0.15.5",
  "hmac",
  "image",
+ "libc",
  "md-5",
  "ovelo-apk",
  "ovelo-dex",

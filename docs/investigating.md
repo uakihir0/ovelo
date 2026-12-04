@@ -885,3 +885,36 @@ Final precision on the remaining keepassdx leaves after cont.272's unraveling:
 2. Remaining counter timestamp leaf peeled one layer: substitution runs but the VALUE is null — `DateTimeFormatter.format` (`td.b(pdVar)`) returns null for pattern "yyyy-MM-dd HH:mm:ss", a java.time dex/host bridge gap (or the persisted pdVar deserializes null — distinguish by re-incrementing and watching the rewrite).
 3. **TRUE STUB CENSUS methodology**: `[stubdbg] unresolved direct/static` lines are nearly useless for prioritization — they record dex RESOLUTION misses that then fall through to working builtins (Math.max 9k hits, MeasureSpec.* 48k hits — all implemented). The real signal is `[stub]` final-fallback lines. Counter boot census (true): VelocityTracker.addMovement 70, obtain/recycle 4, Activity panel-menu hooks 2 — a tiny, actionable list. The Drawable/StateListAnimator jumpToCurrentState family does NOT appear — already handled.
 4. **#488 VelocityTracker implemented**: 20-sample ring + 100ms-window finite difference. Unblocks fling/velocity-gated swipe detection across all apps. NOTE for the rearchitected runtime: the CLI is now install-then-run (`ovelo install x.apk` once, `ovelo run <package>`); the new device-frame host window's input mechanics need re-verification — the counter swipe did not increment in one attempt (velocity zero at the time since the fix landed after; retest with the new binary).
+
+## cont.275 — scripted input injection + focus-chain leaf pinned
+
+**Scripted input injection (#491)**: `OVELO_INPUT_SCRIPT` bypasses the
+flaky macOS CGEvent delivery entirely — deterministic tap/type/swipe in
+logical coordinates through the identical dex dispatch path. First full
+vault-creation script run: all 4 taps + 32 key events fired. Caveat:
+script timing slips massively because guest dex executes INLINE on the
+main thread inside the vsync closure — heavy dex work (dialog
+inflation) blocks beats, so post-heavy-work events fire late but do
+fire.
+
+**Re-entrancy guard (#491)**: layout_dialog_root re-entered itself
+through measure → dex onMeasure → set_text_value/invalidate → layout
+request for the same root — infinite mutual recursion spinning the
+worker at 100% CPU. This was the hard mode of the long-standing
+keepassdx "dialog flake". Guard mirrors AOSP nested-layout no-op.
+Verified: post-open CPU 100% → idle.
+
+**Focus-chain leaf pinned (decisive)**: scripted taps hit the correct
+`TextInputEditText` (h12654 password, h13657 confirm) but the same tap
+logs `unhandled` — the view never CLAIMS the touch down, so focus is
+never established, no input connection binds, and the 32 key events
+fell through every path (zero commitText/input-conn lines). Root: base
+`onTouchEvent` (view.rs ~5518) returns I32(0) for views without a
+click listener — in AOSP an editable/focusable view claims the gesture
+and requests focus + IME on down. FIX DIRECTION: claim touch for
+focusable text-input views on ACTION_DOWN, set P_FOCUSED, bind the
+input connection — then re-run the vault script end-to-end.
+
+**Residual spin**: after the full script the process still went to
+~98% CPU with no vault creation started (OK button listener=None) —
+shape unknown, next suspect after the focus fix lands.

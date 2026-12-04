@@ -4656,13 +4656,25 @@ fn simple_format_impl(vm: &mut Vm, fmt: &str, args: &[V]) -> String {
             't' | 'T' => {
                 // Java date/time conversions: the suffix letter selects
                 // the field. The argument is epoch millis (Long); Date
-                // objects resolve through their host slot. Modeled in
-                // UTC, matching the runtime's zone convention.
+                // objects resolve through their millis state. Wall time
+                // renders in the host zone per Java's default-zone
+                // contract — the UTC model shifted every timestamp.
                 let suffix = chars.next().unwrap_or('s');
-                let ms = i64v(match v {
-                    V::Ref(h) => slot_of(vm, h).unwrap_or(v),
-                    _ => v,
-                });
+                let raw = match v {
+                    V::Ref(h) => match vm.heap.get(h) {
+                        Some(Obj::Host {
+                            state: HostState::Millis(m),
+                            ..
+                        }) => Some(*m),
+                        _ => slot_of(vm, h).map(i64v),
+                    },
+                    V::I64(l) => Some(l),
+                    V::I32(i) => Some(i64::from(i)),
+                    _ => None,
+                };
+                let ms0 = raw.unwrap_or(0);
+                let off = crate::jdk::time::host_tz_offset_ms(ms0);
+                let ms = ms0 + off;
                 let (y, mo, d, h, mi, s, milli) = crate::jdk::time::ms_fields(ms);
                 match suffix {
                     'Y' => format!("{y:04}"),
@@ -4694,7 +4706,42 @@ fn simple_format_impl(vm: &mut Vm, fmt: &str, args: &[V]) -> String {
                     }
                     'D' => format!("{mo:02}/{d:02}/{:02}", y.rem_euclid(100)),
                     'F' => format!("{y:04}-{mo:02}-{d:02}"),
-                    's' => format!("{}", ms.div_euclid(1000)),
+                    's' => format!("{}", ms0.div_euclid(1000)),
+                    'A' | 'a' => {
+                        const DNAMES: [&str; 7] = [
+                            "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday",
+                            "Saturday",
+                        ];
+                        let dow = ((ms.div_euclid(86_400_000) + 4).rem_euclid(7)) as usize;
+                        if suffix == 'A' {
+                            DNAMES[dow].to_string()
+                        } else {
+                            DNAMES[dow][..3].to_string()
+                        }
+                    }
+                    'B' | 'b' | 'h' => {
+                        const MNAMES: [&str; 12] = [
+                            "January", "February", "March", "April", "May", "June", "July",
+                            "August", "September", "October", "November", "December",
+                        ];
+                        if suffix == 'B' {
+                            MNAMES[(mo - 1) as usize].to_string()
+                        } else {
+                            MNAMES[(mo - 1) as usize][..3].to_string()
+                        }
+                    }
+                    'j' => {
+                        let doy = ms.div_euclid(86_400_000)
+                            - crate::jdk::time::days_from_civil(y, 1, 1)
+                            + 1;
+                        format!("{doy:03}")
+                    }
+                    'z' => {
+                        let total = off / 60_000;
+                        let sign = if total < 0 { '-' } else { '+' };
+                        format!("{sign}{:02}{:02}", total.abs() / 60, total.abs() % 60)
+                    }
+                    'Z' => crate::jdk::time::host_tz_id_pub(ms0),
                     _ => String::new(),
                 }
             }
@@ -4705,12 +4752,13 @@ fn simple_format_impl(vm: &mut Vm, fmt: &str, args: &[V]) -> String {
     out
 }
 
-fn parse_date_pattern_lenient(pat: &str, text: &str, lenient: bool) -> Option<i64> {
+fn parse_date_pattern_lenient(pat: &str, text: &str, lenient: bool) -> Option<(i64, bool)> {
     let p: Vec<char> = pat.chars().collect();
     let t: Vec<char> = text.trim().chars().collect();
     let (mut pi, mut ti) = (0, 0);
     let (mut y, mut mo, mut d, mut h, mut mi, mut sec, mut milli) = (1970, 1, 1, 0, 0, 0, 0);
     let (mut h12, mut pm, mut tzoff) = (false, false, 0i64);
+    let mut had_zone = false;
     while pi < p.len() {
         let c = p[pi];
         if c == '\'' {
@@ -4740,14 +4788,10 @@ fn parse_date_pattern_lenient(pat: &str, text: &str, lenient: bool) -> Option<i6
         let next_numeric = p
             .get(pi + n)
             .is_some_and(|nc| nc.is_ascii_alphabetic() && *nc != '\'');
-        let start = ti;
-        let limit = if next_numeric { n } else { usize::MAX };
-        while ti < t.len() && t[ti].is_ascii_digit() && ti - start < limit {
-            ti += 1;
-        }
-        if ti == start {
-            return None;
-        }
+        // Letter-driven fields (am/pm, zones, month names) scan BEFORE
+        // the numeric loop: the digit scan consumed nothing for a
+        // sign/letter-led text and the empty-scan bailout returned
+        // None, so zone letters and text months never parsed at all.
         if c == 'a' {
             let word: String = t[ti..t.len().min(ti + 2)].iter().collect();
             if word.eq_ignore_ascii_case("am") || word.eq_ignore_ascii_case("pm") {
@@ -4758,12 +4802,27 @@ fn parse_date_pattern_lenient(pat: &str, text: &str, lenient: bool) -> Option<i6
             }
             return None;
         }
-        if matches!(c, 'X' | 'x' | 'z') {
+        if c == 'E' {
+            // Day-of-week text: java parse ignores the value but must
+            // consume the letters — RFC-822/RSS timestamps lead with
+            // "Wed, " and fell into the numeric scan, failing outright.
+            let start = ti;
+            while ti < t.len() && t[ti].is_ascii_alphabetic() {
+                ti += 1;
+            }
+            if ti == start {
+                return None;
+            }
+            pi += n;
+            continue;
+        }
+        if matches!(c, 'X' | 'x' | 'z' | 'Z') {
             let rest: String = t[ti..].iter().collect();
             if rest.starts_with('Z')
                 || rest.to_ascii_uppercase().starts_with("UTC")
                 || rest.to_ascii_uppercase().starts_with("GMT")
             {
+                had_zone = true;
                 ti += if rest.starts_with('Z') { 1 } else { 3 };
             } else if matches!(rest.as_bytes().first(), Some(b'+') | Some(b'-')) {
                 let sign = if rest.starts_with('-') { -1 } else { 1 };
@@ -4782,6 +4841,7 @@ fn parse_date_pattern_lenient(pat: &str, text: &str, lenient: bool) -> Option<i6
                     0
                 };
                 tzoff = sign * (hh * 3_600_000 + mm * 60_000);
+                had_zone = true;
                 ti += 1 + rest[1..]
                     .chars()
                     .take_while(|c| c.is_ascii_digit() || *c == ':')
@@ -4805,6 +4865,14 @@ fn parse_date_pattern_lenient(pat: &str, text: &str, lenient: bool) -> Option<i6
             ti += 3;
             pi += n;
             continue;
+        }
+        let start = ti;
+        let limit = if next_numeric { n } else { usize::MAX };
+        while ti < t.len() && t[ti].is_ascii_digit() && ti - start < limit {
+            ti += 1;
+        }
+        if ti == start {
+            return None;
         }
         let v: i64 = t[start..ti].iter().collect::<String>().parse().ok()?;
         match c {
@@ -4864,12 +4932,15 @@ fn parse_date_pattern_lenient(pat: &str, text: &str, lenient: bool) -> Option<i6
                 h += 12;
             }
         }
-        crate::jdk::time::days_from_civil(y, mo, d) * 86_400_000
-            + h * 3_600_000
-            + mi * 60_000
-            + sec * 1000
-            + milli
-            - tzoff
+        (
+            crate::jdk::time::days_from_civil(y, mo, d) * 86_400_000
+                + h * 3_600_000
+                + mi * 60_000
+                + sec * 1000
+                + milli
+                - tzoff,
+            tzoff != 0 || had_zone,
+        )
     })
 }
 
@@ -5014,11 +5085,19 @@ fn format_call(vm: &mut Vm, name: &str, args: &[V]) -> Result<Option<Option<V>>,
                 },
                 _ => None,
             }) {
+                // Wall time renders in the formatter's zone (default:
+                // the host zone per contract) — formatting the raw UTC
+                // instant shifted every displayed time by the offset.
+                let off = match args.first().copied() {
+                    Some(V::Ref(this)) => crate::jdk::time::tz_offset_for(vm, this, ms),
+                    _ => 0,
+                };
+                let wall = ms + off;
                 let text = match args.first().copied() {
                     Some(V::Ref(this)) => pattern_of(vm, this)
-                        .map(|p| crate::jdk::view::clock_pattern(&p, ms))
-                        .unwrap_or_else(|| crate::jdk::time::date_to_string(ms)),
-                    _ => crate::jdk::time::date_to_string(ms),
+                        .map(|p| crate::jdk::view::clock_pattern_zoned(&p, wall, off))
+                        .unwrap_or_else(|| crate::jdk::time::date_to_string(wall)),
+                    _ => crate::jdk::time::date_to_string(wall),
                 };
                 Some(Some(jstr(vm, &text)))
             } else {
@@ -5077,8 +5156,24 @@ fn format_call(vm: &mut Vm, name: &str, args: &[V]) -> Result<Option<Option<V>>,
             let pat = this.and_then(|h| pattern_of(vm, h));
             let parsed = match &pat {
                 Some(p) => parse_date_pattern_lenient(p, &t, lenient),
-                None => Some(crate::jdk::time::parse_date(&t)),
+                None => Some((crate::jdk::time::parse_date(&t), false)),
             };
+            // The parsed wall time is zone-local: convert to UTC ms by
+            // subtracting the zone offset in effect at that instant —
+            // but only when the text did not carry its own zone: an
+            // explicit offset already localizes the instant, and a
+            // second subtraction double-corrects (RFC-822 mail/RSS
+            // timestamps land hours off).
+            let parsed = parsed.map(|(wall, had_zone)| {
+                if had_zone {
+                    wall
+                } else {
+                    let off = this
+                        .map(|h| crate::jdk::time::tz_offset_for(vm, h, wall))
+                        .unwrap_or(0);
+                    wall - off
+                }
+            });
             match parsed {
                 Some(ms) => Some(Some(host(vm, "Ljava/util/Date;", HostState::Millis(ms)))),
                 None => {
@@ -5112,21 +5207,28 @@ fn format_call(vm: &mut Vm, name: &str, args: &[V]) -> Result<Option<Option<V>>,
             }
             Some(None)
         }
-        "setTimeZone"
-        | "setCalendar"
-        | "setNumberFormat"
-        | "setDateFormatSymbols" => Some(None),
+        "setTimeZone" => {
+            if let (Some(V::Ref(this)), Some(z)) =
+                (args.first().copied(), args.get(1).copied())
+            {
+                pseudo_set(vm, this, crate::jdk::time::P_TZ, z);
+            }
+            Some(None)
+        }
+        "setCalendar" | "setNumberFormat" | "setDateFormatSymbols" => Some(None),
         "toPattern" | "toLocalizedPattern" => Some(Some(match args.first().copied() {
             Some(V::Ref(this)) => pattern_of(vm, this)
                 .map(|p| jstr(vm, &p))
                 .unwrap_or_else(|| jstr(vm, "")),
             _ => jstr(vm, ""),
         })),
-        "getTimeZone" => Some(Some(host(
-            vm,
-            "Ljava/util/TimeZone;",
-            HostState::StrBuf("UTC".into()),
-        ))),
+        "getTimeZone" => Some(Some(match args.first() {
+            Some(V::Ref(this)) => match pseudo_get(vm, *this, crate::jdk::time::P_TZ) {
+                Some(z) => z,
+                None => crate::jdk::time::host_zone(vm),
+            },
+            _ => V::Ref(0),
+        })),
         "getCalendar" | "clone" => Some(Some(args[0])),
         "isLenient" => Some(Some(match args.first().copied() {
             Some(V::Ref(this)) => pseudo_get(vm, this, P_LENIENT).unwrap_or(V::I32(1)),
@@ -10737,6 +10839,38 @@ mod format_tests {
         assert_eq!(posf, "10.81 GB free of 122.51 GB");
     }
 
+    // %t date/time conversions consumed no sub-letter and fell to the
+    // string default — log timestamps (%tF %<tT) printed raw millis.
+    #[test]
+    fn format_t_conversions_render_wall_time() {
+        let c = ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        };
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[c]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        // %tF/%tT structure is host-zone independent in shape; wall-time
+        // correctness is pinned against the host offset's own math.
+        let out = simple_format(&mut vm, "%tF %<tT", &[V::I64(0)]);
+        let off = crate::jdk::time::host_tz_offset_ms(0);
+        let wall = off; // epoch 0 + host offset
+        let (y, mo, d, hh, mi, ss, _) = crate::jdk::time::ms_fields(wall);
+        let expect = format!(
+            "{y:04}-{mo:02}-{d:02} {hh:02}:{mi:02}:{ss:02}"
+        );
+        assert_eq!(out, expect, "%tF %<tT must render the host-zone wall time");
+        // %tH alone, and the millis conversion.
+        let h = simple_format(&mut vm, "%tH", &[V::I64(0)]);
+        assert_eq!(h, format!("{hh:02}"));
+        let l = simple_format(&mut vm, "%tL", &[V::I64(1234)]);
+        assert_eq!(l, "234");
+    }
+
     // Width semantics: bare width space-pads right-aligned, zero flag
     // zero-pads — `%5d` is "   42", `%05d` is "00042".
     #[test]
@@ -10767,24 +10901,32 @@ mod format_tests {
             simple_format(&mut vm, "%8.2f", &[V::F64(1.25)]),
             "    1.25"
         );
-        // date/time conversions — epoch millis in UTC
+        // date/time conversions — epoch millis rendered in the host
+        // zone (Java default-zone contract); expectations derive from
+        // the host offset's own math so they hold in every zone.
         // Java consumes one argument per conversion — `%<` reuses the
         // previous one; apps pass the millis for each field group.
+        let ms0 = 1_700_000_000_000i64;
+        let wall = ms0 + crate::jdk::time::host_tz_offset_ms(ms0);
+        let (wy, wmo, wd, wh, wmi, ws, _) = crate::jdk::time::ms_fields(wall);
+        let expect = format!("{wy:04}-{wmo:02}-{wd:02} {wh:02}:{wmi:02}:{ws:02}");
         assert_eq!(
             simple_format(
                 &mut vm,
                 "%tF %tT",
-                &[V::I64(1_700_000_000_000), V::I64(1_700_000_000_000)]
+                &[V::I64(ms0), V::I64(ms0)]
             ),
-            "2023-11-14 22:13:20"
+            expect
         );
+        let wall0 = crate::jdk::time::host_tz_offset_ms(0);
+        let (ey, emo, ed, ..) = crate::jdk::time::ms_fields(wall0);
         assert_eq!(
             simple_format(&mut vm, "%tY/%tm/%td", &[V::I64(0)]),
-            "1970/01/01"
+            format!("{ey:04}/{emo:02}/{ed:02}")
         );
         assert_eq!(
-            simple_format(&mut vm, "%tF %<tT", &[V::I64(1_700_000_000_000)]),
-            "2023-11-14 22:13:20"
+            simple_format(&mut vm, "%tF %<tT", &[V::I64(ms0)]),
+            expect
         );
         assert_eq!(simple_format(&mut vm, "%d", &[V::I32(42)]), "42");
     }
@@ -10867,6 +11009,129 @@ mod sdf_tests {
         }
     }
 
+    // The formatter zone was hardcoded UTC and setTimeZone a no-op:
+    // every rendered time was shifted by the user's actual zone
+    // offset. Zone state is real now — a fixed GMT+5 zone renders
+    // epoch 0 as 05:00 and parses it back to 0.
+    #[test]
+    fn format_and_parse_apply_the_formatter_zone() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ljava/text/SimpleDateFormat;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let fmt = host(
+            &mut vm,
+            "Ljava/text/SimpleDateFormat;",
+            crate::value::HostState::Empty,
+        );
+        let pat = jstr(&mut vm, "HH:mm");
+        let _ = call(
+            &mut vm,
+            "Ljava/text/SimpleDateFormat;",
+            "applyPattern",
+            "",
+            &[fmt, pat],
+        );
+        // Zone GMT+05:00 — deterministic regardless of the host zone.
+        let zid = jstr(&mut vm, "GMT+05:00");
+        let zone = match crate::jdk::call(
+            &mut vm,
+            "Ljava/util/TimeZone;",
+            "getTimeZone",
+            "",
+            &[zid],
+        ) {
+            Ok(Some(Some(z))) => z,
+            _ => panic!("getTimeZone unresolved"),
+        };
+        let _ = call(
+            &mut vm,
+            "Ljava/text/SimpleDateFormat;",
+            "setTimeZone",
+            "",
+            &[fmt, zone],
+        );
+        // Epoch 0 UTC is 05:00 in GMT+5.
+        let date = host(&mut vm, "Ljava/util/Date;", crate::value::HostState::Millis(0));
+        match call(
+            &mut vm,
+            "Ljava/text/SimpleDateFormat;",
+            "format",
+            "",
+            &[fmt, date],
+        ) {
+            Ok(Some(Some(out))) => {
+                assert_eq!(sv(&vm, out).as_deref(), Some("05:00"), "zone must shift wall time");
+            }
+            _ => panic!("format unresolved"),
+        }
+        // Parsing "05:00" in GMT+5 is epoch 0 — the round trip closes.
+        let text = jstr(&mut vm, "05:00");
+        match call(
+            &mut vm,
+            "Ljava/text/SimpleDateFormat;",
+            "parse",
+            "",
+            &[fmt, text],
+        ) {
+            Ok(Some(Some(V::Ref(dh)))) => match vm.heap.get(dh) {
+                Some(Obj::Host {
+                    state: crate::value::HostState::Millis(0),
+                    ..
+                }) => {}
+                _ => panic!("parse must subtract the zone offset"),
+            },
+            _ => panic!("parse unresolved"),
+        }
+        // Zone letters render the real offset, not literal UTC.
+        let pat2 = jstr(&mut vm, "HH:mm Z");
+        let _ = call(
+            &mut vm,
+            "Ljava/text/SimpleDateFormat;",
+            "applyPattern",
+            "",
+            &[fmt, pat2],
+        );
+        match call(
+            &mut vm,
+            "Ljava/text/SimpleDateFormat;",
+            "format",
+            "",
+            &[fmt, date],
+        ) {
+            Ok(Some(Some(out))) => {
+                assert_eq!(sv(&vm, out).as_deref(), Some("05:00 +0500"), "Z must render the offset");
+            }
+            _ => panic!("format unresolved"),
+        }
+        // Restore the plain pattern for the parse round trip below.
+        let pat3 = jstr(&mut vm, "HH:mm");
+        let _ = call(
+            &mut vm,
+            "Ljava/text/SimpleDateFormat;",
+            "applyPattern",
+            "",
+            &[fmt, pat3],
+        );
+        // getTimeZone round-trips the stored zone object.
+        match call(
+            &mut vm,
+            "Ljava/text/SimpleDateFormat;",
+            "getTimeZone",
+            "",
+            &[fmt],
+        ) {
+            Ok(Some(Some(z))) => assert_eq!(z, zone, "getTimeZone must return the stored zone"),
+            _ => panic!("getTimeZone unresolved"),
+        }
+    }
+
     #[test]
     fn parse_valid_date_succeeds() {
         let (mut vm, h) = vm_with_sdf();
@@ -10875,6 +11140,151 @@ mod sdf_tests {
         match r {
             Ok(Some(Some(V::Ref(x)))) if x != 0 => {}
             _ => panic!("valid date must parse"),
+        }
+    }
+
+    // The RFC-822 'Z' pattern letter was not in the parser's zone
+    // handling — patterns carrying numeric offsets ("dd MMM yyyy HH:mm Z"
+    // for mail/RSS timestamps) failed to parse entirely. The trailing
+    // offset now converts the wall time to UTC ms.
+    #[test]
+    fn parse_applies_rfc822_zone_offsets() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ljava/text/SimpleDateFormat;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let fmt = host(
+            &mut vm,
+            "Ljava/text/SimpleDateFormat;",
+            crate::value::HostState::Empty,
+        );
+        let pat = jstr(&mut vm, "yyyy-MM-dd HH:mm Z");
+        let _ = call(
+            &mut vm,
+            "Ljava/text/SimpleDateFormat;",
+            "applyPattern",
+            "",
+            &[fmt, pat],
+        );
+        // The formatter zone is irrelevant when the text carries its
+        // own offset — but parsing happens in the formatter zone, so
+        // pin the formatter to GMT+5 as well; the +0900 text offset
+        // must win for the instant math either way: 12:00 at +0900 is
+        // 03:00 UTC = 10_800_000 ms.
+        let zid = jstr(&mut vm, "GMT+05:00");
+        let zone = match crate::jdk::call(
+            &mut vm,
+            "Ljava/util/TimeZone;",
+            "getTimeZone",
+            "",
+            &[zid],
+        ) {
+            Ok(Some(Some(z))) => z,
+            _ => panic!("getTimeZone unresolved"),
+        };
+        let _ = call(
+            &mut vm,
+            "Ljava/text/SimpleDateFormat;",
+            "setTimeZone",
+            "",
+            &[fmt, zone],
+        );
+        let text = jstr(&mut vm, "1970-01-01 12:00 +0900");
+        match call(
+            &mut vm,
+            "Ljava/text/SimpleDateFormat;",
+            "parse",
+            "",
+            &[fmt, text],
+        ) {
+            Ok(Some(Some(V::Ref(dh)))) => match vm.heap.get(dh) {
+                Some(Obj::Host {
+                    state: crate::value::HostState::Millis(ms),
+                    ..
+                }) => {
+                    assert_eq!(
+                        *ms, 10_800_000,
+                        "12:00+0900 is 03:00 UTC — the text's zone must win over the formatter zone"
+                    );
+                }
+                _ => panic!("parse must produce a Date"),
+            },
+            _ => panic!("parse with Z offset must succeed"),
+        }
+    }
+
+    // RFC-822 timestamps lead with a weekday ("Wed, 02 Oct 2002 ...")
+    // — the E letter fell into the numeric scan and the whole parse
+    // failed. It is consumed and ignored per contract now.
+    #[test]
+    fn parse_rfc822_weekday_and_text_month() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ljava/text/SimpleDateFormat;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let fmt = host(
+            &mut vm,
+            "Ljava/text/SimpleDateFormat;",
+            crate::value::HostState::Empty,
+        );
+        let pat = jstr(&mut vm, "EEE, dd MMM yyyy HH:mm Z");
+        let _ = call(
+            &mut vm,
+            "Ljava/text/SimpleDateFormat;",
+            "applyPattern",
+            "",
+            &[fmt, pat],
+        );
+        // Pin the formatter zone; the text carries +0000 so the instant
+        // is zone-independent: 1970-01-01 12:00 UTC = 43_200_000.
+        let zid = jstr(&mut vm, "GMT+05:00");
+        let zone = match crate::jdk::call(
+            &mut vm,
+            "Ljava/util/TimeZone;",
+            "getTimeZone",
+            "",
+            &[zid],
+        ) {
+            Ok(Some(Some(z))) => z,
+            _ => panic!("getTimeZone unresolved"),
+        };
+        let _ = call(
+            &mut vm,
+            "Ljava/text/SimpleDateFormat;",
+            "setTimeZone",
+            "",
+            &[fmt, zone],
+        );
+        let text = jstr(&mut vm, "Thu, 01 Jan 1970 12:00 +0000");
+        match call(
+            &mut vm,
+            "Ljava/text/SimpleDateFormat;",
+            "parse",
+            "",
+            &[fmt, text],
+        ) {
+            Ok(Some(Some(V::Ref(dh)))) => match vm.heap.get(dh) {
+                Some(Obj::Host {
+                    state: crate::value::HostState::Millis(ms),
+                    ..
+                }) => {
+                    assert_eq!(*ms, 43_200_000, "RFC-822 timestamp must parse to the instant");
+                }
+                _ => panic!("parse must produce a Date"),
+            },
+            _ => panic!("RFC-822 weekday+month parse must succeed"),
         }
     }
 

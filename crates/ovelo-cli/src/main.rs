@@ -2370,8 +2370,94 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
     // generic sibling-occlusion result remains the primary z-order input.
     let mut webview_script_visible: Option<bool> = None;
     let mut webview_pending_callbacks = std::collections::VecDeque::new();
+    // Scripted input injection (OVELO_INPUT_SCRIPT): deterministic
+    // verification driving that bypasses macOS event delivery entirely.
+    // Lines: `<ms> tap <x> <y>` / `<ms> type <text>` / `<ms> swipe
+    // <x1> <y1> <x2> <y2>` — ms is relative to the previous command,
+    // coordinates are logical surface pixels. Expanded to a timeline of
+    // primitive events before the loop starts.
+    let mut script_events: Vec<(u128, i32, i32, i32, i32, i32)> = Vec::new();
+    if let Some(path) = std::env::var_os("OVELO_INPUT_SCRIPT") {
+        if let Ok(body) = std::fs::read_to_string(&path) {
+            // (at_ms, kind, a, b, c, d): kind 0=touch, 1=key
+            let mut t: u128 = 0;
+            let keycode_of = |c: char| -> (i32, i32) {
+                match c {
+                    'a'..='z' => (29 + c as i32 - 'a' as i32, c as i32),
+                    'A'..='Z' => (29 + c as i32 - 'A' as i32, c as i32),
+                    '0'..='9' => (7 + c as i32 - '0' as i32, c as i32),
+                    ' ' => (62, 32),
+                    _ => (0, c as i32),
+                }
+            };
+            for line in body.lines() {
+                let parts: Vec<&str> = line.split_whitespace().collect();
+                if parts.len() < 2 {
+                    continue;
+                }
+                let Ok(ms) = parts[0].parse::<u128>() else { continue };
+                t += ms;
+                match parts[1] {
+                    "tap" if parts.len() >= 4 => {
+                        let (x, y) = (parts[2].parse().unwrap_or(0), parts[3].parse().unwrap_or(0));
+                        script_events.push((t, 0, x, y, 0, 0));
+                        script_events.push((t + 90, 0, x, y, 1, 0));
+                    }
+                    "type" if parts.len() >= 3 => {
+                        let text = parts[2..].join(" ");
+                        let mut kt = t;
+                        for c in text.chars() {
+                            let (kc, uni) = keycode_of(c);
+                            script_events.push((kt, 1, kc, uni, 0, 0));
+                            script_events.push((kt + 60, 1, kc, uni, 1, 0));
+                            kt += 160;
+                        }
+                        t = kt;
+                    }
+                    "swipe" if parts.len() >= 6 => {
+                        let (x1, y1) = (parts[2].parse().unwrap_or(0), parts[3].parse().unwrap_or(0));
+                        let (x2, y2) = (parts[4].parse().unwrap_or(0), parts[5].parse().unwrap_or(0));
+                        script_events.push((t, 0, x1, y1, 0, 0));
+                        for i in 1..=8 {
+                            let xi = x1 + (x2 - x1) * i / 8;
+                            let yi = y1 + (y2 - y1) * i / 8;
+                            script_events.push((t + 30 * i as u128, 0, xi, yi, 2, 0));
+                        }
+                        script_events.push((t + 280, 0, x2, y2, 1, 0));
+                        t += 300;
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+    let script_start = std::time::Instant::now();
+    let mut script_pos = 0usize;
     ovelo_host::run(win, move |w| {
         let mut dead = false;
+        // Fire due scripted events through the identical dispatch path as
+        // host-delivered input (the dex tree is authoritative either way).
+        while script_pos < script_events.len()
+            && script_start.elapsed().as_millis() >= script_events[script_pos].0
+        {
+            let (_, kind, a1, a2, act, _) = script_events[script_pos];
+            script_pos += 1;
+            if let Some((vm, _)) = &mut guest {
+                if kind == 0 {
+                    if std::env::var_os("OVELO_INPUTDBG").is_some() {
+                        eprintln!("[inputdbg] script touch x={a1} y={a2} a{act}");
+                    }
+                    ovelo_dexrt::native_input_push(a1, a2, act);
+                    let _ = sup.supervise("touch", move || vm.dispatch_touch(a1, a2, act));
+                } else {
+                    if std::env::var_os("OVELO_KEYDBG").is_some() {
+                        eprintln!("[keydbg] script a{act} code{a1} u{a2}");
+                    }
+                    ovelo_dexrt::native_key_push(act, a1, 0, 0);
+                    let _ = sup.supervise("key", move || vm.dispatch_key(act, a1, a2, false, 0));
+                }
+            }
+        }
         for key in w.take_keys() {
             if let Some((vm, _)) = &mut guest {
                 let (action, keycode, unicode, repeat, meta_state) = (

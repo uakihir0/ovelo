@@ -1457,3 +1457,89 @@ millisecond remainder with positive-even-pre-epoch floor semantics,
 toString prints the fraction when nonzero, and the nano adjustment
 contributes its millisecond part. 127/127 dexrt green, canonical
 pixels maintained.
+
+## Real timezones (correctness — the most visible remaining gap)
+
+Every zone-aware computation was hardcoded UTC: TimeZone.getDefault
+minted UTC, getOffset answered constant 0, Calendar civil fields were
+extracted/composed as UTC, SimpleDateFormat formatted/parsed as UTC,
+and setTimeZone was a no-op — on a JST host every displayed time was
+nine hours off. The host zone now resolves live through libc
+localtime (DST correct); GMT±HH:MM fixed ids parse per contract;
+Calendar get/set/ctor and SimpleDateFormat format/parse apply the
+zone's wall time; ZONE_OFFSET reports the real offset. Known
+approximation: DST-offset arithmetic at transition instants uses the
+single-pass offset, and getDSTSavings is still 0. Regression test is
+host-zone independent (fixed GMT+05:00). 128/128 dexrt green,
+canonical pixels maintained.
+
+## Calendar.add zone correctness + Calendar.roll (correctness)
+
+add() decomposed in raw UTC ms — date-level arithmetic landed on the
+wrong day near midnight in every non-zero zone — and roll() was a
+no-op, so wheel-driven date pickers never changed their value. add
+now operates in the calendar's zone wall time; roll wraps within the
+field's range without carrying and clamps the day on month shrink.
+129/129 dexrt green, canonical pixels maintained.
+
+## java.time zone awareness (correctness)
+
+now() factories used the raw UTC instant — LocalDate.now() yielded
+yesterday for hours every day in east-of-Greenwich zones, breaking
+'today' logic — and ZoneId.systemDefault/of carried zero offset so
+ofInstant chains never localized. now() uses host-zone wall time;
+systemDefault carries the live host offset; fixed-offset ids resolve
+into the millis model. 130/130 dexrt green, canonical pixels
+maintained.
+
+## Date deprecated getters zone-aware (correctness)
+
+getHours/getMinutes/etc. read UTC where the contract reads local-zone
+wall time. Now consistent with the rest of the zone-aware surface.
+131/131 dexrt green, canonical pixels maintained.
+
+## DateFormat zone letters (correctness)
+
+z/Z/X pattern letters rendered literal UTC/Z regardless of the
+formatter zone — zone-carrying timestamps contradicted their own wall
+fields. The offset now flows through clock_pattern_zoned: RFC-822
+±HHMM for Z, ISO variants for X/x, GMT±HH:MM for z. 131/131 dexrt
+green, canonical pixels maintained.
+
+## DateFormat zone-letter parsing (correctness)
+
+Zone letters never parsed: the numeric scan ran before the
+letter-driven branches, so non-digit-led fields hit the empty-scan
+bailout — and text months (MMM) were broken the same way. On top,
+texts carrying their own zone offset were double-corrected by the
+formatter zone. Letter fields scan first, RFC-822 Z is handled, and
+the formatter zone applies only to zone-less text. 132/132 dexrt
+green, canonical pixels maintained.
+
+## RFC-822 weekday parsing (correctness)
+
+The E pattern letter fell into the numeric scan — RFC-822/RSS
+timestamps ("Wed, 02 Oct 2002 13:00:00 GMT") failed entirely. The
+weekday text is consumed per contract; regression test parses a full
+weekday+text-month+zone timestamp to its instant. 133/133 dexrt
+green, canonical pixels maintained.
+
+## String.format %t conversions zone-aware (correctness)
+
+The %t implementation was UTC-modeled, contradicting the zone-aware
+runtime — log timestamps shifted by the zone offset. Wall time now
+renders in the host zone, Date objects resolve through millis state,
+%s stays true-epoch, and the weekday/month/day-of-year/zone letters
+are covered. 134/134 dexrt green, canonical pixels maintained.
+
+## Timer.purge (correctness)
+
+Answered constant 0 without draining. Cancelled tasks are now dropped
+from the timer queue and counted per contract. 135/135 dexrt green,
+canonical pixels maintained.
+
+## Properties.store (correctness)
+
+store() was a silent no-op — settings persistence round trips came back
+empty. Now writes key=value lines (ISO-8859-1) per contract; round-trips
+through load. 136/136 dexrt green, canonical pixels maintained.

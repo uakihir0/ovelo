@@ -5546,8 +5546,21 @@ pub(crate) fn call(
                     Some(Some(V::I32(1)))
                 }
                 _ => {
-                    if action == 1 && class_of(vm, V::Ref(this)).contains("ActionMenuItemView") {
+                    let cls = class_of(vm, V::Ref(this));
+                    if action == 1 && cls.contains("ActionMenuItemView") {
                         let _ = vm.call_virtual(this, "onClick", &[V::Ref(this)]);
+                        Some(Some(V::I32(1)))
+                    } else if cls.contains("EditText") {
+                        // AOSP editable text views are clickable: the
+                        // gesture is consumed and ACTION_DOWN takes focus
+                        // (the IME/input-connection bind keys off the
+                        // focus). Without this the hit-test finds the
+                        // field but the tap is unhandled — no focus, no
+                        // input connection, keys fall through every path.
+                        if action == 0 {
+                            clear_window_focus(vm);
+                            pseudo_set(vm, this, P_FOCUSED, V::I32(1));
+                        }
                         Some(Some(V::I32(1)))
                     } else {
                         Some(Some(V::I32(0)))
@@ -7318,6 +7331,14 @@ pub(crate) fn textclock_update(vm: &mut Vm, this: u32) {
 /// TimeZone stub is UTC everywhere): y/M/d/E/H/h/K/k/m/s/a/D fields,
 /// quoted literals, other chars verbatim.
 pub(crate) fn clock_pattern(pat: &str, ms: i64) -> String {
+    clock_pattern_zoned(pat, ms, 0)
+}
+
+/// clock_pattern with the zone's millisecond offset for the z/Z/X
+/// letters — the wall time must already be zone-adjusted; the offset
+/// only drives the zone letters, which previously rendered literal
+/// "UTC"/"Z" even when the zone was not UTC.
+pub(crate) fn clock_pattern_zoned(pat: &str, ms: i64, off_ms: i64) -> String {
     const MONTHS: [&str; 12] = [
         "January",
         "February",
@@ -7423,8 +7444,39 @@ pub(crate) fn clock_pattern(pat: &str, ms: i64) -> String {
             'm' => num(mi),
             's' => num(s),
             'S' => format!("{msf:03}"),
-            'X' | 'x' => "Z".to_string(),
-            'z' => "UTC".to_string(),
+            'X' | 'x' => {
+                if off_ms == 0 && c == 'X' {
+                    "Z".to_string()
+                } else {
+                    let total = off_ms / 60_000;
+                    let sign = if total < 0 { '-' } else { '+' };
+                    let ah = total.abs() / 60;
+                    let am = total.abs() % 60;
+                    match n {
+                        1 => format!("{sign}{ah:02}"),
+                        2 => format!("{sign}{ah:02}{am:02}"),
+                        _ => format!("{sign}{ah:02}:{am:02}"),
+                    }
+                }
+            }
+            'Z' => {
+                let total = off_ms / 60_000;
+                let sign = if total < 0 { '-' } else { '+' };
+                format!("{sign}{:02}{:02}", total.abs() / 60, total.abs() % 60)
+            }
+            'z' => {
+                if off_ms == 0 {
+                    "UTC".to_string()
+                } else {
+                    let total = off_ms / 60_000;
+                    let sign = if total < 0 { '-' } else { '+' };
+                    format!(
+                        "GMT{sign}{:02}:{:02}",
+                        total.abs() / 60,
+                        total.abs() % 60
+                    )
+                }
+            }
             _ => c.to_string().repeat(n),
         });
         i += n;
@@ -13516,6 +13568,22 @@ pub(crate) fn dispatch_touch(
                 return Ok(true);
             }
         }
+        // Host-base `View.onTouchEvent` semantics for editable text:
+        // `has_dex_virtual` only covers dex overrides, so a material
+        // EditText whose chain bottoms out in the host View would never
+        // claim the gesture — no focus, no input connection, keys lost.
+        // AOSP editable text views are clickable: consume the gesture and
+        // take focus on ACTION_DOWN.
+        if class_of(vm, V::Ref(v)).contains("EditText") {
+            if action == 0 {
+                clear_window_focus(vm);
+                pseudo_set(vm, v, P_FOCUSED, V::I32(1));
+                if dbg {
+                    eprintln!("[touchdbg] h{v} edittext focus+claim");
+                }
+            }
+            return Ok(true);
+        }
         // AOSP `View.onTouchEvent`: a clickable view consumes the touch
         // and `performClick` fires the OnClickListener on ACTION_UP.
         // The deepest ancestor with a listener wins.
@@ -17860,6 +17928,13 @@ pub(crate) fn ensure_subtree_frames(vm: &mut Vm, h: u32) -> bool {
 }
 
 fn layout_dialog_root(vm: &mut Vm, dialog: u32, root: u32) {
+    // Re-entrancy guard: measuring the dialog can run dex measure code
+    // that sets text or invalidates, looping back into a layout request
+    // for this same root. AOSP likewise treats nested layout of a node
+    // already in layout as a no-op.
+    if !vm.dialog_layout_active.insert(root) {
+        return;
+    }
     let content = match pseudo_get(vm, root, P_DIALOG_CONTENT) {
         Some(V::Ref(h)) if h != 0 => h,
         _ => root,
@@ -17946,7 +18021,6 @@ fn layout_dialog_root(vm: &mut Vm, dialog: u32, root: u32) {
         eprintln!("[fragdbg]   dialog root h{root} attached into parent h{parent}: kids={n} member={member}");
     }
 }
-
 fn embedded_picker_kind(vm: &Vm, h: u32) -> i32 {
     let desc = class_of(vm, V::Ref(h));
     if desc.contains("DatePicker") || vm.extends_named(&desc, "Landroid/widget/DatePicker;") {

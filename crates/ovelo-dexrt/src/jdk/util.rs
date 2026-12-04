@@ -147,7 +147,40 @@ pub(crate) fn call(
                     }
                     Some(None)
                 }
-                "purge" => Some(Some(V::I32(0))),
+                "purge" => {
+                    // purge() drops cancelled tasks from the timer's
+                    // queue and returns how many — the constant-0
+                    // answer hid whether cancellation backpressure was
+                    // draining at all (apps purge to bound memory on
+                    // long-lived timers).
+                    let mut purged = 0i32;
+                    if let Some(V::Ref(timer_h)) = args.first().copied() {
+                        if let Some(V::Ref(list_h)) = pseudo_get(vm, timer_h, P_DATA) {
+                            let cancelled: Vec<V> = match vm.heap.get(list_h) {
+                                Some(Obj::Host {
+                                    state: HostState::List(items),
+                                    ..
+                                }) => items
+                                    .iter()
+                                    .filter(|v| {
+                                        matches!(v, V::Ref(w) if pseudo_get(vm, *w, P_TIMER_CANCELLED).is_some())
+                                    })
+                                    .copied()
+                                    .collect(),
+                                _ => vec![],
+                            };
+                            purged = cancelled.len() as i32;
+                            if let Some(Obj::Host {
+                                state: HostState::List(items),
+                                ..
+                            }) = vm.heap.get_mut(list_h)
+                            {
+                                items.retain(|v| !cancelled.contains(v));
+                            }
+                        }
+                    }
+                    Some(Some(V::I32(purged)))
+                }
                 "scheduledExecutionTime" => Some(Some(V::I64(now_ms()))),
                 _ => None,
             }
