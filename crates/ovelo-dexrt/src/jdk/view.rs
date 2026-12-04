@@ -14083,7 +14083,10 @@ pub(crate) fn dispatch_key(
                 .map(|v| i32v(v) != 0)
                 .unwrap_or(false);
             if crate::dbg_flag("OVELO_KEYDBG") {
-                eprintln!("[keydbg] input {method} conn h{conn} handled={handled}");
+                eprintln!(
+                    "[keydbg] input {method} conn h{conn} class={} handled={handled}",
+                    vm.dbg_class_of(conn)
+                );
             }
             if handled {
                 return Ok(true);

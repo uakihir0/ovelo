@@ -1467,3 +1467,18 @@ host-initiated paths and harmless.
 - INPUT SCRIPT TIMING: probe evidence (kp51) indicates script ms offsets are RELATIVE TO THE PREVIOUS EVENT, not absolute from script start — sequence timing compounds.
 - SAF picker UX note: the host NSOpenPanel requires double-click confirmation (first double-click selects+previews, second confirms); Choose button state unreliable. kdbx must exist in host-visible ~/Documents.
 - Open verification in progress: kp51 (gzip fix, pre-Uri-fix) with TRACE_THROW to capture the full exception chain if load still fails.
+
+## cont.319 — keepassdx vault-open chain: receiver-first dispatch merged; unlock-input leaf chain mapped (2026-12-05)
+
+**Merged (d811ccba, direct push)**: receiver-first virtual dispatch in `call_builtin` — kotlin `Intrinsics.areEqual` invokes `Object.equals` (statically typed), and for host receivers the dex resolution walk finds no defs, so the declared class answered first via universal identity equality. UUID/Uri content equality never fired — the keepassdx cipher-UUID compare always failed with "UUID unrecognized" deep in `EncryptionAlgorithm$Companion.getFrom`. Now the receiver's runtime descriptor is tried first (JVM semantics), with declared-class and ancestor-chain retries as fallback. 185/185 tests. Evidence chain: `OVELO_UUIDDBG` showed `<init> 0x504371bfe6f2c131/0xff5afc6a210558be` — exactly the AES constant's representation — because `bytes16ToUuid` is pure-dex manual shifts applied identically on both sides; equality should have held, proving dispatch (not parsing) was the bug, and that `equals` was never entered at all.
+
+**Unlock-input leaf chain (kp56-kp58 probes, all debug flags)**:
+1. Unlock button click works END-TO-END: hit descent reaches `Landroid/widget/Button;` and `performClick listener=Some(...) class=MainCredentialActivity$$Ex...` fires — the dex listener executes.
+2. Password entry is broken at TWO independent points:
+   a. Hit-test descent at the password field (logical 145,209) never reaches the EditText: the unlock screen's layout frames are compressed — NestedScrollView 0,136-360,664 but children ConstraintLayout/FrameLayout end at y=378, MaterialCardView squashed to x16-140 (tap x=145 falls 5px outside). Layout/measure leaf — the same class of bug as the dialog frame=None family.
+   b. Even where a connection exists, `commitText conn hNNNNN class=Landroid/view/inputmethod/InputConnection;` — the connection object is the BARE INTERFACE, not a real implementation; commitText resolves to nothing and returns false. Either `onCreateInputConnection` was offered to the wrong view (legit null) or the dex conn materialization failed and a bare fallback was synthesized.
+3. `focused_edit=None` throughout: focus is never claimed because hit descent never reaches the EditText (leaf 2a).
+4. Script-input timing: the injection clock is wall-time from process start, but events fire only when the run loop ticks — boot dex execution starves the loop, so taps fire late and can land on pre-transition screens (in kp57 the tap hit the vault-list RecyclerView because the unlock screen wasn't up yet). Repeating tap/type/unlock cycles in the script is the mitigation.
+5. SAF picker reliable drive pattern: click the picker TITLE BAR first (window focus), then click the file row twice, then Return. cmd+shift+g path entry is unreliable when the window lacks focus. Bare clicks are frequently swallowed.
+
+Probe cost note: each boot-to-unlock cycle is 8-12min wall time under concurrent-session load. The remaining unlock chain should be verified in this order: fix layout compression (2a) → focus claim → real conn or host-side commitText fallback (2b) → KDBX parse → entry list.
