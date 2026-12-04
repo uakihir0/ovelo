@@ -6933,6 +6933,43 @@ impl Vm {
                     }
                     ancestor = self.super_desc(&desc);
                 }
+                // Declaring-class keyed dispatch misses interface and
+                // base-class virtuals whose host implementation is keyed
+                // on the concrete class: Animator.addListener is invoked
+                // through Landroid/animation/Animator;, Closeable.close
+                // through Ljava/io/Closeable; (every try-with-resources).
+                // Virtual dispatch semantics resolve through the RECEIVER's
+                // runtime class, so as a strictly additive fallback — after
+                // every declaring-side resolution has missed, before
+                // stubbing — retry through the receiver class and its host
+                // and dex superclass chains.
+                if let Some(rc) = recv_class.as_ref().filter(|c| **c != class) {
+                    let mut chain: Vec<String> = vec![rc.clone()];
+                    let mut seen = std::collections::HashSet::new();
+                    let mut i = 0;
+                    while i < chain.len() && chain.len() < 40 {
+                        let cur = chain[i].clone();
+                        i += 1;
+                        if !seen.insert(cur.clone()) {
+                            continue;
+                        }
+                        for sup in jdk::host_supers(&cur) {
+                            if !seen.contains(*sup) {
+                                chain.push((*sup).to_string());
+                            }
+                        }
+                        if let Some(dsup) = self.super_desc(&cur) {
+                            if dsup != cur && !seen.contains(&dsup) {
+                                chain.push(dsup);
+                            }
+                        }
+                    }
+                    for desc in &chain {
+                        if let Some(r) = jdk::call(self, desc, &name, &sig, args)? {
+                            return Ok(r);
+                        }
+                    }
+                }
                 // A method whose class isn't in this DEX is a framework
                 // stub: the host models the base behavior, so return the
                 // proto's default (None for void) instead of failing —
@@ -11425,6 +11462,78 @@ mod tests {
         let mut v = vm(b);
         let e = v.run("LT;", "f", &[]).unwrap_err();
         assert_eq!(e.cause(), "dexrt.exception.uncaught");
+    }
+
+    // Regression for the receiver-hierarchy fallback: invoke-virtual keys
+    // on the DECLARING class, so channel/stream close always targets
+    // Closeable.close (every try-with-resources) or the spi base — the
+    // implementation keyed on the concrete class never ran and channels
+    // never closed (1121 stubs per tasks.org interaction; 3 after, all
+    // intentional correct-negatives). The fallback resolves unhandled
+    // virtuals through the receiver's runtime class and host hierarchy.
+    #[test]
+    fn interface_keyed_close_resolves_through_receiver_class() {
+        let extclose = C {
+            ext: true,
+            class: "Ljava/io/Closeable;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "close",
+                ret: "V",
+                params: &[],
+                is_virtual: true,
+                regs: 1,
+                ins: 1,
+                outs: 0,
+                insns: vec![0x000e],
+                tries: vec![],
+                lits: &[],
+            }],
+        };
+        let entry = cls(
+            "LT;",
+            vec![M {
+                name: "main",
+                ret: "V",
+                params: &["Ljava/io/Closeable;"],
+                is_virtual: false,
+                regs: 1,
+                ins: 1,
+                outs: 1,
+                // invoke-virtual {v0},Closeable.close ; return-void
+                insns: vec![0x106e, 0x0000, 0x0000, 0x000e],
+                tries: vec![],
+                lits: &[],
+            }],
+        );
+        let (mut b, ix) = build(&[extclose, entry]);
+        let mc = ix.m("Ljava/io/Closeable;", "close");
+        for i in (0..b.len() - 4).step_by(2) {
+            if u16::from_le_bytes([b[i], b[i + 1]]) == 0x106e {
+                b[i + 2..i + 4].copy_from_slice(&(mc as u16).to_le_bytes());
+            }
+        }
+        let mut v = vm(b);
+        let tp = std::env::temp_dir().join("ovelo-recv-fallback-test.bin");
+        std::fs::write(&tp, b"abc").unwrap();
+        let f = std::fs::File::open(&tp).unwrap();
+        let ch = v.alloc_host(
+            "Ljava/nio/channels/FileChannel;",
+            crate::value::HostState::File(f),
+        );
+        v.run("LT;", "main", &[V::Ref(ch)]).unwrap();
+        // The FileChannel.close implementation releases backing state:
+        // reaching it through the receiver fallback is observable.
+        match v.heap.get(ch) {
+            Some(Obj::Host {
+                state: crate::value::HostState::Empty,
+                ..
+            }) => {}
+            other => panic!("close must release the backing state, got {other:?}"),
+        }
     }
 
     #[test]
