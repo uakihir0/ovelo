@@ -1196,3 +1196,23 @@ helper (`Heap::mark`) used by both the sweep and the diagnostic.
 Verified: 110/110 dexrt tests green incl.
 `count_reachable_reflects_rootedness`; canonical pixels unchanged
 (tasks.org efd489ab, opensudoku 3e5505db).
+
+## GC churn profile (main pending)
+
+`OVELO_GCFREED=1` censuses the swept set by class at every collection.
+Measured on tasks.org:
+
+- startup burst (87,861 freed): `[str]` 44,105, `kotlin/Pair` 12,057,
+  `kotlin/ranges/IntRange` 11,983, boxed `Integer` 8,020, `Iterator`
+  2,595 — Kotlin range-loop and destructuring allocation inherent to the
+  app bytecode, not runtime waste.
+- steady state (7-13k per cycle): `Iterator` 1.1-1.4k, arrays, compose
+  persistent-map nodes (`MapEntry`, `TrieNode` iterators, `SnapshotIdSet`),
+  materialkolor `DynamicColor` recomposition garbage, compose text-saver
+  lambdas — all app-inherent.
+
+Conclusion: no runtime-side allocation elimination is available; the GC
+cost model (occupied-proportional trigger, 2.7-5.5ms scan) is the right
+lever and already landed. This profile is the reference baseline for any
+future allocation work. Verified: 110/110 dexrt tests green; canonical
+pixels unchanged (tasks.org efd489ab, opensudoku 3e5505db).
