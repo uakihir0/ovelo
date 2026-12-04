@@ -3435,7 +3435,10 @@ fn collections_static(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V
         "binarySearch" => {
             // Contract: a miss returns -(insertion point) - 1, not -1 —
             // callers use the encoding to insert in sorted order.
-            // Natural ordering assumed (comparator overload TODO).
+            let comparator = match args.get(2) {
+                Some(V::Ref(c)) if *c != 0 => *c,
+                _ => 0,
+            };
             let idx = match args[0] {
                 V::Ref(h) => {
                     let items = list_snapshot(vm, h).unwrap_or_default();
@@ -3444,7 +3447,13 @@ fn collections_static(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V
                     let mut found: Option<usize> = None;
                     while lo < hi {
                         let mid = (lo + hi) / 2;
-                        let c = natural_cmp(vm, items[mid], args[1]);
+                        let c = if comparator != 0 {
+                            vm.call_virtual_rt(comparator, "compare", &[items[mid], args[1]])?
+                                .map(i32v)
+                                .unwrap_or(0)
+                        } else {
+                            natural_cmp(vm, items[mid], args[1])
+                        };
                         if c == 0 {
                             found = Some(mid);
                             break;
@@ -3465,18 +3474,34 @@ fn collections_static(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V
         }
         "indexOfSubList" | "lastIndexOfSubList" => Some(Some(V::I32(-1))),
         "min" | "max" => {
+            let comparator = match args.get(1) {
+                Some(V::Ref(c)) if *c != 0 => *c,
+                _ => 0,
+            };
             let l = match args[0] {
                 V::Ref(h) => list_snapshot(vm, h).unwrap_or_default(),
                 _ => vec![],
             };
-            let best = l.into_iter().reduce(|a, b| {
-                let c = natural_cmp(vm, a, b);
-                if (name == "min" && c < 0) || (name == "max" && c > 0) {
-                    a
-                } else {
-                    b
-                }
-            });
+            let mut best: Option<V> = None;
+            for b in l {
+                best = Some(match best {
+                    None => b,
+                    Some(a) => {
+                        let c = if comparator != 0 {
+                            vm.call_virtual_rt(comparator, "compare", &[a, b])?
+                                .map(i32v)
+                                .unwrap_or(0)
+                        } else {
+                            natural_cmp(vm, a, b)
+                        };
+                        if (name == "min" && c < 0) || (name == "max" && c > 0) {
+                            a
+                        } else {
+                            b
+                        }
+                    }
+                });
+            }
             Some(Some(best.unwrap_or(V::Ref(0))))
         }
         "fill" | "copy" | "replaceAll" | "rotate" => {
@@ -5926,6 +5951,90 @@ mod park_drain_tests {
     // return Ok — the unwind kills the waiter's Java stack and with it
     // every compose-resources `stringResource` load (tasks.org's splash
     // never lifted for exactly this reason).
+    // Comparator overloads of Collections.binarySearch/min/max must
+    // actually consult the comparator — silently falling back to natural
+    // ordering returns wrong positions for custom-ordered collections.
+    // The dex comparator returns a constant +1 (every pair ordered
+    // "greater"), which produces observably different results than the
+    // natural path on the same input.
+    #[test]
+    fn collections_comparator_overloads_consult_the_comparator() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ltest/Cmp;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "compare",
+                ret: "I",
+                params: &["Ljava/lang/Object;", "Ljava/lang/Object;"],
+                is_virtual: true,
+                regs: 4,
+                ins: 3,
+                outs: 0,
+                // const/4 v3,#1 = 0x12|(3<<8)|(1<<12); return v3 = 0x0f|(3<<8)
+                insns: vec![0x1312, 0x030f],
+                tries: vec![],
+                lits: &[],
+            }],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let cmp = vm.instantiate("Ltest/Cmp;").expect("comparator class");
+
+        // ascending list [1,2,3] of boxed integers
+        let list = V::Ref(vm.alloc_host("Ljava/util/ArrayList;", crate::value::HostState::List(vec![])));
+        if let V::Ref(lh) = list {
+            let boxed: Vec<V> = [1, 2, 3].into_iter().map(|i| crate::jdk::boxed_integer(&mut vm, i)).collect();
+            if let Some(crate::value::Obj::Host {
+                state: crate::value::HostState::List(items),
+                ..
+            }) = vm.heap.get_mut(lh)
+            {
+                items.extend(boxed);
+            }
+        }
+        let two = crate::jdk::boxed_integer(&mut vm, 2);
+
+        // natural ordering finds 2 at index 1
+        let natural = crate::jdk::call(
+            &mut vm,
+            "Ljava/util/Collections;",
+            "binarySearch",
+            "(Ljava/util/List;Ljava/lang/Object;)I",
+            &[list, two],
+        );
+        assert_eq!(natural.ok().flatten(), Some(Some(V::I32(1))));
+
+        // constant-+1 comparator: every probe reads as "mid > key", so
+        // the search collapses to insertion point 0 → -1
+        let custom = crate::jdk::call(
+            &mut vm,
+            "Ljava/util/Collections;",
+            "binarySearch",
+            "(Ljava/util/List;Ljava/lang/Object;Ljava/util/Comparator;)I",
+            &[list, two, V::Ref(cmp)],
+        );
+        assert_eq!(
+            custom.ok().flatten(),
+            Some(Some(V::I32(-1))),
+            "comparator result must drive the search"
+        );
+
+        // min with the constant-+1 comparator: b always wins → last
+        // element (3), vs natural minimum 1
+        let minv = crate::jdk::call(
+            &mut vm,
+            "Ljava/util/Collections;",
+            "min",
+            "(Ljava/util/Collection;Ljava/util/Comparator;)Ljava/lang/Object;",
+            &[list, V::Ref(cmp)],
+        );
+        let three = crate::jdk::boxed_integer(&mut vm, 3);
+        assert_eq!(minv.ok().flatten(), Some(Some(three)));
+    }
+
     #[test]
     fn drain_park_returns_in_place_inside_run_blocking() {
         let (bytes, _ix) = build(&[C {
