@@ -486,3 +486,22 @@ increment chain runs — the premise that taps should increment was the
 only error. Side discovery: the "Last changed at {timestamp}" label
 renders its raw placeholder, pointing at a string-format argument
 substitution gap in resources.
+
+## 2026-12-04 — R8 obfuscation walls the drawer shim too (third instance)
+
+Counter's drawer toggle performs `drawerLayout.l(frameLayout)` for open
+and `drawerLayout.c(frameLayout, true)` for close — R8 renames the
+androidx `DrawerLayout` methods (`openDrawer`/`closeDrawer`) inside the
+merged app dex, so the host interception registered under the real names
+never fires even though the class name survives (kept for XML layout
+references). This is the third independent instance of the same wall
+(androidx fragment manager in MF, dialog fragment scan, now drawer
+open/close) — name-based host interception is structurally limited to
+unobfuscated apps. The only general paths forward: (a) shape/behavior
+scanning (periodically reconcile visible drawer-layout state: if the
+drawer child is visibly content-bearing but positioned offscreen or vice
+versa, correct its frame — no names needed); (b) heuristic method
+matching by signature-shape plus call-site context. Evidence chain:
+counter hamburger hit → performClick fires (`La60` listener) → dex
+toggle executes → nothing visible because the settle shim's trigger
+never fires.
