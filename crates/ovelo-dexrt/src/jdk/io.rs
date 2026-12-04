@@ -4297,7 +4297,22 @@ fn simple_format_impl(vm: &mut Vm, fmt: &str, args: &[V]) -> String {
             'c' => char::from_u32(i32v(v) as u32)
                 .map(|c| c.to_string())
                 .unwrap_or_default(),
-            'b' | 'B' => (!is_null(v) && i32v(v) != 0).to_string(),
+            'b' | 'B' => {
+                // Java: false only for null or Boolean.FALSE — any other
+                // non-null object formats as "true".
+                let truth = if is_null(v) {
+                    false
+                } else if let V::Ref(h) = v {
+                    match slot_of(vm, h) {
+                        Some(x) => i32v(x) != 0,
+                        None => true,
+                    }
+                } else {
+                    i32v(v) != 0
+                };
+                let b = truth.to_string();
+                if conv == 'B' { b.to_uppercase() } else { b }
+            }
             's' | 'S' | 'h' | 'H' => {
                 let t = v_to_s(vm, v);
                 let t = if conv.is_uppercase() {
