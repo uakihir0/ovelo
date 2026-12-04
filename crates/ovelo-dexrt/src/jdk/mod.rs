@@ -40,7 +40,6 @@ pub const P_A11Y_ACTION_ID: u32 = u32::MAX - 40;
 /// TabSpec's indicator label / content res-id, and TabHost bookkeeping.
 pub const P_TAB_LABEL: u32 = u32::MAX - 41;
 pub const P_TAB_CONTENT_ID: u32 = u32::MAX - 42;
-pub const P_TAB_INDICATORS: u32 = u32::MAX - 43;
 pub const P_TAB_CONTENTS: u32 = u32::MAX - 44;
 pub const P_CURRENT_TAB: u32 = u32::MAX - 45;
 /// The `P_DATA` pseudo key (Intent data, `*Info` name, ...).
