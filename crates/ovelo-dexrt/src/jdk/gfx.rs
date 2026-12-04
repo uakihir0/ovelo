@@ -4639,8 +4639,45 @@ fn node_tree_dump(vm: &mut Vm, node: u32, depth: usize) {
         mw = wr.ok().flatten();
         mh = hr.ok().flatten();
     }
+    // Method-driven reads are dead (R8 inlines the accessors) — read the
+    // measurement state from measurePassDelegate's fields instead.
+    let mut meas = String::from("?");
+    if let Some(Obj::Instance { fields: nf, .. }) = vm.heap.get(node) {
+        if let Some((_, V::Ref(ld))) = nf
+            .iter()
+            .find(|(k, _)| vm.describe_field(**k).ends_with(".layoutDelegate"))
+        {
+            if let Some(Obj::Instance { fields: lf, .. }) = vm.heap.get(*ld) {
+                if let Some((_, V::Ref(mp))) = lf
+                    .iter()
+                    .find(|(k, _)| vm.describe_field(**k).ends_with(".measurePassDelegate"))
+                {
+                    if let Some(Obj::Instance { fields: mf, .. }) = vm.heap.get(*mp) {
+                        let mut w = None;
+                        let mut hgt = None;
+                        let mut pos = None;
+                        let mut once = None;
+                        for (k, v) in mf.iter() {
+                            let nm = vm.describe_field(*k);
+                            if nm.ends_with(".width") {
+                                w = Some(*v);
+                            } else if nm.ends_with(".height") {
+                                hgt = Some(*v);
+                            } else if nm.ends_with(".lastPosition") {
+                                pos = Some(*v);
+                            } else if nm.ends_with(".measuredOnce") {
+                                once = Some(*v);
+                            }
+                        }
+                        meas = format!("{w:?}x{hgt:?} pos={pos:?} once={once:?}");
+                    }
+                }
+            }
+        }
+    }
+    let _ = (mw, mh);
     eprintln!(
-        "[nodedump] {:indent$}h{node} {cls} children={n} measured={mw:?}x{mh:?}",
+        "[nodedump] {:indent$}h{node} {cls} children={n} {meas}",
         "",
         indent = depth * 2
     );
