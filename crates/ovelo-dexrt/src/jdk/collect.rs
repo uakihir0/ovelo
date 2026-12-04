@@ -2917,7 +2917,40 @@ fn map_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
                 _ => Some(Some(V::Ref(0))),
             }
         }
-        "forEach" | "replaceAll" => Some(None),
+        "forEach" | "replaceAll" => {
+            // Silent no-ops: forEach never ran the consumer and
+            // replaceAll never transformed values — the common
+            // map.forEach((k,v) -> …) idiom silently did nothing.
+            let pairs: Vec<(V, V)> = match vm.heap.get(h) {
+                Some(Obj::Host {
+                    state: HostState::Map(m),
+                    ..
+                }) => m.clone(),
+                _ => vec![],
+            };
+            if let Some(V::Ref(fh)) = args.get(1).copied() {
+                if fh != 0 {
+                    for (k, v) in pairs.iter().copied() {
+                        if name == "forEach" {
+                            let _ = vm.call_virtual(fh, "accept", &[k, v]);
+                        } else {
+                            // replaceAll: BiFunction.apply(k, v) replaces
+                            // each entry's value (null removes the entry).
+                            if let Ok(Some(nv)) = vm.call_virtual_rt(fh, "apply", &[k, v]) {
+                                // dex null returns materialize as I32(0)
+                                // as well as Ref(0).
+                                if matches!(nv, V::Ref(0) | V::I32(0)) {
+                                    map_remove(vm, h, k);
+                                } else {
+                                    map_put(vm, h, k, nv);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            Some(None)
+        }
         "describeContents" | "writeToParcel" | "readFromParcel" => Some(None),
         "clone" => {
             let m: Vec<(V, V)> = match vm.heap.get(h) {
@@ -6687,6 +6720,42 @@ mod park_drain_tests {
     // Semaphore was fully inert: acquire/release no-ops, tryAcquire
     // always true, availablePermits always 1 — bounded-resource idioms
     // neither blocked nor bounded. Pin the counting semantics.
+    // Map.forEach/replaceAll were silent no-ops.
+    #[test]
+    fn map_replace_all_transforms_entries() {
+        use crate::jdk::{arr, host};
+        use crate::value::Obj;
+        let (bytes, _ix) = build(&[C {
+            ext: false, class: "Ltest/NullFn;", sup: None, ifaces: &[], sfields: &[], ifields: &[],
+            methods: vec![M {
+                name: "apply", ret: "Ljava/lang/Object;", params: &["Ljava/lang/Object;", "Ljava/lang/Object;"],
+                is_virtual: true, regs: 4, ins: 3, outs: 0,
+                // const/4 v0,#0; return-object v0 — null-returning BiFunction
+                insns: vec![0x0012, 0x0011], tries: vec![], lits: &[],
+            }],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let f = vm.instantiate("Ltest/NullFn;").expect("fn");
+        let mc = "Ljava/util/HashMap;";
+        let k = crate::jdk::jstr(&mut vm, "k");
+        let v = crate::jdk::boxed_integer(&mut vm, 1);
+        let mv = host(&mut vm, mc, crate::jdk::HostState::Map(vec![(k, v)]));
+        assert!(matches!(mv, V::Ref(r) if r != 0));
+        // replaceAll with a null-returning BiFunction must REMOVE entries
+        // — before the fix it was a no-op and the entry survived.
+        match crate::jdk::call(&mut vm, mc, "replaceAll", "", &[mv, V::Ref(f)]) {
+            Ok(_) => {}
+            Err(_) => panic!("replaceAll threw"),
+        }
+        let remaining = match crate::jdk::call(&mut vm, mc, "size", "", &[mv]) {
+            Ok(Some(Some(V::I32(n)))) => n,
+            _ => panic!("size unresolved"),
+        };
+        assert_eq!(remaining, 0, "null replacement must remove the entry");
+        let _ = arr;
+        let _ = std::mem::size_of::<Obj>();
+    }
+
     // Optional.map/filter/ifPresent were silent pass-throughs.
     #[test]
     fn optional_map_and_filter_transform() {
