@@ -895,11 +895,7 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
         }
         "substring" | "subSequence" => {
             let bi = i32v(args[1]);
-            let total = if t.is_ascii() {
-                t.len()
-            } else {
-                t.chars().count()
-            };
+            let total = t.encode_utf16().count();
             let ei = if args.len() > 2 { i32v(args[2]) } else { total as i32 };
             // StringIndexOutOfBoundsException on negative, reversed or
             // over-length ranges — clamping hides guest bugs the
@@ -915,11 +911,25 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
                 Some(args[0])
             } else {
                 let sub: String = if t.is_ascii() {
-                    let end = e.min(t.len());
-                    let start = b.min(end);
-                    t[start..end].to_string()
+                    t[b..e].to_string()
                 } else {
-                    t.chars().skip(b).take(e.saturating_sub(b)).collect()
+                    // Indexes are UTF-16 code units (matching length/
+                    // charAt) — convert to byte offsets by walking the
+                    // scalar sequence. An index splitting a surrogate
+                    // pair clamps to the pair boundary (Java would yield
+                    // an unpaired surrogate, unrepresentable in UTF-8).
+                    let u2b = |uidx: usize| {
+                        let mut units = 0usize;
+                        for (bi, c) in t.char_indices() {
+                            if units >= uidx {
+                                return bi;
+                            }
+                            units += c.len_utf16();
+                        }
+                        t.len()
+                    };
+                    let (sb, eb) = (u2b(b), u2b(e));
+                    t[sb..eb].to_string()
                 };
                 if std::env::var("OVELO_STRDBG").is_ok() && t.len() < 40 {
                     eprintln!("[strdbg] substring({t:?}, {b}, {e}) -> {sub:?}");
