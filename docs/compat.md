@@ -674,3 +674,17 @@ further symptom-level work.
   focus behavior of never-configured views is unchanged.
 - tasks.org renders at the original canonical md5 efd489ab; sudoku
   3e5505db stable.
+
+### 2026-12-04 startup double-parse elimination + idle floor
+
+- Startup timing instrumentation (stdout select-loop): the dex phase
+  was 1.84s of the 3.6s cold start — every dex was parsed and verified
+  in verify_dexes, then parsed and verified AGAIN building the VM
+  (open verifies internally, and the report verified explicitly on
+  top). verify_dexes now returns the parsed files for the VM to reuse;
+  a worker restart reparses. Dex phase now 1.51s; the parse itself
+  (~1.1s) cannot be threaded because DexFile contains Rc.
+- Idle CPU is now ~1.6% with the sample fully event-parked
+  (mach_msg2_trap/workq dominate, zero ovelo frames in the top rows) —
+  the residual is choreographer frame cadence, not spin.
+- Regression test pins the boolean paint round-trips (69/69).
