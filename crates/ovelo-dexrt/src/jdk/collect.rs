@@ -6989,6 +6989,76 @@ mod park_drain_tests {
         }
     }
 
+    // toMap duplicate keys silently overwrote — the merge function
+    // never ran.
+    #[test]
+    fn tomap_duplicate_keys_apply_merge_function() {
+        let (bytes, _ix) = build(&[C {
+            ext: false, class: "Ltest/Km;", sup: None, ifaces: &[], sfields: &[], ifields: &[],
+            methods: vec![
+                M {
+                    name: "apply", ret: "Ljava/lang/Object;", params: &["Ljava/lang/Object;"],
+                    is_virtual: true, regs: 3, ins: 2, outs: 0,
+                    // identity — return-object v2 (1-arg function's param)
+                    insns: vec![0x0211], tries: vec![], lits: &[],
+                },
+            ],
+        }, C {
+            ext: false, class: "Ltest/ConstK;", sup: None, ifaces: &[], sfields: &[], ifields: &[],
+            methods: vec![M {
+                name: "apply", ret: "Ljava/lang/Object;", params: &["Ljava/lang/Object;"],
+                is_virtual: true, regs: 3, ins: 2, outs: 0,
+                // constant null key — every item collides
+                insns: vec![0x0012, 0x0011], tries: vec![], lits: &[],
+            }],
+        }, C {
+            ext: false, class: "Ltest/KeepOld;", sup: None, ifaces: &[], sfields: &[], ifields: &[],
+            methods: vec![M {
+                name: "apply", ret: "Ljava/lang/Object;", params: &["Ljava/lang/Object;", "Ljava/lang/Object;"],
+                is_virtual: true, regs: 4, ins: 3, outs: 0,
+                // return-object v2 — keep the OLD value
+                insns: vec![0x0211], tries: vec![], lits: &[],
+            }],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let keyfn = V::Ref(vm.instantiate("Ltest/ConstK;").expect("key"));
+        let valfn = V::Ref(vm.instantiate("Ltest/Km;").expect("val"));
+        let merge = V::Ref(vm.instantiate("Ltest/KeepOld;").expect("merge"));
+        let sc = "Ljava/util/stream/Stream;";
+        let cc = "Ljava/util/stream/Collectors;";
+        let items: Vec<V> = vec![crate::jdk::boxed_integer(&mut vm, 1), crate::jdk::boxed_integer(&mut vm, 2)];
+        let st = crate::jdk::host(&mut vm, sc, crate::value::HostState::List(items));
+        let coll = match crate::jdk::call(&mut vm, cc, "toMap", "", &[keyfn, valfn, merge]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("toMap unresolved"),
+        };
+        let out = match crate::jdk::call(&mut vm, sc, "collect", "", &[st, coll]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("collect unresolved"),
+        };
+        if let V::Ref(mh) = out {
+            let entries = match vm.heap.get(mh) {
+                Some(crate::value::Obj::Host {
+                    state: crate::value::HostState::Map(m),
+                    ..
+                }) => m.clone(),
+                _ => vec![],
+            };
+            assert_eq!(entries.len(), 1, "constant key must collide into one entry");
+            // the merge keeps the OLD value (1) — overwrite would keep 2
+            match entries[0].1 {
+                V::Ref(vh) => match vm.heap.get(vh) {
+                    Some(crate::value::Obj::Host {
+                        state: crate::value::HostState::Slot(crate::value::V::I32(1)),
+                        ..
+                    }) => {}
+                    _ => panic!("merge function must keep the old value"),
+                },
+                _ => panic!("merged value must be an object"),
+            }
+        }
+    }
+
     // mapping's downstream collector was dropped — every mapping()
     // answered a list.
     #[test]

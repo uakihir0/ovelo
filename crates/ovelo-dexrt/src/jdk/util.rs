@@ -7,6 +7,7 @@ use crate::value::{HostState, Obj, V};
 const P_COLLECTOR_KIND: u32 = u32::MAX - 1062;
 const P_COLLECTOR_ARG: u32 = u32::MAX - 1063;
 const P_COLLECTOR_ARG2: u32 = u32::MAX - 1065;
+const P_COLLECTOR_ARG3: u32 = u32::MAX - 1071;
 
 const P_TIMER_TARGET: u32 = u32::MAX - 827;
 const P_TIMER_PERIOD: u32 = u32::MAX - 828;
@@ -471,7 +472,8 @@ pub(crate) fn call(
                                 }
                             }
                         } else if name == "toMap" {
-                            // toMap(keyMapper, valueMapper) — two slots.
+                            // toMap(keyMapper, valueMapper[, mergeFn]) —
+                            // the merge function resolves duplicate keys.
                             if let Some(f) = args.first().copied() {
                                 pseudo_set(vm, ch, P_COLLECTOR_ARG, f);
                             }
@@ -479,6 +481,9 @@ pub(crate) fn call(
                                 let kn = jstr(vm, "toMap");
                                 pseudo_set(vm, ch, P_COLLECTOR_KIND, kn);
                                 pseudo_set(vm, ch, P_COLLECTOR_ARG2, f);
+                            }
+                            if let Some(f) = args.get(2).copied() {
+                                pseudo_set(vm, ch, P_COLLECTOR_ARG3, f);
                             }
                         }
                     }
@@ -866,6 +871,22 @@ pub(crate) fn call(
                                             };
                                             if kind == "toMap" {
                                                 if let V::Ref(mh) = map {
+                                                    // Duplicate keys apply
+                                                    // the merge function when
+                                                    // one was supplied — was a
+                                                    // silent overwrite.
+                                                    let dup = map_get(vm, mh, key);
+                                                    let arg3 = match coll {
+                                                        Some(V::Ref(ch)) => pseudo_get(vm, ch, P_COLLECTOR_ARG3),
+                                                        _ => None,
+                                                    };
+                                                    let val = match (dup, arg3) {
+                                                        (Some(oldv), Some(V::Ref(mf))) if mf != 0 => {
+                                                            vm.call_virtual_rt(mf, "apply", &[oldv, val])?
+                                                                .unwrap_or(val)
+                                                        }
+                                                        _ => val,
+                                                    };
                                                     map_put(vm, mh, key, val);
                                                 }
                                             } else {
