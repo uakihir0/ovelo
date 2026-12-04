@@ -2210,8 +2210,16 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
             }
         }
         "hashCode" => {
+            // Java List/Set contract: h = 1, then 31*h + element.hashCode
+            // per element in iteration order.
             let hc = list_snapshot(vm, h)
-                .map(|l| l.len() as i32 * 31)
+                .map(|items| {
+                    let mut acc = 1i32;
+                    for it in items {
+                        acc = acc.wrapping_mul(31).wrapping_add(hash_i32(vm, it));
+                    }
+                    acc
+                })
                 .unwrap_or(1);
             Some(Some(V::I32(hc)))
         }
@@ -2680,7 +2688,14 @@ fn map_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
             parts.push("}".into());
             Some(Some(jstr(vm, &parts.concat())))
         }
-        "hashCode" => Some(Some(V::I32(map_len(vm, h) as i32))),
+        // Java Map contract: sum of key.hashCode() ^ value.hashCode()
+        // over entries — independent of iteration order.
+        "hashCode" => {
+            let acc = map_pairs(vm, h).iter().fold(0i32, |a, (k, val)| {
+                a.wrapping_add(hash_i32(vm, *k) ^ hash_i32(vm, *val))
+            });
+            Some(Some(V::I32(acc)))
+        }
         "equals" => Some(Some(V::I32(1))),
         // NavigableMap/SortedMap key navigation — TreeMap callers
         // (e.g. Glide's LruArrayPool keyMap.ceilingKey) depend on real
@@ -3559,7 +3574,9 @@ fn arrays_static(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<O
             };
             Some(Some(jstr(vm, &t)))
         }
-        "hashCode" | "deepHashCode" => Some(Some(V::I32(1))),
+        // Arrays.hashCode rolls `31*h + element` over the array;
+        // deepHashCode recursion is covered by hash_inner's array arm.
+        "hashCode" | "deepHashCode" => Some(Some(hash_of(vm, args[0]))),
         "equals" | "deepEquals" => {
             let arrays = match (args[0], args[1]) {
                 (V::Ref(a), V::Ref(b)) => match (vm.heap.get(a), vm.heap.get(b)) {
@@ -3943,7 +3960,33 @@ pub(crate) fn hash_of_pub(vm: &Vm, v: V) -> V {
     hash_of(vm, v)
 }
 
+fn hash_i32(vm: &Vm, v: V) -> i32 {
+    match hash_of(vm, v) {
+        V::I32(i) => i,
+        V::I64(l) => l as i32,
+        _ => 0,
+    }
+}
+
 fn hash_of(vm: &Vm, v: V) -> V {
+    // Recursive content hashing bottoms out past a shallow depth —
+    // self-referential structures would otherwise recurse forever.
+    thread_local! {
+        static DEPTH: std::cell::Cell<u8> = const { std::cell::Cell::new(0) };
+    }
+    if DEPTH.with(|d| d.get()) >= 8 {
+        return match v {
+            V::Ref(h) => V::I32(h as i32),
+            _ => V::I32(0),
+        };
+    }
+    DEPTH.with(|d| d.set(d.get() + 1));
+    let r = hash_inner(vm, v);
+    DEPTH.with(|d| d.set(d.get() - 1));
+    r
+}
+
+fn hash_inner(vm: &Vm, v: V) -> V {
     match v {
         V::Ref(0) => V::I32(0),
         V::Ref(h) => match vm.heap.get(h) {
@@ -3976,6 +4019,39 @@ fn hash_of(vm: &Vm, v: V) -> V {
                 V::I64(i) => V::I32((i ^ (i >> 32)) as i32),
                 _ => V::I32(0),
             },
+            // Java collection hash contracts: List is `31*h + e.hash`
+            // rolled over elements starting at 1; Map is the sum of
+            // `k.hash ^ v.hash` over entries; arrays roll like lists.
+            Some(Obj::Host {
+                state: HostState::List(items),
+                ..
+            }) => {
+                let items = items.clone();
+                let mut acc = 1i32;
+                for it in items {
+                    acc = acc.wrapping_mul(31).wrapping_add(hash_i32(vm, it));
+                }
+                V::I32(acc)
+            }
+            Some(Obj::Host {
+                state: HostState::Map(m),
+                ..
+            }) => {
+                let pairs: Vec<(V, V)> = m.iter().map(|(k, val)| (*k, *val)).collect();
+                let mut acc = 0i32;
+                for (k, val) in pairs {
+                    acc = acc.wrapping_add(hash_i32(vm, k) ^ hash_i32(vm, val));
+                }
+                V::I32(acc)
+            }
+            Some(Obj::Array { data, .. }) => {
+                let data = data.clone();
+                let mut acc = 1i32;
+                for it in data {
+                    acc = acc.wrapping_mul(31).wrapping_add(hash_i32(vm, it));
+                }
+                V::I32(acc)
+            }
             _ => V::I32(h as i32),
         },
         V::I32(i) => V::I32(i),
@@ -5435,6 +5511,25 @@ mod set_tests {
         .is_ok());
         assert_eq!(list_get(&vm, copy, 0), Some(high));
         assert_eq!(list_get(&vm, copy, 1), Some(low));
+    }
+
+    #[test]
+    fn collection_hash_contract_rolls_elements() {
+        let mut vm = tree_vm();
+        let set = vm.alloc_instance_raw("LMyTreeSet;").unwrap();
+        assert!(list_call(&mut vm, "<init>", "()V", &[V::Ref(set)]).is_ok());
+        let one = super::super::boxed_integer(&mut vm, 1);
+        let two = super::super::boxed_integer(&mut vm, 2);
+        assert_eq!(add(&mut vm, set, one), 1);
+        assert_eq!(add(&mut vm, set, two), 1);
+        let hc = list_call(&mut vm, "hashCode", "()I", &[V::Ref(set)])
+            .ok()
+            .flatten()
+            .flatten()
+            .map(i32v)
+            .unwrap_or(-1);
+        // Java: h = 1; h = 31*1 + 1 = 32; h = 31*32 + 2 = 994.
+        assert_eq!(hc, 994);
     }
 
     #[test]
