@@ -1065,6 +1065,8 @@ pub(crate) fn run_on_worker(
     }
     let mut co = vm.worker_coroutines.remove(&r).expect("worker coroutine");
     let resumed = co.resume((vm as *mut Vm, r));
+    // The coroutine executed — invalidate its cached scan roots.
+    *vm.worker_resume_gen.entry(r).or_insert(0) += 1;
     let v = match resumed {
         corosensei::CoroutineResult::Yield(()) => {
             let due = vm.sleep_until.get(&r).copied().unwrap_or(0);
@@ -1075,6 +1077,8 @@ pub(crate) fn run_on_worker(
         corosensei::CoroutineResult::Return(out) => {
             vm.worker_stack_ranges.remove(&r);
             vm.worker_stack_sp.remove(&r);
+            vm.worker_resume_gen.remove(&r);
+            vm.worker_scan_cache.remove(&r);
             if let Some(waiting) = vm.worker_waiters.remove(&r) {
                 for on_main in waiting {
                     vm.pending_runnables.push_back((r, on_main));

@@ -791,6 +791,14 @@ pub struct Vm {
     /// conservative scan only covers (sp - slack)..base instead of
     /// the whole 64MiB reservation.
     pub(crate) worker_stack_sp: HashMap<u32, usize>,
+    /// Resume generation per worker runnable — bumped every time its
+    /// coroutine actually executes. While a coroutine is suspended its
+    /// stack memory cannot change, so the conservative-scan root set is
+    /// stable until the next resume and can be cached per generation.
+    pub(crate) worker_resume_gen: HashMap<u32, u64>,
+    /// Cached conservative-scan roots per worker runnable, keyed by the
+    /// resume generation they were captured at.
+    pub(crate) worker_scan_cache: HashMap<u32, (u64, Vec<u32>)>,
     /// Runnable -> its live coroutine yielder while the activation is
     /// suspended or executing.
     pub(crate) worker_yielders: HashMap<u32, usize>,
@@ -1456,6 +1464,8 @@ impl Vm {
             worker_coroutines: HashMap::new(),
             worker_stack_ranges: HashMap::new(),
             worker_stack_sp: HashMap::new(),
+            worker_resume_gen: HashMap::new(),
+            worker_scan_cache: HashMap::new(),
             worker_yielders: HashMap::new(),
             coroutine_sleepers: HashMap::new(),
             coroutine_ready: hashbrown::HashSet::new(),
@@ -3613,7 +3623,21 @@ impl Vm {
         let precise_len = roots.len();
         let mut scan_roots: Vec<u32> = Vec::new();
         let heap_len = self.heap.len();
+        let scan_loop_start = std::time::Instant::now();
+        let mut scanned_fresh = 0usize;
         for (r, (start, end)) in self.worker_stack_ranges.clone() {
+            // Cache per resume generation: a suspended coroutine's stack
+            // memory cannot change, so its scan result is stable until
+            // it resumes. Parked coroutines — the overwhelming majority
+            // in idle workloads — cost nothing after their first scan.
+            let gen = self.worker_resume_gen.get(&r).copied().unwrap_or(0);
+            if let Some((cached_gen, cached)) = self.worker_scan_cache.get(&r) {
+                if *cached_gen == gen {
+                    scan_roots.extend(cached.iter().copied());
+                    continue;
+                }
+            }
+            scanned_fresh += 1;
             // Narrow to the used region: frames grow down from base, so
             // nothing below the yield-time SP (minus slack for the
             // yielder machinery's own frames) can hold live refs.
@@ -3626,6 +3650,7 @@ impl Vm {
             let bytes = end - start;
             let words = bytes / 8;
             let base = start as *const usize;
+            let mut mine: Vec<u32> = Vec::new();
             for wi in 0..words {
                 // SAFETY: the range covers the live Vec backing store,
                 // committed zero-filled memory owned by the suspended coroutine.
@@ -3634,10 +3659,19 @@ impl Vm {
                 for half in [w & 0xffff_ffff, w >> 32] {
                     // Handles are slot index + 1: valid range 1..=len.
                     if half != 0 && half <= heap_len {
-                        scan_roots.push(half as u32);
+                        mine.push(half as u32);
                     }
                 }
             }
+            scan_roots.extend(mine.iter().copied());
+            self.worker_scan_cache.insert(r, (gen, mine));
+        }
+        if crate::dbg_flag("OVELO_MEMDBG") {
+            eprintln!(
+                "[gc-scan] fresh={scanned_fresh} cached={} scan_ms={:.2}",
+                self.worker_stack_ranges.len() - scanned_fresh,
+                scan_loop_start.elapsed().as_secs_f64() * 1000.0
+            );
         }
         if crate::dbg_flag("OVELO_GCPAIRS") {
             // Measure conservative-scan false pinning: reachability from
@@ -10938,6 +10972,70 @@ mod tests {
             v.heap.get(h).is_none(),
             "unreferenced object must collect once the scan range is gone"
         );
+    }
+
+    // Scan-result caching: a suspended coroutine's roots are cached per
+    // resume generation — the cached set is reused while the generation
+    // is unchanged and recomputed after a bump, so references written by
+    // a fresh activation are never missed.
+    #[test]
+    fn gc_scan_cache_invalidates_on_resume_generation() {
+        let c = cls("LT;", vec![]);
+        let (bytes, _ix) = build(&[c]);
+        let mut v = vm(bytes);
+        let h1 = v.heap.alloc(Obj::Array {
+            elem: "B".into(),
+            data: vec![V::I32(1)],
+        });
+        let h2 = v.heap.alloc(Obj::Array {
+            elem: "B".into(),
+            data: vec![V::I32(2)],
+        });
+        let mut mem = vec![0u128; 8];
+        // SAFETY: memory layout reinterpretation of the test buffer itself.
+        #[allow(unsafe_code)]
+        let bytes = unsafe {
+            std::slice::from_raw_parts_mut(mem.as_mut_ptr() as *mut u8, mem.len() * 16)
+        };
+        bytes[4..8].copy_from_slice(&(h1 as u32).to_le_bytes());
+        let start = mem.as_ptr() as usize;
+        v.worker_stack_ranges.insert(999999, (start, start + mem.len() * 16));
+
+        // First scan at generation 0: h1 rooted, cache populated. h2 is
+        // not yet embedded anywhere — keep it alive through an extra
+        // root or the first sweep reclaims it before the test starts.
+        v.collect_garbage(&mut std::iter::once(h2));
+        assert!(v.heap.get(h1).is_some(), "h1 must survive the first scan");
+        assert!(v.worker_scan_cache.contains_key(&999999));
+
+        // The coroutine "runs again": memory contents change — h1's word
+        // is overwritten, h2's appears.
+        bytes[4..8].copy_from_slice(&0u32.to_le_bytes());
+        bytes[64..68].copy_from_slice(&(h2 as u32).to_le_bytes());
+
+        // Without a generation bump the cached roots are reused: h2 is
+        // not yet scan-rooted (it can still be kept by other roots, so
+        // only assert h1 stays pinned by the stale cache).
+        v.collect_garbage(&mut std::iter::once(h2));
+        assert!(
+            v.heap.get(h1).is_some(),
+            "stale cache still pins h1 — proves the cache is in use"
+        );
+
+        // After the resume generation bumps, the rescan must root h2 and
+        // release h1.
+        v.worker_resume_gen.insert(999999, 1);
+        v.collect_garbage(&mut std::iter::empty());
+        assert!(
+            v.heap.get(h2).is_some(),
+            "post-resume scan must root the newly written reference"
+        );
+        assert!(
+            v.heap.get(h1).is_none(),
+            "stale reference must collect once the cache invalidates"
+        );
+        v.worker_stack_ranges.remove(&999999);
+        let _keep = mem.as_ptr();
     }
 
     fn vm(bytes: Vec<u8>) -> Vm {
