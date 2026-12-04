@@ -4975,7 +4975,29 @@ fn random_call(vm: &mut Vm, name: &str, args: &[V], secure: bool) -> Option<Opti
         "nextDouble" => V::F64((s >> 11) as f64 / (1u64 << 53) as f64),
         "nextFloat" => V::F32((s >> 40) as f32 / (1u32 << 24) as f32),
         "nextBoolean" => V::I32((s & 1) as i32),
-        "nextGaussian" => V::F64(0.0),
+        "nextGaussian" => {
+            // Was constant 0.0 — simulation/sampling code silently
+            // degenerated to the mean. Box-Muller from two uniform
+            // draws off the same advancing state.
+            let adv = |x: u64| {
+                x.wrapping_mul(6364136223846793005)
+                    .wrapping_add(1442695040888963407)
+            };
+            let s2 = adv(s);
+            let u1 = ((s2 >> 11) as f64 / (1u64 << 53) as f64).max(1e-12);
+            let s3 = adv(s2);
+            let u2 = (s3 >> 11) as f64 / (1u64 << 53) as f64;
+            if let V::Ref(h) = args[0] {
+                if let Some(Obj::Host {
+                    state: HostState::Slot(v),
+                    ..
+                }) = vm.heap.get_mut(h)
+                {
+                    *v = V::I64(s3 as i64);
+                }
+            }
+            V::F64((-2.0 * u1.ln()).sqrt() * (2.0 * std::f64::consts::PI * u2).cos())
+        }
         "nextBytes" => {
             if let V::Ref(h) = args[1] {
                 if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(h) {
@@ -6550,6 +6572,26 @@ mod vector_tests {
             Ok(Some(Some(V::I32(1)))) => {}
             _ => panic!("bit 3 should read back set"),
         }
+    }
+
+    // nextGaussian answered constant 0.0 — sampling code degenerated
+    // to the mean. Box-Muller must produce varying non-zero draws.
+    #[test]
+    fn random_gaussian_varies() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false, class: "Ltest/T;", sup: None, ifaces: &[], sfields: &[], ifields: &[], methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let r = crate::jdk::host(&mut vm, "Ljava/util/Random;", crate::value::HostState::Slot(V::I64(42)));
+        let mut vals = Vec::new();
+        for _ in 0..4 {
+            match crate::jdk::call(&mut vm, "Ljava/util/Random;", "nextGaussian", "", &[r]) {
+                Ok(Some(Some(V::F64(d)))) => vals.push(d),
+                _ => panic!("nextGaussian unresolved"),
+            }
+        }
+        assert!(vals.iter().any(|d| *d != 0.0), "gaussian must not be constant zero");
+        assert!(vals.windows(2).any(|w| w[0] != w[1]), "successive draws must vary");
     }
 
     // Regression test for the Material Files file-list fix: Vector's legacy
