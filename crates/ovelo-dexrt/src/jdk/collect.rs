@@ -3947,10 +3947,27 @@ fn hash_of(vm: &Vm, v: V) -> V {
     match v {
         V::Ref(0) => V::I32(0),
         V::Ref(h) => match vm.heap.get(h) {
-            Some(Obj::Str(t)) => V::I32(
-                t.chars()
-                    .fold(0i32, |a, c| a.wrapping_mul(31).wrapping_add(c as i32)),
-            ),
+            Some(Obj::Str(t)) => {
+                // Java hashes UTF-16 code units — non-BMP scalars
+                // contribute both surrogate halves, not the scalar.
+                // Memoized per handle: strings are immutable and handles
+                // are stable (no GC), and HashMap-heavy paths rehash the
+                // same keys constantly.
+                use std::sync::{Mutex, OnceLock};
+                static MEMO: OnceLock<Mutex<hashbrown::HashMap<u32, i32>>> = OnceLock::new();
+                let memo = MEMO.get_or_init(|| Mutex::new(hashbrown::HashMap::new()));
+                if let Some(hit) = memo.lock().unwrap().get(&h) {
+                    return V::I32(*hit);
+                }
+                let hv = t.encode_utf16()
+                    .fold(0i32, |a, c| a.wrapping_mul(31).wrapping_add(c as i32));
+                let mut guard = memo.lock().unwrap();
+                if guard.len() > 65536 {
+                    guard.clear();
+                }
+                guard.insert(h, hv);
+                V::I32(hv)
+            }
             Some(Obj::Host {
                 state: HostState::Slot(v),
                 ..
