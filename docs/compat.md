@@ -877,3 +877,36 @@ existed as no-ops falling through to the raw-value fallback — they now
 uppercase the whole body. `%n` was verified to emit `\n` without consuming
 an argument. Regression test `format_g_edges_and_uppercase_variants` pins
 zero/±0/precision/scientific-switch edges plus `%n` non-consumption.
+
+### GC starvation root cause: coroutine frames permanently block collection (2026-12-04)
+Measured with OVELO_MEMDBG=1 on tasks.org (23s run): heap grows 104k → 174k
+objects with `gc_mark` pinned at 65536 — the trigger fires every frame but
+`collect_garbage` is BLOCKED 100% of the time (`depth=10+`, `stack` non-empty)
+because **suspended kotlin coroutine continuations live as interpreter frames
+in `vm.stack` for the whole app lifetime**. The conservative gate
+(`depth != 0 || !stack.is_empty() || draining`) therefore never passes and
+the heap grows unboundedly — this is the structural root cause behind the
+census numbers (Integer 15.2k / Iterator 5.3k / Pair 13k / IntRange 12.9k
+accumulating), NOT missing interning.
+
+**Fix spec (not yet implemented)**: a suspended coroutine frame is not
+in-flight Rust execution — when control has returned to the main loop, no
+host Rust locals hold guest refs; all live refs are inside the stored
+frames' register arrays. Correct JVM semantics make frame locals GC roots:
+1. Extend root enumeration with every `V::Ref` in every frame's registers
+   (and any operand/local slots) across `vm.stack` (verify Frame struct
+   covers all ref-bearing state: registers, continuation payloads,
+   exception tables if they hold refs).
+2. Relax the gate: collect when `!draining` and no HOST activation is
+   genuinely in flight — `depth` counting host-nested dispatch must be
+   distinguished from suspended-coroutine frame count; if depth merely
+   mirrors stack.len() the gate collapses to the draining check plus
+   "called only from the main loop between activations" (already true at
+   the sole callsite).
+3. Audit other V-carrying Rust-side state reachable during collection
+   (drain_runnables locals are fine — collection runs after it returns).
+Risk: a missed root recycles a live handle → corruption worse than growth.
+Verification: OVELO_MEMDBG freed-count nonzero, heap plateau idle,
+4-app canonical pixel sweep, 86/86 tests, plus a targeted regression test
+that suspends a coroutine holding a unique object, forces a collect, and
+resumes — the object must survive.
