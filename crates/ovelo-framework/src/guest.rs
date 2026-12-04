@@ -2442,9 +2442,27 @@ impl GuestUi {
         let popdbg = std::env::var("OVELO_POPDBG").is_ok();
         let ops = if capture {
             let raw = Rc::new(vm.guest_draw_ops_raw(h, ow, oh));
+            let kinds: Vec<String> = raw
+                .iter()
+                .take(24)
+                .map(|op| match op {
+                    ovelo_dexrt::CanvasOp::Text { text, x, y, .. } => {
+                        format!("T({x:.0},{y:.0},{text})")
+                    }
+                    ovelo_dexrt::CanvasOp::Rect { l, t, r, b, .. } => {
+                        format!("R({l:.0},{t:.0},{r:.0},{b:.0})")
+                    }
+                    ovelo_dexrt::CanvasOp::Translate { dx, dy } => format!("X({dx:.0},{dy:.0})"),
+                    ovelo_dexrt::CanvasOp::ClipRect { l, t, r, b } => {
+                        format!("C({l:.0},{t:.0},{r:.0},{b:.0})")
+                    }
+                    ovelo_dexrt::CanvasOp::Nested { .. } => "N".to_string(),
+                    other => format!("{other:?}").chars().take(20).collect(),
+                })
+                .collect();
             if popdbg {
                 eprintln!(
-                    "[popdbg] capture h{h} {} {ow}x{oh} ops={}",
+                    "[popdbg] capture h{h} {} {ow}x{oh} ops={} {kinds:?}",
                     info.desc,
                     raw.len()
                 );

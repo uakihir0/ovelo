@@ -3453,6 +3453,7 @@ pub(crate) fn call(
         dialog_call(vm, name, args)?
     } else if desc_is_a(class, "Landroid/content/Context;")
         || class.ends_with("Context;")
+        || class.ends_with("ContextThemeWrapper;")
         || class.ends_with("Activity;")
         || class.ends_with("Application;")
         || class.ends_with("Service;")
