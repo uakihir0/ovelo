@@ -1711,6 +1711,17 @@ unchanged, 166/166 dexrt tests green.
   translate to inline regex flags, and the Pike-VM engine understands
   the `(?i)` prefix with ASCII case folding in both `Char` and `Class`
   instructions.
+- **Primitive stream terminals**: `IntStream`/`LongStream`/`DoubleStream`
+  `sum()`/`average()` and the `boxed`/`asXxxStream` conversions were
+  unimplemented — every numeric reduction through the primitive
+  specializations silently answered 0. `sum` flavors by the receiver's
+  stream class, `average()` answers a slotted `OptionalDouble` (empty
+  slot on an empty stream), boxing conversions re-mint since items
+  already ride boxed.
+- **`Stream.ofNullable`/`takeWhile`/`dropWhile`** (Java 9+): unhandled,
+  so the null-tolerant stream entry and ordered prefix logic collapsed.
+  Null predicates leniently yield the empty/full stream rather than
+  faulting the pipeline.
 - **Uncaught exception handler chain**: `setDefaultUncaughtExceptionHandler`
   /`setUncaughtExceptionHandler` were no-ops, the default getter always
   answered null and the thread getter returned a placeholder whose
