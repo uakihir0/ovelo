@@ -2448,7 +2448,17 @@ fn paint_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
 /// measurements (Signboard) visibly overflow when these are only rough
 /// em-width approximations.
 pub(crate) fn measure_text(text: &str, size: f32) -> f32 {
-    bitmap_fonts(|fonts| fonts.char_advances(text, size).iter().sum())
+    // Measure through the same shaped-run path the renderer uses so
+    // layout never allocates less width than drawing consumes — a
+    // char-advance/shaped mismatch wraps the trailing glyph onto the
+    // next line (jotdown drawer labels).
+    bitmap_fonts(|fonts| {
+        if let Some(run) = fonts.shaped_run(text, size) {
+            run.iter().map(|g| g.x_adv).sum()
+        } else {
+            fonts.char_advances(text, size).iter().sum()
+        }
+    })
 }
 
 /// Stand-in enum constant (`Paint.getTextAlign()` result) — the
