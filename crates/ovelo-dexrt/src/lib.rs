@@ -1681,6 +1681,7 @@ impl Vm {
     /// field names like `mObservers` with the same erased type, and only
     /// the refs naming the receiver's own lineage share storage with the
     /// dex reads on that receiver.
+    #[allow(dead_code)]
     pub(crate) fn field_index_in_hierarchy(&self, class: &str, name: &str, ty: &str) -> Option<GIdx> {
         self.fields_by_sig
             .iter()

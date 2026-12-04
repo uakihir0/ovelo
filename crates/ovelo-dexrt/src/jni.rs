@@ -1342,6 +1342,7 @@ extern "C" fn callv_dispatch(regs: u64, stack: u64, kind: u64) -> u64 {
         let dbgcv = crate::dbg_flag("OVELO_CALLVDBG");
         let mut mname = String::new();
         if dbgcv {
+            #[allow(unused_mut)]
             let mut v = vm();
             mname = v.describe_method(g).to_string();
         }
