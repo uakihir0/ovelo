@@ -5562,6 +5562,38 @@ mod tests {
         assert_eq!(cmds.len(), 2, "union must append the source contour");
     }
 
+    // Regression test for the K-9 hit-test kill (#465): the API-19 boolean
+    // overload `op(Path, Path, Op)Z` must return a boolean result — answering
+    // void there made the dex-side result unmarshaling raise a Vm error that
+    // silently killed compose's entire hit-test recursion whenever a clip-path
+    // layer was in the hit path (every post-navigation touch died invisibly).
+    #[test]
+    fn path_op_boolean_overload_returns_success() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let dst = vm.alloc_host("Landroid/graphics/Path;", HostState::Empty);
+        let srcp = vm.alloc_host("Landroid/graphics/Path;", HostState::Empty);
+        backing_path_h(&mut vm, dst);
+        backing_path_h(&mut vm, srcp);
+        let op = vm.alloc_host("Landroid/graphics/Path$Op;", HostState::Empty);
+        let nm = vm.heap.intern_str("UNION");
+        pseudo_set(&mut vm, op, P_DATA, V::Ref(nm));
+        let oargs = [V::Ref(dst), V::Ref(dst), V::Ref(srcp), V::Ref(op)];
+        let r = path_call(&mut vm, "op", &oargs);
+        assert!(
+            matches!(r, Ok(Some(Some(V::I32(1))))),
+            "boolean overload must return success, not void"
+        );
+    }
+
     // clipPath records a bounding-box clip op (renderer approximation) —
     // strictly between correct and the previous no-op: everything the
     // true clip would hide stays hidden.
