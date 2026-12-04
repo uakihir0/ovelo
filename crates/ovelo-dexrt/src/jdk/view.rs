@@ -2469,6 +2469,7 @@ pub(crate) fn is_viewish(vm: &Vm, class: &str, args: &[V]) -> bool {
             | "Landroid/view/ViewTreeObserver;"
             | "Landroid/view/MotionEvent;"
             | "Landroid/view/KeyEvent;"
+            | "Landroid/view/VelocityTracker;"
             | "Landroid/view/GestureDetector;"
             | "Landroid/view/WindowManager;"
             | "Landroid/view/Display;"
@@ -3884,7 +3885,7 @@ pub(crate) fn call(
             }
             Some(None)
         }
-        "computeVelocity" if class == "Landroid/view/VelocityTracker;" => {
+        "computeCurrentVelocity" | "computeVelocity" if class == "Landroid/view/VelocityTracker;" => {
             let units = f64v(args.get(1).copied().unwrap_or(V::I32(1000)));
             let maxv = args.get(2).map(|v| f64v(*v)).unwrap_or(f64::MAX);
             let mut vx = 0f64;
@@ -19189,6 +19190,44 @@ mod tests {
     // velocity always, killing fling detection and velocity-gated swipe
     // gestures — it was the top of the post-#487 true-stub census
     // (70 addMovement hits in a single counter session).
+    // Regression: VelocityTracker methods were trapped behind a
+    // routing gate — the class was missing from is_viewish, so
+    // obtain/addMovement/computeCurrentVelocity hit the placeholder
+    // and fling velocity was always zero (no momentum scrolling in
+    // any app). Also computeCurrentVelocity was implemented under the
+    // wrong name "computeVelocity".
+    #[test]
+    fn velocity_tracker_tracks_and_computes() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false, class: "Ltest/T;", sup: None, ifaces: &[], sfields: &[], ifields: &[], methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let vt = match crate::jdk::call(&mut vm, "Landroid/view/VelocityTracker;", "obtain", "", &[]) {
+            Ok(Some(Some(v))) => v,
+            x => panic!("obtain unresolved: {:?}", x.is_ok()),
+        };
+        // feed movement: x moves 100px in 100ms → 1000px/s
+        let V::Ref(vth) = vt else { panic!() };
+        for i in 0..5 {
+            let ev = vm.alloc_host("Landroid/view/MotionEvent;", crate::value::HostState::Empty);
+            crate::jdk::pseudo_set(&mut vm, ev, P_ME_X, V::F32(i as f32 * 25.0));
+            crate::jdk::pseudo_set(&mut vm, ev, P_ME_Y, V::F32(0.0));
+            crate::jdk::pseudo_set(&mut vm, ev, P_ME_EVENT_TIME, V::I64(1000 + i as i64 * 25));
+            let r = crate::jdk::call(&mut vm, "Landroid/view/VelocityTracker;", "addMovement", "", &[vt, V::Ref(ev)]);
+            assert!(matches!(r, Ok(Some(None))), "addMovement must be handled-void");
+        }
+        let r = crate::jdk::call(&mut vm, "Landroid/view/VelocityTracker;", "computeCurrentVelocity", "", &[vt, V::I32(1000)]);
+        assert!(matches!(r, Ok(Some(None))), "computeCurrentVelocity must be handled");
+        match crate::jdk::call(&mut vm, "Landroid/view/VelocityTracker;", "getXVelocity", "", &[vt]) {
+            Ok(Some(Some(V::F32(v)))) => {
+                assert!(v > 500.0, "x velocity must reflect the drag, got {v}");
+            }
+            x => panic!("getXVelocity unresolved: {:?}", x.is_ok()),
+        }
+        let _ = vth;
+    }
+
+
     #[test]
     fn velocity_tracker_computes_real_velocity() {
         let mut vm = test_vm();
