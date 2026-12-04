@@ -381,6 +381,8 @@ const P_ME_RAWY: u32 = u32::MAX - 63;
 const P_VT_SAMPLES: u32 = u32::MAX - 1401;
 const P_VT_VX: u32 = u32::MAX - 1402;
 const P_VT_VY: u32 = u32::MAX - 1403;
+/// Last query passed to WebView.findAllAsync — findNext repeats it.
+const P_WEB_FIND: u32 = u32::MAX - 1404;
 
 /// Lazily mint a per-view `ViewTreeObserver` — guests register
 /// `OnGlobalLayoutListener`s on it; `fire_global_layout` (called from
@@ -1478,6 +1480,45 @@ fn decode_html_entities(text: &str) -> String {
     }
     out.push_str(rest);
     out
+}
+
+fn js_quoted(text: &str) -> String {
+    let mut out = String::with_capacity(text.len() + 2);
+    out.push('"');
+    for c in text.chars() {
+        match c {
+            '\\' => out.push_str("\\\\"),
+            '"' => out.push_str("\\\""),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if c.is_control() => out.push_str(&format!("\\u{:04x}", c as u32)),
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
+}
+
+fn queue_webview_find(vm: &mut Vm, view: u32, query: &str, forward: bool) {
+    if query.is_empty() {
+        vm.webview_requests.push((
+            view,
+            "javascript-eval:window.getSelection&&window.getSelection().removeAllRanges()".into(),
+            None,
+        ));
+        return;
+    }
+    let backwards = if forward { "false" } else { "true" };
+    let script = format!(
+        "javascript-eval:window.find({},false,{},true,false,true,false)",
+        js_quoted(query),
+        backwards
+    );
+    if crate::dbg_flag("WEBVIEW") {
+        eprintln!("[webview] h{view} find query={query:?} forward={forward}");
+    }
+    vm.webview_requests.push((view, script, None));
 }
 
 fn is_webview_desc(vm: &Vm, class: &str) -> bool {
@@ -5440,6 +5481,33 @@ pub(crate) fn call(
             "Landroid/webkit/WebSettings;",
             HostState::Empty,
         ))),
+        "findAllAsync" if is_webview_desc(vm, class) => {
+            let query_v = args.get(1).copied().unwrap_or(V::Ref(0));
+            pseudo_set(vm, this, P_WEB_FIND, query_v);
+            let query = sv(vm, query_v).unwrap_or_default();
+            queue_webview_find(vm, this, &query, true);
+            Some(None)
+        }
+        "findNext" if is_webview_desc(vm, class) => {
+            let forward = i32v(args.get(1).copied().unwrap_or(V::I32(1))) != 0;
+            let query = pseudo_get(vm, this, P_WEB_FIND)
+                .and_then(|v| sv(vm, v))
+                .unwrap_or_default();
+            queue_webview_find(vm, this, &query, forward);
+            Some(None)
+        }
+        "clearMatches" if is_webview_desc(vm, class) => {
+            pseudo_set(vm, this, P_WEB_FIND, V::Ref(0));
+            queue_webview_find(vm, this, "", true);
+            Some(None)
+        }
+        "findAll" if is_webview_desc(vm, class) => {
+            let query_v = args.get(1).copied().unwrap_or(V::Ref(0));
+            pseudo_set(vm, this, P_WEB_FIND, query_v);
+            let query = sv(vm, query_v).unwrap_or_default();
+            queue_webview_find(vm, this, &query, true);
+            Some(Some(V::I32((!query.is_empty()) as i32)))
+        }
         "loadUrl" | "evaluateJavascript" if is_webview_desc(vm, class) => {
             let url = args
                 .get(1)
@@ -5537,6 +5605,11 @@ pub(crate) fn call(
                 vm.webview_primary = Some(this);
                 vm.webview_requests
                     .push((this, format!("ovelo-html:{base}\u{1f}{html}"), None));
+                if let Some(query) = pseudo_get(vm, this, P_WEB_FIND).and_then(|v| sv(vm, v)) {
+                    if !query.is_empty() {
+                        queue_webview_find(vm, this, &query, true);
+                    }
+                }
             }
             let text_v = jstr(vm, &visible);
             pseudo_set(vm, this, P_TEXT, text_v);
