@@ -7460,7 +7460,13 @@ impl Vm {
                         }
                     }
                 }
-                if matches!(self.heap.get(recv), Some(Obj::Host { .. })) {
+                // Receiver kind is NOT restricted to Host: dex-instantiated
+                // androidx dialogs are Obj::Instance whose AlertController
+                // never ran setupButtons (host materialization replaced the
+                // window content pipeline), so the dex mAlert.getButton hop
+                // answers null. The host synthesis owns the real panel
+                // buttons and the P_DIALOG_PANEL pseudo marks them.
+                if matches!(self.heap.get(recv), Some(Obj::Host { .. }) | Some(Obj::Instance { .. })) {
                     if let Ok(ms) = self.method_sig(rl.midx) {
                         if ms.1 == "getButton"
                             && ms.0.contains("AlertDialog")
