@@ -10952,11 +10952,13 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
             // `base_total` prevents the final layout from overflowing
             // when margins are applied a second time during placement.
             let old_total = if parent_exact { 0 } else { old_axis };
-            // MATCH_PARENT/zero weighted children are initially measured
-            // at the whole parent extent. Exclude that speculative extent
-            // from the free-space calculation; their real extent is the
-            // proportional share assigned below.
-            if matches!(axis_dim, -1 | 0) {
+            // Zero-height weighted children are initially measured at the
+            // whole parent extent in an exact parent (or skipped entirely),
+            // so exclude that speculative extent from the free-space
+            // calculation. MATCH_PARENT is different: under a non-exact
+            // parent it first contributes its natural content size and must
+            // remain part of the base total.
+            if axis_dim == 0 {
                 weighted_total += old_total;
             }
             shares.push(WeightedChild {
@@ -10984,11 +10986,14 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
             let mut final_total = base_total;
             for item in shares {
                 let share = (distributable as f32 * item.weight / wsum) as i32;
-                let zero_weighted = matches!(item.axis_dim, -1 | 0);
+                let zero_weighted = item.axis_dim == 0;
                 // Margins were reserved in the first pass before the
                 // remaining extent was distributed. A zero-sized weighted
                 // child receives its full share as content extent; it is
-                // not reduced by the margins a second time.
+                // not reduced by the margins a second time. MATCH_PARENT
+                // weighted children keep their first-pass natural extent
+                // when the parent itself is not exact, matching
+                // LinearLayout's wrap-content measurement contract.
                 let new_axis = if zero_weighted {
                     share.max(0)
                 } else {
