@@ -1875,3 +1875,38 @@ Remaining churn leaf — mechanism CONFIRMED by black-box experiment
   round-trips civil<->instant in a non-UTC zone and a probe reproducing
   the midnight() arithmetic. Then re-run the future-seeded last_backup
   experiment: BackupWork executions per 12s should drop to ~1.
+
+## tasks.org migration leaf — task creation blocked (investigation, 2026-12-05)
+
+CONFIRMED USER-FACING BUG: creating a task is impossible. The Room
+`database` file is at user_version 98 while the bundled schema is
+version 99; migration 98->99 (`ALTER TABLE tasks ADD COLUMN status`)
+never runs, so every INSERT including the `status` column fails with
+`table tasks has no column named status`. Verified directly against the
+database file.
+
+Evidence chain gathered so far:
+- The schema is otherwise complete: all room3 tables exist including
+  room_master_table (identity hash present), caldav_lists HAS the
+  "Default list" row. The legacy astrid `tasks.db` (11 tables) is
+  vestigial — not the live schema.
+- Zero ALTER statements appear in the dex-level SQLDBG trace on launch;
+  the migration is never even attempted.
+- ALL dex-level SQL traffic at startup is against the WorkManager
+  database — no main-database writes at all.
+- tasks.org uses androidx.room3 with the bundled SQLite driver:
+  `libsqliteJni.so` loads at startup, so main-database access goes
+  through the JNI bridge in native.rs, NOT through the dex-level
+  SQLiteDatabase implementation in db.rs. Migration SQL would be
+  invisible to SQLDBG for the same reason.
+- Open questions for the next unit: does the JNI sqlite bridge expose
+  user_version read/write correctly (PRAGMA through native sqlite3)?
+  Does Room's migration coroutine chain complete its final iteration
+  (the suspend-chain drops the last resumption — cf. the earlier
+  kotlinx-coroutines machinery) — or does the identity_hash comparison
+  short-circuit the migration decision? Reproduce by tracing the native
+  sqlite3_prepare/step/finalize calls on launch.
+
+NOT a runtime-write-path issue: the backup export write path is fixed
+(openOutputStream file:// arm, commit 5e66ced3) and backup.json now
+contains real exported JSON.

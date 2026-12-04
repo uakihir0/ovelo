@@ -3479,6 +3479,28 @@ pub(crate) fn call(
                         None => Some(V::Ref(0)),
                     }));
                 }
+                if let Some(path) = uri.strip_prefix("file://") {
+                    // file:// URIs (Uri.fromFile) — the tasks.org backup
+                    // export writes through this path; an Empty-backed
+                    // stream swallowed every write and the backup stayed
+                    // zero bytes despite the worker reporting SUCCESS.
+                    let hostpath = io::fspath(vm, path);
+                    if let Some(parent) = hostpath.parent() {
+                        let _ = std::fs::create_dir_all(parent);
+                    }
+                    let f = std::fs::OpenOptions::new()
+                        .write(true)
+                        .read(mode.starts_with("rw"))
+                        .create(true)
+                        .truncate(mode != "wa" && mode != "rw")
+                        .append(mode == "wa")
+                        .open(&hostpath)
+                        .ok();
+                    return Ok(Some(match f {
+                        Some(f) => Some(host(vm, "Ljava/io/FileOutputStream;", HostState::File(f))),
+                        None => Some(V::Ref(0)),
+                    }));
+                }
                 Some(Some(host(
                     vm,
                     "Ljava/io/FileOutputStream;",
@@ -18031,6 +18053,58 @@ mod host_field_tests {
     fn raw_fd_of(path: &std::path::Path) -> i32 {
         use std::os::unix::io::IntoRawFd;
         std::fs::File::open(path).unwrap().into_raw_fd()
+    }
+
+    // Regression for the file-scheme output stream fix: the tasks.org
+    // backup export writes through ContentResolver.openOutputStream with
+    // a file:// URI — unhandled, the stream was Empty-backed and swallowed
+    // every write, leaving backup.json zero bytes despite worker SUCCESS.
+    #[test]
+    fn open_output_stream_file_scheme_persists_writes() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ltest/T;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let guest = "/data/local/ovelo-openoutputstream-test.json";
+        let _ = std::fs::remove_file(io::fspath(&vm, guest));
+        let uri = jstr(&mut vm, &format!("file://{guest}"));
+        let r = crate::jdk::call(
+            &mut vm,
+            "Landroid/content/ContentResolver;",
+            "openOutputStream",
+            "",
+            &[V::Ref(0), uri],
+        );
+        let stream = r.ok().flatten().flatten().expect("stream");
+        let sh = match stream {
+            V::Ref(h) if h != 0 => h,
+            _ => panic!("no stream"),
+        };
+        // Write bytes through the stream and close it.
+        let payload = arr(&mut vm, "B", vec![V::I32(123), V::I32(34), V::I32(125)]);
+        let _ = crate::jdk::call(
+            &mut vm,
+            "Ljava/io/FileOutputStream;",
+            "write",
+            "",
+            &[V::Ref(sh), payload],
+        );
+        let _ = crate::jdk::call(
+            &mut vm,
+            "Ljava/io/FileOutputStream;",
+            "close",
+            "",
+            &[V::Ref(sh)],
+        );
+        let hostpath = io::fspath(&vm, guest);
+        let written = std::fs::read(&hostpath).unwrap_or_default();
+        assert_eq!(written, vec![123u8, 34, 125], "writes must reach the host file");
     }
 
     // invoke-virtual keys on the DECLARING class: Animator.addListener
