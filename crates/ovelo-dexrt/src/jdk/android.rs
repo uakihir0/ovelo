@@ -17223,6 +17223,7 @@ pub(crate) const P_AB_TABS: u32 = u32::MAX - 1165;
 pub(crate) const P_AB_SELECTED: u32 = u32::MAX - 1166;
 pub(crate) const P_TAB_POSITION: u32 = u32::MAX - 1167;
 pub(crate) const P_FRAG_HAS_MENU: u32 = u32::MAX - 1168;
+const P_FRAG_ARGUMENTS: u32 = u32::MAX - 1169;
 pub(crate) const P_FRAG_OP: u32 = u32::MAX - 936;
 pub(crate) const P_FRAG_PARENTV: u32 = u32::MAX - 937;
 pub(crate) const P_FRAG_DIALOG: u32 = u32::MAX - 938;
@@ -18146,6 +18147,18 @@ fn fragment_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
                 as i32,
         ))),
         "isHidden" | "isDetached" | "isRemoving" => Some(Some(V::I32(0))),
+        "setArguments" => {
+            crate::jdk::pseudo_set(
+                vm,
+                frag,
+                P_FRAG_ARGUMENTS,
+                args.get(1).copied().unwrap_or(V::Ref(0)),
+            );
+            Some(None)
+        }
+        "getArguments" => Some(Some(
+            crate::jdk::pseudo_get(vm, frag, P_FRAG_ARGUMENTS).unwrap_or(V::Ref(0)),
+        )),
         "setHasOptionsMenu" => {
             let enabled = i32v(args.get(1).copied().unwrap_or(V::I32(0)));
             crate::jdk::pseudo_set(vm, frag, P_FRAG_HAS_MENU, V::I32((enabled != 0) as i32));

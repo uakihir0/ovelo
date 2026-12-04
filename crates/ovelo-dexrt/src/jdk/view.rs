@@ -631,6 +631,8 @@ pub struct DexViewInfo {
     pub linear_vertical: bool,
     /// CompoundButton checked state, when this view is checkable.
     pub compound_checked: Option<bool>,
+    /// Row generated for an AdapterView (`getView` result).
+    pub adapter_row: bool,
 }
 
 /// The activity's content view handle (what `setContentView` attached).
@@ -2035,6 +2037,7 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
         ellipsize,
         single_line,
         seek,
+        adapter_row: pseudo_get(vm, h, P_ADAPTER_ROW_PARENT).is_some(),
         compound_checked: if is_compound {
             Some(matches!(pseudo_get(vm, h, P_CHECKED), Some(V::I32(v)) if v != 0))
         } else {
@@ -17756,6 +17759,11 @@ pub(crate) fn alert_builder_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<
             );
             Some(Some(V::Ref(this)))
         }
+        "setIcon" => builder_result(
+            vm,
+            P_IMAGE,
+            args.get(1).copied().unwrap_or(V::Ref(0)),
+        ),
         "setNeutralButton" => {
             pseudo_set(
                 vm,
@@ -17787,6 +17795,7 @@ pub(crate) fn alert_builder_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<
                 P_DIALOG_TITLE,
                 P_DIALOG_MESSAGE,
                 P_DIALOG_CANCELABLE,
+                P_IMAGE,
             ] {
                 if let Some(v) = pseudo_get(vm, this, key) {
                     pseudo_set(vm, dialog, key, v);
@@ -17932,7 +17941,7 @@ pub(crate) fn ensure_subtree_frames(vm: &mut Vm, h: u32) -> bool {
     changed
 }
 
-fn layout_dialog_root(vm: &mut Vm, dialog: u32, root: u32) {
+pub(crate) fn layout_dialog_root(vm: &mut Vm, dialog: u32, root: u32) {
     // Re-entrancy guard: measuring the dialog can run dex measure code
     // that sets text or invalidates, looping back into a layout request
     // for this same root. AOSP likewise treats nested layout of a node
@@ -17950,6 +17959,10 @@ fn layout_dialog_root(vm: &mut Vm, dialog: u32, root: u32) {
         eprintln!("[fragdbg]   layout_dialog_root h{dialog} root h{root} parent h{parent}");
     }
     if parent == 0 {
+        // Apps may show a dialog before setContentView (notably a
+        // first-launch permission prompt). Do not poison the re-entrancy
+        // guard: the sweep retries once the activity content exists.
+        vm.dialog_layout_active.remove(&root);
         return;
     }
     let (ww, wh) = vm.window_size;
@@ -18026,6 +18039,26 @@ fn layout_dialog_root(vm: &mut Vm, dialog: u32, root: u32) {
         eprintln!("[fragdbg]   dialog root h{root} attached into parent h{parent}: kids={n} member={member}");
     }
 }
+/// Retry dialog overlays that were shown before the activity had a
+/// content parent. `dialog_show` creates the root immediately, but the
+/// first-launch permission-dialog pattern calls it ahead of
+/// `setContentView`; without this pass that dialog remains detached
+/// forever even though it is registered as a popup root.
+pub(crate) fn attach_pending_dialog_roots(vm: &mut Vm) {
+    let roots = vm.view_roots.clone();
+    for root in roots {
+        let dialog = match pseudo_get(vm, root, P_POPUP_ROOT) {
+            Some(V::Ref(d)) if d != 0 => d,
+            _ => continue,
+        };
+        let detached = !matches!(pseudo_get(vm, root, P_PARENT), Some(V::Ref(p)) if p != 0);
+        if detached {
+            vm.dialog_layout_active.remove(&root);
+            layout_dialog_root(vm, dialog, root);
+        }
+    }
+}
+
 fn embedded_picker_kind(vm: &Vm, h: u32) -> i32 {
     let desc = class_of(vm, V::Ref(h));
     if desc.contains("DatePicker") || vm.extends_named(&desc, "Landroid/widget/DatePicker;") {
@@ -18519,6 +18552,14 @@ pub(crate) fn dialog_show(vm: &mut Vm, dialog: u32) {
     );
     pseudo_set(vm, root, P_DIALOG_HAS_BUTTONS, V::I32(any_buttons as i32));
     pseudo_set(vm, root, P_DIALOG_CONTENT, V::Ref(content));
+    // Register the overlay even before it can be positioned. A dialog
+    // shown ahead of setContentView otherwise has no live root for the
+    // sweep's pending-attach retry to discover.
+    pseudo_set(vm, root, P_POPUP_ROOT, V::Ref(dialog));
+    pseudo_set(vm, dialog, P_POPUP_ROOT, V::Ref(root));
+    if !vm.view_roots.contains(&root) {
+        vm.view_roots.push(root);
+    }
     layout_dialog_root(vm, dialog, root);
 }
 

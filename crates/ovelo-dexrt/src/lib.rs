@@ -4677,6 +4677,7 @@ impl Vm {
     /// sweep each refresh tick gives eventual consistency; it no-ops on
     /// nodes the proper layout machinery already framed.
     pub fn sweep_popup_frames(&mut self) {
+        jdk::view::attach_pending_dialog_roots(self);
         let roots = self.view_roots.clone();
         let mut changed = false;
         for r in roots {

@@ -2039,6 +2039,46 @@ impl GuestUi {
                 }
             }
         }
+        // Materialized dex views can be visually rescued by the host
+        // layout engine even when the dex measure/layout pass left them
+        // at a zero rect (async adapter rows are the common case). Publish
+        // those rescued bounds back into dex space so hit-testing and
+        // `getWidth`/`getHeight` observe the same rows the user sees.
+        // Positive non-zero dex frames still belong to the dex hierarchy
+        // and are deliberately left untouched.
+        for (&h, rc) in self.dex_views.iter() {
+            let (l, t, s) = {
+                let g = rc.borrow();
+                let v = g.view();
+                (v.left, v.top, v.measured)
+            };
+            if s.w <= 0 || s.h <= 0 {
+                continue;
+            }
+            let dex_zero = vm
+                .dex_view(h)
+                .and_then(|i| i.frame)
+                .map(|f| f.2 - f.0 <= 0 || f.3 - f.1 <= 0)
+                .unwrap_or(true);
+            if !dex_zero {
+                continue;
+            }
+            let parent = vm.dex_parent(h);
+            let (pl, pt) = if parent != 0 {
+                self.dex_views
+                    .get(&parent)
+                    .or_else(|| self.views.get(&parent))
+                    .map(|prc| {
+                        let g = prc.borrow();
+                        let v = g.view();
+                        (v.left, v.top)
+                    })
+                    .unwrap_or_else(|| abs_origin(vm, &self.views, parent))
+            } else {
+                (0, 0)
+            };
+            vm.view_set_frame(h, l - pl, t - pt, l - pl + s.w, t - pt + s.h);
+        }
         self.drain_pending_layout_params();
         if dbg_flag("OVELO_DRAWDBG") {
             eprintln!(
@@ -2235,6 +2275,14 @@ impl GuestUi {
     fn materialize_dex(&mut self, vm: &mut Vm, h: u32) -> Option<Rc<RefCell<GuestView>>> {
         self.dex_live.insert(h);
         let mut info = vm.dex_view(h)?;
+        // Adapter rows are content-sized on the scroll axis even when
+        // their XML says match_parent: AbsListView measures each child
+        // as an item, not as the whole viewport. Keeping MATCH_PARENT
+        // here makes the first row swallow the entire list in host
+        // fallback layout.
+        if info.adapter_row && info.lp_h == -1 {
+            info.lp_h = -2;
+        }
         if viewdbg() {
             eprintln!(
                 "[viewdbg] node {} h{h} vis={} kids={} text={:?} frame={:?} tc={:?} bg={:?} lp={}x{} img={:?} a={:.2}",
