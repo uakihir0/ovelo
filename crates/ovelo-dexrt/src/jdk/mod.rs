@@ -3767,9 +3767,9 @@ pub(crate) fn ifield(vm: &Vm, h: u32, owner: &str, name: &str) -> Option<V> {
 
         // xhdpi like a real device — the supersampled surface carries
         // the pixels to match (see ovelo_host::SS).
-        ("Landroid/util/DisplayMetrics;", "density") => Some(V::F32(2.0)),
-        ("Landroid/util/DisplayMetrics;", "densityDpi") => Some(V::I32(320)),
-        ("Landroid/util/DisplayMetrics;", "scaledDensity") => Some(V::F32(2.0)),
+        ("Landroid/util/DisplayMetrics;", "density") => Some(V::F32(4.0)),
+        ("Landroid/util/DisplayMetrics;", "densityDpi") => Some(V::I32(640)),
+        ("Landroid/util/DisplayMetrics;", "scaledDensity") => Some(V::F32(4.0)),
         ("Landroid/util/DisplayMetrics;", "widthPixels") => Some(V::I32(vm.window_size.0)),
         ("Landroid/util/DisplayMetrics;", "heightPixels") => Some(V::I32(vm.window_size.1)),
         ("Landroid/util/DisplayMetrics;", "xdpi" | "ydpi") => Some(V::F32(320.0)),
