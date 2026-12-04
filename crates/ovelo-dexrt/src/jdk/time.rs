@@ -790,6 +790,49 @@ fn jtime_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
         // Enum API on the two java.time enums — they carry the
         // `Ljava/lang/Enum;` super but route here (lang excludes
         // java.time), so name()/ordinal()/compareTo need local arms.
+        ("Ljava/time/Month;", "getDisplayName") => {
+            // TextStyle ordinal: FULL(_STANDALONE)=0/1, SHORT=2/3, NARROW=4/5.
+            // The style enum may be a dex object or a host pseudo-enum —
+            // read either representation, defaulting to full names.
+            let ord = match args.get(1).copied().unwrap_or(V::I32(0)) {
+                V::Ref(h) => {
+                    let n = pseudo_get(vm, h, P_FLAGS).map(i32v).unwrap_or(-1);
+                    if n >= 0 {
+                        n
+                    } else {
+                        match vm.get_object_field(h, "Ljava/lang/Enum;", "ordinal") {
+                            Some(V::I32(o)) => o,
+                            _ => 0,
+                        }
+                    }
+                }
+                V::I32(o) => o,
+                _ => 0,
+            };
+            let idx = (month_of(vm, args[0]) - 1).rem_euclid(12) as usize;
+            let full = MONTH_NAMES[idx];
+            let nm = if (2..=5).contains(&ord) {
+                &full[..3]
+            } else {
+                full
+            };
+            Some(Some(jstr(vm, nm)))
+        }
+        ("Ljava/time/DayOfWeek;", "getDisplayName") => {
+            let ord = match args.get(1).copied().unwrap_or(V::I32(0)) {
+                V::Ref(h) => pseudo_get(vm, h, P_FLAGS).map(i32v).unwrap_or(0),
+                V::I32(o) => o,
+                _ => 0,
+            };
+            let idx = (day_of_week_of(vm, args[0]) - 1).rem_euclid(7) as usize;
+            let full = DAY_NAMES[idx];
+            let nm = if (2..=5).contains(&ord) {
+                &full[..3]
+            } else {
+                full
+            };
+            Some(Some(jstr(vm, nm)))
+        }
         ("Ljava/time/Month;" | "Ljava/time/DayOfWeek;", "name" | "toString") => {
             let h = match args[0] {
                 V::Ref(h) => h,
