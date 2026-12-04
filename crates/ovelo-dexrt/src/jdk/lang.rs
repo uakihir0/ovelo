@@ -1108,7 +1108,7 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
             // `String.replaceAll` takes a regex, not a literal —
             // `replaceAll("\\D+", "")` is how callers scrub digits out
             // of strings (NewPipe view-count parsing depends on this).
-            let out = if let Ok(rx) = super::rx::Rx::compile(&pat) {
+            let out = if let Some(rx) = super::rx::Rx::compile_cached(&pat) {
                 let chars: Vec<char> = t.chars().collect();
                 super::io::rx_replace(&rx, &chars, &rep, name == "replaceFirst")
             } else if name == "replaceFirst" {
