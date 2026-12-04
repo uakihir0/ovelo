@@ -15449,6 +15449,69 @@ fn graphics_call(
         // Outline is a pure data holder in real Android; ovelo never
         // consumes it, so construction and mutation are silent no-ops.
         ("Landroid/graphics/Outline;", "<init>") => Some(None),
+        // Typeface objects are lightweight style carriers in ovelo (the
+        // font set is fixed); they must exist and remember their style so
+        // `getStyle`/`isBold` queries answer truthfully — compose and
+        // widgets branch on them for fake-bold and measurement.
+        (
+            "Landroid/graphics/Typeface;",
+            "create" | "createFromAsset" | "createFromFile" | "createFromResources",
+        ) => {
+            let h = host(vm, "Landroid/graphics/Typeface;", HostState::Empty);
+            if let V::Ref(hh) = h {
+                // Last int-ish arg is the style in the (Typeface, style)
+                // and (String, style) overloads; the weight/italic
+                // overload folds to bold-ish at weight >= 600.
+                let style = args
+                    .iter()
+                    .rev()
+                    .find_map(|v| match v {
+                        V::I32(i) => Some(*i),
+                        _ => None,
+                    })
+                    .unwrap_or(0);
+                pseudo_set(vm, hh, crate::P_FLAGS, V::I32(style));
+            }
+            Some(Some(h))
+        }
+        ("Landroid/graphics/Typeface;", "getStyle") => Some(Some(
+            pseudo_get(
+                vm,
+                match args[0] {
+                    V::Ref(h) => h,
+                    _ => 0,
+                },
+                crate::P_FLAGS,
+            )
+            .unwrap_or(V::I32(0)),
+        )),
+        ("Landroid/graphics/Typeface;", "isBold") => Some(Some(V::I32(
+            (i32v(
+                pseudo_get(
+                    vm,
+                    match args[0] {
+                        V::Ref(h) => h,
+                        _ => 0,
+                    },
+                    crate::P_FLAGS,
+                )
+                .unwrap_or(V::I32(0)),
+            ) & 1) as i32,
+        ))),
+        ("Landroid/graphics/Typeface;", "isItalic") => Some(Some(V::I32(
+            ((i32v(
+                pseudo_get(
+                    vm,
+                    match args[0] {
+                        V::Ref(h) => h,
+                        _ => 0,
+                    },
+                    crate::P_FLAGS,
+                )
+                .unwrap_or(V::I32(0)),
+            ) >> 1)
+                & 1) as i32,
+        ))),
         ("Landroid/graphics/Bitmap;", "getPixels") => {
             // getPixels(int[] dst, int offset, int stride, int x, int y, int w, int h)
             Some(Some({
