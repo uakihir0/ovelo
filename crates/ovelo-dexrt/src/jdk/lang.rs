@@ -746,7 +746,45 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Option<Option<
                 V::I32(ch) => char::from_u32(ch as u32).unwrap_or('\0').to_string(),
                 _ => sv(vm, args[1]).unwrap_or_default(),
             };
-            Some(V::I32(t.rfind(&n).map(|i| i as i32).unwrap_or(-1)))
+            // Java searches backward from `from` — the match must START
+            // at or before `from` — so the search window extends only
+            // far enough to hold a match starting there. Char-index
+            // conversions mirror indexOf above.
+            let nchars = n.chars().count();
+            let tchars = t.chars().count();
+            let (hay_chars, hay): (usize, &str) = match args.get(2) {
+                Some(v) => {
+                    let from = i32v(*v);
+                    if from < 0 {
+                        (0, "")
+                    } else {
+                        let end_char = (from as usize).saturating_add(nchars).min(tchars);
+                        if t.is_ascii() {
+                            (end_char, &t[..end_char.min(t.len())])
+                        } else {
+                            let byte_end = t
+                                .char_indices()
+                                .nth(end_char)
+                                .map(|(i, _)| i)
+                                .unwrap_or(t.len());
+                            (end_char, &t[..byte_end])
+                        }
+                    }
+                }
+                None => (tchars, t.as_str()),
+            };
+            let _ = hay_chars;
+            Some(V::I32(
+                hay.rfind(&n)
+                    .map(|i| {
+                        if hay.is_ascii() {
+                            i as i32
+                        } else {
+                            hay[..i].chars().count() as i32
+                        }
+                    })
+                    .unwrap_or(-1),
+            ))
         }
         "contains" => {
             let n = sv(vm, args[1]).unwrap_or_default();
