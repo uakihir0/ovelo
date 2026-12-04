@@ -348,8 +348,8 @@ impl Drawable for ViewGroup {
             if self.clip_children {
                 if dbg_flag("OVELO_CLIPDBG") {
                     eprintln!(
-                        "[clipdbg] parent clip {},{} {s:?}",
-                        self.view.left, self.view.top
+                        "[clipdbg] parent clip {},{} {s:?} scroll={},{}",
+                        self.view.left, self.view.top, self.scroll_x, self.scroll_y
                     );
                 }
                 c.save();
@@ -360,8 +360,14 @@ impl Drawable for ViewGroup {
                 // Child bounds scroll with the child content. Clipping
                 // before applying that translation keeps the clip in the
                 // unscrolled coordinate space and makes a fully scrolled
-                // page intersect nothing.
-                c.clip_rect(Rect::new(cl, ct, cs.w, cs.h));
+                // page intersect nothing. A zero-measured child (host
+                // layout never sized it — custom containers populate
+                // their children from dex-side layout instead) must not
+                // collapse the clip to nothing or its captured content
+                // can never reach the screen.
+                if cs.w > 0 && cs.h > 0 {
+                    c.clip_rect(Rect::new(cl, ct, cs.w, cs.h));
+                }
                 ch.draw(c);
                 c.restore();
             } else {

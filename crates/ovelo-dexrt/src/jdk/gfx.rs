@@ -4591,7 +4591,8 @@ fn guest_draw_ops_inner(vm: &mut Vm, view: u32, w: i32, h: i32, expand: bool) ->
             // Compose redraws the same view every frame — cap dumps or
             // the diagnostic itself starves the interpreter.
             static DUMPS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-            let force = std::env::var("OVELO_DRAWDBG_ONLY").ok()
+            let force = std::env::var("OVELO_DRAWDBG_ONLY")
+                .ok()
                 .map(|p| crate::jdk::class_of(vm, V::Ref(view)).contains(&p))
                 .unwrap_or(false);
             if DUMPS.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 3 || force {
