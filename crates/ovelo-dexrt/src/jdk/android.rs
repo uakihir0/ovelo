@@ -14670,6 +14670,14 @@ fn graphics_call(
                         v => v,
                     };
                     pseudo_set(vm, h, P_DRAW_COLOR, color);
+                    // If this drawable is the content layer of a ripple,
+                    // mirror the color onto the ripple too — some render
+                    // resolutions read the outermost background drawable.
+                    if let Some(V::Ref(w)) = pseudo_get(vm, h, P_TARGET) {
+                        if w != 0 {
+                            pseudo_set(vm, w, P_DRAW_COLOR, color);
+                        }
+                    }
                     invalidate_drawable(vm, h)?;
                     Some(None)
                 }
@@ -15488,8 +15496,15 @@ fn graphics_call(
             // link: material widgets (FAB, buttons) build their background
             // exactly this way and then tint the content shape.
             if let V::Ref(h) = args.first().copied().unwrap_or(V::Ref(0)) {
-                if let Some(content @ V::Ref(_)) = args.get(2).copied() {
+                if let Some(content @ V::Ref(ch)) = args.get(2).copied() {
                     pseudo_set(vm, h, P_DATA, content);
+                    // Backlink so a later tint on the content shape can
+                    // propagate onto the ripple the view actually wears —
+                    // material tints AFTER wrapping (setBackgroundTintList
+                    // forwards into the already-built ripple's content).
+                    if ch != 0 {
+                        pseudo_set(vm, ch, P_TARGET, V::Ref(h));
+                    }
                 }
             }
             Some(None)
