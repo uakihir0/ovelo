@@ -3846,24 +3846,62 @@ fn matcher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             Some(Some(V::I32(n)))
         }
         "start" | "end" => {
+            // Spans are scalar indexes internally; Java callers see
+            // UTF-16 code units — convert at the boundary, like the
+            // String/StringBuilder sweep.
             let i = i32v(*args.get(1).unwrap_or(&V::I32(0))).max(0) as usize;
             let v = match rx_spans(vm, h) {
-                Some(sp) if 2 * i + 1 < sp.len() => {
-                    sp[if name == "start" { 2 * i } else { 2 * i + 1 }]
+                Some(sp) if 2 * i + 1 < sp.len() && sp[2 * i] >= 0 => {
+                    let scalar = sp[if name == "start" { 2 * i } else { 2 * i + 1 }] as usize;
+                    if text.is_ascii() {
+                        scalar as i32
+                    } else {
+                        text.chars().take(scalar).map(|c| c.len_utf16()).sum::<usize>() as i32
+                    }
                 }
                 _ => -1,
             };
             Some(Some(V::I32(v)))
         }
         "region" => {
-            let a = i32v(*args.get(1).unwrap_or(&V::I32(0))).max(0);
-            let b = i32v(*args.get(2).unwrap_or(&V::I32(0))).max(0);
-            pseudo_set(vm, h, P_RX_LO, V::I32(a));
-            pseudo_set(vm, h, P_RX_HI, V::I32(b));
+            // Inputs are UTF-16 code units — convert to scalars.
+            let au = i32v(*args.get(1).unwrap_or(&V::I32(0))).max(0) as usize;
+            let bu = i32v(*args.get(2).unwrap_or(&V::I32(0))).max(0) as usize;
+            let to_scalar = |u: usize| -> usize {
+                if text.is_ascii() {
+                    return u;
+                }
+                let mut units = 0usize;
+                let mut idx = 0usize;
+                for c in text.chars() {
+                    if units + c.len_utf16() as usize > u {
+                        break;
+                    }
+                    units += c.len_utf16() as usize;
+                    idx += 1;
+                }
+                idx
+            };
+            pseudo_set(vm, h, P_RX_LO, V::I32(to_scalar(au) as i32));
+            pseudo_set(vm, h, P_RX_HI, V::I32(to_scalar(bu) as i32));
             Some(Some(args[0]))
         }
-        "regionStart" => Some(Some(V::I32(lo as i32))),
-        "regionEnd" => Some(Some(V::I32(hi as i32))),
+        "regionStart" => {
+            let v = if text.is_ascii() {
+                lo as i32
+            } else {
+                text.chars().take(lo).map(|c| c.len_utf16()).sum::<usize>() as i32
+            };
+            Some(Some(V::I32(v)))
+        }
+        "regionEnd" => {
+            let v = if text.is_ascii() {
+                hi as i32
+            } else {
+                text.chars().take(hi).map(|c| c.len_utf16()).sum::<usize>() as i32
+            };
+            Some(Some(V::I32(v)))
+        }
         "replaceAll" | "replaceFirst" => {
             let rep = sv(vm, args[1]).unwrap_or_default();
             let out = if let Some(rx) = rx() {
