@@ -713,3 +713,17 @@ further symptom-level work.
   reports zero remaining pairs across the jdk surface; URLConnection
   request properties are deliberately left write-only (no HTTP backend
   consumes them).
+
+### 2026-12-04 parse-contract sweep: numeric types
+- `parseByte`/`parseShort` now throw `NumberFormatException` on
+  malformed input instead of trimming whitespace and yielding 0.
+- All radix-taking parse overloads validate 2..=36 — Rust's
+  `from_str_radix` panics on out-of-range radix, which would kill the
+  interpreter thread on hostile input like `parseInt("1", 99)`.
+- Integral `valueOf(String)` admits no whitespace (matching the parse
+  methods it delegates to); `Boolean.valueOf` is case-insensitive.
+- Lenient `SimpleDateFormat` rolls out-of-range fields over per
+  java.util.Calendar semantics (day overflow rolls linearly through
+  the civil-day formula; month normalized into 1..=12 with year
+  carry). Strict mode validates all field ranges. Regression tests pin
+  the ParseException/ParsePosition/lenient-strict contract (78/78).
