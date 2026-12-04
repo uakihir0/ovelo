@@ -30,6 +30,46 @@ fn stream_obj(vm: &mut Vm, items: Vec<V>) -> V {
     host(vm, "Ljava/util/stream/Stream;", HostState::List(items))
 }
 
+/// groupingBy/partitioningBy downstream reduction: replace each bucket
+/// list in the map with the downstream collector's reduction of it.
+fn reduce_buckets_downstream(vm: &mut Vm, map: V, downstream: Option<V>) {
+    let (V::Ref(mh), Some(V::Ref(dh))) = (map, downstream) else {
+        return;
+    };
+    if dh == 0 {
+        return;
+    }
+    let entries: Vec<(V, V)> = match vm.heap.get(mh) {
+        Some(Obj::Host {
+            state: HostState::Map(m),
+            ..
+        }) => m.clone(),
+        _ => vec![],
+    };
+    for (key, bucket) in entries {
+        let bucket_items = match bucket {
+            V::Ref(bh) => match vm.heap.get(bh) {
+                Some(Obj::Host {
+                    state: HostState::List(l),
+                    ..
+                }) => l.clone(),
+                _ => vec![],
+            },
+            _ => vec![],
+        };
+        let stream = stream_obj(vm, bucket_items);
+        if let Ok(Some(Some(reduced))) = crate::jdk::call(
+            vm,
+            "Ljava/util/stream/Stream;",
+            "collect",
+            "",
+            &[stream, V::Ref(dh)],
+        ) {
+            map_put(vm, mh, key, reduced);
+        }
+    }
+}
+
 fn i64num(v: V) -> i64 {
     match v {
         V::I32(i) => i as i64,
@@ -425,7 +465,7 @@ pub(crate) fn call(
                             // groupingBy(classifier, downstream): the
                             // second argument is the downstream collector
                             // reducing each bucket.
-                            if name == "groupingBy" {
+                            if matches!(name, "groupingBy" | "partitioningBy") {
                                 if let Some(d) = args.get(1).copied() {
                                     pseudo_set(vm, ch, P_COLLECTOR_ARG2, d);
                                 }
@@ -784,7 +824,10 @@ pub(crate) fn call(
                                                                 .call_virtual_rt(f, "test", &[it])?
                                                                 .map(|v| i32v(v) != 0)
                                                                 .unwrap_or(false);
-                                                            jstr(vm, if r { "true" } else { "false" })
+                                                            // Boolean.TRUE/FALSE keys per the
+                                                            // contract — string keys made
+                                                            // map.get(Boolean.TRUE) miss.
+                                                            boxed_boolean(vm, r)
                                                         }
                                                         _ => V::Ref(0),
                                                     }
@@ -831,6 +874,12 @@ pub(crate) fn call(
                                                         }
                                                     }
                                                 }
+                                            }
+                                        }
+                                        if kind == "partitioningBy" {
+                                            if let Some(V::Ref(coll)) = args.get(1).copied() {
+                                                let downstream = pseudo_get(vm, coll, P_COLLECTOR_ARG2);
+                                                reduce_buckets_downstream(vm, map, downstream);
                                             }
                                         }
                                         if kind == "reducing" {
@@ -895,47 +944,9 @@ pub(crate) fn call(
                                         // downstream collector — was dropped,
                                         // so counting()/mapping() downstreams
                                         // answered raw item lists.
-                                        if let V::Ref(mh) = map {
-                                            let downstream = args.first().and_then(|_| {
-                                                // collector handle is args[1]
-                                                match args.get(1).copied() {
-                                                    Some(V::Ref(coll)) => pseudo_get(vm, coll, P_COLLECTOR_ARG2),
-                                                    _ => None,
-                                                }
-                                            });
-                                            if let Some(V::Ref(dh)) = downstream {
-                                                if dh != 0 {
-                                                    let entries: Vec<(V, V)> = match vm.heap.get(mh) {
-                                                        Some(Obj::Host {
-                                                            state: HostState::Map(m),
-                                                            ..
-                                                        }) => m.clone(),
-                                                        _ => vec![],
-                                                    };
-                                                    for (key, bucket) in entries {
-                                                        let bucket_items = match bucket {
-                                                            V::Ref(bh) => match vm.heap.get(bh) {
-                                                                Some(Obj::Host {
-                                                                    state: HostState::List(l),
-                                                                    ..
-                                                                }) => l.clone(),
-                                                                _ => vec![],
-                                                            },
-                                                            _ => vec![],
-                                                        };
-                                                        let stream = stream_obj(vm, bucket_items);
-                                                        if let Ok(Some(Some(reduced))) = crate::jdk::call(
-                                                            vm,
-                                                            "Ljava/util/stream/Stream;",
-                                                            "collect",
-                                                            "",
-                                                            &[stream, V::Ref(dh)],
-                                                        ) {
-                                                            map_put(vm, mh, key, reduced);
-                                                        }
-                                                    }
-                                                }
-                                            }
+                                        if let Some(V::Ref(coll)) = args.get(1).copied() {
+                                            let downstream = pseudo_get(vm, coll, P_COLLECTOR_ARG2);
+                                            reduce_buckets_downstream(vm, map, downstream);
                                         }
                                         Some(Some(map))
                                     }
