@@ -1457,3 +1457,18 @@ millisecond remainder with positive-even-pre-epoch floor semantics,
 toString prints the fraction when nonzero, and the nano adjustment
 contributes its millisecond part. 127/127 dexrt green, canonical
 pixels maintained.
+
+## Real timezones (correctness — the most visible remaining gap)
+
+Every zone-aware computation was hardcoded UTC: TimeZone.getDefault
+minted UTC, getOffset answered constant 0, Calendar civil fields were
+extracted/composed as UTC, SimpleDateFormat formatted/parsed as UTC,
+and setTimeZone was a no-op — on a JST host every displayed time was
+nine hours off. The host zone now resolves live through libc
+localtime (DST correct); GMT±HH:MM fixed ids parse per contract;
+Calendar get/set/ctor and SimpleDateFormat format/parse apply the
+zone's wall time; ZONE_OFFSET reports the real offset. Known
+approximation: DST-offset arithmetic at transition instants uses the
+single-pass offset, and getDSTSavings is still 0. Regression test is
+host-zone independent (fixed GMT+05:00). 128/128 dexrt green,
+canonical pixels maintained.
