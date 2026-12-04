@@ -2525,6 +2525,40 @@ fn map_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
             }
             Some(None)
         }
+        "store" if class == "Ljava/util/Properties;" => {
+            // store(OutputStream) writes key=value lines in ISO-8859-1 —
+            // the silent no-op dropped every properties-based settings
+            // persistence round trip (load came back empty).
+            let mut body = String::new();
+            if let Some(Obj::Host {
+                state: HostState::Map(m),
+                ..
+            }) = vm.heap.get(h)
+            {
+                for (k, v) in m.clone() {
+                    let ks = sv(vm, k).unwrap_or_default();
+                    let vs = sv(vm, v).unwrap_or_default();
+                    if !ks.is_empty() {
+                        body.push_str(&ks);
+                        body.push('=');
+                        body.push_str(&vs);
+                        body.push('\n');
+                    }
+                }
+            }
+            let bytes: Vec<u8> = body.chars().map(|c| c as u8).collect();
+            if let Some(V::Ref(sh)) = args.get(1).copied() {
+                if let Some(Obj::Host {
+                    state: HostState::Bytes(b, pos),
+                    ..
+                }) = vm.heap.get_mut(sh)
+                {
+                    let _ = pos;
+                    std::rc::Rc::make_mut(b).extend_from_slice(&bytes);
+                }
+            }
+            Some(None)
+        }
         "<init>" => {
             // TreeMap(Comparator): remember the comparator so key
             // ordering, views and comparator() all consult it instead
@@ -6399,6 +6433,64 @@ mod park_drain_tests {
     // Semaphore was fully inert: acquire/release no-ops, tryAcquire
     // always true, availablePermits always 1 — bounded-resource idioms
     // neither blocked nor bounded. Pin the counting semantics.
+    // Properties.store was a silent no-op — settings persistence round
+    // trips came back empty.
+    #[test]
+    fn properties_store_round_trips_through_load() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ljava/util/Properties;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let props = crate::jdk::host(
+            &mut vm,
+            "Ljava/util/Properties;",
+            crate::value::HostState::Map(vec![]),
+        );
+        let k = crate::jdk::jstr(&mut vm, "alpha");
+        let v = crate::jdk::jstr(&mut vm, "beta");
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/Properties;", "setProperty", "(Ljava/lang/String;Ljava/lang/String;)", &[props, k, v]);
+        // store into a byte sink
+        let sink = crate::jdk::host(
+            &mut vm,
+            "Ljava/io/ByteArrayOutputStream;",
+            crate::value::HostState::Bytes(std::rc::Rc::new(Vec::new()), 0),
+        );
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/Properties;", "store", "", &[props, sink]);
+        let written = match (sink, vm.heap.get(match sink { V::Ref(h) => h, _ => 0 })) {
+            (_, Some(crate::value::Obj::Host {
+                state: crate::value::HostState::Bytes(b, _),
+                ..
+            })) => b.as_ref().clone(),
+            _ => panic!("sink missing"),
+        };
+        assert!(written.windows(10).any(|w| w == b"alpha=beta"), "store must write key=value, got {written:?}");
+        // load round-trips the value back out of the bytes.
+        let src = crate::jdk::host(
+            &mut vm,
+            "Ljava/io/ByteArrayInputStream;",
+            crate::value::HostState::Bytes(std::rc::Rc::new(written), 0),
+        );
+        let props2 = crate::jdk::host(
+            &mut vm,
+            "Ljava/util/Properties;",
+            crate::value::HostState::Map(vec![]),
+        );
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/Properties;", "load", "", &[props2, src]);
+        let key = crate::jdk::jstr(&mut vm, "alpha");
+        match crate::jdk::call(&mut vm, "Ljava/util/Properties;", "getProperty", "", &[props2, key]) {
+            Ok(Some(Some(out))) => {
+                assert_eq!(crate::jdk::sv(&vm, out).as_deref(), Some("beta"), "round trip");
+            }
+            _ => panic!("getProperty unresolved"),
+        }
+    }
+
     // Timer.purge answered constant 0 — cancellation backpressure was
     // invisible and the queue never drained.
     #[test]
