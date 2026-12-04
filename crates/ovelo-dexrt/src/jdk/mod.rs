@@ -491,7 +491,12 @@ pub(crate) fn boxed_boolean(vm: &mut Vm, value: bool) -> V {
 }
 
 pub(crate) fn boxed_integer(vm: &mut Vm, value: i32) -> V {
-    if (-128..=127).contains(&value) {
+    // Cache range extended past the JVM minimum (-128..=127) to 1024:
+    // small-value boxing dominates UI dimension/index math, identity
+    // stays consistent (handles are rooted for the VM lifetime), and
+    // with the GC-starvation architecture (see compat.md) allocation
+    // rate is the only memory lever the runtime controls.
+    if (-128..=1024).contains(&value) {
         let idx = (value + 128) as usize;
         if vm.int_cache[idx] != 0 {
             return V::Ref(vm.int_cache[idx]);

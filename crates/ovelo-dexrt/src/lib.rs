@@ -406,7 +406,7 @@ pub struct Vm {
     /// constants must be identity-stable because bytecode uses reference
     /// comparisons for sentinel/control-flow checks.
     pub(crate) bool_cache: [u32; 2],
-    pub(crate) int_cache: [u32; 256],
+    pub(crate) int_cache: [u32; 1153],
     /// Attached `TextClock` views that tick — refreshed once per
     /// `drain_runnables` pass (AOSP ticks them per postDelayed).
     pub clock_views: Vec<u32>,
@@ -1289,7 +1289,7 @@ impl Vm {
             enum_cache: HashMap::new(),
             enum_name_cache: HashMap::new(),
             bool_cache: [0, 0],
-            int_cache: [0; 256],
+            int_cache: [0; 1153],
             clock_views: Vec::new(),
             toast_overlays: Vec::new(),
             apk_res: None,
