@@ -587,7 +587,9 @@ fn v_hash(v: V) -> V {
 }
 
 fn java_str_hash(t: &str) -> i32 {
-    t.chars()
+    // Java hashes UTF-16 code units — must match the memoized
+    // collections-side hash or non-BMP keys fracture lookups.
+    t.encode_utf16()
         .fold(0i32, |h, c| h.wrapping_mul(31).wrapping_add(c as i32))
 }
 
