@@ -702,22 +702,43 @@ fn jtime_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
             } else if name == "ofEpochMilli" {
                 i64v(args[0])
             } else {
-                i64v(args[0]) * 1000
+                // ofEpochSecond(seconds[, nanoAdjustment]) — the nano
+                // adjustment overflow-corrects the seconds on the JVM;
+                // at millis storage it contributes its whole-millisecond
+                // part.
+                let nanos = args.get(1).copied().map(i64v).unwrap_or(0);
+                i64v(args[0]) * 1000 + nanos.div_euclid(1_000_000)
             };
             Some(Some(host(vm, class, HostState::Millis(ms))))
         }
         ("Ljava/time/Instant;", "toEpochMilli") => Some(Some(V::I64(millis_of(vm, args[0])))),
         ("Ljava/time/Instant;", "toString") => {
-            let (y, mo, d, h, mi, sec, _) = ms_fields(millis_of(vm, args[0]));
-            Some(Some(jstr(
-                vm,
-                &format!("{y:04}-{mo:02}-{d:02}T{h:02}:{mi:02}:{sec:02}Z"),
-            )))
+            // Java prints the fractional second in 3/6/9-digit groups
+            // when nonzero — dropping it made distinct instants render
+            // identically, breaking log correlation and parse round
+            // trips (parse drops the fraction, so equality fails).
+            let ms = millis_of(vm, args[0]);
+            let (y, mo, d, h, mi, sec, _) = ms_fields(ms);
+            let frac = ms.rem_euclid(1_000);
+            let out = if frac == 0 {
+                format!("{y:04}-{mo:02}-{d:02}T{h:02}:{mi:02}:{sec:02}Z")
+            } else {
+                format!("{y:04}-{mo:02}-{d:02}T{h:02}:{mi:02}:{sec:02}.{frac:03}Z")
+            };
+            Some(Some(jstr(vm, &out)))
         }
         ("Ljava/time/Instant;", "getEpochSecond") => {
             Some(Some(V::I64(millis_of(vm, args[0]) / 1000)))
         }
-        ("Ljava/time/Instant;", "getNano") => Some(Some(V::I32(0))),
+        ("Ljava/time/Instant;", "getNano") => {
+            // Constant 0 dropped sub-second precision: ordering and
+            // round-trip comparisons on sub-second instants collapsed.
+            // Millis storage means nano-of-second is the millisecond
+            // remainder — rem_euclid because Java's nano field is
+            // always positive even for pre-epoch instants.
+            let ms = millis_of(vm, args[0]);
+            Some(Some(V::I32((ms.rem_euclid(1_000) * 1_000_000) as i32)))
+        }
         (
             "Ljava/time/Duration;",
             "ofMillis" | "ofSeconds" | "ofNanos" | "ofMinutes" | "ofHours" | "ofDays",
@@ -1496,6 +1517,80 @@ fn localdatetime_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V
 mod tests {
     use super::*;
     use ovelo_dex::testdex::*;
+
+    // Instant.getNano answered constant 0 and toString dropped the
+    // fractional second — sub-second instants collapsed in ordering,
+    // rendering and parse round trips. getNano now derives the
+    // millisecond remainder (positive even pre-epoch), toString prints
+    // the fraction when nonzero, and the ofEpochSecond nano adjustment
+    // contributes its millisecond part.
+    #[test]
+    fn instant_subsecond_precision_survives() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ljava/time/Instant;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let jcall = |vm: &mut Vm, name: &str, args: &[V]| {
+            call(vm, "Ljava/time/Instant;", name, "", args)
+        };
+        // ofEpochMilli(1234): nano-of-second is 234ms in nanos.
+        let inst = match jcall(&mut vm, "ofEpochMilli", &[V::I64(1234)]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("ofEpochMilli unresolved"),
+        };
+        match jcall(&mut vm, "getNano", &[inst]) {
+            Ok(Some(Some(V::I32(234_000_000)))) => {}
+            _ => panic!("getNano mismatch"),
+        }
+        // toString prints the fractional second.
+        match jcall(&mut vm, "toString", &[inst]) {
+            Ok(Some(Some(v))) => {
+                let t = sv(&vm, v).unwrap_or_default();
+                assert!(t.ends_with(".234Z"), "toString must print the fraction, got {t}");
+            }
+            _ => panic!("toString unresolved"),
+        }
+        // Whole-second instants print no fraction.
+        let whole = match jcall(&mut vm, "ofEpochMilli", &[V::I64(2000)]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("ofEpochMilli unresolved"),
+        };
+        match jcall(&mut vm, "getNano", &[whole]) {
+            Ok(Some(Some(V::I32(0)))) => {}
+            _ => panic!("whole-second nano must be 0"),
+        }
+        match jcall(&mut vm, "toString", &[whole]) {
+            Ok(Some(Some(v))) => {
+                let t = sv(&vm, v).unwrap_or_default();
+                assert!(!t.contains('.'), "whole-second toString must omit the fraction, got {t}");
+            }
+            _ => panic!("toString unresolved"),
+        }
+        // Pre-epoch nano stays positive (Java floor semantics).
+        let pre = match jcall(&mut vm, "ofEpochMilli", &[V::I64(-1)]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("ofEpochMilli unresolved"),
+        };
+        match jcall(&mut vm, "getNano", &[pre]) {
+            Ok(Some(Some(V::I32(999_000_000)))) => {}
+            _ => panic!("pre-epoch nano must floor positive"),
+        }
+        // ofEpochSecond nano adjustment contributes whole millis.
+        let adj = match jcall(&mut vm, "ofEpochSecond", &[V::I64(1), V::I64(500_000_000)]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("ofEpochSecond unresolved"),
+        };
+        match jcall(&mut vm, "toEpochMilli", &[adj]) {
+            Ok(Some(Some(V::I64(1500)))) => {}
+            _ => panic!("nano adjustment must contribute its millis"),
+        }
+    }
 
     #[test]
     fn calendar_lenient_and_first_day_round_trip() {
