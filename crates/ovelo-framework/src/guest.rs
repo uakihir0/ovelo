@@ -2200,6 +2200,15 @@ impl GuestUi {
                     .entry(h)
                     .or_insert_with(|| vm.dbg_class_contains(h, "/compose/ui/platform/"));
             let custom_draw = !has_gl && !compose_view && vm.has_custom_draw(h);
+            if std::env::var("OVELO_POPDBG").is_ok() && compose_view {
+                eprintln!(
+                    "[popdbg] pump h{h} compose live={} frame={:?} attached={} dexv={}",
+                    self.dex_live.contains(&h),
+                    vm.dex_view(h).and_then(|i| i.frame),
+                    vm.view_is_attached(h),
+                    self.dex_views.contains_key(&h)
+                );
+            }
             if !has_gl && !compose_view && !custom_draw {
                 continue;
             }

@@ -9161,6 +9161,13 @@ fn dialog_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             Some(V::Ref(hit))
         }
         "isShowing" | "isCancelable" => Some(V::I32(1)),
+        // Compose dialogs query the back dispatcher while attaching;
+        // a null here NPEs the dialog setup before content composes.
+        "getOnBackInvokedDispatcher" => Some(host(
+            vm,
+            "Landroid/window/OnBackInvokedDispatcher;",
+            HostState::Empty,
+        )),
         "getButton" => {
             let this = match args.first() {
                 Some(V::Ref(h)) => *h,
@@ -10294,11 +10301,23 @@ fn context_call(
             // the builtin constructor records it. Hilt's
             // FragmentContextWrapper depends on getBaseContext delegating
             // to the fragment host context rather than to itself.
-            if class == "Landroid/content/ContextWrapper;" {
+            // ContextWrapper and subclasses (ContextThemeWrapper in
+            // particular — compose dialogs wrap their content context
+            // in one) must all record the base or delegation breaks.
+            if class == "Landroid/content/ContextWrapper;"
+                || class.ends_with("ContextThemeWrapper;")
+            {
                 if let (Some(V::Ref(this)), Some(base)) =
                     (args.first().copied(), args.get(1).copied())
                 {
                     pseudo_set(vm, this, view::P_CONTEXT, base);
+                }
+                // ContextThemeWrapper(Context, int themeResId): the
+                // theme applies to everything inflated below it.
+                if let Some(theme) = args.get(2).copied() {
+                    if let Some(V::Ref(this)) = args.first().copied() {
+                        pseudo_set(vm, this, view::P_THEME_ID, V::I32(i32v(theme)));
+                    }
                 }
             }
             Some(None)
