@@ -76,6 +76,9 @@ pub fn int_typed(d: &str) -> bool {
 /// Compiled-code cache. Owns the JIT module that backs the code pages.
 pub struct Aot {
     fns: HashMap<u64, AotFn>,
+    /// Methods compilation was already attempted for — success OR
+    /// failure — so lazy compilation never re-attempts a reject.
+    attempted: hashbrown::HashSet<u64>,
     /// Kept alive: function pointers point into its code pages.
     /// `Option` so `Drop` can `free_memory` (a consuming call).
     module: Option<JITModule>,
@@ -104,6 +107,7 @@ impl Aot {
         let jb = JITBuilder::with_isa(isa, cranelift_module::default_libcall_names());
         Some(Self {
             fns: HashMap::new(),
+            attempted: hashbrown::HashSet::new(),
             module: Some(JITModule::new(jb)),
         })
     }
@@ -111,7 +115,7 @@ impl Aot {
     /// Compile `midx` when its code is whitelisted. Eligibility of the
     /// signature is the caller's job (`int_typed` on params + return).
     pub fn compile(&mut self, midx: u64, code: &CodeItem) {
-        if self.fns.contains_key(&midx) {
+        if !self.attempted.insert(midx) {
             return;
         }
         let module = self.module.as_mut().expect("jit module");
@@ -144,6 +148,17 @@ impl Aot {
                 },
             );
         }
+    }
+
+    /// Whether compilation was already attempted (any outcome).
+    pub fn attempted(&self, midx: u64) -> bool {
+        self.attempted.contains(&midx)
+    }
+
+    /// Record an attempt for a method that will never be compiled
+    /// (non-int-typed signature) so lazy dispatch stops re-checking it.
+    pub fn mark_attempted(&mut self, midx: u64) {
+        self.attempted.insert(midx);
     }
 
     /// Compiled code for a (resolved) method id, if any.
