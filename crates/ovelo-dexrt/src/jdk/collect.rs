@@ -1598,7 +1598,18 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
                 None => return Ok(None),
             };
             if args.len() > 2 && params(sig).first() == Some(&"I") {
-                l.insert((i32v(args[1]).max(0) as usize).min(l.len()), args[2]);
+                // Indexed add throws out of range — clamping reorders
+                // guest data structures silently.
+                let ii = i32v(args[1]);
+                let len = l.len();
+                if ii < 0 || ii as usize > len {
+                    let _ = l;
+                    return Err(vm.throw_builtin(
+                        "Ljava/lang/IndexOutOfBoundsException;",
+                        &format!("add index {ii}, size {len}"),
+                    ));
+                }
+                l.insert(ii as usize, args[2]);
                 Some(None)
             } else if dup {
                 Some(Some(V::I32(0)))
