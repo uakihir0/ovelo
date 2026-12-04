@@ -4254,6 +4254,26 @@ fn simple_format_impl(vm: &mut Vm, fmt: &str, args: &[V]) -> String {
                             body
                         }
                     }
+                    // Java `%a`: hexadecimal floating point
+                    // `0x1.xxxxxxp±d` — the exact binary representation
+                    // used in scientific/numeric logging.
+                    ('a', _) => {
+                        if !f.is_finite() || f == 0.0 {
+                            fmt_f64(f)
+                        } else {
+                            let bits = f.to_bits();
+                            let sign = if bits >> 63 == 1 { "-" } else { "" };
+                            let exp2 = ((bits >> 52) & 0x7ff) as i64 - 1023;
+                            let mant = (bits & 0xfffffffffffff) | (1u64 << 52);
+                            let mstr = format!("{mant:013x}");
+                            let frac = mstr[1..].trim_end_matches('0');
+                            if frac.is_empty() {
+                                format!("{sign}0x1.0p{exp2}")
+                            } else {
+                                format!("{sign}0x1.{frac}p{exp2}")
+                            }
+                        }
+                    }
                     _ => fmt_f64(f),
                 };
                 // bare width space-pads right-aligned, `0` flag zero-pads
