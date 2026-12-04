@@ -12548,6 +12548,16 @@ fn resources_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
                     .as_ref()
                     .and_then(|r| r.file_path(id).map(str::to_string))
                     .and_then(|p| vm.apk_res.as_ref().and_then(|r| r.read(&p)));
+                if crate::dbg_flag("OVELO_ASSETDBG") {
+                    let path = vm
+                        .apk_res
+                        .as_ref()
+                        .and_then(|r| r.file_path(id).map(str::to_string));
+                    eprintln!(
+                        "[assetdbg] {name} id={id:#x} path={path:?} bytes={}",
+                        bytes.as_ref().map(|b| b.len()).unwrap_or(0)
+                    );
+                }
                 Some(Some(match bytes {
                     Some(b) => {
                         let h = vm.alloc_host(
