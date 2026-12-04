@@ -1617,3 +1617,7 @@ The dominant stream terminal op answered the stream itself; Collectors factories
 ## Collectors.groupingBy (correctness)
 
 Classification into key-bucketed list maps. 152/152 dexrt green, canonical pixels maintained.
+
+## NumberFormat.parseObject (correctness)
+
+Constant null failed every parse. Leading-numeric parsing implemented. 153/153 dexrt green, canonical pixels maintained.
