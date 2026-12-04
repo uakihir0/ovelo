@@ -630,8 +630,44 @@ pub(crate) fn call(
                     "Ljava/util/stream/Stream;",
                     HostState::Empty,
                 ))),
-                "supplyAsync" | "runAsync" | "completedFuture" | "allOf" | "anyOf"
-                | "failedFuture" => Some(Some(host(
+                "supplyAsync" | "runAsync" | "completedFuture" => {
+                    // Empty-stub futures never completed and chained
+                    // continuations never ran — the whole CompletableFuture
+                    // pipeline idiom silently corroded. Eager execution:
+                    // the supplier runs now and the future completes
+                    // completed (the common case in practice is immediate
+                    // consumption; true async deferral is a follow-up).
+                    let fut = host(
+                        vm,
+                        "Ljava/util/concurrent/CompletableFuture;",
+                        HostState::Empty,
+                    );
+                    if let V::Ref(fh) = fut {
+                        // Static factories: args carry no receiver.
+                        let val = match name {
+                            "completedFuture" => args.first().copied().unwrap_or(V::Ref(0)),
+                            "supplyAsync" => match args.first().copied() {
+                                Some(V::Ref(sup)) if sup != 0 => vm
+                                    .call_virtual_rt(sup, "get", &[])?
+                                    .unwrap_or(V::Ref(0)),
+                                _ => V::Ref(0),
+                            },
+                            _ => {
+                                // runAsync
+                                if let Some(V::Ref(r)) = args.first().copied() {
+                                    if r != 0 {
+                                        let _ = vm.call_virtual_rt(r, "run", &[])?;
+                                    }
+                                }
+                                V::Ref(0)
+                            }
+                        };
+                        slot_put(vm, fh, val);
+                        pseudo_set(vm, fh, P_FUTURE_DONE, V::I32(1));
+                    }
+                    Some(Some(fut))
+                }
+                "allOf" | "anyOf" | "failedFuture" => Some(Some(host(
                     vm,
                     "Ljava/util/concurrent/CompletableFuture;",
                     HostState::Empty,
@@ -674,7 +710,17 @@ pub(crate) fn call(
                             _ => 0,
                         })))
                     } else if name == "complete" {
-                        Some(Some(V::I32(1)))
+                        // Constant-true without storing: the value vanished
+                        // and dependents never saw completion.
+                        if let Some(V::Ref(h)) = args.first() {
+                            let already = matches!(pseudo_get(vm, *h, P_FUTURE_DONE), Some(V::I32(1)));
+                            if !already {
+                                slot_put(vm, *h, args.get(1).copied().unwrap_or(V::Ref(0)));
+                                pseudo_set(vm, *h, P_FUTURE_DONE, V::I32(1));
+                            }
+                            return Ok(Some(Some(V::I32((!already) as i32))));
+                        }
+                        Some(Some(V::I32(0)))
                     } else if matches!(name, "get" | "join" | "getNow") {
                         if let Some(V::Ref(h)) = args.first() {
                             // ExecutorService.submit futures start pending.
@@ -751,6 +797,82 @@ pub(crate) fn call(
                             _ => None,
                         }) {
                             Some(Some(v))
+                        } else if name == "getNow" {
+                            Some(Some(args.get(1).copied().unwrap_or(V::Ref(0))))
+                        } else {
+                            Some(Some(args[0]))
+                        }
+                    } else if matches!(
+                        name,
+                        "thenApply" | "thenAccept" | "thenRun" | "exceptionally" | "whenComplete"
+                    ) {
+                        // Chain continuations were silent no-ops returning
+                        // the SAME future — downstream stages observed the
+                        // upstream value instead of the transformed one.
+                        // Completed-source chaining: run the stage now and
+                        // answer with a completed future carrying its
+                        // result. Pending sources yield a pending future
+                        // (async deferral is a follow-up).
+                        let done = args.first().is_some_and(|v| match v {
+                            V::Ref(h) => matches!(pseudo_get(vm, *h, P_FUTURE_DONE), Some(V::I32(1))),
+                            _ => false,
+                        });
+                        let src_val = args.first().and_then(|v| match v {
+                            V::Ref(h) => slot_of(vm, *h),
+                            _ => None,
+                        });
+                        if done {
+                            let fut = host(
+                                vm,
+                                "Ljava/util/concurrent/CompletableFuture;",
+                                HostState::Empty,
+                            );
+                            let result = match name {
+                                "thenApply" => match (args.get(1).copied(), src_val) {
+                                    (Some(V::Ref(f)), Some(val)) if f != 0 => vm
+                                        .call_virtual_rt(f, "apply", &[val])?
+                                        .unwrap_or(V::Ref(0)),
+                                    _ => V::Ref(0),
+                                },
+                                "thenAccept" => {
+                                    if let (Some(V::Ref(c)), Some(val)) =
+                                        (args.get(1).copied(), src_val)
+                                    {
+                                        if c != 0 {
+                                            let _ = vm.call_virtual_rt(c, "accept", &[val])?;
+                                        }
+                                    }
+                                    V::Ref(0)
+                                }
+                                "thenRun" => {
+                                    if let Some(V::Ref(r)) = args.get(1).copied() {
+                                        if r != 0 {
+                                            let _ = vm.call_virtual_rt(r, "run", &[])?;
+                                        }
+                                    }
+                                    V::Ref(0)
+                                }
+                                "whenComplete" => {
+                                    if let Some(V::Ref(c)) = args.get(1).copied() {
+                                        if c != 0 {
+                                            let _ = vm.call_virtual_rt(
+                                                c,
+                                                "accept",
+                                                &[src_val.unwrap_or(V::Ref(0)), V::Ref(0)],
+                                            )?;
+                                        }
+                                    }
+                                    src_val.unwrap_or(V::Ref(0))
+                                }
+                                // exceptionally: no exception in flight —
+                                // the value passes through untouched.
+                                _ => src_val.unwrap_or(V::Ref(0)),
+                            };
+                            if let V::Ref(fh) = fut {
+                                slot_put(vm, fh, result);
+                                pseudo_set(vm, fh, P_FUTURE_DONE, V::I32(1));
+                            }
+                            Some(Some(fut))
                         } else {
                             Some(Some(args[0]))
                         }

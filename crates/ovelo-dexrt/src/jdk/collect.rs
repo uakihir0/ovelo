@@ -6537,6 +6537,66 @@ mod park_drain_tests {
     // Semaphore was fully inert: acquire/release no-ops, tryAcquire
     // always true, availablePermits always 1 — bounded-resource idioms
     // neither blocked nor bounded. Pin the counting semantics.
+    // CompletableFuture chains were silent no-ops — continuations never
+    // ran and downstream stages observed the upstream future itself.
+    #[test]
+    fn completable_future_chain_executes_stages() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ltest/Fn;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "apply",
+                ret: "Ljava/lang/Object;",
+                params: &["Ljava/lang/Object;"],
+                is_virtual: true,
+                regs: 3,
+                ins: 2,
+                outs: 0,
+                // const/4 v0,#0; return-object v0 — null-returning function
+                insns: vec![0x0012, 0x0011],
+                tries: vec![],
+                lits: &[],
+            }],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let f = V::Ref(vm.instantiate("Ltest/Fn;").expect("fn class"));
+        let cf = "Ljava/util/concurrent/CompletableFuture;";
+        // completedFuture(v).thenApply(fn) — apply runs and its (null)
+        // result becomes the chain value; before the fix the chain
+        // returned the SOURCE future unchanged.
+        let v = crate::jdk::boxed_integer(&mut vm, 7);
+        let src = match crate::jdk::call(&mut vm, cf, "completedFuture", "(Ljava/lang/Object;)Ljava/util/concurrent/CompletableFuture;", &[v]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("completedFuture unresolved"),
+        };
+        // join on the source yields the value
+        match crate::jdk::call(&mut vm, cf, "join", "()Ljava/lang/Object;", &[src]) {
+            Ok(Some(Some(jv))) => assert!(matches!(jv, V::Ref(r) if r != 0), "join must yield the value"),
+            _ => panic!("join unresolved"),
+        }
+        let chained = match crate::jdk::call(&mut vm, cf, "thenApply", "(Ljava/util/function/Function;)Ljava/util/concurrent/CompletableFuture;", &[src, f]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("thenApply unresolved"),
+        };
+        // chained future must NOT be the source future
+        if let (V::Ref(a), V::Ref(b)) = (chained, src) {
+            assert_ne!(a, b, "thenApply must produce a new future");
+        }
+        // joining the chain yields null (the function ran) — before the
+        // fix it yielded the original value 7.
+        match crate::jdk::call(&mut vm, cf, "join", "()Ljava/lang/Object;", &[chained]) {
+            Ok(Some(Some(jv))) => assert!(
+                matches!(jv, V::Ref(0) | V::I32(0)),
+                "chained join must be the function's null result"
+            ),
+            _ => panic!("chained join unresolved"),
+        }
+    }
+
     // Stream.reduce only folded the single-element case — multi-element
     // pipelines returned the stream itself.
     #[test]
