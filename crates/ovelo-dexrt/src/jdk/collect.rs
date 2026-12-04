@@ -2321,6 +2321,17 @@ fn map_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
             Some(None)
         }
         "<init>" => {
+            // TreeMap(Comparator): remember the comparator so key
+            // ordering, views and comparator() all consult it instead
+            // of silently falling back to natural ordering.
+            if sig.contains("Ljava/util/Comparator;") {
+                if let Some(V::Ref(c)) = args.get(1).copied() {
+                    if c != 0 {
+                        pseudo_set(vm, h, P_TREE_COMPARATOR, V::Ref(c));
+                    }
+                }
+                return Ok(Some(None));
+            }
             // Copy ctor HashMap(Map)/LinkedHashMap(Map) — kotlin
             // `Map.toMap` materializes its copy through it; without a
             // copy the destination starts empty and callers iterate
@@ -2592,7 +2603,13 @@ fn map_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
             // HashMap`) keep pairs in a lazily-minted backing — guest
             // serializers iterate these views (JsonStringWriter
             // emitted `{}` when they came back empty).
-            let pairs: Vec<(V, V)> = map_pairs_of(vm, h);
+            let mut pairs: Vec<(V, V)> = map_pairs_of(vm, h);
+            // Sorted-map iteration is in key order, not insertion
+            // order — TreeMap callers (lru-ish caches, priority views)
+            // read entries expecting the sort.
+            if runtime_class_is_a(vm, &class, "Ljava/util/TreeMap;") {
+                sort_pairs_for(vm, h, &mut pairs);
+            }
             let out: Vec<V> = match name {
                 "entrySet" => pairs
                     .into_iter()
@@ -2734,7 +2751,7 @@ fn map_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
         "ceilingKey" | "floorKey" | "higherKey" | "lowerKey" | "firstKey" | "lastKey" => {
             let pairs = map_pairs(vm, h);
             let nm = nav_name(name, nav_desc(vm, h));
-            match nav_pick(vm, &pairs, nm, args.get(1).copied()) {
+            match nav_pick(vm, h, &pairs, nm, args.get(1).copied()) {
                 Some((k, _)) => Some(Some(k)),
                 None if name == "firstKey" || name == "lastKey" => {
                     return Err(vm.throw_builtin("Ljava/util/NoSuchElementException;", name));
@@ -2746,7 +2763,7 @@ fn map_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
         | "lastEntry" => {
             let pairs = map_pairs(vm, h);
             let nm = nav_name(name, nav_desc(vm, h));
-            Some(Some(match nav_pick(vm, &pairs, nm, args.get(1).copied()) {
+            Some(Some(match nav_pick(vm, h, &pairs, nm, args.get(1).copied()) {
                 Some((k, v)) => entry_of(vm, k, v),
                 None => V::Ref(0),
             }))
@@ -2759,7 +2776,7 @@ fn map_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
                 "last"
             };
             let op = nav_name(op, nav_desc(vm, h));
-            match nav_pick(vm, &pairs, op, None) {
+            match nav_pick(vm, h, &pairs, op, None) {
                 Some((k, v)) => {
                     let _ = map_remove(vm, h, k);
                     Some(Some(entry_of(vm, k, v)))
@@ -2834,7 +2851,7 @@ fn map_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
         }
         "navigableKeySet" | "descendingKeySet" => {
             let mut keys: Vec<V> = map_pairs(vm, h).into_iter().map(|(k, _)| k).collect();
-            sort_keys(vm, &mut keys);
+            sort_keys_for(vm, h, &mut keys);
             if (name == "descendingKeySet") != nav_desc(vm, h) {
                 keys.reverse();
             }
@@ -2846,7 +2863,7 @@ fn map_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
         }
         "descendingMap" => {
             let mut pairs = map_pairs(vm, h);
-            sort_pairs(vm, &mut pairs);
+            sort_pairs_for(vm, h, &mut pairs);
             // descendingMap() of a descending view is ascending again.
             let desc_view = !nav_desc(vm, h);
             if desc_view {
@@ -2858,7 +2875,9 @@ fn map_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
             }
             Some(Some(v))
         }
-        "comparator" => Some(Some(V::Ref(0))),
+        "comparator" => Some(Some(
+            pseudo_get(vm, h, P_TREE_COMPARATOR).unwrap_or(V::Ref(0)),
+        )),
         _ => {
             let _ = sig;
             None
@@ -2898,6 +2917,17 @@ fn key_cmp(vm: &mut Vm, a: V, b: V) -> std::cmp::Ordering {
     Ordering::Equal
 }
 
+fn tree_key_cmp(vm: &mut Vm, h: u32, a: V, b: V) -> std::cmp::Ordering {
+    if let Some(V::Ref(c)) = pseudo_get(vm, h, P_TREE_COMPARATOR) {
+        if c != 0 {
+            if let Ok(n) = comparator_dispatch(vm, c, a, b) {
+                return n.cmp(&0);
+            }
+        }
+    }
+    key_cmp(vm, a, b)
+}
+
 fn sort_keys(vm: &mut Vm, keys: &mut [V]) {
     // insertion sort — these maps stay small, and `sort_by` can't take
     // a `&mut Vm` comparator.
@@ -2910,9 +2940,22 @@ fn sort_keys(vm: &mut Vm, keys: &mut [V]) {
     }
 }
 
-fn sort_pairs(vm: &mut Vm, pairs: &mut [(V, V)]) {
+fn sort_keys_for(vm: &mut Vm, h: u32, keys: &mut [V]) {
+    if pseudo_get(vm, h, P_TREE_COMPARATOR).is_none() {
+        return sort_keys(vm, keys);
+    }
+    for i in 1..keys.len() {
+        let mut j = i;
+        while j > 0 && tree_key_cmp(vm, h, keys[j], keys[j - 1]) == std::cmp::Ordering::Less {
+            keys.swap(j, j - 1);
+            j -= 1;
+        }
+    }
+}
+
+fn sort_pairs_for(vm: &mut Vm, h: u32, pairs: &mut [(V, V)]) {
     let mut keys: Vec<V> = pairs.iter().map(|(k, _)| *k).collect();
-    sort_keys(vm, &mut keys);
+    sort_keys_for(vm, h, &mut keys);
     let mut out = Vec::with_capacity(pairs.len());
     for k in keys {
         if let Some(pos) = pairs.iter().position(|(pk, _)| *pk == k) {
@@ -2921,6 +2964,7 @@ fn sort_pairs(vm: &mut Vm, pairs: &mut [(V, V)]) {
     }
     pairs.clone_from_slice(&out);
 }
+
 
 /// True when `h` is a `descendingMap()` view — key navigation inverts.
 fn nav_desc(vm: &Vm, h: u32) -> bool {
@@ -2956,8 +3000,15 @@ fn nav_name(name: &str, desc: bool) -> &str {
 /// `first/last` scan the extremes; `ceiling/floor/higher/lower` take a
 /// pivot and pick the nearest key on the required side. `name` is the
 /// called method (`ceilingKey`, `firstEntry`, …) or a bare `first`/`last`.
-fn nav_pick(vm: &mut Vm, pairs: &[(V, V)], name: &str, pivot: Option<V>) -> Option<(V, V)> {
+fn nav_pick(
+    vm: &mut Vm,
+    owner: u32,
+    pairs: &[(V, V)],
+    name: &str,
+    pivot: Option<V>,
+) -> Option<(V, V)> {
     use std::cmp::Ordering::*;
+    let kcmp = |vm: &mut Vm, a: V, b: V| tree_key_cmp(vm, owner, a, b);
     let base = name
         .trim_end_matches("Key")
         .trim_end_matches("Entry")
@@ -2966,23 +3017,23 @@ fn nav_pick(vm: &mut Vm, pairs: &[(V, V)], name: &str, pivot: Option<V>) -> Opti
     for &(k, v) in pairs {
         let take = match base.as_str() {
             "ceiling" => {
-                pivot.is_some_and(|p| key_cmp(vm, k, p) != Less)
-                    && best.is_none_or(|(bk, _)| key_cmp(vm, k, bk) == Less)
+                pivot.is_some_and(|p| kcmp(vm, k, p) != Less)
+                    && best.is_none_or(|(bk, _)| kcmp(vm, k, bk) == Less)
             }
             "floor" => {
-                pivot.is_some_and(|p| key_cmp(vm, k, p) != Greater)
-                    && best.is_none_or(|(bk, _)| key_cmp(vm, k, bk) == Greater)
+                pivot.is_some_and(|p| kcmp(vm, k, p) != Greater)
+                    && best.is_none_or(|(bk, _)| kcmp(vm, k, bk) == Greater)
             }
             "higher" => {
-                pivot.is_some_and(|p| key_cmp(vm, k, p) == Greater)
-                    && best.is_none_or(|(bk, _)| key_cmp(vm, k, bk) == Less)
+                pivot.is_some_and(|p| kcmp(vm, k, p) == Greater)
+                    && best.is_none_or(|(bk, _)| kcmp(vm, k, bk) == Less)
             }
             "lower" => {
-                pivot.is_some_and(|p| key_cmp(vm, k, p) == Less)
-                    && best.is_none_or(|(bk, _)| key_cmp(vm, k, bk) == Greater)
+                pivot.is_some_and(|p| kcmp(vm, k, p) == Less)
+                    && best.is_none_or(|(bk, _)| kcmp(vm, k, bk) == Greater)
             }
-            "first" => best.is_none_or(|(bk, _)| key_cmp(vm, k, bk) == Less),
-            "last" => best.is_none_or(|(bk, _)| key_cmp(vm, k, bk) == Greater),
+            "first" => best.is_none_or(|(bk, _)| kcmp(vm, k, bk) == Less),
+            "last" => best.is_none_or(|(bk, _)| kcmp(vm, k, bk) == Greater),
             _ => false,
         };
         if take {
@@ -5942,7 +5993,8 @@ mod vector_tests {
 
 #[cfg(test)]
 mod park_drain_tests {
-    use crate::jdk::V;
+    use super::P_TREE_COMPARATOR;
+    use crate::jdk::{pseudo_set, V};
     use crate::Vm;
     use ovelo_dex::testdex::*;
 
@@ -6033,6 +6085,103 @@ mod park_drain_tests {
         );
         let three = crate::jdk::boxed_integer(&mut vm, 3);
         assert_eq!(minv.ok().flatten(), Some(Some(three)));
+    }
+
+    // TreeMap iteration must be in key order, not insertion order —
+    // keySet/entrySet/values previously exposed raw backing order for
+    // every TreeMap. And a constructor comparator must drive that
+    // order (and round-trip through comparator()) instead of being
+    // dropped.
+    #[test]
+    fn treemap_iteration_is_key_sorted_and_comparator_aware() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ltest/Cmp;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "compare",
+                ret: "I",
+                params: &["Ljava/lang/Object;", "Ljava/lang/Object;"],
+                is_virtual: true,
+                regs: 4,
+                ins: 3,
+                outs: 0,
+                insns: vec![0x1312, 0x030f], // constant +1
+                tries: vec![],
+                lits: &[],
+            }],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let cmp = vm.instantiate("Ltest/Cmp;").expect("comparator class");
+
+        let insert = |vm: &mut Vm, map: V, keys: [i32; 3]| {
+            for k in keys {
+                let key = crate::jdk::boxed_integer(vm, k);
+                let _ = crate::jdk::call(
+                    vm,
+                    "Ljava/util/TreeMap;",
+                    "put",
+                    "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;",
+                    &[map, key, key],
+                );
+            }
+        };
+        let keyset_order = |vm: &mut Vm, map: V| -> Vec<i32> {
+            let ks = crate::jdk::call(
+                vm,
+                "Ljava/util/TreeMap;",
+                "keySet",
+                "()Ljava/util/Set;",
+                &[map],
+            );
+            let Some(Some(V::Ref(kh))) = ks.ok().flatten() else {
+                return vec![];
+            };
+            match vm.heap.get(kh) {
+                Some(crate::value::Obj::Host {
+                    state: crate::value::HostState::List(items),
+                    ..
+                }) => items
+                    .iter()
+                    .map(|v| match v {
+                        V::Ref(rh) => match crate::jdk::slot_of(vm, *rh) {
+                            Some(V::I32(i)) => i,
+                            _ => -1,
+                        },
+                        V::I32(i) => *i,
+                        _ => -1,
+                    })
+                    .collect(),
+                _ => vec![],
+            }
+        };
+
+        // natural TreeMap: insert 2,1,3 — iteration must be 1,2,3
+        let plain = V::Ref(vm.alloc_host("Ljava/util/TreeMap;", crate::value::HostState::Map(vec![])));
+        insert(&mut vm, plain, [2, 1, 3]);
+        assert_eq!(keyset_order(&mut vm, plain), vec![1, 2, 3]);
+
+        // comparator TreeMap: constant +1 never swaps — insertion order
+        // 2,1,3 is preserved, observably different from natural
+        let custom = V::Ref(vm.alloc_host("Ljava/util/TreeMap;", crate::value::HostState::Map(vec![])));
+        if let V::Ref(ch) = custom {
+            pseudo_set(&mut vm, ch, P_TREE_COMPARATOR, V::Ref(cmp));
+        }
+        insert(&mut vm, custom, [2, 1, 3]);
+        assert_eq!(keyset_order(&mut vm, custom), vec![2, 1, 3]);
+
+        // comparator() round-trips the stored comparator
+        let back = crate::jdk::call(
+            &mut vm,
+            "Ljava/util/TreeMap;",
+            "comparator",
+            "()Ljava/util/Comparator;",
+            &[custom],
+        );
+        assert_eq!(back.ok().flatten(), Some(Some(V::Ref(cmp))));
     }
 
     #[test]
