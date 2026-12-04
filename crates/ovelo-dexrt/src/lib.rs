@@ -4031,7 +4031,7 @@ impl Vm {
         // the show-time measure cannot see real sizes, so re-layout
         // these windows periodically as composition settles.
         self.fullwindow_dialog_tick = self.fullwindow_dialog_tick.wrapping_add(1);
-        if self.fullwindow_dialog_tick % 15 == 0 {
+        if self.fullwindow_dialog_tick % 15 == 0 && std::env::var("OVELO_NO_RELAYOUT").is_err() {
             let pairs = self.fullwindow_dialogs.clone();
             for (dialog, root) in pairs {
                 jdk::view::layout_dialog_root_pub(self, dialog, root);
