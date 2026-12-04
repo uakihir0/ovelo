@@ -7294,8 +7294,25 @@ pub(crate) fn call(
                 _ => None,
             };
             if crate::dbg_flag("OVELO_TINTDBG") {
+                let argkind = match args.get(1) {
+                    Some(V::Ref(ch)) if *ch != 0 => match vm.heap().get(*ch) {
+                        Some(crate::Obj::Host { state, .. }) => format!("host:{state:?}"),
+                        Some(crate::Obj::Instance { .. }) => {
+                            format!("dexinst:{}", vm.dbg_class_of(*ch))
+                        }
+                        other => format!("other:{other:?}"),
+                    },
+                    _ => "null".to_string(),
+                };
+                let caller = vm
+                    .describe_stack()
+                    .into_iter()
+                    .rev()
+                    .take(3)
+                    .collect::<Vec<_>>()
+                    .join(" <- ");
                 eprintln!(
-                    "[tintdbg] setBackgroundTintList h{this} id={:#x} color={color:?}",
+                    "[tintdbg] setBackgroundTintList h{this} id={:#x} color={color:?} arg={argkind} caller={caller}",
                     view_id(vm, this)
                 );
             }
