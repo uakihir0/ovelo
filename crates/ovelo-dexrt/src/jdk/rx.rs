@@ -578,6 +578,28 @@ impl Rx {
         })
     }
 
+    /// Compile with a process-wide cache — matcher operations used to
+    /// recompile the same pattern on every find/matches call (130k+
+    /// compiles per second in parser loops). Errors are cached too:
+    /// uncompilable patterns stay uncompilable.
+    pub(crate) fn compile_cached(pat: &str) -> Option<std::sync::Arc<Rx>> {
+        use std::sync::{Arc, Mutex, OnceLock};
+        static CACHE: OnceLock<Mutex<hashbrown::HashMap<String, Option<Arc<Rx>>>>> =
+            OnceLock::new();
+        let cache = CACHE.get_or_init(|| Mutex::new(hashbrown::HashMap::new()));
+        if let Some(hit) = cache.lock().unwrap().get(pat) {
+            return hit.clone();
+        }
+        let compiled = Self::compile(pat).ok().map(Arc::new);
+        let mut guard = cache.lock().unwrap();
+        // crude bound: drop everything when large — patterns are few.
+        if guard.len() > 512 {
+            guard.clear();
+        }
+        guard.insert(pat.to_string(), compiled.clone());
+        compiled
+    }
+
     pub(crate) fn ngroups(&self) -> usize {
         self.nslots / 2 - 1
     }
@@ -748,7 +770,7 @@ impl Rx {
 pub(crate) fn regex_split(pat: &str, text: &str, limit: i32) -> Vec<String> {
     let chars: Vec<char> = text.chars().collect();
     let n = chars.len();
-    let Ok(rx) = Rx::compile(pat) else {
+    let Some(rx) = Rx::compile_cached(pat) else {
         return vec![text.to_string()];
     };
     let mut out: Vec<String> = Vec::new();
@@ -780,9 +802,9 @@ pub(crate) fn regex_split(pat: &str, text: &str, limit: i32) -> Vec<String> {
 /// `Pattern.matches(pat, text)` — full-input match.
 pub(crate) fn full_match(pat: &str, text: &str) -> bool {
     let t: Vec<char> = text.chars().collect();
-    match Rx::compile(pat) {
-        Ok(rx) => rx.matches(&t, 0, t.len()).is_some(),
-        Err(_) => pat == text,
+    match Rx::compile_cached(pat) {
+        Some(rx) => rx.matches(&t, 0, t.len()).is_some(),
+        None => pat == text,
     }
 }
 
