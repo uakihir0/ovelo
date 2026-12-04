@@ -18614,6 +18614,9 @@ fn dialog_root_for_view(vm: &Vm, view: u32) -> Option<(u32, u32)> {
 }
 
 fn layout_dialog_root(vm: &mut Vm, dialog: u32, root: u32) {
+    if std::env::var("OVELO_POPDBG").is_ok() {
+        eprintln!("[popdbg] layout_dialog_root dialog={dialog} root={root}");
+    }
     let content = match pseudo_get(vm, root, P_DIALOG_CONTENT) {
         Some(V::Ref(h)) if h != 0 => h,
         _ => root,
@@ -18623,6 +18626,18 @@ fn layout_dialog_root(vm: &mut Vm, dialog: u32, root: u32) {
     if parent == 0 {
         return;
     }
+    // Attach before measuring: Compose content measured while detached
+    // resolves no windowRecomposer and the failed first composition
+    // poisons the view permanently — the dialog then measures to its
+    // padding alone (an invisible 8x20 panel).
+    if let Some(V::Ref(old_parent)) = pseudo_get(vm, root, P_PARENT) {
+        if old_parent != 0 {
+            detach(vm, old_parent, V::Ref(root), false);
+        }
+    }
+    attach_at(vm, parent, V::Ref(root), None, false, None);
+    vm.view_roots.retain(|r| *r != root);
+    vm.view_roots.push(root);
     let (ww, wh) = vm.window_size;
     let max_width = (ww - 32).clamp(240, 680).min(ww);
     let max_height = (wh * 3 / 5).clamp(160, 460).min(wh);
@@ -18631,12 +18646,13 @@ fn layout_dialog_root(vm: &mut Vm, dialog: u32, root: u32) {
     let _ = vm.call_virtual(root, "measure", &[V::I32(spec_w), V::I32(spec_h)]);
     let measured_w = pint(vm, root, P_MEAS_W) & 0x00ff_ffff;
     let measured_h = pint(vm, root, P_MEAS_H) & 0x00ff_ffff;
-    let width = if measured_w > 0 {
+    let degenerate = measured_w <= 16 && measured_h <= 32;
+    let width = if measured_w > 0 && !degenerate {
         measured_w.min(max_width)
     } else {
         max_width
     };
-    let height = if measured_h > 0 {
+    let height = if measured_h > 0 && !degenerate {
         measured_h.min(max_height)
     } else {
         max_height
@@ -18671,19 +18687,14 @@ fn layout_dialog_root(vm: &mut Vm, dialog: u32, root: u32) {
             &[V::I32(0), V::I32(0), V::I32(cw), V::I32(ch)],
         );
     }
+    if std::env::var("OVELO_POPDBG").is_ok() {
+        eprintln!("[popdbg] dialog layout ww={ww} wh={wh} measured_w={measured_w} measured_h={measured_h} width={width} height={height}");
+    }
     let x = ((ww - width) / 2).max(0);
     let y = ((wh - height) / 2).max(0);
     let pl = pint(vm, parent, P_LEFT);
     let pt = pint(vm, parent, P_TOP);
     frame_set(vm, root, x - pl, y - pt, x - pl + width, y - pt + height);
-    if let Some(V::Ref(old_parent)) = pseudo_get(vm, root, P_PARENT) {
-        if old_parent != 0 {
-            detach(vm, old_parent, V::Ref(root), false);
-        }
-    }
-    attach_at(vm, parent, V::Ref(root), None, false, None);
-    vm.view_roots.retain(|r| *r != root);
-    vm.view_roots.push(root);
     pseudo_set(vm, root, P_POPUP_ROOT, V::Ref(dialog));
     pseudo_set(vm, dialog, P_POPUP_ROOT, V::Ref(root));
     mark_layout_requested(vm, root);
@@ -18950,6 +18961,9 @@ pub(crate) fn picker_dialog_call(
 }
 
 pub(crate) fn dialog_set_content(vm: &mut Vm, dialog: u32, value: V) {
+    if std::env::var("OVELO_POPDBG").is_ok() {
+        eprintln!("[popdbg] dialog_set_content h{dialog} v={value:?}");
+    }
     let content = match value {
         V::I32(id) if id > 0 => {
             let ctx = pseudo_get(vm, dialog, P_CONTEXT).unwrap_or(V::Ref(0));
@@ -18968,6 +18982,9 @@ pub(crate) fn dialog_set_title(vm: &mut Vm, dialog: u32, value: V) {
 }
 
 pub(crate) fn dialog_show(vm: &mut Vm, dialog: u32) {
+    if std::env::var("OVELO_POPDBG").is_ok() {
+        eprintln!("[popdbg] dialog_show h{dialog}");
+    }
     // AOSP Dialog.show() performs the lazy onCreate(Bundle) lifecycle the
     // first time a dialog becomes visible. Custom Dialog subclasses inflate
     // their content there, so without this they scan as empty overlays.
