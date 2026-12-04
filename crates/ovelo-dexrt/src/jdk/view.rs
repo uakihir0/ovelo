@@ -377,6 +377,9 @@ const P_ME_DOWN_TIME: u32 = u32::MAX - 60;
 const P_ME_EVENT_TIME: u32 = u32::MAX - 61;
 const P_ME_RAWX: u32 = u32::MAX - 62;
 const P_ME_RAWY: u32 = u32::MAX - 63;
+const P_VT_SAMPLES: u32 = u32::MAX - 1401;
+const P_VT_VX: u32 = u32::MAX - 1402;
+const P_VT_VY: u32 = u32::MAX - 1403;
 
 /// Lazily mint a per-view `ViewTreeObserver` — guests register
 /// `OnGlobalLayoutListener`s on it; `fire_global_layout` (called from
@@ -3840,6 +3843,91 @@ pub(crate) fn call(
         }
         // ---------- MotionEvent ----------
         "<init>" if class == "Landroid/view/MotionEvent;" || class == "Landroid/view/KeyEvent;" => {
+            Some(None)
+        }
+        // ---------- VelocityTracker ----------
+        // Real sample tracking + finite-difference velocity: the bare
+        // stub made every velocity zero, killing fling detection and
+        // velocity-gated swipe gestures (top of the post-#487 stub
+        // census — 70 addMovement hits in one counter session).
+        "obtain" if class == "Landroid/view/VelocityTracker;" => {
+            let h = vm.alloc_host("Landroid/view/VelocityTracker;", HostState::Empty);
+            Some(Some(V::Ref(h)))
+        }
+        "<init>" if class == "Landroid/view/VelocityTracker;" => Some(None),
+        "addMovement" if class == "Landroid/view/VelocityTracker;" => {
+            if let Some(V::Ref(ev)) = args.get(1).copied() {
+                let x = pseudo_get(vm, ev, P_ME_X).unwrap_or(V::F32(0.0));
+                let y = pseudo_get(vm, ev, P_ME_Y).unwrap_or(V::F32(0.0));
+                let t = pseudo_get(vm, ev, P_ME_EVENT_TIME).unwrap_or(V::I64(now_ms()));
+                let arr = match pseudo_get(vm, this, P_VT_SAMPLES) {
+                    Some(V::Ref(a)) if a != 0 => a,
+                    _ => {
+                        let a = vm.heap.alloc(Obj::Array {
+                            elem: "F".to_string(),
+                            data: Vec::new(),
+                        });
+                        pseudo_set(vm, this, P_VT_SAMPLES, V::Ref(a));
+                        a
+                    }
+                };
+                if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(arr) {
+                    data.push(x);
+                    data.push(y);
+                    data.push(t);
+                    // keep the newest 20 triples
+                    while data.len() > 60 {
+                        data.drain(0..3);
+                    }
+                }
+            }
+            Some(None)
+        }
+        "computeVelocity" if class == "Landroid/view/VelocityTracker;" => {
+            let units = f64v(args.get(1).copied().unwrap_or(V::I32(1000)));
+            let maxv = args.get(2).map(|v| f64v(*v)).unwrap_or(f64::MAX);
+            let mut vx = 0f64;
+            let mut vy = 0f64;
+            if let Some(V::Ref(arr)) = pseudo_get(vm, this, P_VT_SAMPLES) {
+                if let Some(Obj::Array { data, .. }) = vm.heap.get(arr) {
+                    if data.len() >= 6 {
+                        // window: samples within 100ms of the newest
+                        let n = data.len();
+                        let newest_t = i64v(data[n - 1]);
+                        let mut first = 0usize;
+                        for i in (0..n / 3).rev() {
+                            if newest_t - i64v(data[i * 3 + 2]) > 100 {
+                                first = (i + 1).min(n / 3 - 1);
+                                break;
+                            }
+                        }
+                        let li = n / 3 - 1;
+                        let dt = (i64v(data[li * 3 + 2]) - i64v(data[first * 3 + 2])) as f64;
+                        if dt > 0.0 {
+                            vx = (f64v(data[li * 3]) - f64v(data[first * 3])) / dt * units;
+                            vy = (f64v(data[li * 3 + 1]) - f64v(data[first * 3 + 1])) / dt * units;
+                            vx = vx.clamp(-maxv, maxv);
+                            vy = vy.clamp(-maxv, maxv);
+                        }
+                    }
+                }
+            }
+            pseudo_set(vm, this, P_VT_VX, V::F32(vx as f32));
+            pseudo_set(vm, this, P_VT_VY, V::F32(vy as f32));
+            Some(None)
+        }
+        "getXVelocity" | "getYVelocity" if class == "Landroid/view/VelocityTracker;" => {
+            let key = if name == "getXVelocity" { P_VT_VX } else { P_VT_VY };
+            Some(Some(pseudo_get(vm, this, key).unwrap_or(V::F32(0.0))))
+        }
+        "clear" | "recycle" if class == "Landroid/view/VelocityTracker;" => {
+            if let Some(V::Ref(arr)) = pseudo_get(vm, this, P_VT_SAMPLES) {
+                if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(arr) {
+                    data.clear();
+                }
+            }
+            pseudo_set(vm, this, P_VT_VX, V::F32(0.0));
+            pseudo_set(vm, this, P_VT_VY, V::F32(0.0));
             Some(None)
         }
         // ---------- KeyEvent ----------
@@ -18952,6 +19040,95 @@ mod tests {
         if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(arr) {
             data.push(V::Ref(child));
         }
+    }
+
+    // Regression for the VelocityTracker implementation: real sample
+    // tracking + finite-difference velocity. The bare stub answered zero
+    // velocity always, killing fling detection and velocity-gated swipe
+    // gestures — it was the top of the post-#487 true-stub census
+    // (70 addMovement hits in a single counter session).
+    #[test]
+    fn velocity_tracker_computes_real_velocity() {
+        let mut vm = test_vm();
+        let tracker = match call(
+            &mut vm,
+            "Landroid/view/VelocityTracker;",
+            "obtain",
+            "()Landroid/view/VelocityTracker;",
+            &[],
+        ) {
+            Ok(Some(Some(V::Ref(h)))) if h != 0 => h,
+            _ => panic!("obtain must return a tracker"),
+        };
+        // three samples moving upward 100px in 50ms → vy = -2000 px/s
+        // (upward is negative y in Android coords)
+        let mk = |vm: &mut Vm, x: f32, y: f32, t: i64| -> u32 {
+            let ev = vm.alloc_host("Landroid/view/MotionEvent;", HostState::Empty);
+            pseudo_set(vm, ev, P_ME_X, V::F32(x));
+            pseudo_set(vm, ev, P_ME_Y, V::F32(y));
+            pseudo_set(vm, ev, P_ME_EVENT_TIME, V::I64(t));
+            ev
+        };
+        let e1 = mk(&mut vm, 50.0, 300.0, 1000);
+        let e2 = mk(&mut vm, 50.0, 250.0, 1025);
+        let e3 = mk(&mut vm, 50.0, 200.0, 1050);
+        for ev in [e1, e2, e3] {
+            call(
+                &mut vm,
+                "Landroid/view/VelocityTracker;",
+                "addMovement",
+                "(Landroid/view/MotionEvent;)V",
+                &[V::Ref(tracker), V::Ref(ev)],
+            )
+            .ok();
+        }
+        call(
+            &mut vm,
+            "Landroid/view/VelocityTracker;",
+            "computeVelocity",
+            "(I)V",
+            &[V::Ref(tracker), V::I32(1000)],
+        )
+        .ok();
+        let vy = match call(
+            &mut vm,
+            "Landroid/view/VelocityTracker;",
+            "getYVelocity",
+            "()F",
+            &[V::Ref(tracker)],
+        ) {
+            Ok(Some(Some(V::F32(v)))) => v,
+            _ => panic!("getYVelocity must answer"),
+        };
+        assert!(
+            (vy - -2000.0).abs() < 1.0,
+            "100px upward in 50ms must be -2000 px/s, got {vy}"
+        );
+        let vx = match call(
+            &mut vm,
+            "Landroid/view/VelocityTracker;",
+            "getXVelocity",
+            "()F",
+            &[V::Ref(tracker)],
+        ) {
+            Ok(Some(Some(V::F32(v)))) => v,
+            _ => panic!("getXVelocity must answer"),
+        };
+        assert!(vx.abs() < 0.01, "no horizontal motion, got {vx}");
+        // clear resets
+        call(
+            &mut vm,
+            "Landroid/view/VelocityTracker;",
+            "clear",
+            "()V",
+            &[V::Ref(tracker)],
+        )
+        .ok();
+        assert_eq!(
+            pseudo_get(&vm, tracker, P_VT_VY),
+            Some(V::F32(0.0)),
+            "clear must zero the velocity"
+        );
     }
 
     #[test]
