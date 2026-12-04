@@ -7440,6 +7440,43 @@ impl Vm {
                         return self.call_builtin(midx, &args, true);
                     }
                 };
+                // Host-materialized dialogs: the androidx AlertDialog dex
+                // override of getButton reads AlertController fields that
+                // never exist on host-allocated dialogs (the dex ctor never
+                // runs), answering null and killing validation rewiring
+                // (keepassdx onShow NPE). The host synthesis owns the panel
+                // buttons, so the host lookup must win here — inside the
+                // interpreter's virtual dispatch, not only in call_virtual.
+                if crate::dbg_flag("OVELO_FRAGDBG") {
+                    if let Ok(ms) = self.method_sig(rl.midx) {
+                        if ms.1 == "getButton" {
+                            let kind = match self.heap.get(recv) {
+                                Some(Obj::Host { .. }) => "host",
+                                Some(Obj::Instance { .. }) => "instance",
+                                _ => "other",
+                            };
+                            let has_panel = jdk::pseudo_get(self, recv, jdk::view::P_DIALOG_PANEL).is_some();
+                            eprintln!("[fragdbg] getButton dex-dispatch recv h{recv} kind={kind} class={} panel={has_panel}", ms.0);
+                        }
+                    }
+                }
+                if matches!(self.heap.get(recv), Some(Obj::Host { .. })) {
+                    if let Ok(ms) = self.method_sig(rl.midx) {
+                        if ms.1 == "getButton"
+                            && ms.0.contains("AlertDialog")
+                            && (jdk::pseudo_get(self, recv, jdk::view::P_DIALOG_PANEL).is_some()
+                                || jdk::pseudo_get(self, recv, jdk::view::P_POPUP_ROOT).is_some())
+                        {
+                            let which = args.get(1).map(|v| jdk::i32v(*v)).unwrap_or(0);
+                            if crate::dbg_flag("OVELO_FRAGDBG") {
+                                eprintln!("[fragdbg] getButton intercepted host-side recv h{recv} which{which}");
+                            }
+                            return Ok(Some(V::Ref(jdk::view::dialog_button_ref(
+                                self, recv, which,
+                            ))));
+                        }
+                    }
+                }
                 if crate::dbg_flag("OVELO_IRESDBG") {
                     if let Ok(ms) = self.method_sig(midx) {
                         if ms.1 == "getWidth" || ms.1 == "getHeight" {
