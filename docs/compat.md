@@ -3889,3 +3889,33 @@ pre-rows, so this is weakest).
 NEXT DECISIVE PROBE: inspect the actual list argument at the post-row State
 copy sites — non-empty list refutes (1); empty confirms the filter/transform
 layer. Field-trace or constructor-argument capture on State.<init>/copy.
+
+## cont.48 — SMOKING GUN: StateFlow.collect cancelled ×32 in one boot — collection churn confirmed by exception trace
+
+TRACE_THROW run (no filter): ×32 JobCancellationException
+"StandaloneCoroutine was cancelled" thrown inside
+`kotlinx.coroutines.flow.StateFlowImpl.collect`, dispatched through
+`AndroidUiDispatcher.performTrampolineDispatch` — the UI-layer flow
+collections are being torn down and restarted dozens of times in a single
+boot. (×12 AbortFlowException are benign flow-control from first().)
+
+A stable screen should collect once and stay subscribed. ×32 cancellations
+is collection churn — the collectAsState/subscription layer never
+stabilizes. This reframes the end-to-end picture: the data pipeline is
+healthy (rows read, entities built, emission propagates, state updates
+fire) but the UI-side collection is torn down before/around each emission,
+so emissions never land in a live collector long enough to bridge into
+compose snapshot state — entities discarded, zero post-row recomposition.
+
+Open causality question: churn-cause vs churn-symptom — does composition
+churn re-launch collections (recomposition instability upstream), or do
+collection cancellations trigger recomposition attempts that re-subscribe.
+The ×4 post-row State updates with zero recomposition suggest the state
+writes never reach a live compose observer at all.
+
+Next probes: (1) timing distribution of the 32 cancellations — clustered at
+boot or continuous (continuous = live churn; clustered = stabilization
+failure); (2) what coroutine scope owns the cancelled collectors —
+viewModelScope vs composition-scoped collectAsState; (3) why the final
+generation does not survive — the last cancellation's timing vs the last
+state update.
