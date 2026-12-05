@@ -1196,6 +1196,10 @@ pub(crate) fn call(
                     vm.sleep_until.insert(vm.cur_runnable, due_ms.max(0) as u64);
                     vm.park_waiters.insert(vm.cur_runnable);
                     if vm.cur_thread != 0 {
+                        if crate::dbg_flag("OVELO_DRAINDBG") {
+                            let cls = super::class_of(vm, V::Ref(vm.cur_thread));
+                            eprintln!("[parkreg] thread={} cls={cls} runnable={}", vm.cur_thread, vm.cur_runnable);
+                        }
                         vm.parked_thread_runnable
                             .insert(vm.cur_thread, vm.cur_runnable);
                     }

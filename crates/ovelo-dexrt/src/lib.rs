@@ -3357,7 +3357,14 @@ impl Vm {
         if let Some(r) = target {
             self.wake_runnable(r);
         } else if crate::dbg_flag("OVELO_DRAINDBG") {
-            eprintln!("[unpark] thread={thread} UNRESOLVED");
+            let cls = self.dbg_class_of(thread);
+            let parked: Vec<String> = self
+                .parked_thread_runnable
+                .keys()
+                .take(6)
+                .map(|t| format!("{}:{}", t, self.dbg_class_of(*t)))
+                .collect();
+            eprintln!("[unpark] thread={thread} cls={cls} UNRESOLVED parked=[{}]", parked.join(" "));
         }
         // Unknown targets (notably the main thread) are not parked in
         // this scheduler model. Waking every worker there turns each

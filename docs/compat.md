@@ -3219,3 +3219,36 @@ thread continuation that cannot survive main's no-coroutine execution.
 Both mechanisms are live candidates; discriminating them requires
 logging the Worker-class identity of unpark targets vs parked
 registrations — the instrumentation plan is recorded in cont. 22.
+
+## BREAKTHROUGH: uncaught NPE in the Room invalidation delivery chain (Dec 5 cont. 25)
+
+DRAINDBG with class-attributed unpark/parkreg logging (this commit)
+answers the identity question and surfaces the real chain death:
+
+1. Identity mystery solved: unpark target thread=228 is a PLAIN
+   `java/lang/Thread` — NOT a CoroutineScheduler$Worker. Parked
+   registrations are correctly keyed by Worker objects. So the
+   scheduler-internal unparks resolve fine; the UNRESOLVED wake targets
+   some plain-Thread waiter (runBlocking/future-get or main-ish), and
+   its loss is benign to the scheduler — the worker starvation model is
+   DEAD. Workers demonstrably scan and re-park continuously.
+
+2. The actual chain death — an uncaught NPE on the MAIN executor:
+   `iget Landroidx/room3/concurrent/FileLock;.lockChannel @002d` inside
+   `Landroidx/localbroadcastmanager/content/LocalBroadcastManager$1;
+   .handleMessage` — Room3's invalidation delivery path. The iget NPE
+   means the FileLock receiver reference itself is null: whatever was
+   supposed to initialize it never ran in this VM. The handler starts a
+   coroutine (AbstractCoroutine.start → resumeCancellableWithInternal)
+   which crashes at its first field read — before any suspension — so
+   the invalidation/emission pipeline never delivers. This is exactly
+   the chain the tasks row query depends on: Room invalidation tracker
+   → flow emission → collection → the query never re-issues/completes.
+   The exception unwinds as dexrt.exception.uncaught and the whole
+   message execution dies silently.
+
+Next: rrdis the FileLock class + its initialization site in the dex —
+determine where the receiver reference should have been assigned
+(lazy init? a field of the tracker? a companion?) and why it is null
+here — constructor path never executed, a shimmed method stub that
+should have created it, or a static-init ordering gap.
