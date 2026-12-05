@@ -2653,6 +2653,8 @@ pub(crate) fn is_viewish(vm: &Vm, class: &str, args: &[V]) -> bool {
             | "Landroid/view/KeyEvent;"
             | "Landroid/view/GestureDetector;"
             | "Landroid/view/WindowManager;"
+            | "Landroid/view/WindowManagerImpl;"
+            | "Landroid/view/WindowManagerGlobal;"
             | "Landroid/view/Display;"
             | "Landroid/view/Display$Mode;"
             | "Landroid/view/SurfaceHolder;"
@@ -3422,6 +3424,9 @@ pub(crate) fn call(
         let desc = class_of(vm, V::Ref(this));
         is_adapter_notify_desc(vm, &desc)
     };
+    if crate::dbg_flag("OVELO_POPDBG") && (name == "addView" || name == "updateViewLayout") {
+        eprintln!("[popdbg] call {name} class={class} nargs={}", args.len());
+    }
     Ok(match name {
         // ArrayAdapter.createFromResource(context, textArrayResId, resource).
         // The framework implementation resolves the resource array and then
@@ -5312,6 +5317,9 @@ pub(crate) fn call(
                     // x/y in dex and updates them via updateViewLayout).
                     // Keep the params object on the root so the overlay
                     // positioning can honor them.
+                    if crate::dbg_flag("OVELO_POPDBG") {
+                        eprintln!("[popdbg] addView h{vh} lp_arg={:?}", args.get(2));
+                    }
                     if let Some(lp @ V::Ref(_)) = args.get(2).copied() {
                         pseudo_set(vm, vh, P_LP, lp);
                     }
@@ -7114,6 +7122,42 @@ pub(crate) fn call(
         }
         "getLeft" => Some(Some(V::I32(pint(vm, this, P_LEFT)))),
         "getTop" => Some(Some(V::I32(pint(vm, this, P_TOP)))),
+        "getLocationOnScreen" | "getLocationInWindow" => {
+            // Compose positions popups, tooltips and dropdown menus from
+            // the anchor's window coordinates — without these the array
+            // stays {0,0} and every overlay clusters at the top-left.
+            // Walk the parent chain accumulating frame offsets minus
+            // scroll, exactly as View does up to the root. (No window
+            // offset exists in ovelo — the surface IS the window — so
+            // both methods compute the same value.)
+            let mut x = 0i32;
+            let mut y = 0i32;
+            let mut cur = this;
+            let mut hops = 0;
+            while cur != 0 && hops < 200 {
+                x += pint(vm, cur, P_LEFT) - pint(vm, cur, P_SCROLL_X);
+                y += pint(vm, cur, P_TOP) - pint(vm, cur, P_SCROLL_Y);
+                hops += 1;
+                match pseudo_get(vm, cur, P_PARENT) {
+                    Some(V::Ref(p)) if p != 0 && p != cur => cur = p,
+                    _ => break,
+                }
+            }
+            if let Some(V::Ref(arr)) = args.get(1).copied() {
+                if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(arr) {
+                    if !data.is_empty() {
+                        data[0] = V::I32(x);
+                    }
+                    if data.len() > 1 {
+                        data[1] = V::I32(y);
+                    }
+                }
+            }
+            if crate::dbg_flag("OVELO_POPDBG") {
+                eprintln!("[popdbg] {name} h{this} -> ({x},{y})");
+            }
+            Some(None)
+        }
         "getRight" => Some(Some(V::I32(pint(vm, this, P_RIGHT)))),
         "getBottom" => Some(Some(V::I32(pint(vm, this, P_BOTTOM)))),
         "setLeft" => {
@@ -10648,14 +10692,20 @@ pub fn lp_dims(vm: &Vm, lp: u32) -> (Option<i32>, Option<i32>) {
 pub fn popup_window_xy(vm: &Vm, root: u32) -> (i32, i32) {
     let lp = match pseudo_get(vm, root, P_LP) {
         Some(V::Ref(l)) if l != 0 => l,
-        _ => return (0, 0),
+        other => {
+            if crate::dbg_flag("OVELO_POPDBG") {
+                eprintln!("[popdbg] xy h{root} no lp: {other:?}");
+            }
+            return (0, 0);
+        }
     };
-    let x = lp_field(vm, lp, "x")
-        .and_then(|v| lp_px(vm, v))
-        .unwrap_or(0);
-    let y = lp_field(vm, lp, "y")
-        .and_then(|v| lp_px(vm, v))
-        .unwrap_or(0);
+    let xf = lp_field(vm, lp, "x");
+    let yf = lp_field(vm, lp, "y");
+    let x = xf.and_then(|v| lp_px(vm, v)).unwrap_or(0);
+    let y = yf.and_then(|v| lp_px(vm, v)).unwrap_or(0);
+    if std::env::var_os("OVELO_POPDBG").is_some() {
+        eprintln!("[popdbg] root={root} lp={lp} xf={xf:?} yf={yf:?} -> ({x},{y})");
+    }
     (x, y)
 }
 

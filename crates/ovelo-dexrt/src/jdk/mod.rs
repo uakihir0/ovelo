@@ -2465,6 +2465,9 @@ pub(crate) fn call(
     sig: &str,
     args: &[V],
 ) -> Rt<Option<Option<V>>> {
+    if crate::dbg_flag("OVELO_POPDBG") && name.contains("addView") {
+        eprintln!("[popdbg] jdk-entry {name} class={class}");
+    }
     // Desugared `j$.*` mirrors `java.*` — dispatch on the canonical name.
     let canon;
     let class = if class.starts_with("Lj$/") {
