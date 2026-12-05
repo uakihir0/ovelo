@@ -2138,3 +2138,45 @@ pass heartbeats). The picture changed materially — earlier inferences revised:
 Next probe: trace op emission inside dispatchDraw per layer — whether
 compose considers its layers clean (skips re-emitting) vs the layers
 never receive row content in the first place.
+
+## Compose measure/draw funnel quantified (2026-12-05, same day continued)
+
+mtrace on AndroidComposeView over 11s (tasks.org):
+
+```
+onRequestMeasure        493   <- the tree screams for measure continuously
+convertMeasureSpec       60
+onMeasure                30   <- host re-drive reaches the compose view
+scheduleMeasureAndLayout 16   <- scheduling rarely happens
+forceMeasureTheSubtree    5
+measureAndLayout          3   <- almost never executes
+onDraw/dispatchDraw       3   <- almost never draws
+```
+
+The funnel loss is at onRequestMeasure -> scheduleMeasureAndLayout (493:16)
+and schedule -> execute (16:3). Compose schedules measureAndLayout onto the
+frame/choreographer chain, which dies at t~2s (see prior entry) — hence the
+funnel. Everything downstream (zero-ops captures, stale 5-op cache) is
+consistent with measureAndLayout/dispatchDraw almost never executing.
+
+Additional facts:
+- NODEDUMP: the LayoutNode tree is RICH — 944 nodes, 840 with correct
+  non-zero sizes (360x640 full-screen chains). Composition+measure produce
+  a real tree. (Positions read as packed I64 zero everywhere — possibly a
+  dump-decoding artifact, do not over-trust.)
+- recompositionRunner lambda `<init>` fired 144x with exactly 1 Recomposer —
+  deeply abnormal; the runner coroutine appears to be re-constructed rather
+  than resumed, a broken-continuation signature worth investigating as the
+  possible root of the frame-chain death.
+- The capture path does NOT go through dex AndroidComposeView.dispatchDraw
+  (3 dex executions vs ~120 capture attempts/s); captures re-running every
+  frame with ops=0 for h6086/h95230 means either those views are not the
+  compose content view or the emission path used by the capture yields
+  nothing. Identify which view handle is the compose owner before deeper
+  draw-side analysis.
+
+Next probes: (1) Choreographer.postFrameCallback dex-side call count/timing
+vs host pushes — is compose still asking after t=2s? (2) the
+recompositionRunner re-construction — dump the resume path of a woken
+continuation: does invokeSuspend continue at the suspension label or restart
+the body? (3) identify which handles are the compose owner views.
