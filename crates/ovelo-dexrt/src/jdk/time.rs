@@ -124,6 +124,13 @@ pub(crate) fn zone_offset_ms(vm: &Vm, zone_h: u32, at_ms: i64) -> i64 {
         if let Some(off) = parse_gmt_id(id) {
             return off;
         }
+        // IANA ids resolve through the host's zoneinfo database —
+        // desugared j$/time providers build their entire ruleset from
+        // these offsets (Wikipedia's feed died on the unknown-zone
+        // throw when every id fell through to zero).
+        if let Some(off) = iana_offset_ms(id, at_ms) {
+            return off;
+        }
     }
     0
 }
@@ -159,9 +166,29 @@ pub(crate) fn tz_offset_for(vm: &Vm, obj_h: u32, at_ms: i64) -> i64 {
     host_tz_offset_ms(at_ms)
 }
 
+/// The host default zone's IANA id ("Asia/Tokyo"), resolved from the
+/// /etc/localtime symlink; falls back to the abbreviation-based id.
+fn host_zone_iana_id() -> String {
+    use std::sync::OnceLock;
+    static ID: OnceLock<String> = OnceLock::new();
+    ID.get_or_init(|| {
+        if let Ok(target) = std::fs::read_link("/etc/localtime") {
+            let t = target.to_string_lossy();
+            if let Some(rel) = t.strip_prefix("/usr/share/zoneinfo/") {
+                return rel.to_string();
+            }
+            if let Some(rel) = t.strip_prefix("/var/db/timezone/zoneinfo/") {
+                return rel.to_string();
+            }
+        }
+        host_tz_id(now_ms())
+    })
+    .clone()
+}
+
 /// Allocate the host-default TimeZone object.
 pub(crate) fn host_zone(vm: &mut Vm) -> V {
-    let id = host_tz_id(now_ms());
+    let id = host_zone_iana_id();
     let z = host(vm, "Ljava/util/TimeZone;", HostState::StrBuf(id));
     if let V::Ref(zh) = z {
         pseudo_set(vm, zh, P_TZ_HOST, V::I32(1));
@@ -706,7 +733,15 @@ fn timezone_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
                     "Ljava/util/TimeZone;",
                     HostState::StrBuf(id),
                 )))
-            } else if id == host_tz_id(now_ms()) {
+            } else if tzfile_load(&id).is_some() {
+                // Real IANA zone — the id must round-trip through getID
+                // or desugar's provider rejects it as unknown.
+                Some(Some(host(
+                    vm,
+                    "Ljava/util/TimeZone;",
+                    HostState::StrBuf(id),
+                )))
+            } else if id == host_tz_id(now_ms()) || id == host_zone_iana_id() {
                 Some(Some(host_zone(vm)))
             } else {
                 Some(Some(host(
@@ -741,8 +776,8 @@ fn timezone_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
         "inDaylightTime" | "useDaylightTime" => Some(Some(V::I32(0))),
         "setID" | "setRawOffset" | "setDefault" => Some(None),
         "getAvailableIDs" => {
-            let u = jstr(vm, "UTC");
-            Some(Some(arr(vm, STRING, vec![u])))
+            let ids: Vec<V> = iana_zone_ids().iter().map(|z| jstr(vm, z)).collect();
+            Some(Some(arr(vm, STRING, ids)))
         }
         "clone" => Some(Some(args[0])),
         _ => None,
@@ -2578,4 +2613,205 @@ mod tests {
             }
         }
     }
+}
+
+// ---------------------------------------------------------------------
+// IANA tzdb via the host's compiled zoneinfo database (RFC 8536 tzfile).
+// macOS ships the full database at /usr/share/zoneinfo; desugared
+// `j$/time` zone providers resolve their entire ruleset through
+// java.util.TimeZone, so a real implementation here unlocks
+// ZoneId.systemDefault/of for every desugared app (Wikipedia's feed
+// pipeline died exactly on the unknown-zone throw).
+
+struct Tzfile {
+    /// Sorted transition instants (unix seconds) with the offset+dst
+    /// index they switch TO, plus the final type index used beyond the
+    /// last transition.
+    trans: Vec<(i64, u8)>,
+    /// (gmtoff seconds, isdst) per type.
+    types: Vec<(i32, bool)>,
+}
+
+fn tzfile_load(id: &str) -> Option<&'static Tzfile> {
+    use std::sync::OnceLock;
+    // Cache per-id in a global; negative lookups are cached too (the
+    // filesystem scan is the expensive part).
+    static CACHE: OnceLock<
+        std::sync::Mutex<std::collections::HashMap<String, Option<&'static Tzfile>>>,
+    > = OnceLock::new();
+    let cache = CACHE.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()));
+    if let Some(hit) = cache.lock().ok()?.get(id) {
+        return *hit;
+    }
+    let parsed = tzfile_parse(id).map(|t| &*Box::leak(Box::new(t)));
+    cache.lock().ok()?.insert(id.to_string(), parsed);
+    parsed
+}
+
+fn tzfile_parse(id: &str) -> Option<Tzfile> {
+    // Reject traversal and absolute paths — the id is guest input.
+    if id.is_empty() || id.starts_with('/') || id.split('/').any(|p| p == ".." || p.is_empty()) {
+        return None;
+    }
+    let path = format!("/usr/share/zoneinfo/{id}");
+    let data = std::fs::read(&path).ok()?;
+    if data.len() < 44 || &data[0..4] != b"TZif" {
+        return None;
+    }
+    let ver = data[4];
+    let rd32 =
+        |o: usize| -> u32 { u32::from_be_bytes([data[o], data[o + 1], data[o + 2], data[o + 3]]) };
+    // counts: isutc isstd leap time type char
+    let timecnt = rd32(24) as usize;
+    let typecnt = rd32(28) as usize;
+    let charcnt = rd32(32) as usize;
+    if typecnt == 0 {
+        return None;
+    }
+    let mut typecnt = typecnt;
+    let (timecnt, mut off, is64) = if ver >= b'2' {
+        // Skip the v1 block: 44 header + per-count sizes (leaps count
+        // from rd32(16), std/utc indicators follow).
+        let leapcnt = rd32(16) as usize;
+        let stdcnt = rd32(12) as usize;
+        let utccnt = rd32(8) as usize;
+        let v1 = 44 + timecnt * 5 + typecnt * 6 + charcnt + leapcnt * 4 + stdcnt + utccnt;
+        // v2 header at v1: same layout, then 64-bit data — counts are
+        // re-read from the second header.
+        if data.len() < v1 + 44 || &data[v1..v1 + 4] != b"TZif" {
+            return None;
+        }
+        let rd32b = |o: usize| -> u32 {
+            u32::from_be_bytes([data[o], data[o + 1], data[o + 2], data[o + 3]])
+        };
+        let tc = rd32b(v1 + 24) as usize;
+        typecnt = rd32b(v1 + 28) as usize;
+        (tc, v1 + 44, true)
+    } else {
+        (timecnt, 44, false)
+    };
+    let mut trans = Vec::with_capacity(timecnt);
+    let mut o = off;
+    for _ in 0..timecnt {
+        let t = if is64 {
+            let v = i64::from_be_bytes(data[o..o + 8].try_into().ok()?);
+            o += 8;
+            v
+        } else {
+            let v = i32::from_be_bytes(data[o..o + 4].try_into().ok()?) as i64;
+            o += 4;
+            v
+        };
+        trans.push((t, 0u8));
+        let _ = off;
+    }
+    let idx_start = o;
+    for i in 0..timecnt {
+        trans[i].1 = data[idx_start + i];
+    }
+    o = idx_start + timecnt;
+    let mut types = Vec::with_capacity(typecnt);
+    for _ in 0..typecnt {
+        let gmtoff = i32::from_be_bytes(data[o..o + 4].try_into().ok()?);
+        let isdst = data[o + 4] != 0;
+        types.push((gmtoff, isdst));
+        o += 6;
+    }
+    Some(Tzfile { trans, types })
+}
+
+/// Offset in milliseconds for an IANA zone id at a unix-ms instant,
+/// from the host zoneinfo database. None when the id is unknown.
+fn iana_offset_ms(id: &str, at_ms: i64) -> Option<i64> {
+    let tz = tzfile_load(id)?;
+    if tz.types.is_empty() {
+        return None;
+    }
+    let secs = at_ms.div_euclid(1000);
+    let ti = match tz.trans.binary_search_by(|(t, _)| t.cmp(&secs)) {
+        Ok(i) => i,
+        Err(0) => {
+            // Before the first transition: type 0 (tzfile convention).
+            return Some(tz.types[0].0 as i64 * 1000);
+        }
+        Err(i) => i - 1,
+    };
+    let ty = tz.trans[ti].1 as usize;
+    let (off, _) = tz.types.get(ty).copied()?;
+    Some(off as i64 * 1000)
+}
+
+/// Whether the zone observes DST at the instant (for inDaylightTime).
+#[allow(dead_code)]
+fn iana_is_dst(id: &str, at_ms: i64) -> Option<bool> {
+    let tz = tzfile_load(id)?;
+    let secs = at_ms.div_euclid(1000);
+    let ti = match tz.trans.binary_search_by(|(t, _)| t.cmp(&secs)) {
+        Ok(i) => i,
+        Err(0) => return Some(tz.types.first().map(|(_, d)| *d).unwrap_or(false)),
+        Err(i) => i - 1,
+    };
+    let ty = tz.trans[ti].1 as usize;
+    tz.types.get(ty).map(|(_, d)| *d)
+}
+
+/// Enumerate the host zoneinfo database's zone ids (relative paths),
+/// skipping metadata files and the posix/right duplicates.
+fn iana_zone_ids() -> &'static Vec<String> {
+    use std::sync::OnceLock;
+    static IDS: OnceLock<Vec<String>> = OnceLock::new();
+    IDS.get_or_init(|| {
+        let mut out = Vec::new();
+        fn walk(base: &std::path::Path, dir: &std::path::Path, out: &mut Vec<String>) {
+            let Ok(entries) = std::fs::read_dir(dir) else {
+                return;
+            };
+            for e in entries.flatten() {
+                let p = e.path();
+                let name = e.file_name().to_string_lossy().into_owned();
+                if name.starts_with('.') || name.starts_with('+') {
+                    continue;
+                }
+                if p.is_dir() {
+                    if name == "posix" || name == "right" {
+                        continue;
+                    }
+                    walk(base, &p, out);
+                } else if p.is_file() {
+                    if let Ok(rel) = p.strip_prefix(base) {
+                        let r = rel.to_string_lossy().into_owned();
+                        // Metadata files at the root aren't zones.
+                        if !r.contains('/')
+                            && !matches!(
+                                r.as_str(),
+                                "UTC"
+                                    | "GMT"
+                                    | "EST"
+                                    | "MST"
+                                    | "HST"
+                                    | "EST5EDT"
+                                    | "CST6CDT"
+                                    | "MST7MDT"
+                                    | "PST8PDT"
+                                    | "CET"
+                                    | "EET"
+                                    | "MET"
+                                    | "WET"
+                                    | "Zulu"
+                                    | "Universal"
+                                    | "Greenwich"
+                            )
+                        {
+                            continue;
+                        }
+                        out.push(r);
+                    }
+                }
+            }
+        }
+        let base = std::path::Path::new("/usr/share/zoneinfo");
+        walk(base, base, &mut out);
+        out.sort();
+        out
+    })
 }
