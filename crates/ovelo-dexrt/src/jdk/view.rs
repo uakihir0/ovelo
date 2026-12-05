@@ -7856,7 +7856,20 @@ pub(crate) fn call(
                 _ => V::Ref(0),
             };
             if let (Some(cf), V::Ref(cv)) = (content_frame_of(vm, this), content) {
-                attach(vm, cf, V::Ref(cv));
+                // A `<merge>` root contributes no view of its own — real
+                // PhoneWindow inflates into the content frame with
+                // attachToRoot=true, splicing merge children directly.
+                // Attaching the skeleton wrapper instead breaks EXACTLY
+                // measure propagation: the wrapper defaults to
+                // wrap-content lp, so the whole subtree collapses to
+                // content size (diary's editor shrank to 208×208).
+                if cv != 0 && matches!(pseudo_get(vm, cv, P_MERGE), Some(V::I32(1))) {
+                    for k in children(vm, cv) {
+                        attach(vm, cf, k);
+                    }
+                } else {
+                    attach(vm, cf, V::Ref(cv));
+                }
                 // The renderer keys content off the owning Activity's
                 // P_CONTENT — mirror it there (the window's owner was
                 // stored on P_TARGET by window_of).
