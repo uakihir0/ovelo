@@ -1602,6 +1602,63 @@ fn java_mutf8_decode(bytes: &[u8]) -> String {
     String::from_utf16_lossy(&units)
 }
 
+/// Universal byte-array write to a stream that may be host-modeled or
+/// dex-implemented. `call_virtual_rt` resolves methods by scanning dex
+/// class defs — JDK host classes (GZIPOutputStream, FileOutputStream…)
+/// have no dex def, so host-to-host forwarding silently dropped every
+/// byte (the KDBX write chain: serializer output never reached gzip).
+/// Host receivers dispatch through stream_call directly; dex receivers
+/// get the write(byte[],int,int) override invoked virtually, which is
+/// what OutputStream.write(byte[]) delegates to in the real JDK.
+pub(crate) fn stream_write_bytes(vm: &mut Vm, out: u32, bytes: &[u8]) {
+    if out == 0 {
+        return;
+    }
+    let arr = byte_arr(vm, bytes);
+    // Host receivers dispatch through the owner-keyed io::call using the
+    // receiver's own desc — stream_call alone is the generic fallback and
+    // never reaches the gzip/cipher/digest arm family.
+    let host_desc = match vm.heap.get(out) {
+        Some(Obj::Host { desc, .. }) => Some(desc.clone()),
+        _ => None,
+    };
+    if let Some(desc) = host_desc {
+        let _ = call(vm, &desc, "write", "([B)V", &[V::Ref(out), arr]);
+        return;
+    }
+    if let Some(ci) = vm.heap.class_of(out) {
+        let len = bytes.len() as i32;
+        if let Ok(Some(midx)) = vm.find_method_on_chain_sig(ci, "write", &["[B", "I", "I"]) {
+            let _ = vm.invoke_pub(
+                midx,
+                vec![V::Ref(out), arr, V::I32(0), V::I32(len)],
+                crate::InvokeKind::Virtual,
+            );
+        }
+    }
+}
+
+/// Universal no-arg forward (flush/close) for host or dex streams —
+/// same resolution gap as stream_write_bytes.
+pub(crate) fn stream_forward0(vm: &mut Vm, out: u32, name: &str) {
+    if out == 0 {
+        return;
+    }
+    let host_desc = match vm.heap.get(out) {
+        Some(Obj::Host { desc, .. }) => Some(desc.clone()),
+        _ => None,
+    };
+    if let Some(desc) = host_desc {
+        let _ = call(vm, &desc, name, "()V", &[V::Ref(out)]);
+        return;
+    }
+    if let Some(ci) = vm.heap.class_of(out) {
+        if let Ok(Some(midx)) = vm.find_method_on_chain_sig(ci, name, &[]) {
+            let _ = vm.invoke_pub(midx, vec![V::Ref(out)], crate::InvokeKind::Virtual);
+        }
+    }
+}
+
 fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     let this = match args.first() {
         Some(&V::Ref(h)) => h,
@@ -8676,16 +8733,24 @@ fn cipher_stream_finish(vm: &mut Vm, this: u32) {
     if cipher == 0 || inner == 0 {
         return;
     }
+    // Idempotency: a second finish after the buffer drained would emit
+    // a padding-only block into the sink.
+    let empty = matches!(
+        vm.heap.get(cipher),
+        Some(Obj::Host { state: HostState::Cipher { buffer, .. }, .. }) if buffer.is_empty()
+    );
+    if empty {
+        return;
+    }
     // Finalize through the cipher's own doFinal arm so buffering stays in
     // one place.
     if let Ok(Some(Some(V::Ref(arr)))) = cipher_call(vm, "doFinal", &[V::Ref(cipher)]) {
         let bytes = array_bytes(vm, V::Ref(arr), 0, None);
         if !bytes.is_empty() {
-            let oa = byte_arr(vm, &bytes);
-            let _ = stream_call(vm, "write", &[V::Ref(inner), oa]);
+            stream_write_bytes(vm, inner, &bytes);
         }
     }
-    let _ = stream_call(vm, "flush", &[V::Ref(inner)]);
+    stream_forward0(vm, inner, "flush");
 }
 
 const P_STREAM_DIGEST: u32 = u32::MAX - 1018;
@@ -8796,7 +8861,11 @@ fn digest_stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V
 /// finalizes hashOfHeader from it; without the write-side feed the header
 /// hash is sha256(empty) and the payload write chain drops bytes through
 /// unresolved fallbacks.
-fn digest_output_stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+pub(crate) fn digest_output_stream_call(
+    vm: &mut Vm,
+    name: &str,
+    args: &[V],
+) -> Rt<Option<Option<V>>> {
     let this = match args.first() {
         Some(V::Ref(h)) => *h,
         _ => 0,
@@ -8842,13 +8911,18 @@ fn digest_output_stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<O
                     }
                 }
             }
-            // Forward in the same shape the caller used.
-            let fwd: Vec<V> = if args.len() == 2 && matches!(args.get(1), Some(V::I32(_))) {
-                vec![args[1]]
+            // Forward in the same shape the caller used — through the
+            // universal host/dex write path (call_virtual_rt resolves by
+            // dex class defs and drops host-receiver writes).
+            let inner_h = inner;
+            let bytes2: Vec<u8> = if args.len() == 2 && matches!(args.get(1), Some(V::I32(_))) {
+                vec![i32v(args[1]) as u8]
             } else {
-                args[1..].to_vec()
+                let off = args.get(2).map(|v| i32v(*v).max(0)).unwrap_or(0) as usize;
+                let len = args.get(3).map(|v| i32v(*v).max(0) as usize);
+                array_bytes(vm, args.get(1).copied().unwrap_or(V::Ref(0)), off, len)
             };
-            let _ = vm.call_virtual_rt(inner, "write", &fwd)?;
+            stream_write_bytes(vm, inner_h, &bytes2);
             None
         }
         "flush" | "close" => {
@@ -8856,7 +8930,7 @@ fn digest_output_stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<O
                 V::Ref(h) if h != 0 && h != this => Some(h),
                 _ => None,
             }) {
-                let _ = vm.call_virtual_rt(inner, name, &[])?;
+                stream_forward0(vm, inner, name);
             }
             None
         }
@@ -8871,7 +8945,7 @@ fn digest_output_stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<O
     }))
 }
 
-fn cipher_stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+pub(crate) fn cipher_stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     Ok(Some(match name {
         "<init>" => {
             if let Some(V::Ref(this)) = args.first() {
@@ -8965,18 +9039,29 @@ fn cipher_stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V
                 _ => 0,
             };
             // stream_finish writes pending ciphertext into the sink — an
-            // output-only operation; input streams close silently.
+            // output-only operation; input streams close silently. The
+            // stream object is dex-allocated (Obj::Instance) whenever its
+            // <init> only sets pseudo fields, so key on the class desc
+            // either way.
             let is_output = match vm.heap.get(this) {
                 Some(Obj::Host { desc, .. }) => desc == "Ljavax/crypto/CipherOutputStream;",
+                Some(Obj::Instance { class_idx, .. }) => vm
+                    .type_desc_of(*class_idx)
+                    .map(|d| d == "Ljavax/crypto/CipherOutputStream;")
+                    .unwrap_or(false),
                 _ => false,
             };
-            if is_output {
+            // Real CipherOutputStream: flush() only forwards — doFinal
+            // runs at close(). Finishing on flush corrupts the close
+            // cascade (dex HashedBlock close() calls flush() then
+            // close() — a second finish appends a padding-only block).
+            if is_output && name == "close" {
                 cipher_stream_finish(vm, this);
             }
             if name == "close" {
                 if let Some(V::Ref(inner)) = pseudo_get(vm, this, P_DATA) {
                     if inner != 0 {
-                        let _ = stream_call(vm, "close", &[V::Ref(inner)]);
+                        stream_forward0(vm, inner, "close");
                     }
                 }
             }
@@ -9620,7 +9705,7 @@ fn bytes_read(vm: &mut Vm, this: u32, args: &[V]) -> Option<V> {
 /// on close/finish. The KDBX write path chains xml -> gzip -> cipher ->
 /// file; without it the compressed content never existed. Buffering is
 /// correct for vault-sized payloads and matches the input side's shape.
-fn gzip_out_stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+pub(crate) fn gzip_out_stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     let this = match args.first() {
         Some(V::Ref(h)) => *h,
         _ => 0,
@@ -9706,8 +9791,7 @@ fn gzip_out_stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option
                         enc.finish().unwrap_or_default()
                     };
                     if !compressed.is_empty() {
-                        let arr = byte_arr(vm, &compressed);
-                        let _ = vm.call_virtual_rt(inner, "write", &[arr]);
+                        stream_write_bytes(vm, inner, &compressed);
                         if crate::dbg_flag("OVELO_CRYPTODBG") {
                             println!(
                                 "[cryptodbg] gzip output plain={} compressed={}",
@@ -9730,10 +9814,10 @@ fn gzip_out_stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option
                     );
                 }
                 if name == "flush" || name == "close" {
-                    let _ = vm.call_virtual_rt(inner, "flush", &[]);
+                    stream_forward0(vm, inner, "flush");
                 }
                 if name == "close" {
-                    let _ = vm.call_virtual_rt(inner, "close", &[]);
+                    stream_forward0(vm, inner, "close");
                 }
             }
             None
@@ -11787,6 +11871,107 @@ fn socket_factory_call(
         }
         _ => None,
     })
+}
+
+#[cfg(test)]
+mod stream_forward_tests {
+    use super::*;
+    use ovelo_dex::DexFile;
+
+    fn bare_vm() -> Vm {
+        let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        Vm::new(DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    // Regression for the KDBX write-side hole: host-initiated stream
+    // writes went through call_virtual_rt, which resolves methods by
+    // scanning dex class defs — JDK host classes have none, so every
+    // forwarded byte silently vanished (vault payload all zeros).
+    // stream_write_bytes must route host receivers through the
+    // owner-keyed io dispatch: gzip buffers plaintext, close compresses
+    // into the inner sink.
+    #[test]
+    fn stream_write_bytes_gzip_roundtrip_into_baos() {
+        let mut vm = bare_vm();
+        let sink = vm.alloc_host(
+            "Ljava/io/ByteArrayOutputStream;",
+            HostState::Bytes(std::rc::Rc::new(Vec::new()), 0),
+        );
+        let gz = vm.alloc_host("Ljava/util/zip/GZIPOutputStream;", HostState::Empty);
+        // init the gzip stream over the sink through the same arm the
+        // dex constructor dispatch hits.
+        let r = gzip_out_stream_call(&mut vm, "<init>", &[V::Ref(gz), V::Ref(sink)]);
+        assert!(matches!(r, Ok(Some(None))), "gzip init handled");
+        let payload = b"kdbx xml content repeated repeated repeated".to_vec();
+        stream_write_bytes(&mut vm, gz, &payload);
+        // plaintext must sit in the compression buffer now
+        match vm.heap.get(gz) {
+            Some(Obj::Host {
+                state: HostState::Bytes(buf, pos),
+                ..
+            }) => {
+                assert_eq!(*pos, usize::MAX);
+                assert_eq!(buf.as_ref(), &payload, "write reached the gzip buffer");
+            }
+            other => panic!(
+                "gzip host state missing: {:?}",
+                other.map(std::mem::discriminant as fn(_) -> _),
+            ),
+        }
+        stream_forward0(&mut vm, gz, "close");
+        // after close the sink holds gzip-compressed data that inflates
+        // back to the payload.
+        let compressed = match vm.heap.get(sink) {
+            Some(Obj::Host {
+                state: HostState::Bytes(buf, _),
+                ..
+            }) => buf.as_ref().clone(),
+            _ => panic!("sink state missing"),
+        };
+        assert!(!compressed.is_empty(), "compressed bytes reached the sink");
+        assert_ne!(compressed, payload);
+        use std::io::Read as _;
+        let mut dec = flate2::read::GzDecoder::new(compressed.as_slice());
+        let mut back = Vec::new();
+        dec.read_to_end(&mut back).expect("valid gzip stream");
+        assert_eq!(back, payload, "gzip roundtrip exact");
+    }
+
+    // The digest feed must observe the same bytes that reach the inner
+    // sink — the KDBX header hash depends on it.
+    #[test]
+    fn digest_output_stream_feeds_and_forwards() {
+        let mut vm = bare_vm();
+        let sink = vm.alloc_host(
+            "Ljava/io/ByteArrayOutputStream;",
+            HostState::Bytes(std::rc::Rc::new(Vec::new()), 0),
+        );
+        let dg = vm.alloc_host("Ljava/security/MessageDigest;", HostState::Empty);
+        let _ = digest_call(&mut vm, "<init-or-sha256>", &[V::Ref(dg)]);
+        let dos = vm.alloc_host("Ljava/security/DigestOutputStream;", HostState::Empty);
+        let r =
+            digest_output_stream_call(&mut vm, "<init>", &[V::Ref(dos), V::Ref(sink), V::Ref(dg)]);
+        assert!(matches!(r, Ok(Some(None))), "digest stream init");
+        let arr = byte_arr(&mut vm, b"header-bytes");
+        let r2 =
+            digest_output_stream_call(&mut vm, "write", &[V::Ref(dos), arr, V::I32(0), V::I32(12)]);
+        assert!(matches!(r2, Ok(Some(None))), "write handled");
+        match vm.heap.get(sink) {
+            Some(Obj::Host {
+                state: HostState::Bytes(buf, _),
+                ..
+            }) => assert_eq!(buf.as_ref(), b"header-bytes", "bytes forwarded to sink"),
+            _ => panic!("sink state missing"),
+        }
+    }
 }
 
 #[cfg(test)]

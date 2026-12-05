@@ -410,9 +410,27 @@ impl ApkResources {
         }
         for (k, (r, (p, items))) in pend_styles {
             let s = res.styles.entry(k).or_default();
+            // Merge per-item instead of wholesale replacement: Android
+            // resolves each style item against the best-matching config
+            // independently, so a qualified config only overrides the
+            // items it actually redefines — everything else falls back
+            // to the default config's entry. A wholesale swap (the old
+            // behavior) dropped every default-config item whenever any
+            // qualified config existed, gutting appcompat/material
+            // theme chains (their attrs live split across values/ and
+            // values-v21+ dirs) and cascading into "Attribute not
+            // found" crashes all over support-library widgets.
             if r > 0 || (s.parent == 0 && s.items.is_empty()) {
-                s.parent = p;
-                s.items = items;
+                if p != 0 {
+                    s.parent = p;
+                }
+                for (key, v) in items {
+                    if let Some(slot) = s.items.iter_mut().find(|(k2, _)| *k2 == key) {
+                        slot.1 = v;
+                    } else {
+                        s.items.push((key, v));
+                    }
+                }
             }
         }
         for (k, (r, v)) in pend_plurals {

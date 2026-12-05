@@ -1797,8 +1797,20 @@ fn ser_write(vm: &mut Vm, this: u32, bytes: &[u8]) {
     if out == 0 {
         return;
     }
-    let arr = crate::jdk::io::byte_arr(vm, bytes);
-    let _ = vm.call_virtual_rt(out, "write", &[arr]);
+    if crate::dbg_flag("OVELO_CRYPTODBG") {
+        let desc = match vm.heap.get(out) {
+            Some(crate::value::Obj::Host { desc, .. }) => desc.clone(),
+            Some(crate::value::Obj::Instance { class_idx, .. }) => {
+                vm.type_desc_of(*class_idx).unwrap_or_else(|_| "?".into())
+            }
+            _ => "other".to_string(),
+        };
+        eprintln!(
+            "[cryptodbg] ser_write out=h{out} desc={desc} n={}",
+            bytes.len()
+        );
+    }
+    crate::jdk::io::stream_write_bytes(vm, out, bytes);
 }
 
 fn ser_close_open(vm: &mut Vm, this: u32) {
@@ -1818,6 +1830,12 @@ pub(crate) fn serializer_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<
         Some(V::Ref(h)) => *h,
         _ => 0,
     };
+    if crate::dbg_flag("OVELO_CRYPTODBG") {
+        eprintln!(
+            "[cryptodbg] serializer {name} this=h{this} nargs={}",
+            args.len()
+        );
+    }
     Ok(Some(match name {
         "setOutput" => {
             // (OutputStream, String encoding) or (Writer) — both resolve

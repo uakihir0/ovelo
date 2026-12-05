@@ -4009,6 +4009,12 @@ pub(crate) fn call(
             }
             Some(None)
         }
+        "getRectSize" if class == "Landroid/view/Display;" => {
+            if let Some(&V::Ref(rect)) = args.get(1) {
+                super::android::rect_write(vm, rect, 0, 0, vm.window_size.0, vm.window_size.1);
+            }
+            Some(None)
+        }
         "getWidth" | "getDisplayId" if class == "Landroid/view/Display;" => {
             Some(Some(V::I32(if name == "getWidth" {
                 vm.window_size.0
@@ -4046,7 +4052,26 @@ pub(crate) fn call(
             }))
         }
         "isValid" if class == "Landroid/view/Display;" => Some(Some(V::I32(1))),
-        "getMetrics" | "getRealMetrics" if class == "Landroid/view/Display;" => Some(None),
+        "getMetrics" | "getRealMetrics" if class == "Landroid/view/Display;" => {
+            if let Some(V::Ref(metrics)) = args
+                .get(1)
+                .copied()
+                .filter(|v| matches!(v, V::Ref(h) if *h != 0))
+            {
+                for (name, ty, value) in [
+                    ("widthPixels", "I", V::I32(vm.window_size.0)),
+                    ("heightPixels", "I", V::I32(vm.window_size.1)),
+                    ("density", "F", V::F32(1.0)),
+                    ("densityDpi", "I", V::I32(160)),
+                    ("scaledDensity", "F", V::F32(1.0)),
+                    ("xdpi", "F", V::F32(160.0)),
+                    ("ydpi", "F", V::F32(160.0)),
+                ] {
+                    set_named_field_all(vm, metrics, name, ty, value);
+                }
+            }
+            Some(None)
+        }
         "getCurrentSizeRange" if class == "Landroid/view/Display;" => {
             let small = vm.window_size.0.min(vm.window_size.1);
             let large = vm.window_size.0.max(vm.window_size.1);
@@ -21666,28 +21691,71 @@ mod tests {
             );
         }
     }
-}
 
-pub(crate) fn layout_dialog_root_pub(vm: &mut Vm, dialog: u32, root: u32) {
-    layout_dialog_root(vm, dialog, root);
-}
+    #[test]
+    fn display_metrics_are_written_into_the_caller_object() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Landroid/util/DisplayMetrics;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[
+                ("I", "widthPixels"),
+                ("I", "heightPixels"),
+                ("F", "density"),
+                ("I", "densityDpi"),
+                ("F", "scaledDensity"),
+                ("F", "xdpi"),
+                ("F", "ydpi"),
+            ],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        vm.set_window_size(411, 891);
+        let display = vm.alloc_host("Landroid/view/Display;", HostState::Empty);
 
-pub(crate) fn popup_window_xy(vm: &Vm, root: u32) -> (i32, i32) {
-    let lp = match pseudo_get(vm, root, P_LP) {
-        Some(V::Ref(l)) if l != 0 => l,
-        other => {
-            if crate::dbg_flag("OVELO_POPDBG") {
-                eprintln!("[popdbg] xy h{root} no lp: {other:?}");
+        for method in ["getMetrics", "getRealMetrics"] {
+            let metrics = vm
+                .alloc_instance_raw("Landroid/util/DisplayMetrics;")
+                .unwrap();
+            set_named_field_all(&mut vm, metrics, "widthPixels", "I", V::I32(1));
+            set_named_field_all(&mut vm, metrics, "densityDpi", "I", V::I32(1));
+            let _ = call(
+                &mut vm,
+                "Landroid/view/Display;",
+                method,
+                "(Landroid/util/DisplayMetrics;)V",
+                &[V::Ref(display), V::Ref(metrics)],
+            );
+            for (name, value) in [
+                ("widthPixels", V::I32(411)),
+                ("heightPixels", V::I32(891)),
+                ("density", V::F32(1.0)),
+                ("densityDpi", V::I32(160)),
+                ("scaledDensity", V::F32(1.0)),
+                ("xdpi", V::F32(160.0)),
+                ("ydpi", V::F32(160.0)),
+            ] {
+                assert_eq!(
+                    vm.get_object_field(metrics, "Landroid/util/DisplayMetrics;", name),
+                    Some(value),
+                    "{method} {name}"
+                );
             }
-            return (0, 0);
         }
-    };
-    let xf = lp_field(vm, lp, "x");
-    let yf = lp_field(vm, lp, "y");
-    let x = xf.and_then(|v| lp_px(vm, v)).unwrap_or(0);
-    let y = yf.and_then(|v| lp_px(vm, v)).unwrap_or(0);
-    if std::env::var_os("OVELO_POPDBG").is_some() {
-        eprintln!("[popdbg] root={root} lp={lp} xf={xf:?} yf={yf:?} -> ({x},{y})");
+
+        let rect = vm.alloc_host("Landroid/graphics/Rect;", HostState::Empty);
+        let _ = call(
+            &mut vm,
+            "Landroid/view/Display;",
+            "getRectSize",
+            "(Landroid/graphics/Rect;)V",
+            &[V::Ref(display), V::Ref(rect)],
+        );
+        assert_eq!(pseudo_get(&vm, rect, P_RECT_L), Some(V::I32(0)));
+        assert_eq!(pseudo_get(&vm, rect, P_RECT_T), Some(V::I32(0)));
+        assert_eq!(pseudo_get(&vm, rect, P_RECT_R), Some(V::I32(411)));
+        assert_eq!(pseudo_get(&vm, rect, P_RECT_B), Some(V::I32(891)));
     }
-    (x, y)
 }
