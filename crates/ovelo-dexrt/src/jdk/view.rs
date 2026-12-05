@@ -10567,11 +10567,25 @@ fn measure_child(
             "[viewdbg] measureChild h{child} lp={lp_w}x{lp_h} used={w_used},{h_used} in={pw:#x}/{ph:#x} -> {ws:#x}/{hs:#x}"
         );
     }
+    // Re-entrancy guard: a parent/child cycle in the host view
+    // bookkeeping recurses measure without bound — observed in probes as
+    // a permanent 100%-CPU spin inside the dex interpreter (the nested
+    // keepassdx vault freeze). Real Android trees are acyclic, so a
+    // repeated receiver is always a bookkeeping bug upstream; skipping
+    // the re-entrant measure keeps the rest of the tree measurable.
+    if vm.measure_active.contains(&child) {
+        if crate::dbg_flag("OVELO_MEASDBG") {
+            eprintln!("[measdbg] measure CYCLE skipped at h{child}");
+        }
+        return;
+    }
+    vm.measure_active.push(child);
     if let Err(e) = vm.call_virtual(child, "measure", &[V::I32(ws), V::I32(hs)]) {
         if crate::dbg_flag("OVELO_VIEWDBG") {
             eprintln!("[viewdbg] measureChild h{child} err {e}");
         }
     }
+    vm.measure_active.pop();
     // AOSP ScrollView fillViewport: when the content is smaller than
     // the viewport, remeasure it at the viewport extent so match_parent
     // weighted content still fills the visible window.

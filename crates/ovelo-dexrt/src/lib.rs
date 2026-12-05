@@ -1034,6 +1034,12 @@ pub struct Vm {
     /// serialized UI thread; ordinary owner→delegate delegation uses a
     /// different receiver/method pair and must still run.
     pub(crate) compose_measure_active: Vec<(u32, GIdx)>,
+    /// View handles currently being measured through the host fallback
+    /// `measure` cascade. A parent/child cycle in the view tree (or a
+    /// re-entrant adapter attach) otherwise recurses without bound —
+    /// each level re-enters the dex interpreter, so the process spins at
+    /// 100% CPU with no progress instead of erroring out.
+    pub(crate) measure_active: Vec<u32>,
     /// Runnables that re-parked inside a drain — when the queue holds
     /// only these, draining them again just makes two waiting workers
     /// hand the slot back and forth until the instruction budget
@@ -1649,6 +1655,7 @@ impl Vm {
             park_depth: 0,
             invoke_drain_inhibit: 0,
             compose_measure_active: Vec::new(),
+            measure_active: Vec::new(),
             reparked: hashbrown::HashSet::new(),
             fill_bad: hashbrown::HashSet::new(),
             park_spins: 0,
