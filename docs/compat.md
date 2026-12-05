@@ -6566,3 +6566,36 @@ app's design. Closed. Remaining cosmetic note carried forward: the
 edit-screen top app bar renders only the back arrow — action items
 (save/menu) are absent — and the list bottom nav labels truncate
 ("Sc…"). These are the last known visual gaps in the canonical apps.
+
+## cont.148 — K-9 post-navigation blank screen: frame clock is ALIVE, forcedrive ineffective; leaf re-pinned
+
+Tapping "Get started" on the K-9 welcome screen (input-script ladder at
+logical x=180, y=425/445/465 — the exact button position is uncertain
+but the ladder reliably triggers it) navigates: the window content
+changes to a uniform light-lavender screen (md5 940325c7e16a7184f6e21c
+df3b55b770, stable across minutes) — the account-setup surface renders
+its themed background but ZERO content. Two facts close most of the
+search space:
+
+1. **The compose frame clock is alive post-boot** — OVELO_DRAINDBG
+   shows `AndroidUiDispatcher$dispatchCallback` firing and re-posting
+   itself continuously through the post-tap window (66 of 73 pushes in
+   the second half of the run). This UPDATES cont.140: whatever once
+   parked the recomposer no longer does; frame-clock starvation is not
+   the blank-screen mechanism.
+2. **OVELO_COMPOSE_FORCEDRIVE does not change the outcome** — the
+   measure/compose drive path is not the missing piece either.
+
+Open candidates, in priority order: (a) the navigation TRANSITION
+composition never completes — SeekableTransitionState-style animation
+waiting on a condition other than the frame clock (cont.278 family) —
+so the destination content is never committed even though the clock
+ticks; (b) the destination composes into a compose-view that the host
+mirror never picks up — a new interop container class the re-drive and
+the capture path both miss; (c) input-side: the ladder taps land on the
+destination screen and corrupt the flow state (less likely — the blank
+screen appears even in single-tap runs when the tap connects).
+Discrimination: capture OVELO_OPSDBG/DRAWDBG evidence post-nav — if
+content ops exist for the new destination, the leaf is downstream
+paint/capture (b); if zero composition activity references the
+destination, the leaf is the transition lifecycle (a).
