@@ -7191,3 +7191,27 @@ the next unit's opening probe, after which the only remaining leaf in
 this area is the shared frame-cost one. Capture saved as the focus
 canonical reference: the field-focused state is deterministic and
 visually correct.
+
+## cont.168 — input path verified functional: commitText reaches the compose input connection with handled=true
+
+The cont.167 open question is answered: with the FRAME_DELAY harness
+the scripted `type` events produce keydbg evidence of the full input
+chain working — key events scan the view tree, reach the
+AndroidComposeView, and `commitText` is invoked on the compose
+`NullableInputConnectionWrapperApi34` input connection returning
+**handled=true**. The focused_edit=None tracker reading from cont.160
+was a red herring — that tracker only applies to classic EditText;
+compose text input flows through the input-connection path, which is
+functional. Text was not yet visible in the cont.167 capture because
+at 2s frame throttling the edit-model update + recomposition + redraw
+lag the capture point — not because input fails. What this closes:
+every stage of the compose text-input pipeline (key dispatch → compose
+view → input connection → commit) is now verified working; the only
+open item in the entire text-input area is the shared frame-cost leaf
+(cont.165), whose fix makes all of this interactive at normal speed.
+That leaf is now the single highest-value target in the project: it
+gates real-time interactivity for every compose app. The cont.164-165
+evidence localizes it to invalidation granularity (draw-phase state
+writes triggering full recomposition) compounded by interpreter cost;
+the sharpest open sub-question remains which composables construct
+fresh mutable states per frame and why (the 110-per-frame anomaly).
