@@ -1582,3 +1582,20 @@ calls unBindService inside the completion — AOSP would queue it), exception
 in dex listener code propagating through host invoke boundaries, or guest
 host-bridge suspension inside specific actions' run() bodies (Room writes,
 file IO, missing bridges).
+
+## cont.325 — leaf pinpointed: kotlinx IO pool never dispatches async action work (2026-12-06)
+
+kp203 METHDBG decisive counts: onActionStarted x12 but **onActionRun x1** —
+eleven of twelve actions never even begin executing. The async{run()} block
+inside withContext(Dispatchers.IO) never dispatches; awaitPending x908 and
+awaitReusability x2419 show the pending queue ballooning. The action logic,
+the completion cascade, the listener machinery and the hit-test are ALL
+exonerated — when a rare dispatch does succeed the entire chain completes
+(onActionFinished fires, listeners run). This converges exactly with the
+parallel session's kotlinx-resumption leaf: the CoroutineScheduler IO pool
+in ovelo either fails to spawn/keep worker threads (cf. the flaky
+guest-pthread-start segv observed in kp201) or loses tasks in its lock-free
+queue under ovelo's atomic emulation. Practical effect for keepassdx:
+mActionRunning never returns to 0 → onActionStopped never fires →
+progress dialogs never dismiss → input blackout. Any fix to kotlinx pool
+dispatch should unblock keepassdx, tasks.org and Material Files together.
