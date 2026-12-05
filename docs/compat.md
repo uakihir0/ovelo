@@ -7871,3 +7871,19 @@ reference-admission and return-object compilation paths produce
 bit-correct behavior on real workloads (a miscompiled reference move
 or return would corrupt any affected object graph visibly). Combined
 with the bit-exactness regression test this closes the tier-1 unit.
+
+## cont.188 — kicker-queue re-verification: Room TEXT-null / migration-98 / callbackFlow dismissals STAND (current-build evidence)
+
+Re-checked the three formally dismissed items (cont.20) against the
+current build rather than re-opening them: (1) Room TEXT-null — the
+live tasks.org render in cont.179 shows the "Write report" row read
+back from the app's own real database through the Room/DAO path —
+nullable TEXT handling end-to-end on the current build, consistent
+with the cont.20 JNI-path dismissal; the store DB at user_version 22
+matches this APK's schema version (the version confusion that seeded
+the original artifact). (2) migration-98 — the APK's correct schema
+version is what the database carries; no migration is needed or
+attempted, the "stall" was the foreign-fixture illusion exactly as
+dismissed. (3) callbackFlow/channel — no new symptom beyond the
+tracked flow-resumption liveness leaf; channel machinery fires as
+documented. No fixes applicable — none of the three are defects.
