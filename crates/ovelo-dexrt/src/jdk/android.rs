@@ -14093,48 +14093,7 @@ fn resources_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
             if name == "getQuantityText" || args.len() < 4 {
                 return Ok(Some(Some(jstr(vm, &text))));
             }
-            let mut fmt_args: Vec<String> = Vec::new();
-            if let Some(V::Ref(a)) = args.get(3) {
-                let items = match vm.heap().get(*a) {
-                    Some(Obj::Array { data, .. }) => data.clone(),
-                    _ => Vec::new(),
-                };
-                for it in items {
-                    fmt_args.push(v_to_s(vm, it));
-                }
-            }
-            let mut out = String::with_capacity(text.len() + 8);
-            let mut next = 0usize;
-            let mut chars = text.chars().peekable();
-            while let Some(c) = chars.next() {
-                if c != '%' {
-                    out.push(c);
-                    continue;
-                }
-                // `%N$` pins the arg index without advancing the
-                // sequential cursor; `%%` consumes no arg.
-                let mut conv = chars.next().unwrap_or('%');
-                let arg = if conv.is_ascii_digit() {
-                    let idx = conv.to_digit(10).unwrap_or(0) as usize;
-                    let _ = chars.next(); // '$'
-                    conv = chars.next().unwrap_or('%');
-                    fmt_args.get(idx.saturating_sub(1)).cloned()
-                } else {
-                    fmt_args.get(next).cloned()
-                };
-                match conv {
-                    'd' | 'i' | 's' => {
-                        out.push_str(&arg.unwrap_or_default());
-                        next += 1;
-                    }
-                    '%' => out.push('%'),
-                    _ => {
-                        out.push('%');
-                        out.push(conv);
-                        next += 1;
-                    }
-                }
-            }
+            let out = format_resource_string(vm, text, args, 3);
             Some(Some(jstr(vm, &out)))
         }
         "getStringArray" | "getTextArray" => {

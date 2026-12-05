@@ -12819,6 +12819,16 @@ mod format_tests {
             "|0    |"
         );
         assert_eq!(simple_format(&mut vm, "%05d", &[V::I32(42)]), "00042");
+        // Quantity-string grouping regression: the exact Material Files
+        // volume template — non-positional `%,d` with multiple sequential
+        // args must format every substitution with thousands grouping.
+        // Pre-fix the getQuantityString hand-rolled loop emitted the raw
+        // template on screen (observed live); this locks the semantics
+        // the rewired path relies on.
+        assert_eq!(
+            simple_format(&mut vm, "%,d folders, %,d file", &[V::I32(1234), V::I32(1)]),
+            "1,234 folders, 1 file"
+        );
         assert_eq!(
             simple_format(&mut vm, "%8.2f", &[V::F64(1.25)]),
             "    1.25"
