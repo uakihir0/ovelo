@@ -3494,3 +3494,21 @@ suspend/resume primitives, workers, CAS and lifecycle propagation all
 verified healthy, re-focus on the compose-side launch path with a
 minimal repro: a dex-level probe whether LaunchedEffect/rememberObserver
 onRemembered ever fires for the collection effect.
+
+## cont.35 — remember/forget balance healthy: churn-cancellation refuted
+
+mtrace RememberObserver: onRemembered x183 vs onForgotten x4 in a 12s
+boot. Composition effects ENTER composition at volume and almost none
+are forgotten — the restart-starvation-by-churn model (effects
+relaunched per recomposition and cancelled before start) is refuted as
+the mass-stillbirth mechanism. Since LaunchedEffect launches its
+coroutine FROM onRemembered, launches must be occurring at volume;
+combined with healthy dispatch/resume primitives (cont.33), the
+failure sits between launch and the machine's first step execution —
+or the zero-resumeWith readout for the collection machines is itself
+an R8 artifact (merged/inlined invokeSuspend invisible to mtrace) and
+the true failure is further downstream: the flow's initial query never
+being constructed despite collection running. Next segment: settle
+which by tracing the DAO row-query construction site directly
+(string-intern or StringBuilder.append tracing on the query builder)
+rather than inferring from machine-resume counts.
