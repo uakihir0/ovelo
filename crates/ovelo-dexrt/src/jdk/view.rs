@@ -14337,7 +14337,14 @@ pub(crate) fn dispatch_touch(
                 // Modal overlays consume outside touches even when they
                 // stay open; otherwise the tap falls through and activates
                 // a button behind a non-cancelable dialog.
-                consumed = true;
+                // OVELO_MODAL_PASSTHROUGH (test-only instrumentation):
+                // skip the consumption so scripted-input probes can reach
+                // content underneath a stuck dialog while upstream
+                // dismissal cascades are being repaired — never set this
+                // outside diagnostics, it defeats modal semantics.
+                if !crate::dbg_flag("OVELO_MODAL_PASSTHROUGH") {
+                    consumed = true;
+                }
             }
         }
         if consumed {
