@@ -9894,3 +9894,46 @@ OPEN SUB-QUESTIONS, ordered: (a) does the real onEditCommand ever get
    this; conversely NO amount of input-path patching can work around a
    dead session scope — the fix must be in the scope survival or in
    the dex coroutine cancellation machinery fidelity.
+
+## cont.269 — wiring CONFIRMED installed: the real edit-application lambda chain is complete; death is inside the lambda body before the state write
+
+Probe4 graph dumps (class-identified recursion, committed tooling)
+settle the open sub-question (a) of cont.268: the
+LegacyTextInputMethodRequest at commitText time carries the REAL
+onEditCommand — a SimpleActor$$ExternalSyntheticLambda0 (discriminant
+8) capturing CoreTextFieldKt$$ExternalSyntheticLambda1 and a
+Ref\$ObjectRef — NOT the no-op default. The UNDISPATCHED launch works:
+the initialization completed synchronously before any cancellation.
+The full write path is now mapped end-to-end (static disassembly +
+dynamic trace agreement):
+
+1. commitText → RecordingInputConnection.addEditCommandWithBatch →
+   endBatchEditInternal → request.onEditCommand.invoke(commands)
+2. the real chain reaches the CoreTextField edit-application lambda:
+   dynamic proof — the setSelectionPreviewHighlightRange /
+   setDeletionPreviewHighlightRange pair fires after every
+   endBatchEditInternal, and those setters exist ONLY in that lambda's
+   body (disassembly offsets 0x0c8/0x0d2)
+3. the SAME lambda body's very next steps are the actual write-out:
+   `state.onValueChangeOriginal.invoke(newValue)` (0x0d8) followed by
+   `recomposeScope.owner.invalidate(scope)` (0x0e2-0xee) — NEITHER has
+   ever been observed in any trace, and the composition state
+   demonstrably stays empty (placeholder evidence, cont.240)
+THE DEATH POINT is therefore bounded to a few dozen bytecode
+instructions inside the edit-application lambda, between the highlight
+setter pair (fires) and the onValueChangeOriginal invoke (never
+fires). Mechanism candidates within that window: (a) the branch at
+0x084 — areEqual(newText, state.untransformedText) — misresolves and
+skips the tail; (b) an exception thrown and silently swallowed in the
+intervening handleState/autofilled logic; (c) the invoke chain dies on
+a null/wrong receiver. Note the extreme sharpness: this is no longer
+a coroutine/lifecycle mystery at this step — it is a straight-line
+dex execution divergence in ~10 instructions. HOWEVER the scope
+cancellation is still implicated upstream: the NOCANCEL
+counterfactual experiment (skip cancelIfCreated entirely,
+instrumentation committed behind OVELO_SCOPE_NOCANCEL) is running now
+— if typing works with cancellation disabled, the death inside the
+lambda is downstream of cancellation (e.g. a snapshot or scope read
+inside the window); if it still fails, the bug is pure synchronous
+dex execution divergence in the lambda body — a much smaller leaf
+than everything ruled out so far.
