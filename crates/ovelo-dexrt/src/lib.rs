@@ -306,6 +306,57 @@ pub struct ActivityIntentFilter {
 }
 
 /// DEX interpreter over one or more [`DexFile`]s (multi-dex apps).
+
+/// Signature-resolution cache for `find_method_by_sig` with
+/// allocation-free lookups: hits hash the borrowed key parts and compare
+/// against stored owned keys without building any strings — the
+/// previous tuple-keyed map allocated three Strings per query even on
+/// cache hits, and layout/draw walks re-query the same signatures every
+/// frame. Entries are never removed (dex class tables are immutable
+/// after load), so a hash-bucketed vec is sufficient.
+#[derive(Default)]
+pub(crate) struct BySigCache {
+    buckets: HashMap<u64, Vec<(Box<str>, Box<str>, Box<[Box<str>]>, Option<GIdx>)>>,
+}
+
+impl BySigCache {
+    fn hash_key(class: &str, name: &str, params: &[&str]) -> u64 {
+        use std::hash::{BuildHasher, Hash, Hasher};
+        let mut h = hashbrown::DefaultHashBuilder::default().build_hasher();
+        class.hash(&mut h);
+        name.hash(&mut h);
+        params.len().hash(&mut h);
+        for p in params {
+            p.hash(&mut h);
+        }
+        h.finish()
+    }
+
+    fn get(&self, class: &str, name: &str, params: &[&str]) -> Option<Option<GIdx>> {
+        let h = Self::hash_key(class, name, params);
+        self.buckets
+            .get(&h)?
+            .iter()
+            .find(|(c, n, ps, _)| {
+                &**c == class
+                    && &**n == name
+                    && ps.len() == params.len()
+                    && ps.iter().map(|p| &**p).eq(params.iter().copied())
+            })
+            .map(|e| e.3)
+    }
+
+    fn insert(&mut self, class: &str, name: &str, params: &[&str], answer: Option<GIdx>) {
+        let h = Self::hash_key(class, name, params);
+        self.buckets.entry(h).or_default().push((
+            class.into(),
+            name.into(),
+            params.iter().map(|p| (*p).into()).collect(),
+            answer,
+        ));
+    }
+}
+
 pub struct Vm {
     dexes: Vec<DexFile>,
     /// Object heap (public for tests / host plumbing).
@@ -666,7 +717,7 @@ pub struct Vm {
     /// immutable after load, and layout/draw walks re-query the same
     /// signatures every frame; without the cache each lookup allocates
     /// a fresh String per method in the class while comparing names.
-    bysig_cache: std::cell::RefCell<HashMap<(String, String, String), Option<GIdx>>>,
+    bysig_cache: std::cell::RefCell<BySigCache>,
     /// const-string handle by global dex-local string index.
     str_const_cache: std::cell::RefCell<HashMap<GIdx, u32>>,
     /// Bumped by every `pseudo_set` — lets the host render/layout
@@ -1604,7 +1655,7 @@ impl Vm {
             assignable_desc_cache: std::cell::RefCell::new(HashMap::new()),
             typevar_cache: std::cell::RefCell::new(HashMap::new()),
             proto_sig_cache: std::cell::RefCell::new(HashMap::new()),
-            bysig_cache: std::cell::RefCell::new(HashMap::new()),
+            bysig_cache: std::cell::RefCell::new(BySigCache::default()),
             str_const_cache: std::cell::RefCell::new(HashMap::new()),
             view_gen: 0,
             draw_gen: 0,
@@ -5519,9 +5570,8 @@ impl Vm {
         name: &str,
         params: &[&str],
     ) -> Result<Option<GIdx>> {
-        let key = (class_desc.to_string(), name.to_string(), params.join("\x1f"));
-        if let Some(hit) = self.bysig_cache.borrow().get(&key) {
-            return Ok(*hit);
+        if let Some(hit) = self.bysig_cache.borrow().get(class_desc, name, params) {
+            return Ok(hit);
         }
         let mut answer = None;
         if let Some(&(di, def_i)) = self.defs.get(class_desc) {
@@ -5545,7 +5595,9 @@ impl Vm {
                 }
             }
         }
-        self.bysig_cache.borrow_mut().insert(key, answer);
+        self.bysig_cache
+            .borrow_mut()
+            .insert(class_desc, name, params, answer);
         Ok(answer)
     }
 
