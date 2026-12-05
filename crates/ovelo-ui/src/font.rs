@@ -94,6 +94,7 @@ pub struct ShapedGlyph {
 }
 
 /// A rasterized glyph: 8-bit coverage bitmap plus placement metrics.
+#[derive(Clone)]
 pub struct GlyphBmp {
     /// Left edge offset from the pen origin (may be negative).
     pub xmin: i32,
@@ -104,8 +105,12 @@ pub struct GlyphBmp {
     /// Bitmap height px.
     pub h: usize,
     /// Row-major coverage, `w * h` bytes.
-    pub cov: Vec<u8>,
+    pub cov: std::sync::Arc<[u8]>,
 }
+
+type RasterCache = std::sync::Mutex<(std::collections::HashMap<(u16, u32), GlyphBmp>, usize)>;
+type CoverageCache = std::sync::Mutex<std::collections::HashMap<char, Option<u16>>>;
+type AdvanceCache = std::sync::Mutex<std::collections::HashMap<(char, u32), Option<f32>>>;
 
 /// A TTF/OTF face backed by shared file bytes; `ttf_parser::Face` is rebuilt
 /// per call (cheap table lookup, no self-referential struct needed).
@@ -116,6 +121,9 @@ pub struct TtfFont {
     /// eagerly parses every glyph outline at construction, which
     /// multi-GBs the process when a font directory is scanned.
     fd: std::sync::OnceLock<Option<fontdue::Font>>,
+    raster_cache: RasterCache,
+    coverage_cache: CoverageCache,
+    advance_cache: AdvanceCache,
     /// Face index inside a `.ttc` collection (0 for plain `ttf`/`otf`).
     index: u32,
 }
@@ -163,6 +171,9 @@ impl TtfFont {
             bytes,
             name,
             fd: std::sync::OnceLock::new(),
+            raster_cache: std::sync::Mutex::new((std::collections::HashMap::new(), 0)),
+            coverage_cache: std::sync::Mutex::new(std::collections::HashMap::new()),
+            advance_cache: std::sync::Mutex::new(std::collections::HashMap::new()),
             index,
         })
     }
@@ -188,6 +199,47 @@ impl TtfFont {
         // Invariant: bytes were parse-checked in from_bytes_at.
         ttf_parser::Face::parse(self.bytes.as_slice(), self.index)
             .expect("font parsed at registration")
+    }
+
+    fn coverage_glyph(&self, c: char) -> Option<u16> {
+        if let Some(hit) = self.coverage_cache.lock().expect("coverage cache").get(&c).copied() {
+            return hit;
+        }
+        let hit = self.face().glyph_index(c).map(|g| g.0);
+        let mut cache = self.coverage_cache.lock().expect("coverage cache");
+        if cache.len() >= 4096 {
+            cache.clear();
+        }
+        cache.insert(c, hit);
+        hit
+    }
+
+    fn rasterize_indexed_cached(&self, glyph_id: u16, size_px: f32) -> GlyphBmp {
+        const CACHE_CAP: usize = 1024 * 1024;
+        let key = (glyph_id, size_px.to_bits());
+        if let Some(bmp) = self.raster_cache.lock().expect("raster cache").0.get(&key).cloned() {
+            return bmp;
+        }
+        let fd = self.fd().expect("caller checked rasterizer availability");
+        let (m, cov) = fd.rasterize_indexed(glyph_id, size_px);
+        let bmp = GlyphBmp {
+            xmin: m.xmin,
+            ymin: m.ymin,
+            w: m.width,
+            h: m.height,
+            cov: cov.into(),
+        };
+        if bmp.cov.len() <= CACHE_CAP {
+            let mut cache = self.raster_cache.lock().expect("raster cache");
+            if cache.0.len() >= 2048 || cache.1 + bmp.cov.len() > CACHE_CAP {
+                cache.0.clear();
+                cache.1 = 0;
+            }
+            if cache.0.insert(key, bmp.clone()).is_none() {
+                cache.1 += bmp.cov.len();
+            }
+        }
+        bmp
     }
 
     /// Shape `text` with rustybuzz; returns per-cluster advances in px.
@@ -217,11 +269,23 @@ impl GlyphSource for TtfFont {
         &self.name
     }
     fn advance_for(&self, c: char, size_px: f32) -> Option<f32> {
-        let face = self.face();
-        let gid = face.glyph_index(c)?;
-        let upm = face.units_per_em() as f32;
-        let adv = face.glyph_hor_advance(gid)? as f32;
-        Some(adv * size_px / upm)
+        let key = (c, size_px.to_bits());
+        if let Some(hit) = self.advance_cache.lock().expect("advance cache").get(&key).copied() {
+            return hit;
+        }
+        let hit = (|| {
+            let face = self.face();
+            let gid = face.glyph_index(c)?;
+            let upm = face.units_per_em() as f32;
+            let adv = face.glyph_hor_advance(gid)? as f32;
+            Some(adv * size_px / upm)
+        })();
+        let mut cache = self.advance_cache.lock().expect("advance cache");
+        if cache.len() >= 8192 {
+            cache.clear();
+        }
+        cache.insert(key, hit);
+        hit
     }
     fn ascent(&self, size_px: f32) -> f32 {
         let face = self.face();
@@ -237,18 +301,12 @@ impl GlyphSource for TtfFont {
     fn raster_for(&self, c: char, size_px: f32) -> Option<GlyphBmp> {
         // fontdue falls back to .notdef for missing chars — check coverage
         // first so FontSet::raster can continue down the fallback chain.
-        self.face().glyph_index(c)?;
-        let (m, cov) = self.fd()?.rasterize(c, size_px);
-        Some(GlyphBmp {
-            xmin: m.xmin,
-            ymin: m.ymin,
-            w: m.width,
-            h: m.height,
-            cov,
-        })
+        self.coverage_glyph(c)?;
+        let fd = self.fd()?;
+        Some(self.rasterize_indexed_cached(fd.lookup_glyph_index(c), size_px))
     }
     fn shaped_glyphs(&self, text: &str, rtl: bool, size_px: f32) -> Option<Vec<ShapedGlyph>> {
-        let fd = self.fd()?;
+        self.fd()?;
         let upm = self.face().units_per_em() as f32;
         let scale = size_px / upm;
         let rb_face = rustybuzz::Face::from_slice(self.bytes.as_slice(), self.index)
@@ -267,15 +325,8 @@ impl GlyphSource for TtfFont {
             .iter()
             .zip(glyph_buf.glyph_positions())
         {
-            let (m, cov) = fd.rasterize_indexed(info.glyph_id as u16, size_px);
             out.push(ShapedGlyph {
-                bmp: GlyphBmp {
-                    xmin: m.xmin,
-                    ymin: m.ymin,
-                    w: m.width,
-                    h: m.height,
-                    cov,
-                },
+                bmp: self.rasterize_indexed_cached(info.glyph_id as u16, size_px),
                 x_adv: pos.x_advance as f32 * scale,
                 x_off: pos.x_offset as f32 * scale,
                 y_off: pos.y_offset as f32 * scale,
@@ -613,7 +664,7 @@ impl FontSet {
                 ymin: 0,
                 w: 0,
                 h: 0,
-                cov: Vec::new(),
+                cov: Vec::new().into(),
             });
             out.push(ShapedGlyph {
                 bmp,
@@ -820,6 +871,19 @@ mod tests {
     use super::*;
 
     #[test]
+    fn shaped_and_unshaped_rasters_share_the_glyph_cache() {
+        let font = TtfFont::from_bytes(include_bytes!("../tests/geneva.ttf")).expect("font parses");
+        let plain = font.raster_for('A', 16.0).expect("glyph raster");
+        assert_eq!(font.raster_cache.lock().expect("cache").0.len(), 1);
+        let shaped = font
+            .shaped_glyphs("A", false, 16.0)
+            .expect("shaped glyphs");
+        assert_eq!(shaped.len(), 1);
+        assert_eq!(shaped[0].bmp.cov, plain.cov);
+        assert_eq!(font.raster_cache.lock().expect("cache").0.len(), 1);
+    }
+
+    #[test]
     fn load_file_registers_faces_from_disk() {
         let path = std::env::temp_dir().join(format!(
             "ovelo-font-load-{}-{}.ttf",
@@ -926,7 +990,7 @@ mod tests {
                                 ymin: 0,
                                 w: 0,
                                 h: 0,
-                                cov: Vec::new(),
+                                cov: Vec::new().into(),
                             },
                             x_adv: 5.0,
                             x_off: 0.0,
@@ -1022,7 +1086,7 @@ mod tests {
                         ymin: 0,
                         w: 0,
                         h: 0,
-                        cov: Vec::new(),
+                        cov: Vec::new().into(),
                     },
                     x_adv: 6.0,
                     x_off: 0.0,
@@ -1080,7 +1144,7 @@ mod tests {
                                 ymin: 0,
                                 w: 0,
                                 h: 0,
-                                cov: Vec::new(),
+                                cov: Vec::new().into(),
                             },
                             x_adv: 5.0,
                             x_off: 0.0,
@@ -1141,7 +1205,7 @@ mod tests {
                                 ymin: 0,
                                 w: 0,
                                 h: 0,
-                                cov: Vec::new(),
+                                cov: Vec::new().into(),
                             },
                             x_adv: 5.0,
                             x_off: 0.0,
