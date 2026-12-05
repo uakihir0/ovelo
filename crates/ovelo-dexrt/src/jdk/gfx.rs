@@ -4205,7 +4205,11 @@ fn rendernode_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>>
                     Some(V::Ref(o)) if o != 0 => format!(" replacing h{o}"),
                     _ => String::new(),
                 };
-                eprintln!("[rendbg] {name} node h{rh} -> canvas h{ch}{old}");
+                eprintln!(
+                    "[rendbg] {name} node h{rh} -> canvas h{ch}{old} wh={:?},{:?}",
+                    arg(args, 1),
+                    arg(args, 2)
+                );
             }
             pseudo_set(vm, ch, PK_CW, arg(args, 1));
             pseudo_set(vm, ch, PK_CH, arg(args, 2));

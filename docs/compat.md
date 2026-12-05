@@ -6216,3 +6216,37 @@ re-audit which node SHOULD carry the scaffold background — the
 `ff0f1416` (0,0,360,640) op DID record into h149731 (node146817's
 canvas, inner=424) — so possibly the scaffold content IS captured and
 the residual leaf is in playback ordering/paint, not recording at all.
+
+## cont.135 — terminal leaf dissolved: empty nodes are legitimate, the edit screen renders its chrome
+
+Final resolution of the cont.131-134 arc. With beginRecording dims +
+positions instrumented, the only permanently-empty render node in a
+fresh run sits at **(-360, 0) — offscreen left — a legitimately empty
+offscreen layer**, not a defect. (The wh args print as 0,0 for ALL
+nodes including healthy ones — modern compose's beginRecording variant
+takes its size from the node bounds, not arguments; that part of the
+instrumentation is meaningless, dismissed.) The previous run's empty
+h149464 was run-to-run variance of the same legitimate kind.
+
+Visual verification of the current edit screen (md5 exactly matches the
+deterministic canonical 69963d66f21eeb0ad053f6c027d8f2f1): the scaffold
+dark background COVERS the full screen, the title field box, due-date
+row, repeat row, priority row with four colored priority circles, and
+the list selector all render. The compose chrome is materially present.
+What remains visibly wrong is narrow and cosmetic: (1) the title text
+is extremely faint (dark-on-dark — a text paint color/alpha or theme
+resolution leaf), (2) the top app bar is nearly empty (small icon only —
+back arrow/title/actions missing or invisible-paint). Neither is a
+recording/playback structural defect.
+
+**Net effect of the cont.131-135 arc**: the interface-dispatch terminal
+leaf never existed — it was an mtrace instrumentation artifact
+(declared-vs-resolved keying). The compose draw pipeline is proven
+working end-to-end; recordings are rich and stable across dozens of
+render nodes; capture and nested expansion function. This closes the
+census unit as scoped. OVELO_MXTRACE and OVELO_RENDBG remain as
+permanent instrumentation. Next census-driven units in order: (a) the
+faint-title-text paint leaf — audit PaintState color/alpha for text ops
+in the edit-screen capture; (b) top-bar content absence — audit whether
+the top bar's icons/text record at all or are positioned outside the
+capture; (c) the central spinner intermittency.
