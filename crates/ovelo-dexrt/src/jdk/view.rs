@@ -6669,6 +6669,13 @@ pub(crate) fn call(
         // so a permanent 0 leaves adapter-driven re-layouts impossible.
         "isLayoutRequested" => Some(Some(V::I32(pint(vm, this, P_LAYOUT_REQ)))),
         "requestLayout" | "forceLayout" => {
+            if crate::dbg_flag("OVELO_MEASDBG") {
+                static RLQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+                let n = RLQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                if n % 200 == 0 {
+                    eprintln!("[measdbg] requestLayout#{n} h{this} {}", crate::jdk::class_of(vm, V::Ref(this)));
+                }
+            }
             mark_layout_requested(vm, this);
             Some(None)
         }
