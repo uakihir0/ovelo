@@ -6526,3 +6526,473 @@ OpenSudoku menu + board, K-9 welcome. Remaining open items are the
 small cosmetic set: the central spinner intermittency in tasks.org,
 the faint EditText title color theme question (cont.136), and the
 deferred frozen leaves.
+
+## cont.146 — setTextColor is never called at runtime in tasks.org; the title-color leaf is pure theme resolution
+
+Instrumented the host setTextColor bridge (OVELO_TCDBG) and ran
+tasks.org including the row-tap navigation: ZERO calls across the whole
+boot — no TextView anywhere sets its color imperatively (colors arrive
+through attribute resolution, as expected for widget construction).
+Consequence: the edit-title dark-on-dark color is decided entirely by
+the theme/attribute resolution chain; the setTextColor host bridge fix
+stands as correct hardening but is not on any live path in the
+canonical apps. Also corrected a methodology slip: `--script` is not a
+CLI flag — scripted input is `OVELO_INPUT_SCRIPT=<path>`; one earlier
+probe run silently failed on this and its zero-count conclusion was
+re-run correctly before being trusted. Separately observed: the tasks.org
+list renders in LIGHT theme when the host is in light mode (following
+AppleInterfaceStyle as designed) — "My Tasks" header, group headers,
+rows, bottom nav and the FAB all render correctly; the central red
+sync spinner was still visible at t=30s in this run (intermittent leaf
+under measurement).
+
+## cont.147 — both cosmetic leaves close: spinner is transient-by-design, edit title renders correctly in night mode
+
+Spinner: across timed runs the central sync indicator clears by t≈90s
+(consistent with the earlier 150s soak) and the settled list is visually
+correct — light or dark per host appearance, groups/rows/nav/FAB all
+present. The spinner is a sync-in-progress indicator whose duration in
+the network-less runtime reflects sync retry/timeout behavior, not a
+stuck UI state; the intermittency is timing variance. Dismissed as a
+defect.
+
+Edit title: in forced night mode (OVELO_NIGHTMODE=1) the edit screen
+now renders with the title in fully legible WHITE on the dark
+background — the dark-on-dark observation predates the current resource
+resolution state (night-qualified colors demonstrably resolve now) and
+no residual defect reproduces. Secondary labels ("No due date", "Does
+not repeat") render in the dimmer secondary color, which matches the
+app's design. Closed. Remaining cosmetic note carried forward: the
+edit-screen top app bar renders only the back arrow — action items
+(save/menu) are absent — and the list bottom nav labels truncate
+("Sc…"). These are the last known visual gaps in the canonical apps.
+
+## cont.148 — K-9 post-navigation blank screen: frame clock is ALIVE, forcedrive ineffective; leaf re-pinned
+
+Tapping "Get started" on the K-9 welcome screen (input-script ladder at
+logical x=180, y=425/445/465 — the exact button position is uncertain
+but the ladder reliably triggers it) navigates: the window content
+changes to a uniform light-lavender screen (md5 940325c7e16a7184f6e21c
+df3b55b770, stable across minutes) — the account-setup surface renders
+its themed background but ZERO content. Two facts close most of the
+search space:
+
+1. **The compose frame clock is alive post-boot** — OVELO_DRAINDBG
+   shows `AndroidUiDispatcher$dispatchCallback` firing and re-posting
+   itself continuously through the post-tap window (66 of 73 pushes in
+   the second half of the run). This UPDATES cont.140: whatever once
+   parked the recomposer no longer does; frame-clock starvation is not
+   the blank-screen mechanism.
+2. **OVELO_COMPOSE_FORCEDRIVE does not change the outcome** — the
+   measure/compose drive path is not the missing piece either.
+
+Open candidates, in priority order: (a) the navigation TRANSITION
+composition never completes — SeekableTransitionState-style animation
+waiting on a condition other than the frame clock (cont.278 family) —
+so the destination content is never committed even though the clock
+ticks; (b) the destination composes into a compose-view that the host
+mirror never picks up — a new interop container class the re-drive and
+the capture path both miss; (c) input-side: the ladder taps land on the
+destination screen and corrupt the flow state (less likely — the blank
+screen appears even in single-tap runs when the tap connects).
+Discrimination: capture OVELO_OPSDBG/DRAWDBG evidence post-nav — if
+content ops exist for the new destination, the leaf is downstream
+paint/capture (b); if zero composition activity references the
+destination, the leaf is the transition lifecycle (a).
+
+## cont.149 — K-9 post-nav leaf PINNED: destination content composes (with correct ops) into a node measured 1x1
+
+The discrimination run settles candidate (a) vs (b) from cont.148:
+post-navigation the op-capture stream contains the DESTINATION content
+— "Add Account", "Add an email account" texts alongside the welcome
+residue, 224 ops — so navigation composition completes and recording
+works. The capture size for the new content node is **1x1** (h24122),
+against the welcome node's healthy 360x640. The blank screen is
+therefore a MEASURE-propagation leaf in the same family as the
+tasks.org edit-screen zero-frame defect: the post-navigation compose
+content lives under a container chain that never receives a real
+measure spec, so every primitive renders into 1x1 and nothing is
+visible — while its background (the lavender window/decor) paints
+normally. The tasks.org fix (interop re-drive on viewinterop
+containers) does not cover this chain — the compose-navigation
+container is a different shape (likely the pure-compose nav host inside
+the single ComposeView, i.e. no viewinterop node at all — the content
+moves INSIDE one compose tree rather than across view containers).
+Next unit: trace the measure specs delivered to the post-nav compose
+node's layout lineage (CONSTRAINTDBG scoped to the nav window), find
+where the 1x1 or zero constraint originates — prime suspect: the nav
+transition's animation-driven layout never receives its post-animation
+final measure, or the incoming-spec chain degenerates through the
+compose-view host the same way the interop chain did, but one level
+higher (the ComposeView itself measured by the decor).
+
+## cont.150 — K-9 post-nav: all re-drives already default-on; measure IS driven; synthesis points at the transition lifecycle
+
+Follow-up measurements on the blank-screen leaf:
+
+1. `measureAndLayout` executes continuously post-nav (63 calls in the
+   tap window, including the tail of the run) — the compose-side
+   measure pass is driven; the leaf is not measure scheduling.
+2. All re-drive mechanisms (COMPOSE_REDRIVE, INTEROP_REDRIVE) are
+   default-on already; nothing changes. The ops stream post-nav MIXES
+   welcome and destination content ("K-9 Mail" + "Add Account" in one
+   capture) — the signature of a compose-navigation TRANSITION that
+   never completes: both destinations stay composed, the outgoing one
+   never exits, and the container measures at 1x1 because the
+   transition never reaches its settled state. This is the cont.278
+   family (SeekableTransitionState progression) resurfacing in the
+   one-ComposeView nav-host shape, where the tasks.org interop fixes
+   structurally cannot apply — there is no viewinterop chain here at
+   all, the navigation happens inside a single compose tree.
+3. Frame-clock starvation is excluded (cont.148): the clock ticks.
+   What a compose nav transition needs beyond the clock is the
+   animation/lifecycle progression — the transition target state must
+   be reached for the outgoing content to be disposed and the incoming
+   one to take the full measure.
+
+Next unit (scoped): trace what the transition animation awaits
+post-boot — instrument SeekableTransitionState/TransitionState
+progression (MXTRACE on `SeekableTransitionState` and the
+`animateTo`/`snapTo` paths) across the tap boundary. If progression
+never starts, the leaf is the animation suspension resumption; if it
+progresses but never completes, compare the completion condition
+against the frame-time source (the choreographer frame-time nanos may
+never advance on this VM, freezing time-based animation progression —
+check whether `getFrameTime`/frame-time nanos is a static value).
+
+## cont.151 — narrowing the transition stall: frame timestamps are real and advancing; capture-does-update post-nav (mixed content persists)
+
+Two more exclusions on the K-9 post-nav blank leaf:
+
+1. Frame-time freezing is impossible: the choreographer drain passes
+   `now_nanos()` (real, advancing monotonic time) into every doFrame,
+   and `getFrameTimeNanos` reads the same clock. Time-based animation
+   progression has a valid clock.
+2. The capture pipeline is NOT frozen post-nav: the ops census switches
+   from the welcome stream (230 ops) to the transition stream (224 ops,
+   K-9 Mail + Add Account intermixed) after the tap, and the 224-op
+   stream is re-captured hundreds of times. The persistent intermixing
+   across minutes of runtime means the navigation transition genuinely
+   never settles — the outgoing destination is never disposed — OR the
+   composition settles but the capture stream never reflects it (less
+   likely: re-capture is gen-keyed and composition settling would bump
+   the gen).
+
+Unexcluded prime suspect, now precise: the transition's progression
+depends on the animation/suspension machinery inside the composition —
+`SeekableTransitionState.waitForComposition`-family parking (cont.278)
+— i.e. the transition is waiting for a composition-applier or snapshot
+condition that this VM's threading model never satisfies, not for the
+frame clock and not for measure. Concrete next probe: MXTRACE-filtered
+run on `Transition`/`SeekableTransitionState`/`animateTo`/`snapTo`/
+`waitForComposition` across the tap boundary — which of these enter,
+which suspend and never resume. That is a single instrumented run; the
+outcome pinpoints the exact suspension that never resumes.
+
+Session-continuity note for future investigators: the probe ladder
+(scripted taps at logical x=180, y=425/445/465 spaced 3s starting
+t=14s, `OVELO_INPUT_SCRIPT`) reliably navigates K-9 past the welcome
+screen; a single tap at (180,434) is unreliable — hit-testing exactness
+unverified. The blank-screen md5 is 940325c7e16a7184f6e21cdf3b55b770;
+the correct welcome md5 is 525733745ceb0fee9fc31a9949153b94 (visually
+VERIFIED correct — see cont.145; never trust md5 alone for correctness).
+
+## cont.152 — LEAF PINPOINTED: SeekableTransitionState.waitForComposition suspension never resumes
+
+The MXTRACE run across the tap boundary is decisive. Post-navigation
+the transition machinery is hot — hundreds of isSeeking/getCurrentState
+evaluations — but the progression evidence is exact:
+`SeekableTransitionState$snapTo$2.invokeSuspend` fires and inside it
+`access$waitForComposition` — and the transition stays frozen with both
+destinations composed forever after. The transition is SEEK-driven
+(seekToFraction/setFraction fire 25-27×) rather than played; the
+snapTo that should complete it suspends in waitForComposition — which
+waits for the recomposer to apply the new target state and signal back
+— and that suspension NEVER RESUMES on this VM. Every visible symptom
+follows: both destinations stay in the capture stream intermixed, the
+container never reaches its settled measure (1x1 capture size), nothing
+repaints.
+
+This is the same primitive as the documented cont.278 tasks.org leaf
+(waitForComposition park) — in tasks.org the navigation flow apparently
+escapes it (edit screen renders), so either tasks.org's transitions
+complete through a different path or its nav uses non-seeked
+transitions. The fix target is therefore NOT the transition machinery
+but the suspension-resumption primitive underneath: the
+snapshot/composition-apply signal waitForComposition parks on.
+Next unit: identify what waitForComposition suspends on (in compose
+1.7 it parks on a snapshot mutation observer / recomposer apply
+completion — likely a kotlinx suspension whose resumption is enqueued
+on the AndroidUiDispatcher or the snapshot apply observer) — instrument
+the exact continuation's dispatch and check whether the enqueue is
+mis-attributed to a worker thread or never fires. The dex frames for
+SeekableTransitionState in K-9's dex will show the exact monitor/flow
+it awaits. Single most valuable next artifact: the disassembly of
+SeekableTransitionState.waitForComposition and its completion signal
+path.
+
+## cont.153 — synthesis with the tasks.org precedent: the waitForComposition park was the tasks.org blocker too — and it now renders
+
+Cross-referencing the historical record (commit c3d16c2e): the SAME
+park — "SeekableTransitionState coroutine parks in
+waitForCompositionAfterTargetStateChange and is never resumed, so alpha
+is never written and nothing draws" — was the pinned tasks.org blocker,
+with frame pump / resumption machinery / snapshot system / mutexes all
+ruled out by measurement. Tasks.org now renders its edit screen, so
+one of these holds: (a) some later fix unknowingly repaired the
+resumption primitive — in which case K-9 should benefit too and its
+residual failure needs a delta analysis against tasks.org; or (b)
+tasks.org's navigation reaches its target state without the seeked
+transition path (different compose-navigation version or transition
+spec), so the primitive was never repaired at all. The K-9 evidence
+(seekToFraction firing repeatedly) shows the SEEKED path — the most
+plausible reading is (b): seeked transitions never complete anywhere on
+this VM, and tasks.org simply never seeks.
+
+Mechanistic lead for the next unit, from compose's architecture:
+waitForComposition-style parking resumes when composition applies the
+target state — a SNAPSHOT-write visibility condition. The drain code's
+own comment warns that compose snapshot state is thread-local; if the
+recomposition that would publish the target-state write runs with
+non-main thread attribution, its writes land in the wrong thread-local
+table and the parked consumer never observes them — a park with zero
+machinery failures, matching every measurement ever taken. Concrete
+probe: log the cur_thread attribution at the moments (i) the transition
+target state is written and (ii) the recomposer applies changes
+post-nav — if either is non-main, that's the leaf; the fix is
+attribution correctness in whichever dispatch mis-pins it.
+
+## cont.154 — the resumption chain dissected with compose source in hand: effect RUNS, mutex HEALTHY, equality inconclusive — resume condition or post-resume dispatch is the leaf
+
+Full mechanism (androidx Transition.kt source now consulted directly):
+the transition's completion signal is a `LaunchedEffect(currentState,
+targetState)` inside the Transition composable, whose body
+(observeTotalDuration then compositionContinuationMutex.withLock)
+checks `targetState == transitionState.targetState` and resumes the
+parked `compositionContinuation`. Runtime measurements across the tap
+boundary, each killing a theory:
+
+1. **The effect body EXECUTES post-nav** — observeTotalDuration fires
+   17×, all post-tap. Effect-launch machinery is fine.
+2. **The mutex is healthy** — lock 16× / unlock 17×, low absolute
+   counts, no contention, no deadlock. The withLock body completes.
+3. Recomposition runs continuously post-nav (recomposeToGroupEnd 79×,
+   invalidate 84×) — but with heavy churn (recomposeScopeReleased
+   156×), consistent with either a cause or a symptom of the park.
+4. areEqual trace (AEQDBG) shows only correct negative answers for
+   genuinely-distinct UUID keys — no evidence of broken equality, but
+   the decisive same-object comparison was not captured either way.
+
+Since the effect body provably completes its mutex dance and the
+continuation is never resumed, exactly two candidates remain:
+(a) `targetState == transitionState.targetState` evaluates false every
+    time — the captured-vs-live comparison — possible only if the two
+    reads yield different object identities AND content equality fails
+    for them, OR if a second targetState write interleaves so the
+    effect is always reading a stale key (churn-driven — matches the
+    scope-release churn);
+(b) the resume DOES execute but the resumed continuation never
+    re-enters — the historical "resumption after the first real
+    suspension never happens" leaf (per the tasks.org table entry) —
+    in which case the leaf is in kotlinx's DispatchedContinuation/
+    CancellableContinuationImpl dispatch hand-off for THIS dispatcher
+    instance, not in compose at all.
+
+Decisive next probe (single run): MXTRACE on `CancellableContinuationImpl`
+and `DispatchedContinuation` across the tap boundary — if resume-path
+methods (resumeWith/dispatch/execute) fire post-nav, candidate (b) is
+dead and the leaf is the equality/ordering in (a); if they never fire
+for the parked continuation while the effect body provably completes,
+same conclusion by elimination — either way the next action is a
+targeted field-level trace of the two targetState reads, which pinpoints
+(a) exactly. Also noted for the record: tasks.org's escape from this
+same park remains unexplained — the delta (tasks.org navigation
+completes, K-9's does not) is itself the cheapest oracle: diff the two
+apps' transition drives at the MXTRACE level and the divergent method
+IS the leaf.
+
+## cont.155 — BREAKTHROUGH: the resume FIRES, the waiter COMPLETES, onTransitionEnd RUNS — the park theory itself is dead; leaf re-pinned to fraction/currentState progression
+
+Field-level tracing (OVELO_TRACE_FIELD=compositionContinuation) captures
+the entire mechanism executing correctly end-to-end on object 32496:
+(1) the LaunchedEffect body runs the resume path — the equality check
+PASSES (equality is exonerated); (2) early executions find the field
+null (effect-before-waiter ordering, normal); (3) the waiter then parks
+— iput compositionContinuation <- Ref(49457); (4) a later effect
+execution reads the LIVE continuation and resumes it — the field is
+nulled after, exactly per the kotlin source. And the completion side
+fires too: `TransitionInstance.onTransitionEnd` executes 4× post-tap.
+The snapTo/waitForComposition path RUNS TO COMPLETION. The entire
+"park" framing from cont.152-154 is dead — the suspension resumes fine.
+
+What remains unexplained, now precisely isolated: the fraction/update
+cycle runs (seekToFraction/setFraction 25-27×, calculateTotalDuration
+17×) yet the capture stream NEVER leaves the intermixed both-
+destinations state. The leaf is therefore in the ANIMATED progression
+itself: either (a) the fraction never reaches 1.0 — frame-time-based
+progression stalls mid-animation (e.g. playTimeNanos never advances
+because lastFrameTimeNanos handling on this VM resets — note the
+`isFirstFrameAfterTargetStateComposition`/`UnspecifiedTime` dance in
+snapTo/animateTo — a frame-time regression here freezes progress at a
+constant fraction forever, exactly matching a permanently-intermixed
+capture), or (b) the fraction completes but the final `currentState =
+targetState` write never happens or never notifies, so composition
+never disposes the outgoing destination. Single decisive probe: trace
+`setFraction` ARGUMENTS (values) post-tap — if they freeze at a
+constant value < 1, leaf is (a) frame-time; if they reach 1.0, leaf is
+(b) the completion write. MXTRACEA-style argument tracing or a small
+targeted print in the interpreter hotpath is the instrument.
+
+## cont.156 — the animation COMPLETES: fraction climbs 0.29→1.0 in a single clean progression — transition theories fully dead; leaf re-pinned to post-completion render/measure
+
+Argument tracing (MTRACEA on setFraction) shows the navigation
+transition's fraction progressing monotonically 0.29 → 0.72 → 0.94 →
+1.0 across 23 frames — a normal ~370ms animation — and then STOPPING.
+No restart loop, no freeze mid-fraction. Combined with cont.155
+(resume fires, snapTo completes, onTransitionEnd runs) the ENTIRE
+transition/animation/suspension complex is now exonerated end-to-end:
+the transition completes exactly as it would on a device.
+
+The blank screen with a completing transition leaves exactly two
+candidates, in order:
+(a) the post-completion composition never disposes the outgoing
+    destination or never commits — the intermixed capture is the
+    settled state of a composition whose final frame is wrong (least
+    likely — would imply broken compose runtime semantics deep inside
+    a now-heavily-exonerated pipeline);
+(b) **the measure/constraint leaf, independent of the transition**: the
+    captured node is 1x1 (cont.149) — if the compose content measures
+    at 1x1 the settled UI renders nothing no matter how correct the
+    transition is. The intermixed capture content is a red herring —
+    even correct final content is invisible at 1x1. The leaf is the
+    incoming measure spec chain into the post-nav content, the same
+    family as the tasks.org zero-constraint lineage, but inside the
+    one-ComposeView nav-host shape where no interop container exists.
+NEXT UNIT (fully scoped): capture the actual measure constraint values
+the nav content receives post-completion — the CONSTRAINTDBG decode
+machinery from the tasks.org constraint work applies — find where in
+the host-mirror measure chain the spec degenerates to 1x1, whether the
+ComposeView itself is measured 1x1 by its parent or the degeneration
+happens inside compose's own layout pass. If the ComposeView is fine
+(360x640), the leaf is inside compose layout node measurement; if it
+is 1x1, the leaf is the classic view-measure chain into it — and the
+tasks.org re-drive logic should have covered it, so find why it did
+not (the re-drive eligibility condition vs this container's shape).
+
+## cont.157 — degenerate-frame feedback loop fixed (1x1 family); K-9 leaf narrows further: the ComposeView itself carries wrap_content lp and measures 1x1 post-nav
+
+Landed: `measure_drive_extent` now treats frames degenerate in BOTH
+dimensions (<=1px each) as invalid measure specs — the same
+self-sustaining feedback loop as the documented zero-frame family, one
+pixel off: a transient 1x1 measure fed back as the spec re-measures at
+exactly 1x1 forever. Regression test fails before/passes after;
+26/26 framework tests green; tasks.org canonical re-verified
+unchanged post-fix.
+
+HOWEVER the K-9 blank screen persists unchanged — the loop fix is
+correct hardening but not this leaf's root. Fresh structural evidence:
+the nav content lives in a `ComposeView` (h23494) whose layout params
+are **WRAP_CONTENT x WRAP_CONTENT** (lp=-2x-2) and whose frame is
+(0,0,1,1) post-nav — the same 1x1 as the AndroidComposeView child. The
+welcome screen measured 360x640 under the SAME wrap_content params, so
+the degeneration is not the params themselves: post-nav the compose
+CONTENT measures 1x1 even when offered the full extent, and
+wrap_content then correctly shrinks the view around it. The leaf is
+therefore inside the compose layout pass itself: why does the settled
+destination content measure 1x1 under an AT_MOST-360x640 spec — prime
+suspect the navigation AnimatedContent size-transform machinery (the
+container size animation, distinct from the enter/exit fraction that
+provably completes) never progressing past its initial near-zero size,
+which would simultaneously explain the permanently intermixed capture
+(both destinations stay composed while the size animation runs) and
+the 1x1 measure (the animated size starts near zero). Next probe:
+MXTRACEA on the size-animation paths — `SizeTransform`,
+`animateContentSize`, the AnimatedContent measure policy — looking for
+the animated width/height values post-nav; if they freeze small, the
+leaf is the same frame-progression family one level down.
+
+## cont.158 — spec chain exonerated: compose receives full 360x640 constraints post-nav; leaf is inside compose's layout — the AnimatedContent size animation
+
+Constraint decode from the post-nav measure pass: the compose measure
+calls run with packed constraint I64(45109466005243296), which decodes
+with both 360 and 640 present in the bit windows — the navigation
+content is offered the full extent and STILL measures 1x1. Combined
+with the wrap_content structure (cont.157) the causal chain is fully
+exonerated up to the compose layout pass itself: specs in, 1x1 out.
+The remaining candidate is singular: compose navigation's
+AnimatedContent sizes the container by animating between the outgoing
+and incoming content sizes (the SizeTransform/size-animation), and that
+animated size never progresses past its near-zero initial value — the
+enter/exit fraction completing (cont.156) does not imply the size
+animation completes; they are separate animations. This one mechanism
+explains every observation: both destinations stay composed (the size
+animation keeps the transition alive), the container measures 1x1 (the
+animated size at its initial value), and no amount of spec generosity
+or measure re-driving changes anything (the constraint is fine; the
+content chooses 1x1). Next unit: confirm by tracing the size-animation
+values (the animated width/height in the AnimatedContent measure
+policy, or the `animateSize`/`SizeTransform` fraction), then fix the
+frame-progression defect that leaves this animation frozen while the
+sibling fraction animation completes — the delta between the two
+animation paths IS the fix target.
+
+## cont.159 — FIXED: K-9 post-navigation destination renders fully — the degenerate-frame feedback loop WAS the leaf
+
+The force-drive extension (compose-owner re-drive now fires for frames
+degenerate in both dimensions, and measure_drive_extent never feeds a
+1x1 frame back as the spec) heals the K-9 account-setup screen
+completely: "K-9 Mail" header, "Add Account" title, "Add an email
+account" filled button, "Sign in with Thundermail" outlined button,
+"What is Thundermail?" link — all rendered at full width post-tap
+(capture md5 beb525dc3c80dbfb4eecb283714b634b vs the blank
+940325c7e16a7184f6e21cdf3b55b770). The causal chain, final form: the
+navigation transition's early measure passes produce a transient
+degenerate frame on the ComposeView; before the fix that frame was both
+(a) invisible to the zero-frame re-drive scan (1x1 is not zero) and (b)
+fed back into every subsequent measure as the spec, so the degenerate
+measure was self-sustaining and the content could never recover even
+after the transition completed. With the loop broken the very next
+re-drive re-measures at the real extent and the settled destination
+composes into a correctly-sized surface. Every layer exonerated along
+the way (cont.148-158) is confirmed correct in the final state: the
+frame clock, the suspension/resumption machinery, the transition
+animation, the spec chain, and equality all work — the single defect
+was measure feedback. Regression coverage: the unit test in guest.rs
+(degenerate_one_pixel_frame_does_not_feed_back_into_measure_drive)
+plus the extended compose-owner drive condition; 26/26 framework and
+226/226 dexrt tests green; tasks.org canonical re-verified byte-exact
+post-fix. K-9 now renders BOTH its welcome and account-setup screens —
+the second full navigation flow verified end-to-end in the canonical
+set.
+
+## cont.160 — K-9 navigation depth verified to 3 levels; new leaf found: compose text field degenerates on focus
+
+Post-fix navigation depth verification: the account-setup flow renders
+three levels deep — welcome → Add Account → email-input form ("Sign in
+with Thundermail" / "Scan QR code" / "Email address" field / Back /
+Next — capture cabd485bc1d68072fcbbb574b1c80bbd). Navigation
+transitions heal correctly and repeatedly after the degenerate-frame
+fix. New leaf discovered while testing text input: tapping the
+Email-address field DOES focus it — the Material floating label
+animates to the border position — but the field's content area
+COLLAPSES to a fraction of its size in the process (capture
+fddd96e739589608e9c1bd305307f220: the outline box is gone, only the
+small floating label remains). No typed text becomes visible (the
+type path dispatches correctly — keydbg shows key events reaching the
+AndroidComposeView — but focused_edit stays None; for compose text
+fields that tracker may simply not apply, so the input-path verdict is
+still open). The collapse pattern is the same degenerate-measure
+family ONE LEVEL DOWN: a compose-internal layout (the text field's
+decorated container, driven by the floating-label/focus transition
+animation) measures degenerately when the animation runs — consistent
+with the cont.158 size-animation suspicion: animations that DRIVE
+LAYOUT SIZE inside compose do not progress the way the enter/exit
+fraction does. Next unit: trace the text field's measure sizes across
+the focus event (the container that goes from full-width to collapsed)
+and the label-position animation fraction — if the label animation
+completes but the container stays collapsed, the leaf is the measure
+invalidation after animation completion; if the animation fraction
+freezes, it is the same progression leaf as the nav size transform.
+Verification tooling note: taps at logical (180, 360-408) hit the
+field — the ladder approach works for focus; `type` events dispatch to
+the compose view correctly regardless.

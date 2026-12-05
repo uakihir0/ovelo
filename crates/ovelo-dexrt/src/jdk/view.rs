@@ -2750,6 +2750,9 @@ const P_EXPANDABLE_CHILD_POS: u32 = u32::MAX - 1171;
 const P_EXPANDABLE_EXPANDED: u32 = u32::MAX - 1172;
 const P_SEARCH_QUERY_LISTENER: u32 = u32::MAX - 1173;
 const P_ADAPTERVIEW_ITEM_LONG_LISTENER: u32 = u32::MAX - 1174;
+const P_WINDOW_ATTRS: u32 = u32::MAX - 1175;
+const P_WINDOW_STATUS_COLOR: u32 = u32::MAX - 1176;
+const P_WINDOW_NAV_COLOR: u32 = u32::MAX - 1177;
 /// AdapterView.OnItemSelectedListener registered via setOnItemSelectedListener.
 const P_ITEM_SELECTED_LISTENER: u32 = u32::MAX - 1031;
 /// Synthetic legacy-preference row state: the preference key string and
@@ -3221,6 +3224,21 @@ fn mutate_array_adapter(vm: &mut Vm, adapter: u32, add: Option<Vec<V>>, clear: b
         }
     }
     adapter_notify_views(vm, adapter);
+}
+
+fn new_window_attributes(vm: &mut Vm) -> V {
+    let attrs = host(
+        vm,
+        "Landroid/view/WindowManager$LayoutParams;",
+        HostState::Empty,
+    );
+    lp_ctor(
+        vm,
+        "Landroid/view/WindowManager$LayoutParams;",
+        "()V",
+        &[attrs],
+    );
+    attrs
 }
 
 pub(crate) fn call(
@@ -7569,6 +7587,12 @@ pub(crate) fn call(
                 _ => None,
             };
             if let Some(c) = color {
+                if crate::dbg_flag("OVELO_TCDBG") {
+                    eprintln!(
+                        "[tcdbg] setTextColor h{this} {} color={c:08x}",
+                        vm.dbg_class_of(this)
+                    );
+                }
                 pseudo_set(vm, this, P_TCOLOR, V::I32(c));
                 bump_invalid_seq(vm, this);
             }
@@ -7720,13 +7744,52 @@ pub(crate) fn call(
             );
             Some(None)
         }
-        "getAttributes" => Some(Some(host(
-            vm,
-            "Landroid/view/WindowManager$LayoutParams;",
-            HostState::Empty,
-        ))),
-        "setAttributes"
-        | "setLayout"
+        "getAttributes" => {
+            let attrs = pseudo_get(vm, this, P_WINDOW_ATTRS)
+                .filter(|v| matches!(v, V::Ref(h) if *h != 0))
+                .unwrap_or_else(|| new_window_attributes(vm));
+            pseudo_set(vm, this, P_WINDOW_ATTRS, attrs);
+            Some(Some(attrs))
+        }
+        "setAttributes" => {
+            let attrs = pseudo_get(vm, this, P_WINDOW_ATTRS)
+                .filter(|v| matches!(v, V::Ref(h) if *h != 0))
+                .unwrap_or_else(|| new_window_attributes(vm));
+            if let (V::Ref(dst), Some(V::Ref(src))) = (attrs, args.get(1).copied()) {
+                if src != 0 && src != dst {
+                    let copied = match vm.heap.get(src) {
+                        Some(Obj::Host { fields, .. }) | Some(Obj::Instance { fields, .. }) => {
+                            fields.clone()
+                        }
+                        _ => Default::default(),
+                    };
+                    if let Some(fields) = fields_mut(vm, dst) {
+                        *fields = copied;
+                    }
+                }
+            }
+            pseudo_set(vm, this, P_WINDOW_ATTRS, attrs);
+            Some(None)
+        }
+        "setStatusBarColor" => {
+            pseudo_set(
+                vm,
+                this,
+                P_WINDOW_STATUS_COLOR,
+                args.get(1).copied().unwrap_or(V::I32(0)),
+            );
+            Some(None)
+        }
+        "setNavigationBarColor" => {
+            pseudo_set(
+                vm,
+                this,
+                P_WINDOW_NAV_COLOR,
+                args.get(1).copied().unwrap_or(V::I32(0)),
+            );
+            Some(None)
+        }
+        "setLayout"
         | "addFlags"
         | "clearFlags"
         | "setFlags"
@@ -7738,8 +7801,6 @@ pub(crate) fn call(
         | "setDimAmount"
         | "setWindowAnimations"
         | "setType"
-        | "setStatusBarColor"
-        | "setNavigationBarColor"
         | "setFormat"
         | "setWindowManager"
         | "setColorMode"
@@ -7750,7 +7811,8 @@ pub(crate) fn call(
         "isFloating" | "isActive" | "hasFeature" => Some(Some(V::I32(0))),
         // WindowMetrics carries a Rect of the display bounds — androidx
         // (WindowInsetsAnimationCompat$Impl30's <clinit>, BottomSheet)
-        // reads it for inset math. Matches the DisplayMetrics default.
+        // reads it for inset math. Both forms reflect the runtime window;
+        // multi-window sizing is not modeled separately.
         "getCurrentWindowMetrics" | "getMaximumWindowMetrics"
             if class == "Landroid/view/WindowManager;" =>
         {
@@ -7760,8 +7822,8 @@ pub(crate) fn call(
                 if let V::Ref(rh) = r {
                     pseudo_set(vm, rh, P_RECT_L, V::I32(0));
                     pseudo_set(vm, rh, P_RECT_T, V::I32(0));
-                    pseudo_set(vm, rh, P_RECT_R, V::I32(1080));
-                    pseudo_set(vm, rh, P_RECT_B, V::I32(1920));
+                    pseudo_set(vm, rh, P_RECT_R, V::I32(vm.window_size.0));
+                    pseudo_set(vm, rh, P_RECT_B, V::I32(vm.window_size.1));
                 }
                 slot_put(vm, mh, r);
             }
@@ -7853,11 +7915,13 @@ pub(crate) fn call(
             Some(Some(window_manager(vm, owner)))
         }
         "getLayoutInflater" => Some(Some(window_layout_inflater(vm, this))),
-        "getContainer"
-        | "getCurrentFocus"
-        | "getNavigationBarColor"
-        | "getStatusBarColor"
-        | "getMediaController" => Some(Some(stub_ret(vm, sig))),
+        "getStatusBarColor" => Some(Some(
+            pseudo_get(vm, this, P_WINDOW_STATUS_COLOR).unwrap_or(V::I32(0)),
+        )),
+        "getNavigationBarColor" => Some(Some(
+            pseudo_get(vm, this, P_WINDOW_NAV_COLOR).unwrap_or(V::I32(0)),
+        )),
+        "getContainer" | "getCurrentFocus" | "getMediaController" => Some(Some(stub_ret(vm, sig))),
         // AOSP `TextClock.onAttachedToWindow` registers the ticker and
         // calls updateTime(); subclasses that don't override attach
         // (fossify's MyTextClock) still expect the text to appear.
@@ -12668,7 +12732,48 @@ fn lp_ctor(vm: &mut Vm, class: &str, sig: &str, args: &[V]) {
             .collect()
     };
     let mut writes: Vec<(String, String, V)> = Vec::new();
-    if sig.contains("AttributeSet") {
+    if class == "Landroid/view/WindowManager$LayoutParams;"
+        && matches!(
+            sig,
+            "()V" | "(I)V" | "(II)V" | "(III)V" | "(IIIII)V" | "(IIIIIII)V"
+        )
+    {
+        let arg = |idx: usize| args.get(idx).copied().map(i32v).unwrap_or(0);
+        let mut vals = vec![("width", -1), ("height", -1), ("type", 2), ("format", -1)];
+        match sig {
+            "()V" => {}
+            "(I)V" => vals[2].1 = arg(1),
+            "(II)V" => {
+                vals[2].1 = arg(1);
+                vals.push(("flags", arg(2)));
+            }
+            "(III)V" => {
+                vals[2].1 = arg(1);
+                vals[3].1 = arg(3);
+                vals.push(("flags", arg(2)));
+            }
+            "(IIIII)V" => {
+                vals[0].1 = arg(1);
+                vals[1].1 = arg(2);
+                vals[2].1 = arg(3);
+                vals[3].1 = arg(5);
+                vals.push(("flags", arg(4)));
+            }
+            "(IIIIIII)V" => {
+                vals[0].1 = arg(1);
+                vals[1].1 = arg(2);
+                vals[2].1 = arg(5);
+                vals[3].1 = arg(7);
+                vals.push(("x", arg(3)));
+                vals.push(("y", arg(4)));
+                vals.push(("flags", arg(6)));
+            }
+            _ => unreachable!(),
+        }
+        for (name, value) in vals {
+            writes.push((name.to_string(), "I".to_string(), V::I32(value)));
+        }
+    } else if sig.contains("AttributeSet") {
         for (attr, fields) in LP_ATTRS {
             let Some(v) = attrset_value(vm, args.get(2).copied().unwrap_or(V::Ref(0)), attr) else {
                 continue;
@@ -21302,6 +21407,223 @@ mod tests {
                 );
             }
             _ => panic!("listener is not a dex instance"),
+        }
+    }
+
+    #[test]
+    fn window_metrics_bounds_track_runtime_window_size() {
+        let mut vm = test_vm();
+        vm.set_window_size(411, 891);
+        let wm = vm.alloc_host("Landroid/view/WindowManager;", HostState::Empty);
+
+        for method in ["getCurrentWindowMetrics", "getMaximumWindowMetrics"] {
+            let metrics = match call(
+                &mut vm,
+                "Landroid/view/WindowManager;",
+                method,
+                "()Landroid/view/WindowMetrics;",
+                &[V::Ref(wm)],
+            ) {
+                Ok(Some(Some(v))) => v,
+                _ => panic!("{method} unresolved"),
+            };
+            let bounds = match call(
+                &mut vm,
+                "Landroid/view/WindowMetrics;",
+                "getBounds",
+                "()Landroid/graphics/Rect;",
+                &[metrics],
+            ) {
+                Ok(Some(Some(v))) => v,
+                _ => panic!("{method} bounds unresolved"),
+            };
+            let V::Ref(rh) = bounds else {
+                panic!("{method} bounds are not an object")
+            };
+            assert_eq!(pseudo_get(&vm, rh, P_RECT_L), Some(V::I32(0)));
+            assert_eq!(pseudo_get(&vm, rh, P_RECT_T), Some(V::I32(0)));
+            assert_eq!(pseudo_get(&vm, rh, P_RECT_R), Some(V::I32(411)));
+            assert_eq!(pseudo_get(&vm, rh, P_RECT_B), Some(V::I32(891)));
+        }
+    }
+
+    #[test]
+    fn window_attributes_and_bar_colors_are_stateful() {
+        let mut vm = test_vm();
+        let win = vm.alloc_host("Landroid/view/Window;", HostState::Empty);
+
+        for (set, get, color) in [
+            (
+                "setStatusBarColor",
+                "getStatusBarColor",
+                0xff112233u32 as i32,
+            ),
+            (
+                "setNavigationBarColor",
+                "getNavigationBarColor",
+                0xff445566u32 as i32,
+            ),
+        ] {
+            let _ = call(
+                &mut vm,
+                "Landroid/view/Window;",
+                set,
+                "(I)V",
+                &[V::Ref(win), V::I32(color)],
+            );
+            let got = match call(&mut vm, "Landroid/view/Window;", get, "()I", &[V::Ref(win)]) {
+                Ok(Some(Some(v))) => v,
+                _ => panic!("{get} unresolved"),
+            };
+            assert_eq!(got, V::I32(color));
+        }
+
+        let first = match call(
+            &mut vm,
+            "Landroid/view/Window;",
+            "getAttributes",
+            "()Landroid/view/WindowManager$LayoutParams;",
+            &[V::Ref(win)],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("getAttributes unresolved"),
+        };
+        let second = match call(
+            &mut vm,
+            "Landroid/view/Window;",
+            "getAttributes",
+            "()Landroid/view/WindowManager$LayoutParams;",
+            &[V::Ref(win)],
+        ) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("second getAttributes unresolved"),
+        };
+        assert_eq!(first, second);
+
+        let V::Ref(attrs) = first else {
+            panic!("attributes are not an object")
+        };
+        assert_eq!(pseudo_get(&vm, attrs, P_LP_WIDTH), Some(V::I32(-1)));
+        assert_eq!(pseudo_get(&vm, attrs, P_LP_HEIGHT), Some(V::I32(-1)));
+        let replacement = vm.alloc_host(
+            "Landroid/view/WindowManager$LayoutParams;",
+            HostState::Empty,
+        );
+        pseudo_set(&mut vm, replacement, P_DATA, V::I32(77));
+        let _ = call(
+            &mut vm,
+            "Landroid/view/Window;",
+            "setAttributes",
+            "(Landroid/view/WindowManager$LayoutParams;)V",
+            &[V::Ref(win), V::Ref(replacement)],
+        );
+        assert_eq!(pseudo_get(&vm, attrs, P_DATA), Some(V::I32(77)));
+        pseudo_set(&mut vm, replacement, P_DATA, V::I32(88));
+        assert_eq!(
+            pseudo_get(&vm, attrs, P_DATA),
+            Some(V::I32(77)),
+            "setAttributes must copy rather than adopting the caller object"
+        );
+    }
+
+    #[test]
+    fn window_layout_params_default_constructor_writes_public_defaults() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Landroid/view/WindowManager$LayoutParams;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[
+                ("I", "width"),
+                ("I", "height"),
+                ("I", "type"),
+                ("I", "format"),
+                ("I", "flags"),
+                ("I", "x"),
+                ("I", "y"),
+            ],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let lp = vm.alloc_host(
+            "Landroid/view/WindowManager$LayoutParams;",
+            HostState::Empty,
+        );
+        let _ = call(
+            &mut vm,
+            "Landroid/view/WindowManager$LayoutParams;",
+            "<init>",
+            "()V",
+            &[V::Ref(lp)],
+        );
+        for (name, value) in [("width", -1), ("height", -1), ("type", 2), ("format", -1)] {
+            assert_eq!(
+                vm.get_object_field(lp, "Landroid/view/WindowManager$LayoutParams;", name),
+                Some(V::I32(value)),
+                "{name} default"
+            );
+        }
+
+        let typed = vm.alloc_host(
+            "Landroid/view/WindowManager$LayoutParams;",
+            HostState::Empty,
+        );
+        let _ = call(
+            &mut vm,
+            "Landroid/view/WindowManager$LayoutParams;",
+            "<init>",
+            "(III)V",
+            &[V::Ref(typed), V::I32(1003), V::I32(8), V::I32(1)],
+        );
+        for (name, value) in [
+            ("width", -1),
+            ("height", -1),
+            ("type", 1003),
+            ("flags", 8),
+            ("format", 1),
+        ] {
+            assert_eq!(
+                vm.get_object_field(typed, "Landroid/view/WindowManager$LayoutParams;", name),
+                Some(V::I32(value)),
+                "typed {name}"
+            );
+        }
+
+        let sized = vm.alloc_host(
+            "Landroid/view/WindowManager$LayoutParams;",
+            HostState::Empty,
+        );
+        let _ = call(
+            &mut vm,
+            "Landroid/view/WindowManager$LayoutParams;",
+            "<init>",
+            "(IIIIIII)V",
+            &[
+                V::Ref(sized),
+                V::I32(320),
+                V::I32(240),
+                V::I32(11),
+                V::I32(22),
+                V::I32(1004),
+                V::I32(16),
+                V::I32(-2),
+            ],
+        );
+        for (name, value) in [
+            ("width", 320),
+            ("height", 240),
+            ("x", 11),
+            ("y", 22),
+            ("type", 1004),
+            ("flags", 16),
+            ("format", -2),
+        ] {
+            assert_eq!(
+                vm.get_object_field(sized, "Landroid/view/WindowManager$LayoutParams;", name),
+                Some(V::I32(value)),
+                "sized {name}"
+            );
         }
     }
 }
