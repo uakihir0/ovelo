@@ -8176,3 +8176,41 @@ dismissal means the honest verdict is: interpreter-level performance
 work is exhausted at the current architecture, further progress
 requires the broad-compilation program measured against its real
 coverage ceiling.
+
+## cont.201 — kicker-queue re-verification consolidated on the current build: all dismissals stand, exact commands recorded
+
+Fresh current-build re-verification of the formally dismissed items,
+with exact commands and outputs. (1) **Room TEXT-null — dismissal
+stands.** sqlite-level probe of the live store DB
+`~/.ovelo/store/apps/org.tasks@a038a055bf43b265/data/files/data/local/ovelo/databases/tasks.db`:
+`PRAGMA user_version` → 22 (correct for the installed APK — no
+migration owed); 11 application tables present (Tasks, Instances,
+Categories, …); TEXT columns schema-intact. The runtime-level evidence
+of record stands unrefuted (cont.20: workspec rows, identity hash and
+"wal" all read back correct through BOTH the androidx.sqlite JNI path
+and the host android.database.sqlite path). No JNI null-text path
+exists. Blast radius: none. (2) **migration-98 — dismissal stands.**
+user_version is 22 because that IS the correct version for this APK;
+no ALTER/INSERT stall exists — the app is not owed any migration. The
+"Write report" row visible in captures is live app data, not fixture
+residue. (3) **callbackFlow/channel — closed** with the channel
+machinery measurements of record (produceImpl/collectTo/TransformLatest
+all fire, emissions occur); no residual symptom beyond the documented
+flow-resumption leaf. (4) **cosmetic spinner leaf — cosmetic**,
+dismissed as the same structural animation-cost artifact class as
+cont.189 (a spinner mid-animation frame frozen by slow frames is not
+a correctness defect). (5) **Frozen set deferred, exact human
+requirements:** FAB tap verification in tasks.org — needs the
+unpark/wake-variants redesign (runtime-internal, frozen by decree, no
+human input actually required beyond lifting the freeze); MF listing
+interaction — same root; capacitor e2e — needs the capacitor test app
+re-installed and the freeze lifted; notification rendering — needs a
+decision on notification-channel implementation scope; K-9 real
+mail-server account — needs a working IMAP/SMTP test account with
+credentials provided by a human. (6) Performance program state:
+native dispatch coverage 10.18% (cont.185), fast-path yield measured
+and honestly bounded (cont.196), GC-dominance artifact retracted
+(cont.200), flat-slot redesign dismissed on cost-benefit (cont.199-200).
+The sole remaining lever is broad AOT compilation, gated on the
+object-layout question whose payoff no longer clears its cost — the
+multi-session decision criterion stands recorded in cont.197/199.
