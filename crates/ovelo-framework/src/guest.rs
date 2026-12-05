@@ -2618,9 +2618,16 @@ fn subtree_has_zero_frame(vm: &mut Vm, h: u32, depth: u32) -> bool {
     // Frame is (l, t, r, b) — a positioned empty view has positive
     // right/bottom edges, so reading them as width/height passes
     // zero-sized views as laid-out and the scan stops short.
-    match info.frame {
-        Some((l, t, r, b)) if r - l > 0 && b - t > 0 => {}
-        _ => return true,
+    let zero = !matches!(info.frame, Some((l, t, r, b)) if r - l > 0 && b - t > 0);
+    if zero {
+        if std::env::var_os("OVELO_ZERODBG").is_some() {
+            static ONCE: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+            let n = ONCE.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            if n < 40 {
+                eprintln!("[zerodbg] zero-frame h{h} {} depth={depth} frame={:?}", info.desc, info.frame);
+            }
+        }
+        return true;
     }
     info.children
         .iter()
