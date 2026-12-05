@@ -7649,3 +7649,26 @@ exercises). Expected payoff large: the string cluster is plausibly
 the correctness leaf queue from the kicker is empty — tasks.org
 'regression' dissolved into timing artifact (cont.175), TEXT-null/
 migration-98/callbackFlow/spinner all stand dismissed as recorded.
+
+## cont.177 — host_supers memoization landed with before/after measurements: frames 2.3x faster, string cluster eliminated
+
+Measurements for the interning unit's first slice (c259ba1a): native
+boot profile post-fix shows the string-compare cluster entirely absent
+from the top frames (pre-fix: str-eq 1963 + hashbrown 326 + desc_is_a
+308 + host_supers 192 self samples; post-fix: none in top 10). K-9
+focus-workload frame throughput (throttled harness, 6 frames):
+steps/ms 876 → 1401 (+60%) and mean doFrame wall 391ms → 170ms (2.3x);
+mean dex steps per frame also dropped 342k → 238k, consistent with
+fewer resolution retries reaching dex code. Boot first-render in a
+tasks.org bare boot improved from the 30-60s window to the 30-40s
+window. Canonical pixels: K-9 525733745ceb0fee9fc31a9949153b94 and
+sudoku 3e5505db02f6d0aa9e3719244031b39e both EXACT matches post-fix;
+dexrt 236/236 + framework 26/26 green. Remaining profile structure:
+interpreter invoke machinery (invoke_inner/step/exec_frame*) now
+dominates as it should, with thread_local access infrastructure the
+largest non-interpreter overhead — the memo tables themselves use
+thread-local storage; further string-path work (full descriptor
+interning, allocation-free cache keys in find_method_by_sig which
+currently allocates three Strings per call even on hits) is scoped but
+diminishing; the structural remainder is the AOT program from
+cont.173.
