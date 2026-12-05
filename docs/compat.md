@@ -6810,3 +6810,35 @@ same park remains unexplained — the delta (tasks.org navigation
 completes, K-9's does not) is itself the cheapest oracle: diff the two
 apps' transition drives at the MXTRACE level and the divergent method
 IS the leaf.
+
+## cont.155 — BREAKTHROUGH: the resume FIRES, the waiter COMPLETES, onTransitionEnd RUNS — the park theory itself is dead; leaf re-pinned to fraction/currentState progression
+
+Field-level tracing (OVELO_TRACE_FIELD=compositionContinuation) captures
+the entire mechanism executing correctly end-to-end on object 32496:
+(1) the LaunchedEffect body runs the resume path — the equality check
+PASSES (equality is exonerated); (2) early executions find the field
+null (effect-before-waiter ordering, normal); (3) the waiter then parks
+— iput compositionContinuation <- Ref(49457); (4) a later effect
+execution reads the LIVE continuation and resumes it — the field is
+nulled after, exactly per the kotlin source. And the completion side
+fires too: `TransitionInstance.onTransitionEnd` executes 4× post-tap.
+The snapTo/waitForComposition path RUNS TO COMPLETION. The entire
+"park" framing from cont.152-154 is dead — the suspension resumes fine.
+
+What remains unexplained, now precisely isolated: the fraction/update
+cycle runs (seekToFraction/setFraction 25-27×, calculateTotalDuration
+17×) yet the capture stream NEVER leaves the intermixed both-
+destinations state. The leaf is therefore in the ANIMATED progression
+itself: either (a) the fraction never reaches 1.0 — frame-time-based
+progression stalls mid-animation (e.g. playTimeNanos never advances
+because lastFrameTimeNanos handling on this VM resets — note the
+`isFirstFrameAfterTargetStateComposition`/`UnspecifiedTime` dance in
+snapTo/animateTo — a frame-time regression here freezes progress at a
+constant fraction forever, exactly matching a permanently-intermixed
+capture), or (b) the fraction completes but the final `currentState =
+targetState` write never happens or never notifies, so composition
+never disposes the outgoing destination. Single decisive probe: trace
+`setFraction` ARGUMENTS (values) post-tap — if they freeze at a
+constant value < 1, leaf is (a) frame-time; if they reach 1.0, leaf is
+(b) the completion write. MXTRACEA-style argument tracing or a small
+targeted print in the interpreter hotpath is the instrument.
