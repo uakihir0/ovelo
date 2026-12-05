@@ -2133,8 +2133,17 @@ impl Vm {
             let td = self.field_type_desc(g).unwrap_or_default();
             match val {
                 V::Ref(rh) if rh != 0 => {
-                    eprintln!("[graph] {pad}  .{td} = h{rh}");
-                    if td.contains("coroutine") || td.contains("Job") || td.contains("InputMethodRequest") || td.contains("PreviewView") || td.contains("Function1") || td.contains("SyntheticLambda") {
+                    // Identify the target class inline, and recurse on
+                    // class match rather than declared field type — R8
+                    // erases most interesting field types to Object.
+                    let tcls = self.dbg_class_of(rh);
+                    eprintln!("[graph] {pad}  .{td} = h{rh} <{tcls}>");
+                    if tcls.contains("coroutine")
+                        || tcls.contains("Job")
+                        || tcls.contains("InputMethodRequest")
+                        || tcls.contains("PreviewView")
+                        || tcls.contains("SyntheticLambda")
+                    {
                         self.dbg_dump_node(rh, depth - 1, indent + 4, seen, count);
                     }
                 }
@@ -7999,6 +8008,24 @@ impl Vm {
         let _vmlock = jni::vm_lock();
         if matches!(kind, InvokeKind::Static) && self.is_main_getter(midx) {
             return Ok(Some(jdk::main_dispatcher(self)));
+        }
+        // Diagnostic experiment (OVELO_SCOPE_NOCANCEL): skip
+        // RememberedCoroutineScope.cancelIfCreated entirely. Tests
+        // whether the session-scope cancellation is what kills the
+        // compose input write path (compat.md cont.268).
+        if crate::dbg_flag("OVELO_SCOPE_NOCANCEL") {
+            if let Some(d) = self.dex_of(midx) {
+                if let Ok(m) = d.method(gl(midx)) {
+                    if let (Ok(td), Ok(n)) =
+                        (d.type_descriptor(m.class_idx as u32), d.string(m.name_idx))
+                    {
+                        if td.contains("RememberedCoroutineScope") && n == "cancelIfCreated" {
+                            eprintln!("[nocancel] skipped cancelIfCreated");
+                            return Ok(None);
+                        }
+                    }
+                }
+            }
         }
         if crate::dbg_flag("OVELO_HOTCALL") {
             thread_local! {
