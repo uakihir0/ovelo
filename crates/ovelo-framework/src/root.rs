@@ -103,6 +103,7 @@ impl ViewRootImpl {
         if trav {
             eprintln!("[trav] lock");
         }
+        let trav_t0 = std::time::Instant::now();
         let surf = win.lock()?;
         {
             let mut c = Canvas::new(surf, &self.fonts);
@@ -124,7 +125,7 @@ impl ViewRootImpl {
             }
             v.draw(&mut c);
             if trav {
-                eprintln!("[trav] drawn");
+                eprintln!("[trav] drawn ms={}", trav_t0.elapsed().as_millis());
             }
             for overlay in &mut self.overlays {
                 overlay.measure(
