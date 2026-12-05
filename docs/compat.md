@@ -3104,3 +3104,42 @@ the corrected app-created fixture database:
 
 ALLWORKER re-verified negative in the current build (same spinner md5) —
 thread-attribution theories stay dead.
+
+## Unpark-resolution failure confirmed as the freeze mechanism — fallback insufficient (Dec 5 cont. 21)
+
+Timeline anatomy: the drain loop keeps iterating 3-5 passes/sec through
+the whole run, but ALL db/coroutine activity stops at t≈2-3s and the
+queue reads q=0 with 8-10 permanent sleepers. The system is not dead —
+it is starved: everything waits inside the kotlinx scheduler whose
+workers are all parked. During the freeze, unpark attempts CONTINUE
+(targeting thread 228) and every one is UNRESOLVED — the target exists
+in neither parked_thread_runnable (9 entries) nor runnable_thread
+(10 entries). So task submissions DO happen after the freeze begins;
+the wakes that should re-arm a worker are all lost, the tasks never
+execute, and no new work is ever produced. This is the first end-to-end
+confirmation of the long-suspected unpark-delivery leaf as THE root
+stall mechanism.
+
+Experiment (negative): a fallback re-arming one coroutine sleeper when
+the unpark target is unresolvable FIRED 7 times but did not revive
+activity — REVERTED, honoring the freeze invariant (no unpark variant
+until the race is understood). Why it can't work: waking a random
+sleeper re-runs that worker's coroutine, but the submitted task sits in
+the scheduler's own queueing structure (a dex-side lock-free queue the
+VM never sees); a worker woken spuriously finds nothing new because in
+kotlinx the submission signal and the queue state are entangled
+per-worker — or the woken worker immediately re-parks since its own
+steal-scan races the same dead registrations.
+
+The correct fix direction is therefore NOT a wake fallback but repairing
+the identity mapping: thread 228 (a low id — minted early, plausibly a
+Thread.start-era worker whose runnable retired) is targeted repeatedly
+because the scheduler still counts it as a parked worker — the VM's
+parked_thread_runnable registration keys on cur_thread at park time,
+but the scheduler's target selection uses the Worker object identity.
+Investigate: log the identity relation at park time (cur_thread vs
+cur_runnable vs the Worker object handle) and at unpark-target time;
+if they differ by construction, register BOTH keys at park time so the
+resolution can hit. That is a resolution-completeness fix, not a wake
+semantics change — it does not perturb the park/drain race the way
+broadcast/fallback wakes do.
