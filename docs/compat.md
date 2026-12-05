@@ -9364,3 +9364,51 @@ K-9 typing, tasks.org rendering, and the K-9 post-nav transition leaf
    fresh composition context (recomposer reuse broken), the slot table
    never survives — inspect how the runtime's frame driver invokes
    recomposition vs re-creating composition instances.
+
+## cont.249 — typing root cause narrowed to session/composition lifetime mismatch: the input session is bound to a composition that dies in the nav-transition disposal burst
+
+Decisive MTRACE evidence (taps-only run, NO keystrokes — /tmp/k9taps.txt,
+OVELO_MTRACE=compose/runtime, 374630 lines):
+
+1. The composition churn is NOT continuous per-keystroke destruction
+   (correcting cont.248's interim read): onForgotten fires in ONE burst
+   (56/71 in a single decile) at the navigation transition; boot-only
+   baseline shows ZERO forgetting. The burst is transition-driven.
+2. `CompositionImpl.dispose` fires on 8 DISTINCT composition handles in one
+   burst; ZERO disposals in the boot-only run. Immediately before disposal,
+   `SaveableStateRegistry.performSave` runs repeatedly — the standard
+   nav-teardown state save — and `ComposeNodeLifecycleCallback.onRelease`.
+3. `CompositionImpl.setContent` fires on 5+ distinct handles just BEFORE
+   the disposal burst, and `Updater.createCompositionCoroutineScope`
+   continues AFTER the burst — i.e. parallel compositions exist and new
+   ones are created through the transition. The post-transition composition
+   is alive; scopes are created in it.
+4. YET (THROWDBG full-script run): ForgottenCoroutineScopeException keeps
+   being thrown from `MutatorMutex$mutate$2` continuously through the whole
+   typing window AND after it — mutations for every keystroke are launched
+   into a coroutine scope that was ALREADY forgotten in the transition
+   burst. Plus CancelTimeoutCancellationException (pointer input) in the
+   same window.
+
+Unified failure chain (all evidence since cont.240 consistent):
+the input session established when the email field gains focus binds its
+MutatorMutex mutations to a RememberedCoroutineScope of the composition
+instance that is CURRENT at focus time; the transition then disposes that
+composition instance (one of the 8) and recreates the screen in a fresh
+composition — the field visually reappears (empty, placeholder — because
+the new composition never received any edits) while ovelo's input path
+keeps feeding the orphaned session bound to the dead scope. Every keystroke
+mutation dies with ForgottenCoroutineScopeException before applying.
+
+The leaf question is now sharply defined: EITHER (a) the composition
+hosting the focused field should NOT have been disposed — i.e. the
+transition's disposal set is wrong in ovelo's dex execution (the field
+screen itself is being treated as navigated-away), OR (b) the disposal is
+correct and the missing behavior is session REBINDING — on real Android
+the IMF restartInput/InputConnection re-negotiation after the transition
+rebinds typing to the new composition's session, and ovelo's
+re-offer path reuses the dead session object instead of the live one
+(candidate: the input_connection cache / offer logic in view.rs keyed
+by view rather than by composition lifecycle, or the compose
+PlatformTextInputService session not being re-established because
+restartInput never reaches it after the transition).
