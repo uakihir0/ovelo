@@ -2576,3 +2576,40 @@ Consequences:
   if ever needed; the canonical tasks.org pixel baseline must be
   re-established from the fresh-db flow (onboarding md5
   29816004e28133b6650bf2940391602e at 12s, window 472x784).
+
+## tasks.org interactive verification + the sharp remaining leaf (Dec 5 cont. 3)
+
+Verified working end-to-end with the fresh self-created v98 database:
+- Onboarding renders perfectly; tapping "Continue without sync"
+  NAVIGATES to the main screen (touch input + navigation work);
+  onboarding completion persists across restarts.
+- The main list screen shows its scaffold and a loading spinner.
+- TEXT reads are fully healthy — workspec rows come back with all text
+  columns intact; the "TEXT columns null" theory is definitively dead.
+- The tasks COUNT query executes and returns the correct count
+  (`Integer(3)` after inserting 3 rows directly into the app's own
+  database) — the DAO/read path works and sees real data.
+
+The sharp remaining leaf: the list ROW query never executes — no
+`SELECT tasks.*`/row fetch appears in DBDBG logs at all, only COUNTs —
+and the spinner spins forever. Some flow-driven queries DO run (tagdata
+drawer counts, caldav account selects), so it is not a universal
+coroutine failure. Hypothesis space: (a) the list flow's collection
+coroutine suspends and never resumes (the main-attributed coroutine
+restart problem), while runBlocking/eager queries complete; (b) the
+invalidation-tracker subscription inside the flow never fires its
+initial emission. Distinguisher for next session: mtrace the generated
+DAO list method + the flow's collect/emit methods to see whether
+collection starts and where it stops.
+
+Also observed: FAB "+" tap does not open the creation sheet — the
+previously-frozen FAB leaf. Since rendering/navigation/input now all
+work, this leaf deserves re-examination AFTER the row-query leaf; the
+FocusRequester warning in logs is a candidate but also appears on real
+devices.
+
+Process note: the foreign-artifact database cost days of misdirected
+analysis. Canonical fixtures must be app-generated: the current fresh-db
+state (onboarding completed, 3 manually inserted tasks at
+`~/.ovelo/store/apps/org.tasks@a038a055bf43b265/data/files/data/local/
+ovelo/databases/database`) is the correct baseline — do not delete.
