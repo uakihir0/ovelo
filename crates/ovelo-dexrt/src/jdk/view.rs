@@ -13972,6 +13972,19 @@ pub(crate) fn dispatch_touch(
         // insertion order is not z-order: scan overlays first, then the rest
         // in reverse insertion order.
         let mut roots: Vec<u32> = vm.view_roots.clone().into_iter().rev().collect();
+        // The renderer draws the activity content tree resolved through
+        // activity_content (P_CONTENT chain), which appcompat installs
+        // purely dex-side — that tree top is not necessarily registered
+        // in view_roots at all, so hit-testing enumeration based on
+        // view_roots alone can never reach the very rows the user sees.
+        // Test what is actually on screen: union in the live content root.
+        if vm.cur_activity != 0 {
+            if let Some(content) = activity_content(vm, vm.cur_activity) {
+                if content != 0 && !roots.contains(&content) {
+                    roots.insert(0, content);
+                }
+            }
+        }
         roots.sort_by_key(|r| {
             usize::from(!matches!(pseudo_get(vm, *r, P_POPUP_ROOT), Some(V::Ref(o)) if o != 0))
         });
