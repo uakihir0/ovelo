@@ -7009,3 +7009,21 @@ pending; the historical ~3s/frame and measureAndLayout 493→3
 pathologies belong to the pre-fix era and have no counterpart in any
 current measurement. Boot-to-interactive latency is governed by the
 app's own composition, not by the runtime scheduler.
+
+## cont.162 — input-verification state and environmental deferrals
+
+Text-input verification in K-9 is position-sensitive and unresolved at
+the margin: a single tap at logical (180,388) produces no visible focus
+change (capture identical to the pristine form), while the earlier
+five-tap ladder (360-408) produced the focus-and-collapse behavior of
+cont.160 — so the hit position matters and the exact field bounds in
+logical coordinates are still approximate. The focus-collapse leaf
+stands as scoped in cont.160; the input path itself (key dispatch into
+the compose view) is verified working. ENVIRONMENTAL DEFERRAL (recorded
+per standing instructions): completing K-9's account setup end-to-end
+requires either a real mail account (credentials — human-only) or a
+reachable test mail server; the autodiscovery/network probe phase after
+the email entry is environment-bound, not runtime-bound. What is
+needed to unblock: a test account on a server reachable from the VM,
+or a fixture server harness. Everything up to that point — navigation,
+rendering, focus behavior — is verified or scoped above.
