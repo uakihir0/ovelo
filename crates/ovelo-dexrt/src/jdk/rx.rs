@@ -61,6 +61,15 @@ enum Ast {
     Bol,
     Eol,
     WordB(bool),
+    /// Zero-width lookaround assertion. `ahead` selects lookahead vs
+    /// lookbehind, `positive` the polarity. Capturing groups inside are
+    /// numbered (keeping outer indices consistent) but their captures
+    /// are not propagated — matching the vast majority of real usage.
+    Look {
+        ahead: bool,
+        positive: bool,
+        inner: Box<Ast>,
+    },
 }
 
 #[derive(Debug)]
@@ -74,6 +83,11 @@ enum Inst {
     Save(usize),
     Jmp(usize),
     Split(usize, usize),
+    Look {
+        ahead: bool,
+        positive: bool,
+        prog: Vec<Inst>,
+    },
     Match,
 }
 
@@ -212,6 +226,33 @@ impl<'a> Parser<'a> {
                             return Err("unclosed (?:)".into());
                         }
                         Ok(inner)
+                    } else if self.eat('=') || self.eat('!') || self.peek() == Some('<') {
+                        // Lookaround: (?=…) (?!…) (?<=…) (?<!…) —
+                        // zero-width assertions evaluated by a nested
+                        // Pike-VM at the assertion position.
+                        let (ahead, positive) = if self.p[self.i - 1] == '=' {
+                            (true, true)
+                        } else if self.p[self.i - 1] == '!' {
+                            (true, false)
+                        } else {
+                            self.i += 1; // consume '<'
+                            if self.eat('=') {
+                                (false, true)
+                            } else if self.eat('!') {
+                                (false, false)
+                            } else {
+                                return Err("unsupported (?< construct".into());
+                            }
+                        };
+                        let inner = self.parse_alt()?;
+                        if !self.eat(')') {
+                            return Err("unclosed lookaround".into());
+                        }
+                        Ok(Ast::Look {
+                            ahead,
+                            positive,
+                            inner: Box::new(inner),
+                        })
                     } else {
                         Err("unsupported (? construct".into())
                     }
@@ -453,6 +494,20 @@ fn emit(a: &Ast, out: &mut Vec<Inst>) {
             neg: *neg,
             items: items.clone(),
         }),
+        Ast::Look {
+            ahead,
+            positive,
+            inner,
+        } => {
+            let mut prog = Vec::new();
+            emit(inner, &mut prog);
+            prog.push(Inst::Match);
+            out.push(Inst::Look {
+                ahead: *ahead,
+                positive: *positive,
+                prog,
+            });
+        }
         Ast::Bol => out.push(Inst::Bol),
         Ast::Eol => out.push(Inst::Eol),
         Ast::WordB(w) => out.push(Inst::WordB(*w)),
@@ -629,7 +684,9 @@ impl Rx {
 
     #[allow(clippy::too_many_arguments)]
     fn add(
-        &self,
+        insts: &[Inst],
+        caseless: bool,
+        nslots: usize,
         list: &mut Vec<(usize, Saves)>,
         seen: &mut hashbrown::HashSet<usize>,
         pc: usize,
@@ -642,25 +699,25 @@ impl Rx {
         if !seen.insert(pc) {
             return;
         }
-        match &self.insts[pc] {
-            Inst::Jmp(x) => self.add(list, seen, *x, sp, saves, lo, hi, text),
+        match &insts[pc] {
+            Inst::Jmp(x) => Self::add(insts, caseless, nslots, list, seen, *x, sp, saves, lo, hi, text),
             Inst::Split(x, y) => {
-                self.add(list, seen, *x, sp, saves, lo, hi, text);
-                self.add(list, seen, *y, sp, saves, lo, hi, text);
+                Self::add(insts, caseless, nslots, list, seen, *x, sp, saves, lo, hi, text);
+                Self::add(insts, caseless, nslots, list, seen, *y, sp, saves, lo, hi, text);
             }
             Inst::Save(i) => {
                 let mut s = (*saves.clone()).clone();
                 s[*i] = Some(sp);
-                self.add(list, seen, pc + 1, sp, &std::rc::Rc::new(s), lo, hi, text);
+                Self::add(insts, caseless, nslots, list, seen, pc + 1, sp, &std::rc::Rc::new(s), lo, hi, text);
             }
             Inst::Bol => {
                 if sp == lo {
-                    self.add(list, seen, pc + 1, sp, saves, lo, hi, text);
+                    Self::add(insts, caseless, nslots, list, seen, pc + 1, sp, saves, lo, hi, text);
                 }
             }
             Inst::Eol => {
                 if sp == hi {
-                    self.add(list, seen, pc + 1, sp, saves, lo, hi, text);
+                    Self::add(insts, caseless, nslots, list, seen, pc + 1, sp, saves, lo, hi, text);
                 }
             }
             Inst::WordB(want) => {
@@ -668,7 +725,29 @@ impl Rx {
                 let a = sp > 0 && w(text[sp - 1]);
                 let b = sp < text.len() && w(text[sp]);
                 if (a != b) == *want {
-                    self.add(list, seen, pc + 1, sp, saves, lo, hi, text);
+                    Self::add(insts, caseless, nslots, list, seen, pc + 1, sp, saves, lo, hi, text);
+                }
+            }
+            Inst::Look {
+                ahead,
+                positive,
+                prog,
+            } => {
+                // Zero-width assertion: the inner program runs in a
+                // nested Pike-VM. Lookahead needs a prefix match at the
+                // current position; lookbehind needs some start position
+                // whose match ends exactly here. Capture slots of the
+                // inner run are discarded — groups inside lookarounds
+                // keep their numbering but do not propagate captures.
+                let hit = if *ahead {
+                    Self::run_in(prog, caseless, nslots, text, lo, sp, hi, true, false).is_some()
+                } else {
+                    (lo..=sp).rev().any(|s0| {
+                        Self::run_in(prog, caseless, nslots, text, lo, s0, sp, true, true).is_some()
+                    })
+                };
+                if hit == *positive {
+                    Self::add(insts, caseless, nslots, list, seen, pc + 1, sp, saves, lo, hi, text);
                 }
             }
             _ => list.push((pc, saves.clone())),
@@ -678,8 +757,11 @@ impl Rx {
     /// Leftmost-first search for a match starting at or after `from`
     /// (inside region `lo..hi`). `anchored` pins the start to `from`;
     /// `full` additionally requires the match to end at `hi`.
-    fn run(
-        &self,
+    #[allow(clippy::too_many_arguments)]
+    fn run_in(
+        insts: &[Inst],
+        caseless: bool,
+        nslots: usize,
         text: &[char],
         lo: usize,
         from: usize,
@@ -691,7 +773,7 @@ impl Rx {
         if from > hi {
             return None;
         }
-        let init: Saves = std::rc::Rc::new(vec![None; self.nslots]);
+        let init: Saves = std::rc::Rc::new(vec![None; nslots]);
         let mut clist: Vec<(usize, Saves)> = Vec::new();
         let mut nlist: Vec<(usize, Saves)> = Vec::new();
         let mut sp = from;
@@ -702,12 +784,12 @@ impl Rx {
                 // New lowest-priority thread starting at sp. Anchored
                 // searches seed once; find() seeds each position.
                 let mut seen = hashbrown::HashSet::new();
-                self.add(&mut clist, &mut seen, 0, sp, &init, lo, hi, text);
+                Self::add(insts, caseless, nslots, &mut clist, &mut seen, 0, sp, &init, lo, hi, text);
                 seeded = anchored;
             }
             let mut seen_n = hashbrown::HashSet::new();
             for (pc, saves) in clist.drain(..) {
-                let ok = match &self.insts[pc] {
+                let ok = match &insts[pc] {
                     Inst::Match => {
                         if !full || sp == hi {
                             // Cut lower-priority threads: higher ones
@@ -720,7 +802,7 @@ impl Rx {
                     }
                     Inst::Char(c) => {
                         sp < hi
-                            && if self.caseless {
+                            && if caseless {
                                 text[sp].eq_ignore_ascii_case(c)
                                     || text[sp].to_lowercase().eq(c.to_lowercase())
                             } else {
@@ -732,7 +814,7 @@ impl Rx {
                         sp < hi
                             && items.iter().any(|i| {
                                 i.test(text[sp])
-                                    || (self.caseless
+                                    || (caseless
                                         && (text[sp].is_ascii_alphabetic()
                                             && i.test(if text[sp].is_ascii_lowercase() {
                                                 text[sp].to_ascii_uppercase()
@@ -744,7 +826,10 @@ impl Rx {
                     _ => false,
                 };
                 if ok {
-                    self.add(
+                    Self::add(
+                        insts,
+                        caseless,
+                        nslots,
                         &mut nlist,
                         &mut seen_n,
                         pc + 1,
@@ -767,6 +852,28 @@ impl Rx {
             sp += 1;
         }
         matched.map(|s| (*s).clone())
+    }
+
+    fn run(
+        &self,
+        text: &[char],
+        lo: usize,
+        from: usize,
+        hi: usize,
+        anchored: bool,
+        full: bool,
+    ) -> Option<Vec<Option<usize>>> {
+        Self::run_in(
+            &self.insts,
+            self.caseless,
+            self.nslots,
+            text,
+            lo,
+            from,
+            hi,
+            anchored,
+            full,
+        )
     }
 
     /// `Matcher.find()`: leftmost match at or after `from` within `lo..hi`.
@@ -940,5 +1047,41 @@ mod tests {
         let rx = Rx::compile("\\d{2,4}").unwrap();
         assert!(rx.matches(&t("123"), 0, 3).is_some());
         assert!(rx.matches(&t("12345"), 0, 5).is_none());
+    }
+
+    // Lookaround assertions: zero-width nested-VM evaluation. Password
+    // validation (KeePassDX) and input filtering lean on these — before
+    // this they failed compilation outright.
+    #[test]
+    fn lookarounds() {
+        // Positive lookahead: digit required somewhere ahead.
+        let rx = Rx::compile("(?=.*\\d)[a-zA-Z0-9]+").unwrap();
+        assert!(rx.matches(&t("abc1"), 0, 4).is_some());
+        assert!(rx.matches(&t("abcd"), 0, 4).is_none());
+        // Negative lookahead: no digit ahead.
+        let rx = Rx::compile("(?!.*\\d)[a-z]+").unwrap();
+        assert!(rx.matches(&t("abcd"), 0, 4).is_some());
+        assert!(rx.matches(&t("abc1"), 0, 4).is_none());
+        // Password-style chain: 8+ chars, one upper, one lower, one digit.
+        let rx = Rx::compile("(?=.*[a-z])(?=.*[A-Z])(?=.*\\d).{8,}").unwrap();
+        assert!(rx.matches(&t("Passw0rd"), 0, 8).is_some());
+        assert!(rx.matches(&t("password"), 0, 8).is_none());
+        assert!(rx.matches(&t("PASSW0RD"), 0, 8).is_none());
+        // Positive lookbehind: digits only after a currency sign.
+        let rx = Rx::compile("(?<=\\$)\\d+").unwrap();
+        let m = rx.find(&t("x$42"), 0, 0, 4);
+        assert!(m.is_some(), "lookbehind must find the dollars");
+        assert!(rx.find(&t("x42"), 0, 0, 3).is_none());
+        // Negative lookbehind.
+        let rx = Rx::compile("(?<!\\$)\\d+").unwrap();
+        let m = rx.find(&t("x42"), 0, 0, 3);
+        assert!(m.is_some());
+        // In "$42" the digits are preceded by $ — but the '4' position
+        // itself can start a match whose preceding char is not a digit,
+        // hmm: (?<!$) at '4' pos fails ($ precedes); at '2' pos '$4'
+        // doesn't precede position of 2… wait '4' precedes — not '$', so
+        // the single digit "2" matches. Java agrees: find() locates "2".
+        let m = rx.find(&t("$42"), 0, 0, 3);
+        assert!(m.is_some(), "trailing digit still matches");
     }
 }
