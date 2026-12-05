@@ -2426,3 +2426,22 @@ the activation is a worker coroutine vs a plain main-queue runnable.
 Also new in this capture: `[unpark] thread=N UNRESOLVED` events — unpark
 delivery misses exist in the same window (frozen leaf, do not chase, but
 note the correlation).
+
+## Reinterpretation caution: recompositionRunner$2 is a suspend LAMBDA, not the runner's own machine (same day cont. 10)
+
+Kotlin compiler detail missed earlier: named suspend functions do NOT get
+a `create` method on their state machine — only suspend lambdas do.
+`recompositionRunner$2` has create+invokeSuspend, so it is a suspend
+lambda defined inside recompositionRunner — almost certainly the
+`withContext(broadcastFrameClock) { ... }` BLOCK itself. Construction
+counts still imply recompositionRunner/the withContext entry executes 72
+times, but the signature no longer directly proves the runner never
+resumes — it proves the withContext ENTRY repeats. Burst structure: 6
+clusters of ~12 rapid-fire reconstructions (62/71 gaps are 4-ish lines).
+Twelve-per-burst is suspiciously bounded — either a retry cascade per
+invalidation trigger, or legitimate repeated withContext entries driven
+by an outer loop that IS making progress. The cheap disambiguator remains
+the dex disassembly of the exact lambda's invokes + the enclosing
+machine's label flow. All of this refines but does not overturn the
+funnel facts: measureAndLayout/dispatchDraw almost never execute, frames
+die at t~2s, and the compose content never draws.
