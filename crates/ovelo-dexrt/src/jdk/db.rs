@@ -64,25 +64,23 @@ fn cursorish(vm: &Vm, h: u32, depth: usize) -> bool {
     }
 }
 
-fn db_dir(vm: &Vm) -> std::path::PathBuf {
-    fspath(vm, "/data/local/ovelo/databases")
-}
-
 /// File name a guest database name maps to inside the sandbox dir —
 /// strips every path component so `../` or absolute paths handed to
 /// `SQLiteOpenHelper`/`openOrCreateDatabase` can't escape it.
-fn safe_name(name: &str) -> String {
-    if name == ":memory:" {
-        return name.to_string();
-    }
-    let n = std::path::Path::new(name)
-        .file_name()
-        .map(|n| n.to_string_lossy().to_string())
-        .unwrap_or_default();
-    if n.is_empty() || n == ".." {
-        "ovelo".to_string()
+/// Logical sandbox path a guest database reference resolves to. Bare
+/// names get Android's getDatabasePath semantics (databases/<name>);
+/// anything carrying a directory separator is already a full logical
+/// path and is honored as-is — the fs layer's `under()` clamps every
+/// resolution inside the guest root, so stripping components here only
+/// destroyed legitimate locations: WorkManager's no_backup database was
+/// recreated in databases/ on every boot and its migration rename never
+/// converged. Two different paths sharing a basename also collapse into
+/// one connection under basename keying — an outright wrong database.
+fn db_logical(name: &str) -> String {
+    if name == ":memory:" || name.contains('/') {
+        name.to_string()
     } else {
-        n
+        format!("/data/local/ovelo/databases/{name}")
     }
 }
 
@@ -92,7 +90,7 @@ fn safe_name(name: &str) -> String {
 /// `PRAGMA query_only`, which must not poison the writer) use
 /// `open_raw` instead.
 fn conn_for(vm: &mut Vm, name: &str) -> Result<Rc<RefCell<Db>>, E> {
-    let name = safe_name(name);
+    let name = db_logical(name);
     if let Some(d) = vm.dbs.get(&name) {
         return Ok(d.clone());
     }
@@ -107,9 +105,12 @@ fn open_raw(vm: &mut Vm, name: &str) -> Result<Rc<RefCell<Db>>, E> {
     let conn = if name == ":memory:" {
         Connection::open_in_memory()
     } else {
-        let dir = db_dir(vm);
-        let _ = std::fs::create_dir_all(&dir);
-        Connection::open(dir.join(name))
+        let logical = db_logical(name);
+        let host_path = fspath(vm, &logical);
+        if let Some(parent) = host_path.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        Connection::open(host_path)
     }
     .map_err(|e| {
         vm.throw_builtin(
@@ -149,7 +150,7 @@ fn open_raw(vm: &mut Vm, name: &str) -> Result<Rc<RefCell<Db>>, E> {
 /// The `SQLiteDatabase` object for `name` — one per name (AOSP caches
 /// database connections per thread; one shared handle is close enough).
 fn db_obj(vm: &mut Vm, name: &str) -> Result<V, E> {
-    let name = safe_name(name);
+    let name = db_logical(name);
     conn_for(vm, &name)?;
     if let Some(&h) = vm.db_handles.get(&name) {
         return Ok(V::Ref(h));
@@ -169,8 +170,10 @@ fn db_obj(vm: &mut Vm, name: &str) -> Result<V, E> {
 /// `Context.openOrCreateDatabase(name, mode, …)` and
 /// `SQLiteDatabase.openOrCreateDatabase(path|File)` land here.
 pub(crate) fn open_or_create(vm: &mut Vm, name: &str) -> Result<V, E> {
-    // A full path keeps only its file name inside the sandboxed dir.
-    db_obj(vm, &safe_name(name))
+    // Bare names land in databases/ per getDatabasePath semantics; full
+    // paths keep their directory (no_backup & co) — the fs layer clamps
+    // every resolution inside the sandbox.
+    db_obj(vm, name)
 }
 
 fn db_name_of(vm: &Vm, h: u32) -> Option<String> {
@@ -1615,7 +1618,8 @@ fn sqlite_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
         "setMaxSqlCacheSize" => Some(None),
         "close" => {
             if let Some(n) = db_name_of(vm, this) {
-                vm.dbs.remove(&safe_name(&n));
+                // obj_db stores the logical key conn_for pooled under.
+                vm.dbs.remove(&n);
             }
             // A re-open must run the configure/open callbacks again.
             pseudo_set(vm, this, P_DBOPENED, V::I32(0));
@@ -2257,8 +2261,12 @@ pub(crate) fn bundled_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Opt
                 let dbname = if p.contains(":memory:") {
                     ":memory:".to_string()
                 } else {
+                    // Keep the full path — Room opens its databases by
+                    // absolute location (WorkManager's no_backup db among
+                    // them); stripping to the basename relocated every one
+                    // of them into databases/ and broke migration logic.
                     let path = p.strip_prefix("file:").unwrap_or(&p);
-                    safe_name(path.split('?').next().unwrap_or(path))
+                    path.split('?').next().unwrap_or(path).to_string()
                 };
                 // NOT conn_for: every bundled open gets its own
                 // Connection — Room's reader pool sets
