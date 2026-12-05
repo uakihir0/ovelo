@@ -3648,3 +3648,37 @@ items are never measured/drawn (the measureAndLayout 493->3 funnel,
 measured pre-toArray-fix and due for re-measurement). All remaining
 effort moves to the rendering leaf: why rows that exist in the
 viewmodel state never become visible LazyColumn items.
+
+## cont.40 — the break is completion-propagation, not execution; spinner persists at t40
+
+Screen state post-toArray-fix (visual confirmation): rich chrome
+renders — "My Tasks" title, settings gear, FAB, bottom bar with
+Search/Sort/Voice input — initial composition and drawing are fully
+functional. But the list area shows the indeterminate loading spinner
+even at t40 — the viewmodel state stays in loading forever.
+
+Sharpened failure localization: the WITH RECURSIVE row query executes
+x3 per boot and materializes correct rows ("Buy milk" etc, 3 rows,
+column-by-column getLong reads complete) — yet fetchTasks NEVER reaches
+its trailing Kermit "ms:" duration log (zero hits in all logs), so no
+fetchTasks invocation ever COMPLETES despite its query executing
+successfully. The result is produced inside the performSuspending
+block on the query executor but never propagates back through the
+withContext completion into the waiting continuation. The repeated
+x3 executions are consistent with the flow re-collecting after each
+silent death.
+
+This also recontextualizes the count-query evidence: query EXECUTION
+counts as success but chain COMPLETION was never proven for those
+either — possibly no performSuspending chain ever completes back to
+its caller. The loading-spinner permanence (never even one success)
+suggests a deterministic failure in the completion path rather than a
+race: candidates (next segment, in order): (1) withContext completion
+mechanics — the DispatchedCoroutine/result-cancellation path that
+resumes the parent continuation; (2) the main-immediate resumption
+into viewmodel scope when the originating frame/epoch is gone; (3)
+the executor-side completion callback (the query executor's own
+continuation scheduling back to the caller context). Note unpark
+resolution measured healthy (322/331 targeted wakes resolve to
+kotlinx workers) and channel machinery runs at volume — generic
+machinery is not the suspect; the specific completion handoff is.
