@@ -9613,7 +9613,26 @@ pub(crate) fn theme_attr_entry(vm: &Vm, attr_id: u32) -> Option<ovelo_apk::arsc:
             res.style_parent(vm.theme_id).unwrap_or(0)
         );
     }
-    let mut ev = found?.clone();
+    let mut ev = match found {
+        Some(ev) => ev.clone(),
+        None => {
+            // Appcompat/material attrs the theme chain never defines
+            // (library themes reference them but the definitions live
+            // in framework-config overlays real devices merge in).
+            // On device these resolve to *something*; here the absence
+            // cascades into appcompat's `IllegalArgumentException:
+            // Attribute not found` and kills the whole activity.
+            // Surface `@null` (TYPE_REFERENCE data=0): presence checks
+            // pass, downstream resource lookups treat id 0 as the
+            // standard "no resource" sentinel — the closest net effect
+            // to an unset platform default.
+            return Some(ovelo_apk::arsc::EntryValue {
+                data_type: 0x01,
+                data: 0,
+                string: None,
+            });
+        }
+    };
     if std::env::var("OVELO_THEMEDBG").is_ok() {
         eprintln!(
             "[themedbg] chase start type={:#x} data={:#x}",
@@ -9651,7 +9670,20 @@ pub(crate) fn theme_attr_entry(vm: &Vm, attr_id: u32) -> Option<ovelo_apk::arsc:
                 string: None,
             });
         }
-        return None;
+        // `?attr/x` dead-ended: the target attr is never defined in any
+        // packaged theme (library attrs whose definitions live in
+        // framework overlays only real devices merge). AOSP keeps
+        // walking and ultimately resolves or surfaces null; without a
+        // value here `Theme.resolveAttribute` answers false and
+        // callers like Wikipedia's ResourceUtil throw
+        // "Attribute not found" in view constructors, killing whole
+        // fragments. Surface `@null` — presence checks pass, id 0 is
+        // the standard no-resource sentinel downstream.
+        return Some(ovelo_apk::arsc::EntryValue {
+            data_type: 0x01,
+            data: 0,
+            string: None,
+        });
     }
     Some(ev)
 }

@@ -15232,7 +15232,14 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
             // fill the TypedValue from the theme and answer bool.
             let attr = i64v(args.get(1).copied().unwrap_or(V::I32(0))) as u32;
             let resolve_refs = i32v(args.get(3).copied().unwrap_or(V::I32(0))) != 0;
-            match view::theme_attr_entry(vm, attr) {
+            let entry = view::theme_attr_entry(vm, attr);
+            if std::env::var("OVELO_THEMEDBG").is_ok() {
+                eprintln!(
+                    "[themedbg] resolveAttribute attr={attr:#x} -> {}",
+                    entry.is_some()
+                );
+            }
+            match entry {
                 Some(mut ev) => {
                     // resolveRefs=true resolves a @ref to the target's
                     // own type/value (e.g. a @color yields a color int).
