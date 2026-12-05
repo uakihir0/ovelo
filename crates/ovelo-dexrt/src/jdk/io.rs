@@ -7643,7 +7643,22 @@ fn base64_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
             Some(Some(host(vm, d, HostState::Empty)))
         }
         "encode" | "encodeToString" | "encodeToByteArray" => {
-            let data = match args[0] {
+            // Instance-method receivers (java.util.Base64.Encoder) sit
+            // in args[0]; the static android.util.Base64 form passes the
+            // input there directly.
+            let input_idx = match args.first() {
+                Some(V::Ref(h))
+                    if matches!(
+                        vm.heap.get(*h),
+                        Some(Obj::Host { desc, .. })
+                            if desc.starts_with("Ljava/util/Base64$")
+                    ) =>
+                {
+                    1
+                }
+                _ => 0,
+            };
+            let data = match args.get(input_idx).copied().unwrap_or(V::Ref(0)) {
                 V::Ref(h) => match vm.heap.get(h) {
                     Some(Obj::Array { data, .. }) => data.iter().map(|v| i32v(*v) as u8).collect(),
                     Some(Obj::Str(t)) => t.bytes().collect(),
@@ -7676,7 +7691,20 @@ fn base64_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
         "decode" => {
             // Input is a String OR a byte[] (android.util.Base64.decode
             // takes bytes); both decode through the lenient alphabet.
-            let t = match args[0] {
+            // Instance-method decoders carry the input in args[1].
+            let input_idx = match args.first() {
+                Some(V::Ref(h))
+                    if matches!(
+                        vm.heap.get(*h),
+                        Some(Obj::Host { desc, .. })
+                            if desc.starts_with("Ljava/util/Base64$")
+                    ) =>
+                {
+                    1
+                }
+                _ => 0,
+            };
+            let t = match args.get(input_idx).copied().unwrap_or(V::Ref(0)) {
                 V::Ref(h) => match vm.heap.get(h) {
                     Some(Obj::Array { data, .. }) => {
                         let bytes: Vec<u8> = data.iter().map(|v| i32v(*v) as u8).collect();
@@ -13537,6 +13565,108 @@ mod sdf_tests {
 
 }
 
+
+#[cfg(test)]
+mod base64_tests {
+    use super::*;
+
+    fn test_vm() -> Vm {
+        let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    fn bytes_input(vm: &mut Vm, text: &str) -> V {
+        let vals: Vec<V> = text.bytes().map(|b| V::I32(b as i32)).collect();
+        arr(vm, "B", vals)
+    }
+
+    #[test]
+    fn base64_instance_methods_read_input_argument() {
+        let mut vm = test_vm();
+        let input = bytes_input(&mut vm, "hi");
+
+        // android.util.Base64 static form: encode(byte[], flags).
+        let static_out = crate::jdk::call(
+            &mut vm,
+            "Landroid/util/Base64;",
+            "encodeToString",
+            "",
+            &[input, V::I32(0)],
+        )
+        .ok()
+        .flatten()
+        .flatten()
+        .expect("static encodeToString");
+        assert_eq!(sv(&vm, static_out).as_deref(), Some("aGk="));
+
+        // java.util.Base64 instance form: encoder.encodeToString(byte[]).
+        let encoder = crate::jdk::call(
+            &mut vm,
+            "Ljava/util/Base64$Encoder;",
+            "getEncoder",
+            "",
+            &[],
+        )
+        .ok()
+        .flatten()
+        .flatten()
+        .or_else(|| {
+            crate::jdk::call(&mut vm, "Ljava/util/Base64;", "getEncoder", "", &[])
+                .ok()
+                .flatten()
+                .flatten()
+        })
+        .expect("encoder");
+        let inst_out = crate::jdk::call(
+            &mut vm,
+            "Ljava/util/Base64$Encoder;",
+            "encodeToString",
+            "",
+            &[encoder, input],
+        )
+        .ok()
+        .flatten()
+        .flatten()
+        .expect("instance encodeToString");
+        assert_eq!(sv(&vm, inst_out).as_deref(), Some("aGk="));
+
+        // Instance decode round-trips through args[1] as well.
+        let decoder = crate::jdk::call(&mut vm, "Ljava/util/Base64;", "getDecoder", "", &[])
+            .ok()
+            .flatten()
+            .flatten()
+            .expect("decoder");
+        let encoded = bytes_input(&mut vm, "aGk=");
+        let decoded = crate::jdk::call(
+            &mut vm,
+            "Ljava/util/Base64$Decoder;",
+            "decode",
+            "",
+            &[decoder, encoded],
+        )
+        .ok()
+        .flatten()
+        .flatten()
+        .expect("instance decode");
+        if let V::Ref(h) = decoded {
+            match vm.heap.get(h) {
+                Some(Obj::Array { data, .. }) => {
+                    let text: String = data.iter().map(|v| i32v(*v) as u8 as char).collect();
+                    assert_eq!(text, "hi");
+                }
+                _ => panic!("decode must return a byte array"),
+            }
+        }
+    }
+}
 
 #[cfg(test)]
 mod locale_tests {
