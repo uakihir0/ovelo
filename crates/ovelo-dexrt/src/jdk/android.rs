@@ -893,6 +893,24 @@ fn send_action_broadcast(vm: &mut Vm, action: &str, intent: V) {
     }
 }
 
+/// Fire a PendingIntent exactly as its direct `send()` would — shared by
+/// the send arm and the AlarmManager pump. Broadcast-kind pendings
+/// deliver through the receiver machinery; other kinds stay inert.
+pub(crate) fn fire_pending_intent(vm: &mut Vm, ph: u32) {
+    let kind = pseudo_get(vm, ph, P_ACTION).and_then(|k| sv(vm, k));
+    if kind.as_deref() != Some("broadcast") {
+        return;
+    }
+    let intent = pseudo_get(vm, ph, P_DATA).unwrap_or(V::Ref(0));
+    let action = match intent {
+        V::Ref(ih) if ih != 0 => pseudo_get(vm, ih, P_ACTION).and_then(|a| sv(vm, a)),
+        _ => None,
+    };
+    if let Some(action) = action {
+        send_action_broadcast(vm, &action, intent);
+    }
+}
+
 fn deliver_pending_broadcast(vm: &mut Vm, sender: u32) {
     let pending = pseudo_get(vm, sender, P_DATA).unwrap_or(V::Ref(0));
     let intent = match pending {
@@ -5317,19 +5335,7 @@ pub(crate) fn call(
                 // through this entrypoint. Deliver broadcast-kind pendings
                 // through the same receiver machinery.
                 if let Some(V::Ref(ph)) = args.first().copied() {
-                    let kind = pseudo_get(vm, ph, P_ACTION).and_then(|k| sv(vm, k));
-                    if kind.as_deref() == Some("broadcast") {
-                        let intent = pseudo_get(vm, ph, P_DATA).unwrap_or(V::Ref(0));
-                        let action = match intent {
-                            V::Ref(ih) if ih != 0 => {
-                                pseudo_get(vm, ih, P_ACTION).and_then(|a| sv(vm, a))
-                            }
-                            _ => None,
-                        };
-                        if let Some(action) = action {
-                            send_action_broadcast(vm, &action, intent);
-                        }
-                    }
+                    fire_pending_intent(vm, ph);
                 }
                 Some(None)
             }
@@ -5632,14 +5638,84 @@ pub(crate) fn call(
             // apps divert into a system-settings activity that cannot exist
             // here and abandons the otherwise valid timer setup.
             "canScheduleExactAlarms" => Some(Some(V::I32(1))),
-            "<init>"
-            | "set"
-            | "setExact"
-            | "setAndAllowWhileIdle"
-            | "setExactAndAllowWhileIdle"
-            | "setAlarmClock"
-            | "setWindow"
-            | "cancel" => Some(None),
+            "<init>" => {
+                // AlarmClockInfo(triggerMs, showIntent): keep the trigger so
+                // setAlarmClock can schedule off it. AlarmManager itself is
+                // never constructed by apps — the service is handed out.
+                if class == "Landroid/app/AlarmManager$AlarmClockInfo;" {
+                    if let (Some(V::Ref(this)), Some(&t)) = (args.first().copied(), args.get(1)) {
+                        pseudo_set(vm, this, P_DATA, t);
+                    }
+                }
+                Some(None)
+            }
+            "set" | "setExact" | "setAndAllowWhileIdle" | "setExactAndAllowWhileIdle"
+            | "setWindow" | "setRepeating" | "setInexactRepeating" | "setAlarmClock" => {
+                // Alarms were inert no-ops — every reminder, timer, exact
+                // sync and snooze never fired. Schedule a tagged
+                // pseudo-runnable on the delayed queue; the pump fires the
+                // PendingIntent through the same delivery as pi.send().
+                // Signature shapes: set*(type, triggerMs, pi) carry the pi
+                // at index 3; setWindow/setRepeating add a slot so it sits
+                // at index 4; setAlarmClock reads the trigger off the info.
+                let pi_ix = if name == "setAlarmClock" {
+                    2
+                } else if matches!(name, "setWindow" | "setRepeating" | "setInexactRepeating") {
+                    4
+                } else {
+                    3
+                };
+                let pi = args.get(pi_ix).copied().unwrap_or(V::Ref(0));
+                let trigger = if name == "setAlarmClock" {
+                    match args.get(1).copied() {
+                        Some(V::Ref(info)) => pseudo_get(vm, info, P_DATA).map(i64v).unwrap_or(0),
+                        _ => 0,
+                    }
+                } else {
+                    i64v(args.get(2).copied().unwrap_or(V::I64(0)))
+                };
+                // Clock base: types 2/3 are ELAPSED_* (monotonic since
+                // boot), 0/1 are RTC (wall). Anything already past fires
+                // on the next drain — matching Android's behavior for
+                // overdue alarms.
+                let ty = i64v(args.get(1).copied().unwrap_or(V::I32(0)));
+                let now = if ty == 2 || ty == 3 {
+                    crate::jdk::now_mono_ms()
+                } else {
+                    crate::jdk::now_ms()
+                };
+                let delay = (trigger - now).max(0);
+                if let V::Ref(pih) = pi {
+                    if pih != 0 {
+                        let task = host(vm, "Ljava/lang/Runnable;", HostState::Empty);
+                        if let V::Ref(th) = task {
+                            pseudo_set(vm, th, crate::jdk::P_ALARM_PI, V::Ref(pih));
+                            if matches!(name, "setRepeating" | "setInexactRepeating") {
+                                let interval = i64v(args.get(3).copied().unwrap_or(V::I64(0)));
+                                if interval > 0 {
+                                    pseudo_set(vm, th, crate::jdk::P_ALARM_INTERVAL, V::I64(interval));
+                                }
+                            }
+                            vm.enqueue_runnable_delayed(th, true, delay);
+                        }
+                    }
+                }
+                Some(None)
+            }
+            "cancel" => {
+                // cancel(pi): drop every queued alarm task tagged with this
+                // pending intent. The delayed queue is scanned directly —
+                // the pi identity match is what AOSP keys on.
+                if let Some(V::Ref(pih)) = args.get(1).copied() {
+                    let queued: Vec<u32> = vm.delayed_runnables.iter().map(|(rh, _, _)| *rh).collect();
+                    let drop: Vec<u32> = queued
+                        .into_iter()
+                        .filter(|rh| pseudo_get(vm, *rh, crate::jdk::P_ALARM_PI) == Some(V::Ref(pih)))
+                        .collect();
+                    vm.delayed_runnables.retain(|(rh, _, _)| !drop.contains(rh));
+                }
+                Some(None)
+            }
             "getTriggerTime" => Some(Some(V::I64(0))),
             _ => Some(Some(V::Ref(0))),
         }
@@ -22565,5 +22641,77 @@ mod pref_listener_tests {
             vm.pref_listeners.get(&prefs).is_none_or(|l| !l.contains(&lh)),
             "unregistered listener must be gone"
         );
+    }
+}
+
+#[cfg(test)]
+mod alarm_manager_tests {
+    use super::*;
+
+    fn alarm_vm() -> (Vm, V, V) {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let ctx = host(&mut vm, "Landroid/content/ContextWrapper;", HostState::Empty);
+        let intent = host(&mut vm, "Landroid/content/Intent;", HostState::Empty);
+        let act = jstr(&mut vm, "com.example.ALARM");
+        let _ = crate::jdk::call(&mut vm, "Landroid/content/Intent;", "<init>", "", &[intent, act]);
+        let pi = crate::jdk::call(
+            &mut vm, "Landroid/app/PendingIntent;", "getBroadcast", "",
+            &[ctx, V::I32(0), intent, V::I32(0)],
+        )
+        .ok().flatten().flatten().expect("getBroadcast must mint");
+        (vm, ctx, pi)
+    }
+
+    #[test]
+    fn set_schedules_tagged_runnable_and_cancel_drops_it() {
+        let (mut vm, _ctx, pi) = alarm_vm();
+        let am = host(&mut vm, "Landroid/app/AlarmManager;", HostState::Empty);
+        // set(type=RTC(1), trigger=now+60000, pi)
+        let trigger = crate::jdk::now_ms() + 60_000;
+        let r = crate::jdk::call(
+            &mut vm, "Landroid/app/AlarmManager;", "set", "",
+            &[am, V::I32(1), V::I64(trigger), pi],
+        );
+        assert!(r.is_ok(), "set must not error");
+        let V::Ref(pih) = pi else { panic!("pi not a ref") };
+        let tagged = vm
+            .delayed_runnables
+            .iter()
+            .any(|(rh, _, _)| pseudo_get(&vm, *rh, crate::jdk::P_ALARM_PI) == Some(V::Ref(pih)));
+        assert!(tagged, "alarm must enqueue a PI-tagged runnable — was a no-op before");
+        // cancel(pi) drops exactly that entry.
+        let c = crate::jdk::call(
+            &mut vm, "Landroid/app/AlarmManager;", "cancel", "", &[am, pi],
+        );
+        assert!(c.is_ok(), "cancel must not error");
+        let still = vm
+            .delayed_runnables
+            .iter()
+            .any(|(rh, _, _)| pseudo_get(&vm, *rh, crate::jdk::P_ALARM_PI) == Some(V::Ref(pih)));
+        assert!(!still, "cancel must drop the queued alarm");
+    }
+
+    #[test]
+    fn repeating_alarm_carries_its_interval() {
+        let (mut vm, _ctx, pi) = alarm_vm();
+        let am = host(&mut vm, "Landroid/app/AlarmManager;", HostState::Empty);
+        let trigger = crate::jdk::now_ms() + 60_000;
+        let _ = crate::jdk::call(
+            &mut vm, "Landroid/app/AlarmManager;", "setRepeating", "",
+            &[am, V::I32(1), V::I64(trigger), V::I64(900_000), pi],
+        );
+        let has_interval = vm.delayed_runnables.iter().any(|(rh, _, _)| {
+            matches!(pseudo_get(&vm, *rh, crate::jdk::P_ALARM_INTERVAL), Some(v) if i64v(v) == 900_000)
+        });
+        assert!(has_interval, "repeating alarm must carry its interval for re-arming");
     }
 }
