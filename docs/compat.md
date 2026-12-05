@@ -3774,3 +3774,20 @@ fired — inconclusive, not negative. Frame-death-recomposition theory
 untested: needs a run measuring whether snapshot writes post-frame-
 death produce frame-callback registrations (the self-healing path),
 not just pulse injection.
+
+## cont.44 — snapshot machinery active; apply-notification path uncertain
+
+Snapshot volume (12s boot): apply x18, advance x41,
+advanceGlobalSnapshot x109, notifyWrite x115, snapshot creation x133
+— the write side and global advancement run at volume.
+`sendApplyNotifications` never fires (zero hits), but in the
+gapbuffer-era snapshot implementation the apply-observer dispatch may
+run inside advanceGlobalSnapshot (which DOES fire), so the
+notification path cannot be confirmed broken from this evidence. The
+recomposition-trigger question stays open for next segment with the
+exact probe: registerApplyObserver registrations vs observer
+invocations — mtrace filter 'registerApplyObserver' and the
+Recomposer's observer class; plus a direct check whether the
+Recomposer's recomposition-scheduling method ever fires AFTER the
+row-completion timestamps (the decisive ordering test: rows read at
+t~3-7s, any recomposition scheduling after that?).
