@@ -4979,3 +4979,21 @@ compose/transition classes in mtrace (filter "anim" / "Transition") to
 determine whether the animation machinery even starts. The frame-first
 investigation strand is exhausted; the transition coroutine itself is now
 the leaf.
+
+## cont.92 — transition machinery RUNS post-tap; isSeeking anomaly is the new leaf
+
+Post-tap mtrace (filter "Transition"): the enter-transition animation
+machinery is alive — animateTo$animation_core ×32, updateTarget ×56,
+TransitionInstance.<init> ×29, TransitionData churn ×110. The animation
+starts; it never completes. Anomaly: isSeeking polled ×233 — in compose a
+transition in seeking mode does NOT self-progress on frame pulses; it
+waits for external seek commands. If isSeeking is wrongly true (or the
+seek-driven path is taken), the frozen-at-zero-size outcome follows
+WITHOUT any frame-chain involvement — explaining why frame-pulse re-arming
+could not fix it and why the one junk-pulse success was scheduler noise.
+
+NEXT UNIT: determine what isSeeking returns and which branch animateTo
+takes (seek vs frame-driven). If seeking: find why — the transition is
+put into seek mode by navigation's predictive-back or totalDuration
+machinery; a wrong duration/infinite calculation could force it. Check
+TransitionInstance.totalDuration / duration calc in the dex.
