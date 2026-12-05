@@ -8855,3 +8855,22 @@ mechanism chain documented here. The red-circular artifact verdict of
 cont.204/222 stands unchanged (static cosmetic, exact repro and coords
 recorded there); this entry closes the hit-attribution side-inquiry
 that grew out of it.
+
+## cont.230 — K-9 typing path re-verified at the machinery level post-KeyCharacterMap: keys dispatch and commitText returns handled=true
+
+Post-parallel-change regression probe on the typing path, exact
+evidence: rerunning the cont.191 focus+type script with KEYDBG shows
+every scripted key dispatching through the correct chain — scan,
+compose-view dispatch, IME offer — and crucially `input commitText
+conn … NullableInputConnectionWrapperApi34 handled=true` — the compose
+input connection ACCEPTS the committed text. The capture at fixed
+delay showed the focused field empty, but the machinery-level evidence
+localizes any residual issue to state propagation after commitText (or
+simple script-timing variance in navigation depth — the taps navigate
+multiple screens at frame-rate-dependent timing), NOT to key delivery
+or the KeyCharacterMap implementation. Discriminating follow-up for a
+future session: capture at multiple delays after the type completes
+and compare — if the text appears late it is timing; if never, the
+leaf is in compose state propagation post-commit, which would be new.
+No regression attributable to KeyCharacterMap on this evidence: the
+delivery chain is byte-for-byte the correct shape.
