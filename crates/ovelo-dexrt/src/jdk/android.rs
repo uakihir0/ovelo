@@ -508,6 +508,24 @@ fn context_package(vm: &Vm, mut h: u32) -> Option<String> {
     None
 }
 
+const P_CONTEXT_ATTRIBUTION: u32 = u32::MAX - 1200;
+
+fn context_attribution_tag(vm: &Vm, mut h: u32) -> Option<V> {
+    for _ in 0..8 {
+        if h == 0 {
+            break;
+        }
+        if let Some(tag) = pseudo_get(vm, h, P_CONTEXT_ATTRIBUTION) {
+            return Some(tag);
+        }
+        match pseudo_get(vm, h, view::P_CONTEXT) {
+            Some(V::Ref(base)) if base != 0 && base != h => h = base,
+            _ => break,
+        }
+    }
+    None
+}
+
 fn resources_for_object(vm: &mut Vm, h: u32) -> Option<&crate::res::ApkResources> {
     match pseudo_package(vm, h) {
         Some(pkg) => resources_for_package(vm, &pkg),
@@ -11115,7 +11133,13 @@ fn context_call(
                 .unwrap_or_else(|| "app".into());
             Some(Some(jstr(vm, &p)))
         }
-        "getAttributionTag" => Some(Some(V::Ref(0))),
+        "getAttributionTag" => {
+            let cx = match args.first() {
+                Some(V::Ref(h)) => *h,
+                _ => 0,
+            };
+            Some(Some(context_attribution_tag(vm, cx).unwrap_or(V::Ref(0))))
+        }
         "getProcessName" => {
             let p = vm.guest_package.clone().unwrap_or_else(|| "app".into());
             Some(Some(jstr(vm, &p)))
@@ -12194,6 +12218,16 @@ fn context_call(
                     vm.broadcast_receivers.retain(|(old, _, _)| *old != r);
                 }
                 Some(None)
+            } else if name == "createAttributionContext" {
+                let cx = host(vm, "Landroid/content/ContextWrapper;", HostState::Empty);
+                if let V::Ref(ch) = cx {
+                    let base = args.first().copied().unwrap_or(V::Ref(0));
+                    pseudo_set(vm, ch, view::P_CONTEXT, base);
+                    if let Some(tag) = args.get(1).copied() {
+                        pseudo_set(vm, ch, P_CONTEXT_ATTRIBUTION, tag);
+                    }
+                }
+                Some(Some(cx))
             } else if name == "createPackageContext" {
                 let pkg = args.get(1).and_then(|v| sv(vm, *v)).unwrap_or_default();
                 let known = vm.guest_package.as_deref() == Some(pkg.as_str())
@@ -19408,6 +19442,31 @@ mod host_field_tests {
         pseudo_set(&mut vm, wrapped, view::P_CONTEXT, V::Ref(target));
         assert_eq!(
             string_call(&mut vm, wrapped, "getPackageName").as_deref(),
+            Some("com.target.app")
+        );
+
+        let tag = jstr(&mut vm, "photos");
+        let attributed = crate::jdk::call(
+            &mut vm,
+            "Landroid/content/ContextWrapper;",
+            "createAttributionContext",
+            "",
+            &[V::Ref(target), tag],
+        )
+        .ok()
+        .flatten()
+        .flatten()
+        .expect("attribution context");
+        let ah = match attributed {
+            V::Ref(h) if h != 0 => h,
+            _ => panic!("attribution context must be non-null"),
+        };
+        assert_eq!(
+            string_call(&mut vm, ah, "getAttributionTag").as_deref(),
+            Some("photos")
+        );
+        assert_eq!(
+            string_call(&mut vm, ah, "getPackageName").as_deref(),
             Some("com.target.app")
         );
 
