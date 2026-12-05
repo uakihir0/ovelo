@@ -3078,6 +3078,34 @@ fn universal(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &[V]) -> Rt<
 // ---------------------------------------------------------------------
 // static fields
 
+/// `Locale` static constants map to fixed language tags. Language-only
+/// constants (`FRENCH`, `GERMAN`, …) must NOT carry the country — Java
+/// keeps `Locale.FRENCH` (`fr`) and `Locale.FRANCE` (`fr-FR`) distinct.
+fn static_locale_tag(n: &str) -> Option<&'static str> {
+    Some(match n {
+        "ENGLISH" => "en",
+        "US" => "en-US",
+        "UK" => "en-GB",
+        "FRENCH" => "fr",
+        "FRANCE" => "fr-FR",
+        "GERMAN" => "de",
+        "GERMANY" => "de-DE",
+        "ITALIAN" => "it",
+        "ITALY" => "it-IT",
+        "JAPANESE" => "ja",
+        "JAPAN" => "ja-JP",
+        "KOREAN" => "ko",
+        "KOREA" => "ko-KR",
+        "CHINESE" => "zh",
+        "CHINA" | "PRC" | "SIMPLIFIED_CHINESE" => "zh-CN",
+        "TAIWAN" | "TRADITIONAL_CHINESE" => "zh-TW",
+        "CANADA" => "en-CA",
+        "CANADA_FRENCH" => "fr-CA",
+        "ROOT" => "",
+        _ => return None,
+    })
+}
+
 /// Static field on a host-provided class (`Build.VERSION.SDK_INT`,
 /// `StandardCharsets.UTF_8`, `Boolean.TRUE`, `Color.BLACK`, …).
 /// `ftype` is the field's declared type — a self-typed field
@@ -3544,57 +3572,12 @@ pub(crate) fn sfield(vm: &mut Vm, owner: &str, name: &str, ftype: &str) -> Optio
                 HostState::StrBuf(n.replace('_', "-")),
             ))
         }
-        ("Ljava/util/Locale;", "ENGLISH") => {
+        ("Ljava/util/Locale;", n) if static_locale_tag(n).is_some() => {
             return Some(host(
                 vm,
                 "Ljava/util/Locale;",
-                HostState::StrBuf("en".into()),
+                HostState::StrBuf(static_locale_tag(n).unwrap().into()),
             ))
-        }
-        ("Ljava/util/Locale;", "US") => {
-            return Some(host(
-                vm,
-                "Ljava/util/Locale;",
-                HostState::StrBuf("en-US".into()),
-            ))
-        }
-        ("Ljava/util/Locale;", "UK") => {
-            return Some(host(
-                vm,
-                "Ljava/util/Locale;",
-                HostState::StrBuf("en-GB".into()),
-            ))
-        }
-        ("Ljava/util/Locale;", "JAPAN" | "JAPANESE") => {
-            return Some(host(
-                vm,
-                "Ljava/util/Locale;",
-                HostState::StrBuf("ja-JP".into()),
-            ))
-        }
-        ("Ljava/util/Locale;", "GERMAN" | "GERMANY") => {
-            return Some(host(
-                vm,
-                "Ljava/util/Locale;",
-                HostState::StrBuf("de-DE".into()),
-            ))
-        }
-        ("Ljava/util/Locale;", "FRENCH" | "FRANCE") => {
-            return Some(host(
-                vm,
-                "Ljava/util/Locale;",
-                HostState::StrBuf("fr-FR".into()),
-            ))
-        }
-        ("Ljava/util/Locale;", "CHINESE" | "CHINA" | "SIMPLIFIED_CHINESE") => {
-            return Some(host(
-                vm,
-                "Ljava/util/Locale;",
-                HostState::StrBuf("zh-CN".into()),
-            ))
-        }
-        ("Ljava/util/Locale;", "ROOT") => {
-            return Some(host(vm, "Ljava/util/Locale;", HostState::StrBuf("".into())))
         }
         ("Ljava/util/Collections;", "EMPTY_LIST") => {
             return Some(host(
@@ -5882,6 +5865,33 @@ fn jul_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn locale_static_constants_match_java_tags() {
+        // Language-only constants carry no country; country constants do.
+        assert_eq!(super::static_locale_tag("ENGLISH"), Some("en"));
+        assert_eq!(super::static_locale_tag("FRENCH"), Some("fr"));
+        assert_eq!(super::static_locale_tag("FRANCE"), Some("fr-FR"));
+        assert_eq!(super::static_locale_tag("GERMAN"), Some("de"));
+        assert_eq!(super::static_locale_tag("GERMANY"), Some("de-DE"));
+        assert_eq!(super::static_locale_tag("ITALIAN"), Some("it"));
+        assert_eq!(super::static_locale_tag("ITALY"), Some("it-IT"));
+        assert_eq!(super::static_locale_tag("JAPANESE"), Some("ja"));
+        assert_eq!(super::static_locale_tag("JAPAN"), Some("ja-JP"));
+        assert_eq!(super::static_locale_tag("KOREAN"), Some("ko"));
+        assert_eq!(super::static_locale_tag("KOREA"), Some("ko-KR"));
+        assert_eq!(super::static_locale_tag("CHINESE"), Some("zh"));
+        assert_eq!(super::static_locale_tag("CHINA"), Some("zh-CN"));
+        assert_eq!(super::static_locale_tag("SIMPLIFIED_CHINESE"), Some("zh-CN"));
+        assert_eq!(super::static_locale_tag("TRADITIONAL_CHINESE"), Some("zh-TW"));
+        assert_eq!(super::static_locale_tag("TAIWAN"), Some("zh-TW"));
+        assert_eq!(super::static_locale_tag("CANADA"), Some("en-CA"));
+        assert_eq!(super::static_locale_tag("CANADA_FRENCH"), Some("fr-CA"));
+        assert_eq!(super::static_locale_tag("US"), Some("en-US"));
+        assert_eq!(super::static_locale_tag("UK"), Some("en-GB"));
+        assert_eq!(super::static_locale_tag("ROOT"), Some(""));
+        assert_eq!(super::static_locale_tag("NOT_A_LOCALE"), None);
+    }
+
     use super::*;
     use ovelo_dex::testdex::*;
 
