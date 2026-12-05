@@ -7649,7 +7649,8 @@ pub(crate) fn call(
         "isFloating" | "isActive" | "hasFeature" => Some(Some(V::I32(0))),
         // WindowMetrics carries a Rect of the display bounds — androidx
         // (WindowInsetsAnimationCompat$Impl30's <clinit>, BottomSheet)
-        // reads it for inset math. Matches the DisplayMetrics default.
+        // reads it for inset math. Both forms reflect the runtime window;
+        // multi-window sizing is not modeled separately.
         "getCurrentWindowMetrics" | "getMaximumWindowMetrics"
             if class == "Landroid/view/WindowManager;" =>
         {
@@ -7659,8 +7660,8 @@ pub(crate) fn call(
                 if let V::Ref(rh) = r {
                     pseudo_set(vm, rh, P_RECT_L, V::I32(0));
                     pseudo_set(vm, rh, P_RECT_T, V::I32(0));
-                    pseudo_set(vm, rh, P_RECT_R, V::I32(1080));
-                    pseudo_set(vm, rh, P_RECT_B, V::I32(1920));
+                    pseudo_set(vm, rh, P_RECT_R, V::I32(vm.window_size.0));
+                    pseudo_set(vm, rh, P_RECT_B, V::I32(vm.window_size.1));
                 }
                 slot_put(vm, mh, r);
             }
@@ -21063,6 +21064,43 @@ mod tests {
                 );
             }
             _ => panic!("listener is not a dex instance"),
+        }
+    }
+
+    #[test]
+    fn window_metrics_bounds_track_runtime_window_size() {
+        let mut vm = test_vm();
+        vm.set_window_size(411, 891);
+        let wm = vm.alloc_host("Landroid/view/WindowManager;", HostState::Empty);
+
+        for method in ["getCurrentWindowMetrics", "getMaximumWindowMetrics"] {
+            let metrics = match call(
+                &mut vm,
+                "Landroid/view/WindowManager;",
+                method,
+                "()Landroid/view/WindowMetrics;",
+                &[V::Ref(wm)],
+            ) {
+                Ok(Some(Some(v))) => v,
+                _ => panic!("{method} unresolved"),
+            };
+            let bounds = match call(
+                &mut vm,
+                "Landroid/view/WindowMetrics;",
+                "getBounds",
+                "()Landroid/graphics/Rect;",
+                &[metrics],
+            ) {
+                Ok(Some(Some(v))) => v,
+                _ => panic!("{method} bounds unresolved"),
+            };
+            let V::Ref(rh) = bounds else {
+                panic!("{method} bounds are not an object")
+            };
+            assert_eq!(pseudo_get(&vm, rh, P_RECT_L), Some(V::I32(0)));
+            assert_eq!(pseudo_get(&vm, rh, P_RECT_T), Some(V::I32(0)));
+            assert_eq!(pseudo_get(&vm, rh, P_RECT_R), Some(V::I32(411)));
+            assert_eq!(pseudo_get(&vm, rh, P_RECT_B), Some(V::I32(891)));
         }
     }
 }
