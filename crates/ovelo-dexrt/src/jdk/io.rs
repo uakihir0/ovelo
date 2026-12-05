@@ -90,6 +90,8 @@ pub(crate) fn call(
         cipher_stream_call(vm, name, args)?
     } else if class == "Ljavax/crypto/spec/SecretKeySpec;" {
         key_spec_call(vm, name, args)?
+    } else if class == "Ljavax/crypto/spec/IvParameterSpec;" {
+        iv_spec_call(vm, name, args)?
     } else if class == "Ljava/util/zip/CRC32;" {
         crc32_call(vm, name, args)
     } else if class == "Ljava/util/zip/Inflater;" {
@@ -2315,6 +2317,50 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             });
         if let Some(inner) = inner {
             if inner != 0 && inner != this {
+                // CipherInputStream resolution-independent hook: reads
+                // resolve to FilterInputStream/InputStream decls, never
+                // the cipher stream's own — a wrapper carrying a cipher
+                // in P_DATA2 decrypts here instead of passing cipher-
+                // text through as plaintext.
+                if name == "read" {
+                    if let Some(V::Ref(cipher)) = pseudo_get(vm, this, P_DATA2) {
+                        if cipher != 0 {
+                            let decrypted = matches!(
+                                vm.heap.get(this),
+                                Some(Obj::Host {
+                                    state: HostState::Bytes(..),
+                                    ..
+                                })
+                            );
+                            if !decrypted {
+                                let ct = stream_read_all(vm, inner)?;
+                                let arr = byte_arr(vm, &ct);
+                                let _ = cipher_call(vm, "update", &[V::Ref(cipher), arr]);
+                                if let Ok(Some(Some(V::Ref(out)))) =
+                                    cipher_call(vm, "doFinal", &[V::Ref(cipher)])
+                                {
+                                    let plain = array_bytes(vm, V::Ref(out), 0, None);
+                                    if crate::dbg_flag("OVELO_CRYPTODBG") {
+                                        eprintln!(
+                                            "[cryptodbg] cipherstream decrypt ctlen={} plainlen={}",
+                                            ct.len(),
+                                            plain.len()
+                                        );
+                                    }
+                                    replace_host_state(
+                                        vm,
+                                        V::Ref(this),
+                                        "Ljavax/crypto/CipherInputStream;",
+                                        HostState::Bytes(std::rc::Rc::new(plain), 0),
+                                    );
+                                }
+                            }
+                            return Ok(Some(Some(
+                                bytes_read(vm, this, args).unwrap_or(V::I32(-1))
+                            )));
+                        }
+                    }
+                }
                 if crate::dbg_flag("OVELO_STREAMDBG") {
                     let td = match vm.heap.get(this) {
                         Some(Obj::Host { desc, .. }) => desc.clone(),
@@ -8092,6 +8138,35 @@ fn array_bytes(vm: &Vm, array: V, offset: usize, len: Option<usize>) -> Vec<u8> 
     data[start..end].iter().map(|v| i32v(*v) as u8).collect()
 }
 
+/// IvParameterSpec: stores the iv bytes so Cipher.init can recover them.
+/// Without this the spec constructor dropped the bytes and every CBC
+/// cipher initialized with an empty iv — decryption always failed.
+fn iv_spec_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+    Ok(Some(match name {
+        "<init>" => {
+            let bytes = array_bytes(vm, args.get(1).copied().unwrap_or(V::Ref(0)), 0, None);
+            replace_host_state(
+                vm,
+                args[0],
+                "Ljavax/crypto/spec/IvParameterSpec;",
+                HostState::Bytes(std::rc::Rc::new(bytes), 0),
+            );
+            None
+        }
+        "getIV" => {
+            let bytes = match args.first() {
+                Some(V::Ref(h)) => match vm.heap.get(*h) {
+                    Some(Obj::Host { state: HostState::Bytes(b, ..), .. }) => (**b).clone(),
+                    _ => Vec::new(),
+                },
+                _ => Vec::new(),
+            };
+            Some(byte_arr(vm, &bytes))
+        }
+        _ => return Ok(None),
+    }))
+}
+
 fn key_spec_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     Ok(Some(match name {
         "<init>" => {
@@ -8162,6 +8237,9 @@ fn key_spec_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
 /// AES-CBC with PKCS7 padding, key size selected by length (128/256).
 fn aes_cbc_crypt(key: &[u8], iv: &[u8], data: &[u8], encrypt: bool) -> Option<Vec<u8>> {
     use cipher::{block_padding::Pkcs7, BlockDecryptMut, BlockEncryptMut, KeyIvInit};
+    if crate::dbg_flag("OVELO_CRYPTODBG") {
+        println!("[cryptodbg] aes-cbc entry enc={} keylen={} ivlen={} datalen={} key8={}", encrypt, key.len(), iv.len(), data.len(), key.iter().take(8).map(|b| format!("{:02x}", b)).collect::<String>());
+    }
     if iv.len() != 16 {
         return None;
     }
@@ -8183,9 +8261,26 @@ fn aes_cbc_crypt(key: &[u8], iv: &[u8], data: &[u8], encrypt: bool) -> Option<Ve
                     .encrypt_padded_vec_mut::<Pkcs7>(data);
                 Some(ct)
             } else {
-                cbc::Decryptor::<aes::Aes256>::new(key.into(), iv.into())
+                let out = cbc::Decryptor::<aes::Aes256>::new(key.into(), iv.into())
                     .decrypt_padded_vec_mut::<Pkcs7>(data)
-                    .ok()
+                    .ok();
+                if crate::dbg_flag("OVELO_CRYPTODBG") {
+                    let desc = match &out {
+                        Some(b) => format!(
+                            "len={} hex0={}",
+                            b.len(),
+                            b.iter().take(16).map(|x| format!("{x:02x}")).collect::<String>()
+                        ),
+                        None => "PADDING-REJECT".into(),
+                    };
+                    eprintln!(
+                        "[cryptodbg] aes256-cbc decrypt key0={} iv={} inlen={} -> {desc}",
+                        key.iter().take(4).map(|x| format!("{x:02x}")).collect::<String>(),
+                        iv.iter().map(|x| format!("{x:02x}")).collect::<String>(),
+                        data.len()
+                    );
+                }
+                out
             }
         }
         _ => None,
