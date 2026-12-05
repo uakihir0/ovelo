@@ -7940,3 +7940,20 @@ grouping; dexrt 239/239 + framework 26/26 green. This closes the last
 correctness leaf in the kicker queue — the frozen set (FAB tap, MF
 listing interaction, capacitor e2e, notification rendering) plus the
 structural performance program are all that remain.
+
+## cont.191 — compose text input visually verified end-to-end: typed text renders in the focused field
+
+The residual from cont.167-168 is closed: with the throttled harness
+the full focus-and-type script produces a capture showing
+"test@example.com" rendered inside the K-9 email field with the cursor
+at the text end, the floating label above, and the Next button in its
+enabled state — the complete pipeline (key dispatch → compose input
+connection → commitText → edit model update → recomposition → redraw)
+verified visually end-to-end. Combined with the memoization-era input
+starvation fix (cont.178 — all touch events dispatch unthrottled),
+compose text input is functionally interactive; remaining cost is
+animation-frame wall time (structural, cont.189). Minor cosmetic leaf
+noted: the floating label overlaps the field outline region — a small
+layout-offset leaf in the outlined text field, unjudged and not
+blocking. Sudoku canonical re-verified exact post-formatter-fix
+(3e5505db02f6d0aa9e3719244031b39e).
