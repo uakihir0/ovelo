@@ -8874,3 +8874,26 @@ and compare — if the text appears late it is timing; if never, the
 leaf is in compose state propagation post-commit, which would be new.
 No regression attributable to KeyCharacterMap on this evidence: the
 delivery chain is byte-for-byte the correct shape.
+
+## cont.231 — REGRESSION CANDIDATE isolated: commitText handled=true yet the typed text never renders — timing excluded, this is new since cont.191
+
+The capture-timing discrimination executed: captures at 58s and 80s in
+the same boot both show the focused email field EMPTY with cursor,
+and the 80s capture is byte-identical to the previous run's
+(e850c59e3eb7dd5968f683c1ec0c1ffe) — persistent state, not timing.
+Combined with the cont.230 machinery evidence (every key dispatches,
+commitText returns handled=true through the correct compose input
+connection), the conclusion is precise: text commits into the compose
+input machinery successfully but the field's rendered content never
+updates. This is a CHANGE from cont.191 where the identical script
+rendered "test@example.com" verified visually — a regression window
+spanning the parallel-session batch (KeyCharacterMap 0904df50 is the
+area-adjacent but unproven suspect; arrays/uri/datainputstream changes
+also in window). The leaf is NOT in key delivery. Discriminating
+bisect recorded: run the same k9focus.txt script at 0904df50^ vs
+0904df50 — capture diff on the field region decides whether
+KeyCharacterMap caused it; if clean there, bisect the rest of the
+batch. This is exactly the canonical-harness use case: a text-input
+regression guard script (k9 focus+type, capture crop md5 pinned) is
+the permanent fix once the cause is found — the pinned post-type crop
+from cont.191 exists as the golden reference.
