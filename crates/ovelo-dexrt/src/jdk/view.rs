@@ -11661,6 +11661,39 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
                 }
             }
         }
+        // AOSP View.onMeasure (the implementation every custom view
+        // that doesn't override onMeasure inherits) uses getDefaultSize,
+        // which answers the FULL SPEC SIZE for AT_MOST/EXACTLY — a
+        // wrap_content custom view fills its bounded parent. Widgets
+        // with real intrinsic content (text/image/compound/seek) keep
+        // the resolve_size behavior above; everything else — custom
+        // game/canvas views most importantly — falls through to spec
+        // fill instead of collapsing to padding-only or zero
+        // (andstatus.game2048's white-square board).
+        let is_widget_leaf = is_compound
+            || is_text_leaf
+            || image_button
+            || is_seekbar_view(vm, this)
+            || iw != 0
+            || ih != 0
+            || !text.is_empty();
+        if !is_widget_leaf {
+            let spec_fill = |spec: i32| spec & 0x3FFF_FFFF;
+            let spec_mode = |spec: i32| spec & !0x3FFF_FFFF;
+            let final_w = if spec_mode(pw) == 0 {
+                desired_w
+            } else {
+                spec_fill(pw).max(min_dim(vm, this, P_MINW, "minWidth"))
+            };
+            let final_h = if spec_mode(ph) == 0 {
+                desired_h
+            } else {
+                spec_fill(ph).max(min_dim(vm, this, P_MINH, "minHeight"))
+            };
+            pseudo_set(vm, this, P_MEAS_W, V::I32(final_w));
+            pseudo_set(vm, this, P_MEAS_H, V::I32(final_h));
+            return;
+        }
         pseudo_set(
             vm,
             this,
