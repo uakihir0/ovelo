@@ -7358,7 +7358,11 @@ impl Vm {
                         if let Some(f) = std::env::var_os("OVELO_MTRACE") {
                             let f = f.to_string_lossy();
                             if !f.is_empty() && td.contains(f.as_ref()) {
-                                eprintln!("[mtrace] {td}.{n}");
+                                let recv = match args.first() {
+                                    Some(V::Ref(h)) => format!(" h{h}"),
+                                    _ => String::new(),
+                                };
+                                eprintln!("[mtrace] {td}.{n}{recv}");
                             }
                         }
                         if crate::dbg_flag("OVELO_CORDBG")

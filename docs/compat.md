@@ -2224,3 +2224,32 @@ same object, it's the dispatch machinery (a).
 Also ruled out this round: main-attributed parks = ZERO in 13s (only kotlinx
 workers + DefaultExecutor park, both restart-safe by design) — the
 restart-from-top unwind model does not corrupt main-thread compose guards.
+
+## Continuation never resumes — confirmed at object granularity (same day cont. 3)
+
+Receiver-handle tracing added to mtrace. Verdict for recompositionRunner$2
+in tasks.org (11s run):
+
+```
+distinct invokeSuspend handles: 72, total invokes: 72
+handles invoked more than once: 0
+invoke handles that were ever constructed: 72/72
+```
+
+Every suspension is re-entered on a freshly constructed state machine; no
+continuation object is ever resumed even once. The machinery responsible
+for resuming THIS suspend chain invokes the function entry instead of
+resuming the saved state machine. The first suspension inside
+recompositionRunner is `withContext(broadcastFrameClock)` — prime suspect
+is the withContext/DispatchedCoroutine resume path: withContext resumes
+through a DispatchedCoroutine whose state machine must be re-entered by
+label; a fresh object per resumption means the object the dispatcher
+resumes is the factory, not the saved machine, OR the saved machine's
+completion-chain reference is broken and re-invokes the entrypoint.
+
+Discriminator for the next probe (not yet run): count
+Snapshot.registerApplyObserver entries — the runner body registers the
+observer AFTER withContext is entered. ~72 hits = the body re-progresses
+that far every time (stall is deeper, inside the coroutineScope/block);
+very few hits = withContext itself never resumes (stall at the first
+suspension — the withContext resume path is the leaf).
