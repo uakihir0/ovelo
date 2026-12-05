@@ -4021,3 +4021,25 @@ compose snapshot write occur post-rows at all (snapshot write tracing),
 and (ii) does the write reach the Recomposer's invalidation path — if yes,
 the fix is the frame re-arm; if no writes occur, the fix is collector
 survival/re-subscription.
+
+## cont.53 — DECISIVE: zero compose-state writes AND reads after rows (3655 pre / 0 post)
+
+mtrace SnapshotMutableState + DBDBG: 3655 hits before rows (constant
+read/write activity incl. StateStateRecord construction ×1464) — ZERO hits
+of any kind after rows materialize. No compose MutableState is ever written
+post-data: reading (A) of cont.51 CONFIRMED — the StateFlow updates never
+bridge into compose because no live collector exists. The broken link is
+therefore collector survival, not the write-notification path.
+
+Causal ordering note: the frame chain died early (t≈2s ≈ 17% of boot per
+cont.26-era measurement — predates recent fixes, re-verification needed)
+while collector cancellations ran 23-73%. If frames died before the first
+cancellation, recomposition-driven effect disposal cannot explain the
+cancellations — the cancellation driver is unidentified (viewmodel scope?
+effect keys? disposal-without-recomposition?). THE next measurements in
+order: (1) re-verify the current frame-death timing post-toArray-fix — has
+the chain death moved later or been fixed incidentally; (2) identify the
+cancelling scope — capture the cancellation's coroutine context/job owner
+at throw time (the JobCancellationException carries the job); (3) whatever
+kills the collectors is the root fix — restoring a single stable collector
+should bridge state into compose, recompose, re-arm frames, and render.
