@@ -50,7 +50,11 @@ pub(crate) fn rctx_pkg<'a>(vm: &'a mut Vm, pkg: Option<&str>) -> Option<RCtx<'a>
         Some(p) if !p.is_empty() => super::android::resources_for_package(vm, p)?,
         _ => vm.apk_res.as_deref()?,
     };
-    Some(RCtx { res, theme, depth: 0 })
+    Some(RCtx {
+        res,
+        theme,
+        depth: 0,
+    })
 }
 
 /// Cached rasterization result: (w, h, rgba) or None when not drawable.
@@ -328,17 +332,14 @@ pub(crate) fn package_icon_drawable(vm: &mut Vm, pkg: &str) -> Option<V> {
         eprintln!("[icondbg] enter pkg={pkg} path={apk_path:?}");
     }
     let key = icon_cache_key(std::path::Path::new(&apk_path));
-    let decoded = key
-        .as_deref()
-        .and_then(icon_cache_read)
-        .or_else(|| {
-            let bytes = std::fs::read(&apk_path).ok()?;
-            let d = crate::package_icon_rgba(&bytes)?;
-            if let Some(k) = &key {
-                icon_cache_write(k, d.0, d.1, &d.2);
-            }
-            Some(d)
-        });
+    let decoded = key.as_deref().and_then(icon_cache_read).or_else(|| {
+        let bytes = std::fs::read(&apk_path).ok()?;
+        let d = crate::package_icon_rgba(&bytes)?;
+        if let Some(k) = &key {
+            icon_cache_write(k, d.0, d.1, &d.2);
+        }
+        Some(d)
+    });
     if idbg {
         eprintln!("[icondbg] decoded={}", decoded.is_some());
     }

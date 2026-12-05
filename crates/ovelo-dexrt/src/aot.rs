@@ -76,9 +76,7 @@ pub fn int_typed(d: &str) -> bool {
     // bit patterns in the i64-slot ABI, indistinguishable from integers
     // under the whitelisted move/return operations. Floats stay
     // excluded — the return-value conversion has no F/D mapping.
-    matches!(d, "V" | "Z" | "B" | "S" | "C" | "I" | "J")
-        || d.starts_with('L')
-        || d.starts_with('[')
+    matches!(d, "V" | "Z" | "B" | "S" | "C" | "I" | "J") || d.starts_with('L') || d.starts_with('[')
 }
 
 /// Compiled-code cache. Owns the JIT module that backs the code pages.

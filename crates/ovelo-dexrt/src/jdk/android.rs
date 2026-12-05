@@ -3,11 +3,11 @@
 #![allow(unsafe_code)]
 
 use super::*;
-use std::ffi::c_void;
 use crate::value::{
     CanvasOp, HostState, JsonFrame, JsonReaderState, JsonValue, Obj, PaintState, V,
 };
 use crate::E;
+use std::ffi::c_void;
 
 const P_SCR_START_X: u32 = u32::MAX - 300;
 const P_SCR_START_Y: u32 = u32::MAX - 301;
@@ -387,10 +387,11 @@ fn jsonreader_call(vm: &mut Vm, name: &str, args: &[V]) -> Result<Option<Option<
             };
             match v {
                 Some(n) => Some(V::F64(n)),
-                None => return Err(vm.throw_builtin(
-                    "Ljava/lang/NumberFormatException;",
-                    "not a double",
-                )),
+                None => {
+                    return Err(
+                        vm.throw_builtin("Ljava/lang/NumberFormatException;", "not a double")
+                    )
+                }
             }
         }
         "nextLong" => {
@@ -401,10 +402,9 @@ fn jsonreader_call(vm: &mut Vm, name: &str, args: &[V]) -> Result<Option<Option<
             };
             match v {
                 Some(n) => Some(V::I64(n)),
-                None => return Err(vm.throw_builtin(
-                    "Ljava/lang/NumberFormatException;",
-                    "not a long",
-                )),
+                None => {
+                    return Err(vm.throw_builtin("Ljava/lang/NumberFormatException;", "not a long"))
+                }
             }
         }
         "nextInt" => {
@@ -415,10 +415,9 @@ fn jsonreader_call(vm: &mut Vm, name: &str, args: &[V]) -> Result<Option<Option<
             };
             match v {
                 Some(n) => Some(V::I32(n)),
-                None => return Err(vm.throw_builtin(
-                    "Ljava/lang/NumberFormatException;",
-                    "not an int",
-                )),
+                None => {
+                    return Err(vm.throw_builtin("Ljava/lang/NumberFormatException;", "not an int"))
+                }
             }
         }
         "nextBoolean" => Some(V::I32(json_boolish(json_take(&mut st)) as i32)),
@@ -428,7 +427,11 @@ fn jsonreader_call(vm: &mut Vm, name: &str, args: &[V]) -> Result<Option<Option<
         }
         "peek" => {
             let tok = json_peek(&st).0;
-            return Ok(Some(Some(lang::enum_const(vm, "Landroid/util/JsonToken;", &tok))));
+            return Ok(Some(Some(lang::enum_const(
+                vm,
+                "Landroid/util/JsonToken;",
+                &tok,
+            ))));
         }
         "close" => {
             st.stack.clear();
@@ -455,7 +458,10 @@ fn installed_apk_info(vm: &Vm, pkg: &str) -> Option<ovelo_apk::ApkInfo> {
 /// already-loaded global index; other installed packages are parsed
 /// lazily and cached because manifest/resource inspection otherwise
 /// re-reads and reparses the whole APK for every lookup.
-pub(crate) fn resources_for_package<'a>(vm: &'a mut Vm, pkg: &str) -> Option<&'a crate::res::ApkResources> {
+pub(crate) fn resources_for_package<'a>(
+    vm: &'a mut Vm,
+    pkg: &str,
+) -> Option<&'a crate::res::ApkResources> {
     if pkg.is_empty() || vm.guest_package.as_deref() == Some(pkg) {
         return vm.apk_res.as_deref();
     }
@@ -612,7 +618,11 @@ fn resources_for_args<'a>(vm: &'a mut Vm, args: &[V]) -> Option<&'a crate::res::
 }
 
 fn installed_package_names(vm: &Vm) -> Vec<String> {
-    let mut names = vm.installed_apk_paths.keys().cloned().collect::<std::collections::BTreeSet<_>>();
+    let mut names = vm
+        .installed_apk_paths
+        .keys()
+        .cloned()
+        .collect::<std::collections::BTreeSet<_>>();
     if let Some(pkg) = vm.guest_package.as_ref() {
         names.insert(pkg.clone());
     }
@@ -783,7 +793,13 @@ fn mint_package_info(vm: &mut Vm, pkg: &str) -> V {
             .manifest
             .permissions
             .iter()
-            .map(|p| V::I32(if vm.granted_permissions.contains(p) { 2 } else { 0 }))
+            .map(|p| {
+                V::I32(if vm.granted_permissions.contains(p) {
+                    2
+                } else {
+                    0
+                })
+            })
             .collect::<Vec<_>>();
         let pa = arr(vm, "Ljava/lang/String;", permissions);
         pseudo_set(vm, h, P_PKG_REQ_PERMS, pa);
@@ -1176,6 +1192,9 @@ pub(crate) struct AnimState {
     pub started_at: u64,
     /// Configured duration ms (completion deadline from started_at).
     pub duration: u64,
+    /// Child animators grouped by `play`/`playTogether`/`playSequentially`
+    /// on an AnimatorSet — the set's start/end propagates to them.
+    pub children: Vec<u32>,
 }
 
 /// Read the elements of a guest float[]/int[] array object, or None
@@ -1224,6 +1243,18 @@ fn run_animator_to_end(vm: &mut Vm, this: u32) {
     for l in &listeners {
         let _ = vm.call_virtual(*l, "onAnimationEnd", &[V::Ref(this)]);
     }
+    // AnimatorSet end propagates to children — they carry the actual
+    // animated properties (fragment transition alpha lives on them).
+    let kids = vm
+        .animators
+        .get(&this)
+        .map(|st| st.children.clone())
+        .unwrap_or_default();
+    for k in kids {
+        if k != this {
+            run_animator_to_end(vm, k);
+        }
+    }
 }
 
 /// Complete due animators — called once per drain pass. Started
@@ -1241,6 +1272,21 @@ pub(crate) fn drain_animators(vm: &mut Vm) {
         .collect();
     for h in due {
         run_animator_to_end(vm, h);
+    }
+    // View animations (androidx fragment transitions): the end listener
+    // completes the special-effects operation and restores view state
+    // (the initial alpha=0 written by FragmentStateManager.createView).
+    let vanim_due: Vec<(u32, u32, u32)> = vm
+        .view_anims
+        .iter()
+        .filter(|(_, (_, _, due))| now >= *due)
+        .map(|(a, (v, l, _))| (*a, *v, *l))
+        .collect();
+    for (a, v, l) in vanim_due {
+        vm.view_anims.remove(&a);
+        if l != 0 {
+            let _ = vm.call_virtual(l, "onAnimationEnd", &[V::Ref(a)]);
+        }
     }
 }
 
@@ -1680,7 +1726,8 @@ pub(crate) fn call(
         return Ok(sensor_runner_run(vm, args));
     }
     if crate::dbg_flag("OVELO_FRAGDBG")
-        && (class == "Landroid/app/FragmentManager;" || class == "Landroid/app/FragmentTransaction;")
+        && (class == "Landroid/app/FragmentManager;"
+            || class == "Landroid/app/FragmentTransaction;")
     {
         let argdesc: Vec<String> = args
             .iter()
@@ -1690,7 +1737,11 @@ pub(crate) fn call(
                 other => format!("{other:?}"),
             })
             .collect();
-        eprintln!("[fragdbg] call {class}.{name} argc={} args=[{}]", args.len(), argdesc.join(", "));
+        eprintln!(
+            "[fragdbg] call {class}.{name} argc={} args=[{}]",
+            args.len(),
+            argdesc.join(", ")
+        );
     }
     Ok(if class == "Landroid/app/FragmentManager;" {
         fragment_manager_call(vm, name, args)
@@ -1726,10 +1777,16 @@ pub(crate) fn call(
         // IME state is host-driven; in-band selection/scroll updates are
         // advisory hints the runtime's keyboard injection does not need.
         match name {
-            "updateSelection" | "updateExtractedText" | "updateCursor"
-            | "updateCursorAnchorInfo" | "notifyImeHidden"
-            | "hideSoftInputFromWindow" | "hideSoftInputFromInputMethod"
-            | "toggleSoftInput" | "hideStatusIcon" | "showInputMethodPicker"
+            "updateSelection"
+            | "updateExtractedText"
+            | "updateCursor"
+            | "updateCursorAnchorInfo"
+            | "notifyImeHidden"
+            | "hideSoftInputFromWindow"
+            | "hideSoftInputFromInputMethod"
+            | "toggleSoftInput"
+            | "hideStatusIcon"
+            | "showInputMethodPicker"
             | "showInputMethodPickerFromSystem" => Some(None),
             "showSoftInput" => {
                 let view = match args.get(1) {
@@ -1819,8 +1876,11 @@ pub(crate) fn call(
             ))),
             "isProviderEnabled" => Some(Some(V::I32(0))),
             "getLastKnownLocation" | "getCurrentLocation" => Some(Some(V::Ref(0))),
-            "requestLocationUpdates" | "removeUpdates" | "remove"
-            | "registerGnssStatusCallback" | "unregisterGnssStatusCallback" => Some(None),
+            "requestLocationUpdates"
+            | "removeUpdates"
+            | "remove"
+            | "registerGnssStatusCallback"
+            | "unregisterGnssStatusCallback" => Some(None),
             _ => None,
         }
     } else if class == "Landroid/util/StateSet;" {
@@ -2169,7 +2229,8 @@ pub(crate) fn call(
             }
             _ => None,
         }
-    } else if class == "Landroid/os/Bundle;" || class == "Landroid/os/BaseBundle;"
+    } else if class == "Landroid/os/Bundle;"
+        || class == "Landroid/os/BaseBundle;"
         || class == "Landroid/os/PersistableBundle;"
     {
         // Bundle is a plain string-keyed map — every typed put/get pair
@@ -2240,17 +2301,10 @@ pub(crate) fn call(
                     map_remove(vm, h, args.get(1).copied().unwrap_or(V::Ref(0)));
                     Some(None)
                 }
-                "isEmpty" => Some(Some(V::I32(
-                    map_pairs_of(vm, h).is_empty() as i32,
-                ))),
-                "size" => Some(Some(V::I32(
-                    map_pairs_of(vm, h).len() as i32,
-                ))),
+                "isEmpty" => Some(Some(V::I32(map_pairs_of(vm, h).is_empty() as i32))),
+                "size" => Some(Some(V::I32(map_pairs_of(vm, h).len() as i32))),
                 "keySet" => {
-                    let keys: Vec<V> = map_pairs_of(vm, h)
-                        .into_iter()
-                        .map(|(k, _)| k)
-                        .collect();
+                    let keys: Vec<V> = map_pairs_of(vm, h).into_iter().map(|(k, _)| k).collect();
                     Some(Some(host(vm, "Ljava/util/Set;", HostState::List(keys))))
                 }
                 "clear" => {
@@ -2310,8 +2364,8 @@ pub(crate) fn call(
             }
             "appendWhere" | "appendWhereEscapeString" => {
                 if let V::Ref(h) = this {
-                    let mut piece = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0)))
-                        .unwrap_or_default();
+                    let mut piece =
+                        sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
                     if name == "appendWhereEscapeString" {
                         piece = piece.replace('\'', "\'\'");
                         piece = format!("'{piece}'");
@@ -2327,30 +2381,33 @@ pub(crate) fn call(
                 }
                 Some(None)
             }
-            "getTables" => Some(Some(match pseudo_get(
-                vm,
-                match this {
-                    V::Ref(h) => h,
-                    _ => 0,
+            "getTables" => Some(Some(
+                match pseudo_get(
+                    vm,
+                    match this {
+                        V::Ref(h) => h,
+                        _ => 0,
+                    },
+                    P_META,
+                ) {
+                    Some(v) => v,
+                    _ => jstr(vm, ""),
                 },
-                P_META,
-            ) {
-                Some(v) => v,
-                _ => jstr(vm, ""),
-            })),
+            )),
             "buildQueryString" => {
                 // buildQueryString(projection?, tables, where, …) — the
                 // positional layout varies across overloads; scan for the
                 // string args: first is tables when setTables wasn't used,
                 // the accumulated WHERE always wins when present.
-                let strs: Vec<String> = args[1..]
-                    .iter()
-                    .filter_map(|a| sv(vm, *a))
-                    .collect();
-                let tables = match pseudo_get(vm, match this {
-                    V::Ref(h) => h,
-                    _ => 0,
-                }, P_META) {
+                let strs: Vec<String> = args[1..].iter().filter_map(|a| sv(vm, *a)).collect();
+                let tables = match pseudo_get(
+                    vm,
+                    match this {
+                        V::Ref(h) => h,
+                        _ => 0,
+                    },
+                    P_META,
+                ) {
                     Some(v) => sv(vm, v).unwrap_or_default(),
                     _ => String::new(),
                 };
@@ -2359,10 +2416,13 @@ pub(crate) fn call(
                 } else {
                     tables
                 };
-                let wh = cur_where(vm, match this {
-                    V::Ref(h) => h,
-                    _ => 0,
-                });
+                let wh = cur_where(
+                    vm,
+                    match this {
+                        V::Ref(h) => h,
+                        _ => 0,
+                    },
+                );
                 let cols = "*";
                 let sql = if wh.is_empty() {
                     format!("SELECT {cols} FROM {tables}")
@@ -2376,17 +2436,24 @@ pub(crate) fn call(
                 // and forward to the database object's rawQuery — the
                 // host sqlite layer executes it for real.
                 let sql = {
-                    let tables = match pseudo_get(vm, match this {
-                        V::Ref(h) => h,
-                        _ => 0,
-                    }, P_META) {
+                    let tables = match pseudo_get(
+                        vm,
+                        match this {
+                            V::Ref(h) => h,
+                            _ => 0,
+                        },
+                        P_META,
+                    ) {
                         Some(v) => sv(vm, v).unwrap_or_default(),
                         _ => String::new(),
                     };
-                    let wh = cur_where(vm, match this {
-                        V::Ref(h) => h,
-                        _ => 0,
-                    });
+                    let wh = cur_where(
+                        vm,
+                        match this {
+                            V::Ref(h) => h,
+                            _ => 0,
+                        },
+                    );
                     if wh.is_empty() {
                         format!("SELECT * FROM {tables}")
                     } else {
@@ -2447,7 +2514,9 @@ pub(crate) fn call(
                 Some(Some(V::I64(v as i64)))
             }
             "getFreeBlocksLong" => {
-                let v = stat_path(vm, args).map(|(f, _, _)| f / 4096).unwrap_or(262_144);
+                let v = stat_path(vm, args)
+                    .map(|(f, _, _)| f / 4096)
+                    .unwrap_or(262_144);
                 Some(Some(V::I64(v as i64)))
             }
             "getTotalBytes" | "getBlockCountLong" => {
@@ -2455,11 +2524,15 @@ pub(crate) fn call(
                 Some(Some(V::I64(v as i64)))
             }
             "getAvailableBlocks" | "getFreeBlocks" => {
-                let v = stat_path(vm, args).map(|(_, _, a)| a / 4096).unwrap_or(262_144);
+                let v = stat_path(vm, args)
+                    .map(|(_, _, a)| a / 4096)
+                    .unwrap_or(262_144);
                 Some(Some(V::I32(v as i32)))
             }
             "getBlockCount" => {
-                let v = stat_path(vm, args).map(|(_, t, _)| t / 4096).unwrap_or(4_194_304);
+                let v = stat_path(vm, args)
+                    .map(|(_, t, _)| t / 4096)
+                    .unwrap_or(4_194_304);
                 Some(Some(V::I32(v as i32)))
             }
             "getBlockSizeLong" => Some(Some(V::I64(4_096))),
@@ -3120,8 +3193,7 @@ pub(crate) fn call(
                 Some(None)
             }
             "addCategory" => {
-                if let (Some(V::Ref(h)), Some(cat)) =
-                    (args.first().copied(), args.get(1).copied())
+                if let (Some(V::Ref(h)), Some(cat)) = (args.first().copied(), args.get(1).copied())
                 {
                     if cat != V::Ref(0) && cat != V::I32(0) {
                         let list = filter_string_list(vm, h, P_FILTER_CATEGORIES);
@@ -3148,8 +3220,8 @@ pub(crate) fn call(
                 }
                 Some(None)
             }
-            "addDataScheme" | "addDataType" | "addDataAuthority"
-            | "addDataPath" | "setPriority" => Some(None),
+            "addDataScheme" | "addDataType" | "addDataAuthority" | "addDataPath"
+            | "setPriority" => Some(None),
             "getAction" => Some(Some(
                 args.first()
                     .copied()
@@ -3186,14 +3258,18 @@ pub(crate) fn call(
                     Some(V::Ref(h)) => h,
                     _ => 0,
                 };
-                Some(Some(V::I32(filter_list_len(vm, h, P_FILTER_ACTIONS) as i32)))
+                Some(Some(
+                    V::I32(filter_list_len(vm, h, P_FILTER_ACTIONS) as i32),
+                ))
             }
             "countCategories" => {
                 let h = match args.first().copied() {
                     Some(V::Ref(h)) => h,
                     _ => 0,
                 };
-                Some(Some(V::I32(filter_list_len(vm, h, P_FILTER_CATEGORIES) as i32)))
+                Some(Some(V::I32(
+                    filter_list_len(vm, h, P_FILTER_CATEGORIES) as i32
+                )))
             }
             "create" => Some(Some(host(vm, class, HostState::Empty))),
             "describeContents" | "writeToParcel" => Some(None),
@@ -3437,7 +3513,9 @@ pub(crate) fn call(
                         vm.call_virtual_rt(ph, "query", &provider_args)?
                     };
                     Some(Some(out.unwrap_or(V::Ref(0))))
-                } else if uri.starts_with("content://media/") || uri.contains("externalstorage.documents") {
+                } else if uri.starts_with("content://media/")
+                    || uri.contains("externalstorage.documents")
+                {
                     let cursor = if uri.starts_with("content://media/") {
                         db::media_cursor(vm, &uri, &projection)
                     } else {
@@ -3448,7 +3526,8 @@ pub(crate) fn call(
                         if ch != 0 {
                             let uv = crate::jdk::jstr(vm, &uri);
                             crate::jdk::pseudo_set(vm, ch, db::P_CUR_QURI, uv);
-                            let pv: Vec<V> = projection.iter().map(|c| crate::jdk::jstr(vm, c)).collect();
+                            let pv: Vec<V> =
+                                projection.iter().map(|c| crate::jdk::jstr(vm, c)).collect();
                             let pa = crate::jdk::arr(vm, "Ljava/lang/String;", pv);
                             crate::jdk::pseudo_set(vm, ch, db::P_CUR_QPROJ, pa);
                         }
@@ -3480,14 +3559,12 @@ pub(crate) fn call(
                     let res = resources_for_package(vm, segs.first().copied().unwrap_or(""));
                     let res_id = if segs.len() >= 3 {
                         let (ty, name) = (segs[1], segs[2..].join("/"));
-                        res.and_then(|r| {
-                            r.typed_id_named(&name, ty)
-                                .or_else(|| r.id_named(&name))
-                        })
+                        res.and_then(|r| r.typed_id_named(&name, ty).or_else(|| r.id_named(&name)))
                     } else if segs.len() == 2 {
-                        segs[1].parse::<u32>().ok().filter(|id| {
-                            res.is_some_and(|r| r.file_path(*id).is_some())
-                        })
+                        segs[1]
+                            .parse::<u32>()
+                            .ok()
+                            .filter(|id| res.is_some_and(|r| r.file_path(*id).is_some()))
                     } else {
                         None
                     };
@@ -3725,9 +3802,7 @@ pub(crate) fn call(
                     Some(Some(V::I32(0)))
                 }
             }
-            "call" | "openFile" | "getStreamTypes" | "loadThumbnail" => {
-                Some(Some(V::Ref(0)))
-            }
+            "call" | "openFile" | "getStreamTypes" | "loadThumbnail" => Some(Some(V::Ref(0))),
             "getOutgoingPersistedUriPermissions"
             | "getSyncStatus"
             | "startSync"
@@ -3976,9 +4051,7 @@ pub(crate) fn call(
         // background executor wiring live.
         match name {
             "getLooper" => Some(Some(main_looper(vm))),
-            "start" | "run" | "quit" | "quitSafely" | "<init>" | "join" | "interrupt" => {
-                Some(None)
-            }
+            "start" | "run" | "quit" | "quitSafely" | "<init>" | "join" | "interrupt" => Some(None),
             "isAlive" => Some(Some(V::I32(1))),
             _ => None,
         }
@@ -4224,6 +4297,44 @@ pub(crate) fn call(
             Some(Some(V::F32(out)))
         } else {
             Some(None)
+        }
+    } else if class == "Landroid/view/animation/Animation;"
+        || class == "Landroid/view/animation/AlphaAnimation;"
+        || class == "Landroid/view/animation/AnimationSet;"
+        || class == "Landroid/view/animation/RotateAnimation;"
+        || class == "Landroid/view/animation/ScaleAnimation;"
+        || class == "Landroid/view/animation/TranslateAnimation;"
+    {
+        match name {
+            "setAnimationListener" => {
+                if let (Some(V::Ref(this)), Some(V::Ref(l))) = (args.first(), args.get(1)) {
+                    let dur = vm.anim_meta.get(this).map(|m| m.1).unwrap_or(300);
+                    vm.anim_meta.insert(*this, (*l, dur));
+                }
+                Some(None)
+            }
+            "setDuration" => {
+                if let Some(V::Ref(this)) = args.first() {
+                    let l = vm.anim_meta.get(this).map(|m| m.0).unwrap_or(0);
+                    let d = i64v(args.get(1).copied().unwrap_or(V::I64(300))) as u64;
+                    vm.anim_meta.insert(*this, (l, d.max(1)));
+                }
+                Some(None)
+            }
+            "getDuration" => {
+                let d = match args.first() {
+                    Some(V::Ref(this)) => vm.anim_meta.get(this).map(|m| m.1).unwrap_or(300),
+                    _ => 300,
+                };
+                Some(Some(V::I64(d as i64)))
+            }
+            "hasEnded" | "hasStarted" => Some(Some(V::I32(0))),
+            "getFillAfter" | "getFillBefore" | "isFillEnabled" | "isInitialized" => {
+                Some(Some(V::I32(0)))
+            }
+            "getStartOffset" => Some(Some(V::I64(0))),
+            "getStartTime" => Some(Some(V::I64(-1))),
+            _ => Some(None),
         }
     } else if class == "Landroid/view/animation/AnimationUtils;" {
         match name {
@@ -4542,12 +4653,16 @@ pub(crate) fn call(
                         }
                         // events field: poll what the guest asked for when
                         // readable, defaulting to POLLIN.
-                        let events = guest_ifield(vm, oh, "events")
-                            .unwrap_or(OS_POLLIN as i32) as i16;
+                        let events =
+                            guest_ifield(vm, oh, "events").unwrap_or(OS_POLLIN as i32) as i16;
                         // A negative fd makes the host poll skip the
                         // entry with revents=0 — cleaner than clamping
                         // to stdin, which reports phantom readiness.
-                        pfds.push(OsPollFd { fd, events, revents: 0 });
+                        pfds.push(OsPollFd {
+                            fd,
+                            events,
+                            revents: 0,
+                        });
                     }
                 }
                 let n = if pfds.is_empty() {
@@ -4570,9 +4685,7 @@ pub(crate) fn call(
                         .iter()
                         .map(|p| format!("fd{}:r{:x}", p.fd, p.revents))
                         .collect();
-                    eprintln!(
-                        "[osdbg] poll nfds={nfds} timeout={timeout} ready={ready} {desc:?}"
-                    );
+                    eprintln!("[osdbg] poll nfds={nfds} timeout={timeout} ready={ready} {desc:?}");
                 }
                 // A blocking poll (negative or positive timeout) with
                 // nothing ready must not answer instantly — the caller
@@ -4633,7 +4746,14 @@ pub(crate) fn call(
                 // objects — LocalSocket-based in-process IPC (Material
                 // Files' root service probe) depends on it.
                 let mut fds = [0i32; 2];
-                let rc = unsafe { libc_socketpair(1, i32v(args.get(1).copied().unwrap_or(V::I32(1))), 0, fds.as_mut_ptr()) };
+                let rc = unsafe {
+                    libc_socketpair(
+                        1,
+                        i32v(args.get(1).copied().unwrap_or(V::I32(1))),
+                        0,
+                        fds.as_mut_ptr(),
+                    )
+                };
                 if rc == 0 {
                     for (i, argidx) in [(0usize, 3usize), (1, 4)] {
                         if let Some(V::Ref(dh)) = args.get(argidx).copied() {
@@ -4991,14 +5111,37 @@ pub(crate) fn call(
             ))),
             "clearCallingIdentity" | "restoreCallingIdentity" | "obtain" => Some(Some(V::I64(0))),
             "flushPendingCommands" | "isBinderAlive" | "pingBinder" => Some(Some(V::I32(1))),
-            "writeInt" | "writeLong" | "writeString" | "writeByte" | "writeFloat"
-            | "writeDouble" | "writeByteArray" | "writeValue" | "writeStrongBinder"
-            | "writeParcelable" | "writeBundle" | "writeStringArray" | "writeIntArray"
-            | "writeBoolean" | "writeList" | "writeArray" | "writeSerializable"
-            | "writeTypedObject" | "writeTypedList" | "writeStringList"
-            | "writeParcelableList" | "writeMap" | "writeSparseArray" | "writeCharSequence"
-            | "writeCharSequenceArray" | "writeString8" | "writeDoubleArray"
-            | "writeLongArray" | "writeFloatArray" | "writeCharArray" | "writeBooleanArray"
+            "writeInt"
+            | "writeLong"
+            | "writeString"
+            | "writeByte"
+            | "writeFloat"
+            | "writeDouble"
+            | "writeByteArray"
+            | "writeValue"
+            | "writeStrongBinder"
+            | "writeParcelable"
+            | "writeBundle"
+            | "writeStringArray"
+            | "writeIntArray"
+            | "writeBoolean"
+            | "writeList"
+            | "writeArray"
+            | "writeSerializable"
+            | "writeTypedObject"
+            | "writeTypedList"
+            | "writeStringList"
+            | "writeParcelableList"
+            | "writeMap"
+            | "writeSparseArray"
+            | "writeCharSequence"
+            | "writeCharSequenceArray"
+            | "writeString8"
+            | "writeDoubleArray"
+            | "writeLongArray"
+            | "writeFloatArray"
+            | "writeCharArray"
+            | "writeBooleanArray"
                 if class == "Landroid/os/Parcel;" =>
             {
                 let h = match args.first().copied() {
@@ -5067,8 +5210,8 @@ pub(crate) fn call(
                 };
                 Some(Some(V::I32(out)))
             }
-            "recycle" | "marshall" | "unmarshall" | "transact" | "linkToDeath" | "unlinkToDeath"
-            | "createStringArray" | "createIntArray" | "createByteArray"
+            "recycle" | "marshall" | "unmarshall" | "transact" | "linkToDeath"
+            | "unlinkToDeath" | "createStringArray" | "createIntArray" | "createByteArray"
             | "readStringArray" | "readIntArray" | "createTypedArray" | "readTypedList"
             | "writeNoException" | "writeException" | "readException" => {
                 if name == "readException" {
@@ -5122,9 +5265,11 @@ pub(crate) fn call(
         // AOSP presents them; file listings surface these strings.
         match name {
             "formatFileSize" | "formatShortFileSize" => {
-                let bytes = args.get(2).copied().map(i64v).unwrap_or_else(|| {
-                    args.get(1).copied().map(i64v).unwrap_or(0)
-                });
+                let bytes = args
+                    .get(2)
+                    .copied()
+                    .map(i64v)
+                    .unwrap_or_else(|| args.get(1).copied().map(i64v).unwrap_or(0));
                 let units = ["B", "KB", "MB", "GB", "TB"];
                 let mut v = bytes.max(0) as f64;
                 let mut u = 0;
@@ -5870,6 +6015,7 @@ pub(crate) fn call(
                     listeners: vec![],
                     started_at: 0,
                     duration: 300,
+                    children: vec![],
                 };
                 for a in args {
                     match a {
@@ -5935,7 +6081,8 @@ pub(crate) fn call(
                     } else {
                         None
                     };
-                    if target_v.is_some() || prop_v.is_some() || vals_v.is_some() || dur_v.is_some() {
+                    if target_v.is_some() || prop_v.is_some() || vals_v.is_some() || dur_v.is_some()
+                    {
                         let st = vm.animators.entry(*this).or_insert_with(|| AnimState {
                             values: vec![],
                             target: 0,
@@ -5944,6 +6091,7 @@ pub(crate) fn call(
                             listeners: vec![],
                             started_at: 0,
                             duration: 300,
+                            children: vec![],
                         });
                         if let Some(t) = target_v {
                             st.target = t;
@@ -6005,7 +6153,11 @@ pub(crate) fn call(
                     .and_then(|v| match v {
                         V::Ref(h) => vm.animators.get(&h).map(|st| {
                             if st.started_at == 0 || st.duration == 0 {
-                                if st.started_at == 0 { 0.0f32 } else { 1.0 }
+                                if st.started_at == 0 {
+                                    0.0f32
+                                } else {
+                                    1.0
+                                }
                             } else {
                                 let el = crate::jdk::now_ms() as u64 - st.started_at;
                                 (el as f32 / st.duration as f32).min(1.0)
@@ -6026,7 +6178,10 @@ pub(crate) fn call(
                     .first()
                     .copied()
                     .and_then(|vv| match vv {
-                        V::Ref(h) => vm.animators.get(&h).and_then(|st| st.values.last().copied()),
+                        V::Ref(h) => vm
+                            .animators
+                            .get(&h)
+                            .and_then(|st| st.values.last().copied()),
                         _ => None,
                     })
                     .unwrap_or(1.0);
@@ -6047,6 +6202,7 @@ pub(crate) fn call(
                             listeners: vec![],
                             started_at: 0,
                             duration: 300,
+                            children: vec![],
                         });
                         if name == "addUpdateListener" {
                             st.update_listeners.push(*l);
@@ -6060,8 +6216,18 @@ pub(crate) fn call(
             "removeUpdateListener" | "removeListener" | "removeAllListeners" => Some(None),
             "start" => {
                 if let Some(V::Ref(this)) = args.first() {
-                    if let Some(st) = vm.animators.get_mut(this) {
-                        st.started_at = crate::jdk::now_ms() as u64;
+                    let kids = match vm.animators.get_mut(this) {
+                        Some(st) => {
+                            st.started_at = crate::jdk::now_ms() as u64;
+                            st.children.clone()
+                        }
+                        None => vec![],
+                    };
+                    let now = crate::jdk::now_ms() as u64;
+                    for k in kids {
+                        if let Some(cst) = vm.animators.get_mut(&k) {
+                            cst.started_at = now;
+                        }
                     }
                 }
                 Some(None)
@@ -6074,8 +6240,9 @@ pub(crate) fn call(
                 }
                 Some(None)
             }
-            "cancel" | "reverse" | "pause" | "resume" | "setupStartValues"
-            | "setupEndValues" => Some(None),
+            "cancel" | "reverse" | "pause" | "resume" | "setupStartValues" | "setupEndValues" => {
+                Some(None)
+            }
             "isRunning" | "isStarted" | "isPaused" => Some(Some(V::I32(0))),
             // Read-back getters for the fluent configuration surface —
             // selector/state animation code inspects these to decide
@@ -6091,7 +6258,49 @@ pub(crate) fn call(
             // getInterpolator round-trips above.
             "jumpToCurrentState" => Some(None),
             "getDuration" => Some(Some(V::I64(300))),
-            "play" | "playTogether" | "playSequentially" => Some(Some(args[0])),
+            "play" | "playTogether" | "playSequentially" => {
+                // Record the child animator refs so the set's start/end
+                // propagates — androidx fragment transitions animate
+                // through a set whose children carry the actual alpha.
+                let mut kids: Vec<u32> = vec![];
+                for a in &args[1..] {
+                    if let V::Ref(r) = a {
+                        if *r == 0 {
+                            continue;
+                        }
+                        if matches!(vm.heap.get(*r), Some(Obj::Array { .. })) {
+                            if let Some(Obj::Array { data, .. }) = vm.heap.get(*r) {
+                                kids.extend(data.iter().filter_map(|v| match v {
+                                    V::Ref(x) if *x != 0 => Some(*x),
+                                    _ => None,
+                                }));
+                            }
+                        } else {
+                            kids.push(*r);
+                        }
+                    }
+                }
+                if !kids.is_empty() {
+                    if let Some(V::Ref(this)) = args.first() {
+                        let st = vm.animators.entry(*this).or_insert_with(|| AnimState {
+                            values: vec![],
+                            target: 0,
+                            property: String::new(),
+                            update_listeners: vec![],
+                            listeners: vec![],
+                            started_at: 0,
+                            duration: 300,
+                            children: vec![],
+                        });
+                        for k in kids {
+                            if !st.children.contains(&k) {
+                                st.children.push(k);
+                            }
+                        }
+                    }
+                }
+                Some(Some(args[0]))
+            }
             "clone" => Some(Some(args[0])),
             _ => None,
         }
@@ -6115,7 +6324,11 @@ pub(crate) fn call(
         // host as a full keyboard — both were unimplemented stubs hit
         // in a scripted PF Sudoku game-screen drive.
         match name {
-            "load" => Some(Some(host(vm, "Landroid/view/KeyCharacterMap;", HostState::Empty))),
+            "load" => Some(Some(host(
+                vm,
+                "Landroid/view/KeyCharacterMap;",
+                HostState::Empty,
+            ))),
             "getKeyboardType" => Some(Some(V::I32(4))), // KEYBOARD_TYPE_FULL
             "deviceHasKey" | "deviceHasKeys" => Some(Some(V::I32(1))),
             "isPrintingKey" => Some(Some(V::I32(1))),
@@ -7223,9 +7436,15 @@ fn audio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
     // Android, so storing is the whole behavioral contract here.
     if class == "Landroid/media/AudioAttributes$Builder;" {
         return Ok(match name {
-            "setUsage" | "setContentType" | "setFlags" | "setLegacyStreamType"
-            | "setCapturePreset" | "setAllowedCapturePolicy" | "setSpatializationBehavior"
-            | "setHapticChannelsMuted" | "setIsContentSpatialized" => Some(Some(V::Ref(this))),
+            "setUsage"
+            | "setContentType"
+            | "setFlags"
+            | "setLegacyStreamType"
+            | "setCapturePreset"
+            | "setAllowedCapturePolicy"
+            | "setSpatializationBehavior"
+            | "setHapticChannelsMuted"
+            | "setIsContentSpatialized" => Some(Some(V::Ref(this))),
             "build" => {
                 let a = host(vm, "Landroid/media/AudioAttributes;", HostState::Empty);
                 Some(Some(a))
@@ -7288,9 +7507,8 @@ fn audio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
                 Some(Some(V::I32(next)))
             }
             "unload" => Some(Some(V::I32(1))),
-            "pause" | "resume" | "stop" | "setVolume" | "setRate" | "setPriority"
-            | "setLoop" | "pauseAll" | "resumeAll" | "release" | "autoPause"
-            | "autoResume" => Some(None),
+            "pause" | "resume" | "stop" | "setVolume" | "setRate" | "setPriority" | "setLoop"
+            | "pauseAll" | "resumeAll" | "release" | "autoPause" | "autoResume" => Some(None),
             _ => Some(None),
         });
     }
@@ -9720,16 +9938,14 @@ fn intent_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
             pseudo_get(vm, h, P_DATA)
                 .and_then(|v| sv(vm, v))
                 .and_then(|t| match t.split_once(':') {
-                    Some((sc, _)) if !sc.is_empty() && !sc.contains('/') => {
-                        Some(jstr(vm, sc))
-                    }
+                    Some((sc, _)) if !sc.is_empty() && !sc.contains('/') => Some(jstr(vm, sc)),
                     _ => None,
                 })
                 .unwrap_or(V::Ref(0)),
         )),
-        "resolveTypeIfNeeded" | "resolveType" => Some(Some(
-            pseudo_get(vm, h, P_TYPE).unwrap_or(V::Ref(0)),
-        )),
+        "resolveTypeIfNeeded" | "resolveType" => {
+            Some(Some(pseudo_get(vm, h, P_TYPE).unwrap_or(V::Ref(0))))
+        }
         "setType" => {
             pseudo_set(vm, h, P_TYPE, args[1]);
             pseudo_set(vm, h, P_DATA, V::Ref(0));
@@ -9753,9 +9969,9 @@ fn intent_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
             let pkg = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0)))
                 .or_else(|| vm.guest_package.clone());
             let cls = match args.get(2).copied().unwrap_or(V::Ref(0)) {
-                V::Ref(ch) if ch != 0 => sv(vm, V::Ref(ch)).or_else(|| {
-                    class_desc_of(vm, ch).map(|d| dotted(&d))
-                }),
+                V::Ref(ch) if ch != 0 => {
+                    sv(vm, V::Ref(ch)).or_else(|| class_desc_of(vm, ch).map(|d| dotted(&d)))
+                }
                 _ => None,
             };
             if crate::dbg_flag("OVELO_INTENTDBG") {
@@ -9800,7 +10016,10 @@ fn intent_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
         | "putIntegerArrayListExtra"
         | "putParcelableArrayListExtra" => {
             if crate::dbg_flag("OVELO_INTENTDBG") {
-                eprintln!("[intentdbg] putExtra h{h} key={:?}", sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))));
+                eprintln!(
+                    "[intentdbg] putExtra h{h} key={:?}",
+                    sv(vm, args.get(1).copied().unwrap_or(V::Ref(0)))
+                );
             }
             intent_map_put(vm, h, args[1], args[2]);
             Some(Some(args[0]))
@@ -10312,10 +10531,7 @@ fn job_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
                     .unwrap_or_default(),
                 _ => String::new(),
             };
-            let next = vm
-                .job_work
-                .get_mut(&key)
-                .and_then(|q| q.pop_front());
+            let next = vm.job_work.get_mut(&key).and_then(|q| q.pop_front());
             match next {
                 Some(intent) => {
                     let item = host(vm, "Landroid/app/job/JobWorkItem;", HostState::Empty);
@@ -10424,7 +10640,9 @@ pub(crate) fn drain_jobs(vm: &mut Vm) {
         // carries androidx's `mJobImpl` field, dispatch on the engine
         // instead; direct JobService subclasses take the normal path.
         let engine = match vm.heap.get(sh) {
-            Some(Obj::Instance { class_idx, fields, .. }) => vm
+            Some(Obj::Instance {
+                class_idx, fields, ..
+            }) => vm
                 .find_field_by_name(*class_idx, "mJobImpl", false, None)
                 .and_then(|fid| fields.get(&fid).copied())
                 .and_then(|v| match v {
@@ -11393,11 +11611,7 @@ fn prefs_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                     _ => V::I32(i32v(v)),
                 };
                 if std::env::var("OVELO_PREFDBG").is_ok() {
-                    eprintln!(
-                        "prefdbg {name} key={:?} -> {:?}",
-                        sv(vm, args[1]),
-                        out
-                    );
+                    eprintln!("prefdbg {name} key={:?} -> {:?}", sv(vm, args[1]), out);
                 }
                 Some(Some(out))
             }
@@ -11753,6 +11967,14 @@ fn context_call(
                 HostState::Slot(V::I32(color)),
             )))
         }
+        "getDisplay" => {
+            // Compose's frame clock (AndroidComposeView) reads
+            // context.getDisplay().getSupportedModes() for refresh-rate
+            // awareness; a null display NPEs the whole composition in
+            // onCreate. Hand out the same host Display WindowManager
+            // reports.
+            Some(Some(host(vm, "Landroid/view/Display;", HostState::Empty)))
+        }
         "getSystemService" => {
             // Hand out a typed placeholder per service name so calls on
             // it resolve (void stubs) and instanceof/cast work; real
@@ -11953,13 +12175,10 @@ fn context_call(
                         _ => None,
                     })
                     .and_then(|v| sv(vm, v));
-                let comp = args
-                    .get(1)
-                    .copied()
-                    .and_then(|a| match a {
-                        V::Ref(ih2) if ih2 != 0 => pseudo_get(vm, ih2, P_COMPONENT),
-                        _ => None,
-                    });
+                let comp = args.get(1).copied().and_then(|a| match a {
+                    V::Ref(ih2) if ih2 != 0 => pseudo_get(vm, ih2, P_COMPONENT),
+                    _ => None,
+                });
                 eprintln!("[actdbg] {name} fired action={act:?} comp={comp:?}");
             }
             if let Some(V::Ref(ih)) = args.get(1).copied() {
@@ -12069,8 +12288,7 @@ fn context_call(
                     let (code, data) = match host_pick_document(vm, mime) {
                         Some(uri) => {
                             let uh = host(vm, "Landroid/net/Uri;", HostState::StrBuf(uri));
-                            let data =
-                                host(vm, "Landroid/content/Intent;", HostState::Map(vec![]));
+                            let data = host(vm, "Landroid/content/Intent;", HostState::Map(vec![]));
                             if let V::Ref(dh) = data {
                                 pseudo_set(vm, dh, P_DATA, uh);
                             }
@@ -12530,7 +12748,6 @@ fn context_call(
         | "checkCallingUriPermission"
         | "registerComponentCallbacks"
         | "unregisterComponentCallbacks"
-        | "getDisplay"
         | "getDisplayId"
         | "isRestricted"
         | "getAttributionSource"
@@ -13364,7 +13581,9 @@ fn context_call(
         // setDisplayOptions(flags, mask) applies the masked form.
         "setDisplayOptions" => {
             if let V::Ref(this) = args[0] {
-                let cur = pseudo_get(vm, this, P_AB_DISPLAYOPTS).map(i32v).unwrap_or(0);
+                let cur = pseudo_get(vm, this, P_AB_DISPLAYOPTS)
+                    .map(i32v)
+                    .unwrap_or(0);
                 let flags = i32v(args.get(1).copied().unwrap_or(V::I32(0)));
                 let next = if args.len() > 2 {
                     let mask = i32v(args[2]);
@@ -13376,8 +13595,10 @@ fn context_call(
             }
             Some(None)
         }
-        "setDisplayHomeAsUpEnabled" | "setDisplayShowHomeEnabled"
-        | "setDisplayUseLogoEnabled" | "setDisplayShowTitleEnabled"
+        "setDisplayHomeAsUpEnabled"
+        | "setDisplayShowHomeEnabled"
+        | "setDisplayUseLogoEnabled"
+        | "setDisplayShowTitleEnabled"
         | "setDisplayShowCustomEnabled" => {
             if let V::Ref(this) = args[0] {
                 let bit = match name {
@@ -13388,7 +13609,9 @@ fn context_call(
                     _ => 16,
                 };
                 let on = i32v(args.get(1).copied().unwrap_or(V::I32(0))) != 0;
-                let cur = pseudo_get(vm, this, P_AB_DISPLAYOPTS).map(i32v).unwrap_or(0);
+                let cur = pseudo_get(vm, this, P_AB_DISPLAYOPTS)
+                    .map(i32v)
+                    .unwrap_or(0);
                 let next = if on { cur | bit } else { cur & !bit };
                 pseudo_set(vm, this, P_AB_DISPLAYOPTS, V::I32(next));
             }
@@ -13532,8 +13755,7 @@ fn context_call(
         | "show"
         | "hide" => Some(None),
         "isShowing" | "isTitleTruncated" | "isShowingOverflowMenu" => Some(Some(V::I32(0))),
-        "getHeight"
-        | "getNavigationItemCount" => Some(Some(V::I32(0))),
+        "getHeight" | "getNavigationItemCount" => Some(Some(V::I32(0))),
         "getDisplayOptions" => Some(Some(match args[0] {
             V::Ref(this) => pseudo_get(vm, this, P_AB_DISPLAYOPTS).unwrap_or(V::I32(0)),
             _ => V::I32(0),
@@ -13625,7 +13847,6 @@ fn perm_arg(vm: &Vm, args: &[V]) -> Option<String> {
         .find(|s| s.contains("permission"))
 }
 
-
 /// Application label lookup keyed by the installed APK's path and file
 /// identity. `PackageItemInfo.loadLabel` is called once per component row
 /// by package inspectors; re-reading and reparsing a multi-megabyte APK for
@@ -13636,7 +13857,11 @@ fn package_label_for_package(vm: &Vm, pkg: &str) -> Option<String> {
     let key = (
         path.clone(),
         meta.len(),
-        meta.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_nanos()).unwrap_or(0),
+        meta.modified()
+            .ok()
+            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+            .map(|d| d.as_nanos())
+            .unwrap_or(0),
     );
     thread_local! {
         static LABEL_CACHE: std::cell::RefCell<hashbrown::HashMap<(std::path::PathBuf, u64, u128), Option<String>>> =
@@ -13696,7 +13921,6 @@ fn system_service_name_for_class(desc: &str) -> Option<&'static str> {
         _ => return None,
     })
 }
-
 
 /// `PackageItemInfo` family (ResolveInfo, *Info, AppWidgetProviderInfo)
 /// — `loadLabel`/`loadIcon` over the pseudo fields `mint_info` fills.
@@ -13951,7 +14175,6 @@ fn html_text(input: &str) -> String {
         .join("\n")
 }
 
-
 fn path_size(path: &std::path::Path, depth: u8) -> u64 {
     if depth > 16 {
         return 0;
@@ -13997,7 +14220,11 @@ fn pm_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
         }
         "getPackageInfo" => {
             if crate::dbg_flag("OVELO_PKGDBG") {
-                eprintln!("[pkgdbg] getPackageInfo args={args:?} guest={:?} installed={:?}", vm.guest_package, vm.installed_apk_paths.keys().collect::<Vec<_>>());
+                eprintln!(
+                    "[pkgdbg] getPackageInfo args={args:?} guest={:?} installed={:?}",
+                    vm.guest_package,
+                    vm.installed_apk_paths.keys().collect::<Vec<_>>()
+                );
             }
             // Unknown package names must throw NameNotFoundException —
             // callers like fossify's isPackageInstalled probe sibling
@@ -14048,7 +14275,11 @@ fn pm_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             Some(Some(app_info_for_package(vm, &pkg)))
         }
         "getPackageSizeInfo" => {
-            let pkg = args.iter().skip(1).find_map(|a| sv(vm, *a)).unwrap_or_default();
+            let pkg = args
+                .iter()
+                .skip(1)
+                .find_map(|a| sv(vm, *a))
+                .unwrap_or_default();
             let observer = args
                 .iter()
                 .skip(1)
@@ -14070,8 +14301,12 @@ fn pm_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 let (data, cache) = if vm.guest_package.as_deref() == Some(pkg.as_str()) {
                     let base = vm.guest_root.parent().map(|p| p.to_path_buf());
                     (
-                        base.as_ref().map(|p| path_size(&p.join("files"), 0)).unwrap_or(0),
-                        base.as_ref().map(|p| path_size(&p.join("cache"), 0)).unwrap_or(0),
+                        base.as_ref()
+                            .map(|p| path_size(&p.join("files"), 0))
+                            .unwrap_or(0),
+                        base.as_ref()
+                            .map(|p| path_size(&p.join("cache"), 0))
+                            .unwrap_or(0),
                     )
                 } else {
                     (0, 0)
@@ -14228,19 +14463,31 @@ fn pm_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 Some(Some(jstr(vm, &pkg)))
             }
             "getResourcesForActivity" | "getResourcesForApplication" => {
-                let pkg = args.iter().skip(1).find_map(|a| sv(vm, *a)).unwrap_or_default();
+                let pkg = args
+                    .iter()
+                    .skip(1)
+                    .find_map(|a| sv(vm, *a))
+                    .unwrap_or_default();
                 let known = pkg == "android"
                     || pkg.starts_with("com.android.")
                     || vm.installed_apk_paths.contains_key(&pkg)
                     || vm.guest_package.as_deref() == Some(pkg.as_str());
                 if known {
-                    Some(Some(host(vm, "Landroid/content/res/Resources;", HostState::Empty)))
+                    Some(Some(host(
+                        vm,
+                        "Landroid/content/res/Resources;",
+                        HostState::Empty,
+                    )))
                 } else {
                     Some(Some(V::Ref(0)))
                 }
             }
             "getPermissionInfo" => {
-                let perm = args.iter().skip(1).find_map(|a| sv(vm, *a)).unwrap_or_default();
+                let perm = args
+                    .iter()
+                    .skip(1)
+                    .find_map(|a| sv(vm, *a))
+                    .unwrap_or_default();
                 let dangerous = matches!(
                     perm.as_str(),
                     "android.permission.READ_CONTACTS"
@@ -14589,8 +14836,8 @@ fn resources_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
             // resolution exists, carry its default/flat color in the
             // slot so getDefaultColor does not collapse text to black.
             let id = i64v(args.get(1).copied().unwrap_or(V::I32(0))) as u32;
-            let color = resolve_pkg_color(vm, args, id)
-                .unwrap_or_else(|| resolve_color_id(vm, id)) as i32;
+            let color =
+                resolve_pkg_color(vm, args, id).unwrap_or_else(|| resolve_color_id(vm, id)) as i32;
             Some(Some(host(
                 vm,
                 "Landroid/content/res/ColorStateList;",
@@ -14775,10 +15022,9 @@ fn resources_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
                 // callers probe candidate ids in retry loops that only
                 // terminate when the lookup throws (androidx appcompat's
                 // collision-free id allocation spins forever otherwise).
-                match resources_for_args(vm, args)
-                    .and_then(|r| {
-                        r.resource_name(i64v(args.get(1).copied().unwrap_or(V::I32(0))) as u32)
-                    }) {
+                match resources_for_args(vm, args).and_then(|r| {
+                    r.resource_name(i64v(args.get(1).copied().unwrap_or(V::I32(0))) as u32)
+                }) {
                     Some(n) => Some(Some(jstr(vm, &n))),
                     None => {
                         return Err(vm.throw_builtin(
@@ -14831,7 +15077,44 @@ fn resources_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
             }
             "getXml" => {
                 let id = i64v(args.get(1).copied().unwrap_or(V::I32(0))) as u32;
-                let doc = resources_for_args(vm, args).and_then(|r| r.document(id));
+                let doc = resources_for_args(vm, args)
+                    .and_then(|r| r.document(id))
+                    .or_else(|| {
+                        // Framework colors (android.R.color.*) are XML color
+                        // state lists on a real device — androidx
+                        // ComplexColorCompat inflates them through getXml,
+                        // so synthesize the equivalent flat selector rather
+                        // than throwing NotFoundException.
+                        crate::res::framework_color(id).map(|color| {
+                            std::rc::Rc::new(vec![
+                                ovelo_apk::manifest::Element {
+                                    name: "selector".to_string(),
+                                    attrs: vec![ovelo_apk::manifest::Attribute {
+                                        name: "xmlns:android".to_string(),
+                                        ns: String::new(),
+                                        value: ovelo_apk::manifest::Value::Str(
+                                            "http://schemas.android.com/apk/res/android"
+                                                .to_string(),
+                                        ),
+                                    }],
+                                    depth: 0,
+                                },
+                                ovelo_apk::manifest::Element {
+                                    name: "item".to_string(),
+                                    attrs: vec![ovelo_apk::manifest::Attribute {
+                                        name: "color".to_string(),
+                                        ns: "http://schemas.android.com/apk/res/android"
+                                            .to_string(),
+                                        value: ovelo_apk::manifest::Value::Other {
+                                            data_type: 0x1c,
+                                            data: color,
+                                        },
+                                    }],
+                                    depth: 1,
+                                },
+                            ])
+                        })
+                    });
                 Some(Some(xml::parser_or_throw(vm, id, doc)?))
             }
             "getValue" | "getValueForDensity" => {
@@ -14857,8 +15140,8 @@ fn resources_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
                         // it here keeps ColorStateListInflaterCompat on
                         // the color branch instead of crashing into
                         // getXml's NotFoundException.
-                        if let Some(color) = crate::theme_color_apk(vm, id)
-                            .or_else(|| crate::theme_color(vm, id))
+                        if let Some(color) =
+                            crate::theme_color_apk(vm, id).or_else(|| crate::theme_color(vm, id))
                         {
                             fill_typed_value_ev(
                                 vm,
@@ -15250,8 +15533,7 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
             let found = ta_index(vm, args).and_then(|(h, i)| view::ta_lookup(vm, h, i));
             let d = match found {
                 Some(V::I32(res)) if res > 0 => {
-                    let pkg =
-                        ta_index(vm, args).and_then(|(h, _)| pseudo_package(vm, h));
+                    let pkg = ta_index(vm, args).and_then(|(h, _)| pseudo_package(vm, h));
                     super::vector::drawable_for_res_pkg(vm, res as u32, pkg.as_deref())
                 }
                 _ => {
@@ -15534,8 +15816,7 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
                 // names) of the given assets/ subdir — apps enumerate
                 // bundled data this way (game levels, font dirs, …) and
                 // an unconditional empty list silently zeroes them.
-                let sub = sv(vm, args.get(1).copied().unwrap_or(V::I32(0)))
-                    .unwrap_or_default();
+                let sub = sv(vm, args.get(1).copied().unwrap_or(V::I32(0))).unwrap_or_default();
                 let prefix = if sub.is_empty() {
                     "assets/".to_string()
                 } else {
@@ -15563,17 +15844,20 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
                 Some(V::Ref(h)) => *h,
                 _ => 0,
             };
-            let file_arg = if matches!(args.get(1), Some(V::I32(_))) { 2 } else { 1 };
-            let fname = sv(vm, args.get(file_arg).copied().unwrap_or(V::I32(0))).unwrap_or_default();
+            let file_arg = if matches!(args.get(1), Some(V::I32(_))) {
+                2
+            } else {
+                1
+            };
+            let fname =
+                sv(vm, args.get(file_arg).copied().unwrap_or(V::I32(0))).unwrap_or_default();
             if name == "openXmlResourceParser" {
                 let elements = asset_file_bytes(vm, asset_h, &fname)
                     .and_then(|b| ovelo_apk::manifest::parse_axml(&b).ok())
                     .map(std::rc::Rc::new);
                 return Ok(Some(match elements {
                     Some(elements) => Some(xml::parser_for_elements(vm, elements)),
-                    None => {
-                        return Err(vm.throw_builtin("Ljava/io/FileNotFoundException;", &fname))
-                    }
+                    None => return Err(vm.throw_builtin("Ljava/io/FileNotFoundException;", &fname)),
                 }));
             }
             // Asset reads serve real bytes out of the APK's assets/ dir.
@@ -15633,7 +15917,14 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
             // fill the TypedValue from the theme and answer bool.
             let attr = i64v(args.get(1).copied().unwrap_or(V::I32(0))) as u32;
             let resolve_refs = i32v(args.get(3).copied().unwrap_or(V::I32(0))) != 0;
-            match view::theme_attr_entry(vm, attr) {
+            let entry = view::theme_attr_entry(vm, attr);
+            if std::env::var("OVELO_THEMEDBG").is_ok() {
+                eprintln!(
+                    "[themedbg] resolveAttribute attr={attr:#x} -> {}",
+                    entry.is_some()
+                );
+            }
+            match entry {
                 Some(mut ev) => {
                     // resolveRefs=true resolves a @ref to the target's
                     // own type/value (e.g. a @color yields a color int).
@@ -16446,7 +16737,11 @@ fn graphics_call(
                             i32v(args.get(3).copied().unwrap_or(V::I32(0))),
                             i32v(args.get(4).copied().unwrap_or(V::I32(0))),
                         )
-                    } else if let Some(V::Ref(o)) = args.get(1).copied().filter(|v| matches!(v, V::Ref(x) if *x != 0)) {
+                    } else if let Some(V::Ref(o)) = args
+                        .get(1)
+                        .copied()
+                        .filter(|v| matches!(v, V::Ref(x) if *x != 0))
+                    {
                         rect_edges(vm, o)
                     } else {
                         (0, 0, 0, 0)
@@ -16464,7 +16759,11 @@ fn graphics_call(
                             i32v(args.get(4).copied().unwrap_or(V::I32(0))),
                         );
                         rect_write(vm, h, l + il, t + it, r - ir, b - ib);
-                    } else if let Some(V::Ref(o)) = args.get(1).copied().filter(|v| matches!(v, V::Ref(x) if *x != 0)) {
+                    } else if let Some(V::Ref(o)) = args
+                        .get(1)
+                        .copied()
+                        .filter(|v| matches!(v, V::Ref(x) if *x != 0))
+                    {
                         let (il, it, ir, ib) = rect_edges(vm, o);
                         rect_write(vm, h, l + il, t + it, r - ir, b - ib);
                     } else {
@@ -17033,7 +17332,12 @@ fn graphics_call(
                     // rect to the overlap; empty when they do not overlap.
                     let (l, t, r, b) = rectf_edges(vm, this);
                     let (al, at, ar, ab) = if args.len() >= 5 {
-                        (flt32(args[1]), flt32(args[2]), flt32(args[3]), flt32(args[4]))
+                        (
+                            flt32(args[1]),
+                            flt32(args[2]),
+                            flt32(args[3]),
+                            flt32(args[4]),
+                        )
                     } else if let Some(V::Ref(o)) = args.get(1).copied() {
                         rectf_edges(vm, o)
                     } else {
@@ -17041,14 +17345,7 @@ fn graphics_call(
                     };
                     let hit = l < ar && al < r && t < ab && at < b;
                     if hit {
-                        rectf_write(
-                            vm,
-                            this,
-                            l.max(al),
-                            t.max(at),
-                            r.min(ar),
-                            b.min(ab),
-                        );
+                        rectf_write(vm, this, l.max(al), t.max(at), r.min(ar), b.min(ab));
                     } else {
                         rectf_write(vm, this, 0.0, 0.0, 0.0, 0.0);
                     }
@@ -17060,7 +17357,11 @@ fn graphics_call(
                     let (hit, write_back) = if args.len() >= 2
                         && matches!(args.first(), Some(V::Ref(_)))
                         && matches!(args.get(1), Some(V::Ref(_)))
-                        && this == match args.first().copied() { Some(V::Ref(h)) => h, _ => 0 }
+                        && this
+                            == match args.first().copied() {
+                                Some(V::Ref(h)) => h,
+                                _ => 0,
+                            }
                         && args.len() == 2
                     {
                         // static form: both operands are arguments
@@ -17394,26 +17695,24 @@ fn graphics_call(
             };
             let raster = super::vector::rctx_pkg(vm, pkg.as_deref())
                 .and_then(|r| super::vector::drawable_bitmap(r, res_id));
-            Some(
-                match raster {
-                    Some((w, h, rgba)) => Some(V::Ref(vm.alloc_host(
-                        "Landroid/graphics/Bitmap;",
-                        HostState::Bitmap { w, h, rgba },
-                    ))),
-                    None => {
-                        let bytes = match pkg.as_deref() {
-                            Some(p) if !p.is_empty() => resources_for_package(vm, p)
-                                .and_then(|r| r.file_path(res_id).and_then(|fp| r.read(fp))),
-                            _ => vm
-                                .apk_res
-                                .as_ref()
-                                .and_then(|r| r.file_path(res_id).and_then(|fp| r.read(fp))),
-                        }
-                        .unwrap_or_default();
-                        bitmap_decode(vm, &bytes)
+            Some(match raster {
+                Some((w, h, rgba)) => Some(V::Ref(vm.alloc_host(
+                    "Landroid/graphics/Bitmap;",
+                    HostState::Bitmap { w, h, rgba },
+                ))),
+                None => {
+                    let bytes = match pkg.as_deref() {
+                        Some(p) if !p.is_empty() => resources_for_package(vm, p)
+                            .and_then(|r| r.file_path(res_id).and_then(|fp| r.read(fp))),
+                        _ => vm
+                            .apk_res
+                            .as_ref()
+                            .and_then(|r| r.file_path(res_id).and_then(|fp| r.read(fp))),
                     }
-                },
-            )
+                    .unwrap_or_default();
+                    bitmap_decode(vm, &bytes)
+                }
+            })
         }
         (
             "Landroid/graphics/Bitmap;",
@@ -17433,7 +17732,11 @@ fn graphics_call(
         }
         ("Landroid/graphics/Bitmap;", "isMutable") => Some(Some(V::I32(1))),
         ("Landroid/graphics/Bitmap;", "prepareToDraw") => Some(None),
-        ("Landroid/graphics/Bitmap;", "getConfig") => Some(Some(lang::enum_const(vm, "Landroid/graphics/Bitmap$Config;", "ARGB_8888"))),
+        ("Landroid/graphics/Bitmap;", "getConfig") => Some(Some(lang::enum_const(
+            vm,
+            "Landroid/graphics/Bitmap$Config;",
+            "ARGB_8888",
+        ))),
         ("Landroid/graphics/Bitmap;", "getAllocationByteCount") => {
             let n = if let V::Ref(bh) = args[0] {
                 match vm.heap.get(bh) {
@@ -17448,7 +17751,9 @@ fn graphics_call(
             };
             Some(Some(V::I32(n)))
         }
-        ("Landroid/graphics/Bitmap;", "setHasAlpha") | ("Landroid/graphics/Bitmap;", "setDensity") | ("Landroid/graphics/Bitmap;", "setPremultiplied") => Some(None),
+        ("Landroid/graphics/Bitmap;", "setHasAlpha")
+        | ("Landroid/graphics/Bitmap;", "setDensity")
+        | ("Landroid/graphics/Bitmap;", "setPremultiplied") => Some(None),
         ("Landroid/graphics/Bitmap;", "eraseColor") => {
             if let V::Ref(bh) = args[0] {
                 let c = i32v(args.get(1).copied().unwrap_or(V::I32(0))) as u32;
@@ -17940,10 +18245,15 @@ fn app_info_for_package(vm: &mut Vm, pkg: &str) -> V {
     // application uid. Persisting real uids is outside the install
     // store, but a deterministic nonzero value keeps legacy package
     // inspectors truthful instead of rendering root-like `uid0`.
-    let uid_hash = pkg
-        .bytes()
-        .fold(0u32, |acc, b| acc.wrapping_mul(31).wrapping_add(u32::from(b)));
-    pseudo_set(vm, h, P_APP_UID, V::I32(10_000 + (uid_hash % 90_000) as i32));
+    let uid_hash = pkg.bytes().fold(0u32, |acc, b| {
+        acc.wrapping_mul(31).wrapping_add(u32::from(b))
+    });
+    pseudo_set(
+        vm,
+        h,
+        P_APP_UID,
+        V::I32(10_000 + (uid_hash % 90_000) as i32),
+    );
     pseudo_set(vm, h, P_DATA, data);
     pseudo_set(vm, h, P_META, src);
     pseudo_set(vm, h, P_FLAGS, libs);
@@ -18885,11 +19195,7 @@ fn fragment_attach(vm: &mut Vm, fm: u32, frag: u32, container_id: i32, tag: V) {
         0
     };
     let inf = view::inflater(vm, Some(act));
-    let view_r = vm.call_virtual_rt(
-        frag,
-        "onCreateView",
-        &[inf, V::Ref(container), V::Ref(0)],
-    );
+    let view_r = vm.call_virtual_rt(frag, "onCreateView", &[inf, V::Ref(container), V::Ref(0)]);
     if crate::dbg_flag("OVELO_FRAGDBG") {
         if let Err(e) = &view_r {
             match e {
@@ -19156,9 +19462,9 @@ fn fragment_manager_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V
         }
         "findFragmentById" => {
             let want = i32v(args.get(1).copied().unwrap_or(V::I32(0)));
-            let hit = frag_entries(vm, fm).into_iter().find(|f| {
-                crate::jdk::pseudo_get(vm, *f, P_FRAG_CONTAINER) == Some(V::I32(want))
-            });
+            let hit = frag_entries(vm, fm)
+                .into_iter()
+                .find(|f| crate::jdk::pseudo_get(vm, *f, P_FRAG_CONTAINER) == Some(V::I32(want)));
             Some(Some(V::Ref(hit.unwrap_or(0))))
         }
         "executePendingTransactions" => {
@@ -19196,8 +19502,10 @@ fn fragment_tx_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
                 .next()
                 .unwrap_or(0);
             if frag != 0 {
-                let op =
-                    vm.alloc_host("Landroid/app/FragmentTransaction;", HostState::Slot(V::Ref(frag)));
+                let op = vm.alloc_host(
+                    "Landroid/app/FragmentTransaction;",
+                    HostState::Slot(V::Ref(frag)),
+                );
                 crate::jdk::pseudo_set(vm, op, P_FRAG_OP, V::I32(kind));
                 if let Some(Obj::Host {
                     state: HostState::List(l),
@@ -19252,7 +19560,10 @@ fn fragment_tx_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
             if frag == 0 {
                 return Some(Some(args[0]));
             }
-            let op = vm.alloc_host("Landroid/app/FragmentTransaction;", HostState::Slot(V::Ref(frag)));
+            let op = vm.alloc_host(
+                "Landroid/app/FragmentTransaction;",
+                HostState::Slot(V::Ref(frag)),
+            );
             crate::jdk::pseudo_set(vm, op, P_FRAG_OP, V::I32(kind));
             crate::jdk::pseudo_set(vm, op, P_FRAG_CONTAINER, V::I32(container));
             if !matches!(tag, V::Ref(0)) {
@@ -19282,9 +19593,17 @@ fn fragment_tx_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
             Some(None)
         }
         // Fluent configuration calls all hand the transaction back.
-        "addToBackStack" | "disallowAddToBackStack" | "setTransition" | "setTransitionStyle"
-        | "setCustomAnimations" | "setBreadCrumbTitle" | "setBreadCrumbShortTitle"
-        | "setBreadCrumbText" | "hide" | "show" | "setPrimaryNavigationFragment"
+        "addToBackStack"
+        | "disallowAddToBackStack"
+        | "setTransition"
+        | "setTransitionStyle"
+        | "setCustomAnimations"
+        | "setBreadCrumbTitle"
+        | "setBreadCrumbShortTitle"
+        | "setBreadCrumbText"
+        | "hide"
+        | "show"
+        | "setPrimaryNavigationFragment"
         | "setReorderingAllowed" => Some(Some(args[0])),
         "isEmpty" => Some(Some(V::I32(0))),
         _ => None,
@@ -19326,8 +19645,12 @@ fn loader_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             }
             Some(None)
         }
-        "getContext" => Some(Some(pseudo_get(vm, this, P_LOADER_CONTEXT).unwrap_or(V::Ref(0)))),
-        "isStarted" => Some(Some(pseudo_get(vm, this, P_LOADER_STARTED).unwrap_or(V::I32(0)))),
+        "getContext" => Some(Some(
+            pseudo_get(vm, this, P_LOADER_CONTEXT).unwrap_or(V::Ref(0)),
+        )),
+        "isStarted" => Some(Some(
+            pseudo_get(vm, this, P_LOADER_STARTED).unwrap_or(V::I32(0)),
+        )),
         "isReset" | "isAbandoned" => Some(Some(V::I32(0))),
         "takeContentChanged" => Some(Some(V::I32(0))),
         "forceLoad" => {
@@ -19366,7 +19689,10 @@ fn loader_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             {
                 let forced = vm.call_virtual(this, "forceLoad", &[]);
                 if crate::dbg_flag("OVELO_LOADERDBG") {
-                    eprintln!("[loaderdbg] start-force h{this} result={}", if forced.is_ok() { "ok" } else { "err" });
+                    eprintln!(
+                        "[loaderdbg] start-force h{this} result={}",
+                        if forced.is_ok() { "ok" } else { "err" }
+                    );
                 }
             }
             Some(None)
@@ -19435,7 +19761,10 @@ fn loader_manager_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<
                     }
                     let started = vm.call_virtual(h, "onStartLoading", &[]);
                     if crate::dbg_flag("OVELO_LOADERDBG") {
-                        eprintln!("[loaderdbg] onStartLoading h{h} result={}", if started.is_ok() { "ok" } else { "err" });
+                        eprintln!(
+                            "[loaderdbg] onStartLoading h{h} result={}",
+                            if started.is_ok() { "ok" } else { "err" }
+                        );
                     }
                 }
             }
@@ -19616,9 +19945,19 @@ fn fragment_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
             }
             Some(None)
         }
-        "onStart" | "onResume" | "onPause" | "onStop" | "onDestroy" | "onDestroyView"
-        | "onDetach" | "onViewCreated" | "onActivityCreated" | "onCreate"
-        | "onViewStateRestored" | "onSaveInstanceState" | "onPrepareOptionsMenu" => Some(None),
+        "onStart"
+        | "onResume"
+        | "onPause"
+        | "onStop"
+        | "onDestroy"
+        | "onDestroyView"
+        | "onDetach"
+        | "onViewCreated"
+        | "onActivityCreated"
+        | "onCreate"
+        | "onViewStateRestored"
+        | "onSaveInstanceState"
+        | "onPrepareOptionsMenu" => Some(None),
         // DialogFragment.show(fm, tag): AOSP builds a transaction adding
         // the fragment and commits it — the dialog itself is created in
         // the fragment's lifecycle (`onCreateDialog`) when the
@@ -19628,10 +19967,8 @@ fn fragment_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
             let tag = args.get(2).copied().unwrap_or(V::Ref(0));
             if let V::Ref(fmh) = fm {
                 if fmh != 0 {
-                    let tx = vm.alloc_host(
-                        "Landroid/app/FragmentTransaction;",
-                        HostState::List(vec![]),
-                    );
+                    let tx =
+                        vm.alloc_host("Landroid/app/FragmentTransaction;", HostState::List(vec![]));
                     crate::jdk::pseudo_set(vm, tx, P_FRAG_TX_FM, V::Ref(fmh));
                     let op = vm.alloc_host(
                         "Landroid/app/FragmentTransaction;",
@@ -19787,7 +20124,11 @@ mod host_field_tests {
         );
         let hostpath = io::fspath(&vm, guest);
         let written = std::fs::read(&hostpath).unwrap_or_default();
-        assert_eq!(written, vec![123u8, 34, 125], "writes must reach the host file");
+        assert_eq!(
+            written,
+            vec![123u8, 34, 125],
+            "writes must reach the host file"
+        );
     }
 
     #[test]
@@ -19991,17 +20332,15 @@ mod host_field_tests {
         }]);
         let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
         vm.guest_package = Some("com.host.app".into());
-        let string_call = |vm: &mut Vm, cx: u32, name: &str| {
-            match crate::jdk::call(
-                vm,
-                "Landroid/content/ContextWrapper;",
-                name,
-                "",
-                &[V::Ref(cx)],
-            ) {
-                Ok(Some(Some(v))) => sv(vm, v),
-                _ => panic!("{name} unresolved"),
-            }
+        let string_call = |vm: &mut Vm, cx: u32, name: &str| match crate::jdk::call(
+            vm,
+            "Landroid/content/ContextWrapper;",
+            name,
+            "",
+            &[V::Ref(cx)],
+        ) {
+            Ok(Some(Some(v))) => sv(vm, v),
+            _ => panic!("{name} unresolved"),
         };
 
         let plain = vm.alloc_host("Landroid/content/ContextWrapper;", HostState::Empty);
@@ -20105,9 +20444,14 @@ mod host_field_tests {
             crate::jdk::call(vm, class, name, "", args).ok().flatten()
         };
         let vals = arr(&mut vm, "F", vec![V::F32(0.0), V::F32(1.0)]);
-        let anim = jcall(&mut vm, "Landroid/animation/ValueAnimator;", "ofFloat", &[vals])
-            .and_then(|x| x)
-            .expect("animator");
+        let anim = jcall(
+            &mut vm,
+            "Landroid/animation/ValueAnimator;",
+            "ofFloat",
+            &[vals],
+        )
+        .and_then(|x| x)
+        .expect("animator");
         let h = match anim {
             V::Ref(h) => h,
             _ => panic!("animator not a ref"),
@@ -20282,8 +20626,8 @@ mod host_field_tests {
         );
         assert!(pseudo_get(&vm, r, crate::jdk::P_NETCB_CAPS).is_some());
     }
-    use ovelo_dex::testdex::*;
     use hashbrown::HashMap;
+    use ovelo_dex::testdex::*;
 
     // Legacy PreferenceFragment: addPreferencesFromResource captures the
     // XML res id for the materialization fallback.
@@ -20311,7 +20655,10 @@ mod host_field_tests {
         // add + commit: fragment registered with its container recorded.
         let tx = vm.alloc_host("Landroid/app/FragmentTransaction;", HostState::List(vec![]));
         pseudo_set(&mut vm, tx, P_FRAG_TX_FM, V::Ref(fm));
-        let op = vm.alloc_host("Landroid/app/FragmentTransaction;", HostState::Slot(V::Ref(frag)));
+        let op = vm.alloc_host(
+            "Landroid/app/FragmentTransaction;",
+            HostState::Slot(V::Ref(frag)),
+        );
         pseudo_set(&mut vm, op, P_FRAG_OP, V::I32(1));
         pseudo_set(&mut vm, op, P_FRAG_CONTAINER, V::I32(16_908_290));
         if let Some(Obj::Host {
@@ -20330,7 +20677,10 @@ mod host_field_tests {
         // detach op (kind 5): unregisters.
         let tx2 = vm.alloc_host("Landroid/app/FragmentTransaction;", HostState::List(vec![]));
         pseudo_set(&mut vm, tx2, P_FRAG_TX_FM, V::Ref(fm));
-        let op = vm.alloc_host("Landroid/app/FragmentTransaction;", HostState::Slot(V::Ref(frag)));
+        let op = vm.alloc_host(
+            "Landroid/app/FragmentTransaction;",
+            HostState::Slot(V::Ref(frag)),
+        );
         pseudo_set(&mut vm, op, P_FRAG_OP, V::I32(5));
         if let Some(Obj::Host {
             state: HostState::List(l),
@@ -20348,7 +20698,10 @@ mod host_field_tests {
         // attach op (kind 4): re-registers against the recorded container.
         let tx3 = vm.alloc_host("Landroid/app/FragmentTransaction;", HostState::List(vec![]));
         pseudo_set(&mut vm, tx3, P_FRAG_TX_FM, V::Ref(fm));
-        let op = vm.alloc_host("Landroid/app/FragmentTransaction;", HostState::Slot(V::Ref(frag)));
+        let op = vm.alloc_host(
+            "Landroid/app/FragmentTransaction;",
+            HostState::Slot(V::Ref(frag)),
+        );
         pseudo_set(&mut vm, op, P_FRAG_OP, V::I32(4));
         if let Some(Obj::Host {
             state: HostState::List(l),
@@ -20382,7 +20735,10 @@ mod host_field_tests {
                 M {
                     name: "onTabSelected",
                     ret: "V",
-                    params: &["Landroid/app/ActionBar$Tab;", "Landroid/app/FragmentTransaction;"],
+                    params: &[
+                        "Landroid/app/ActionBar$Tab;",
+                        "Landroid/app/FragmentTransaction;",
+                    ],
                     is_virtual: true,
                     regs: 4,
                     ins: 3,
@@ -20394,7 +20750,10 @@ mod host_field_tests {
                 M {
                     name: "onTabUnselected",
                     ret: "V",
-                    params: &["Landroid/app/ActionBar$Tab;", "Landroid/app/FragmentTransaction;"],
+                    params: &[
+                        "Landroid/app/ActionBar$Tab;",
+                        "Landroid/app/FragmentTransaction;",
+                    ],
                     is_virtual: true,
                     regs: 4,
                     ins: 3,
@@ -20406,7 +20765,10 @@ mod host_field_tests {
                 M {
                     name: "onTabReselected",
                     ret: "V",
-                    params: &["Landroid/app/ActionBar$Tab;", "Landroid/app/FragmentTransaction;"],
+                    params: &[
+                        "Landroid/app/ActionBar$Tab;",
+                        "Landroid/app/FragmentTransaction;",
+                    ],
                     is_virtual: true,
                     regs: 4,
                     ins: 3,
@@ -20617,8 +20979,8 @@ mod host_field_tests {
         };
         let pkg_v = crate::jdk::pseudo_get(&vm, component, P_COMPONENT)
             .and_then(|v| crate::jdk::sv(&vm, v));
-        let class_v = crate::jdk::pseudo_get(&vm, component, P_DATA)
-            .and_then(|v| crate::jdk::sv(&vm, v));
+        let class_v =
+            crate::jdk::pseudo_get(&vm, component, P_DATA).and_then(|v| crate::jdk::sv(&vm, v));
         assert_eq!(pkg_v.as_deref(), Some("org.fdroid.fdroid"));
         assert_eq!(
             class_v.as_deref(),
@@ -20836,7 +21198,8 @@ mod host_field_tests {
                 "enqueueWork",
                 "(Landroid/app/job/JobService;Landroid/content/Intent;)V",
                 &[V::Ref(svc), V::Ref(intent)],
-            ).ok();
+            )
+            .ok();
         }
         let key = crate::jdk::jstr(&mut vm, "Ltest/WorkService;");
         let params = vm.alloc_host("Landroid/app/job/JobParameters;", HostState::Empty);
@@ -20907,7 +21270,11 @@ mod host_field_tests {
                 M {
                     name: "delete",
                     ret: "I",
-                    params: &["Landroid/net/Uri;", "Ljava/lang/String;", "[Ljava/lang/String;"],
+                    params: &[
+                        "Landroid/net/Uri;",
+                        "Ljava/lang/String;",
+                        "[Ljava/lang/String;",
+                    ],
                     is_virtual: true,
                     regs: 4,
                     ins: 4,
@@ -20978,20 +21345,30 @@ mod host_field_tests {
         vm.manifest_meta_data = vec![
             (String::new(), "app.key".into(), MV::Str("secret".into())),
             (String::new(), "app.flag".into(), MV::Bool(true)),
-            ("com.test.app.MainActivity".into(), "act.key".into(), MV::Int(42)),
+            (
+                "com.test.app.MainActivity".into(),
+                "act.key".into(),
+                MV::Int(42),
+            ),
         ];
         // application bundle carries only application-scoped entries
         let app = meta_bundle(&mut vm, "");
         let entries = match app {
             V::Ref(h) => match vm.heap.get(h) {
-                Some(Obj::Host { state: HostState::Map(e), .. }) => e.clone(),
+                Some(Obj::Host {
+                    state: HostState::Map(e),
+                    ..
+                }) => e.clone(),
                 _ => panic!("app bundle not a map"),
             },
             _ => panic!("app bundle not a ref"),
         };
         assert_eq!(entries.len(), 2, "application entries only: {entries:?}");
         let lookup = |entries: &[(V, V)], vm: &Vm, want: &str| -> Option<V> {
-            entries.iter().find(|(k, _)| sv(vm, *k).as_deref() == Some(want)).map(|(_, v)| *v)
+            entries
+                .iter()
+                .find(|(k, _)| sv(vm, *k).as_deref() == Some(want))
+                .map(|(_, v)| *v)
         };
         assert!(matches!(lookup(&entries, &vm, "app.key"), Some(V::Ref(_))));
         assert!(matches!(lookup(&entries, &vm, "app.flag"), Some(V::I32(1))));
@@ -20999,7 +21376,10 @@ mod host_field_tests {
         let act = meta_bundle(&mut vm, "com.test.app.MainActivity");
         let entries = match act {
             V::Ref(h) => match vm.heap.get(h) {
-                Some(Obj::Host { state: HostState::Map(e), .. }) => e.clone(),
+                Some(Obj::Host {
+                    state: HostState::Map(e),
+                    ..
+                }) => e.clone(),
                 _ => panic!("act bundle not a map"),
             },
             _ => panic!("act bundle not a ref"),
@@ -21008,8 +21388,13 @@ mod host_field_tests {
         assert!(matches!(lookup(&entries, &vm, "act.key"), Some(V::I32(42))));
         // app_info carries the application bundle on its pseudo
         let info = app_info(&mut vm);
-        let V::Ref(ih) = info else { panic!("no app info") };
-        assert!(pseudo_get(&vm, ih, P_METABUNDLE).is_some(), "app_info must carry metaData bundle");
+        let V::Ref(ih) = info else {
+            panic!("no app info")
+        };
+        assert!(
+            pseudo_get(&vm, ih, P_METABUNDLE).is_some(),
+            "app_info must carry metaData bundle"
+        );
     }
 
     // Regression test for the parseColor strictness fix: malformed hex
@@ -21030,7 +21415,13 @@ mod host_field_tests {
         let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
         let s = |vm: &mut Vm, t: &str| {
             let js = crate::jdk::jstr(vm, t);
-            call(vm, "Landroid/graphics/Color;", "parseColor", "(Ljava/lang/String;)I", &[js])
+            call(
+                vm,
+                "Landroid/graphics/Color;",
+                "parseColor",
+                "(Ljava/lang/String;)I",
+                &[js],
+            )
         };
         match s(&mut vm, "#ff0000") {
             Ok(Some(Some(V::I32(c)))) => assert_eq!(c as u32, 0xffff0000),
@@ -21414,9 +21805,18 @@ mod host_field_tests {
         let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
         let frag = host(&mut vm, "Landroid/app/Fragment;", HostState::Empty);
         for cb in [
-            "onStart", "onResume", "onPause", "onStop", "onDestroy",
-            "onDestroyView", "onAttach", "onDetach", "onViewCreated",
-            "onActivityCreated", "onCreate", "onViewStateRestored",
+            "onStart",
+            "onResume",
+            "onPause",
+            "onStop",
+            "onDestroy",
+            "onDestroyView",
+            "onAttach",
+            "onDetach",
+            "onViewCreated",
+            "onActivityCreated",
+            "onCreate",
+            "onViewStateRestored",
             "onSaveInstanceState",
         ] {
             let r = fragment_call(&mut vm, cb, &[frag]);
@@ -21548,11 +21948,7 @@ mod host_field_tests {
             "com.example.one".into(),
             std::path::PathBuf::from("/missing/one.apk"),
         );
-        let r = match pm_call(
-            &mut vm,
-            "getInstalledApplications",
-            &[V::Ref(0), V::I32(0)],
-        ) {
+        let r = match pm_call(&mut vm, "getInstalledApplications", &[V::Ref(0), V::I32(0)]) {
             Ok(r) => r,
             Err(_) => panic!("getInstalledApplications must not throw"),
         };
@@ -21567,11 +21963,10 @@ mod host_field_tests {
             panic!("getInstalledApplications must answer a host list");
         };
         assert_eq!(vals.len(), 3);
-        for (v, pkg) in vals.iter().zip([
-            "com.example.current",
-            "com.example.one",
-            "com.example.two",
-        ]) {
+        for (v, pkg) in
+            vals.iter()
+                .zip(["com.example.current", "com.example.one", "com.example.two"])
+        {
             let V::Ref(ah) = v else {
                 panic!("each entry must be an ApplicationInfo object");
             };
@@ -21595,11 +21990,7 @@ mod host_field_tests {
             std::path::PathBuf::from("/missing/installed.apk"),
         );
         let want = crate::jdk::jstr(&mut vm, "com.example.installed");
-        let r = match pm_call(
-            &mut vm,
-            "getApplicationInfo",
-            &[V::Ref(0), want, V::I32(0)],
-        ) {
+        let r = match pm_call(&mut vm, "getApplicationInfo", &[V::Ref(0), want, V::I32(0)]) {
             Ok(r) => r,
             Err(_) => panic!("installed package lookup must not throw"),
         };
@@ -21648,8 +22039,8 @@ mod host_field_tests {
             ),
             Some(V::Ref(ai))
         );
-        let pp = crate::jdk::ifield(&vm, ph, "Landroid/content/pm/PackageInfo;", "packageName")
-            .unwrap();
+        let pp =
+            crate::jdk::ifield(&vm, ph, "Landroid/content/pm/PackageInfo;", "packageName").unwrap();
         assert_eq!(sv(&vm, pp).as_deref(), Some("com.example.installed"));
         for field in ["firstInstallTime", "lastUpdateTime"] {
             assert_eq!(
@@ -21884,7 +22275,11 @@ mod host_field_tests {
             methods: vec![],
         }]);
         let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
-        let ctx = host(&mut vm, "Landroid/content/Context;", crate::value::HostState::Empty);
+        let ctx = host(
+            &mut vm,
+            "Landroid/content/Context;",
+            crate::value::HostState::Empty,
+        );
         let cls = crate::jdk::class_obj(&mut vm, "Landroid/net/ConnectivityManager;".into());
         let got = crate::jdk::call(
             &mut vm,
@@ -21950,7 +22345,10 @@ mod host_field_tests {
             Ok(Some(Some(V::Ref(h)))) => h,
             _ => panic!("second Activity.getWindowManager was not handled"),
         };
-        assert_eq!(first, second, "the activity WindowManager is a stable object");
+        assert_eq!(
+            first, second,
+            "the activity WindowManager is a stable object"
+        );
         match vm.heap.get(first) {
             Some(Obj::Host { desc, .. }) => assert_eq!(desc, "Landroid/view/WindowManager;"),
             _ => panic!("WindowManager must be a typed host object"),
@@ -22053,11 +22451,15 @@ mod host_field_tests {
             V::Ref(h) => h,
             _ => panic!("activity ref"),
         };
-        let title = |vm: &mut crate::Vm| {
-            match crate::jdk::call(vm, "Landroid/app/Activity;", "getTitle", "", &[V::Ref(act_h)]) {
-                Ok(Some(Some(v))) => sv(vm, v),
-                _ => panic!("Activity.getTitle was not handled"),
-            }
+        let title = |vm: &mut crate::Vm| match crate::jdk::call(
+            vm,
+            "Landroid/app/Activity;",
+            "getTitle",
+            "",
+            &[V::Ref(act_h)],
+        ) {
+            Ok(Some(Some(v))) => sv(vm, v),
+            _ => panic!("Activity.getTitle was not handled"),
         };
         assert_eq!(
             title(&mut vm).as_deref(),
@@ -22101,8 +22503,29 @@ mod host_field_tests {
             }
         }
     }
-
 }
+
+pub(crate) fn legacy_fragment_resume_all(vm: &mut Vm, activity: u32) {
+    let fragments = match pseudo_get(vm, activity, P_LEGACY_FRAGMENTS) {
+        Some(V::Ref(list)) => match vm.heap.get(list) {
+            Some(Obj::Host {
+                state: HostState::List(items),
+                ..
+            }) => items.clone(),
+            _ => vec![],
+        },
+        _ => vec![],
+    };
+    for fragment_v in fragments {
+        if let V::Ref(fragment) = fragment_v {
+            if fragment != 0 {
+                let _ = vm.call_virtual(fragment, "onResume", &[]);
+            }
+        }
+    }
+}
+
+pub(crate) const P_LEGACY_FRAGMENTS: u32 = u32::MAX - 1163;
 
 #[cfg(test)]
 mod localelist_tests {
@@ -22121,7 +22544,11 @@ mod localelist_tests {
             methods: vec![],
         }]);
         let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
-        let cfg = host(&mut vm, "Landroid/content/res/Configuration;", HostState::Empty);
+        let cfg = host(
+            &mut vm,
+            "Landroid/content/res/Configuration;",
+            HostState::Empty,
+        );
         let list = crate::jdk::call(
             &mut vm,
             "Landroid/content/res/Configuration;",
@@ -22270,10 +22697,16 @@ mod intent_replace_extras_tests {
             &[intent, bundle],
         );
         assert!(matches!(
-            crate::jdk::call(&mut vm, "Landroid/content/Intent;", "hasExtra", "", &[intent, old_key])
-                .ok()
-                .flatten()
-                .flatten(),
+            crate::jdk::call(
+                &mut vm,
+                "Landroid/content/Intent;",
+                "hasExtra",
+                "",
+                &[intent, old_key]
+            )
+            .ok()
+            .flatten()
+            .flatten(),
             Some(V::I32(0))
         ));
         let new_key = jstr(&mut vm, "new");

@@ -43,9 +43,11 @@ pub(crate) fn call(
             "getProviders" => Some(Some(arr(vm, "Ljava/security/Provider;", Vec::new()))),
             "getProvider" => Some(Some(V::Ref(0))),
             "setProperty" => {
-                if let (Some(V::Ref(this)), Some(k), Some(v)) =
-                    (args.first().copied(), args.get(1).copied(), args.get(2).copied())
-                {
+                if let (Some(V::Ref(this)), Some(k), Some(v)) = (
+                    args.first().copied(),
+                    args.get(1).copied(),
+                    args.get(2).copied(),
+                ) {
                     let kh = sv(vm, k).map(|n| {
                         let mut h: u64 = 0xcbf29ce484222325;
                         for b in n.bytes() {
@@ -70,7 +72,8 @@ pub(crate) fn call(
                         }
                         h
                     });
-                    kh.and_then(|kh| pseudo_get(vm, this, kh)).unwrap_or(V::Ref(0))
+                    kh.and_then(|kh| pseudo_get(vm, this, kh))
+                        .unwrap_or(V::Ref(0))
                 }
                 _ => V::Ref(0),
             })),
@@ -221,8 +224,17 @@ pub(crate) fn call(
                     use std::io::Write as _;
                     if crate::dbg_flag("OVELO_FILEDBG") {
                         let zeros = write_bytes.iter().filter(|b| **b == 0).count();
-                        let hex: String = write_bytes.iter().take(12).map(|b| format!("{b:02x}")).collect();
-                        eprintln!("[filedbg] file-write len={} zeros={} hex={}", write_bytes.len(), zeros, hex);
+                        let hex: String = write_bytes
+                            .iter()
+                            .take(12)
+                            .map(|b| format!("{b:02x}"))
+                            .collect();
+                        eprintln!(
+                            "[filedbg] file-write len={} zeros={} hex={}",
+                            write_bytes.len(),
+                            zeros,
+                            hex
+                        );
                     }
                     if let Err(e) = f.write_all(&write_bytes) {
                         return Err(vm.throw_builtin("Ljava/io/IOException;", &e.to_string()));
@@ -987,7 +999,9 @@ fn message_format_value(vm: &mut Vm, v: V, spec: &str) -> String {
         return v_to_s(vm, v);
     }
     let num = match v {
-        V::Ref(h) if h != 0 => crate::jdk::slot_of(vm, h).map(f64v).unwrap_or_else(|| f64v(v)),
+        V::Ref(h) if h != 0 => crate::jdk::slot_of(vm, h)
+            .map(f64v)
+            .unwrap_or_else(|| f64v(v)),
         _ => f64v(v),
     };
     let (max_frac, scale, suffix) = match style {
@@ -1007,7 +1021,10 @@ fn format_grouped(x: f64, max_frac: usize, suffix: &str) -> String {
     }
     let rounded = format!("{:.*}", max_frac, x);
     let rounded = if rounded.contains('.') {
-        rounded.trim_end_matches('0').trim_end_matches('.').to_string()
+        rounded
+            .trim_end_matches('0')
+            .trim_end_matches('.')
+            .to_string()
     } else {
         rounded
     };
@@ -1611,9 +1628,7 @@ pub(crate) fn stream_write_bytes(vm: &mut Vm, out: u32, bytes: &[u8]) {
     }
     if let Some(ci) = vm.heap.class_of(out) {
         let len = bytes.len() as i32;
-        if let Ok(Some(midx)) =
-            vm.find_method_on_chain_sig(ci, "write", &["[B", "I", "I"])
-        {
+        if let Ok(Some(midx)) = vm.find_method_on_chain_sig(ci, "write", &["[B", "I", "I"]) {
             let _ = vm.invoke_pub(
                 midx,
                 vec![V::Ref(out), arr, V::I32(0), V::I32(len)],
@@ -1760,11 +1775,11 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 Some(Obj::Array { data, .. }) => {
                     let cap = data.len() as i32;
                     let off = args.get(2).map(|v| i64v(*v)).unwrap_or(0) as i32;
-                    let len = args
-                        .get(3)
-                        .map(|v| i64v(*v))
-                        .unwrap_or(if args.len() > 2 { 0 } else { cap as i64 })
-                        as i32;
+                    let len = args.get(3).map(|v| i64v(*v)).unwrap_or(if args.len() > 2 {
+                        0
+                    } else {
+                        cap as i64
+                    }) as i32;
                     (cap, off, if args.len() > 2 { len } else { cap })
                 }
                 _ => (0, 0, 0),
@@ -1882,7 +1897,10 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 for slot in lenb.iter_mut() {
                     let one = vec![V::Ref(inner)];
                     if let Ok(Some(Some(V::I32(x)))) = stream_call(vm, "read", &one) {
-                        if x >= 0 { *slot = x as u8; got += 1; }
+                        if x >= 0 {
+                            *slot = x as u8;
+                            got += 1;
+                        }
                     }
                 }
                 if got == 2 {
@@ -2114,7 +2132,12 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 if crate::dbg_flag("OVELO_FILEDBG") {
                     let zeros = chunk.iter().filter(|b| **b == 0).count();
                     let hex: String = chunk.iter().take(12).map(|b| format!("{b:02x}")).collect();
-                    eprintln!("[filedbg] shared-write len={} zeros={} hex={}", chunk.len(), zeros, hex);
+                    eprintln!(
+                        "[filedbg] shared-write len={} zeros={} hex={}",
+                        chunk.len(),
+                        zeros,
+                        hex
+                    );
                 }
                 if let Err(e) = shared.borrow_mut().write_all(&chunk) {
                     return Err(vm.throw_builtin("Ljava/io/IOException;", &e.to_string()));
@@ -2438,7 +2461,7 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                                 }
                             }
                             return Ok(Some(Some(
-                                bytes_read(vm, this, args).unwrap_or(V::I32(-1))
+                                bytes_read(vm, this, args).unwrap_or(V::I32(-1)),
                             )));
                         }
                     }
@@ -2914,9 +2937,16 @@ fn open_directory_stream(vm: &mut Vm, guest: &str) -> V {
         }
     }
     if crate::dbg_flag("OVELO_FILEDBG") {
-        eprintln!("[filedbg] newDirectoryStream {guest} -> {} entries", items.len());
+        eprintln!(
+            "[filedbg] newDirectoryStream {guest} -> {} entries",
+            items.len()
+        );
     }
-    host(vm, "Ljava/nio/file/DirectoryStream;", HostState::List(items))
+    host(
+        vm,
+        "Ljava/nio/file/DirectoryStream;",
+        HostState::List(items),
+    )
 }
 
 fn nio_file_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
@@ -3525,7 +3555,9 @@ fn file_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
                 if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(*h) {
                     let joined = parts.join("/");
                     if std::env::var("OVELO_FILEDBG").is_ok() {
-                        eprintln!("[filedbg] <init> h{h} parts={parts:?} kinds={kinds:?} -> {joined:?}");
+                        eprintln!(
+                            "[filedbg] <init> h{h} parts={parts:?} kinds={kinds:?} -> {joined:?}"
+                        );
                     }
                     *state = HostState::Path(joined);
                 }
@@ -4227,10 +4259,7 @@ fn matcher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                         }
                     }
                     match hit {
-                        Some(pos) => (
-                            Some(vec![Some(pos), Some(pos + needle.len())]),
-                            true,
-                        ),
+                        Some(pos) => (Some(vec![Some(pos), Some(pos + needle.len())]), true),
                         None => (None, false),
                     }
                 }
@@ -4277,7 +4306,10 @@ fn matcher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                     if text.is_ascii() {
                         scalar as i32
                     } else {
-                        text.chars().take(scalar).map(|c| c.len_utf16()).sum::<usize>() as i32
+                        text.chars()
+                            .take(scalar)
+                            .map(|c| c.len_utf16())
+                            .sum::<usize>() as i32
                     }
                 }
                 _ => -1,
@@ -4684,7 +4716,11 @@ fn simple_format_impl(vm: &mut Vm, fmt: &str, args: &[V]) -> String {
                         if f.is_nan() {
                             "NaN".to_string()
                         } else if !f.is_finite() {
-                            if f < 0.0 { "-Infinity".to_string() } else { "Infinity".to_string() }
+                            if f < 0.0 {
+                                "-Infinity".to_string()
+                            } else {
+                                "Infinity".to_string()
+                            }
                         } else if f == 0.0 {
                             // Java prints zero with precision significant
                             // digits: `%g` of 0.0 is "0.00000".
@@ -4826,7 +4862,11 @@ fn simple_format_impl(vm: &mut Vm, fmt: &str, args: &[V]) -> String {
                     i32v(v) != 0
                 };
                 let b = truth.to_string();
-                if conv == 'B' { b.to_uppercase() } else { b }
+                if conv == 'B' {
+                    b.to_uppercase()
+                } else {
+                    b
+                }
             }
             's' | 'S' | 'h' | 'H' => {
                 let t = v_to_s(vm, v);
@@ -4910,7 +4950,13 @@ fn simple_format_impl(vm: &mut Vm, fmt: &str, args: &[V]) -> String {
                     'S' => format!("{s:02}"),
                     'L' => format!("{milli:03}"),
                     'N' => format!("{:09}", milli * 1_000_000),
-                    'p' => if h < 12 { "am".into() } else { "pm".into() },
+                    'p' => {
+                        if h < 12 {
+                            "am".into()
+                        } else {
+                            "pm".into()
+                        }
+                    }
                     'I' => {
                         let h12 = if h % 12 == 0 { 12 } else { h % 12 };
                         format!("{h12:02}")
@@ -4932,7 +4978,12 @@ fn simple_format_impl(vm: &mut Vm, fmt: &str, args: &[V]) -> String {
                     's' => format!("{}", ms0.div_euclid(1000)),
                     'A' | 'a' => {
                         const DNAMES: [&str; 7] = [
-                            "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday",
+                            "Sunday",
+                            "Monday",
+                            "Tuesday",
+                            "Wednesday",
+                            "Thursday",
+                            "Friday",
                             "Saturday",
                         ];
                         let dow = ((ms.div_euclid(86_400_000) + 4).rem_euclid(7)) as usize;
@@ -4944,8 +4995,18 @@ fn simple_format_impl(vm: &mut Vm, fmt: &str, args: &[V]) -> String {
                     }
                     'B' | 'b' | 'h' => {
                         const MNAMES: [&str; 12] = [
-                            "January", "February", "March", "April", "May", "June", "July",
-                            "August", "September", "October", "November", "December",
+                            "January",
+                            "February",
+                            "March",
+                            "April",
+                            "May",
+                            "June",
+                            "July",
+                            "August",
+                            "September",
+                            "October",
+                            "November",
+                            "December",
                         ];
                         if suffix == 'B' {
                             MNAMES[(mo - 1) as usize].to_string()
@@ -5176,7 +5237,11 @@ fn parse_date_pattern_lenient(pat: &str, text: &str, lenient: bool) -> Option<(i
 /// et al; without it the raw digits leak through.
 fn decimal_format(pat: &str, v: f64) -> Option<String> {
     if !v.is_finite() {
-        return Some(if v.is_nan() { "NaN".into() } else { "∞".into() });
+        return Some(if v.is_nan() {
+            "NaN".into()
+        } else {
+            "∞".into()
+        });
     }
     let (pos, neg) = match pat.split_once(';') {
         Some((p, n)) => (p, Some(n)),
@@ -5187,7 +5252,11 @@ fn decimal_format(pat: &str, v: f64) -> Option<String> {
     // prefix/suffix are the non-digit-pattern runs around the 0/#/. core.
     let core_start = sub.find(['0', '#', '.'])?;
     let core_end = sub.rfind(['0', '#', '.'])? + 1;
-    let (prefix, core, suffix) = (&sub[..core_start], &sub[core_start..core_end], &sub[core_end..]);
+    let (prefix, core, suffix) = (
+        &sub[..core_start],
+        &sub[core_start..core_end],
+        &sub[core_end..],
+    );
     // Java substitutes the currency sign in the affixes: U+00A4 becomes
     // the localized symbol and the doubled form the ISO 4217 code. The
     // runtime's single en-US locale models USD.
@@ -5212,7 +5281,10 @@ fn decimal_format(pat: &str, v: f64) -> Option<String> {
     } else {
         let last = *group_positions.last().unwrap();
         int_part.chars().filter(|c| *c == '0' || *c == '#').count()
-            - int_part[..last].chars().filter(|c| *c == '0' || *c == '#').count()
+            - int_part[..last]
+                .chars()
+                .filter(|c| *c == '0' || *c == '#')
+                .count()
     };
     // `%`/`‰` in the pattern scale the value (percent/per-mille).
     let scale = if suffix.contains('‰') || prefix.contains('‰') {
@@ -5479,14 +5551,17 @@ fn format_call(vm: &mut Vm, name: &str, args: &[V]) -> Result<Option<Option<V>>,
         }
         "setLenient" => {
             if let Some(V::Ref(this)) = args.first().copied() {
-                pseudo_set(vm, this, P_LENIENT, args.get(1).copied().unwrap_or(V::I32(1)));
+                pseudo_set(
+                    vm,
+                    this,
+                    P_LENIENT,
+                    args.get(1).copied().unwrap_or(V::I32(1)),
+                );
             }
             Some(None)
         }
         "setTimeZone" => {
-            if let (Some(V::Ref(this)), Some(z)) =
-                (args.first().copied(), args.get(1).copied())
-            {
+            if let (Some(V::Ref(this)), Some(z)) = (args.first().copied(), args.get(1).copied()) {
                 pseudo_set(vm, this, crate::jdk::time::P_TZ, z);
             }
             Some(None)
@@ -5510,14 +5585,9 @@ fn format_call(vm: &mut Vm, name: &str, args: &[V]) -> Result<Option<Option<V>>,
             Some(V::Ref(this)) => pseudo_get(vm, this, P_LENIENT).unwrap_or(V::I32(1)),
             _ => V::I32(1),
         })),
-        "getDateInstance"
-        | "getTimeInstance"
-        | "getDateTimeInstance"
-        | "getInstance" => Some(Some(host(
-            vm,
-            "Ljava/text/SimpleDateFormat;",
-            HostState::Empty,
-        ))),
+        "getDateInstance" | "getTimeInstance" | "getDateTimeInstance" | "getInstance" => Some(
+            Some(host(vm, "Ljava/text/SimpleDateFormat;", HostState::Empty)),
+        ),
         // Number factories must yield DecimalFormat-backed instances with
         // a real pattern — handing out a patternless SimpleDateFormat
         // mis-rendered every counter/size/percent through the date path.
@@ -6052,7 +6122,7 @@ fn json_obj(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
                     vm.throw_builtin("Lorg/json/JSONException;", &format!("No value for {key}"))
                 );
             }
-        }
+        },
         "has" | "isNull" => {
             let has = map_get(vm, h, args[1]);
             Some(V::I32(
@@ -7968,7 +8038,10 @@ fn iso3_region(code: &str) -> Option<&'static str> {
 
 fn locale_components(tag: &str) -> (String, String, String, String) {
     let parts: Vec<&str> = tag.split(['-', '_']).filter(|p| !p.is_empty()).collect();
-    let language = parts.first().map(|p| p.to_ascii_lowercase()).unwrap_or_default();
+    let language = parts
+        .first()
+        .map(|p| p.to_ascii_lowercase())
+        .unwrap_or_default();
     let mut idx = 1;
     let script = parts
         .get(idx)
@@ -8063,11 +8136,7 @@ fn misc_fmt(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
                 } else {
                     locale_default_store().lock().unwrap().clone()
                 };
-                Some(host(
-                    vm,
-                    "Ljava/util/Locale;",
-                    HostState::StrBuf(tag),
-                ))
+                Some(host(vm, "Ljava/util/Locale;", HostState::StrBuf(tag)))
             }
             "forLanguageTag" => {
                 let tag = args
@@ -8087,7 +8156,11 @@ fn misc_fmt(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
                     _ => 0,
                 };
                 let (language, script, _, _) = locale_components(&locale_tag(vm, h));
-                let part = if name == "getLanguage" { language } else { script };
+                let part = if name == "getLanguage" {
+                    language
+                } else {
+                    script
+                };
                 Some(jstr(vm, &part))
             }
             "getCountry" | "getVariant" => {
@@ -8096,7 +8169,11 @@ fn misc_fmt(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
                     _ => 0,
                 };
                 let (_, _, region, variant) = locale_components(&locale_tag(vm, h));
-                let part = if name == "getCountry" { region } else { variant };
+                let part = if name == "getCountry" {
+                    region
+                } else {
+                    variant
+                };
                 Some(jstr(vm, &part))
             }
             "toString" => {
@@ -8121,7 +8198,9 @@ fn misc_fmt(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
                     _ => 0,
                 };
                 let (lang, _, _, _) = locale_components(&locale_tag(vm, h));
-                let name = locale_language_name(&lang).unwrap_or(lang.as_str()).to_string();
+                let name = locale_language_name(&lang)
+                    .unwrap_or(lang.as_str())
+                    .to_string();
                 Some(jstr(vm, &name))
             }
             "getDisplayCountry" | "getDisplayVariant" => {
@@ -8131,7 +8210,9 @@ fn misc_fmt(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
                 };
                 let (_, _, region, variant) = locale_components(&locale_tag(vm, h));
                 let part = if name == "getDisplayCountry" {
-                    locale_region_name(&region).unwrap_or(region.as_str()).to_string()
+                    locale_region_name(&region)
+                        .unwrap_or(region.as_str())
+                        .to_string()
                 } else {
                     variant
                 };
@@ -8143,14 +8224,18 @@ fn misc_fmt(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
                     _ => 0,
                 };
                 let (lang, script, region, variant) = locale_components(&locale_tag(vm, h));
-                let mut out = locale_language_name(&lang).unwrap_or(lang.as_str()).to_string();
+                let mut out = locale_language_name(&lang)
+                    .unwrap_or(lang.as_str())
+                    .to_string();
                 let mut qualifiers: Vec<String> = Vec::new();
                 if !script.is_empty() {
                     qualifiers.push(script);
                 }
                 if !region.is_empty() {
                     qualifiers.push(
-                        locale_region_name(&region).unwrap_or(region.as_str()).to_string(),
+                        locale_region_name(&region)
+                            .unwrap_or(region.as_str())
+                            .to_string(),
                     );
                 }
                 if !variant.is_empty() {
@@ -8184,17 +8269,11 @@ fn misc_fmt(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
                 Some(jstr(vm, code))
             }
             "getISOCountries" => {
-                let codes: Vec<V> = ISO3166_ALPHA2
-                    .split(' ')
-                    .map(|c| jstr(vm, c))
-                    .collect();
+                let codes: Vec<V> = ISO3166_ALPHA2.split(' ').map(|c| jstr(vm, c)).collect();
                 Some(arr(vm, STRING, codes))
             }
             "getISOLanguages" => {
-                let codes: Vec<V> = ISO639_LANGUAGES
-                    .split(' ')
-                    .map(|c| jstr(vm, c))
-                    .collect();
+                let codes: Vec<V> = ISO639_LANGUAGES.split(' ').map(|c| jstr(vm, c)).collect();
                 Some(arr(vm, STRING, codes))
             }
             "getAvailableLocales" => {
@@ -8205,7 +8284,11 @@ fn misc_fmt(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
                 let locales: Vec<V> = AVAILABLE_LOCALE_TAGS
                     .split(' ')
                     .map(|tag| {
-                        let h = host(vm, "Ljava/util/Locale;", HostState::StrBuf(tag.replace('_', "-")));
+                        let h = host(
+                            vm,
+                            "Ljava/util/Locale;",
+                            HostState::StrBuf(tag.replace('_', "-")),
+                        );
                         if let V::Ref(hh) = h {
                             let tv = jstr(vm, &tag.replace('_', "-"));
                             pseudo_set(vm, hh, PK_LOCALE_TAG, tv);
@@ -8402,7 +8485,11 @@ fn misc_fmt(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
                     p = end;
                 }
                 pseudo_set(vm, h, P_SCAN_POS, V::I32(text.chars().count() as i32));
-                Some(host(vm, "Ljava/util/stream/Stream;", HostState::List(items)))
+                Some(host(
+                    vm,
+                    "Ljava/util/stream/Stream;",
+                    HostState::List(items),
+                ))
             }
             "remove" => None,
             _ => return None,
@@ -8560,11 +8647,7 @@ fn digest_algorithm(state: &DigestState) -> (&'static str, i32) {
 
 fn digest_update(state: &mut DigestState, bytes: &[u8]) {
     if crate::dbg_flag("OVELO_CRYPTODBG") {
-        let hex: String = bytes
-            .iter()
-            .take(64)
-            .map(|b| format!("{b:02x}"))
-            .collect();
+        let hex: String = bytes.iter().take(64).map(|b| format!("{b:02x}")).collect();
         eprintln!("[cryptodbg] digest_update len={} hex={hex}", bytes.len());
     }
     match state {
@@ -8623,7 +8706,11 @@ fn iv_spec_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
         "<init>" => {
             let bytes = array_bytes(vm, args.get(1).copied().unwrap_or(V::Ref(0)), 0, None);
             if crate::dbg_flag("OVELO_CRYPTODBG") {
-                println!("[cryptodbg] ivspec init len={} nargs={}", bytes.len(), args.len());
+                println!(
+                    "[cryptodbg] ivspec init len={} nargs={}",
+                    bytes.len(),
+                    args.len()
+                );
             }
             if let Some(V::Ref(h)) = args.first() {
                 let h = *h;
@@ -8742,12 +8829,8 @@ fn chacha20_xor(key: &[u8], nonce: &[u8], data: &[u8]) -> Option<Vec<u8>> {
         st[2] = 0x79622d32;
         st[3] = 0x6b206574;
         for i in 0..8 {
-            st[4 + i] = u32::from_le_bytes([
-                key[i * 4],
-                key[i * 4 + 1],
-                key[i * 4 + 2],
-                key[i * 4 + 3],
-            ]);
+            st[4 + i] =
+                u32::from_le_bytes([key[i * 4], key[i * 4 + 1], key[i * 4 + 2], key[i * 4 + 3]]);
         }
         st[12] = counter;
         for i in 0..3 {
@@ -8787,7 +8870,17 @@ fn chacha20_xor(key: &[u8], nonce: &[u8], data: &[u8]) -> Option<Vec<u8>> {
 fn aes_cbc_crypt(key: &[u8], iv: &[u8], data: &[u8], encrypt: bool) -> Option<Vec<u8>> {
     use cipher::{block_padding::Pkcs7, BlockDecryptMut, BlockEncryptMut, KeyIvInit};
     if crate::dbg_flag("OVELO_CRYPTODBG") {
-        println!("[cryptodbg] aes-cbc entry enc={} keylen={} ivlen={} datalen={} key8={}", encrypt, key.len(), iv.len(), data.len(), key.iter().take(8).map(|b| format!("{:02x}", b)).collect::<String>());
+        println!(
+            "[cryptodbg] aes-cbc entry enc={} keylen={} ivlen={} datalen={} key8={}",
+            encrypt,
+            key.len(),
+            iv.len(),
+            data.len(),
+            key.iter()
+                .take(8)
+                .map(|b| format!("{:02x}", b))
+                .collect::<String>()
+        );
     }
     if iv.len() != 16 {
         return None;
@@ -8818,13 +8911,19 @@ fn aes_cbc_crypt(key: &[u8], iv: &[u8], data: &[u8], encrypt: bool) -> Option<Ve
                         Some(b) => format!(
                             "len={} hex0={}",
                             b.len(),
-                            b.iter().take(16).map(|x| format!("{x:02x}")).collect::<String>()
+                            b.iter()
+                                .take(16)
+                                .map(|x| format!("{x:02x}"))
+                                .collect::<String>()
                         ),
                         None => "PADDING-REJECT".into(),
                     };
                     eprintln!(
                         "[cryptodbg] aes256-cbc decrypt key0={} iv={} inlen={} -> {desc}",
-                        key.iter().take(4).map(|x| format!("{x:02x}")).collect::<String>(),
+                        key.iter()
+                            .take(4)
+                            .map(|x| format!("{x:02x}"))
+                            .collect::<String>(),
                         iv.iter().map(|x| format!("{x:02x}")).collect::<String>(),
                         data.len()
                     );
@@ -8878,7 +8977,10 @@ pub(crate) fn cipher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Opti
             let encrypt = matches!(args.get(1), Some(V::I32(m)) if *m == 1);
             let key = match args.get(2).copied() {
                 Some(V::Ref(h)) => match vm.heap.get(h) {
-                    Some(Obj::Host { state: HostState::Key { bytes, .. }, .. }) => bytes.clone(),
+                    Some(Obj::Host {
+                        state: HostState::Key { bytes, .. },
+                        ..
+                    }) => bytes.clone(),
                     _ => Vec::new(),
                 },
                 _ => Vec::new(),
@@ -8891,8 +8993,14 @@ pub(crate) fn cipher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Opti
                         array_bytes(vm, pv, 0, None)
                     } else {
                         match vm.heap.get(h) {
-                            Some(Obj::Host { state: HostState::Key { bytes, .. }, .. }) => bytes.clone(),
-                            Some(Obj::Host { state: HostState::Bytes(b, ..), .. }) => (**b).clone(),
+                            Some(Obj::Host {
+                                state: HostState::Key { bytes, .. },
+                                ..
+                            }) => bytes.clone(),
+                            Some(Obj::Host {
+                                state: HostState::Bytes(b, ..),
+                                ..
+                            }) => (**b).clone(),
                             _ => array_bytes(vm, V::Ref(h), 0, None),
                         }
                     }
@@ -8900,11 +9008,25 @@ pub(crate) fn cipher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Opti
                 _ => Vec::new(),
             };
             if let Some(V::Ref(h)) = args.first() {
-                if let Some(Obj::Host { state: HostState::Cipher { key: k, iv: v, encrypt: e, buffer, .. }, .. }) =
-                    vm.heap.get_mut(*h)
+                if let Some(Obj::Host {
+                    state:
+                        HostState::Cipher {
+                            key: k,
+                            iv: v,
+                            encrypt: e,
+                            buffer,
+                            ..
+                        },
+                    ..
+                }) = vm.heap.get_mut(*h)
                 {
                     if crate::dbg_flag("OVELO_CRYPTODBG") {
-                        println!("[cryptodbg] cipher init mode={} keylen={} ivlen={}", encrypt, key.len(), iv.len());
+                        println!(
+                            "[cryptodbg] cipher init mode={} keylen={} ivlen={}",
+                            encrypt,
+                            key.len(),
+                            iv.len()
+                        );
                     }
                     *k = key;
                     *v = iv;
@@ -8920,8 +9042,10 @@ pub(crate) fn cipher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Opti
             // wrapper which produces its output from doFinal at close.
             if let (Some(V::Ref(h)), Some(input)) = (args.first(), args.get(1)) {
                 let bytes = array_bytes(vm, *input, 0, None);
-                if let Some(Obj::Host { state: HostState::Cipher { buffer, .. }, .. }) =
-                    vm.heap.get_mut(*h)
+                if let Some(Obj::Host {
+                    state: HostState::Cipher { buffer, .. },
+                    ..
+                }) = vm.heap.get_mut(*h)
                 {
                     buffer.extend_from_slice(&bytes);
                 }
@@ -8932,15 +9056,26 @@ pub(crate) fn cipher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Opti
             if let Some(V::Ref(h)) = args.first() {
                 if let Some(input) = args.get(1) {
                     let bytes = array_bytes(vm, *input, 0, None);
-                    if let Some(Obj::Host { state: HostState::Cipher { buffer, .. }, .. }) =
-                        vm.heap.get_mut(*h)
+                    if let Some(Obj::Host {
+                        state: HostState::Cipher { buffer, .. },
+                        ..
+                    }) = vm.heap.get_mut(*h)
                     {
                         buffer.extend_from_slice(&bytes);
                     }
                 }
                 let (key, iv, encrypt, data, algo) = match vm.heap.get_mut(*h) {
                     Some(Obj::Host {
-                        state: HostState::Cipher { key, iv, encrypt, buffer, algorithm, .. }, ..
+                        state:
+                            HostState::Cipher {
+                                key,
+                                iv,
+                                encrypt,
+                                buffer,
+                                algorithm,
+                                ..
+                            },
+                        ..
                     }) => (
                         key.clone(),
                         iv.clone(),
@@ -8972,11 +9107,17 @@ pub(crate) fn cipher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Opti
 /// underlying stream on flush/close. Sufficient for one-shot writers like
 /// the KDBX serializer, which stream the payload then close.
 fn cipher_stream_write_data(vm: &mut Vm, this: u32, bytes: &[u8]) {
-    let Some(V::Ref(cipher)) = pseudo_get(vm, this, P_DATA2) else { return };
+    let Some(V::Ref(cipher)) = pseudo_get(vm, this, P_DATA2) else {
+        return;
+    };
     if cipher == 0 {
         return;
     }
-    if let Some(Obj::Host { state: HostState::Cipher { buffer, .. }, .. }) = vm.heap.get_mut(cipher) {
+    if let Some(Obj::Host {
+        state: HostState::Cipher { buffer, .. },
+        ..
+    }) = vm.heap.get_mut(cipher)
+    {
         buffer.extend_from_slice(bytes);
     }
 }
@@ -9024,7 +9165,10 @@ fn digest_stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V
     Ok(Some(match name {
         "<init>" => {
             if crate::dbg_flag("OVELO_CRYPTODBG") {
-                eprintln!("[cryptodbg] DigestInputStream <init> this=h{this} nargs={}", args.len());
+                eprintln!(
+                    "[cryptodbg] DigestInputStream <init> this=h{this} nargs={}",
+                    args.len()
+                );
             }
             // (InputStream) or (InputStream, MessageDigest).
             let wrapped = args.get(1).copied().unwrap_or(V::Ref(0));
@@ -9115,7 +9259,11 @@ fn digest_stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V
 /// finalizes hashOfHeader from it; without the write-side feed the header
 /// hash is sha256(empty) and the payload write chain drops bytes through
 /// unresolved fallbacks.
-pub(crate) fn digest_output_stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+pub(crate) fn digest_output_stream_call(
+    vm: &mut Vm,
+    name: &str,
+    args: &[V],
+) -> Rt<Option<Option<V>>> {
     let this = match args.first() {
         Some(V::Ref(h)) => *h,
         _ => 0,
@@ -9200,7 +9348,12 @@ pub(crate) fn cipher_stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Opti
         "<init>" => {
             if let Some(V::Ref(this)) = args.first() {
                 pseudo_set(vm, *this, P_DATA, args.get(1).copied().unwrap_or(V::Ref(0)));
-                pseudo_set(vm, *this, P_DATA2, args.get(2).copied().unwrap_or(V::Ref(0)));
+                pseudo_set(
+                    vm,
+                    *this,
+                    P_DATA2,
+                    args.get(2).copied().unwrap_or(V::Ref(0)),
+                );
             }
             None
         }
@@ -9544,12 +9697,7 @@ fn mac_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             let out = mac_compute(&state.0, &state.1, &state.2).unwrap_or_default();
             if crate::dbg_flag("OVELO_CRYPTODBG") {
                 let hex: String = out.iter().map(|b| format!("{b:02x}")).collect();
-                let khex: String = state
-                    .1
-                    .iter()
-                    .take(8)
-                    .map(|b| format!("{b:02x}"))
-                    .collect();
+                let khex: String = state.1.iter().take(8).map(|b| format!("{b:02x}")).collect();
                 eprintln!(
                     "[cryptodbg] mac doFinal {} keylen={} key8={khex} datalen={} -> {hex}",
                     state.0,
@@ -10085,18 +10233,29 @@ fn gzip_stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>
                     if inner_h != 0 {
                         let compressed = stream_read_all(vm, inner_h)?;
                         if crate::dbg_flag("OVELO_CRYPTODBG") {
-                            let hex: String = compressed.iter().take(16).map(|b| format!("{:02x}", b)).collect();
-                            println!("[cryptodbg] gzip input len={} first16={}", compressed.len(), hex);
+                            let hex: String = compressed
+                                .iter()
+                                .take(16)
+                                .map(|b| format!("{:02x}", b))
+                                .collect();
+                            println!(
+                                "[cryptodbg] gzip input len={} first16={}",
+                                compressed.len(),
+                                hex
+                            );
                         }
-                        let mut decoder =
-                            flate2::read::GzDecoder::new(compressed.as_slice());
+                        let mut decoder = flate2::read::GzDecoder::new(compressed.as_slice());
                         let mut plain = Vec::new();
                         use std::io::Read as _;
                         match decoder.read_to_end(&mut plain) {
                             Ok(_) => {}
                             Err(e) => {
                                 if crate::dbg_flag("OVELO_CRYPTODBG") {
-                                    println!("[cryptodbg] gzip inflate FAILED clen={} err={}", compressed.len(), e);
+                                    println!(
+                                        "[cryptodbg] gzip inflate FAILED clen={} err={}",
+                                        compressed.len(),
+                                        e
+                                    );
                                 }
                                 return Err(vm.throw_builtin(
                                     "Ljava/util/zip/ZipException;",
@@ -10105,9 +10264,28 @@ fn gzip_stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>
                             }
                         }
                         if crate::dbg_flag("OVELO_CRYPTODBG") {
-                            let hex: String = plain.iter().take(200).map(|b| format!("{:02x}", b)).collect();
-                            let ascii: String = plain.iter().take(200).map(|b| if b.is_ascii_graphic() || *b == b' ' { *b as char } else { '.' }).collect();
-                            println!("[cryptodbg] gzip inflated len={} first64={} ascii={}", plain.len(), hex, ascii);
+                            let hex: String = plain
+                                .iter()
+                                .take(200)
+                                .map(|b| format!("{:02x}", b))
+                                .collect();
+                            let ascii: String = plain
+                                .iter()
+                                .take(200)
+                                .map(|b| {
+                                    if b.is_ascii_graphic() || *b == b' ' {
+                                        *b as char
+                                    } else {
+                                        '.'
+                                    }
+                                })
+                                .collect();
+                            println!(
+                                "[cryptodbg] gzip inflated len={} first64={} ascii={}",
+                                plain.len(),
+                                hex,
+                                ascii
+                            );
                         }
                         replace_host_state(
                             vm,
@@ -11216,7 +11394,10 @@ fn server_socket_bind(vm: &mut Vm, this: u32, port: u16) -> Result<(), crate::E>
         Some(Obj::Host {
             state: HostState::ServerSocket(state),
             ..
-        }) => (state.borrow().accepted.clone(), state.borrow().closed.clone()),
+        }) => (
+            state.borrow().accepted.clone(),
+            state.borrow().closed.clone(),
+        ),
         _ => {
             return Err(vm.throw_builtin("Ljava/io/IOException;", "not a server socket"));
         }
@@ -12125,11 +12306,7 @@ mod stream_forward_tests {
         let gz = vm.alloc_host("Ljava/util/zip/GZIPOutputStream;", HostState::Empty);
         // init the gzip stream over the sink through the same arm the
         // dex constructor dispatch hits.
-        let r = gzip_out_stream_call(
-            &mut vm,
-            "<init>",
-            &[V::Ref(gz), V::Ref(sink)],
-        );
+        let r = gzip_out_stream_call(&mut vm, "<init>", &[V::Ref(gz), V::Ref(sink)]);
         assert!(matches!(r, Ok(Some(None))), "gzip init handled");
         let payload = b"kdbx xml content repeated repeated repeated".to_vec();
         stream_write_bytes(&mut vm, gz, &payload);
@@ -12142,7 +12319,10 @@ mod stream_forward_tests {
                 assert_eq!(*pos, usize::MAX);
                 assert_eq!(buf.as_ref(), &payload, "write reached the gzip buffer");
             }
-            other => panic!("gzip host state missing: {:?}", other.map(std::mem::discriminant as fn(_) -> _),),
+            other => panic!(
+                "gzip host state missing: {:?}",
+                other.map(std::mem::discriminant as fn(_) -> _),
+            ),
         }
         stream_forward0(&mut vm, gz, "close");
         // after close the sink holds gzip-compressed data that inflates
@@ -12175,18 +12355,12 @@ mod stream_forward_tests {
         let dg = vm.alloc_host("Ljava/security/MessageDigest;", HostState::Empty);
         let _ = digest_call(&mut vm, "<init-or-sha256>", &[V::Ref(dg)]);
         let dos = vm.alloc_host("Ljava/security/DigestOutputStream;", HostState::Empty);
-        let r = digest_output_stream_call(
-            &mut vm,
-            "<init>",
-            &[V::Ref(dos), V::Ref(sink), V::Ref(dg)],
-        );
+        let r =
+            digest_output_stream_call(&mut vm, "<init>", &[V::Ref(dos), V::Ref(sink), V::Ref(dg)]);
         assert!(matches!(r, Ok(Some(None))), "digest stream init");
         let arr = byte_arr(&mut vm, b"header-bytes");
-        let r2 = digest_output_stream_call(
-            &mut vm,
-            "write",
-            &[V::Ref(dos), arr, V::I32(0), V::I32(12)],
-        );
+        let r2 =
+            digest_output_stream_call(&mut vm, "write", &[V::Ref(dos), arr, V::I32(0), V::I32(12)]);
         assert!(matches!(r2, Ok(Some(None))), "write handled");
         match vm.heap.get(sink) {
             Some(Obj::Host {
@@ -12271,10 +12445,7 @@ mod regex_matcher_tests {
         }
         std::fs::write(&hostpath, b"abc").unwrap();
         let f = std::fs::File::open(&hostpath).unwrap();
-        let ch = vm.alloc_host(
-            "Ljava/nio/channels/FileChannel;",
-            HostState::File(f),
-        );
+        let ch = vm.alloc_host("Ljava/nio/channels/FileChannel;", HostState::File(f));
         let r = call(
             &mut vm,
             "Ljava/nio/channels/spi/AbstractInterruptibleChannel;",
@@ -12313,7 +12484,13 @@ mod regex_matcher_tests {
         let mut vm = Vm::new(DexFile::open(bytes).unwrap()).unwrap();
         let sh = vm.alloc_host("Ljava/io/FileInputStream;", HostState::Empty);
         let missing = vm.heap.intern_str("/nonexistent-ovelo-test-path/file.bin");
-        let r = call(&mut vm, "Ljava/io/FileInputStream;", "<init>", "(Ljava/lang/String;)V", &[V::Ref(sh), V::Ref(missing)]);
+        let r = call(
+            &mut vm,
+            "Ljava/io/FileInputStream;",
+            "<init>",
+            "(Ljava/lang/String;)V",
+            &[V::Ref(sh), V::Ref(missing)],
+        );
         assert!(r.is_err(), "missing file must throw FileNotFoundException");
         // Existing file opens fine — write it where the guest path maps.
         let guest = "/data/local/ovelo-fis-test.bin";
@@ -12324,7 +12501,13 @@ mod regex_matcher_tests {
         std::fs::write(&hostpath, b"abc").unwrap();
         let sh2 = vm.alloc_host("Ljava/io/FileInputStream;", HostState::Empty);
         let present = vm.heap.intern_str(guest);
-        let r2 = call(&mut vm, "Ljava/io/FileInputStream;", "<init>", "(Ljava/lang/String;)V", &[V::Ref(sh2), V::Ref(present)]);
+        let r2 = call(
+            &mut vm,
+            "Ljava/io/FileInputStream;",
+            "<init>",
+            "(Ljava/lang/String;)V",
+            &[V::Ref(sh2), V::Ref(present)],
+        );
         assert!(r2.is_ok(), "existing file must open");
     }
 
@@ -12340,29 +12523,87 @@ mod regex_matcher_tests {
             methods: vec![],
         }]);
         let mut vm = Vm::new(DexFile::open(bytes).unwrap()).ok().unwrap();
-        let conn = vm.alloc_host("Ljava/net/HttpURLConnection;", HostState::StrBuf("https://example.invalid/api".into()));
+        let conn = vm.alloc_host(
+            "Ljava/net/HttpURLConnection;",
+            HostState::StrBuf("https://example.invalid/api".into()),
+        );
         // method is stored uppercased
         let m = jstr(&mut vm, "post");
-        call(&mut vm, "Ljava/net/HttpURLConnection;", "setRequestMethod", "(Ljava/lang/String;)V", &[V::Ref(conn), m]).ok().unwrap();
-        let stored = pseudo_get(&vm, conn, P_URLCONN_METHOD).and_then(|v| sv(&vm, v)).unwrap();
+        call(
+            &mut vm,
+            "Ljava/net/HttpURLConnection;",
+            "setRequestMethod",
+            "(Ljava/lang/String;)V",
+            &[V::Ref(conn), m],
+        )
+        .ok()
+        .unwrap();
+        let stored = pseudo_get(&vm, conn, P_URLCONN_METHOD)
+            .and_then(|v| sv(&vm, v))
+            .unwrap();
         assert_eq!(stored, "POST");
         // request properties round-trip case-insensitively
         let k = jstr(&mut vm, "Content-Type");
         let v = jstr(&mut vm, "application/json");
-        call(&mut vm, "Ljava/net/HttpURLConnection;", "setRequestProperty", "(Ljava/lang/String;Ljava/lang/String;)V", &[V::Ref(conn), k, v]).ok().unwrap();
+        call(
+            &mut vm,
+            "Ljava/net/HttpURLConnection;",
+            "setRequestProperty",
+            "(Ljava/lang/String;Ljava/lang/String;)V",
+            &[V::Ref(conn), k, v],
+        )
+        .ok()
+        .unwrap();
         let wk = jstr(&mut vm, "content-type");
-        let got = call(&mut vm, "Ljava/net/HttpURLConnection;", "getRequestProperty", "(Ljava/lang/String;)Ljava/lang/String;", &[V::Ref(conn), wk]).ok().unwrap();
+        let got = call(
+            &mut vm,
+            "Ljava/net/HttpURLConnection;",
+            "getRequestProperty",
+            "(Ljava/lang/String;)Ljava/lang/String;",
+            &[V::Ref(conn), wk],
+        )
+        .ok()
+        .unwrap();
         let got = got.flatten().and_then(|v| sv(&vm, v)).unwrap_or_default();
         assert_eq!(got, "application/json");
         // output stream is stable and accumulates the request body
-        let s1 = call(&mut vm, "Ljava/net/HttpURLConnection;", "getOutputStream", "()Ljava/io/OutputStream;", &[V::Ref(conn)]).ok().unwrap().flatten();
-        let s2 = call(&mut vm, "Ljava/net/HttpURLConnection;", "getOutputStream", "()Ljava/io/OutputStream;", &[V::Ref(conn)]).ok().unwrap().flatten();
+        let s1 = call(
+            &mut vm,
+            "Ljava/net/HttpURLConnection;",
+            "getOutputStream",
+            "()Ljava/io/OutputStream;",
+            &[V::Ref(conn)],
+        )
+        .ok()
+        .unwrap()
+        .flatten();
+        let s2 = call(
+            &mut vm,
+            "Ljava/net/HttpURLConnection;",
+            "getOutputStream",
+            "()Ljava/io/OutputStream;",
+            &[V::Ref(conn)],
+        )
+        .ok()
+        .unwrap()
+        .flatten();
         assert_eq!(s1, s2);
-        let Some(V::Ref(sh)) = s1 else { panic!("no stream") };
-        let payload = arr(&mut vm, "B", b"hello".iter().map(|b| V::I32(*b as i8 as i32)).collect());
-        stream_call(&mut vm, "write", &[V::Ref(sh), payload]).ok().unwrap();
+        let Some(V::Ref(sh)) = s1 else {
+            panic!("no stream")
+        };
+        let payload = arr(
+            &mut vm,
+            "B",
+            b"hello".iter().map(|b| V::I32(*b as i8 as i32)).collect(),
+        );
+        stream_call(&mut vm, "write", &[V::Ref(sh), payload])
+            .ok()
+            .unwrap();
         let body = match vm.heap().get(sh) {
-            Some(Obj::Host { state: HostState::Bytes(d, _), .. }) => (**d).clone(),
+            Some(Obj::Host {
+                state: HostState::Bytes(d, _),
+                ..
+            }) => (**d).clone(),
             _ => panic!("stream not byte-backed"),
         };
         assert_eq!(body, b"hello");
@@ -12384,41 +12625,123 @@ mod regex_matcher_tests {
     #[test]
     fn server_socket_accept_connect_close_and_bind_conflict() {
         let mut vm = test_dex_vm();
-        vm.granted_permissions.insert("android.permission.INTERNET".into());
+        vm.granted_permissions
+            .insert("android.permission.INTERNET".into());
         // bind ephemeral port
         let srv = vm.alloc_host("Ljava/net/ServerSocket;", HostState::Empty);
-        call(&mut vm, "Ljava/net/ServerSocket;", "<init>", "(I)V", &[V::Ref(srv), V::I32(0)]).ok().unwrap();
-        let port = match call(&mut vm, "Ljava/net/ServerSocket;", "getLocalPort", "()I", &[V::Ref(srv)]).ok().unwrap().flatten() {
+        call(
+            &mut vm,
+            "Ljava/net/ServerSocket;",
+            "<init>",
+            "(I)V",
+            &[V::Ref(srv), V::I32(0)],
+        )
+        .ok()
+        .unwrap();
+        let port = match call(
+            &mut vm,
+            "Ljava/net/ServerSocket;",
+            "getLocalPort",
+            "()I",
+            &[V::Ref(srv)],
+        )
+        .ok()
+        .unwrap()
+        .flatten()
+        {
             Some(V::I32(p)) if p > 0 => p,
             other => panic!("no local port: {other:?}"),
         };
         // bound state
-        let b = call(&mut vm, "Ljava/net/ServerSocket;", "isBound", "()Z", &[V::Ref(srv)]).ok().unwrap().flatten();
+        let b = call(
+            &mut vm,
+            "Ljava/net/ServerSocket;",
+            "isBound",
+            "()Z",
+            &[V::Ref(srv)],
+        )
+        .ok()
+        .unwrap()
+        .flatten();
         assert!(matches!(b, Some(V::I32(1))), "must report bound");
         // client connects over real loopback TCP
         let cli = vm.alloc_host("Ljava/net/Socket;", HostState::Empty);
         let hn = vm.heap.intern_str("127.0.0.1");
-        call(&mut vm, "Ljava/net/Socket;", "<init>", "(Ljava/lang/String;I)V", &[V::Ref(cli), V::Ref(hn), V::I32(port)]).ok().unwrap();
+        call(
+            &mut vm,
+            "Ljava/net/Socket;",
+            "<init>",
+            "(Ljava/lang/String;I)V",
+            &[V::Ref(cli), V::Ref(hn), V::I32(port)],
+        )
+        .ok()
+        .unwrap();
         // accept returns a connected socket
-        let accepted = call(&mut vm, "Ljava/net/ServerSocket;", "accept", "()Ljava/net/Socket;", &[V::Ref(srv)]).ok().unwrap().flatten();
-        let Some(V::Ref(acc)) = accepted else { panic!("accept returned nothing") };
+        let accepted = call(
+            &mut vm,
+            "Ljava/net/ServerSocket;",
+            "accept",
+            "()Ljava/net/Socket;",
+            &[V::Ref(srv)],
+        )
+        .ok()
+        .unwrap()
+        .flatten();
+        let Some(V::Ref(acc)) = accepted else {
+            panic!("accept returned nothing")
+        };
         assert!(acc != 0);
-        assert!(matches!(
-            vm.heap().get(acc),
-            Some(Obj::Host { state: HostState::Socket(_), .. })
-        ), "accepted socket must share the Socket state");
+        assert!(
+            matches!(
+                vm.heap().get(acc),
+                Some(Obj::Host {
+                    state: HostState::Socket(_),
+                    ..
+                })
+            ),
+            "accepted socket must share the Socket state"
+        );
         // bind conflict on the same port throws
         let srv2 = vm.alloc_host("Ljava/net/ServerSocket;", HostState::Empty);
-        let r = call(&mut vm, "Ljava/net/ServerSocket;", "<init>", "(I)V", &[V::Ref(srv2), V::I32(port)]);
+        let r = call(
+            &mut vm,
+            "Ljava/net/ServerSocket;",
+            "<init>",
+            "(I)V",
+            &[V::Ref(srv2), V::I32(port)],
+        );
         assert!(r.is_err(), "bind conflict must throw");
         // close reports closed and a rebind on a fresh socket succeeds
-        call(&mut vm, "Ljava/net/ServerSocket;", "close", "()V", &[V::Ref(srv)]).ok().unwrap();
-        let c = call(&mut vm, "Ljava/net/ServerSocket;", "isClosed", "()Z", &[V::Ref(srv)]).ok().unwrap().flatten();
+        call(
+            &mut vm,
+            "Ljava/net/ServerSocket;",
+            "close",
+            "()V",
+            &[V::Ref(srv)],
+        )
+        .ok()
+        .unwrap();
+        let c = call(
+            &mut vm,
+            "Ljava/net/ServerSocket;",
+            "isClosed",
+            "()Z",
+            &[V::Ref(srv)],
+        )
+        .ok()
+        .unwrap()
+        .flatten();
         assert!(matches!(c, Some(V::I32(1))), "must report closed");
         // acceptor thread needs a moment to observe the close flag and drop the listener
         std::thread::sleep(std::time::Duration::from_millis(150));
         let srv3 = vm.alloc_host("Ljava/net/ServerSocket;", HostState::Empty);
-        let r3 = call(&mut vm, "Ljava/net/ServerSocket;", "<init>", "(I)V", &[V::Ref(srv3), V::I32(port)]);
+        let r3 = call(
+            &mut vm,
+            "Ljava/net/ServerSocket;",
+            "<init>",
+            "(I)V",
+            &[V::Ref(srv3), V::I32(port)],
+        );
         assert!(r3.is_ok(), "rebind after close must succeed");
     }
 
@@ -12492,7 +12815,12 @@ mod regex_matcher_tests {
         assert!(r.is_err(), "getInt must throw for a missing key");
         // optString returns the fallback
         let dflt = vm.heap.intern_str("fb");
-        let r = json_obj(&mut vm, "optString", "", &[V::Ref(jh), V::Ref(missing), V::Ref(dflt)]);
+        let r = json_obj(
+            &mut vm,
+            "optString",
+            "",
+            &[V::Ref(jh), V::Ref(missing), V::Ref(dflt)],
+        );
         match r.ok().flatten().flatten() {
             Some(V::Ref(h)) => assert_eq!(sv(&vm, V::Ref(h)).as_deref(), Some("fb")),
             other => panic!("optString fallback broken: {other:?}"),
@@ -12574,9 +12902,13 @@ mod regex_matcher_tests {
         let mut vm = Vm::new(DexFile::open(bytes).unwrap()).unwrap();
         // CASE_INSENSITIVE = 2.
         let pat = jstr(&mut vm, "hello");
-        let pat_obj = pattern_call(&mut vm, "compile", &[pat, V::I32(2)]).unwrap().unwrap();
+        let pat_obj = pattern_call(&mut vm, "compile", &[pat, V::I32(2)])
+            .unwrap()
+            .unwrap();
         let text = jstr(&mut vm, "say HELLO world");
-        let m_obj = pattern_call(&mut vm, "matcher", &[pat_obj, text]).unwrap().unwrap();
+        let m_obj = pattern_call(&mut vm, "matcher", &[pat_obj, text])
+            .unwrap()
+            .unwrap();
         let found = matcher_call(&mut vm, "find", &[m_obj, V::I32(0)])
             .ok()
             .flatten()
@@ -12586,17 +12918,25 @@ mod regex_matcher_tests {
         // Control: the same pattern compiled without flags must not match.
         let pat2 = jstr(&mut vm, "hello");
         let strict = pattern_call(&mut vm, "compile", &[pat2]).unwrap().unwrap();
-        let m2 = pattern_call(&mut vm, "matcher", &[strict, text]).unwrap().unwrap();
+        let m2 = pattern_call(&mut vm, "matcher", &[strict, text])
+            .unwrap()
+            .unwrap();
         let found2 = matcher_call(&mut vm, "find", &[m2, V::I32(0)])
             .ok()
             .flatten()
             .flatten()
             .unwrap();
-        assert_eq!(i32v(found2), 0, "case-sensitive compile must not match HELLO");
+        assert_eq!(
+            i32v(found2),
+            0,
+            "case-sensitive compile must not match HELLO"
+        );
         // In-pattern inline flag form must work the same way.
         let pat3 = jstr(&mut vm, "(?i)hello");
         let inl = pattern_call(&mut vm, "compile", &[pat3]).unwrap().unwrap();
-        let m3 = pattern_call(&mut vm, "matcher", &[inl, text]).unwrap().unwrap();
+        let m3 = pattern_call(&mut vm, "matcher", &[inl, text])
+            .unwrap()
+            .unwrap();
         let found3 = matcher_call(&mut vm, "find", &[m3, V::I32(0)])
             .ok()
             .flatten()
@@ -12605,8 +12945,6 @@ mod regex_matcher_tests {
         assert_eq!(i32v(found3), 1, "inline (?i) must match HELLO");
     }
 }
-
-
 
 // ---------------------------------------------------------------------
 // Host volume statistics via the real statfs(2). The buffer is
@@ -12724,14 +13062,20 @@ mod datainput_tests {
             "Ljava/io/ByteArrayOutputStream;",
             HostState::Bytes(std::rc::Rc::new(Vec::new()), 0),
         );
-        let sink_h = match sink { V::Ref(h) => h, _ => 0 };
+        let sink_h = match sink {
+            V::Ref(h) => h,
+            _ => 0,
+        };
         let dos = vm.alloc_instance_raw("LMyDOS;").unwrap();
         pseudo_set(&mut vm, dos, P_DATA, V::Ref(sink_h));
         let w = stream_call(&mut vm, "writeUTF", &[V::Ref(dos), svh]);
         assert!(matches!(w, Ok(Some(None))), "writeUTF returns void");
         // extract written bytes
         let written = match vm.heap.get(sink_h) {
-            Some(Obj::Host { state: HostState::Bytes(d, _), .. }) => d.as_ref().clone(),
+            Some(Obj::Host {
+                state: HostState::Bytes(d, _),
+                ..
+            }) => d.as_ref().clone(),
             _ => panic!("sink missing"),
         };
         // expected encoding: len prefix then bytes
@@ -12763,7 +13107,10 @@ mod datainput_tests {
             "Ljava/io/ByteArrayInputStream;",
             HostState::Bytes(std::rc::Rc::new(written), 0),
         );
-        let src_h = match src { V::Ref(h) => h, _ => 0 };
+        let src_h = match src {
+            V::Ref(h) => h,
+            _ => 0,
+        };
         let dis = vm.alloc_instance_raw("LMyDIS2;").unwrap();
         pseudo_set(&mut vm, dis, P_DATA, V::Ref(src_h));
         let r = stream_call(&mut vm, "readUTF", &[V::Ref(dis)]);
@@ -12837,7 +13184,10 @@ mod datainput_tests {
             *state = HostState::Slot(V::Ref(input));
         }
         let r = matcher_call(&mut vm, "find", &[V::Ref(mh)]);
-        assert!(matches!(r, Ok(Some(Some(V::I32(1))))), "\\p{{L}}+ must match");
+        assert!(
+            matches!(r, Ok(Some(Some(V::I32(1))))),
+            "\\p{{L}}+ must match"
+        );
         let g = matcher_call(&mut vm, "group", &[V::Ref(mh), V::I32(0)]);
         match g {
             Ok(Some(Some(V::Ref(gh)))) => {
@@ -12877,7 +13227,11 @@ mod format_tests {
         // positional + grouping combined: `%1$,d`
         let pos = simple_format(&mut vm, "%1$,d bytes", &[V::I32(1234567)]);
         assert_eq!(pos, "1,234,567 bytes");
-        let posf = simple_format(&mut vm, "%1$.2f GB free of %2$.2f GB", &[V::F64(10.812), V::F64(122.512)]);
+        let posf = simple_format(
+            &mut vm,
+            "%1$.2f GB free of %2$.2f GB",
+            &[V::F64(10.812), V::F64(122.512)],
+        );
         assert_eq!(posf, "10.81 GB free of 122.51 GB");
     }
 
@@ -12902,9 +13256,7 @@ mod format_tests {
         let off = crate::jdk::time::host_tz_offset_ms(0);
         let wall = off; // epoch 0 + host offset
         let (y, mo, d, hh, mi, ss, _) = crate::jdk::time::ms_fields(wall);
-        let expect = format!(
-            "{y:04}-{mo:02}-{d:02} {hh:02}:{mi:02}:{ss:02}"
-        );
+        let expect = format!("{y:04}-{mo:02}-{d:02} {hh:02}:{mi:02}:{ss:02}");
         assert_eq!(out, expect, "%tF %<tT must render the host-zone wall time");
         // %tH alone, and the millis conversion.
         let h = simple_format(&mut vm, "%tH", &[V::I64(0)]);
@@ -12930,22 +13282,22 @@ mod format_tests {
         let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
         assert_eq!(simple_format(&mut vm, "%5d", &[V::I32(42)]), "   42");
         // string width/precision forms
-        assert_eq!(
-            simple_format(&mut vm, "%10s", &[V::I32(0)]),
-            "         0"
-        );
-        assert_eq!(
-            simple_format(&mut vm, "|%-5s|", &[V::I32(0)]),
-            "|0    |"
-        );
+        assert_eq!(simple_format(&mut vm, "%10s", &[V::I32(0)]), "         0");
+        assert_eq!(simple_format(&mut vm, "|%-5s|", &[V::I32(0)]), "|0    |");
         assert_eq!(simple_format(&mut vm, "%05d", &[V::I32(42)]), "00042");
         // grouping edge cases: negative numbers keep the sign outside the
         // grouped magnitude; small values are unchanged; zero groups.
-        assert_eq!(simple_format(&mut vm, "%,d", &[V::I32(-1234567)]), "-1,234,567");
+        assert_eq!(
+            simple_format(&mut vm, "%,d", &[V::I32(-1234567)]),
+            "-1,234,567"
+        );
         assert_eq!(simple_format(&mut vm, "%,d", &[V::I32(999)]), "999");
         assert_eq!(simple_format(&mut vm, "%,d", &[V::I32(0)]), "0");
         // literal percent and mixed plaintext pass through untouched
-        assert_eq!(simple_format(&mut vm, "100%% of %,d", &[V::I32(1000)]), "100% of 1,000");
+        assert_eq!(
+            simple_format(&mut vm, "100%% of %,d", &[V::I32(1000)]),
+            "100% of 1,000"
+        );
         // Quantity-string grouping regression: the exact Material Files
         // volume template — non-positional `%,d` with multiple sequential
         // args must format every substitution with thousands grouping.
@@ -12956,10 +13308,7 @@ mod format_tests {
             simple_format(&mut vm, "%,d folders, %,d file", &[V::I32(1234), V::I32(1)]),
             "1,234 folders, 1 file"
         );
-        assert_eq!(
-            simple_format(&mut vm, "%8.2f", &[V::F64(1.25)]),
-            "    1.25"
-        );
+        assert_eq!(simple_format(&mut vm, "%8.2f", &[V::F64(1.25)]), "    1.25");
         // date/time conversions — epoch millis rendered in the host
         // zone (Java default-zone contract); expectations derive from
         // the host offset's own math so they hold in every zone.
@@ -12970,11 +13319,7 @@ mod format_tests {
         let (wy, wmo, wd, wh, wmi, ws, _) = crate::jdk::time::ms_fields(wall);
         let expect = format!("{wy:04}-{wmo:02}-{wd:02} {wh:02}:{wmi:02}:{ws:02}");
         assert_eq!(
-            simple_format(
-                &mut vm,
-                "%tF %tT",
-                &[V::I64(ms0), V::I64(ms0)]
-            ),
+            simple_format(&mut vm, "%tF %tT", &[V::I64(ms0), V::I64(ms0)]),
             expect
         );
         let wall0 = crate::jdk::time::host_tz_offset_ms(0);
@@ -12983,10 +13328,7 @@ mod format_tests {
             simple_format(&mut vm, "%tY/%tm/%td", &[V::I64(0)]),
             format!("{ey:04}/{emo:02}/{ed:02}")
         );
-        assert_eq!(
-            simple_format(&mut vm, "%tF %<tT", &[V::I64(ms0)]),
-            expect
-        );
+        assert_eq!(simple_format(&mut vm, "%tF %<tT", &[V::I64(ms0)]), expect);
         assert_eq!(simple_format(&mut vm, "%d", &[V::I32(42)]), "42");
     }
 
@@ -13019,14 +13361,26 @@ mod format_tests {
             "-Infinity"
         );
         // uppercase variants exist and uppercase the body
-        assert_eq!(simple_format(&mut vm, "%E", &[V::F64(12345.678)]), "1.234568E+04");
-        assert_eq!(simple_format(&mut vm, "%G", &[V::F64(0.0000123)]), "1.23000E-05");
+        assert_eq!(
+            simple_format(&mut vm, "%E", &[V::F64(12345.678)]),
+            "1.234568E+04"
+        );
+        assert_eq!(
+            simple_format(&mut vm, "%G", &[V::F64(0.0000123)]),
+            "1.23000E-05"
+        );
         assert!(simple_format(&mut vm, "%A", &[V::F64(1.0)]).starts_with("0X1.0P"));
         // `%n` consumes no argument: the following %d still reads arg 0.
         assert_eq!(simple_format(&mut vm, "%n%d", &[V::I32(7)]), "\n7");
         // scientific-switch edges: exp >= precision goes scientific
-        assert_eq!(simple_format(&mut vm, "%g", &[V::F64(1234567.0)]), "1.23457e+06");
-        assert_eq!(simple_format(&mut vm, "%g", &[V::F64(0.0001)]), "0.000100000");
+        assert_eq!(
+            simple_format(&mut vm, "%g", &[V::F64(1234567.0)]),
+            "1.23457e+06"
+        );
+        assert_eq!(
+            simple_format(&mut vm, "%g", &[V::F64(0.0001)]),
+            "0.000100000"
+        );
         assert_eq!(simple_format(&mut vm, "%g", &[V::F64(0.001)]), "0.00100000");
     }
 }
@@ -13047,7 +13401,11 @@ mod sdf_tests {
             methods: vec![],
         }]);
         let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
-        let h = match host(&mut vm, "Ljava/text/SimpleDateFormat;", HostState::StrBuf("yyyy-MM-dd".into())) {
+        let h = match host(
+            &mut vm,
+            "Ljava/text/SimpleDateFormat;",
+            HostState::StrBuf("yyyy-MM-dd".into()),
+        ) {
             V::Ref(h) => h,
             _ => panic!(),
         };
@@ -13059,7 +13417,10 @@ mod sdf_tests {
         let (mut vm, h) = vm_with_sdf();
         let bad = jstr(&mut vm, "not a date");
         let r = format_call(&mut vm, "parse", &[V::Ref(h), bad]);
-        assert!(r.is_err(), "1-arg parse must throw ParseException on mismatch");
+        assert!(
+            r.is_err(),
+            "1-arg parse must throw ParseException on mismatch"
+        );
         // ParsePosition overload reports null instead of throwing.
         let r2 = format_call(&mut vm, "parse", &[V::Ref(h), bad, V::Ref(0)]);
         match r2 {
@@ -13099,16 +13460,11 @@ mod sdf_tests {
         );
         // Zone GMT+05:00 — deterministic regardless of the host zone.
         let zid = jstr(&mut vm, "GMT+05:00");
-        let zone = match crate::jdk::call(
-            &mut vm,
-            "Ljava/util/TimeZone;",
-            "getTimeZone",
-            "",
-            &[zid],
-        ) {
-            Ok(Some(Some(z))) => z,
-            _ => panic!("getTimeZone unresolved"),
-        };
+        let zone =
+            match crate::jdk::call(&mut vm, "Ljava/util/TimeZone;", "getTimeZone", "", &[zid]) {
+                Ok(Some(Some(z))) => z,
+                _ => panic!("getTimeZone unresolved"),
+            };
         let _ = call(
             &mut vm,
             "Ljava/text/SimpleDateFormat;",
@@ -13117,7 +13473,11 @@ mod sdf_tests {
             &[fmt, zone],
         );
         // Epoch 0 UTC is 05:00 in GMT+5.
-        let date = host(&mut vm, "Ljava/util/Date;", crate::value::HostState::Millis(0));
+        let date = host(
+            &mut vm,
+            "Ljava/util/Date;",
+            crate::value::HostState::Millis(0),
+        );
         match call(
             &mut vm,
             "Ljava/text/SimpleDateFormat;",
@@ -13126,7 +13486,11 @@ mod sdf_tests {
             &[fmt, date],
         ) {
             Ok(Some(Some(out))) => {
-                assert_eq!(sv(&vm, out).as_deref(), Some("05:00"), "zone must shift wall time");
+                assert_eq!(
+                    sv(&vm, out).as_deref(),
+                    Some("05:00"),
+                    "zone must shift wall time"
+                );
             }
             _ => panic!("format unresolved"),
         }
@@ -13165,7 +13529,11 @@ mod sdf_tests {
             &[fmt, date],
         ) {
             Ok(Some(Some(out))) => {
-                assert_eq!(sv(&vm, out).as_deref(), Some("05:00 +0500"), "Z must render the offset");
+                assert_eq!(
+                    sv(&vm, out).as_deref(),
+                    Some("05:00 +0500"),
+                    "Z must render the offset"
+                );
             }
             _ => panic!("format unresolved"),
         }
@@ -13237,16 +13605,11 @@ mod sdf_tests {
         // must win for the instant math either way: 12:00 at +0900 is
         // 03:00 UTC = 10_800_000 ms.
         let zid = jstr(&mut vm, "GMT+05:00");
-        let zone = match crate::jdk::call(
-            &mut vm,
-            "Ljava/util/TimeZone;",
-            "getTimeZone",
-            "",
-            &[zid],
-        ) {
-            Ok(Some(Some(z))) => z,
-            _ => panic!("getTimeZone unresolved"),
-        };
+        let zone =
+            match crate::jdk::call(&mut vm, "Ljava/util/TimeZone;", "getTimeZone", "", &[zid]) {
+                Ok(Some(Some(z))) => z,
+                _ => panic!("getTimeZone unresolved"),
+            };
         let _ = call(
             &mut vm,
             "Ljava/text/SimpleDateFormat;",
@@ -13309,16 +13672,11 @@ mod sdf_tests {
         // Pin the formatter zone; the text carries +0000 so the instant
         // is zone-independent: 1970-01-01 12:00 UTC = 43_200_000.
         let zid = jstr(&mut vm, "GMT+05:00");
-        let zone = match crate::jdk::call(
-            &mut vm,
-            "Ljava/util/TimeZone;",
-            "getTimeZone",
-            "",
-            &[zid],
-        ) {
-            Ok(Some(Some(z))) => z,
-            _ => panic!("getTimeZone unresolved"),
-        };
+        let zone =
+            match crate::jdk::call(&mut vm, "Ljava/util/TimeZone;", "getTimeZone", "", &[zid]) {
+                Ok(Some(Some(z))) => z,
+                _ => panic!("getTimeZone unresolved"),
+            };
         let _ = call(
             &mut vm,
             "Ljava/text/SimpleDateFormat;",
@@ -13339,7 +13697,10 @@ mod sdf_tests {
                     state: crate::value::HostState::Millis(ms),
                     ..
                 }) => {
-                    assert_eq!(*ms, 43_200_000, "RFC-822 timestamp must parse to the instant");
+                    assert_eq!(
+                        *ms, 43_200_000,
+                        "RFC-822 timestamp must parse to the instant"
+                    );
                 }
                 _ => panic!("parse must produce a Date"),
             },
@@ -13425,7 +13786,10 @@ mod sdf_tests {
                     V::Ref(h) => crate::jdk::slot_of(&vm, h).unwrap_or(V::I64(0)),
                     x => x,
                 };
-                assert!(matches!(inner, V::I64(1234)), "grouped int must parse, got non-1234");
+                assert!(
+                    matches!(inner, V::I64(1234)),
+                    "grouped int must parse, got non-1234"
+                );
             }
             _ => panic!("parseObject unresolved"),
         }
@@ -13472,7 +13836,12 @@ mod sdf_tests {
             _ => panic!(),
         };
         let input = crate::jdk::jstr(&mut vm, "alpha 42 beta");
-        let _ = misc_fmt(&mut vm, "Ljava/util/Scanner;", "<init>", &[V::Ref(sc), input]);
+        let _ = misc_fmt(
+            &mut vm,
+            "Ljava/util/Scanner;",
+            "<init>",
+            &[V::Ref(sc), input],
+        );
         // hasNext true, next yields tokens in order
         match misc_fmt(&mut vm, "Ljava/util/Scanner;", "hasNext", &[V::Ref(sc)]) {
             Some(Some(V::I32(1))) => {}
@@ -13513,7 +13882,10 @@ mod sdf_tests {
         };
         let (bytes, _ix) = ovelo_dex::testdex::build(&[c]);
         let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
-        let src: Vec<V> = b"test1234".iter().map(|b| V::I32(*b as i8 as i32)).collect();
+        let src: Vec<V> = b"test1234"
+            .iter()
+            .map(|b| V::I32(*b as i8 as i32))
+            .collect();
         let arr = vm.heap.alloc(Obj::Array {
             elem: "B".into(),
             data: src,
@@ -13617,10 +13989,15 @@ mod sdf_tests {
             Some(Some(v)) => v,
             _ => panic!("wrap unresolved"),
         };
-        let V::Ref(wh) = wrapped else { panic!("wrap must return a ref") };
+        let V::Ref(wh) = wrapped else {
+            panic!("wrap must return a ref")
+        };
         match vm.heap.get(wh) {
             Some(Obj::Host { desc, .. }) => {
-                assert!(desc.contains("CharBuffer"), "wrap must answer a CharBuffer, got {desc}")
+                assert!(
+                    desc.contains("CharBuffer"),
+                    "wrap must answer a CharBuffer, got {desc}"
+                )
             }
             _ => panic!("wrap must answer a host object"),
         }
@@ -13632,7 +14009,12 @@ mod sdf_tests {
             "Ljava/nio/charset/Charset;",
             HostState::StrBuf("UTF-8".into()),
         );
-        match charset_call(&mut vm, "Ljava/nio/charset/Charset;", "encode", &[utf8, wrapped]) {
+        match charset_call(
+            &mut vm,
+            "Ljava/nio/charset/Charset;",
+            "encode",
+            &[utf8, wrapped],
+        ) {
             Some(Some(encoded)) => {
                 let text = crate::jdk::sv(&vm, encoded);
                 // The encoded ByteBuffer's byte content, read back as
@@ -13644,9 +14026,10 @@ mod sdf_tests {
                             state: HostState::Slot(V::Ref(bh)),
                             ..
                         }) => match vm.heap.get(*bh) {
-                            Some(Obj::Array { data, .. }) => {
-                                data.iter().map(|v| crate::jdk::i32v(*v)).collect::<Vec<_>>()
-                            }
+                            Some(Obj::Array { data, .. }) => data
+                                .iter()
+                                .map(|v| crate::jdk::i32v(*v))
+                                .collect::<Vec<_>>(),
                             _ => vec![],
                         },
                         _ => vec![],
@@ -13661,9 +14044,7 @@ mod sdf_tests {
             _ => panic!("encode unresolved"),
         }
     }
-
 }
-
 
 #[cfg(test)]
 mod base64_tests {
@@ -13707,23 +14088,18 @@ mod base64_tests {
         assert_eq!(sv(&vm, static_out).as_deref(), Some("aGk="));
 
         // java.util.Base64 instance form: encoder.encodeToString(byte[]).
-        let encoder = crate::jdk::call(
-            &mut vm,
-            "Ljava/util/Base64$Encoder;",
-            "getEncoder",
-            "",
-            &[],
-        )
-        .ok()
-        .flatten()
-        .flatten()
-        .or_else(|| {
-            crate::jdk::call(&mut vm, "Ljava/util/Base64;", "getEncoder", "", &[])
+        let encoder =
+            crate::jdk::call(&mut vm, "Ljava/util/Base64$Encoder;", "getEncoder", "", &[])
                 .ok()
                 .flatten()
                 .flatten()
-        })
-        .expect("encoder");
+                .or_else(|| {
+                    crate::jdk::call(&mut vm, "Ljava/util/Base64;", "getEncoder", "", &[])
+                        .ok()
+                        .flatten()
+                        .flatten()
+                })
+                .expect("encoder");
         let inst_out = crate::jdk::call(
             &mut vm,
             "Ljava/util/Base64$Encoder;",
@@ -13785,7 +14161,13 @@ mod locale_tests {
     }
 
     fn locale_call(vm: &mut Vm, locale: V, name: &str) -> String {
-        match call(vm, "Ljava/util/Locale;", name, "()Ljava/lang/String;", &[locale]) {
+        match call(
+            vm,
+            "Ljava/util/Locale;",
+            name,
+            "()Ljava/lang/String;",
+            &[locale],
+        ) {
             Ok(Some(Some(v))) => sv(vm, v).unwrap_or_default(),
             _ => panic!("{name} unresolved"),
         }
@@ -13800,8 +14182,14 @@ mod locale_tests {
             HostState::StrBuf("en-US".into()),
         );
         assert_eq!(locale_call(&mut vm, us, "getDisplayLanguage"), "English");
-        assert_eq!(locale_call(&mut vm, us, "getDisplayCountry"), "United States");
-        assert_eq!(locale_call(&mut vm, us, "getDisplayName"), "English (United States)");
+        assert_eq!(
+            locale_call(&mut vm, us, "getDisplayCountry"),
+            "United States"
+        );
+        assert_eq!(
+            locale_call(&mut vm, us, "getDisplayName"),
+            "English (United States)"
+        );
         assert_eq!(locale_call(&mut vm, us, "toLanguageTag"), "en-US");
 
         let jp = host(
@@ -13811,7 +14199,10 @@ mod locale_tests {
         );
         assert_eq!(locale_call(&mut vm, jp, "getDisplayLanguage"), "Japanese");
         assert_eq!(locale_call(&mut vm, jp, "getDisplayCountry"), "Japan");
-        assert_eq!(locale_call(&mut vm, jp, "getDisplayName"), "Japanese (Japan)");
+        assert_eq!(
+            locale_call(&mut vm, jp, "getDisplayName"),
+            "Japanese (Japan)"
+        );
 
         // Unknown codes fall back to the code itself, matching ICU.
         let xx = host(
@@ -13883,7 +14274,10 @@ mod locale_tests {
             "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V",
             &[V::Ref(locale), en, us, win],
         );
-        assert_eq!(locale_call(&mut vm, V::Ref(locale), "toString"), "en_US_WIN");
+        assert_eq!(
+            locale_call(&mut vm, V::Ref(locale), "toString"),
+            "en_US_WIN"
+        );
         assert_eq!(
             locale_call(&mut vm, V::Ref(locale), "toLanguageTag"),
             "en-US-WIN"
@@ -13940,10 +14334,7 @@ mod locale_iso_tests {
     fn string_array(vm: &Vm, v: V) -> Vec<String> {
         match v {
             V::Ref(h) => match vm.heap.get(h) {
-                Some(Obj::Array { data, .. }) => data
-                    .iter()
-                    .filter_map(|e| sv(vm, *e))
-                    .collect(),
+                Some(Obj::Array { data, .. }) => data.iter().filter_map(|e| sv(vm, *e)).collect(),
                 _ => vec![],
             },
             _ => vec![],
@@ -13954,15 +14345,23 @@ mod locale_iso_tests {
     fn iso_country_language_and_available_locale_tables_are_populated() {
         let mut vm = test_vm();
         let countries = crate::jdk::call(&mut vm, "Ljava/util/Locale;", "getISOCountries", "", &[])
-            .ok().flatten().flatten().expect("getISOCountries");
+            .ok()
+            .flatten()
+            .flatten()
+            .expect("getISOCountries");
         let cs = string_array(&vm, countries);
         assert_eq!(cs.len(), 249);
         assert!(cs.iter().any(|c| c == "US"));
         assert!(cs.iter().any(|c| c == "JP"));
-        assert!(cs.iter().all(|c| c.len() == 2 && c.bytes().all(|b| b.is_ascii_uppercase())));
+        assert!(cs
+            .iter()
+            .all(|c| c.len() == 2 && c.bytes().all(|b| b.is_ascii_uppercase())));
 
         let langs = crate::jdk::call(&mut vm, "Ljava/util/Locale;", "getISOLanguages", "", &[])
-            .ok().flatten().flatten().expect("getISOLanguages");
+            .ok()
+            .flatten()
+            .flatten()
+            .expect("getISOLanguages");
         let ls = string_array(&vm, langs);
         assert!(ls.len() > 150);
         assert!(ls.iter().any(|c| c == "en"));
@@ -13970,16 +14369,34 @@ mod locale_iso_tests {
 
         // getAvailableLocales must be a Locale[] whose elements answer
         // the accessors — it previously mistyped as an empty String[].
-        let av = crate::jdk::call(&mut vm, "Ljava/util/Locale;", "getAvailableLocales", "", &[])
-            .ok().flatten().flatten().expect("getAvailableLocales");
+        let av = crate::jdk::call(
+            &mut vm,
+            "Ljava/util/Locale;",
+            "getAvailableLocales",
+            "",
+            &[],
+        )
+        .ok()
+        .flatten()
+        .flatten()
+        .expect("getAvailableLocales");
         if let V::Ref(h) = av {
             match vm.heap.get(h) {
                 Some(Obj::Array { elem, data, .. }) => {
                     assert_eq!(elem, "Ljava/util/Locale;");
                     assert!(!data.is_empty());
                     let first = data[0];
-                    let lang = crate::jdk::call(&mut vm, "Ljava/util/Locale;", "getLanguage", "", &[first])
-                        .ok().flatten().flatten().expect("getLanguage");
+                    let lang = crate::jdk::call(
+                        &mut vm,
+                        "Ljava/util/Locale;",
+                        "getLanguage",
+                        "",
+                        &[first],
+                    )
+                    .ok()
+                    .flatten()
+                    .flatten()
+                    .expect("getLanguage");
                     assert_eq!(sv(&vm, lang).as_deref(), Some("en"));
                 }
                 _ => panic!("array expected"),
@@ -14027,10 +14444,26 @@ mod data_input_eof_tests {
 
     fn dis_over(vm: &mut Vm, data: &[u8]) -> u32 {
         let bais = vm.alloc_host("Ljava/io/ByteArrayInputStream;", HostState::Empty);
-        let payload = arr(vm, "B", data.iter().map(|b| V::I32(*b as i8 as i32)).collect());
-        let _ = call(vm, "Ljava/io/ByteArrayInputStream;", "<init>", "", &[V::Ref(bais), payload]);
+        let payload = arr(
+            vm,
+            "B",
+            data.iter().map(|b| V::I32(*b as i8 as i32)).collect(),
+        );
+        let _ = call(
+            vm,
+            "Ljava/io/ByteArrayInputStream;",
+            "<init>",
+            "",
+            &[V::Ref(bais), payload],
+        );
         let dis = vm.alloc_host("Ljava/io/DataInputStream;", HostState::Empty);
-        let _ = call(vm, "Ljava/io/DataInputStream;", "<init>", "", &[V::Ref(dis), V::Ref(bais)]);
+        let _ = call(
+            vm,
+            "Ljava/io/DataInputStream;",
+            "<init>",
+            "",
+            &[V::Ref(dis), V::Ref(bais)],
+        );
         dis
     }
 
@@ -14050,7 +14483,10 @@ mod data_input_eof_tests {
 
         let dis2 = dis_over(&mut vm, &[0x12, 0x34]);
         let r = stream_call(&mut vm, "readInt", &[V::Ref(dis2)]);
-        assert!(r.is_err(), "readInt with only two bytes must throw EOFException");
+        assert!(
+            r.is_err(),
+            "readInt with only two bytes must throw EOFException"
+        );
 
         // In-range reads still return correct values.
         let dis3 = dis_over(&mut vm, &[0xDE, 0xAD, 0xBE, 0xEF]);
@@ -14089,11 +14525,17 @@ mod json_escape_tests {
         let obj = host(&mut vm, "Lorg/json/JSONObject;", HostState::Map(vec![]));
         let _ = crate::jdk::call(&mut vm, "Lorg/json/JSONObject;", "<init>", "", &[obj, src]);
         let key = jstr(&mut vm, "k");
-        let v = crate::jdk::call(&mut vm, "Lorg/json/JSONObject;", "getString", "", &[obj, key])
-            .ok()
-            .flatten()
-            .flatten()
-            .expect("getString");
+        let v = crate::jdk::call(
+            &mut vm,
+            "Lorg/json/JSONObject;",
+            "getString",
+            "",
+            &[obj, key],
+        )
+        .ok()
+        .flatten()
+        .flatten()
+        .expect("getString");
         let text = sv(&vm, v).unwrap_or_default();
         assert_eq!(text, "Aé\u{1F600}\u{8}\u{c}");
     }

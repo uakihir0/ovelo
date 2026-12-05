@@ -1237,12 +1237,10 @@ impl GuestUi {
                     // and pin the child at the parent origin — the
                     // top-left overlap collapse. Host-measure it instead.
                     let boxed: Box<dyn Drawable> = match vm.dex_view_frame(child) {
-                        Some((l, t, r, b)) if r > l && b > t => {
-                            Box::new(AbsView {
-                                inner: SharedView(cv),
-                                rect: (l, t, r, b),
-                            })
-                        }
+                        Some((l, t, r, b)) if r > l && b > t => Box::new(AbsView {
+                            inner: SharedView(cv),
+                            rect: (l, t, r, b),
+                        }),
                         _ => Box::new(SharedView(cv)),
                     };
                     // Place at the dex child index when dex bookkeeping
@@ -2012,8 +2010,7 @@ impl GuestUi {
             let frame = vm.dex_view_frame(overlay_root);
             let view: Box<dyn Drawable> = match frame {
                 Some((l, t, r, b)) => {
-                    let (pl, pt) =
-                        abs_origin(vm, &self.views, vm.dex_parent(overlay_root));
+                    let (pl, pt) = abs_origin(vm, &self.views, vm.dex_parent(overlay_root));
                     Box::new(WindowAbsView {
                         inner: SharedView(orc),
                         rect: (l + pl, t + pt, r + pl, b + pt),
@@ -2059,8 +2056,7 @@ impl GuestUi {
             // driver then preserves as if it were parent-computed. Leave
             // these roots to the dex layout pass; it already measures them
             // against the content frame's real extent.
-            let legacy_content_root = vm.activity_content(activity) == Some(h)
-                && legacy_decor;
+            let legacy_content_root = vm.activity_content(activity) == Some(h) && legacy_decor;
             if s.w > 0 && s.h > 0 && !vm.view_dex_layout_done(h) && !legacy_content_root {
                 let (pl, pt) = abs_origin(vm, &self.views, vm.dex_parent(h));
                 vm.view_set_frame(h, l - pl, t - pt, l - pl + s.w, t - pt + s.h);
@@ -2193,13 +2189,20 @@ impl GuestUi {
                     let g = rc.borrow();
                     (g.view().raw_custom_ops.clone(), g.view().raw_custom_ops_seq)
                 };
-                let valid = existing.is_some() && existing_seq == vm.view_invalid_seq(h) && !dbg_flag("OVELO_COMPOSE_REDRAW");
+                let valid = existing.is_some()
+                    && existing_seq == vm.view_invalid_seq(h)
+                    && !dbg_flag("OVELO_COMPOSE_REDRAW");
                 let redraw = dbg_flag("OVELO_REDRAWDBG");
                 let forced = dbg_flag("OVELO_COMPOSE_REDRAW");
                 let Some(raw) = (if valid { existing.clone() } else { None }).or_else(|| {
                     let captured = vm.guest_draw_ops_raw(h, w, hh);
                     if redraw {
-                        eprintln!("[redraw] h{h} {} capture ops={} cache={}", vm.dbg_class_of(h), captured.len(), existing.as_ref().map_or(0, |r| r.len()));
+                        eprintln!(
+                            "[redraw] h{h} {} capture ops={} cache={}",
+                            vm.dbg_class_of(h),
+                            captured.len(),
+                            existing.as_ref().map_or(0, |r| r.len())
+                        );
                     }
                     if !captured.is_empty() {
                         let raw = Rc::new(captured);
@@ -2737,7 +2740,10 @@ fn subtree_has_zero_frame(vm: &mut Vm, h: u32, depth: u32) -> bool {
             static ONCE: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
             let n = ONCE.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             if n < 40 {
-                eprintln!("[zerodbg] zero-frame h{h} {} depth={depth} frame={:?}", info.desc, info.frame);
+                eprintln!(
+                    "[zerodbg] zero-frame h{h} {} depth={depth} frame={:?}",
+                    info.desc, info.frame
+                );
             }
         }
         return true;
@@ -2752,13 +2758,17 @@ fn subtree_has_zero_frame(vm: &mut Vm, h: u32, depth: u32) -> bool {
 fn compose_redrive_enabled() -> bool {
     static COMPOSE_REDRIVE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *COMPOSE_REDRIVE.get_or_init(|| {
-        std::env::var("OVELO_COMPOSE_REDRIVE").map(|v| v != "0").unwrap_or(true)
+        std::env::var("OVELO_COMPOSE_REDRIVE")
+            .map(|v| v != "0")
+            .unwrap_or(true)
     })
 }
 
 /// Run one measure/layout pass over the dex view tree for `activity`.
 pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, frame: u32, win_w: i32, win_h: i32) {
-    if dbg_flag("OVELO_MEASDBG") { eprintln!("[measdbg] layout-pass frame{frame}"); }
+    if dbg_flag("OVELO_MEASDBG") {
+        eprintln!("[measdbg] layout-pass frame{frame}");
+    }
     // The caller already gates this pass on view-tree mutations (plus a
     // slow catch-all). Suppressing the first mutated traversal until a
     // later frame can leave a freshly attached content root permanently
@@ -2794,8 +2804,25 @@ pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, frame: u32, win_w: i32,
             return;
         }
         let Some(info) = vm.dex_view(h) else {
+            // Host framework groups (a plain RelativeLayout in the XML,
+            // appcompat's content frame) sit BETWEEN dex views in real
+            // hierarchies — dex-child-of-host-child-of-dex. Their own
+            // measure/layout never propagates to the inner dex subtree
+            // (host groups don't run the dex solver), so the inner
+            // subtree root must be discovered and driven directly:
+            // recurse through the host node's children instead of
+            // abandoning the branch. Without this every fossil-style
+            // custom view nested below a framework container stays
+            // frameless and renders as a degenerate square.
+            for ch in ovelo_dexrt::view_children(vm, h) {
+                if let V::Ref(ch) = ch {
+                    if ch != 0 {
+                        walk(vm, ch, depth + 1, win_w, win_h, drove, drive);
+                    }
+                }
+            }
             if viewdbg() {
-                eprintln!("[viewdbg] walk h{h} not a dex view");
+                eprintln!("[viewdbg] walk h{h} not a dex view (recursed through host)");
             }
             return;
         };
@@ -2820,9 +2847,40 @@ pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, frame: u32, win_w: i32,
         // reports a dex parent (the `android.R.id.content` frame the
         // decor wraps it in), so `!parent_is_dex` alone would skip
         // every node and no frame would ever be set.
+        // "dex parent" must mean "the parent's own layout traversal will
+        // measure and frame this child". Host-implemented framework
+        // groups (android.widget.RelativeLayout & co.) ARE registered as
+        // dex views for rendering, but their measure/layout are host
+        // stubs that never run the dex solver — a dex child nested under
+        // one (fossify's MyViewPager inside the content RelativeLayout)
+        // would otherwise never be driven and stays frameless. Treat
+        // framework-package parents as non-dex so the child becomes a
+        // driven subtree root.
+        let parent_desc = vm.dex_view(info.parent).map(|p| p.desc.clone());
+        // A dex parent only counts as a layout driver when its own
+        // traversal demonstrably runs — evidenced by having a frame.
+        // Frameless dex parents (drawer/coordinator chains whose own
+        // measure never completed) leave every child permanently
+        // unlaid-out otherwise: the child is skipped here as "the
+        // parent will drive it" while the parent never does.
+        let parent_has_frame = vm.dex_view(info.parent).and_then(|p| p.frame).is_some();
         let parent_is_dex = depth != 0
             && info.parent != 0
+            && parent_has_frame
             && vm.is_dex_view(info.parent)
+            && !parent_desc
+                .as_deref()
+                .map(|d| d.starts_with("Landroid/"))
+                .unwrap_or(false)
+            // ViewPager pages: the dex pager only frames children its
+            // populate() pipeline positioned — when that chain stalls
+            // (adapter/observer edge cases) the page subtree stays
+            // frameless forever. Drive it as a subtree root; single
+            // visible-page layouts (fossify month/day) render correctly.
+            && !parent_desc
+                .as_deref()
+                .map(|d| d.contains("ViewPager"))
+                .unwrap_or(false)
             && !ovelo_dexrt::is_popup_root(vm, h);
         let root_extent = if depth == 0 && drive.legacy_chrome {
             vm.dex_view(info.parent)
@@ -2884,11 +2942,15 @@ pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, frame: u32, win_w: i32,
         // or 1x1 from the transient-measure feedback loop — compat.md
         // cont.157) both qualify: a compose owner at <=1px in both
         // dimensions is never a genuine measurement.
-        let compose_owner_zero = (info.desc.contains("AndroidComposeView") || info.desc.contains("androidx/compose/ui/platform/"))
-            && info.frame.map(|f| {
-                let (w, h) = (f.2 - f.0, f.3 - f.1);
-                w == 0 || h == 0 || (w <= 1 && h <= 1)
-            }).unwrap_or(true);
+        let compose_owner_zero = (info.desc.contains("AndroidComposeView")
+            || info.desc.contains("androidx/compose/ui/platform/"))
+            && info
+                .frame
+                .map(|f| {
+                    let (w, h) = (f.2 - f.0, f.3 - f.1);
+                    w == 0 || h == 0 || (w <= 1 && h <= 1)
+                })
+                .unwrap_or(true);
         // EXPERIMENT (env-gated): late-added interop subtrees (fragment
         // containers embedded in compose) never receive dex-side measure —
         // compose placement runs but nothing bridges frames into the
@@ -2900,13 +2962,19 @@ pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, frame: u32, win_w: i32,
         // need the same host re-drive as any other interop view. Only
         // compose/platform owners (AndroidComposeView itself) stay
         // excluded — those are measured by compose's own pass.
-        let interop_zero = std::env::var("OVELO_INTEROP_REDRIVE").map(|v| v != "0").unwrap_or(true)
+        let interop_zero = std::env::var("OVELO_INTEROP_REDRIVE")
+            .map(|v| v != "0")
+            .unwrap_or(true)
             && interop_redrive_eligible(parent_is_dex, &info.desc, info.frame)
             && ovelo_dexrt::zero_redrives(vm, h) < 24;
         if interop_zero {
             ovelo_dexrt::bump_zero_redrives(vm, h);
         }
-        if drive.layout && (!parent_is_dex && needs_layout || (compose_owner_zero && compose_redrive_enabled()) || interop_zero) {
+        if drive.layout
+            && (!parent_is_dex && needs_layout
+                || (compose_owner_zero && compose_redrive_enabled())
+                || interop_zero)
+        {
             *drove = true;
             if zero_frame_below {
                 ovelo_dexrt::bump_zero_redrives(vm, h);
@@ -2935,7 +3003,14 @@ pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, frame: u32, win_w: i32,
             // up. Force the root subtree dirty before driving measure while
             // the view still has no frame — once measurement succeeds the
             // zero-frame scan stops re-entering this path.
-            if dbg_flag("OVELO_COMPOSE_FORCEDRIVE") && (info.desc.contains("AndroidComposeView") || info.desc.contains("androidx/compose/ui/platform/")) && info.frame.map(|f| f.2 - f.0 == 0 || f.3 - f.1 == 0).unwrap_or(true) {
+            if dbg_flag("OVELO_COMPOSE_FORCEDRIVE")
+                && (info.desc.contains("AndroidComposeView")
+                    || info.desc.contains("androidx/compose/ui/platform/"))
+                && info
+                    .frame
+                    .map(|f| f.2 - f.0 == 0 || f.3 - f.1 == 0)
+                    .unwrap_or(true)
+            {
                 if let Some(V::Ref(root)) = vm.get_object_field(
                     h,
                     "Landroidx/compose/ui/platform/AndroidComposeView;",
@@ -2944,7 +3019,10 @@ pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, frame: u32, win_w: i32,
                     if root != 0 {
                         let r = vm.call_virtual(root, "invalidateMeasurementForSubtree", &[]);
                         if viewdbg() {
-                            eprintln!("[viewdbg] forceMeasureTheSubtree h{root} -> {:?}", r.is_ok());
+                            eprintln!(
+                                "[viewdbg] forceMeasureTheSubtree h{root} -> {:?}",
+                                r.is_ok()
+                            );
                         }
                     }
                 }
@@ -3172,7 +3250,6 @@ pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, frame: u32, win_w: i32,
     }
 }
 
-
 /// Extent a measure/layout re-drive uses for a dex subtree root: the view's
 /// own prior frame when it has one, else its parent's, else the window.
 /// Whether a zero-framed interop view qualifies for the host measure
@@ -3183,7 +3260,11 @@ pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, frame: u32, win_w: i32,
 /// content inside measures and hit-tests correctly. compose/platform
 /// owners (AndroidComposeView itself) stay excluded: those are measured
 /// by compose's own pass and the re-drive would fight it.
-fn interop_redrive_eligible(parent_is_dex: bool, desc: &str, frame: Option<(i32, i32, i32, i32)>) -> bool {
+fn interop_redrive_eligible(
+    parent_is_dex: bool,
+    desc: &str,
+    frame: Option<(i32, i32, i32, i32)>,
+) -> bool {
     parent_is_dex
         && (!desc.contains("compose") || desc.contains("viewinterop"))
         && !matches!(frame, Some((l, t, r, b)) if r - l > 0 && b - t > 0)
@@ -3563,10 +3644,22 @@ mod tests {
         let real = Some((0, 0, 360, 640));
         let vfh = "Landroidx/compose/ui/viewinterop/ViewFactoryHolder;";
         assert!(interop_redrive_eligible(true, vfh, zero));
-        assert!(interop_redrive_eligible(true, "Landroidx/fragment/app/FragmentContainerView;", zero));
+        assert!(interop_redrive_eligible(
+            true,
+            "Landroidx/fragment/app/FragmentContainerView;",
+            zero
+        ));
         // compose platform owners stay excluded — compose measures them
-        assert!(!interop_redrive_eligible(true, "Landroidx/compose/ui/platform/AndroidComposeView;", zero));
-        assert!(!interop_redrive_eligible(true, "Landroidx/compose/ui/platform/ComposeView;", zero));
+        assert!(!interop_redrive_eligible(
+            true,
+            "Landroidx/compose/ui/platform/AndroidComposeView;",
+            zero
+        ));
+        assert!(!interop_redrive_eligible(
+            true,
+            "Landroidx/compose/ui/platform/ComposeView;",
+            zero
+        ));
         // non-dex parent / already-laid-out / nonzero frame: no redrive
         assert!(!interop_redrive_eligible(false, vfh, zero));
         assert!(!interop_redrive_eligible(true, vfh, real));

@@ -2,7 +2,7 @@
 //! Dex runtime analysis/debugging example tool.
 
 use ovelo_dex::DexFile;
-use ovelo_dexrt::{Obj, V, Vm};
+use ovelo_dexrt::{Obj, Vm, V};
 
 fn main() {
     let d0 = DexFile::parse(std::fs::read("/tmp/mfapk/classes.dex").unwrap()).unwrap();
@@ -14,7 +14,9 @@ fn main() {
         println!("w60.{name} = {:?}", v);
         if let Some(V::Ref(h)) = v {
             match vm.heap.get(h) {
-                Some(Obj::Array { data, elem }) => println!("  array elem={elem} len={} data={:?}", data.len(), data),
+                Some(Obj::Array { data, elem }) => {
+                    println!("  array elem={elem} len={} data={:?}", data.len(), data)
+                }
                 other => println!("  obj {other:?}"),
             }
         }

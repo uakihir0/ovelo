@@ -64,6 +64,12 @@ pub(crate) const P_PAINT: u32 = u32::MAX - 37;
 /// The `P_TARGET` pseudo key (ResolveInfo's `*Info` member, ...).
 pub const P_TARGET: u32 = u32::MAX - 5;
 pub(crate) const P_MONITOR_GEN: u32 = u32::MAX - 401;
+pub(crate) const P_KS_ALIAS: u32 = u32::MAX - 500;
+pub(crate) const P_KS_KEYSIZE: u32 = u32::MAX - 501;
+pub(crate) const P_KS_PURPOSES: u32 = u32::MAX - 502;
+pub(crate) const P_KS_BLOCKMODES: u32 = u32::MAX - 503;
+pub(crate) const P_KS_PADDINGS: u32 = u32::MAX - 505;
+pub(crate) const P_KS_ALGORITHM: u32 = u32::MAX - 504;
 pub(crate) const P_EDIT_PARENT: u32 = u32::MAX - 6;
 // Rect pseudo-fields (left/top/right/bottom ints) + a Drawable's
 // cached bounds Rect handle.
@@ -278,6 +284,7 @@ pub const P_META: u64 = 0xFFFD_FEEE;
 /// `HostState`, so their `add`/`put` ops back onto a host `List`/`Map`
 /// whose handle lives under these keys.
 pub(crate) const P_LIST_BACKING: u64 = 0xFFFD_FEF1;
+pub(crate) const P_LIST_BACKING_DIRTY: u64 = 0xFFFD_F000;
 pub(crate) const P_MAP_BACKING: u64 = 0xFFFD_FEF2;
 /// `ComponentInfo.applicationInfo` — links a manifest-backed *Info to
 /// its ApplicationInfo. Separate from `P_META`: that slot is also the
@@ -338,6 +345,7 @@ pub(crate) const P_LATCH_COUNT: u64 = 0xFFFD_FE27;
 pub(crate) const P_LATCH_WAITERS: u64 = 0xFFFD_FE28;
 pub(crate) const P_LATCH_DEADLINE: u64 = 0xFFFD_FE29;
 pub(crate) const P_ASYNC_TASK: u64 = 0xFFFD_FE2A;
+pub(crate) const P_LEGACY_FRAGMENT_TX: u64 = 0xFFFD_FE2B;
 pub(crate) const P_ASYNC_PARAMS: u64 = 0xFFFD_FE2B;
 pub(crate) const P_ASYNC_RESULT: u64 = 0xFFFD_FE2C;
 pub(crate) const P_APP_MIN_SDK: u64 = 0xFFFD_FE2D;
@@ -404,6 +412,29 @@ pub(crate) fn f64v(v: V) -> f64 {
     match v {
         V::I32(i) => i as f64,
         V::I64(i) => i as f64,
+        V::F32(f) => f as f64,
+        V::F64(f) => f,
+        _ => 0.0,
+    }
+}
+
+/// Java float register value. Dex registers are typeless, so a float
+/// constant can arrive as its raw integer bit pattern.
+pub(crate) fn f32v(v: V) -> f32 {
+    match v {
+        V::I32(i) => f32::from_bits(i as u32),
+        V::I64(i) => f32::from_bits(i as u32),
+        V::F32(f) => f,
+        V::F64(f) => f as f32,
+        _ => 0.0,
+    }
+}
+
+/// Java double register value, likewise preserving wide bit patterns.
+pub(crate) fn f64bits(v: V) -> f64 {
+    match v {
+        V::I32(i) => f64::from_bits(i as u32 as u64),
+        V::I64(i) => f64::from_bits(i as u64),
         V::F32(f) => f as f64,
         V::F64(f) => f,
         _ => 0.0,
@@ -545,21 +576,13 @@ pub(crate) fn boxed_short(vm: &mut Vm, value: i32) -> V {
 
 pub(crate) fn boxed_character(vm: &mut Vm, value: i32) -> V {
     if !(0..=127).contains(&value) {
-        return host(
-            vm,
-            "Ljava/lang/Character;",
-            HostState::Slot(V::I32(value)),
-        );
+        return host(vm, "Ljava/lang/Character;", HostState::Slot(V::I32(value)));
     }
     let idx = value as usize;
     if vm.char_cache[idx] != 0 {
         return V::Ref(vm.char_cache[idx]);
     }
-    let v = host(
-        vm,
-        "Ljava/lang/Character;",
-        HostState::Slot(V::I32(value)),
-    );
+    let v = host(vm, "Ljava/lang/Character;", HostState::Slot(V::I32(value)));
     if let V::Ref(h) = v {
         vm.char_cache[idx] = h;
     }
@@ -714,6 +737,62 @@ fn is_message(vm: &Vm, h: u32) -> bool {
 /// else `call()` — Callable-only tasks (RxJava `ScheduledDirectTask`)
 /// have no `run`, and the builtin `Runnable` fallback would sink the
 /// call into a silent no-op, dropping the real work.
+/// Drive the queued wrapper behind a host future when guest code
+/// spin-polls completion. Cooperative workers cannot make progress while
+/// the polling frame owns the interpreter, but `isDone` busy-waits are
+/// already blocking semantics; running that specific task inline is the
+/// only way the poll can ever terminate.
+pub(crate) fn drive_host_future(vm: &mut Vm, future: u32) -> bool {
+    let mut wrapper = None;
+    if let Some(i) = vm
+        .pending_runnables
+        .iter()
+        .position(|(r, _)| pseudo_get(vm, *r, P_FUTURE) == Some(V::Ref(future)))
+    {
+        wrapper = vm.pending_runnables.remove(i).map(|(r, _)| r);
+    }
+    if wrapper.is_none() {
+        let executors: Vec<u32> = vm.executor_queues.keys().copied().collect();
+        for ex in executors {
+            let found = vm
+                .executor_queues
+                .get(&ex)
+                .and_then(|q| {
+                    q.iter()
+                        .position(|r| pseudo_get(vm, *r, P_FUTURE) == Some(V::Ref(future)))
+                })
+                .and_then(|i| vm.executor_queues.get_mut(&ex).and_then(|q| q.remove(i)));
+            if let Some(r) = found {
+                wrapper = Some(r);
+                break;
+            }
+        }
+    }
+    let Some(r) = wrapper else { return false };
+    if vm.executor_active.get(&ex_or_zero(vm, r)) == Some(&r) {
+        vm.executor_active.remove(&ex_or_zero(vm, r));
+    }
+    let Some(V::Ref(target)) = pseudo_get(vm, r, P_FUTURE_TARGET) else {
+        return false;
+    };
+    let callable = matches!(pseudo_get(vm, r, P_FUTURE_CALLABLE), Some(V::I32(1)));
+    let result = if callable {
+        vm.call_virtual(target, "call", &[])
+    } else {
+        vm.call_virtual(target, "run", &[]).map(|_| None)
+    };
+    let value = match result {
+        Ok(v) => v.unwrap_or(V::Ref(0)),
+        Err(_) => V::Ref(0),
+    };
+    complete_host_future(vm, future, value);
+    true
+}
+
+fn ex_or_zero(vm: &Vm, r: u32) -> u32 {
+    vm.runnable_executor.get(&r).copied().unwrap_or(0)
+}
+
 fn complete_host_future(vm: &mut Vm, future: u32, value: V) {
     if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(future) {
         *state = HostState::Slot(value);
@@ -995,11 +1074,95 @@ pub(crate) fn main_dispatcher(vm: &mut Vm) -> V {
     let looper = main_looper(vm);
     let hh = vm.alloc_host("Landroid/os/Handler;", HostState::Empty);
     pseudo_set(vm, hh, P_HANDLER_LOOPER, looper);
-    match vm.instantiate_with(
-        "Lkotlinx/coroutines/android/HandlerContext;",
-        &[V::Ref(hh), V::Ref(0), V::I32(0)],
-    ) {
+    // kotlinx-coroutines-android's public constructor is (Handler, String,
+    // boolean) but R8 strips the unused name parameter down to (Handler,
+    // boolean) — try the full arity first, then the minified one.
+    let inst = vm
+        .instantiate_with(
+            "Lkotlinx/coroutines/android/HandlerContext;",
+            &[V::Ref(hh), V::Ref(0), V::I32(1)],
+        )
+        .or_else(|_| {
+            vm.instantiate_with(
+                "Lkotlinx/coroutines/android/HandlerContext;",
+                &[V::Ref(hh), V::I32(1)],
+            )
+        });
+    match inst {
         Ok(h) => {
+            // kotlinx's constructor wires `immediate` through a recursive
+            // self-construction that the interpreter does not always
+            // retain; an unset immediate degrades `Dispatchers.Main.immediate`
+            // to null and every `SupervisorJob() + Main.immediate` scope
+            // build NPEs. Self is a correct fallback: the main dispatcher
+            // already executes on the main thread.
+            if crate::dbg_flag("OVELO_MAINDBG") {
+                eprintln!(
+                    "[maindisp] built h={h} immediate={:?} handler={:?}",
+                    vm.get_object_field(
+                        h,
+                        "Lkotlinx/coroutines/android/HandlerContext;",
+                        "immediate",
+                    ),
+                    vm.get_object_field(
+                        h,
+                        "Lkotlinx/coroutines/android/HandlerContext;",
+                        "handler",
+                    ),
+                );
+            }
+            // Constructor arity varies across kotlinx versions and R8
+            // minification; when none matched, the object is a husk —
+            // wire the fields the dispatcher contract needs directly.
+            if vm
+                .get_object_field(h, "Lkotlinx/coroutines/android/HandlerContext;", "handler")
+                .is_none()
+            {
+                vm.set_object_field(
+                    h,
+                    "Lkotlinx/coroutines/android/HandlerContext;",
+                    "handler",
+                    V::Ref(hh),
+                );
+            }
+            if vm
+                .get_object_field(
+                    h,
+                    "Lkotlinx/coroutines/android/HandlerContext;",
+                    "immediate",
+                )
+                .is_none()
+            {
+                vm.set_object_field(
+                    h,
+                    "Lkotlinx/coroutines/android/HandlerContext;",
+                    "immediate",
+                    V::Ref(h),
+                );
+            }
+            // AbstractCoroutineContextElement carries the context key in an
+            // instance field — a husk dispatcher has it null and every
+            // context-plus fold NPEs in minusKey's intrinsic check.
+            if vm
+                .get_object_field(
+                    h,
+                    "Lkotlin/coroutines/AbstractCoroutineContextElement;",
+                    "key",
+                )
+                .is_none()
+            {
+                if let Some(key) = vm.get_static_named(
+                    "Lkotlin/coroutines/ContinuationInterceptor$Key;",
+                    "$$INSTANCE",
+                ) {
+                    vm.set_object_field(
+                        h,
+                        "Lkotlin/coroutines/AbstractCoroutineContextElement;",
+                        "key",
+                        key,
+                    );
+                }
+            }
             vm.main_dispatcher_h = h;
             return V::Ref(h);
         }
@@ -1406,6 +1569,7 @@ pub(crate) fn value_eq(vm: &Vm, a: V, b: V) -> bool {
                                 | "Ljava/lang/Long;"
                                 | "Ljava/lang/Float;"
                                 | "Ljava/lang/Double;"
+                                | "Ljava/math/BigDecimal;"
                         )
                         && match (da.as_str(), *a, *b) {
                             ("Ljava/lang/Float;", V::F32(x), V::F32(y)) => {
@@ -1619,6 +1783,7 @@ pub(crate) fn list_mut(vm: &mut Vm, h: u32) -> Option<&mut Vec<V>> {
             // extends ArrayList`, …) mutate a lazily-minted backing
             // store — delegate fields win when the guest holds one.
             let bh = backing_handle(vm, h, false)?;
+            pseudo_set(vm, h, P_LIST_BACKING_DIRTY, V::I32(1));
             match vm.heap.get_mut(bh) {
                 Some(Obj::Host {
                     state: HostState::List(l),
@@ -1823,13 +1988,21 @@ pub(crate) fn guest_list_backing(
     // A lazily-minted mutation store (see `backing_handle`) takes
     // priority — delegate fields only describe reads.
     if let Some(V::Ref(bh)) = pseudo_get(vm, h, P_LIST_BACKING) {
-        if matches!(
-            vm.heap.get(bh),
-            Some(Obj::Host {
-                state: HostState::List(_),
-                ..
-            }) | Some(Obj::Array { .. })
-        ) {
+        // The backing store is only authoritative after a host-mediated
+        // mutation. Merely looking at a guest collection can mint an
+        // empty store before dex constructors populate their own array;
+        // treating that hollow copy as authoritative hides the real
+        // elements (KorGE `eh` does exactly this).
+        let dirty = matches!(pseudo_get(vm, h, P_LIST_BACKING_DIRTY), Some(V::I32(1)));
+        if dirty
+            && matches!(
+                vm.heap.get(bh),
+                Some(Obj::Host {
+                    state: HostState::List(_),
+                    ..
+                }) | Some(Obj::Array { .. })
+            )
+        {
             return Some((bh, 0, None, false));
         }
     }
@@ -1862,12 +2035,30 @@ pub(crate) fn guest_list_backing(
         }
     }
     let mut cands: Vec<u32> = fields
-        .values()
-        .filter_map(|v| match v {
-            V::Ref(x) if *x != 0 && *x != h => Some(*x),
+        .iter()
+        .filter_map(|(g, v)| match v {
+            V::Ref(x)
+                if *x != 0 && *x != h && *g != P_LIST_BACKING && *g != P_LIST_BACKING_DIRTY =>
+            {
+                Some(*x)
+            }
             _ => None,
         })
         .collect();
+    // Lazily minted mutation stores are synthetic ref fields beside the
+    // guest collection's real backing array. When no named size field
+    // identifies the window, prefer stores reached through a declared
+    // array field; otherwise an empty synthetic store can shadow the
+    // dense dex-backed elements of Kotlin's small collections.
+    if size_field.is_none() {
+        cands.sort_by_key(|&x| {
+            let typed_array = fields.iter().any(|(g, v)| {
+                matches!(v, V::Ref(r) if *r == x)
+                    && vm.field_type_desc(*g).is_some_and(|t| t.starts_with('['))
+            });
+            usize::from(!typed_array)
+        });
+    }
     // Immutable hash collections keep both the dense element array and
     // a sparse hash-table array in sibling fields. HashMap iteration order
     // must not decide which one is the backing store: when a logical size
@@ -1930,6 +2121,7 @@ pub(crate) fn guest_list_backing(
                     .filter_map(|(g, v)| match v {
                         V::I32(n)
                             if *n >= 0
+                                && *g != P_LIST_BACKING_DIRTY
                                 && vm.dbg_field_name(*g).rsplit('.').next() != Some("modCount")
                                 // Fixed array-backed collections carry a
                                 // boolean "trusted/exact" flag beside the
@@ -1975,16 +2167,37 @@ pub(crate) fn guest_list_backing(
                         }
                     };
                     let (a, b) = (ints[0], ints[1]);
-                    // Fewer nulls wins; on a tie (e.g. a dense window
-                    // starting at 0 vs an empty window at its end)
-                    // prefer the interpretation with the larger size —
-                    // the empty window is never the useful read.
-                    let ab = (nulls(a.min(len), b), -(b as isize));
-                    let ba = (nulls(b.min(len), a), -(a as isize));
-                    if ab <= ba {
-                        (off_field, size_field) = (a, Some(b));
+                    // Fewer nulls wins; ties prefer an un-offset window
+                    // (plain ArrayList-likes vastly outnumber rings) and
+                    // then the larger size — the empty window is never
+                    // the useful read. Crucially the (0, size) plain-list
+                    // interpretations compete too: an obfuscated
+                    // ArrayList copy carries NO offset field at all, so
+                    // both ints are size/capacity candidates — scoring
+                    // only (a,b)/(b,a) as (off,size) invented a bogus
+                    // offset that read trailing null holes as elements
+                    // (fossify's fragment-ops list `Lij` NPE'd exactly
+                    // that way).
+                    let score = |off: usize, n: usize| {
+                        (nulls(off.min(len), n), isize::from(off != 0), -(n as isize))
+                    };
+                    let mut best = (usize::MAX, isize::MAX, isize::MIN);
+                    let mut best_pair = (0usize, 0usize);
+                    for (off, n) in [(a, b), (b, a), (0, a), (0, b)] {
+                        let s = score(off, n);
+                        if s < best {
+                            best = s;
+                            best_pair = (off, n);
+                        }
+                    }
+                    if a == b {
+                        // Array-backed lists commonly carry size and
+                        // capacity as the same obfuscated integer. That
+                        // is not an offset+size pair starting past the
+                        // end of the array.
+                        (off_field, size_field) = (0, Some(a));
                     } else {
-                        (off_field, size_field) = (b, Some(a));
+                        (off_field, size_field) = (best_pair.0, Some(best_pair.1));
                     }
                     ring = off_field + size_field.unwrap_or(0) > len;
                 }
@@ -2069,7 +2282,7 @@ fn guest_map_backing(vm: &Vm, h: u32, depth: u8) -> Option<u32> {
 /// The element-store handle a guest collection/map subclass mutates
 /// through: an existing delegate field's store, or a freshly minted
 /// `ArrayList`/`HashMap` host object remembered under the pseudo key.
-fn backing_handle(vm: &mut Vm, h: u32, map: bool) -> Option<u32> {
+pub(crate) fn backing_handle(vm: &mut Vm, h: u32, map: bool) -> Option<u32> {
     let key = if map { P_MAP_BACKING } else { P_LIST_BACKING };
     if let Some(V::Ref(bh)) = pseudo_get(vm, h, key) {
         return Some(bh);
@@ -2225,12 +2438,27 @@ fn map_pairs_for_lookup(vm: &Vm, h: u32) -> Vec<(V, V)> {
 /// structural equality walk. Strings/primitives hash exactly; guest
 /// objects go through their own `hashCode` once per handle, memoized
 /// on the Vm.
-fn key_hash(vm: &mut Vm, k: V) -> Option<i32> {
+pub(crate) fn key_hash(vm: &mut Vm, k: V) -> Option<i32> {
     match k {
         V::Ref(0) => Some(0),
         V::Ref(h) => {
             if let Some(cached) = vm.key_hashes.get(&h) {
                 return Some(*cached);
+            }
+            // java.lang.String must hash by content no matter how the
+            // object is backed — protobuf-lite and reflection paths mint
+            // Instance-backed strings whose dex hashCode reads no char
+            // data, so equal type URLs hashed inconsistently and map
+            // lookups (Tink KeyManagerRegistry) missed live entries.
+            if !matches!(vm.heap.get(h), Some(Obj::Str(_)))
+                && class_of(vm, k) == "Ljava/lang/String;"
+            {
+                if let Some(text) = s(vm, h) {
+                    return Some(
+                        text.chars()
+                            .fold(0i32, |a, c| a.wrapping_mul(31).wrapping_add(c as i32)),
+                    );
+                }
             }
             let exact = matches!(
                 vm.heap.get(h),
@@ -2259,13 +2487,16 @@ fn key_hash(vm: &mut Vm, k: V) -> Option<i32> {
                     // while eq was true). Content-hash whenever the
                     // string extraction succeeds.
                     match s(vm, h) {
-                        Some(t) if matches!(
-                            vm.heap.get(h),
-                            Some(Obj::Instance { .. }) | Some(Obj::Host { .. })
-                        ) =>
+                        Some(t)
+                            if matches!(
+                                vm.heap.get(h),
+                                Some(Obj::Instance { .. }) | Some(Obj::Host { .. })
+                            ) =>
                         {
-                            Some(t.encode_utf16()
-                                .fold(0i32, |a, c| a.wrapping_mul(31).wrapping_add(c as i32)))
+                            Some(
+                                t.encode_utf16()
+                                    .fold(0i32, |a, c| a.wrapping_mul(31).wrapping_add(c as i32)),
+                            )
                         }
                         _ => match collect::hash_of_pub(vm, k) {
                             V::I32(i) => Some(i),
@@ -2298,6 +2529,17 @@ fn map_key_pos(vm: &mut Vm, h: u32, k: V) -> Option<usize> {
         if identical {
             return Some(i);
         }
+        // No hash prefilter: the scan is already linear, and guest
+        // hashCode computations are not yet consistent enough to trust
+        // the contract — instance-backed objects (protobuf-minted Tink
+        // registry keys) hashed by identity in some paths and content in
+        // others, so the prefilter skipped live entries and every lookup
+        // missed. Equality is the ground truth; hashes only optimize.
+        let _ = kh;
+        let eq = map_key_eq(vm, ek, k);
+        if crate::dbg_flag("OVELO_MAPSCAN") {
+            eprintln!("[mapscan] i={i} eq={eq} ek={ek:?} k={k:?}");
+        }
         let ekh = key_hash(vm, ek);
         if dbg_ts {
             let krep = if let V::Ref(kh3) = k {
@@ -2305,13 +2547,17 @@ fn map_key_pos(vm: &mut Vm, h: u32, k: V) -> Option<usize> {
                     Some(Obj::Str(_)) => "Str",
                     Some(Obj::Instance { .. }) => "Instance",
                     Some(Obj::Host { .. }) => "Host",
-                    Some(Obj::Array{..}) => "Array",
+                    Some(Obj::Array { .. }) => "Array",
                     _ => "other",
                 }
             } else {
                 "prim"
             };
-            let kstr = if let V::Ref(kh3) = k { s(vm, kh3) } else { None };
+            let kstr = if let V::Ref(kh3) = k {
+                s(vm, kh3)
+            } else {
+                None
+            };
             eprintln!(
                 "[mapdbg] pos i={i} ek={ek:?} khash={kh:?} ekhash={ekh:?} eq={} krep={krep} kstr={kstr:?}",
                 map_key_eq(vm, ek, k)
@@ -2322,7 +2568,7 @@ fn map_key_pos(vm: &mut Vm, h: u32, k: V) -> Option<usize> {
                 continue;
             }
         }
-        if map_key_eq(vm, ek, k) {
+        if eq {
             return Some(i);
         }
     }
@@ -2350,7 +2596,8 @@ pub(crate) fn map_get(vm: &mut Vm, h: u32, k: V) -> Option<V> {
                                 _ => None,
                             })
                             .collect();
-                        if keys.iter().any(|k| k.contains("timestamp")) || f != "*" || sk.len() < 40 {
+                        if keys.iter().any(|k| k.contains("timestamp")) || f != "*" || sk.len() < 40
+                        {
                             eprintln!("[mapdbg] get {sk:?} hit={} keys={keys:?}", i.is_some());
                         }
                     }
@@ -2513,6 +2760,9 @@ pub(crate) fn call(
     sig: &str,
     args: &[V],
 ) -> Rt<Option<Option<V>>> {
+    if crate::dbg_flag("OVELO_POPDBG") && name.contains("addView") {
+        eprintln!("[popdbg] jdk-entry {name} class={class}");
+    }
     // Desugared `j$.*` mirrors `java.*` — dispatch on the canonical name.
     let canon;
     let class = if class.starts_with("Lj$/") {
@@ -2613,7 +2863,10 @@ fn universal(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &[V]) -> Rt<
             vm.heap.get(*h), Some(Obj::Host { .. })
         ));
         if recv_host {
-            eprintln!("[ctxdbg] {name} class={class} recv={}", class_of(vm, args[0]));
+            eprintln!(
+                "[ctxdbg] {name} class={class} recv={}",
+                class_of(vm, args[0])
+            );
         }
     }
     // Static/interface dispatch through Object must still observe the
@@ -2675,7 +2928,9 @@ fn universal(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &[V]) -> Rt<
         // Exact boxed owners implement value equality themselves below;
         // Object/Number interface dispatches still use this value-aware
         // universal path.
-        "hashCode" if class != STRING && !lang::primitive_type(class) => {
+        "hashCode"
+            if class != STRING && class != "Ljava/util/Locale;" && !lang::primitive_type(class) =>
+        {
             Some(Some(lang::hashcode(vm, args)))
         }
         // `Arrays.equals` is a static deep-ish array comparison, not
@@ -2686,10 +2941,12 @@ fn universal(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &[V]) -> Rt<
         // (UUID bits, Uri string form) must fall through — the universal
         // identity fallback otherwise shadows them (the compareTo shadow
         // class of bug).
-        "equals" if class != "Ljava/util/Arrays;"
-            && class != "Ljava/util/UUID;"
-            && !desc_is_a(class, "Landroid/net/Uri;")
-            && !lang::primitive_type(class) =>
+        "equals"
+            if class != "Ljava/util/Arrays;"
+                && class != "Ljava/util/Locale;"
+                && class != "Ljava/util/UUID;"
+                && !lang::primitive_type(class)
+                && !desc_is_a(class, "Landroid/net/Uri;") =>
         {
             // Host collections reaching this universal fallback are
             // instances whose virtual dispatch never found the platform
@@ -2811,6 +3068,17 @@ fn universal(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &[V]) -> Rt<
                     state: HostState::Map(m.clone()),
                     fields: fields.clone(),
                 }),
+                Some(Obj::Host {
+                    class_idx,
+                    desc,
+                    state: HostState::Millis(ms),
+                    fields,
+                }) => Some(Obj::Host {
+                    class_idx: *class_idx,
+                    desc: desc.clone(),
+                    state: HostState::Millis(*ms),
+                    fields: fields.clone(),
+                }),
                 Some(Obj::Instance { class_idx, fields }) => Some(Obj::Instance {
                     class_idx: *class_idx,
                     fields: fields.clone(),
@@ -2839,7 +3107,7 @@ fn universal(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &[V]) -> Rt<
         // kotlinx MainCoroutineDispatcher.getImmediate() returns the
         // dispatcher itself.
         "getImmediate" => Some(Some(args[0])),
-        "notify" | "notifyAll" => {
+        "notify" | "notifyAll" if sig == "()V" => {
             // Generation-count the target so an in-line waiter can observe
             // the notification without unwinding its Java stack. Waking
             // sleepers remains necessary for runnables parked by older
@@ -2862,7 +3130,11 @@ fn universal(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &[V]) -> Rt<
             // wakeups, so wait out only a short slice while interleaving
             // other queued work, then let the caller re-check its condition
             // in the same activation.
-            if vm.cur_thread != 0 && vm.cur_thread != vm.main_thread_h {
+            // The main thread must drain too: HandlerThread-style guests
+            // (Mastodon's Ll0/q;) wait on the main thread for a worker
+            // to publish its Handler, and the publication only happens
+            // when the drain below runs the worker's queued run().
+            {
                 let timeout_ms = match args.get(1).copied() {
                     Some(V::I64(m)) => m.max(0),
                     Some(V::I32(m)) => (m as i64).max(0),
@@ -2977,7 +3249,10 @@ fn universal(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &[V]) -> Rt<
             main_thread(vm);
             let on_main = vm.cur_thread == 0 || vm.cur_thread == vm.main_thread_h;
             if crate::dbg_flag("OVELO_DDISDBG") {
-                eprintln!("[ddis] isDispatchNeeded cur={} main_h={} on_main={on_main} ans={}", vm.cur_thread, vm.main_thread_h, !on_main as i32);
+                eprintln!(
+                    "[ddis] isDispatchNeeded cur={} main_h={} on_main={on_main} ans={}",
+                    vm.cur_thread, vm.main_thread_h, !on_main as i32
+                );
             }
             Some(Some(V::I32((!on_main) as i32)))
         }
@@ -3126,21 +3401,24 @@ pub(crate) fn sfield(vm: &mut Vm, owner: &str, name: &str, ftype: &str) -> Optio
     if (owner, name) == ("Lsun/misc/Unsafe;", "theUnsafe") {
         return Some(host(vm, "Lsun/misc/Unsafe;", HostState::Empty));
     }
+    if owner == "Landroid/provider/Settings$System;" {
+        let path = match name {
+            "DEFAULT_RINGTONE_URI" => Some("ringtone"),
+            "DEFAULT_NOTIFICATION_URI" => Some("notification_sound"),
+            "DEFAULT_ALARM_ALERT_URI" => Some("alarm_alert"),
+            _ => None,
+        };
+        if let Some(path) = path {
+            return Some(host(
+                vm,
+                "Landroid/net/Uri;",
+                HostState::StrBuf(format!("content://settings/system/{path}")),
+            ));
+        }
+    }
     // Settings.System.DEFAULT_*_URI: javac cannot inline object
     // constants, so every `DEFAULT_RINGTONE_URI.toString()` arrives as
     // a real static read — null here NPEs app startup (chess-clock).
-    if owner == "Landroid/provider/Settings$System;" && ftype == "Landroid/net/Uri;" {
-        let path = match name {
-            "DEFAULT_NOTIFICATION_URI" => "notification_sound",
-            "DEFAULT_ALARM_ALERT_URI" => "alarm_alert",
-            _ => "ringtone",
-        };
-        return Some(host(
-            vm,
-            "Landroid/net/Uri;",
-            HostState::StrBuf(format!("content://settings/system/{path}")),
-        ));
-    }
     // android.system.OsConstants: bionic uses the Linux asm-generic
     // numbers. javac/kotlinc cannot inline them when the compiling
     // android.jar stub lacks the `final` values, so they arrive as real
@@ -3372,7 +3650,11 @@ pub(crate) fn sfield(vm: &mut Vm, owner: &str, name: &str, ftype: &str) -> Optio
             return Some(host(vm, owner, HostState::List(vec![V::I32(1), V::I32(2)])));
         }
         ("Ljava/math/BigInteger;", "TEN") => {
-            return Some(host(vm, owner, HostState::List(vec![V::I32(1), V::I32(10)])));
+            return Some(host(
+                vm,
+                owner,
+                HostState::List(vec![V::I32(1), V::I32(10)]),
+            ));
         }
         ("Ljava/math/BigDecimal;", "ZERO") => {
             return Some(host(vm, owner, HostState::Slot(V::F64(0.0))));
@@ -3913,6 +4195,14 @@ pub(crate) fn ifield(vm: &Vm, h: u32, owner: &str, name: &str) -> Option<V> {
             Some(pseudo_get(vm, h, P_DATA).unwrap_or(V::Ref(0)))
         }
 
+        // Logical-unit density: the dex measure/layout pass runs in the
+        // window's logical coordinate space (see the drive call site),
+        // so metrics must agree — the getMetrics path already writes
+        // density 1.0/160dpi. Reporting 4.0/640 here (a leftover from
+        // the abandoned supersampled-surface design) made dp/sp→px
+        // conversions quadruple inside compose and text-heavy layouts
+        // while frames stayed logical — giant popup content and
+        // oversized nav text (jotdown, F-Droid).
         ("Landroid/util/DisplayMetrics;", "density") => Some(V::F32(1.0)),
         ("Landroid/util/DisplayMetrics;", "densityDpi") => Some(V::I32(160)),
         ("Landroid/util/DisplayMetrics;", "scaledDensity") => Some(V::F32(1.0)),
@@ -3922,13 +4212,14 @@ pub(crate) fn ifield(vm: &Vm, h: u32, owner: &str, name: &str) -> Option<V> {
         ("Landroid/content/res/Configuration;", "fontScale") => Some(V::F32(1.0)),
         // androidx.startup reads `getProviderInfo(...).metaData` for the
         // manifest <meta-data> bundle — the handle our CLI attaches.
-        ("Landroid/content/pm/ProviderInfo;", "metaData") => {
+        ("Landroid/content/pm/ProviderInfo;", "metaData")
+        | ("Landroid/content/pm/ActivityInfo;", "metaData") => {
             Some(pseudo_get(vm, h, P_META).unwrap_or(V::Ref(0)))
         }
         ("Landroid/content/pm/ApplicationInfo;", "metaData")
-        | ("Landroid/content/pm/ActivityInfo;", "metaData") => Some(
-            pseudo_get(vm, h, crate::jdk::android::P_METABUNDLE).unwrap_or(V::Ref(0)),
-        ),
+        | ("Landroid/content/pm/ActivityInfo;", "metaData") => {
+            Some(pseudo_get(vm, h, crate::jdk::android::P_METABUNDLE).unwrap_or(V::Ref(0)))
+        }
         ("Landroid/content/pm/FeatureInfo;", "name") => {
             Some(pseudo_get(vm, h, P_DATA).unwrap_or(V::Ref(0)))
         }
@@ -3986,38 +4277,48 @@ pub(crate) fn ifield(vm: &Vm, h: u32, owner: &str, name: &str) -> Option<V> {
         ("Landroid/content/pm/PackageInfo;", "signatures") => {
             Some(pseudo_get(vm, h, P_PKG_SIGNATURES).unwrap_or(V::Ref(0)))
         }
-        ("Landroid/content/pm/ActivityInfo;" | "Landroid/content/pm/ServiceInfo;" | "Landroid/content/pm/ProviderInfo;", "taskAffinity") => {
-            Some(pseudo_get(vm, h, P_COMPONENT).unwrap_or(V::Ref(0)))
-        }
-        ("Landroid/content/pm/ActivityInfo;" | "Landroid/content/pm/ServiceInfo;" | "Landroid/content/pm/ProviderInfo;", "exported" | "enabled") => {
-            Some(V::I32(1))
-        }
-        ("Landroid/content/pm/ActivityInfo;" | "Landroid/content/pm/ServiceInfo;" | "Landroid/content/pm/ProviderInfo;", "flags" | "launchMode" | "softInputMode") => {
-            Some(V::I32(0))
-        }
+        (
+            "Landroid/content/pm/ActivityInfo;"
+            | "Landroid/content/pm/ServiceInfo;"
+            | "Landroid/content/pm/ProviderInfo;",
+            "taskAffinity",
+        ) => Some(pseudo_get(vm, h, P_COMPONENT).unwrap_or(V::Ref(0))),
+        (
+            "Landroid/content/pm/ActivityInfo;"
+            | "Landroid/content/pm/ServiceInfo;"
+            | "Landroid/content/pm/ProviderInfo;",
+            "exported" | "enabled",
+        ) => Some(V::I32(1)),
+        (
+            "Landroid/content/pm/ActivityInfo;"
+            | "Landroid/content/pm/ServiceInfo;"
+            | "Landroid/content/pm/ProviderInfo;",
+            "flags" | "launchMode" | "softInputMode",
+        ) => Some(V::I32(0)),
         ("Landroid/content/pm/ActivityInfo;", "screenOrientation") => Some(V::I32(-1)),
-        ("Landroid/content/pm/ActivityInfo;" | "Landroid/content/pm/ServiceInfo;" | "Landroid/content/pm/ProviderInfo;", "permission") => {
-            Some(V::Ref(0))
-        }
+        (
+            "Landroid/content/pm/ActivityInfo;"
+            | "Landroid/content/pm/ServiceInfo;"
+            | "Landroid/content/pm/ProviderInfo;",
+            "permission",
+        ) => Some(V::Ref(0)),
         ("Landroid/content/pm/PackageStats;", "packageName") => {
             Some(pseudo_get(vm, h, P_COMPONENT).unwrap_or(V::Ref(0)))
         }
-        ("Landroid/content/pm/PackageStats;", "codeSize") => Some(
-            pseudo_get(vm, h, crate::jdk::android::P_STATS_CODE_SIZE).unwrap_or(V::I64(0)),
-        ),
-        ("Landroid/content/pm/PackageStats;", "dataSize") => Some(
-            pseudo_get(vm, h, crate::jdk::android::P_STATS_DATA_SIZE).unwrap_or(V::I64(0)),
-        ),
-        ("Landroid/content/pm/PackageStats;", "cacheSize") => Some(
-            pseudo_get(vm, h, crate::jdk::android::P_STATS_CACHE_SIZE).unwrap_or(V::I64(0)),
-        ),
+        ("Landroid/content/pm/PackageStats;", "codeSize") => {
+            Some(pseudo_get(vm, h, crate::jdk::android::P_STATS_CODE_SIZE).unwrap_or(V::I64(0)))
+        }
+        ("Landroid/content/pm/PackageStats;", "dataSize") => {
+            Some(pseudo_get(vm, h, crate::jdk::android::P_STATS_DATA_SIZE).unwrap_or(V::I64(0)))
+        }
+        ("Landroid/content/pm/PackageStats;", "cacheSize") => {
+            Some(pseudo_get(vm, h, crate::jdk::android::P_STATS_CACHE_SIZE).unwrap_or(V::I64(0)))
+        }
         ("Landroid/content/pm/PackageStats;", "externalCodeSize") => Some(
-            pseudo_get(vm, h, crate::jdk::android::P_STATS_EXTERNAL_CODE_SIZE)
-                .unwrap_or(V::I64(0)),
+            pseudo_get(vm, h, crate::jdk::android::P_STATS_EXTERNAL_CODE_SIZE).unwrap_or(V::I64(0)),
         ),
         ("Landroid/content/pm/PackageStats;", "externalDataSize") => Some(
-            pseudo_get(vm, h, crate::jdk::android::P_STATS_EXTERNAL_DATA_SIZE)
-                .unwrap_or(V::I64(0)),
+            pseudo_get(vm, h, crate::jdk::android::P_STATS_EXTERNAL_DATA_SIZE).unwrap_or(V::I64(0)),
         ),
         ("Landroid/content/pm/PackageStats;", "externalCacheSize") => Some(
             pseudo_get(vm, h, crate::jdk::android::P_STATS_EXTERNAL_CACHE_SIZE)
@@ -4028,32 +4329,31 @@ pub(crate) fn ifield(vm: &Vm, h: u32, owner: &str, name: &str) -> Option<V> {
                 .unwrap_or(V::I64(0)),
         ),
         ("Landroid/content/pm/PackageStats;", "externalObbSize") => Some(
-            pseudo_get(vm, h, crate::jdk::android::P_STATS_EXTERNAL_OBB_SIZE)
-                .unwrap_or(V::I64(0)),
+            pseudo_get(vm, h, crate::jdk::android::P_STATS_EXTERNAL_OBB_SIZE).unwrap_or(V::I64(0)),
         ),
-        ("Landroid/content/pm/PackageInfo;", "firstInstallTime") => Some(
-            pseudo_get(vm, h, P_PKG_FIRST_INSTALL_MS).unwrap_or(V::I64(0)),
-        ),
-        ("Landroid/content/pm/PackageInfo;", "lastUpdateTime") => Some(
-            pseudo_get(vm, h, P_PKG_LAST_UPDATE_MS).unwrap_or(V::I64(0)),
-        ),
-        ("Landroid/content/pm/ApplicationInfo;", "targetSdkVersion") => Some(
-            pseudo_get(vm, h, P_APP_TARGET_SDK).unwrap_or(V::I32(35)),
-        ),
-        ("Landroid/content/pm/ApplicationInfo;", "minSdkVersion") => Some(
-            pseudo_get(vm, h, P_APP_MIN_SDK).unwrap_or(V::I32(21)),
-        ),
+        ("Landroid/content/pm/PackageInfo;", "firstInstallTime") => {
+            Some(pseudo_get(vm, h, P_PKG_FIRST_INSTALL_MS).unwrap_or(V::I64(0)))
+        }
+        ("Landroid/content/pm/PackageInfo;", "lastUpdateTime") => {
+            Some(pseudo_get(vm, h, P_PKG_LAST_UPDATE_MS).unwrap_or(V::I64(0)))
+        }
+        ("Landroid/content/pm/ApplicationInfo;", "targetSdkVersion") => {
+            Some(pseudo_get(vm, h, P_APP_TARGET_SDK).unwrap_or(V::I32(35)))
+        }
+        ("Landroid/content/pm/ApplicationInfo;", "minSdkVersion") => {
+            Some(pseudo_get(vm, h, P_APP_MIN_SDK).unwrap_or(V::I32(21)))
+        }
         ("Landroid/content/pm/ApplicationInfo;", "flags") => Some(V::I32(0)),
         ("Landroid/content/pm/ApplicationInfo;", "enabled") => Some(V::I32(1)),
-        ("Landroid/content/pm/ApplicationInfo;", "uid") => Some(
-            pseudo_get(vm, h, crate::jdk::android::P_APP_UID).unwrap_or(V::I32(0)),
-        ),
-        ("Landroid/content/pm/ApplicationInfo;", "icon") => Some(
-            pseudo_get(vm, h, P_APP_ICON_RES).unwrap_or(V::I32(0)),
-        ),
-        ("Landroid/content/pm/ApplicationInfo;", "labelRes") => Some(
-            pseudo_get(vm, h, P_APP_LABEL_RES).unwrap_or(V::I32(0)),
-        ),
+        ("Landroid/content/pm/ApplicationInfo;", "uid") => {
+            Some(pseudo_get(vm, h, crate::jdk::android::P_APP_UID).unwrap_or(V::I32(0)))
+        }
+        ("Landroid/content/pm/ApplicationInfo;", "icon") => {
+            Some(pseudo_get(vm, h, P_APP_ICON_RES).unwrap_or(V::I32(0)))
+        }
+        ("Landroid/content/pm/ApplicationInfo;", "labelRes") => {
+            Some(pseudo_get(vm, h, P_APP_LABEL_RES).unwrap_or(V::I32(0)))
+        }
         ("Landroid/content/pm/ApplicationInfo;", "nonLocalizedLabel") => {
             Some(pseudo_get(vm, h, P_APP_LABEL_TEXT).unwrap_or(V::Ref(0)))
         }
@@ -4123,8 +4423,7 @@ pub(crate) fn ifield(vm: &Vm, h: u32, owner: &str, name: &str) -> Option<V> {
             Some(pseudo_get(vm, h, P_PROCESS).unwrap_or(V::Ref(0)))
         }
         ("Landroid/content/pm/ApplicationInfo;", "appComponentFactory") => Some(
-            pseudo_get(vm, h, crate::jdk::android::P_APP_COMPONENT_FACTORY)
-                .unwrap_or(V::Ref(0)),
+            pseudo_get(vm, h, crate::jdk::android::P_APP_COMPONENT_FACTORY).unwrap_or(V::Ref(0)),
         ),
         ("Landroid/content/pm/ServiceInfo;", "name")
         | ("Landroid/content/pm/ActivityInfo;", "name")
@@ -4181,9 +4480,13 @@ pub(crate) fn ifield(vm: &Vm, h: u32, owner: &str, name: &str) -> Option<V> {
         ("Landroid/util/TypedValue;", "type" | "data" | "resourceId" | "density") => {
             Some(V::I32(0))
         }
-        ("Landroid/content/res/Configuration;", "orientation") => Some(V::I32(
-            if vm.window_size.0 > vm.window_size.1 { 2 } else { 1 },
-        )),
+        ("Landroid/content/res/Configuration;", "orientation") => {
+            Some(V::I32(if vm.window_size.0 > vm.window_size.1 {
+                2
+            } else {
+                1
+            }))
+        }
         ("Landroid/content/res/Configuration;", "locale") => {
             Some(pseudo_get(vm, h, P_DATA).unwrap_or(V::Ref(0)))
         }
@@ -4728,21 +5031,78 @@ fn host_supers_table(d: &str) -> &'static [&'static str] {
         "Ljava/time/Clock;" => &[OBJ],
         "Ljava/time/Instant;" => &["Ljava/lang/Comparable;", "Ljava/io/Serializable;", OBJ],
         "Ljava/time/chrono/ChronoZonedDateTime;" => &[OBJ],
-        "Ljava/time/chrono/ChronoLocalDate;" => &[OBJ],
-        "Ljava/time/LocalDate;"
-        | "Ljava/time/LocalTime;"
-        | "Ljava/time/LocalDateTime;"
-        | "Ljava/time/OffsetDateTime;"
-        | "Ljava/time/OffsetTime;"
-        | "Ljava/time/Duration;"
-        | "Ljava/time/Period;"
-        | "Ljava/time/Year;"
-        | "Ljava/time/YearMonth;"
+        "Ljava/time/chrono/ChronoLocalDate;" => &[
+            "Ljava/time/temporal/Temporal;",
+            "Ljava/time/temporal/TemporalAdjuster;",
+            "Ljava/lang/Comparable;",
+            OBJ,
+        ],
+        "Ljava/time/Year;"
         | "Ljava/time/MonthDay;"
         | "Ljava/time/ZoneId;"
         | "Ljava/time/ZoneOffset;"
         | "Ljava/time/zone/ZoneRules;"
         | "Ljava/time/format/DateTimeFormatter;" => &[OBJ],
+        // Real java.time hierarchies — check-casts to the chrono/temporal
+        // interfaces are routine in kotlinx-datetime and app code.
+        "Ljava/time/temporal/Temporal;" => &[OBJ],
+        "Ljava/time/temporal/TemporalAdjuster;" => &[OBJ],
+        "Ljava/time/temporal/TemporalAmount;" => &[OBJ],
+        "Ljava/time/chrono/ChronoLocalDateTime;" => &[
+            "Ljava/time/temporal/Temporal;",
+            "Ljava/time/temporal/TemporalAdjuster;",
+            "Ljava/lang/Comparable;",
+            OBJ,
+        ],
+        "Ljava/time/LocalDate;" => &[
+            "Ljava/time/chrono/ChronoLocalDate;",
+            "Ljava/time/temporal/Temporal;",
+            "Ljava/time/temporal/TemporalAdjuster;",
+            "Ljava/lang/Comparable;",
+            "Ljava/io/Serializable;",
+            OBJ,
+        ],
+        "Ljava/time/LocalTime;" => &[
+            "Ljava/time/temporal/Temporal;",
+            "Ljava/time/temporal/TemporalAdjuster;",
+            "Ljava/lang/Comparable;",
+            "Ljava/io/Serializable;",
+            OBJ,
+        ],
+        "Ljava/time/LocalDateTime;" => &[
+            "Ljava/time/chrono/ChronoLocalDateTime;",
+            "Ljava/time/chrono/ChronoLocalDate;",
+            "Ljava/time/temporal/Temporal;",
+            "Ljava/time/temporal/TemporalAdjuster;",
+            "Ljava/io/Serializable;",
+            OBJ,
+        ],
+        "Ljava/time/YearMonth;" | "Ljava/time/OffsetTime;" => &[
+            "Ljava/time/temporal/Temporal;",
+            "Ljava/time/temporal/TemporalAdjuster;",
+            "Ljava/lang/Comparable;",
+            "Ljava/io/Serializable;",
+            OBJ,
+        ],
+        "Ljava/time/OffsetDateTime;" => &[
+            "Ljava/time/chrono/ChronoLocalDateTime;",
+            "Ljava/time/temporal/Temporal;",
+            "Ljava/time/temporal/TemporalAdjuster;",
+            "Ljava/lang/Comparable;",
+            "Ljava/io/Serializable;",
+            OBJ,
+        ],
+        "Ljava/time/Duration;" => &[
+            "Ljava/time/temporal/TemporalAmount;",
+            "Ljava/lang/Comparable;",
+            "Ljava/io/Serializable;",
+            OBJ,
+        ],
+        "Ljava/time/Period;" => &[
+            "Ljava/time/temporal/TemporalAmount;",
+            "Ljava/io/Serializable;",
+            OBJ,
+        ],
         "Ljava/net/Proxy$Type;" => &[
             "Ljava/lang/Enum;",
             "Ljava/lang/Comparable;",
@@ -4777,6 +5137,7 @@ fn host_supers_table(d: &str) -> &'static [&'static str] {
         "Ljava/io/Closeable;" => &["Ljava/lang/AutoCloseable;", OBJ],
         "Ljava/lang/AutoCloseable;" => &[OBJ],
         "Ljava/io/Flushable;" | "Ljava/io/Readable;" => &[OBJ],
+        "Ljava/nio/channels/FileLock;" => &["Ljava/lang/AutoCloseable;", OBJ],
         "Ljava/io/InputStream;" => &["Ljava/io/Closeable;", OBJ],
         "Ljava/io/OutputStream;" => &["Ljava/io/Closeable;", "Ljava/io/Flushable;", OBJ],
         "Ljava/io/FilterInputStream;" => &["Ljava/io/InputStream;", OBJ],
@@ -4796,23 +5157,33 @@ fn host_supers_table(d: &str) -> &'static [&'static str] {
             OBJ,
         ],
         "Ljava/io/FilterOutputStream;" => &["Ljava/io/OutputStream;", OBJ],
-        "Ljava/util/zip/DeflaterOutputStream;" => {
-            &["Ljava/io/FilterOutputStream;", "Ljava/io/OutputStream;", OBJ]
-        }
+        "Ljava/util/zip/DeflaterOutputStream;" => &[
+            "Ljava/io/FilterOutputStream;",
+            "Ljava/io/OutputStream;",
+            OBJ,
+        ],
         "Ljava/util/zip/GZIPOutputStream;" => &[
             "Ljava/util/zip/DeflaterOutputStream;",
             "Ljava/io/FilterOutputStream;",
             "Ljava/io/OutputStream;",
             OBJ,
         ],
-        "Ljava/security/DigestOutputStream;" => {
-            &["Ljava/io/FilterOutputStream;", "Ljava/io/OutputStream;", OBJ]
-        }
+        "Ljava/security/DigestOutputStream;" => &[
+            "Ljava/io/FilterOutputStream;",
+            "Ljava/io/OutputStream;",
+            OBJ,
+        ],
         "Ljava/security/DigestInputStream;" => {
             &["Ljava/io/FilterInputStream;", "Ljava/io/InputStream;", OBJ]
         }
-        "Ljavax/crypto/CipherOutputStream;" => &["Ljava/io/FilterOutputStream;", "Ljava/io/OutputStream;", OBJ],
-        "Ljavax/crypto/CipherInputStream;" => &["Ljava/io/FilterInputStream;", "Ljava/io/InputStream;", OBJ],
+        "Ljavax/crypto/CipherOutputStream;" => &[
+            "Ljava/io/FilterOutputStream;",
+            "Ljava/io/OutputStream;",
+            OBJ,
+        ],
+        "Ljavax/crypto/CipherInputStream;" => {
+            &["Ljava/io/FilterInputStream;", "Ljava/io/InputStream;", OBJ]
+        }
         "Ljava/io/BufferedInputStream;" => {
             &["Ljava/io/FilterInputStream;", "Ljava/io/InputStream;", OBJ]
         }
@@ -5046,8 +5417,9 @@ fn host_supers_table(d: &str) -> &'static [&'static str] {
             &["Landroid/app/AlertDialog;", "Landroid/app/Dialog;", OBJ]
         }
         "Landroid/app/AlertDialog$Builder;" => &[OBJ],
-        "Landroid/app/Fragment;"
-        | "Landroid/app/FragmentManager;"
+        "Landroid/app/Fragment;" => &[OBJ],
+        "Landroid/preference/PreferenceFragment;" => &["Landroid/app/Fragment;", OBJ],
+        "Landroid/app/FragmentManager;"
         | "Landroid/app/LoaderManager;"
         | "Landroid/app/PendingIntent;"
         | "Landroid/app/ActivityManager;"
@@ -5073,6 +5445,10 @@ fn host_supers_table(d: &str) -> &'static [&'static str] {
         | "Landroid/app/role/RoleManager;" => &[OBJ],
         // ----- android.view tree
         "Landroid/view/View;" => &[OBJ],
+        // Dex subclasses of framework paints (compose's AndroidPaint/
+        // AndroidTextPaint) check-cast themselves back to the framework
+        // type — without the chain the cast fails and text layout dies.
+        "Landroid/text/TextPaint;" => &["Landroid/graphics/Paint;", OBJ],
         "Landroid/view/ViewGroup;" => &[
             "Landroid/view/View;",
             "Landroid/view/ViewParent;",
@@ -5265,10 +5641,6 @@ fn host_supers_table(d: &str) -> &'static [&'static str] {
             "Landroid/view/View;",
             OBJ,
         ],
-        // AOSP: TabHost extends FrameLayout, TabWidget extends LinearLayout
-        // (horizontal). Typing them as bare Object descendants collapsed
-        // every tab child onto the same position — the host materializer
-        // uses the ancestry chain to pick stacking vs. overlay layout.
         "Landroid/widget/TabHost;" => &[
             "Landroid/widget/FrameLayout;",
             "Landroid/view/ViewGroup;",
@@ -5281,6 +5653,10 @@ fn host_supers_table(d: &str) -> &'static [&'static str] {
             "Landroid/view/View;",
             OBJ,
         ],
+        // AOSP: TabHost extends FrameLayout, TabWidget extends LinearLayout
+        // (horizontal). Typing them as bare Object descendants collapsed
+        // every tab child onto the same position — the host materializer
+        // uses the ancestry chain to pick stacking vs. overlay layout.
         "Landroid/widget/ExpandableListView;" => &[
             "Landroid/widget/ListView;",
             "Landroid/widget/AbsListView;",
@@ -5545,10 +5921,31 @@ fn host_supers_table(d: &str) -> &'static [&'static str] {
         // ----- android.database / provider
         // `Cursor`/`SQLiteClosable` implement `Closeable` — kotlin's
         // `use`-extension close helpers reject anything else.
+        "Landroid/database/sqlite/SQLiteClosable;" => {
+            &["Ljava/io/Closeable;", "Ljava/lang/AutoCloseable;", OBJ]
+        }
+        "Landroid/database/sqlite/SQLiteProgram;" => &[
+            "Landroid/database/sqlite/SQLiteClosable;",
+            "Ljava/io/Closeable;",
+            "Ljava/lang/AutoCloseable;",
+            OBJ,
+        ],
+        "Landroid/database/sqlite/SQLiteStatement;" | "Landroid/database/sqlite/SQLiteQuery;" => &[
+            "Landroid/database/sqlite/SQLiteProgram;",
+            "Landroid/database/sqlite/SQLiteClosable;",
+            "Ljava/io/Closeable;",
+            "Ljava/lang/AutoCloseable;",
+            OBJ,
+        ],
+        "Landroid/database/sqlite/SQLiteDatabase;" => &[
+            "Landroid/database/sqlite/SQLiteClosable;",
+            "Ljava/io/Closeable;",
+            "Ljava/lang/AutoCloseable;",
+            OBJ,
+        ],
         "Landroid/database/Cursor;"
         | "Landroid/database/MatrixCursor;"
         | "Landroid/database/CursorWrapper;"
-        | "Landroid/database/sqlite/SQLiteDatabase;"
         | "Landroid/database/sqlite/SQLiteOpenHelper;" => {
             &["Ljava/io/Closeable;", "Ljava/lang/AutoCloseable;", OBJ]
         }
@@ -5556,8 +5953,7 @@ fn host_supers_table(d: &str) -> &'static [&'static str] {
         // extends SQLiteClosable — Room's cursor factory check-casts the
         // query it receives to SQLiteProgram, which a flat hierarchy
         // rejects.
-        "Landroid/database/sqlite/SQLiteQuery;"
-        | "Landroid/database/sqlite/SQLiteStatement;" => &[
+        "Landroid/database/sqlite/SQLiteQuery;" | "Landroid/database/sqlite/SQLiteStatement;" => &[
             "Landroid/database/sqlite/SQLiteProgram;",
             "Landroid/database/sqlite/SQLiteClosable;",
             "Ljava/io/Closeable;",
@@ -5725,6 +6121,16 @@ fn host_supers_table(d: &str) -> &'static [&'static str] {
             &["Ljava/security/GeneralSecurityException;", OBJ]
         }
         "Ljava/security/GeneralSecurityException;" => &["Ljava/lang/Exception;", OBJ],
+        // Tink's AndroidKeystoreAesGcm casts the retrieved key to
+        // javax.crypto.SecretKey — the interface chain must be visible
+        // to check-cast or every AndroidKeyStore consumer dies here.
+        "Ljavax/crypto/spec/SecretKeySpec;" => &[
+            "Ljavax/crypto/SecretKey;",
+            "Ljava/security/Key;",
+            "Ljava/io/Serializable;",
+            OBJ,
+        ],
+        "Ljavax/crypto/SecretKey;" => &["Ljava/security/Key;", "Ljava/io/Serializable;", OBJ],
         "Ljava/security/Key;" => &["Ljava/io/Serializable;", OBJ],
         // JCA: Provider extends Properties — dex provider subclasses
         // (BouncyCastleProvider) inherit Hashtable/Map operations through
@@ -5734,11 +6140,12 @@ fn host_supers_table(d: &str) -> &'static [&'static str] {
         // Modeled as bare Object children, the KDBX writer's check-cast of a
         // SecretKeySpec to java.security.Key failed and killed
         // vault database serialization (keepassdx creation end-to-end).
-        "Ljavax/crypto/SecretKey;" => &["Ljava/security/Key;", "Ljava/io/Serializable;", OBJ],
-        "Ljavax/crypto/spec/SecretKeySpec;" => {
-            &["Ljavax/crypto/SecretKey;", "Ljava/security/Key;", "Ljava/io/Serializable;", OBJ]
-        }
-
+        "Ljavax/crypto/spec/SecretKeySpec;" => &[
+            "Ljavax/crypto/SecretKey;",
+            "Ljava/security/Key;",
+            "Ljava/io/Serializable;",
+            OBJ,
+        ],
         "Ljava/security/MessageDigest;"
         | "Ljava/security/KeyStore;"
         | "Ljava/security/Signature;"
@@ -5881,8 +6288,14 @@ mod tests {
         assert_eq!(super::static_locale_tag("KOREA"), Some("ko-KR"));
         assert_eq!(super::static_locale_tag("CHINESE"), Some("zh"));
         assert_eq!(super::static_locale_tag("CHINA"), Some("zh-CN"));
-        assert_eq!(super::static_locale_tag("SIMPLIFIED_CHINESE"), Some("zh-CN"));
-        assert_eq!(super::static_locale_tag("TRADITIONAL_CHINESE"), Some("zh-TW"));
+        assert_eq!(
+            super::static_locale_tag("SIMPLIFIED_CHINESE"),
+            Some("zh-CN")
+        );
+        assert_eq!(
+            super::static_locale_tag("TRADITIONAL_CHINESE"),
+            Some("zh-TW")
+        );
         assert_eq!(super::static_locale_tag("TAIWAN"), Some("zh-TW"));
         assert_eq!(super::static_locale_tag("CANADA"), Some("en-CA"));
         assert_eq!(super::static_locale_tag("CANADA_FRENCH"), Some("fr-CA"));

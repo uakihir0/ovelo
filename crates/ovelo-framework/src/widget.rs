@@ -1059,6 +1059,23 @@ fn replay_guest_ops(c: &mut Canvas, ops: &[ovelo_dexrt::CanvasOp]) {
             eprintln!("[replaydbg] op {:?}", op);
         }
         match op {
+            O::Arc {
+                l,
+                t,
+                r,
+                b,
+                paint: p,
+                ..
+            } => {
+                // TEMP-FALLBACK(main-merge): main's canvas lacks draw_arc —
+                // render the bounding oval; pie/ring charts render wrong
+                // until real arc rasterization is ported (see state file).
+                let (l, t, r, b) = affine_rect(mat, *l, *t, *r, *b);
+                let r = Rect::new(l as i32, t as i32, (r - l) as i32, (b - t) as i32);
+                let rad = (r.x1 - r.x).min(r.y1 - r.y) / 2;
+                stroke_or_fill(c, r, p, rad);
+            }
+
             O::Save => {
                 mats.push(mat);
                 c.save()

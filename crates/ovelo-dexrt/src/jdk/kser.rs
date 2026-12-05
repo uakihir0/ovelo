@@ -2,8 +2,8 @@
 //! Their algorithms and externally visible state remain the dex object
 //! model; only the byte/char scanning loops execute natively.
 
-use super::{i32v, i64v, jdynstr, pseudo_get, pseudo_set, sv};
-use crate::value::{Obj, V};
+use super::{arr, host, i32v, i64v, jdynstr, pseudo_get, pseudo_set, sv};
+use crate::value::{HostState, Obj, V};
 use crate::Vm;
 use ovelo_error::Result;
 use std::cell::RefCell;
@@ -905,6 +905,327 @@ fn register_ranges(vm: &mut Vm) {
     }
 }
 
+fn construct_exact(vm: &mut Vm, desc: &str, params: &[&str], mut args: Vec<V>) -> Option<V> {
+    let h = match vm.alloc_instance_raw(desc) {
+        Ok(h) => h,
+        Err(_) => return None,
+    };
+    let midx = match vm.find_method_by_sig(desc, "<init>", params) {
+        Ok(Some(m)) => m,
+        _ => return None,
+    };
+    args.insert(0, V::Ref(h));
+    if let Err(_e) = vm.invoke_no_host(midx, args, crate::InvokeKind::Direct) {
+        return None;
+    }
+    Some(V::Ref(h))
+}
+
+fn decode_korge_bitmap_fast(vm: &mut Vm, bytes: &[u8]) -> Option<V> {
+    let img = image::load_from_memory(bytes).ok()?.to_rgba8();
+    let (w, h) = img.dimensions();
+    let raw = img.into_raw();
+    let mut px = Vec::with_capacity((w * h) as usize);
+    for c in raw.as_chunks::<4>().0 {
+        // KorGE's little-endian vertex buffers expect memory bytes
+        // R,G,B,A, so Bitmap32 integers are packed ABGR (A high, R low).
+        let abgr =
+            ((c[3] as u32) << 24) | ((c[2] as u32) << 16) | ((c[1] as u32) << 8) | c[0] as u32;
+        px.push(V::I32(abgr as i32));
+    }
+    let data = arr(vm, "I", px);
+    let bitmap = construct_exact(
+        vm,
+        "Lo6;",
+        &["I", "I", "[I", "Z"],
+        vec![V::I32(w as i32), V::I32(h as i32), data, V::I32(1)],
+    )?;
+    construct_exact(vm, "Lg7;", &["Lo6;"], vec![bitmap])
+}
+
+fn decode_korge_image_fast(vm: &mut Vm, bytes: &[u8]) -> Option<V> {
+    let native = decode_korge_bitmap_fast(vm, bytes)?;
+    construct_exact(vm, "Lsu;", &["Llu;"], vec![native])
+}
+
+fn r60_memory_bytes(vm: &Vm, stream: V) -> Option<Vec<u8>> {
+    let V::Ref(r60) = stream else { return None };
+    let base = match vm.get_object_field(r60, "Lr60;", "e") {
+        Some(V::Ref(h)) if h != 0 => h,
+        _ => return None,
+    };
+    let d8 = match vm.get_object_field(base, "Lus;", "e") {
+        Some(V::Ref(h)) if h != 0 => h,
+        _ => return None,
+    };
+    let len = vm
+        .get_object_field(d8, "Ld8;", "c")
+        .map(i32v)
+        .unwrap_or(0)
+        .max(0) as usize;
+    let arrh = match vm.get_object_field(d8, "Ld8;", "a") {
+        Some(V::Ref(h)) if h != 0 => h,
+        _ => return None,
+    };
+    match vm.heap.get(arrh) {
+        Some(Obj::Array { data, .. }) => {
+            Some(data.iter().take(len).map(|v| i32v(*v) as u8).collect())
+        }
+        _ => None,
+    }
+}
+
+fn jr_has_next_impl(vm: &mut Vm, h: u32) -> bool {
+    let state = field(vm, h, "Ljr;", "e").map(i32v).unwrap_or(0);
+    if state != 0 {
+        return state == 1;
+    }
+    if field(vm, h, "Ljr;", "h").map(i32v).unwrap_or(0) < 0 {
+        vm.set_object_field(h, "Ljr;", "e", V::I32(2));
+        return false;
+    }
+    let text = field(vm, h, "Ljr;", "d")
+        .and_then(|v| sv(vm, v))
+        .unwrap_or_default();
+    let chars: Vec<char> = text.chars().collect();
+    let start = field(vm, h, "Ljr;", "f").map(i32v).unwrap_or(0).max(0) as usize;
+    let mut end = chars.len();
+    let mut skip = -1i32;
+    for i in start..chars.len() {
+        if matches!(chars[i], '\n' | '\r') {
+            skip = if chars[i] == '\r' && i + 1 < chars.len() && chars[i + 1] == '\n' {
+                2
+            } else {
+                1
+            };
+            end = i;
+            break;
+        }
+    }
+    vm.set_object_field(h, "Ljr;", "e", V::I32(1));
+    vm.set_object_field(h, "Ljr;", "h", V::I32(skip));
+    vm.set_object_field(h, "Ljr;", "g", V::I32(end as i32));
+    true
+}
+
+fn register_obfuscated_line_iterator(vm: &mut Vm) {
+    let _ = vm.register_host(
+        "Ljr;",
+        "hasNext",
+        "()Z",
+        Rc::new(RefCell::new(|vm: &mut Vm, a: &[V]| {
+            Ok(Some(V::I32(jr_has_next_impl(vm, this(a)) as i32)))
+        })) as crate::HostCall,
+    );
+    let _ = vm.register_host(
+        "Ljr;",
+        "next",
+        "()Ljava/lang/Object;",
+        Rc::new(RefCell::new(|vm: &mut Vm, a: &[V]| {
+            let h = this(a);
+            if !jr_has_next_impl(vm, h) {
+                return Ok(Some(V::Ref(0)));
+            }
+            vm.set_object_field(h, "Ljr;", "e", V::I32(0));
+            let end = field(vm, h, "Ljr;", "g").map(i32v).unwrap_or(0).max(0) as usize;
+            let start = field(vm, h, "Ljr;", "f").map(i32v).unwrap_or(0).max(0) as usize;
+            let skip = field(vm, h, "Ljr;", "h").map(i32v).unwrap_or(0);
+            vm.set_object_field(h, "Ljr;", "f", V::I32(end as i32 + skip));
+            let text = field(vm, h, "Ljr;", "d")
+                .and_then(|v| sv(vm, v))
+                .unwrap_or_default();
+            let part: String = text
+                .chars()
+                .skip(start)
+                .take(end.saturating_sub(start))
+                .collect();
+            Ok(Some(jdynstr(vm, &part)))
+        })) as crate::HostCall,
+    );
+}
+
+fn register_obfuscated_korge_image(vm: &mut Vm) {
+    let _ = vm.register_host(
+        "Lqv;",
+        "h",
+        "(Lr60;ZLvm;)Ljava/lang/Object;",
+        Rc::new(RefCell::new(|vm: &mut Vm, a: &[V]| {
+            let decoded = a
+                .first()
+                .copied()
+                .and_then(|stream| r60_memory_bytes(vm, stream))
+                .and_then(|bytes| {
+                    decode_korge_bitmap_fast(vm, &bytes).and_then(|g7| {
+                        // qv.h returns the bitmap implementation itself, not the
+                        // NativeImage wrapper. g7 stores that object in field p.
+                        match g7 {
+                            V::Ref(h) => vm.get_object_field(h, "Lg7;", "p"),
+                            other => Some(other),
+                        }
+                    })
+                });
+            if let Some(v) = decoded {
+                Ok(Some(v))
+            } else {
+                let out = vm
+                    .find_method_by_sig("Lqv;", "h", &["Lr60;", "Z", "Lvm;"])
+                    .ok()
+                    .flatten()
+                    .and_then(|midx| {
+                        vm.invoke_no_host(midx, a.to_vec(), crate::InvokeKind::Static)
+                            .ok()
+                            .flatten()
+                    });
+                Ok(Some(out.unwrap_or(V::Ref(0))))
+            }
+        })) as crate::HostCall,
+    );
+    let _ = vm.register_host(
+        "Lpm;",
+        "e",
+        "(Lr60;Lnm;)Lu6;",
+        Rc::new(RefCell::new(|vm: &mut Vm, a: &[V]| {
+            let out = a
+                .get(1)
+                .copied()
+                .and_then(|stream| r60_memory_bytes(vm, stream))
+                .and_then(|bytes| decode_korge_bitmap_fast(vm, &bytes));
+            Ok(Some(out.unwrap_or(V::Ref(0))))
+        })) as crate::HostCall,
+    );
+
+    let _ = vm.register_host(
+        "Lc2;",
+        "g",
+        "([BLnm;Lqa;)Ljava/lang/Object;",
+        Rc::new(RefCell::new(|vm: &mut Vm, a: &[V]| {
+            let bytes = match a.get(1).copied() {
+                Some(V::Ref(h)) => match vm.heap.get(h) {
+                    Some(Obj::Array { data, .. }) => {
+                        data.iter().map(|v| i32v(*v) as u8).collect::<Vec<u8>>()
+                    }
+                    _ => Vec::new(),
+                },
+                _ => Vec::new(),
+            };
+            if let Some(v) = decode_korge_image_fast(vm, &bytes) {
+                Ok(Some(v))
+            } else {
+                // Corrupt/unsupported input follows the dex decoder path so
+                // the guest sees its original failure behavior.
+                let midx = vm
+                    .find_method_by_sig("Lc2;", "g", &["[B", "Lnm;", "Lqa;"])
+                    .ok()
+                    .flatten();
+                let out = midx.and_then(|midx| {
+                    vm.invoke_no_host(midx, a.to_vec(), crate::InvokeKind::Virtual)
+                        .ok()
+                        .flatten()
+                });
+                Ok(Some(out.unwrap_or(V::Ref(0))))
+            }
+        })) as crate::HostCall,
+    );
+}
+
+fn register_obfuscated_kotlin_text(vm: &mut Vm) {
+    // KorGE bundles the Kotlin text stdlib through R8 under these stable
+    // names. The BMFont loader splits tens of thousands of tiny tokens;
+    // keeping those scans native changes startup from minutes to seconds
+    // while returning ordinary dex-visible ArrayList/String objects.
+    let _ = vm.register_host(
+        "Lm50;",
+        "J0",
+        "(Ljava/lang/String;)Ljava/lang/CharSequence;",
+        Rc::new(RefCell::new(|vm: &mut Vm, a: &[V]| {
+            let text = a.first().and_then(|v| sv(vm, *v)).unwrap_or_default();
+            Ok(Some(jdynstr(vm, text.trim())))
+        })) as crate::HostCall,
+    );
+    let _ = vm.register_host(
+        "Lm50;",
+        "C0",
+        "(Ljava/lang/String;[CI)Ljava/util/List;",
+        Rc::new(RefCell::new(|vm: &mut Vm, a: &[V]| {
+            let text = a.first().and_then(|v| sv(vm, *v)).unwrap_or_default();
+            let mut delims = Vec::new();
+            if let Some(V::Ref(arr)) = a.get(1).copied() {
+                if let Some(Obj::Array { data, .. }) = vm.heap.get(arr) {
+                    delims = data
+                        .iter()
+                        .filter_map(|v| char::from_u32(i32v(*v) as u32))
+                        .collect();
+                }
+            }
+            let mask = a.get(2).copied().map(i32v).unwrap_or(0);
+            let limit = if mask & 4 != 0 { 0usize } else { 2usize };
+            let units: Vec<char> = text.chars().collect();
+            let mut parts = Vec::new();
+            let mut cur = String::new();
+            let max_parts = if limit == 0 { usize::MAX } else { limit };
+            for ch in units {
+                if parts.len() + 1 < max_parts && delims.contains(&ch) {
+                    parts.push(std::mem::take(&mut cur));
+                } else {
+                    cur.push(ch);
+                }
+            }
+            parts.push(cur);
+            let items = parts.iter().map(|part| jdynstr(vm, part)).collect();
+            Ok(Some(host(
+                vm,
+                "Ljava/util/ArrayList;",
+                HostState::List(items),
+            )))
+        })) as crate::HostCall,
+    );
+    let _ = vm.register_host(
+        "Lm50;",
+        "E0",
+        "(Ljava/lang/CharSequence;C)Z",
+        Rc::new(RefCell::new(|vm: &mut Vm, a: &[V]| {
+            let text = a.first().and_then(|v| sv(vm, *v)).unwrap_or_default();
+            let want = a.get(1).copied().map(i32v).unwrap_or(0) as u32;
+            let hit = text.chars().next().is_some_and(|ch| ch as u32 == want);
+            Ok(Some(V::I32(hit as i32)))
+        })) as crate::HostCall,
+    );
+    let _ = vm.register_host(
+        "Lu50;",
+        "k0",
+        "(Ljava/lang/String;Ljava/lang/String;Z)Z",
+        Rc::new(RefCell::new(|vm: &mut Vm, a: &[V]| {
+            let text = a.first().and_then(|v| sv(vm, *v)).unwrap_or_default();
+            let prefix = a.get(1).and_then(|v| sv(vm, *v)).unwrap_or_default();
+            let ignore = a.get(2).copied().map(i32v).unwrap_or(0) != 0;
+            let hit = if ignore {
+                text.to_lowercase().starts_with(&prefix.to_lowercase())
+            } else {
+                text.starts_with(&prefix)
+            };
+            Ok(Some(V::I32(hit as i32)))
+        })) as crate::HostCall,
+    );
+    let _ = vm.register_host(
+        "Luo;",
+        "x",
+        "(CCZ)Z",
+        Rc::new(RefCell::new(|_vm: &mut Vm, a: &[V]| {
+            let x = a.first().copied().map(i32v).unwrap_or(0);
+            let y = a.get(1).copied().map(i32v).unwrap_or(0);
+            let ignore = a.get(2).copied().map(i32v).unwrap_or(0) != 0;
+            let hit = if ignore {
+                char::from_u32(x as u32)
+                    .zip(char::from_u32(y as u32))
+                    .is_some_and(|(a, b)| a.eq_ignore_ascii_case(&b))
+            } else {
+                x == y
+            };
+            Ok(Some(V::I32(hit as i32)))
+        })) as crate::HostCall,
+    );
+}
+
 pub(crate) fn register(vm: &mut Vm) {
     register_kotlin_random(vm);
     register_ranges(vm);
@@ -912,4 +1233,7 @@ pub(crate) fn register(vm: &mut Vm) {
     register_writer(vm);
     register_lexer(vm);
     register_string_lexer(vm);
+    register_obfuscated_kotlin_text(vm);
+    register_obfuscated_korge_image(vm);
+    register_obfuscated_line_iterator(vm);
 }

@@ -38,7 +38,9 @@ impl ClassItem {
                     b'N' | b'd' => c.is_numeric(),
                     b'Z' => c.is_whitespace(),
                     b'P' => c.is_ascii_punctuation(),
-                    b'S' => c.is_ascii_graphic() && !c.is_alphanumeric() && !c.is_ascii_punctuation(),
+                    b'S' => {
+                        c.is_ascii_graphic() && !c.is_alphanumeric() && !c.is_ascii_punctuation()
+                    }
                     b'C' => c.is_control(),
                     _ => false,
                 };

@@ -825,7 +825,10 @@ fn call_obj(obj: u64, mid: u64, args: &[V], is_static: bool) -> Option<V> {
             a.extend_from_slice(args);
             let r = jdk::call(&mut v, &owner, &name, &sig, &a);
             if crate::dbg_flag("OVELO_CALLVDBG") {
-                eprintln!("[callv] ctor {owner}::{name}{sig} -> {:?}", r.as_ref().map(|x| x.is_some()).map_err(|_| "err"));
+                eprintln!(
+                    "[callv] ctor {owner}::{name}{sig} -> {:?}",
+                    r.as_ref().map(|x| x.is_some()).map_err(|_| "err")
+                );
             }
             return r.ok().flatten().flatten();
         }
@@ -2277,9 +2280,15 @@ pub(crate) fn load_native_lib(vm: &mut Vm, arg: &str, absolute: bool) -> Option<
         let base = arg.rsplit('/').next().unwrap_or(arg);
         vec![format!("lib/arm64-v8a/{base}")]
     } else {
-        let stripped = arg.strip_suffix("arm64").unwrap_or(arg);
+        // Android callers pass either the bare library name (`gdx`) or
+        // libgdx's already-mapped `libgdx-freetype.so` form. Accept both,
+        // plus the arm64-suffixed variants libgdx uses on desktop.
+        let no_so = arg.strip_suffix(".so").unwrap_or(arg);
+        let bare = no_so.strip_prefix("lib").unwrap_or(no_so);
+        let stripped = bare.strip_suffix("arm64").unwrap_or(bare);
         vec![
-            format!("lib/arm64-v8a/lib{arg}.so"),
+            format!("lib/arm64-v8a/{arg}"),
+            format!("lib/arm64-v8a/lib{bare}.so"),
             format!("lib/arm64-v8a/lib{stripped}.so"),
         ]
     };

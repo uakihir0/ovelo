@@ -138,18 +138,15 @@ impl TtfFont {
 
     /// Parse face `index` of a font file or TrueType collection.
     pub fn from_bytes_at(bytes: &[u8], index: u32) -> Result<Self> {
-        Self::from_arc(
-            std::sync::Arc::new(FontBytes::Owned(bytes.to_vec())),
-            index,
-        )
+        Self::from_arc(std::sync::Arc::new(FontBytes::Owned(bytes.to_vec())), index)
     }
 
     /// Same as [`Self::from_bytes_at`] but shares the file bytes
     /// between faces — a `.ttc` registered per-face otherwise carries
     /// one full copy of the collection each.
     fn from_arc(bytes: std::sync::Arc<FontBytes>, index: u32) -> Result<Self> {
-        let face =
-            ttf_parser::Face::parse(bytes.as_slice(), index).map_err(|e| err("ui.font.parse", e))?;
+        let face = ttf_parser::Face::parse(bytes.as_slice(), index)
+            .map_err(|e| err("ui.font.parse", e))?;
         if face.is_variable() {
             // Variable fonts need instance pinning for deterministic layout;
             // reject until pinning is implemented.
@@ -203,7 +200,13 @@ impl TtfFont {
     }
 
     fn coverage_glyph(&self, c: char) -> Option<u16> {
-        if let Some(hit) = self.coverage_cache.lock().expect("coverage cache").get(&c).copied() {
+        if let Some(hit) = self
+            .coverage_cache
+            .lock()
+            .expect("coverage cache")
+            .get(&c)
+            .copied()
+        {
             return hit;
         }
         let hit = self.face().glyph_index(c).map(|g| g.0);
@@ -218,7 +221,14 @@ impl TtfFont {
     fn rasterize_indexed_cached(&self, glyph_id: u16, size_px: f32) -> GlyphBmp {
         const CACHE_CAP: usize = 1024 * 1024;
         let key = (glyph_id, size_px.to_bits());
-        if let Some(bmp) = self.raster_cache.lock().expect("raster cache").0.get(&key).cloned() {
+        if let Some(bmp) = self
+            .raster_cache
+            .lock()
+            .expect("raster cache")
+            .0
+            .get(&key)
+            .cloned()
+        {
             return bmp;
         }
         let fd = self.fd().expect("caller checked rasterizer availability");
@@ -271,7 +281,13 @@ impl GlyphSource for TtfFont {
     }
     fn advance_for(&self, c: char, size_px: f32) -> Option<f32> {
         let key = (c, size_px.to_bits());
-        if let Some(hit) = self.advance_cache.lock().expect("advance cache").get(&key).copied() {
+        if let Some(hit) = self
+            .advance_cache
+            .lock()
+            .expect("advance cache")
+            .get(&key)
+            .copied()
+        {
             return hit;
         }
         let hit = (|| {
@@ -400,7 +416,9 @@ impl FontSet {
         let Some(bytes) = shared_file_bytes(std::path::Path::new(path)) else {
             return 0;
         };
-        let faces = ttf_parser::fonts_in_collection(bytes.as_slice()).unwrap_or(1).max(1);
+        let faces = ttf_parser::fonts_in_collection(bytes.as_slice())
+            .unwrap_or(1)
+            .max(1);
         let mut n = 0;
         for i in 0..faces {
             if let Ok(f) = TtfFont::from_arc(bytes.clone(), i) {
@@ -438,7 +456,9 @@ impl FontSet {
                 let Some(bytes) = shared_file_bytes(&p) else {
                     continue;
                 };
-                let faces = ttf_parser::fonts_in_collection(bytes.as_slice()).unwrap_or(1).max(1);
+                let faces = ttf_parser::fonts_in_collection(bytes.as_slice())
+                    .unwrap_or(1)
+                    .max(1);
                 for i in 0..faces {
                     if let Ok(f) = TtfFont::from_arc(bytes.clone(), i) {
                         // ".LastResort" (macOS placeholder font) claims
@@ -876,9 +896,7 @@ mod tests {
         let font = TtfFont::from_bytes(include_bytes!("../tests/geneva.ttf")).expect("font parses");
         let plain = font.raster_for('A', 16.0).expect("glyph raster");
         assert_eq!(font.raster_cache.lock().expect("cache").0.len(), 1);
-        let shaped = font
-            .shaped_glyphs("A", false, 16.0)
-            .expect("shaped glyphs");
+        let shaped = font.shaped_glyphs("A", false, 16.0).expect("shaped glyphs");
         assert_eq!(shaped.len(), 1);
         assert_eq!(shaped[0].bmp.cov, plain.cov);
         assert_eq!(font.raster_cache.lock().expect("cache").0.len(), 1);

@@ -21,13 +21,24 @@ fn main() {
     }
     println!("target methods: {:?}", targets);
     for def in d.class_defs() {
-        let cdesc = d.type_descriptor(def.class_idx).unwrap_or_default().to_string();
-        let cd = match d.class_data(def) { Ok(c) => c, _ => continue };
+        let cdesc = d
+            .type_descriptor(def.class_idx)
+            .unwrap_or_default()
+            .to_string();
+        let cd = match d.class_data(def) {
+            Ok(c) => c,
+            _ => continue,
+        };
         for enc in cd.direct_methods.iter().chain(cd.virtual_methods.iter()) {
-            if enc.code_off == 0 { continue }
+            if enc.code_off == 0 {
+                continue;
+            }
             let m = d.method(enc.method_idx).unwrap();
             let name = d.string(m.name_idx).unwrap_or_default().to_string();
-            let code = match d.code_item(enc.code_off) { Ok(Some(c)) => c, _ => continue };
+            let code = match d.code_item(enc.code_off) {
+                Ok(Some(c)) => c,
+                _ => continue,
+            };
             let insns = decode_all(&code.insns).unwrap_or_default();
             for ins in &insns {
                 if let Some(idx) = ins.idx {

@@ -1549,7 +1549,11 @@ fn sqlite_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 )
             };
             if crate::dbg_flag("OVELO_SQLDBG") {
-                eprintln!("[sqldbg] {} thread={}", &sql[..sql.len().min(90)], vm.cur_thread);
+                eprintln!(
+                    "[sqldbg] {} thread={}",
+                    &sql[..sql.len().min(90)],
+                    vm.cur_thread
+                );
             }
             let db = conn_of(vm, this)?;
             db.borrow()
@@ -1645,15 +1649,15 @@ fn sqlite_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
         // Capacity/WAL state round-trips: guests (Room especially) read
         // back what they configured; the rollback-journal execution
         // semantics are unchanged either way under the VM mutex.
-        "getMaximumSize" => {
-            Some(Some(pseudo_get(vm, this, P_DB_MAXSIZE).unwrap_or(V::I64(0))))
+        "getMaximumSize" => Some(Some(
+            pseudo_get(vm, this, P_DB_MAXSIZE).unwrap_or(V::I64(0)),
+        )),
+        "getPageSize" => Some(Some(
+            pseudo_get(vm, this, P_DB_PAGESIZE).unwrap_or(V::I64(0)),
+        )),
+        "isReadOnly" | "isDbLockedByCurrentThread" | "isDbLockedByOtherThreads" => {
+            Some(Some(V::I32(0)))
         }
-        "getPageSize" => {
-            Some(Some(pseudo_get(vm, this, P_DB_PAGESIZE).unwrap_or(V::I64(0))))
-        }
-        "isReadOnly"
-        | "isDbLockedByCurrentThread"
-        | "isDbLockedByOtherThreads" => Some(Some(V::I32(0))),
         "isWriteAheadLoggingEnabled" => {
             Some(Some(pseudo_get(vm, this, P_DB_WAL).unwrap_or(V::I32(0))))
         }
@@ -1685,13 +1689,23 @@ fn sqlite_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
         }
         "setMaximumSize" => {
             if this != 0 {
-                pseudo_set(vm, this, P_DB_MAXSIZE, V::I64(i64v(args.get(1).copied().unwrap_or(V::I64(0)))));
+                pseudo_set(
+                    vm,
+                    this,
+                    P_DB_MAXSIZE,
+                    V::I64(i64v(args.get(1).copied().unwrap_or(V::I64(0)))),
+                );
             }
             Some(None)
         }
         "setPageSize" => {
             if this != 0 {
-                pseudo_set(vm, this, P_DB_PAGESIZE, V::I64(i64v(args.get(1).copied().unwrap_or(V::I64(0)))));
+                pseudo_set(
+                    vm,
+                    this,
+                    P_DB_PAGESIZE,
+                    V::I64(i64v(args.get(1).copied().unwrap_or(V::I64(0)))),
+                );
             }
             Some(None)
         }
@@ -1764,7 +1778,11 @@ fn stmt_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     };
     let db = conn_of(vm, h)?;
     if crate::dbg_flag("OVELO_SQLDBG") {
-        eprintln!("[sqldbg] stmt.{name} {} thread={}", &sql[..sql.len().min(90)], vm.cur_thread);
+        eprintln!(
+            "[sqldbg] stmt.{name} {} thread={}",
+            &sql[..sql.len().min(90)],
+            vm.cur_thread
+        );
     }
     Ok(match name {
         "execute" => {
@@ -2009,10 +2027,9 @@ fn cursor_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             let uri = pseudo_get(vm, h, P_CUR_QURI).and_then(|v| sv(vm, v));
             let proj: Vec<String> = match pseudo_get(vm, h, P_CUR_QPROJ) {
                 Some(V::Ref(ah)) if ah != 0 => match vm.heap.get(ah) {
-                    Some(Obj::Array { data, .. }) => data
-                        .iter()
-                        .filter_map(|v| sv(vm, *v))
-                        .collect(),
+                    Some(Obj::Array { data, .. }) => {
+                        data.iter().filter_map(|v| sv(vm, *v)).collect()
+                    }
                     _ => Vec::new(),
                 },
                 _ => Vec::new(),
@@ -2043,8 +2060,7 @@ fn cursor_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
         | "close"
         | "deactivate"
         | "registerDataSetObserver"
-        | "unregisterDataSetObserver"
- => Some(None),
+        | "unregisterDataSetObserver" => Some(None),
         "registerContentObserver" => {
             let V::Ref(h) = args.first().copied().unwrap_or(V::Ref(0)) else {
                 return Ok(Some(None));
@@ -2079,10 +2095,9 @@ fn cursor_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             Some(None)
         }
         "unregisterContentObserver" => {
-            if let (V::Ref(h), Some(&V::Ref(oh))) = (
-                args.first().copied().unwrap_or(V::Ref(0)),
-                args.get(1),
-            ) {
+            if let (V::Ref(h), Some(&V::Ref(oh))) =
+                (args.first().copied().unwrap_or(V::Ref(0)), args.get(1))
+            {
                 if let Some(V::Ref(list)) = pseudo_get(vm, h, P_CUR_OBSERVERS) {
                     if let Some(Obj::Host {
                         state: HostState::List(items),
@@ -2097,13 +2112,19 @@ fn cursor_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             Some(None)
         }
         "setNotificationUri" => {
-            if let (Some(v), V::Ref(this)) = (args.get(1).copied(), args.first().copied().unwrap_or(V::I32(0))) {
+            if let (Some(v), V::Ref(this)) = (
+                args.get(1).copied(),
+                args.first().copied().unwrap_or(V::I32(0)),
+            ) {
                 pseudo_set(vm, this, u32::MAX - 977, v);
             }
             Some(None)
         }
         "setExtras" => {
-            if let (Some(v), V::Ref(this)) = (args.get(1).copied(), args.first().copied().unwrap_or(V::I32(0))) {
+            if let (Some(v), V::Ref(this)) = (
+                args.get(1).copied(),
+                args.first().copied().unwrap_or(V::I32(0)),
+            ) {
                 pseudo_set(vm, this, u32::MAX - 978, v);
             }
             Some(None)
@@ -2540,7 +2561,9 @@ mod tests {
             methods: vec![],
         }]);
         let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
-        let h = vm.alloc_instance_raw("Landroid/database/sqlite/SQLiteDatabase;").unwrap();
+        let h = vm
+            .alloc_instance_raw("Landroid/database/sqlite/SQLiteDatabase;")
+            .unwrap();
 
         sqlite_call(&mut vm, "setMaximumSize", &[V::Ref(h), V::I64(123456)]).ok();
         match sqlite_call(&mut vm, "getMaximumSize", &[V::Ref(h)]) {
@@ -2586,7 +2609,9 @@ mod tests {
         let uri = "content://media/external/images/media";
         std::fs::write(root.join("a.jpg"), b"x").unwrap();
         let cursor = media_cursor(&mut vm, uri, &[]);
-        let V::Ref(ch) = cursor else { panic!("no cursor") };
+        let V::Ref(ch) = cursor else {
+            panic!("no cursor")
+        };
         let count = |vm: &mut Vm| match cursor_call(vm, "getCount", &[V::Ref(ch)]).ok().unwrap() {
             Some(Some(V::I32(n))) => n,
             _ => panic!("no count"),
@@ -2621,7 +2646,9 @@ mod tests {
             methods: vec![],
         }]);
         let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
-        let h = vm.alloc_instance_raw("Landroid/database/sqlite/SQLiteDatabase;").unwrap();
+        let h = vm
+            .alloc_instance_raw("Landroid/database/sqlite/SQLiteDatabase;")
+            .unwrap();
         // No connection: current version reads as 0, so a positive target
         // must answer true — the constant-false stub never did.
         match sqlite_call(&mut vm, "needUpgrade", &[V::Ref(h), V::I32(2)]) {
@@ -2633,5 +2660,4 @@ mod tests {
             _ => panic!("needUpgrade(0) at version 0 must be false"),
         }
     }
-
 }

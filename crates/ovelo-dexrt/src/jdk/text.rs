@@ -45,21 +45,23 @@ pub(crate) fn call(
         // through this surface.
         "Ljava/text/Collator;" | "Ljava/text/RuleBasedCollator;" => {
             let r = match name {
-                "getInstance" => Some(Some(host(
-                    vm,
-                    "Ljava/text/Collator;",
-                    HostState::Empty,
-                ))),
+                "getInstance" => Some(Some(host(vm, "Ljava/text/Collator;", HostState::Empty))),
                 "compare" => {
-                    let a = args.get(1).copied().and_then(|v| sv(vm, v)).unwrap_or_default();
-                    let b = args.get(2).copied().and_then(|v| sv(vm, v)).unwrap_or_default();
+                    let a = args
+                        .get(1)
+                        .copied()
+                        .and_then(|v| sv(vm, v))
+                        .unwrap_or_default();
+                    let b = args
+                        .get(2)
+                        .copied()
+                        .and_then(|v| sv(vm, v))
+                        .unwrap_or_default();
                     // Strength PRIMARY(0) approximates base-letter
                     // equality: case-insensitive ordinal comparison.
                     // Stronger levels are ordinal — exact at TERTIARY.
                     let strength = match args.first().copied() {
-                        Some(V::Ref(h)) => pseudo_get(vm, h, u32::MAX - 974)
-                            .map(i32v)
-                            .unwrap_or(2),
+                        Some(V::Ref(h)) => pseudo_get(vm, h, u32::MAX - 974).map(i32v).unwrap_or(2),
                         _ => 2,
                     };
                     let ord = if strength == 0 {
@@ -74,7 +76,11 @@ pub(crate) fn call(
                     })))
                 }
                 "getCollationKey" => {
-                    let a = args.get(1).copied().and_then(|v| sv(vm, v)).unwrap_or_default();
+                    let a = args
+                        .get(1)
+                        .copied()
+                        .and_then(|v| sv(vm, v))
+                        .unwrap_or_default();
                     Some(Some(host(
                         vm,
                         "Ljava/text/CollationKey;",
@@ -83,13 +89,23 @@ pub(crate) fn call(
                 }
                 "setStrength" => {
                     if let Some(V::Ref(h)) = args.first().copied() {
-                        pseudo_set(vm, h, u32::MAX - 974, args.get(1).copied().unwrap_or(V::I32(2)));
+                        pseudo_set(
+                            vm,
+                            h,
+                            u32::MAX - 974,
+                            args.get(1).copied().unwrap_or(V::I32(2)),
+                        );
                     }
                     Some(None)
                 }
                 "setDecomposition" => {
                     if let Some(V::Ref(h)) = args.first().copied() {
-                        pseudo_set(vm, h, u32::MAX - 975, args.get(1).copied().unwrap_or(V::I32(0)));
+                        pseudo_set(
+                            vm,
+                            h,
+                            u32::MAX - 975,
+                            args.get(1).copied().unwrap_or(V::I32(0)),
+                        );
                     }
                     Some(None)
                 }
@@ -462,7 +478,12 @@ fn layout_lines(vm: &Vm, this: u32) -> Vec<(String, f32)> {
         let mut break_w = 0f32;
         for ch in seg.chars() {
             let cw = gfx::measure_text(&ch.to_string(), size);
-            if !cur.is_empty() && cur_w + cw > maxw {
+            // The wrap test measures the candidate line as one shaped
+            // run — summing per-char advances ignores kerning pairs and
+            // overestimates the width, wrapping short words mid-word
+            // (jotdown "Trash", chompass "Today").
+            let candidate_w = gfx::measure_text(&format!("{cur}{ch}"), size);
+            if !cur.is_empty() && candidate_w > maxw {
                 if break_ix > 0 && break_ix < cur.chars().count() {
                     let mut it: Vec<char> = cur.chars().collect();
                     let rest: String = it.split_off(break_ix).iter().collect();
@@ -506,6 +527,12 @@ fn line_starts(lines: &[(String, f32)]) -> Vec<i64> {
 }
 
 fn boring_call(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &[V]) -> Option<Option<V>> {
+    // Fallback line spacing is a Layout-wide query (StaticLayout
+    // included) — modern text always uses it; answering through the
+    // BoringLayout-only gate below left StaticLayout to the stub log.
+    if name == "isFallbackLineSpacingEnabled" {
+        return Some(Some(V::I32(1)));
+    }
     // BoringLayout statics + constructor carry the real text/width —
     // everything else is the shared Layout model below.
     if class == "Landroid/text/BoringLayout;" {
@@ -960,14 +987,33 @@ mod tests {
         let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
         let h = vm.alloc_instance_raw("Ljava/text/Collator;").unwrap();
 
-        let default = call(&mut vm, "Ljava/text/Collator;", "getStrength", "()I", &[V::Ref(h)]);
+        let default = call(
+            &mut vm,
+            "Ljava/text/Collator;",
+            "getStrength",
+            "()I",
+            &[V::Ref(h)],
+        );
         match default {
             Ok(Some(Some(V::I32(2)))) => {}
             _ => panic!("default strength must be TERTIARY(2)"),
         }
 
-        call(&mut vm, "Ljava/text/Collator;", "setStrength", "(I)V", &[V::Ref(h), V::I32(0)]).ok();
-        let after = call(&mut vm, "Ljava/text/Collator;", "getStrength", "()I", &[V::Ref(h)]);
+        call(
+            &mut vm,
+            "Ljava/text/Collator;",
+            "setStrength",
+            "(I)V",
+            &[V::Ref(h), V::I32(0)],
+        )
+        .ok();
+        let after = call(
+            &mut vm,
+            "Ljava/text/Collator;",
+            "getStrength",
+            "()I",
+            &[V::Ref(h)],
+        );
         match after {
             Ok(Some(Some(V::I32(0)))) => {}
             _ => panic!("strength did not round-trip PRIMARY"),
@@ -987,7 +1033,14 @@ mod tests {
             _ => panic!("PRIMARY compare must treat case variants equal"),
         }
 
-        call(&mut vm, "Ljava/text/Collator;", "setStrength", "(I)V", &[V::Ref(h), V::I32(2)]).ok();
+        call(
+            &mut vm,
+            "Ljava/text/Collator;",
+            "setStrength",
+            "(I)V",
+            &[V::Ref(h), V::I32(2)],
+        )
+        .ok();
         let cmp2 = call(
             &mut vm,
             "Ljava/text/Collator;",
@@ -1014,19 +1067,49 @@ mod tests {
             methods: vec![],
         }]);
         let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
-        let apple = host(&mut vm, "Ljava/text/CollationKey;", HostState::StrBuf("apple".into()));
-        let banana = host(&mut vm, "Ljava/text/CollationKey;", HostState::StrBuf("banana".into()));
-        let apple2 = host(&mut vm, "Ljava/text/CollationKey;", HostState::StrBuf("apple".into()));
+        let apple = host(
+            &mut vm,
+            "Ljava/text/CollationKey;",
+            HostState::StrBuf("apple".into()),
+        );
+        let banana = host(
+            &mut vm,
+            "Ljava/text/CollationKey;",
+            HostState::StrBuf("banana".into()),
+        );
+        let apple2 = host(
+            &mut vm,
+            "Ljava/text/CollationKey;",
+            HostState::StrBuf("apple".into()),
+        );
 
-        match crate::jdk::call(&mut vm, "Ljava/text/CollationKey;", "compareTo", "(Ljava/text/CollationKey;)I", &[apple, banana]) {
+        match crate::jdk::call(
+            &mut vm,
+            "Ljava/text/CollationKey;",
+            "compareTo",
+            "(Ljava/text/CollationKey;)I",
+            &[apple, banana],
+        ) {
             Ok(Some(Some(V::I32(x)))) => assert!(x < 0, "apple < banana, got {x}"),
             _ => panic!("compareTo unresolved"),
         }
-        match crate::jdk::call(&mut vm, "Ljava/text/CollationKey;", "compareTo", "(Ljava/text/CollationKey;)I", &[banana, apple]) {
+        match crate::jdk::call(
+            &mut vm,
+            "Ljava/text/CollationKey;",
+            "compareTo",
+            "(Ljava/text/CollationKey;)I",
+            &[banana, apple],
+        ) {
             Ok(Some(Some(V::I32(x)))) => assert!(x > 0, "banana > apple"),
             _ => panic!("compareTo unresolved"),
         }
-        match crate::jdk::call(&mut vm, "Ljava/text/CollationKey;", "compareTo", "(Ljava/text/CollationKey;)I", &[apple, apple2]) {
+        match crate::jdk::call(
+            &mut vm,
+            "Ljava/text/CollationKey;",
+            "compareTo",
+            "(Ljava/text/CollationKey;)I",
+            &[apple, apple2],
+        ) {
             Ok(Some(Some(V::I32(0)))) => {}
             _ => panic!("equal keys must compare 0"),
         }
@@ -1075,5 +1158,4 @@ mod tests {
             _ => panic!("compareTo unresolved"),
         }
     }
-
 }

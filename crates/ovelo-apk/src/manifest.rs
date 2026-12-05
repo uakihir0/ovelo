@@ -694,7 +694,10 @@ pub fn parse_manifest(b: &[u8]) -> Result<ManifestInfo> {
                     .map(|n| qualify(&info.package, n));
                 if std::env::var("OVELO_MANIFESTDBG").is_ok() {
                     for a in &el.attrs {
-                        eprintln!("[manifestdbg] app-attr ns={} name={} val={:?}", a.ns, a.name, a.value);
+                        eprintln!(
+                            "[manifestdbg] app-attr ns={} name={} val={:?}",
+                            a.ns, a.name, a.value
+                        );
                     }
                 }
                 info.theme = match el.android("theme") {
@@ -748,7 +751,15 @@ pub fn parse_manifest(b: &[u8]) -> Result<ManifestInfo> {
                     component_is_activity = true;
                     component_is_receiver = false;
                     if std::env::var("OVELO_MANIFESTDBG").is_ok() {
-                        eprintln!("[manifestdbg] activity {q} theme-lookup={:?} attrs={}", el.android("theme"), el.attrs.iter().map(|a| a.name.clone()).collect::<Vec<_>>().join(","));
+                        eprintln!(
+                            "[manifestdbg] activity {q} theme-lookup={:?} attrs={}",
+                            el.android("theme"),
+                            el.attrs
+                                .iter()
+                                .map(|a| a.name.clone())
+                                .collect::<Vec<_>>()
+                                .join(",")
+                        );
                     }
                     if let Some(Value::Reference(t)) = el.android("theme") {
                         info.activity_themes.insert(q.clone(), *t);
@@ -1104,19 +1115,19 @@ mod tests {
     #[test]
     fn parses_application_and_activity_meta_data() {
         let strings = [
-            "manifest",     // 0
-            "package",      // 1
-            "com.test.app", // 2
-            "application",  // 3
-            "activity",     // 4
-            "name",         // 5
-            ".MainActivity",// 6
-            "meta-data",    // 7
-            "value",        // 8
-            "app.key",      // 9
-            "app-secret",   // 10
-            "act.key",      // 11
-            "42",           // 12 (unused literal)
+            "manifest",      // 0
+            "package",       // 1
+            "com.test.app",  // 2
+            "application",   // 3
+            "activity",      // 4
+            "name",          // 5
+            ".MainActivity", // 6
+            "meta-data",     // 7
+            "value",         // 8
+            "app.key",       // 9
+            "app-secret",    // 10
+            "act.key",       // 11
+            "42",            // 12 (unused literal)
         ];
         let mut doc = Vec::new();
         doc.extend(RES_XML_TYPE.to_le_bytes());

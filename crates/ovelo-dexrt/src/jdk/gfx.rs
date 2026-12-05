@@ -1069,10 +1069,19 @@ pub(crate) fn rec(vm: &mut Vm, canvas: V, op: CanvasOp) {
     let clip = canvas_clip_read(vm, h);
     if crate::dbg_flag("OVELO_TEXTDBG") {
         if crate::dbg_flag("OVELO_TEXTDBG") {
-            if let CanvasOp::RoundRect { paint, l, t, r, b, .. } = &op {
+            if let CanvasOp::RoundRect {
+                paint, l, t, r, b, ..
+            } = &op
+            {
                 eprintln!(
                     "[rrdbg] roundrect style={} sw={:.1} color={:08x} rect={:.0},{:.0}-{:.0},{:.0}",
-                    paint.style, paint.stroke_w, paint.argb, r - l, b - t, l, t
+                    paint.style,
+                    paint.stroke_w,
+                    paint.argb,
+                    r - l,
+                    b - t,
+                    l,
+                    t
                 );
             }
         }
@@ -1085,13 +1094,27 @@ pub(crate) fn rec(vm: &mut Vm, canvas: V, op: CanvasOp) {
     }
     if crate::dbg_flag("OVELO_OPSDBG") {
         let d = match &op {
-            CanvasOp::Text { text, paint, .. } => format!("T color={:08x} {:?}", paint.argb as u32, text.chars().take(14).collect::<String>()),
-            CanvasOp::RoundRect { l, t, r, b, paint, .. } => format!("RR ({l:.0},{t:.0},{r:.0},{b:.0}) color={:08x} style={}", paint.argb as u32, paint.style),
-            CanvasOp::Rect { l, t, r, b, paint } => format!("R ({l:.0},{t:.0},{r:.0},{b:.0}) color={:08x}", paint.argb as u32),
+            CanvasOp::Text { text, paint, .. } => format!(
+                "T color={:08x} {:?}",
+                paint.argb as u32,
+                text.chars().take(14).collect::<String>()
+            ),
+            CanvasOp::RoundRect {
+                l, t, r, b, paint, ..
+            } => format!(
+                "RR ({l:.0},{t:.0},{r:.0},{b:.0}) color={:08x} style={}",
+                paint.argb as u32, paint.style
+            ),
+            CanvasOp::Rect { l, t, r, b, paint } => format!(
+                "R ({l:.0},{t:.0},{r:.0},{b:.0}) color={:08x}",
+                paint.argb as u32
+            ),
             CanvasOp::Color { argb, .. } => format!("C {argb:08x}"),
             CanvasOp::Oval { paint, .. } => format!("O color={:08x}", paint.argb as u32),
             CanvasOp::Circle { paint, .. } => format!("O color={:08x}", paint.argb as u32),
-            CanvasOp::Path { paint, .. } => format!("P color={:08x} style={}", paint.argb as u32, paint.style),
+            CanvasOp::Path { paint, .. } => {
+                format!("P color={:08x} style={}", paint.argb as u32, paint.style)
+            }
             CanvasOp::Line { paint, .. } => format!("L color={:08x}", paint.argb as u32),
             CanvasOp::Nested { .. } => "RN".into(),
             CanvasOp::Bitmap { .. } => "B".into(),
@@ -1241,7 +1264,10 @@ fn canvas_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
         use std::sync::{Mutex, OnceLock};
         static SEEN: OnceLock<Mutex<HashSet<&'static str>>> = OnceLock::new();
         let key = format!("{name}{sig}");
-        let mut g = SEEN.get_or_init(|| Mutex::new(HashSet::new())).lock().unwrap();
+        let mut g = SEEN
+            .get_or_init(|| Mutex::new(HashSet::new()))
+            .lock()
+            .unwrap();
         if g.len() < 200 && !g.contains(key.as_str()) {
             let nm: &'static str = Box::leak(key.into_boxed_str());
             g.insert(nm);
@@ -1433,7 +1459,14 @@ fn canvas_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
                                 eat(cx, cy);
                                 eat(x, y);
                             }
-                            PathCmd::CubicTo { cx1, cy1, cx2, cy2, x, y } => {
+                            PathCmd::CubicTo {
+                                cx1,
+                                cy1,
+                                cx2,
+                                cy2,
+                                x,
+                                y,
+                            } => {
                                 eat(cx1, cy1);
                                 eat(cx2, cy2);
                                 eat(x, y);
@@ -1578,8 +1611,14 @@ fn canvas_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
                 )
             };
             if crate::dbg_flag("OVELO_TEXTDBG") {
-                let ph = match args.last() { Some(V::Ref(h)) => *h, _ => 0 };
-                eprintln!("[rrdbg] drawRoundRect paint-h{ph} style-at-call={}", p.style);
+                let ph = match args.last() {
+                    Some(V::Ref(h)) => *h,
+                    _ => 0,
+                };
+                eprintln!(
+                    "[rrdbg] drawRoundRect paint-h{ph} style-at-call={}",
+                    p.style
+                );
             }
             if crate::dbg_flag("OVELO_PAINTDBG") {
                 eprintln!(
@@ -1588,7 +1627,15 @@ fn canvas_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
                 );
             }
             if crate::dbg_flag("OVELO_OPSDBG") {
-                eprintln!("[rrpaint] canvas{:?} paint h{} color={:08x} geo=({l:.0},{t:.0},{r:.0},{b:.0})", this, match arg(args, 7) { V::Ref(x) => x, _ => 0 }, p.argb as u32);
+                eprintln!(
+                    "[rrpaint] canvas{:?} paint h{} color={:08x} geo=({l:.0},{t:.0},{r:.0},{b:.0})",
+                    this,
+                    match arg(args, 7) {
+                        V::Ref(x) => x,
+                        _ => 0,
+                    },
+                    p.argb as u32
+                );
             }
             rec(
                 vm,
@@ -1617,17 +1664,54 @@ fn canvas_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
                     flt(arg(args, 4)),
                 )
             };
-            rec(
-                vm,
-                this,
-                CanvasOp::Oval {
-                    l,
-                    t,
-                    r,
-                    b,
-                    paint: p,
-                },
-            );
+            if name == "drawArc" {
+                // (oval|l,t,r,b, startAngle, sweepAngle, useCenter, paint)
+                let rect_form = rect_edges_of(vm, arg(args, 1)).is_some();
+                let (si, ui) = if rect_form { (2, 4) } else { (5, 7) };
+                let start = flt(arg(args, si));
+                let sweep = flt(arg(args, si + 1));
+                let use_center = i32v(arg(args, ui)) != 0;
+                if sweep.abs() >= 360.0 {
+                    rec(
+                        vm,
+                        this,
+                        CanvasOp::Oval {
+                            l,
+                            t,
+                            r,
+                            b,
+                            paint: p,
+                        },
+                    );
+                } else {
+                    rec(
+                        vm,
+                        this,
+                        CanvasOp::Arc {
+                            l,
+                            t,
+                            r,
+                            b,
+                            start,
+                            sweep,
+                            use_center,
+                            paint: p,
+                        },
+                    );
+                }
+            } else {
+                rec(
+                    vm,
+                    this,
+                    CanvasOp::Oval {
+                        l,
+                        t,
+                        r,
+                        b,
+                        paint: p,
+                    },
+                );
+            }
             Some(None)
         }
         "drawCircle" => {
@@ -1736,7 +1820,12 @@ fn canvas_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
             if crate::dbg_flag("OVELO_PAINTDBG") {
                 eprintln!(
                     "[textop] {:?} xy=({:.0},{:.0}) color={:08x} style={} tsz={:.1}",
-                    text, flt(arg(args, xi)), flt(arg(args, yi)), p.argb as u32, p.style, p.text_size
+                    text,
+                    flt(arg(args, xi)),
+                    flt(arg(args, yi)),
+                    p.argb as u32,
+                    p.style,
+                    p.text_size
                 );
             }
             rec(
@@ -2125,7 +2214,11 @@ fn paint_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
             // Compose shape painted transparent black.
             if crate::dbg_flag("OVELO_PAINTDBG") {
                 if let V::I64(x) = arg(args, 1) {
-                    eprintln!("[setcolraw] h{h} raw={x:016x} hi={:08x} lo={:08x}", (x as u64) >> 32, x as u64 & 0xffff_ffff);
+                    eprintln!(
+                        "[setcolraw] h{h} raw={x:016x} hi={:08x} lo={:08x}",
+                        (x as u64) >> 32,
+                        x as u64 & 0xffff_ffff
+                    );
                 }
             }
             let c = match arg(args, 1) {
@@ -2178,7 +2271,16 @@ fn paint_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
         }
         "setStyle" => {
             if crate::dbg_flag("OVELO_TEXTDBG") {
-                eprintln!("[styledbg] setStyle h{} enum={:?}", args.first().map(|v| match v { V::Ref(h) => *h, _ => 0 }).unwrap_or(0), enum_name(vm, arg(args, 1)));
+                eprintln!(
+                    "[styledbg] setStyle h{} enum={:?}",
+                    args.first()
+                        .map(|v| match v {
+                            V::Ref(h) => *h,
+                            _ => 0,
+                        })
+                        .unwrap_or(0),
+                    enum_name(vm, arg(args, 1))
+                );
             }
             let st = match enum_name(vm, arg(args, 1)).as_deref() {
                 Some("STROKE") => 1,
@@ -2607,15 +2709,11 @@ fn paint_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
         "getLetterSpacing" => Some(Some(pseudo_get(vm, h, PK_LETTER).unwrap_or(V::F32(0.0)))),
         "isAntiAlias" => Some(Some(pseudo_get(vm, h, PK_ANTIALIAS).unwrap_or(V::I32(1)))),
         "isDither" => Some(Some(pseudo_get(vm, h, PK_DITHER).unwrap_or(V::I32(0)))),
-        "isFilterBitmap" => {
-            Some(Some(pseudo_get(vm, h, PK_FILTERBITMAP).unwrap_or(V::I32(0))))
-        }
-        "isLinearText" => {
-            Some(Some(pseudo_get(vm, h, PK_LINEARTEXT).unwrap_or(V::I32(0))))
-        }
-        "isSubpixelText" => {
-            Some(Some(pseudo_get(vm, h, PK_SUBPIXEL).unwrap_or(V::I32(0))))
-        }
+        "isFilterBitmap" => Some(Some(
+            pseudo_get(vm, h, PK_FILTERBITMAP).unwrap_or(V::I32(0)),
+        )),
+        "isLinearText" => Some(Some(pseudo_get(vm, h, PK_LINEARTEXT).unwrap_or(V::I32(0)))),
+        "isSubpixelText" => Some(Some(pseudo_get(vm, h, PK_SUBPIXEL).unwrap_or(V::I32(0)))),
         "isUnderlineText" => Some(Some(pseudo_get(vm, h, PK_UNDERLINE).unwrap_or(V::I32(0)))),
         "isStrikeThruText" => Some(Some(pseudo_get(vm, h, PK_STRIKETHRU).unwrap_or(V::I32(0)))),
         "isFakeBoldText" => Some(Some(pseudo_get(vm, h, PK_BOLD).unwrap_or(V::I32(0)))),
@@ -2905,7 +3003,7 @@ fn mat_read(vm: &Vm, h: u32) -> [f32; 6] {
     m
 }
 
-fn mat_write(vm: &mut Vm, h: u32, m: [f32; 6]) {
+pub(crate) fn mat_write(vm: &mut Vm, h: u32, m: [f32; 6]) {
     // Matrices are drawing implementation state, not view hierarchy
     // state; dirtying view_gen for every scale/translate makes Compose
     // rematerialize the tree continuously.
@@ -3070,6 +3168,14 @@ fn colorfilter_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>
         }
         _ => return Ok(None),
     })
+}
+
+pub(crate) fn host_matrix(vm: &mut Vm) -> V {
+    let m = host(vm, "Landroid/graphics/Matrix;", HostState::Empty);
+    if let V::Ref(h) = m {
+        mat_write(vm, h, [1.0, 0.0, 0.0, 0.0, 1.0, 0.0]);
+    }
+    m
 }
 
 fn matrix_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Option<V>>> {
@@ -3506,7 +3612,9 @@ fn path_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 if let Some(V::Ref(rh)) = args.get(1).copied() {
                     if let Some(f) = vm.field_index_of("Landroid/graphics/RectF;", nm) {
                         let g = vm.canon_field(f);
-                        if let Some(Obj::Instance { fields, .. } | Obj::Host { fields, .. }) = vm.heap.get(rh) {
+                        if let Some(Obj::Instance { fields, .. } | Obj::Host { fields, .. }) =
+                            vm.heap.get(rh)
+                        {
                             if let Some(v) = fields.get(&g) {
                                 return flt(*v);
                             }
@@ -3552,30 +3660,57 @@ fn path_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                     rxs[c] = rxs[c].min(cw / 2.0).max(0.0);
                     rys[c] = rys[c].min(ch / 2.0).max(0.0);
                 }
-                cmds.push(PathCmd::MoveTo { x: l + rxs[0], y: t });
-                cmds.push(PathCmd::LineTo { x: r - rxs[1], y: t });
-                cmds.push(PathCmd::CubicTo {
-                    cx1: r - rxs[1] + K * rxs[1], cy1: t,
-                    cx2: r, cy2: t + rys[1] - K * rys[1],
-                    x: r, y: t + rys[1],
+                cmds.push(PathCmd::MoveTo {
+                    x: l + rxs[0],
+                    y: t,
                 });
-                cmds.push(PathCmd::LineTo { x: r, y: b - rys[2] });
-                cmds.push(PathCmd::CubicTo {
-                    cx1: r, cy1: b - rys[2] + K * rys[2],
-                    cx2: r - rxs[2] + K * rxs[2], cy2: b,
-                    x: r - rxs[2], y: b,
+                cmds.push(PathCmd::LineTo {
+                    x: r - rxs[1],
+                    y: t,
                 });
-                cmds.push(PathCmd::LineTo { x: l + rxs[3], y: b });
                 cmds.push(PathCmd::CubicTo {
-                    cx1: l + rxs[3] - K * rxs[3], cy1: b,
-                    cx2: l, cy2: b - rys[3] + K * rys[3],
-                    x: l, y: b - rys[3],
+                    cx1: r - rxs[1] + K * rxs[1],
+                    cy1: t,
+                    cx2: r,
+                    cy2: t + rys[1] - K * rys[1],
+                    x: r,
+                    y: t + rys[1],
                 });
-                cmds.push(PathCmd::LineTo { x: l, y: t + rys[0] });
+                cmds.push(PathCmd::LineTo {
+                    x: r,
+                    y: b - rys[2],
+                });
                 cmds.push(PathCmd::CubicTo {
-                    cx1: l, cy1: t + rys[0] - K * rys[0],
-                    cx2: l + rxs[0] - K * rxs[0], cy2: t,
-                    x: l + rxs[0], y: t,
+                    cx1: r,
+                    cy1: b - rys[2] + K * rys[2],
+                    cx2: r - rxs[2] + K * rxs[2],
+                    cy2: b,
+                    x: r - rxs[2],
+                    y: b,
+                });
+                cmds.push(PathCmd::LineTo {
+                    x: l + rxs[3],
+                    y: b,
+                });
+                cmds.push(PathCmd::CubicTo {
+                    cx1: l + rxs[3] - K * rxs[3],
+                    cy1: b,
+                    cx2: l,
+                    cy2: b - rys[3] + K * rys[3],
+                    x: l,
+                    y: b - rys[3],
+                });
+                cmds.push(PathCmd::LineTo {
+                    x: l,
+                    y: t + rys[0],
+                });
+                cmds.push(PathCmd::CubicTo {
+                    cx1: l,
+                    cy1: t + rys[0] - K * rys[0],
+                    cx2: l + rxs[0] - K * rxs[0],
+                    cy2: t,
+                    x: l + rxs[0],
+                    y: t,
                 });
                 cmds.push(PathCmd::Close);
             });
@@ -4618,9 +4753,7 @@ fn node_tree_dump(vm: &mut Vm, node: u32, depth: usize, px: i64, py: i64) {
                         eprintln!("[nodedump]   layoutDelegate.{nm} = {v:?}");
                         if nm.ends_with(".measurePassDelegate") {
                             if let V::Ref(mp) = v {
-                                if let Some(Obj::Instance { fields: mf, .. }) =
-                                    vm.heap.get(*mp)
-                                {
+                                if let Some(Obj::Instance { fields: mf, .. }) = vm.heap.get(*mp) {
                                     let mut me: Vec<(u64, V)> =
                                         mf.iter().map(|(k, v)| (*k, *v)).collect();
                                     me.sort_by_key(|(k, _)| *k);
@@ -4761,11 +4894,8 @@ fn node_tree_dump(vm: &mut Vm, node: u32, depth: usize, px: i64, py: i64) {
                         }
                         if let Some(Obj::Instance { fields: mf, .. }) = vm.heap.get(cur) {
                             let mc = super::class_of(vm, V::Ref(cur));
-                            let mc_short = mc
-                                .rsplit('/')
-                                .next()
-                                .unwrap_or(&mc)
-                                .trim_end_matches(';');
+                            let mc_short =
+                                mc.rsplit('/').next().unwrap_or(&mc).trim_end_matches(';');
                             let mut ks = None;
                             let mut ag = None;
                             let mut next = 0u32;
@@ -4785,9 +4915,7 @@ fn node_tree_dump(vm: &mut Vm, node: u32, depth: usize, px: i64, py: i64) {
                                     }
                                 }
                             }
-                            chain_desc.push_str(&format!(
-                                " {mc_short}(ks={ks:?},ag={ag:?})"
-                            ));
+                            chain_desc.push_str(&format!(" {mc_short}(ks={ks:?},ag={ag:?})"));
                             if next == cur {
                                 break;
                             }
@@ -5491,19 +5619,51 @@ mod tests {
             ("setElegantTextHeight", "isElegantTextHeight"),
         ] {
             // Android default is false for all five.
-            let before = call(&mut vm, "Landroid/graphics/Paint;", getter, "()Z", &[V::Ref(h)]);
+            let before = call(
+                &mut vm,
+                "Landroid/graphics/Paint;",
+                getter,
+                "()Z",
+                &[V::Ref(h)],
+            );
             match before {
                 Ok(Some(Some(V::I32(0)))) => {}
                 _ => panic!("{getter} default not false"),
             }
-            call(&mut vm, "Landroid/graphics/Paint;", setter, "(Z)V", &[V::Ref(h), V::I32(1)]).ok();
-            let after = call(&mut vm, "Landroid/graphics/Paint;", getter, "()Z", &[V::Ref(h)]);
+            call(
+                &mut vm,
+                "Landroid/graphics/Paint;",
+                setter,
+                "(Z)V",
+                &[V::Ref(h), V::I32(1)],
+            )
+            .ok();
+            let after = call(
+                &mut vm,
+                "Landroid/graphics/Paint;",
+                getter,
+                "()Z",
+                &[V::Ref(h)],
+            );
             match after {
                 Ok(Some(Some(V::I32(1)))) => {}
                 _ => panic!("{getter} did not round-trip true"),
             }
-            call(&mut vm, "Landroid/graphics/Paint;", setter, "(Z)V", &[V::Ref(h), V::I32(0)]).ok();
-            let off = call(&mut vm, "Landroid/graphics/Paint;", getter, "()Z", &[V::Ref(h)]);
+            call(
+                &mut vm,
+                "Landroid/graphics/Paint;",
+                setter,
+                "(Z)V",
+                &[V::Ref(h), V::I32(0)],
+            )
+            .ok();
+            let off = call(
+                &mut vm,
+                "Landroid/graphics/Paint;",
+                getter,
+                "()Z",
+                &[V::Ref(h)],
+            );
             match off {
                 Ok(Some(Some(V::I32(0)))) => {}
                 _ => panic!("{getter} did not round-trip false"),
@@ -5525,7 +5685,13 @@ mod tests {
         let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
         let h = vm.alloc_instance_raw("Landroid/graphics/Paint;").unwrap();
         // Defaults: BUTT cap / MITER join — non-null enum objects.
-        let cap = call(&mut vm, "Landroid/graphics/Paint;", "getStrokeCap", "()Landroid/graphics/Paint$Cap;", &[V::Ref(h)]);
+        let cap = call(
+            &mut vm,
+            "Landroid/graphics/Paint;",
+            "getStrokeCap",
+            "()Landroid/graphics/Paint$Cap;",
+            &[V::Ref(h)],
+        );
         match cap {
             Ok(Some(Some(V::Ref(x)))) => assert!(x != 0, "default cap is a real enum object"),
             _ => panic!("unexpected getStrokeCap result"),
@@ -5541,7 +5707,13 @@ mod tests {
             &[V::Ref(h), V::Ref(marker)],
         )
         .ok();
-        let got = call(&mut vm, "Landroid/graphics/Paint;", "getStrokeCap", "()Landroid/graphics/Paint$Cap;", &[V::Ref(h)]);
+        let got = call(
+            &mut vm,
+            "Landroid/graphics/Paint;",
+            "getStrokeCap",
+            "()Landroid/graphics/Paint$Cap;",
+            &[V::Ref(h)],
+        );
         match got {
             Ok(Some(Some(V::Ref(x)))) => assert_eq!(x, marker, "cap round-trips identically"),
             _ => panic!("unexpected round-trip result"),
@@ -5555,7 +5727,13 @@ mod tests {
             &[V::Ref(h), V::Ref(jmarker)],
         )
         .ok();
-        let gotj = call(&mut vm, "Landroid/graphics/Paint;", "getStrokeJoin", "()Landroid/graphics/Paint$Join;", &[V::Ref(h)]);
+        let gotj = call(
+            &mut vm,
+            "Landroid/graphics/Paint;",
+            "getStrokeJoin",
+            "()Landroid/graphics/Paint$Join;",
+            &[V::Ref(h)],
+        );
         match gotj {
             Ok(Some(Some(V::Ref(x)))) => assert_eq!(x, jmarker, "join round-trips identically"),
             _ => panic!("unexpected join round-trip"),

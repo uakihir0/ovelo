@@ -623,6 +623,27 @@ pub enum CanvasOp {
         /// `RenderNode` heap handle.
         node: u32,
     },
+    /// `drawArc` — a partial oval sweep. `start`/`sweep` are degrees
+    /// clockwise from 3 o'clock (AOSP canvas convention); `use_center`
+    /// closes the arc through the center (pie) instead of the chord.
+    Arc {
+        /// Left edge.
+        l: f32,
+        /// Top edge.
+        t: f32,
+        /// Right edge.
+        r: f32,
+        /// Bottom edge.
+        b: f32,
+        /// Start angle degrees.
+        start: f32,
+        /// Sweep degrees.
+        sweep: f32,
+        /// Pie vs chord.
+        use_center: bool,
+        /// Paint at call time.
+        paint: PaintState,
+    },
 }
 
 /// Parsed JSON value for `android.util.JsonReader`.
@@ -852,6 +873,42 @@ impl Heap {
         }
         self.objs.push(Some(o));
         self.objs.len() as u32
+    }
+
+    /// Coarse live-slot/byte histogram for memory diagnostics. Bytes are
+    /// estimates of the dominant payload, not full allocator overhead.
+    pub fn kind_stats(&self) -> Vec<(String, usize, usize)> {
+        let mut out: HashMap<String, (usize, usize)> = HashMap::new();
+        let mut add = |k: String, bytes: usize| {
+            let e = out.entry(k).or_default();
+            e.0 += 1;
+            e.1 += bytes;
+        };
+        for slot in &self.objs {
+            match slot {
+                Some(Obj::Instance { class_idx, fields }) => add(
+                    format!("instance:{class_idx}"),
+                    fields.len() * (std::mem::size_of::<(u64, V)>() + 24),
+                ),
+                Some(Obj::Array { elem, data }) => add(
+                    format!("array:{elem}"),
+                    data.len() * std::mem::size_of::<V>(),
+                ),
+                Some(Obj::Str(s)) => add("str".into(), s.len()),
+                Some(Obj::Class { .. }) => add("class".into(), 32),
+                Some(Obj::Throwable { descriptor, detail }) => {
+                    add(format!("throw:{descriptor}"), detail.len())
+                }
+                Some(Obj::Host { desc, fields, .. }) => add(
+                    format!("host:{desc}"),
+                    fields.len() * (std::mem::size_of::<(u64, V)>() + 24),
+                ),
+                None => {}
+            }
+        }
+        let mut v: Vec<_> = out.into_iter().map(|(k, (n, b))| (k, n, b)).collect();
+        v.sort_by_key(|(_, _, b)| std::cmp::Reverse(*b));
+        v
     }
 
     /// Number of slots ever allocated (live + free).

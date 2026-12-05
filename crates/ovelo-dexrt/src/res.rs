@@ -195,10 +195,13 @@ impl ApkResources {
         let mut pend_plurals: HashMap<u32, (i64, Vec<(String, EntryValue)>)> = HashMap::new();
         let parsed = parse_arsc(&arsc);
         if std::env::var("OVELO_RESDEBUG").is_ok() {
-            eprintln!("[resdebug] parse: {}", match &parsed {
-                Ok(v) => format!("{} pkgs", v.len()),
-                Err(e) => format!("ERR {e:?}"),
-            });
+            eprintln!(
+                "[resdebug] parse: {}",
+                match &parsed {
+                    Ok(v) => format!("{} pkgs", v.len()),
+                    Err(e) => format!("ERR {e:?}"),
+                }
+            );
         }
         let pkgs = parsed.ok()?;
         if std::env::var("OVELO_RESDEBUG").is_ok() {
@@ -213,8 +216,15 @@ impl ApkResources {
                 for t in &pkg.types {
                     if t.name == "dimen" {
                         for e in &t.entries {
-                            if (0x7f070020..=0x7f070040).contains(&e.res_id) && e.config == "default" {
-                                eprintln!("[resdebug] dimen {:#x} name={} val={:?}", e.res_id, e.key, e.value.as_ref().map(|v| (v.data_type, v.data)));
+                            if (0x7f070020..=0x7f070040).contains(&e.res_id)
+                                && e.config == "default"
+                            {
+                                eprintln!(
+                                    "[resdebug] dimen {:#x} name={} val={:?}",
+                                    e.res_id,
+                                    e.key,
+                                    e.value.as_ref().map(|v| (v.data_type, v.data))
+                                );
                             }
                         }
                     }
@@ -228,7 +238,12 @@ impl ApkResources {
             for t in &pkg.types {
                 for e in &t.entries {
                     if std::env::var("OVELO_RESDEBUG").is_ok() && e.res_id == 0x7f070033 {
-                        eprintln!("[resdebug] 0x7f070033 cfg={} value={} parent={:#x}", e.config, e.value.is_some(), e.parent);
+                        eprintln!(
+                            "[resdebug] 0x7f070033 cfg={} value={} parent={:#x}",
+                            e.config,
+                            e.value.is_some(),
+                            e.parent
+                        );
                     }
                     res.type_names
                         .entry(e.res_id)
@@ -395,9 +410,27 @@ impl ApkResources {
         }
         for (k, (r, (p, items))) in pend_styles {
             let s = res.styles.entry(k).or_default();
+            // Merge per-item instead of wholesale replacement: Android
+            // resolves each style item against the best-matching config
+            // independently, so a qualified config only overrides the
+            // items it actually redefines — everything else falls back
+            // to the default config's entry. A wholesale swap (the old
+            // behavior) dropped every default-config item whenever any
+            // qualified config existed, gutting appcompat/material
+            // theme chains (their attrs live split across values/ and
+            // values-v21+ dirs) and cascading into "Attribute not
+            // found" crashes all over support-library widgets.
             if r > 0 || (s.parent == 0 && s.items.is_empty()) {
-                s.parent = p;
-                s.items = items;
+                if p != 0 {
+                    s.parent = p;
+                }
+                for (key, v) in items {
+                    if let Some(slot) = s.items.iter_mut().find(|(k2, _)| *k2 == key) {
+                        slot.1 = v;
+                    } else {
+                        s.items.push((key, v));
+                    }
+                }
             }
         }
         for (k, (r, v)) in pend_plurals {
@@ -607,6 +640,17 @@ impl ApkResources {
         None
     }
 
+    /// Direct item lookup in exactly `style_id` (no parent walk) —
+    /// debugging/probe use.
+    pub fn style_item_direct(&self, style_id: u32, attr_id: u32) -> Option<&EntryValue> {
+        self.styles
+            .get(&style_id)?
+            .items
+            .iter()
+            .find(|(k, _)| *k == attr_id)
+            .map(|(_, v)| v)
+    }
+
     /// Parent style res_id, for debugging resolution chains.
     pub fn style_parent(&self, style_id: u32) -> Option<u32> {
         self.styles.get(&style_id).map(|s| s.parent)
@@ -705,10 +749,17 @@ impl ApkResources {
         let xml = self.read(self.layout_path(res_id)?)?;
         let r = parse_axml(&xml);
         if std::env::var("OVELO_AXMLDBG").is_ok() {
-            eprintln!("[axmldbg] layout {res_id:#x} -> {}", match &r {
-                Ok(e) => format!("{} elems root={}", e.len(), e.first().map(|x| x.name.as_str()).unwrap_or("?")),
-                Err(e) => format!("ERR {e}"),
-            });
+            eprintln!(
+                "[axmldbg] layout {res_id:#x} -> {}",
+                match &r {
+                    Ok(e) => format!(
+                        "{} elems root={}",
+                        e.len(),
+                        e.first().map(|x| x.name.as_str()).unwrap_or("?")
+                    ),
+                    Err(e) => format!("ERR {e}"),
+                }
+            );
         }
         r.ok()
     }
@@ -958,5 +1009,4 @@ pub fn framework_color(res_id: u32) -> Option<u32> {
         0x010600d1 => Some(0xff000000), // system_error_1000
         _ => None,
     }
-
 }

@@ -449,14 +449,19 @@ pub(crate) fn call(
             }
             // bitLength of the magnitude (excludes sign) — zero for zero.
             "bitLength" => {
-                let bl = match bi_parts(vm, match this { V::Ref(h) => h, _ => 0 }) {
+                let bl = match bi_parts(
+                    vm,
+                    match this {
+                        V::Ref(h) => h,
+                        _ => 0,
+                    },
+                ) {
                     Some((sign, mag)) if sign != 0 => {
                         let mag = trim_mag(mag);
                         if mag.is_empty() {
                             0
                         } else {
-                            (mag.len() - 1) as i32 * 8
-                                + (8 - mag[0].leading_zeros() as i32)
+                            (mag.len() - 1) as i32 * 8 + (8 - mag[0].leading_zeros() as i32)
                         }
                     }
                     _ => 0,
@@ -560,23 +565,41 @@ pub(crate) fn call(
                 };
                 Some(Some(jdynstr(vm, &text)))
             }
-            "add" | "subtract" | "multiply" | "divide" | "remainder" | "gcd" | "pow"
-            | "min" | "max" | "and" | "or" | "xor" | "andNot" | "mod" | "modPow" => {
+            "add" | "subtract" | "multiply" | "divide" | "remainder" | "gcd" | "pow" | "min"
+            | "max" | "and" | "or" | "xor" | "andNot" | "mod" | "modPow" => {
                 let a = bi_to_big(vm, h_of(args[0])).unwrap_or_default();
-                let b = args.get(1).map(|v| bi_to_big(vm, h_of(*v)).unwrap_or_default()).unwrap_or_default();
+                let b = args
+                    .get(1)
+                    .map(|v| bi_to_big(vm, h_of(*v)).unwrap_or_default())
+                    .unwrap_or_default();
                 use num_bigint::BigInt;
                 let out = match name {
                     "add" => a + b,
                     "subtract" => a - b,
                     "multiply" => a * b,
-                    "divide" => if b == BigInt::default() { return Err(vm.throw_builtin("Ljava/lang/ArithmeticException;", "/ by zero")); } else { a / b },
+                    "divide" => {
+                        if b == BigInt::default() {
+                            return Err(
+                                vm.throw_builtin("Ljava/lang/ArithmeticException;", "/ by zero")
+                            );
+                        } else {
+                            a / b
+                        }
+                    }
                     "remainder" => a % b.clone(),
                     "mod" => {
                         if b.sign() == num_bigint::Sign::Minus || b == BigInt::default() {
-                            return Err(vm.throw_builtin("Ljava/lang/ArithmeticException;", "modulus not positive"));
+                            return Err(vm.throw_builtin(
+                                "Ljava/lang/ArithmeticException;",
+                                "modulus not positive",
+                            ));
                         }
                         let r = a.clone() % b.clone();
-                        if r.sign() == num_bigint::Sign::Minus { r + b } else { r }
+                        if r.sign() == num_bigint::Sign::Minus {
+                            r + b
+                        } else {
+                            r
+                        }
                     }
                     "gcd" => num_integer::Integer::gcd(&a, &b),
                     "pow" => {
@@ -585,9 +608,15 @@ pub(crate) fn call(
                     }
                     "modPow" => {
                         // modPow(exponent, modulus) — three args
-                        let m = args.get(2).map(|v| bi_to_big(vm, h_of(*v)).unwrap_or_default()).unwrap_or_default();
+                        let m = args
+                            .get(2)
+                            .map(|v| bi_to_big(vm, h_of(*v)).unwrap_or_default())
+                            .unwrap_or_default();
                         if m == BigInt::default() {
-                            return Err(vm.throw_builtin("Ljava/lang/ArithmeticException;", "modulus not positive"));
+                            return Err(vm.throw_builtin(
+                                "Ljava/lang/ArithmeticException;",
+                                "modulus not positive",
+                            ));
                         }
                         a.modpow(&b, &m)
                     }
@@ -614,27 +643,38 @@ pub(crate) fn call(
                 let a = bi_to_big(vm, h_of(args[0])).unwrap_or_default();
                 let n = args.get(1).map(|v| i64v(*v)).unwrap_or(0);
                 let sh = n.unsigned_abs() as usize;
-                let out = if (name == "shiftLeft") == (n >= 0) { a << sh } else { a >> sh };
+                let out = if (name == "shiftLeft") == (n >= 0) {
+                    a << sh
+                } else {
+                    a >> sh
+                };
                 Some(Some(big_to_bi(vm, out)))
             }
             "compareTo" => {
                 let a = bi_to_big(vm, h_of(args[0])).unwrap_or_default();
-                let b = args.get(1).map(|v| bi_to_big(vm, h_of(*v)).unwrap_or_default()).unwrap_or_default();
+                let b = args
+                    .get(1)
+                    .map(|v| bi_to_big(vm, h_of(*v)).unwrap_or_default())
+                    .unwrap_or_default();
                 let r = match a.cmp(&b) {
                     std::cmp::Ordering::Less => -1,
                     std::cmp::Ordering::Equal => 0,
                     std::cmp::Ordering::Greater => 1,
                 };
                 if crate::dbg_flag("OVELO_MATHDBG") {
-                    eprintln!("[mathdbg] compareTo h{} vs {:?} -> {r}", h_of(args[0]), args.get(1));
+                    eprintln!(
+                        "[mathdbg] compareTo h{} vs {:?} -> {r}",
+                        h_of(args[0]),
+                        args.get(1)
+                    );
                 }
                 Some(Some(V::I32(r)))
             }
             "equals" => {
                 let eq = match args.get(1) {
-                    Some(V::Ref(bh)) if *bh != 0 => {
-                        bi_to_big(vm, h_of(args[0])).zip(bi_to_big(vm, *bh)).is_some_and(|(a, b)| a == b)
-                    }
+                    Some(V::Ref(bh)) if *bh != 0 => bi_to_big(vm, h_of(args[0]))
+                        .zip(bi_to_big(vm, *bh))
+                        .is_some_and(|(a, b)| a == b),
                     _ => false,
                 };
                 Some(Some(V::I32(eq as i32)))
@@ -655,7 +695,11 @@ pub(crate) fn call(
                 let parts = bi_parts(vm, h_of(args[0]));
                 let (sign, _) = parts.clone().unwrap_or((0, Vec::new()));
                 if crate::dbg_flag("OVELO_MATHDBG") {
-                    eprintln!("[mathdbg] signum h{} -> {sign} (parts={})", h_of(args[0]), parts.is_some());
+                    eprintln!(
+                        "[mathdbg] signum h{} -> {sign} (parts={})",
+                        h_of(args[0]),
+                        parts.is_some()
+                    );
                 }
                 Some(Some(V::I32(sign)))
             }
@@ -689,14 +733,20 @@ pub(crate) fn call(
                     if b.first().is_some_and(|x| x & 0x80 != 0) {
                         b.insert(0, 0);
                     }
-                    if b.is_empty() { vec![0] } else { b }
+                    if b.is_empty() {
+                        vec![0]
+                    } else {
+                        b
+                    }
                 } else {
                     // two's complement of the magnitude
                     let mut b: Vec<u8> = mag.iter().map(|x| !x).collect();
                     for x in b.iter_mut().rev() {
                         let (nv, c) = x.overflowing_add(1);
                         *x = nv;
-                        if !c { break }
+                        if !c {
+                            break;
+                        }
                     }
                     if b.first().is_some_and(|x| x & 0x80 == 0) {
                         b.insert(0, 0xff);
@@ -764,8 +814,15 @@ pub(crate) fn call(
     Ok(match name {
         "<init>" => {
             if let V::Ref(h) = this {
-                let f = args.get(1).copied().map(|v| num(vm, v)).unwrap_or(0.0);
-                set_bd(vm, h, apply_mc(vm, args, f));
+                if let Some(s) = args.get(1).copied().and_then(|v| value_string(vm, v)) {
+                    let Ok(f) = s.trim().parse::<f64>() else {
+                        return Err(vm.throw_builtin("Ljava/lang/NumberFormatException;", &s));
+                    };
+                    set_bd(vm, h, apply_mc(vm, args, f));
+                } else {
+                    let f = args.get(1).copied().map(|v| num(vm, v)).unwrap_or(0.0);
+                    set_bd(vm, h, apply_mc(vm, args, f));
+                }
             }
             Some(None)
         }
@@ -921,15 +978,33 @@ mod tests {
     }
 
     fn bi(vm: &mut Vm, val: i64) -> V {
-        uc(call(vm, "Ljava/math/BigInteger;", "valueOf", "(J)Ljava/math/BigInteger;", &[V::I64(val)]))
+        uc(call(
+            vm,
+            "Ljava/math/BigInteger;",
+            "valueOf",
+            "(J)Ljava/math/BigInteger;",
+            &[V::I64(val)],
+        ))
     }
 
     fn biop(vm: &mut Vm, name: &str, a: V, b: V) -> V {
-        uc(call(vm, "Ljava/math/BigInteger;", name, "(Ljava/math/BigInteger;)Ljava/math/BigInteger;", &[a, b]))
+        uc(call(
+            vm,
+            "Ljava/math/BigInteger;",
+            name,
+            "(Ljava/math/BigInteger;)Ljava/math/BigInteger;",
+            &[a, b],
+        ))
     }
 
     fn cmp(vm: &mut Vm, a: V, b: V) -> i32 {
-        match uc(call(vm, "Ljava/math/BigInteger;", "compareTo", "(Ljava/math/BigInteger;)I", &[a, b])) {
+        match uc(call(
+            vm,
+            "Ljava/math/BigInteger;",
+            "compareTo",
+            "(Ljava/math/BigInteger;)I",
+            &[a, b],
+        )) {
             V::I32(i) => i,
             other => panic!("expected I32, got {other:?}"),
         }
@@ -999,8 +1074,20 @@ mod tests {
     fn bigint_shift_roundtrip_and_bitlength() {
         let mut vm = mkvm();
         let one = bi(&mut vm, 1);
-        let sh = uc(call(&mut vm, "Ljava/math/BigInteger;", "shiftLeft", "(I)Ljava/math/BigInteger;", &[one, V::I32(192)]));
-        let back = uc(call(&mut vm, "Ljava/math/BigInteger;", "shiftRight", "(I)Ljava/math/BigInteger;", &[sh, V::I32(192)]));
+        let sh = uc(call(
+            &mut vm,
+            "Ljava/math/BigInteger;",
+            "shiftLeft",
+            "(I)Ljava/math/BigInteger;",
+            &[one, V::I32(192)],
+        ));
+        let back = uc(call(
+            &mut vm,
+            "Ljava/math/BigInteger;",
+            "shiftRight",
+            "(I)Ljava/math/BigInteger;",
+            &[sh, V::I32(192)],
+        ));
         assert_eq!(cmp(&mut vm, back, one), 0);
         // bitLength(2^192) == 193 — the BC reduction loop terminator.
         assert_eq!(int1(&mut vm, "bitLength", sh), 193);
@@ -1014,8 +1101,20 @@ mod tests {
         // primitives BC depends on terminate with correct values.
         let mut vm = mkvm();
         let one = bi(&mut vm, 1);
-        let two64 = uc(call(&mut vm, "Ljava/math/BigInteger;", "shiftLeft", "(I)Ljava/math/BigInteger;", &[one, V::I32(64)]));
-        let two192 = uc(call(&mut vm, "Ljava/math/BigInteger;", "shiftLeft", "(I)Ljava/math/BigInteger;", &[one, V::I32(192)]));
+        let two64 = uc(call(
+            &mut vm,
+            "Ljava/math/BigInteger;",
+            "shiftLeft",
+            "(I)Ljava/math/BigInteger;",
+            &[one, V::I32(64)],
+        ));
+        let two192 = uc(call(
+            &mut vm,
+            "Ljava/math/BigInteger;",
+            "shiftLeft",
+            "(I)Ljava/math/BigInteger;",
+            &[one, V::I32(192)],
+        ));
         // q = 2^192 - 2^64 - 1
         let inner = biop(&mut vm, "subtract", two192, two64);
         let q = biop(&mut vm, "subtract", inner, one);

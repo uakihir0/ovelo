@@ -163,7 +163,10 @@ impl HostWindow {
     /// convert physical surface pixels into the logical coordinate space
     /// the dex measure/layout pass shares with input hit-testing.
     pub fn scale_factor(&self) -> f64 {
-        self.window.as_ref().map(|w| w.scale_factor()).unwrap_or(1.0)
+        self.window
+            .as_ref()
+            .map(|w| w.scale_factor())
+            .unwrap_or(1.0)
     }
 
     /// The window's logical size (points) — the coordinate space input

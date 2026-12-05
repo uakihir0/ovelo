@@ -533,7 +533,11 @@ fn verify_dexes(
         out.push(DexReport {
             name: d.clone(),
             ok: r.is_ok(),
-            cause: r.as_ref().err().map(|e| e.cause().to_string()).unwrap_or_default(),
+            cause: r
+                .as_ref()
+                .err()
+                .map(|e| e.cause().to_string())
+                .unwrap_or_default(),
         });
         if let Ok(f) = r {
             parsed.push((d.clone(), f));
@@ -541,7 +545,6 @@ fn verify_dexes(
     }
     Ok((out, parsed))
 }
-
 
 /// Disassemble the methods of `class` (descriptor like
 /// `Lpkg/Foo;`) in the APK's dexes — debugging aid for guest crashes.
@@ -2166,9 +2169,16 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                 v.apk_res = ovelo_dexrt::res::ApkResources::open(bytes.clone()).map(Box::new);
                 if std::env::var_os("OVELO_RESDBG").is_some() {
                     if let Some(res) = v.apk_res.as_ref() {
-                        for (aname, aattr) in [("windowNoTitle", 0x01010056u32), ("windowActionBar", 0x010102cd)] {
+                        for (aname, aattr) in [
+                            ("windowNoTitle", 0x01010056u32),
+                            ("windowActionBar", 0x010102cd),
+                        ] {
                             let hit = res.style_item(v.theme_id, aattr);
-                            eprintln!("[resdbg] theme={:#x} {aname} = {:?}", v.theme_id, hit.map(|e| (e.data_type, e.data)));
+                            eprintln!(
+                                "[resdbg] theme={:#x} {aname} = {:?}",
+                                v.theme_id,
+                                hit.map(|e| (e.data_type, e.data))
+                            );
                         }
                     }
                 }
@@ -2449,7 +2459,9 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                 if parts.len() < 2 {
                     continue;
                 }
-                let Ok(ms) = parts[0].parse::<u128>() else { continue };
+                let Ok(ms) = parts[0].parse::<u128>() else {
+                    continue;
+                };
                 t += ms;
                 match parts[1] {
                     "tap" if parts.len() >= 4 => {
@@ -2499,8 +2511,10 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                         script_events.push((t, 2, quiet, 0, 0, 0));
                     }
                     "swipe" if parts.len() >= 6 => {
-                        let (x1, y1) = (parts[2].parse().unwrap_or(0), parts[3].parse().unwrap_or(0));
-                        let (x2, y2) = (parts[4].parse().unwrap_or(0), parts[5].parse().unwrap_or(0));
+                        let (x1, y1) =
+                            (parts[2].parse().unwrap_or(0), parts[3].parse().unwrap_or(0));
+                        let (x2, y2) =
+                            (parts[4].parse().unwrap_or(0), parts[5].parse().unwrap_or(0));
                         script_events.push((t, 0, x1, y1, 0, 0));
                         for i in 1..=8 {
                             let xi = x1 + (x2 - x1) * i / 8;
@@ -2768,14 +2782,21 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
             let _vmg = ovelo_dexrt::lock_vm();
             dex_frame = dex_frame.wrapping_add(1);
             if dex_frame.is_multiple_of(60) && cli_dbg_flag("OVELO_FRAMEDBG") {
-                eprintln!("[framedbg] frame={dex_frame} t={:?}", std::time::Instant::now());
+                eprintln!(
+                    "[framedbg] frame={dex_frame} t={:?}",
+                    std::time::Instant::now()
+                );
             }
             // OVELO_STEPDBG — deterministic perf metric: dex steps/sec
             // every ~5s. Warm-up progress comparisons across perf
             // experiments need this; wall-clock appdbg counts proved
             // too noisy (high run-to-run variance).
             if cli_dbg_flag("OVELO_STEPDBG") && dex_frame.is_multiple_of(300) {
-                eprintln!("[stepdbg] frame={dex_frame} total_steps={} {}", vm.total_steps, vm.sched_state_dump());
+                eprintln!(
+                    "[stepdbg] frame={dex_frame} total_steps={} {}",
+                    vm.total_steps,
+                    vm.sched_state_dump()
+                );
             }
             // Drain queued background work (`Thread.start`/
             // `Executor.execute`/`Handler.post*`) on the same cadence

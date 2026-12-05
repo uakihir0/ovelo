@@ -8,7 +8,7 @@ use hashbrown::HashMap;
 use std::sync::Arc;
 use std::sync::Mutex;
 
-use super::{host, i32v, pseudo_get, pseudo_set};
+use super::{host, i32v, i64v, pseudo_get, pseudo_set};
 use crate::value::{CanvasOp, HostState, Obj, PaintState, V};
 use crate::{Rt, Vm};
 
@@ -21,6 +21,8 @@ const P_GLES_GL: u64 = 0xFFFD_FE11;
 /// would not keep the buffers alive across collections.
 const P_GL_VBUF: u64 = 0xFFFD_FE12;
 const P_GL_CBUF: u64 = 0xFFFD_FE13;
+/// pseudo key on an EGLContext: requested `EGL_CONTEXT_CLIENT_VERSION`.
+const P_EGL_CLIENT_VERSION: u64 = 0xFFFD_FE14;
 
 const GL_LINES: i32 = 1;
 const GL_LINE_LOOP: i32 = 2;
@@ -153,6 +155,9 @@ struct GlState {
     /// programs reuse small location numbers for unrelated attributes,
     /// so a global location->name map cannot represent them.
     prog_attrib_names: HashMap<i32, HashMap<i32, String>>,
+    /// Linked program introspection in declaration order: (name, GL type).
+    prog_active_attribs: HashMap<i32, Vec<(String, i32)>>,
+    prog_active_uniforms: HashMap<i32, Vec<(String, i32)>>,
     /// Program selected by `glUseProgram` for subsequent uniform uploads.
     current_program: i32,
     uni_names: HashMap<i32, String>,
@@ -205,6 +210,8 @@ impl GlState {
             shader_srcs: HashMap::new(),
             program_shaders: HashMap::new(),
             prog_attrib_names: HashMap::new(),
+            prog_active_attribs: HashMap::new(),
+            prog_active_uniforms: HashMap::new(),
             current_program: 0,
             uni_names: HashMap::new(),
             blend: false,
@@ -296,6 +303,7 @@ fn f32v(v: &V) -> f32 {
 /// Byte at `off` for byte-addressable buffer contents — either a
 /// `Bytes` host blob or a `byte[]` behind `HostState::Slot`
 /// (`ByteBuffer.allocate`/`allocateDirect`).
+#[allow(unsafe_code)]
 fn byte_at(vm: &Vm, buf: u32, off: usize) -> u8 {
     match vm.heap.get(buf) {
         Some(Obj::Host {
@@ -309,6 +317,21 @@ fn byte_at(vm: &Vm, buf: u32, off: usize) -> u8 {
             Some(Obj::Array { data, .. }) => data.get(off).map(|v| i32v(*v) as u8).unwrap_or(0),
             _ => 0,
         },
+        Some(Obj::Host { .. }) => {
+            // JNI NewDirectByteBuffer memory (libgdx BufferUtils
+            // unsafe buffers) is process memory, not a Java byte[].
+            let addr = pseudo_get(vm, buf, super::P_DATA)
+                .map(|v| i64v(v).max(0) as usize)
+                .unwrap_or(0);
+            let cap = pseudo_get(vm, buf, super::P_FLAGS)
+                .map(|v| i64v(v).max(0) as usize)
+                .unwrap_or(0);
+            if addr != 0 && off < cap {
+                unsafe { ((addr + off) as *const u8).read_unaligned() }
+            } else {
+                0
+            }
+        }
         _ => 0,
     }
 }
@@ -350,6 +373,62 @@ fn bbuf_le(vm: &Vm, buf: u32) -> bool {
     i32v(pseudo_get(vm, buf, super::P_BBUF_ORD).unwrap_or(V::I32(0))) != 0
 }
 
+/// Write one int to a Java IntBuffer/int[] out parameter, including
+/// libgdx's unsafe direct-memory buffers.
+#[allow(unsafe_code)]
+fn write_i32_out(vm: &mut Vm, buf: u32, val: i32) {
+    if buf == 0 {
+        return;
+    }
+    if let Some(arr) = elem_arr(vm, buf) {
+        let pos = i32v(pseudo_get(vm, buf, super::P_BBUF_POS).unwrap_or(V::I32(0))).max(0) as usize;
+        if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(arr) {
+            if let Some(slot) = data.get_mut(pos) {
+                *slot = V::I32(val);
+            }
+        }
+        return;
+    }
+    let pos = bbuf_pos(vm, buf);
+    let bytes = if bbuf_le(vm, buf) {
+        val.to_le_bytes()
+    } else {
+        val.to_be_bytes()
+    };
+    match vm.heap.get_mut(buf) {
+        Some(Obj::Host {
+            state: HostState::Slot(V::Ref(arr)),
+            ..
+        }) => {
+            let arr = *arr;
+            if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(arr) {
+                for (k, b) in bytes.iter().enumerate() {
+                    if let Some(slot) = data.get_mut(pos + k) {
+                        *slot = V::I32(*b as i8 as i32);
+                    }
+                }
+            }
+        }
+        Some(Obj::Host { .. }) => {
+            let (addr, cap) = {
+                let a = pseudo_get(vm, buf, super::P_DATA)
+                    .map(|v| i64v(v).max(0) as usize)
+                    .unwrap_or(0);
+                let c = pseudo_get(vm, buf, super::P_FLAGS)
+                    .map(|v| i64v(v).max(0) as usize)
+                    .unwrap_or(0);
+                (a, c)
+            };
+            if addr != 0 && pos + 4 <= cap {
+                unsafe {
+                    std::ptr::copy_nonoverlapping(bytes.as_ptr(), (addr + pos) as *mut u8, 4);
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
 /// Byte order of data uploaded through a `glBufferData`/`SubData`
 /// source: a ByteBuffer or typed view uses its declared order
 /// (matching how `buf_bytes` serialized it), a raw byte[] is native.
@@ -386,18 +465,24 @@ fn elem_w(ty: i32) -> usize {
 /// is the entry index (vertex number); returns the component values
 /// packed into a `[f32; 4]` (unused lanes 0).
 fn read_arr(vm: &Vm, a: &Arr, idx: i32) -> [f32; 4] {
+    read_arr_off(vm, a, idx, bbuf_pos(vm, a.buf))
+}
+
+fn read_arr_off(vm: &Vm, a: &Arr, idx: i32, pos: usize) -> [f32; 4] {
     // GL default for missing components is (0, 0, 0, 1).
     let mut o = [0.0f32, 0.0, 0.0, 1.0];
-    let pos = bbuf_pos(vm, a.buf);
     if let Some(arr) = elem_arr(vm, a.buf) {
         // Typed view (FloatBuffer/IntBuffer): one element per
-        // component; `stride` arrives in bytes.
+        // component; positions are byte-normalized by bbuf_pos, so
+        // convert back to elements here. `stride` arrives in bytes.
+        let esz = i32v(pseudo_get(vm, a.buf, super::P_BBUF_ESZ).unwrap_or(V::I32(4))).clamp(1, 8)
+            as usize;
         let stride = if a.stride > 0 {
-            (a.stride as usize) / 4
+            (a.stride as usize) / esz
         } else {
             a.size.max(1) as usize
         };
-        let base = pos + idx.max(0) as usize * stride;
+        let base = pos / esz + idx.max(0) as usize * stride;
         for (k, o) in o.iter_mut().enumerate().take(a.size.clamp(0, 4) as usize) {
             let v = elem_at(vm, arr, base + k);
             *o = match a.ty {
@@ -415,16 +500,7 @@ fn read_arr(vm: &Vm, a: &Arr, idx: i32) -> [f32; 4] {
     } else {
         a.size.max(1) as usize * w
     };
-    // `Bytes` blobs keep an element-space position (typed buffers);
-    // `byte[]` views are already byte-addressed.
-    let pos_bytes = match vm.heap.get(a.buf) {
-        Some(Obj::Host {
-            state: HostState::Bytes(..),
-            ..
-        }) => pos * w,
-        _ => pos,
-    };
-    let base = pos_bytes + idx.max(0) as usize * stride;
+    let base = pos + idx.max(0) as usize * stride;
     let rd = |at: usize, n: usize| -> u64 {
         let mut v = 0u64;
         for k in 0..n {
@@ -692,8 +768,19 @@ fn to_ops(st: &GlState) -> Vec<CanvasOp> {
                         ops.push(op);
                         i += 6;
                     } else {
+                        // Sprite batchers emit triangles in quad pairs.
+                        // A pair that fails bitmap extraction must still
+                        // consume both triangles: advancing only one shifts
+                        // the phase and turns every following sprite into
+                        // diagonal artifacts. Standalone triangle meshes are
+                        // unaffected — both triangles are filled either way.
                         fill(&mut ops, &[i, i + 1, i + 2]);
-                        i += 3;
+                        if i + 5 < n {
+                            fill(&mut ops, &[i + 3, i + 4, i + 5]);
+                            i += 6;
+                        } else {
+                            i += 3;
+                        }
                     }
                 }
             }
@@ -734,6 +821,12 @@ fn to_ops(st: &GlState) -> Vec<CanvasOp> {
 /// one frame: `onSurfaceCreated`/`onSurfaceChanged` once each, then
 /// `onDrawFrame`; returns the recorded drawing as CanvasOps.
 pub(crate) fn gl_frame(vm: &mut Vm, view: u32, w: i32, h: i32) -> Vec<CanvasOp> {
+    // The host surface is being composited at `w`×`h`; when a dex-side
+    // layout pass never ran for the programmatic GLSurfaceView, publish
+    // that real frame before renderer code reads getWidth/getHeight.
+    if super::view::frame_size(vm, view) == (0, 0) && w > 0 && h > 0 {
+        super::view::frame_set(vm, view, 0, 0, w, h);
+    }
     let Some(V::Ref(renderer)) = pseudo_get(vm, view, P_GLES_RENDERER) else {
         return Vec::new();
     };
@@ -808,38 +901,76 @@ pub(crate) fn gl_frame(vm: &mut Vm, view: u32, w: i32, h: i32) -> Vec<CanvasOp> 
     );
     let mut ops = state(gl, |s| to_ops(s));
     #[cfg(target_os = "macos")]
-    if let Some((px, rw, rh)) = crate::native::glctx::read_rgba() {
-        // Only composite when a native renderer (JNI/Godot path)
-        // actually drew into the host context — a zeroed readback
-        // would overlay the recorded prims as a blank bitmap.
-        if px.iter().any(|&b| b != 0) {
-            // The host GL readback is the renderer's background/clear
-            // layer. GLES20 shim primitives are flattened after it, so
-            // an opaque black clear must not cover them.
-            ops.insert(
-                0,
-                CanvasOp::Bitmap {
-                    x: 0.0,
-                    y: 0.0,
-                    w: rw as u32,
-                    h: rh as u32,
-                    src_w: rw as u32,
-                    src_h: rh as u32,
-                    rgba: std::rc::Rc::new(px),
-                    paint: PaintState::default(),
-                },
-            );
+    if !vm.natives.is_empty() {
+        if let Some((px, rw, rh)) = crate::native::glctx::read_rgba() {
+            // Only composite when a native renderer (JNI/Godot path)
+            // actually drew into the host context — a zeroed readback
+            // would overlay the recorded prims as a blank bitmap.
+            if px.iter().any(|&b| b != 0) {
+                // The host GL readback is the renderer's background/clear
+                // layer. GLES20 shim primitives are flattened after it, so
+                // an opaque black clear must not cover them.
+                ops.insert(
+                    0,
+                    CanvasOp::Bitmap {
+                        x: 0.0,
+                        y: 0.0,
+                        w: rw as u32,
+                        h: rh as u32,
+                        src_w: rw as u32,
+                        src_h: rh as u32,
+                        rgba: std::rc::Rc::new(px),
+                        paint: PaintState::default(),
+                    },
+                );
+            }
         }
     }
     if gl != GL20 {
         ops.extend(state(GL20, |s| to_ops(s)));
     }
     if crate::dbg_flag("OVELO_DRAWDBG") {
+        let brief: Vec<String> = ops
+            .iter()
+            .take(12)
+            .map(|op| match op {
+                CanvasOp::Color { argb, .. } => format!("Color({argb:#x})"),
+                CanvasOp::Rect { l, t, r, b, paint } => {
+                    format!("Rect({l},{t},{r},{b},{:#x})", paint.argb)
+                }
+                CanvasOp::Line {
+                    x0,
+                    y0,
+                    x1,
+                    y1,
+                    paint,
+                } => {
+                    format!("Line({x0},{y0},{x1},{y1},{:#x})", paint.argb)
+                }
+                CanvasOp::FillPoly { pts, argb } => {
+                    format!(
+                        "Poly(n{}, {:?}, {argb:#x})",
+                        pts.len() / 2,
+                        &pts[..pts.len().min(8)]
+                    )
+                }
+                CanvasOp::Bitmap {
+                    x, y, w, h, paint, ..
+                } => {
+                    format!("Bitmap({x},{y},{w}x{h},{:?})", paint.tint_argb)
+                }
+                other => format!("{:?}", other)
+                    .split('{')
+                    .next()
+                    .unwrap_or("op")
+                    .to_string(),
+            })
+            .collect();
         eprintln!(
             "[gldbg] onDrawFrame {w}x{h} -> {} ops err={:?} first={:?}",
             ops.len(),
             r.as_ref().err().map(|e| format!("{e}")),
-            ops.iter().take(3).collect::<Vec<_>>()
+            brief
         );
     }
     ops
@@ -848,11 +979,24 @@ pub(crate) fn gl_frame(vm: &mut Vm, view: u32, w: i32, h: i32) -> Vec<CanvasOp> 
 /// GL10 builtins — dispatched by method name on handles we created.
 pub(crate) fn call(
     vm: &mut Vm,
-    _class: &str,
+    class: &str,
     name: &str,
-    _sig: &str,
+    sig: &str,
     args: &[V],
 ) -> Rt<Option<Option<V>>> {
+    // Old libgdx implements `AndroidGL20` as JNI wrappers around the
+    // platform GL library. Route those instance calls through the same
+    // GLES20 recorder instead of entering guest GL glue (which has no
+    // Android GLES library to bind on macOS).
+    if class == "Lcom/badlogic/gdx/backends/android/AndroidGL20;" && name.starts_with("gl") {
+        return call_static(
+            vm,
+            "Landroid/opengl/GLES20;",
+            name,
+            sig,
+            &args[1.min(args.len())..],
+        );
+    }
     // ----- javax.microedition.khronos.egl (EGL10) -----
     // Godot's EglHelper runs the full EGL bring-up; hand out pseudo
     // handles and success codes so its GLThread proceeds to the draw
@@ -917,7 +1061,35 @@ pub(crate) fn call(
                 put_ints(vm, num_at, &[1]);
                 Some(V::I32(1))
             }
-            "eglCreateContext" => obj(vm, "Ljavax/microedition/khronos/egl/EGLContext;"),
+            "eglCreateContext" => {
+                let ctx = host(
+                    vm,
+                    "Ljavax/microedition/khronos/egl/EGLContext;",
+                    HostState::Empty,
+                );
+                if let V::Ref(ctxh) = ctx {
+                    let mut version = 1;
+                    for av in args {
+                        let V::Ref(ah) = av else { continue };
+                        if *ah == 0 {
+                            continue;
+                        }
+                        if let Some(Obj::Array { data, .. }) = vm.heap.get(*ah) {
+                            for pair in data.as_chunks::<2>().0 {
+                                if pair[0].eq(&V::I32(0x3038)) {
+                                    break;
+                                }
+                                if pair[0].eq(&V::I32(0x3098)) {
+                                    version = i32v(pair[1]);
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                    pseudo_set(vm, ctxh, P_EGL_CLIENT_VERSION, V::I32(version));
+                }
+                Some(ctx)
+            }
             "eglCreateWindowSurface" | "eglCreatePbufferSurface" | "eglCreatePixmapSurface" => {
                 // Window surfaces bind a SurfaceHolder — back-trace it
                 // to the owning view for the surface size, and tag the
@@ -1017,12 +1189,39 @@ pub(crate) fn call(
                         (s.0 > 0 && s.1 > 0).then_some(s)
                     })
                     .unwrap_or(vm.window_size);
-                let val = match args.get(3).map(|v| i32v(*v)).unwrap_or(0) {
+                // Depending on whether the EGL10 interface receiver is
+                // present in the host call, the attribute/output positions
+                // shift by one. Locate the queried attribute and write to
+                // the array immediately after it.
+                let wanted: &[i32] = if name == "eglQueryContext" {
+                    &[0x3098]
+                } else {
+                    &[0x3057, 0x3056]
+                };
+                let attr_pos = args
+                    .iter()
+                    .position(|v| matches!(v, V::I32(a) if wanted.contains(a)));
+                let attr = attr_pos
+                    .and_then(|i| args.get(i))
+                    .map(|v| i32v(*v))
+                    .unwrap_or(0);
+                let val = match attr {
                     0x3057 => w.max(1),   // EGL_WIDTH
                     0x3056 => hgt.max(1), // EGL_HEIGHT
+                    0x3098 if name == "eglQueryContext" => attr_pos
+                        .and_then(|i| args.get(i.saturating_sub(1)))
+                        .copied()
+                        .and_then(|v| match v {
+                            V::Ref(ctxh) => pseudo_get(vm, ctxh, P_EGL_CLIENT_VERSION),
+                            _ => None,
+                        })
+                        .map(i32v)
+                        .unwrap_or(1),
                     _ => 0,
                 };
-                put_ints(vm, 4, &[val]);
+                if let Some(out) = attr_pos.map(|i| i + 1) {
+                    put_ints(vm, out, &[val]);
+                }
                 Some(V::I32(1))
             }
             _ => Some(V::I32(1)),
@@ -1055,6 +1254,16 @@ pub(crate) fn call(
         }
     };
     Ok(Some(match name {
+        "glGetString" => {
+            let s = match i(1) {
+                0x1F00 => "ovelo",
+                0x1F01 => "ovelo GLES",
+                0x1F02 => "OpenGL ES 1.1 ovelo",
+                0x1F03 => "OveloGLSL",
+                _ => "",
+            };
+            Some(V::Ref(vm.intern_str(s)))
+        }
         "glClearColor" => {
             let a = argb(&[f(1), f(2), f(3), f(4)]);
             state(h, |s| s.clear = a);
@@ -1570,6 +1779,27 @@ fn tex_id_at(
     let ti = tidx_a
         .as_ref()
         .map(|a| attr_inst(vm, st, a, i, inst)[0] as i32)
+        .or_else(|| {
+            // KorGE BatchBuilder2D streams a_TexIndex as a separate
+            // one-byte-per-vertex VBO. Some GLES backends skip the
+            // attribute binding when replaying a cached VAO; recover the
+            // stream by its exact size relationship with the interleaved
+            // 24-byte vertex VBO instead of treating every vertex as
+            // texture zero.
+            let nverts = st
+                .vbos
+                .values()
+                .filter(|d| d.len() >= 24 && d.len() % 24 == 0)
+                .map(|d| d.len() / 24)
+                .max()?;
+            st.vbos.values().find_map(|d| {
+                if d.len() == nverts && i < d.len() {
+                    Some(d[i] as i32)
+                } else {
+                    None
+                }
+            })
+        })
         .unwrap_or(0);
     let loc = samplers
         .iter()
@@ -1578,7 +1808,7 @@ fn tex_id_at(
         .or(if samplers.len() == 1 {
             Some(samplers[0].0)
         } else {
-            None
+            samplers.iter().map(|(l, _)| *l).min()
         });
     let loc = loc?;
     let unit = st
@@ -1602,7 +1832,7 @@ fn attr_at(vm: &Vm, st: &GlState, a: &Attrib, i: usize) -> [f32; 4] {
             ty: a.ty,
             stride: a.stride,
         };
-        let mut c = read_arr(vm, &arr, i as i32);
+        let mut c = read_arr_off(vm, &arr, i as i32, a.off);
         if a.ty == 0x1401 && !a.normalized {
             for v in &mut c {
                 *v /= 255.0;
@@ -1692,6 +1922,53 @@ fn parse_shader_attribs(src: &str) -> HashMap<i32, String> {
     out
 }
 
+/// GLSL scalar/vector type token to its GL constant.
+fn glsl_type(ty: &str) -> i32 {
+    match ty {
+        "float" => 0x1406,
+        "vec2" => 0x8B50,
+        "vec3" => 0x8B51,
+        "vec4" => 0x8B52,
+        "int" => 0x1404,
+        "ivec2" => 0x8B53,
+        "ivec3" => 0x8B54,
+        "ivec4" => 0x8B55,
+        "bool" => 0x8B56,
+        "mat2" => 0x8B5A,
+        "mat3" => 0x8B5B,
+        "mat4" => 0x8B5C,
+        "sampler2D" => 0x8B5E,
+        "samplerCube" => 0x8B60,
+        _ => 0x1406,
+    }
+}
+
+/// Active shader declarations in source order. libgdx reflects these
+/// through `glGetActive*` before it can bind attributes/uniforms.
+fn parse_shader_decls(src: &str, keyword: &str) -> Vec<(String, i32)> {
+    let mut out = Vec::new();
+    for stmt in src.split(';') {
+        let toks: Vec<&str> = stmt
+            .split(|c: char| c.is_ascii_whitespace() || c == '(' || c == ')' || c == ',')
+            .filter(|t| !t.is_empty())
+            .collect();
+        let Some(k) = toks.iter().position(|t| *t == keyword) else {
+            continue;
+        };
+        let (Some(ty), Some(nm)) = (toks.get(k + 1), toks.get(k + 2)) else {
+            continue;
+        };
+        let nm = nm
+            .trim_end_matches(']')
+            .trim_end_matches('[')
+            .trim_matches(|c: char| !c.is_ascii_alphanumeric() && c != '_');
+        if !nm.is_empty() && !out.iter().any(|(n, _)| n == nm) {
+            out.push((nm.to_string(), glsl_type(ty)));
+        }
+    }
+    out
+}
+
 fn attrib_name(st: &GlState, loc: i32, fallback: &str) -> String {
     st.prog_attrib_names
         .get(&st.current_program)
@@ -1719,10 +1996,11 @@ fn uniform_scalar(st: &GlState, wanted: &str) -> f32 {
 }
 
 fn uniform_vec(st: &GlState, wanted: &str) -> Option<Vec<f32>> {
+    let wanted = wanted.to_ascii_lowercase().replace('_', "");
     st.uni_names
         .iter()
         .find(|(loc, name)| {
-            name.eq_ignore_ascii_case(wanted)
+            name.to_ascii_lowercase().replace('_', "") == wanted
                 && st.uniform_prog.get(*loc).copied().unwrap_or(0) == st.current_program
         })
         .and_then(|(loc, _)| st.uniforms.get(loc))
@@ -1737,7 +2015,16 @@ fn uniform_vec(st: &GlState, wanted: &str) -> Option<Vec<f32>> {
 fn fragment_color(st: &GlState) -> u32 {
     if let Some(v) = uniform_vec(st, "uColor") {
         if v.len() >= 3 {
-            return argb(&[v[0], v[1], v[2], v.get(3).copied().unwrap_or(1.0)]);
+            let mul = uniform_vec(st, "uColorMul").unwrap_or_else(|| vec![1.0; 4]);
+            let alpha = uniform_vec(st, "uGlobalAlpha")
+                .and_then(|v| v.first().copied())
+                .unwrap_or(1.0);
+            return argb(&[
+                v[0] * mul.first().copied().unwrap_or(1.0),
+                v[1] * mul.get(1).copied().unwrap_or(1.0),
+                v[2] * mul.get(2).copied().unwrap_or(1.0),
+                v.get(3).copied().unwrap_or(1.0) * mul.get(3).copied().unwrap_or(1.0) * alpha,
+            ]);
         }
     }
     if let (Some(top), Some(bottom)) = (uniform_vec(st, "uTop"), uniform_vec(st, "uBottom")) {
@@ -1779,7 +2066,38 @@ fn mvp_uniform(st: &GlState) -> Option<[f32; 16]> {
     if let Some(m) = mat_at(&|n| n.contains("mvp")) {
         return Some(m);
     }
-    let proj = mat_at(&|n| n.contains("proj") || n.contains("persp"));
+    // Names such as libgdx's `u_projModelView` already are the full
+    // composite. If they also matched the independent proj/model
+    // probes below, the matrix would be multiplied by itself.
+    if let Some(m) = mat_at(&|n| n.contains("proj") && (n.contains("model") || n.contains("view")))
+    {
+        return Some(m);
+    }
+    // KorGE's 2D orthographic projection buffer is a packed engine
+    // matrix rather than a canonical GL orthographic matrix in the last
+    // column. The meaningful part is the x/y scale; reconstruct the
+    // conventional column-major projection instead of propagating its
+    // projective padding into w.
+    let mut korge_proj = None;
+    for (&loc, name) in &st.uni_names {
+        if name.eq_ignore_ascii_case("u_ProjMat")
+            && st.uniform_prog.get(&loc).copied().unwrap_or(0) == st.current_program
+        {
+            if let Some(v) = st.uniforms.get(&loc) {
+                if v.len() >= 6 && v[0].is_finite() && v[5].is_finite() {
+                    let mut m = [0.0f32; 16];
+                    m[0] = v[0];
+                    m[5] = v[5];
+                    m[10] = 1.0;
+                    m[12] = -1.0;
+                    m[13] = 1.0;
+                    m[15] = 1.0;
+                    korge_proj = Some(m);
+                }
+            }
+        }
+    }
+    let proj = korge_proj.or_else(|| mat_at(&|n| n.contains("proj") || n.contains("persp")));
     let view = mat_at(&|n| {
         !n.contains("proj") && (n.contains("view") || n.contains("lookat") || n.contains("cam"))
     });
@@ -1853,6 +2171,52 @@ fn record20(vm: &Vm, st: &mut GlState, mode: i32, idxs: &[i32]) {
 }
 
 fn record20_one(vm: &Vm, st: &mut GlState, mode: i32, idxs: &[i32], inst: usize) {
+    // KorGE programs use fixed attribute locations and normally bind
+    // their interleaved layout with glVertexAttribPointer. When the
+    // guest's layout-introspection objects fail to enumerate those
+    // attributes, no pointer calls ever arrive even though the vertex
+    // data is the standard BatchBuilder2D layout. Reconstruct that
+    // layout from the shader's bound attribute names instead of
+    // dropping every triangle.
+    let fallback_vbo = st
+        .vbos
+        .iter()
+        .filter(|(_, d)| d.len() >= 24 && d.len() % 24 == 0)
+        .max_by_key(|(_, d)| d.len())
+        .map(|(id, _)| *id);
+    if !st.attribs.values().any(|a| a.enabled) {
+        if let Some(vbo) = fallback_vbo {
+            let std = [
+                (0, "a_Pos", 2, 0x1406, false, 0),
+                (1, "a_Tex", 2, 0x1406, false, 8),
+                (2, "a_Col", 4, 0x1401, true, 16),
+                (3, "a_Col2", 4, 0x1401, true, 20),
+            ];
+            for (loc, wanted, size, ty, normalized, off) in std {
+                let known = st
+                    .attrib_names
+                    .get(&loc)
+                    .map(|n| n.eq_ignore_ascii_case(wanted))
+                    .unwrap_or(false);
+                if known {
+                    st.attribs.insert(
+                        loc,
+                        Attrib {
+                            name: wanted.into(),
+                            size,
+                            ty,
+                            normalized,
+                            stride: 24,
+                            off,
+                            buf: -vbo,
+                            divisor: 0,
+                            enabled: true,
+                        },
+                    );
+                }
+            }
+        }
+    }
     let find = |n: &str| -> Option<Attrib> {
         st.attribs
             .values()
@@ -2137,6 +2501,9 @@ pub(crate) fn call_static(
     if class == "Landroid/opengl/Matrix;" {
         return Ok(matrix_call(vm, name, args));
     }
+    if class == "Lcom/badlogic/gdx/backends/android/AndroidGL20;" && name == "init" {
+        return Ok(Some(None));
+    }
     if !matches!(
         class,
         "Landroid/opengl/GLES20;" | "Landroid/opengl/GLES30;" | "Landroid/opengl/GLES11Ext;"
@@ -2152,6 +2519,7 @@ pub(crate) fn call_static(
     let i = |n: usize| args.get(n).map(|v| i32v(*v)).unwrap_or(0);
     let f = |n: usize| args.get(n).map(f32v).unwrap_or(0.0);
     Ok(Some(match name {
+        "glGetStringi" => Some(V::Ref(vm.intern_str(""))),
         "glGetString" => {
             // Apps parse GL_EXTENSIONS for capability checks — a null
             // or void result NPEs their probe (`Lv.d()` in 2048).
@@ -2182,6 +2550,26 @@ pub(crate) fn call_static(
                         }
                     }
                 }
+                let mut attrs = Vec::new();
+                let mut uniforms = Vec::new();
+                if let Some(shaders) = s.program_shaders.get(&i(0)) {
+                    for sh in shaders {
+                        if let Some(src) = s.shader_srcs.get(sh) {
+                            for d in parse_shader_decls(src, "attribute") {
+                                if !attrs.iter().any(|(n, _)| n == &d.0) {
+                                    attrs.push(d);
+                                }
+                            }
+                            for d in parse_shader_decls(src, "uniform") {
+                                if !uniforms.iter().any(|(n, _)| n == &d.0) {
+                                    uniforms.push(d);
+                                }
+                            }
+                        }
+                    }
+                }
+                s.prog_active_attribs.insert(i(0), attrs);
+                s.prog_active_uniforms.insert(i(0), uniforms);
                 s.prog_attrib_names.insert(i(0), names);
             });
             None
@@ -2216,6 +2604,11 @@ pub(crate) fn call_static(
                 }
             })))
         }
+        "glGenTexture" => Some(V::I32(state(GL20, |s| {
+            let id = s.next_id;
+            s.next_id += 1;
+            id
+        }))),
         "glGenVertexArrays" => {
             let n = i(0).max(0);
             if let V::Ref(h) = args.get(1).copied().unwrap_or(V::I32(0)) {
@@ -2228,13 +2621,40 @@ pub(crate) fn call_static(
                         })
                         .collect()
                 });
-                if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(h) {
-                    let off = i(2).max(0) as usize;
-                    for (k, id) in ids.iter().enumerate() {
-                        if let Some(slot) = data.get_mut(off + k) {
-                            *slot = V::I32(*id);
+                match vm.heap.get(h) {
+                    Some(Obj::Array { .. }) => {
+                        let off = i(2).max(0) as usize;
+                        if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(h) {
+                            for (k, id) in ids.iter().enumerate() {
+                                if let Some(slot) = data.get_mut(off + k) {
+                                    *slot = V::I32(*id);
+                                }
+                            }
                         }
                     }
+                    Some(Obj::Host {
+                        state: HostState::Slot(V::Ref(b)),
+                        ..
+                    }) if matches!(vm.heap.get(*b), Some(Obj::Array { .. })) => {
+                        let arr = *b;
+                        let pos = bbuf_pos(vm, h);
+                        let le = bbuf_le(vm, h);
+                        if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(arr) {
+                            for (k, id) in ids.iter().enumerate() {
+                                let bs = if le {
+                                    id.to_le_bytes()
+                                } else {
+                                    id.to_be_bytes()
+                                };
+                                for (j, byte) in bs.iter().enumerate() {
+                                    if let Some(slot) = data.get_mut(pos + k * 4 + j) {
+                                        *slot = V::I32(*byte as i8 as i32);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    _ => {}
                 }
             }
             None
@@ -2384,7 +2804,12 @@ pub(crate) fn call_static(
             let idx = i(0);
             state(GL20, |s| {
                 let (buf, off) = match args.get(5).copied().unwrap_or(V::I32(0)) {
-                    V::Ref(h) => (h as i32, 0),
+                    // GLES captures the memory pointer denoted by the
+                    // Buffer's position at this call. libgdx mutates one
+                    // shared FloatBuffer while binding every attribute,
+                    // so using the object's later position collapses all
+                    // attributes onto the same bytes.
+                    V::Ref(h) => (h as i32, bbuf_pos(vm, h)),
                     o => (-s.vbo_arr, i32v(o).max(0) as usize),
                 };
                 s.attribs.insert(
@@ -2589,10 +3014,52 @@ pub(crate) fn call_static(
             state(GL20, |s| s.line_w = f(0).max(0.5));
             None
         }
+        "glGetActiveAttrib" | "glGetActiveUniform" => {
+            let (program, idx) = (i(0), i(1).max(0) as usize);
+            let item = state(GL20, |s| {
+                let m = if name.contains("Attrib") {
+                    &s.prog_active_attribs
+                } else {
+                    &s.prog_active_uniforms
+                };
+                m.get(&program).and_then(|v| v.get(idx)).cloned()
+            });
+            if let Some((nm, ty)) = item {
+                // size then type out params; libgdx only uses type as a
+                // sanity value and the returned name for lookups.
+                for (argi, val) in [(2usize, 1i32), (3, ty)] {
+                    if let Some(V::Ref(h)) = args.get(argi).copied() {
+                        write_i32_out(vm, h, val);
+                    }
+                }
+                Some(V::Ref(vm.intern_str(&nm)))
+            } else {
+                Some(V::Ref(vm.intern_str("")))
+            }
+        }
         "glGetError" => Some(V::I32(0)),
         // Apps poll compile/link status and bail on 0 — always report
         // success so they never enter the info-log path. Both the
         // `int[]` and `IntBuffer` overloads land here.
+        "glGetProgramiv" if matches!(i(1), 0x8B86 | 0x8B89) => {
+            let count = state(GL20, |s| {
+                if i(1) == 0x8B89 {
+                    s.prog_active_attribs
+                        .get(&i(0))
+                        .map(|v| v.len())
+                        .unwrap_or(0)
+                } else {
+                    s.prog_active_uniforms
+                        .get(&i(0))
+                        .map(|v| v.len())
+                        .unwrap_or(0)
+                }
+            }) as i32;
+            if let Some(V::Ref(h)) = args.get(2).copied() {
+                write_i32_out(vm, h, count);
+            }
+            None
+        }
         "glGetShaderiv" | "glGetProgramiv" => {
             if let V::Ref(h) = args.get(2).copied().unwrap_or(V::I32(0)) {
                 match vm.heap.get(h) {
@@ -2769,53 +3236,6 @@ pub(crate) fn call_static(
             let src = args.get(8).copied().unwrap_or(V::I32(0));
             let align = state(GL20, |s| s.unpack_align);
             let rgba = tex_pixels(vm, &src, w, h, i(6), i(7), align);
-            if crate::dbg_flag("OVELO_GLDBG") {
-                let desc = match &src {
-                    V::Ref(h) => match vm.heap.get(*h) {
-                        Some(Obj::Host { desc, state, .. }) => {
-                            let mut s = format!("{state:?}");
-                            s.truncate(60);
-                            let inner = if let HostState::Slot(V::Ref(b)) = state {
-                                match vm.heap.get(*b) {
-                                    Some(Obj::Host {
-                                        desc: d2,
-                                        state: s2,
-                                        ..
-                                    }) => {
-                                        let mut t = format!("{s2:?}");
-                                        t.truncate(60);
-                                        format!(" -> Host({d2},{t})")
-                                    }
-                                    Some(Obj::Instance {
-                                        class_idx: c2,
-                                        fields,
-                                    }) => {
-                                        format!(" -> Instance({c2}, nfields={})", fields.len())
-                                    }
-                                    other => format!(" -> {other:?}"),
-                                }
-                            } else {
-                                String::new()
-                            };
-                            format!("Host({desc},{s}){inner}")
-                        }
-                        Some(Obj::Array { elem, data }) => {
-                            format!("Array(elem={elem}, len={})", data.len())
-                        }
-                        Some(Obj::Instance { class_idx, .. }) => {
-                            format!("Instance(class_idx={class_idx})")
-                        }
-                        other => format!("{other:?}"),
-                    },
-                    other => format!("{other:?}"),
-                };
-                eprintln!(
-                    "[gldbg] glTexImage2D {w}x{h} fmt={} ty={} src={desc} -> {} nonzero bytes",
-                    i(6),
-                    i(7),
-                    rgba.iter().filter(|b| **b != 0).count()
-                );
-            }
             state(GL20, |s| {
                 let id = s.tex_bound.get(&s.tex_unit).copied().unwrap_or(0);
                 if id > 0 {
@@ -2859,7 +3279,7 @@ pub(crate) fn call_static(
             None
         }
         "glUniform1i" => {
-            let (loc, v) = (i(0), f(1));
+            let (loc, v) = (i(0), i(1) as f32);
             state(GL20, |s| put_uniform(s, loc, vec![v]));
             None
         }
@@ -2884,11 +3304,53 @@ pub(crate) fn call_static(
         }
         "glGetShaderInfoLog" | "glGetProgramInfoLog" => Some(V::Ref(vm.intern_str(""))),
         "glGetIntegerv" => {
+            let pname = i(0);
+            let value = match pname {
+                0x821D => 1,    // GL_NUM_EXTENSIONS
+                0x0D33 => 4096, // GL_MAX_TEXTURE_SIZE
+                0x8872 => 8,    // GL_MAX_TEXTURE_IMAGE_UNITS
+                0x8B4C => 8,    // GL_MAX_VERTEX_TEXTURE_IMAGE_UNITS
+                0x8B4D => 16,   // GL_MAX_COMBINED_TEXTURE_IMAGE_UNITS
+                0x8869 => 16,   // GL_MAX_VERTEX_ATTRIBS
+                0x84E8 => 4096, // GL_MAX_RENDERBUFFER_SIZE
+                _ => 0,
+            };
             if let V::Ref(h) = args.get(1).copied().unwrap_or(V::I32(0)) {
-                if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(h) {
-                    for e in data.iter_mut() {
-                        *e = V::I32(0);
+                match vm.heap.get(h) {
+                    Some(Obj::Array { .. }) => {
+                        if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(h) {
+                            if let Some(first) = data.first_mut() {
+                                *first = V::I32(value);
+                            }
+                            for e in data.iter_mut().skip(1) {
+                                *e = V::I32(0);
+                            }
+                        }
                     }
+                    // Direct IntBuffer overload: write through the byte[]
+                    // backing just like glGen* — KorGE probes capabilities
+                    // through these buffers rather than plain int arrays.
+                    Some(Obj::Host {
+                        state: HostState::Slot(V::Ref(b)),
+                        ..
+                    }) if matches!(vm.heap.get(*b), Some(Obj::Array { .. })) => {
+                        let arr = *b;
+                        let pos = bbuf_pos(vm, h);
+                        let le = bbuf_le(vm, h);
+                        if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(arr) {
+                            let bs = if le {
+                                value.to_le_bytes()
+                            } else {
+                                value.to_be_bytes()
+                            };
+                            for (j, byte) in bs.iter().enumerate() {
+                                if let Some(slot) = data.get_mut(pos + j) {
+                                    *slot = V::I32(*byte as i8 as i32);
+                                }
+                            }
+                        }
+                    }
+                    _ => {}
                 }
             }
             None

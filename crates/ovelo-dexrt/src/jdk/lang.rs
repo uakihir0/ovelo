@@ -21,7 +21,11 @@ fn refq_backing(vm: &mut Vm, q: u32) -> u32 {
             return b;
         }
     }
-    let backing = crate::jdk::host(vm, "Ljava/util/ArrayList;", crate::jdk::HostState::List(vec![]));
+    let backing = crate::jdk::host(
+        vm,
+        "Ljava/util/ArrayList;",
+        crate::jdk::HostState::List(vec![]),
+    );
     if let V::Ref(b) = backing {
         pseudo_set(vm, q, P_REFQ_BACKING, backing);
         b
@@ -111,6 +115,75 @@ fn class_signature(vm: &Vm, desc: &str) -> Option<String> {
         }
     }
     None
+}
+
+/// Concatenated `dalvik.annotation.Signature` strings for a method —
+/// the only place dex preserves parameter/return generics. Retrofit's
+/// suspend-function support reads `Continuation<in T>` out of this.
+fn method_signature(vm: &mut Vm, midx: crate::GIdx) -> Option<String> {
+    let (cg, items) = vm.method_annotation_items(midx);
+    for it in items {
+        if vm
+            .dex_of(cg)
+            .and_then(|d| d.type_descriptor(it.type_idx).ok())
+            .as_deref()
+            != Some("Ldalvik/annotation/Signature;")
+        {
+            continue;
+        }
+        let mut out = String::new();
+        for (_, v) in it.elements {
+            if let ovelo_dex::EncodedValue::Array(vals) = v {
+                for v in vals {
+                    if let ovelo_dex::EncodedValue::String(si) = v {
+                        if let Some(s) = vm.dex_of(cg).and_then(|d| d.string(si).ok()) {
+                            out.push_str(&s);
+                        }
+                    }
+                }
+            }
+        }
+        if !out.is_empty() {
+            return Some(out);
+        }
+    }
+    None
+}
+
+/// Parse a dex method generic signature `(<params>)<ret>` into
+/// (parameter types, return type). Formal type-parameter lists are
+/// skipped; each type-use goes through `generic_type_value`.
+fn method_generic_types(vm: &mut Vm, sig: &str) -> (Vec<V>, Option<V>) {
+    let b = sig.as_bytes();
+    let mut pos = 0usize;
+    // Skip formal type parameters `<T:...>` when present.
+    if b.first() == Some(&b'<') {
+        let mut depth = 0i32;
+        while pos < b.len() {
+            match b[pos] {
+                b'<' => depth += 1,
+                b'>' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        pos += 1;
+                        break;
+                    }
+                }
+                _ => {}
+            }
+            pos += 1;
+        }
+    }
+    let mut params = Vec::new();
+    if pos < b.len() && b[pos] == b'(' {
+        pos += 1;
+        while pos < b.len() && b[pos] != b')' {
+            params.push(generic_type_value(vm, sig, &mut pos));
+        }
+        pos += 1;
+    }
+    let ret = (pos < b.len()).then(|| generic_type_value(vm, sig, &mut pos));
+    (params, ret)
 }
 
 /// Parse one type-use from a dex generic signature. This intentionally
@@ -464,6 +537,75 @@ pub(crate) fn call(
             }
             _ => None,
         }
+    } else if class.starts_with("Ljava/lang/invoke/MethodHandle")
+        || class.starts_with("Ljava/lang/invoke/MethodHandles")
+    {
+        // Retrofit's DefaultMethodSupport chain:
+        // `new Lookup(iface).unreflectSpecial(method, iface).bindTo(proxy)
+        //   .invokeWithArguments(args)` must execute the interface default
+        // method body. The handle carries the exact dex method in P_METH
+        // and the bound receiver in P_TARGET; invocation is a direct
+        // (non-virtual) dispatch of that method — invokeSpecial semantics.
+        match name {
+            "unreflectSpecial" | "unreflect" => {
+                let mh = host(vm, "Ljava/lang/invoke/MethodHandle;", HostState::Empty);
+                if let (V::Ref(mhh), Some(V::Ref(mm))) = (mh, args.get(1).copied()) {
+                    for key in [P_METH, P_FLAGS, P_COMPONENT] {
+                        if let Some(v) = pseudo_get(vm, mm, key) {
+                            pseudo_set(vm, mhh, key, v);
+                        }
+                    }
+                }
+                Some(Some(mh))
+            }
+            "bindTo" => {
+                if let (Some(V::Ref(mhh)), Some(recv)) =
+                    (args.first().copied(), args.get(1).copied())
+                {
+                    pseudo_set(vm, mhh, P_TARGET, recv);
+                }
+                Some(Some(args[0]))
+            }
+            "invokeWithArguments" | "invoke" | "invokeExact" => {
+                let recv = match args.first() {
+                    Some(V::Ref(mhh)) => pseudo_get(vm, *mhh, P_TARGET).unwrap_or(V::Ref(0)),
+                    _ => V::Ref(0),
+                };
+                let midx = match args.first() {
+                    Some(V::Ref(mhh)) => meth_idx(vm, *mhh),
+                    _ => None,
+                };
+                let argv: Vec<V> = match args.get(1) {
+                    Some(V::Ref(a)) => match vm.heap.get(*a) {
+                        Some(Obj::Array { data, .. }) => data.clone(),
+                        _ => vec![],
+                    },
+                    _ => vec![],
+                };
+                let Some(m) = midx else {
+                    let t = vm.throw_builtin(
+                        "Ljava/lang/UnsupportedOperationException;",
+                        "MethodHandle without method",
+                    );
+                    return Err(t);
+                };
+                let mut full = Vec::with_capacity(argv.len() + 1);
+                full.push(recv);
+                full.extend_from_slice(&argv);
+                match vm.invoke(m, full, crate::InvokeKind::Direct) {
+                    Ok(v) => Some(Some(v.unwrap_or(V::Ref(0)))),
+                    Err(crate::E::Vm(e)) => {
+                        let t = vm.throw_builtin(
+                            "Ljava/lang/reflect/InvocationTargetException;",
+                            &format!("invokeWithArguments: {e}"),
+                        );
+                        return Err(t);
+                    }
+                    Err(crate::E::Throw(r)) => return Err(crate::E::Throw(r)),
+                }
+            }
+            _ => None,
+        }
     } else if class.starts_with("Ljava/lang/reflect/") {
         reflect_call(vm, class, name, sig, args)?
     } else if class == "Ljava/lang/ref/ReferenceQueue;" {
@@ -491,7 +633,11 @@ pub(crate) fn call(
                             ..
                         }) = vm.heap.get_mut(backing)
                         {
-                            if l.is_empty() { None } else { Some(l.remove(0)) }
+                            if l.is_empty() {
+                                None
+                            } else {
+                                Some(l.remove(0))
+                            }
                         } else {
                             None
                         };
@@ -519,7 +665,11 @@ pub(crate) fn call(
                                 ..
                             }) = vm.heap.get_mut(backing)
                             {
-                                if l.is_empty() { None } else { Some(l.remove(0)) }
+                                if l.is_empty() {
+                                    None
+                                } else {
+                                    Some(l.remove(0))
+                                }
                             } else {
                                 None
                             };
@@ -699,11 +849,19 @@ fn v_hash(v: V) -> V {
         V::I32(i) => V::I32(i),
         V::I64(i) => V::I32((i ^ (i >> 32)) as i32),
         V::F32(f) => {
-            let bits = if f.is_nan() { f32::NAN.to_bits() } else { f.to_bits() };
+            let bits = if f.is_nan() {
+                f32::NAN.to_bits()
+            } else {
+                f.to_bits()
+            };
             V::I32(bits as i32)
         }
         V::F64(f) => {
-            let bits = if f.is_nan() { f64::NAN.to_bits() } else { f.to_bits() };
+            let bits = if f.is_nan() {
+                f64::NAN.to_bits()
+            } else {
+                f.to_bits()
+            };
             V::I32((bits ^ (bits >> 32)) as i32)
         }
         _ => V::I32(0),
@@ -734,10 +892,13 @@ fn copy_get_chars(vm: &mut Vm, t: &str, args: &[V]) -> Rt<()> {
     };
     // IndexOutOfBoundsException per contract — silent clamping hid
     // guest bugs (silent-swallow class).
-    if sbi < 0 || sei < sbi || sei as usize > ulen || dbi < 0 || dbi + (sei - sbi) > arr_len as i32 {
+    if sbi < 0 || sei < sbi || sei as usize > ulen || dbi < 0 || dbi + (sei - sbi) > arr_len as i32
+    {
         return Err(vm.throw_builtin(
             "Ljava/lang/IndexOutOfBoundsException;",
-            &format!("srcBegin {sbi}, srcEnd {sei}, length {ulen}, dstBegin {dbi}, dst.length {arr_len}"),
+            &format!(
+                "srcBegin {sbi}, srcEnd {sei}, length {ulen}, dstBegin {dbi}, dst.length {arr_len}"
+            ),
         ));
     }
     let (sb, se, db) = (sbi as usize, sei as usize, dbi as usize);
@@ -913,7 +1074,9 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
             }
             let u = units[idx as usize];
             let cp = if (0xD800..0xDC00).contains(&u)
-                && units.get(idx as usize + 1).is_some_and(|l| (0xDC00..0xE000).contains(l))
+                && units
+                    .get(idx as usize + 1)
+                    .is_some_and(|l| (0xDC00..0xE000).contains(l))
             {
                 let l = units[idx as usize + 1] as u32;
                 0x10000 + (((u as u32) - 0xD800) << 10) + (l - 0xDC00)
@@ -1005,8 +1168,16 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
             // ASCII fast path: unit index == byte index throughout, so
             // neither encode pass nor the scalar walk runs.
             let ascii = t.is_ascii() && n.is_ascii();
-            let nunits = if ascii { n.len() } else { n.encode_utf16().count() };
-            let tunits = if ascii { t.len() } else { t.encode_utf16().count() };
+            let nunits = if ascii {
+                n.len()
+            } else {
+                n.encode_utf16().count()
+            };
+            let tunits = if ascii {
+                t.len()
+            } else {
+                t.encode_utf16().count()
+            };
             // UTF-16 unit space throughout, matching indexOf/charAt.
             let u2b = |uidx: usize| {
                 if ascii {
@@ -1160,12 +1331,17 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
             // allocation (Kotlin's lowercase compare cadence lowers
             // here in text-heavy loops).
             if t.is_ascii() && n.is_ascii() {
-                let cmp = t.bytes().map(|b| b.to_ascii_lowercase())
+                let cmp = t
+                    .bytes()
+                    .map(|b| b.to_ascii_lowercase())
                     .cmp(n.bytes().map(|b| b.to_ascii_lowercase()));
                 return Ok(Some(Some(V::I32(cmp as i32))));
             }
             let fold = |s: &str| s.chars().flat_map(|c| c.to_lowercase()).collect::<String>();
-            Some(V::I32(super::collect::java_string_cmp(&fold(&t), &fold(&n))))
+            Some(V::I32(super::collect::java_string_cmp(
+                &fold(&t),
+                &fold(&n),
+            )))
         }
         "contentEquals" => {
             let n = sv(vm, args[1]).unwrap_or_default();
@@ -1225,7 +1401,9 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
                 let a = &au[to..to + len];
                 let b = &bu[oo..oo + len];
                 if ic {
-                    a.iter().map(|u| u16_lower(*u)).eq(b.iter().map(|u| u16_lower(*u)))
+                    a.iter()
+                        .map(|u| u16_lower(*u))
+                        .eq(b.iter().map(|u| u16_lower(*u)))
                 } else {
                     a == b
                 }
@@ -1241,7 +1419,11 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
             } else {
                 t.encode_utf16().count()
             };
-            let ei = if args.len() > 2 { i32v(args[2]) } else { total as i32 };
+            let ei = if args.len() > 2 {
+                i32v(args[2])
+            } else {
+                total as i32
+            };
             // StringIndexOutOfBoundsException on negative, reversed or
             // over-length ranges — clamping hides guest bugs the
             // contract exposes (silent-swallow class).
@@ -1505,12 +1687,14 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
 /// are ISO-8859-1, US-ASCII and the UTF-16 family.
 pub(crate) fn charset_encode(t: &str, cs: &str) -> Vec<u8> {
     match cs.to_ascii_lowercase().replace(['-', '_'], "").as_str() {
-        "iso88591" | "latin1" | "88591" => t.chars().map(|c| {
-            if (c as u32) < 256 { c as u8 } else { b'?' }
-        }).collect(),
-        "usascii" | "ascii" => t.chars().map(|c| {
-            if c.is_ascii() { c as u8 } else { b'?' }
-        }).collect(),
+        "iso88591" | "latin1" | "88591" => t
+            .chars()
+            .map(|c| if (c as u32) < 256 { c as u8 } else { b'?' })
+            .collect(),
+        "usascii" | "ascii" => t
+            .chars()
+            .map(|c| if c.is_ascii() { c as u8 } else { b'?' })
+            .collect(),
         "utf16be" => t.encode_utf16().flat_map(|u| u.to_be_bytes()).collect(),
         "utf16le" => t.encode_utf16().flat_map(|u| u.to_le_bytes()).collect(),
         "utf16" => {
@@ -1525,9 +1709,7 @@ pub(crate) fn charset_encode(t: &str, cs: &str) -> Vec<u8> {
 pub(crate) fn charset_decode(bytes: &[u8], cs: &str) -> String {
     let norm = cs.to_ascii_lowercase().replace(['-', '_'], "");
     match norm.as_str() {
-        "iso88591" | "latin1" | "88591" => {
-            bytes.iter().map(|&b| b as char).collect()
-        }
+        "iso88591" | "latin1" | "88591" => bytes.iter().map(|&b| b as char).collect(),
         "usascii" | "ascii" => bytes
             .iter()
             .map(|&b| if b < 0x80 { b as char } else { '\u{FFFD}' })
@@ -1544,11 +1726,15 @@ pub(crate) fn charset_decode(bytes: &[u8], cs: &str) -> String {
                 }
             }
             let units: Vec<u16> = bs
-                .as_chunks::<2>().0.iter()
-                .map(|c| if little {
-                    u16::from_le_bytes([c[0], c[1]])
-                } else {
-                    u16::from_be_bytes([c[0], c[1]])
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .map(|c| {
+                    if little {
+                        u16::from_le_bytes([c[0], c[1]])
+                    } else {
+                        u16::from_be_bytes([c[0], c[1]])
+                    }
                 })
                 .collect();
             String::from_utf16_lossy(&units)
@@ -1812,7 +1998,9 @@ fn strbuf(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<V>
             Some(Some(jdynstr(vm, &t)))
         }
         "length" => {
-            let n = s(vm, h).map(|t| t.encode_utf16().count() as i32).unwrap_or(0);
+            let n = s(vm, h)
+                .map(|t| t.encode_utf16().count() as i32)
+                .unwrap_or(0);
             Some(Some(V::I32(n)))
         }
         "capacity" => {
@@ -1831,14 +2019,22 @@ fn strbuf(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<V>
                     &format!("charAt index {ci}, length {ulen}"),
                 ));
             }
-            let c = t.encode_utf16().nth(ci as usize).map(|u| u as i32).unwrap_or(0);
+            let c = t
+                .encode_utf16()
+                .nth(ci as usize)
+                .map(|u| u as i32)
+                .unwrap_or(0);
             Some(Some(V::I32(c)))
         }
         "substring" | "subSequence" => {
             let t = s(vm, h).unwrap_or_default();
             let bi = i32v(args[1]);
             let ulen = t.encode_utf16().count();
-            let ei = if args.len() > 2 { i32v(args[2]) } else { ulen as i32 };
+            let ei = if args.len() > 2 {
+                i32v(args[2])
+            } else {
+                ulen as i32
+            };
             if bi < 0 || ei < bi || ei as usize > ulen {
                 return Err(vm.throw_builtin(
                     "Ljava/lang/StringIndexOutOfBoundsException;",
@@ -1857,7 +2053,10 @@ fn strbuf(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<V>
                 t.rfind(&n)
             };
             // Reported index in UTF-16 units, consistent with length.
-            Some(Some(V::I32(i.map(|x| t[..x].encode_utf16().count() as i32).unwrap_or(-1))))
+            Some(Some(V::I32(
+                i.map(|x| t[..x].encode_utf16().count() as i32)
+                    .unwrap_or(-1),
+            )))
         }
         "ensureCapacity" => Some(None),
         "codePointAt" | "codePointBefore" | "codePointCount" | "offsetByCodePoints" => {
@@ -1877,7 +2076,9 @@ fn strbuf(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<V>
                     }
                     let u = units[idx as usize];
                     let cp = if (0xD800..0xDC00).contains(&u)
-                        && units.get(idx as usize + 1).is_some_and(|l| (0xDC00..0xE000).contains(l))
+                        && units
+                            .get(idx as usize + 1)
+                            .is_some_and(|l| (0xDC00..0xE000).contains(l))
                     {
                         let l = units[idx as usize + 1] as u32;
                         0x10000 + (((u as u32) - 0xD800) << 10) + (l - 0xDC00)
@@ -2070,7 +2271,11 @@ fn compare_prims(a: V, b: V) -> std::cmp::Ordering {
             _ => {
                 if x == y {
                     if x == 0.0 && x.is_sign_negative() != y.is_sign_negative() {
-                        if x.is_sign_negative() { Less } else { Greater }
+                        if x.is_sign_negative() {
+                            Less
+                        } else {
+                            Greater
+                        }
                     } else {
                         Equal
                     }
@@ -2130,9 +2335,7 @@ fn boxed_call(
                         // whitespace while parseDouble/Float strip it per
                         // the Java spec.
                         let parsed: Result<V, ()> = match class {
-                            "Ljava/lang/Long;" => {
-                                t.parse::<i64>().map(V::I64).map_err(|_| ())
-                            }
+                            "Ljava/lang/Long;" => t.parse::<i64>().map(V::I64).map_err(|_| ()),
                             "Ljava/lang/Double;" => {
                                 t.trim().parse::<f64>().map(V::F64).map_err(|_| ())
                             }
@@ -2203,17 +2406,22 @@ fn boxed_call(
             } else if matches!(a, V::F32(_) | V::F64(_)) {
                 let bits = |v: V| {
                     let f = f64v(v);
-                    if f.is_nan() { f64::NAN.to_bits() } else { f.to_bits() }
+                    if f.is_nan() {
+                        f64::NAN.to_bits()
+                    } else {
+                        f.to_bits()
+                    }
                 };
                 bits(a) == bits(b)
             } else {
                 a == b
             };
-            let same = same && match (host_desc(args[0]), host_desc(other)) {
-                (Some(x), Some(y)) => x == y,
-                // Non-host operands (raw slots) keep value comparison.
-                _ => true,
-            };
+            let same = same
+                && match (host_desc(args[0]), host_desc(other)) {
+                    (Some(x), Some(y)) => x == y,
+                    // Non-host operands (raw slots) keep value comparison.
+                    _ => true,
+                };
             Some(Some(V::I32(same as i32)))
         }
         "hashCode" if matches!(args[0], V::Ref(_)) => {
@@ -2252,14 +2460,10 @@ fn boxed_call(
                 let parsed: Result<V, ()> = match class {
                     "Ljava/lang/Integer;" => t.parse::<i32>().map(V::I32).map_err(|_| ()),
                     "Ljava/lang/Long;" => t.parse::<i64>().map(V::I64).map_err(|_| ()),
-                    "Ljava/lang/Short;" => t
-                        .parse::<i16>()
-                        .map(|i| V::I32(i as i32))
-                        .map_err(|_| ()),
-                    "Ljava/lang/Byte;" => t
-                        .parse::<i8>()
-                        .map(|i| V::I32(i as i32))
-                        .map_err(|_| ()),
+                    "Ljava/lang/Short;" => {
+                        t.parse::<i16>().map(|i| V::I32(i as i32)).map_err(|_| ())
+                    }
+                    "Ljava/lang/Byte;" => t.parse::<i8>().map(|i| V::I32(i as i32)).map_err(|_| ()),
                     "Ljava/lang/Double;" => t.trim().parse::<f64>().map(V::F64).map_err(|_| ()),
                     "Ljava/lang/Float;" => t.trim().parse::<f32>().map(V::F32).map_err(|_| ()),
                     "Ljava/lang/Boolean;" => Ok(V::I32(t.eq_ignore_ascii_case("true") as i32)),
@@ -2286,13 +2490,14 @@ fn boxed_call(
                     "Ljava/lang/Byte;" => super::boxed_byte(vm, i32v(args[0])),
                     "Ljava/lang/Short;" => super::boxed_short(vm, i32v(args[0])),
                     "Ljava/lang/Character;" => super::boxed_character(vm, i32v(args[0])),
-                    "Ljava/lang/Long;" => {
-                        super::boxed_long(vm, match args[0] {
+                    "Ljava/lang/Long;" => super::boxed_long(
+                        vm,
+                        match args[0] {
                             V::I64(x) => x,
                             V::I32(x) => x as i64,
                             _ => 0,
-                        })
-                    }
+                        },
+                    ),
                     _ => host(vm, class, HostState::Slot(args[0])),
                 };
                 Some(Some(v))
@@ -2313,8 +2518,13 @@ fn boxed_call(
                 Ok(i) => Some(Some(V::I32(i))),
                 Err(_) => {
                     if t.is_empty() && crate::dbg_flag("OVELO_VIEWDBG") {
-                        let frames: Vec<String> = vm.stack.iter().rev().take(6)
-                            .map(|m| vm.describe_method(*m).to_string()).collect();
+                        let frames: Vec<String> = vm
+                            .stack
+                            .iter()
+                            .rev()
+                            .take(6)
+                            .map(|m| vm.describe_method(*m).to_string())
+                            .collect();
                         eprintln!("[nfe] empty parseInt input; callers: {frames:?}");
                     }
                     let e = vm.throw_builtin(
@@ -2388,7 +2598,9 @@ fn boxed_call(
         "parseBoolean" => Some(Some(V::I32(
             // case-insensitive per the Java contract — "TRUE"/"True"
             // parse true, everything else false
-            sv(vm, args[0]).unwrap_or_default().eq_ignore_ascii_case("true") as i32,
+            sv(vm, args[0])
+                .unwrap_or_default()
+                .eq_ignore_ascii_case("true") as i32,
         ))),
         "parseDouble" => {
             let t = sv(vm, args[0]).unwrap_or_default();
@@ -2674,21 +2886,25 @@ fn boxed_call(
         "doubleToLongBits" => {
             // Non-raw canonicalizes NaN bit patterns; raw preserves them.
             let f = f64v(args[0]);
-            let bits = if f.is_nan() { f64::NAN.to_bits() } else { f.to_bits() };
+            let bits = if f.is_nan() {
+                f64::NAN.to_bits()
+            } else {
+                f.to_bits()
+            };
             Some(Some(V::I64(bits as i64)))
         }
-        "doubleToRawLongBits" => {
-            Some(Some(V::I64(f64v(args[0]).to_bits() as i64)))
-        }
+        "doubleToRawLongBits" => Some(Some(V::I64(f64v(args[0]).to_bits() as i64))),
         "longBitsToDouble" => Some(Some(V::F64(f64::from_bits(i64v(args[0]) as u64)))),
         "floatToIntBits" => {
             let f = f64v(args[0]) as f32;
-            let bits = if f.is_nan() { f32::NAN.to_bits() } else { f.to_bits() };
+            let bits = if f.is_nan() {
+                f32::NAN.to_bits()
+            } else {
+                f.to_bits()
+            };
             Some(Some(V::I32(bits as i32)))
         }
-        "floatToRawIntBits" => {
-            Some(Some(V::I32((f64v(args[0]) as f32).to_bits() as i32)))
-        }
+        "floatToRawIntBits" => Some(Some(V::I32((f64v(args[0]) as f32).to_bits() as i32))),
         "intBitsToFloat" => Some(Some(V::F32(f32::from_bits(i32v(args[0]) as u32)))),
         "forDigit" => {
             let c =
@@ -2846,7 +3062,11 @@ fn math_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                     // ±0 tie: max yields +0, min yields -0.
                     let pos = if a.is_sign_positive() { a } else { b };
                     let neg = if a.is_sign_negative() { a } else { b };
-                    if mx { pos } else { neg }
+                    if mx {
+                        pos
+                    } else {
+                        neg
+                    }
                 } else if mx {
                     a.max(b)
                 } else {
@@ -2859,7 +3079,11 @@ fn math_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 } else if a == b {
                     let pos = if a.is_sign_positive() { a } else { b };
                     let neg = if a.is_sign_negative() { a } else { b };
-                    if mx { pos } else { neg }
+                    if mx {
+                        pos
+                    } else {
+                        neg
+                    }
                 } else if mx {
                     a.max(b)
                 } else {
@@ -2926,15 +3150,20 @@ fn math_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             let wide = matches!(args[0], V::I64(_));
             let (a, b) = (i64v(args[0]), i64v(args[1]));
             if b == 0 {
-                return Err(vm.throw_builtin(
-                    "Ljava/lang/ArithmeticException;",
-                    "/ by zero",
-                ));
+                return Err(vm.throw_builtin("Ljava/lang/ArithmeticException;", "/ by zero"));
             }
             let q = a.wrapping_div(b);
             let r = a.wrapping_rem(b);
-            let fd = if r != 0 && ((r < 0) != (b < 0)) { q - 1 } else { q };
-            let v = if name == "floorDiv" { fd } else { a.wrapping_sub(fd.wrapping_mul(b)) };
+            let fd = if r != 0 && ((r < 0) != (b < 0)) {
+                q - 1
+            } else {
+                q
+            };
+            let v = if name == "floorDiv" {
+                fd
+            } else {
+                a.wrapping_sub(fd.wrapping_mul(b))
+            };
             match wide {
                 true => V::I64(v),
                 false => V::I32(v as i32),
@@ -2982,7 +3211,11 @@ fn math_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             } else {
                 let n = (x / y).round_ties_even();
                 let r = x - y * n;
-                if r == 0.0 { r.copysign(x) } else { r }
+                if r == 0.0 {
+                    r.copysign(x)
+                } else {
+                    r
+                }
             })
         }
         "copySign" => V::F64(f64v(args[0]).copysign(f64v(args[1]))),
@@ -3038,7 +3271,11 @@ fn math_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 let step = if f == 0.0 {
                     1u64
                 } else if (bits as i64) >= 0 {
-                    if up { bits + 1 } else { bits - 1 }
+                    if up {
+                        bits + 1
+                    } else {
+                        bits - 1
+                    }
                 } else if up {
                     bits - 1
                 } else {
@@ -3072,7 +3309,9 @@ fn system_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opt
         "arraycopy" => {
             // Null src/dst is an NPE, not a silent no-op.
             if matches!(args[0], V::Ref(0)) || matches!(args[2], V::Ref(0)) {
-                return Err(vm.throw_builtin("Ljava/lang/NullPointerException;", "arraycopy null array"));
+                return Err(
+                    vm.throw_builtin("Ljava/lang/NullPointerException;", "arraycopy null array")
+                );
             }
             let (V::Ref(src), V::Ref(dst)) = (args[0], args[2]) else {
                 return Ok(Some(None));
@@ -3095,7 +3334,12 @@ fn system_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opt
             );
             // IndexOutOfBoundsException on negative or over-length
             // positions/counts — clamping hid guest bugs.
-            if spi < 0 || dpi < 0 || leni < 0 || spi as i64 + leni as i64 > slen as i64 || dpi as i64 + leni as i64 > dlen as i64 {
+            if spi < 0
+                || dpi < 0
+                || leni < 0
+                || spi as i64 + leni as i64 > slen as i64
+                || dpi as i64 + leni as i64 > dlen as i64
+            {
                 return Err(vm.throw_builtin(
                     "Ljava/lang/IndexOutOfBoundsException;",
                     &format!("arraycopy srcPos {spi}, destPos {dpi}, length {leni}, src.length {slen}, dest.length {dlen}"),
@@ -3108,6 +3352,14 @@ fn system_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opt
                 Some(Obj::Array { data, .. }) => data.iter().skip(sp).take(len).copied().collect(),
                 _ => vec![],
             };
+            if crate::dbg_flag("OVELO_ACOPYDBG") && len <= 40 {
+                let hex: String = vals
+                    .iter()
+                    .take(32)
+                    .map(|v| format!("{:02x}", crate::jdk::i64v(*v) as u8))
+                    .collect();
+                eprintln!("[acopy] h{src}[{sp}..+{len}] -> h{dst}[{dp}] {hex}");
+            }
             if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(dst) {
                 for (i, v) in vals.into_iter().enumerate() {
                     if dp + i < data.len() {
@@ -3263,6 +3515,11 @@ fn class_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
                     "Lorg/xmlpull/",
                     "Lorg/apache/",
                     "Llibcore/",
+                    // AOSP-internal conscrypt classes exist on real
+                    // Android — okhttp's platform detection probes them
+                    // reflectively and expects them present (missing
+                    // methods then steer it to a fallback platform).
+                    "Lcom/android/org/conscrypt/",
                 ]
                 .iter()
                 .any(|p| d.starts_with(p));
@@ -3280,10 +3537,19 @@ fn class_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
                 },
             )
             .unwrap_or_else(|| class_of(vm, args[0]));
+            if crate::dbg_flag("OVELO_CLASSDBG") && dotted(&d) == "java.lang.Object" {
+                let raw = match args[0] {
+                    V::Ref(h) => format!("h{h} {:?}", vm.heap.get(h).map(std::mem::discriminant)),
+                    v => format!("{v:?}"),
+                };
+                eprintln!("[classdbg] getName->Object desc={d} recv={raw}");
+            }
             // Primitive class objects are named by the keyword
             // ("boolean", not "Z") — kotlin's type switch keys on
             // exactly these names.
-            let out = primitive_name(&d).map(str::to_string).unwrap_or_else(|| dotted(&d));
+            let out = primitive_name(&d)
+                .map(str::to_string)
+                .unwrap_or_else(|| dotted(&d));
             Some(Some(jstr(vm, &out)))
         }
         "getSimpleName" => {
@@ -3380,8 +3646,8 @@ fn class_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
             .unwrap_or_default();
             Some(Some(V::I32(primitive_name(&d).is_some() as i32)))
         }
-        "isSynthetic" | "isAnonymousClass" | "isLocalClass" | "isMemberClass"
-        | "isSealed" | "isRecord" | "isHidden" => Some(Some(V::I32(0))),
+        "isSynthetic" | "isAnonymousClass" | "isLocalClass" | "isMemberClass" | "isSealed"
+        | "isRecord" | "isHidden" => Some(Some(V::I32(0))),
         "isArray" => {
             let d = class_desc_of(
                 vm,
@@ -3615,12 +3881,38 @@ fn class_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
             // the constants back out of it.
             Some(Some(enum_values(vm, &d)))
         }
-        "getConstructors"
-        | "getDeclaredConstructors"
-        | "getPermittedSubclasses"
-        | "getSigners"
-        | "getRecordComponents"
-        | "getNestMembers" => Some(Some(arr(vm, OBJ, vec![]))),
+        "getConstructors" | "getDeclaredConstructors" => {
+            let owner = class_desc_of(
+                vm,
+                match args[0] {
+                    V::Ref(h) => h,
+                    _ => 0,
+                },
+            )
+            .unwrap_or_default();
+            // Enumerate real dex ctors: lifecycle ViewModel factories pick
+            // among them (SavedStateHandle ctors included) — an empty array
+            // makes them fall back to the absent no-arg ctor and crash.
+            let ctors = vm.list_ctor_gidxs(&owner);
+            let mut vals = Vec::new();
+            for m in ctors {
+                let cv = jstr(vm, &owner);
+                let hv = host(
+                    vm,
+                    "Ljava/lang/reflect/Constructor;",
+                    HostState::StrBuf(String::new()),
+                );
+                if let V::Ref(h) = hv {
+                    pseudo_set(vm, h, P_COMPONENT, cv);
+                    pseudo_set(vm, h, P_CTOR, V::I64(m as i64));
+                    vals.push(V::Ref(h));
+                }
+            }
+            Some(Some(arr(vm, "Ljava/lang/reflect/Constructor;", vals)))
+        }
+        "getPermittedSubclasses" | "getSigners" | "getRecordComponents" | "getNestMembers" => {
+            Some(Some(arr(vm, OBJ, vec![])))
+        }
         "getField" | "getDeclaredField" => {
             let owner = class_desc_of(
                 vm,
@@ -3656,6 +3948,12 @@ fn class_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
             );
             if let V::Ref(h) = hv {
                 pseudo_set(vm, h, P_COMPONENT, cv);
+                // Mirror consumers (protobuf-lite MessageSchema) read
+                // Field.getType() — carry the resolved index so the
+                // declared type survives instead of degrading to Object.
+                if let Some(f) = vm.field_index_of(&owner, &fname) {
+                    pseudo_set(vm, h, P_DATA, V::I64(f as i64));
+                }
             }
             Some(Some(hv))
         }
@@ -3684,10 +3982,30 @@ fn class_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
             }
             // Missing method → NoSuchMethodException: reflective
             // serializer lookup branches on the throw.
+            // `getMethod` (unlike getDeclaredMethod) resolves inherited
+            // public methods. The chain often ends in a host framework
+            // class whose method table is builtin rather than dex-backed;
+            // once it does, let the reflective invoke resolve dynamically
+            // instead of misreporting inherited platform methods as absent.
+            let method_exists = if name == "getDeclaredMethod" {
+                vm.has_method_named(&owner, &mname)
+            } else {
+                let mut found = false;
+                let mut cur = Some(owner.clone());
+                for _ in 0..32 {
+                    let Some(d) = cur else { break };
+                    if vm.has_method_named(&d, &mname) || !vm.is_dex_class(&d) {
+                        found = true;
+                        break;
+                    }
+                    cur = vm.super_desc(&d);
+                }
+                found
+            };
             if !mname.is_empty()
                 && !mname.starts_with('<')
                 && vm.is_dex_class(&owner)
-                && !vm.has_method_named(&owner, &mname)
+                && !method_exists
             {
                 if crate::dbg_flag("OVELO_REFDBG") {
                     eprintln!("[refdbg] NoSuchMethod {owner}.{mname}");
@@ -4327,10 +4645,9 @@ fn thread_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opt
             let cur = vm.cur_thread;
             if cur != 0 && matches!(pseudo_get(vm, cur, P_INTERRUPTED), Some(V::I32(1))) {
                 pseudo_set(vm, cur, P_INTERRUPTED, V::I32(0));
-                return Err(vm.throw_builtin(
-                    "Ljava/lang/InterruptedException;",
-                    "sleep interrupted",
-                ));
+                return Err(
+                    vm.throw_builtin("Ljava/lang/InterruptedException;", "sleep interrupted")
+                );
             }
             // A guest thread can't really suspend: on a worker context
             // record the requested wake time and unwind with ovelo.park
@@ -4632,7 +4949,13 @@ fn throwable_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<
             for &a in args.iter().skip(1) {
                 match a {
                     V::Ref(fh) if fh != 0 => match vm.heap.get(fh) {
-                        Some(Obj::Str(_)) => {
+                        Some(Obj::Str(t)) => {
+                            if crate::dbg_flag("OVELO_THROWDBG") {
+                                eprintln!(
+                                    "[throwdbg] new throwable msg={:?}",
+                                    &t[..t.len().min(160)]
+                                );
+                            }
                             pseudo_set(vm, h, P_DATA, a);
                             field_set(vm, h, THROWABLE, "detailMessage", a);
                         }
@@ -5177,7 +5500,13 @@ fn stacktrace_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
 fn meth_idx(vm: &Vm, h: u32) -> Option<crate::GIdx> {
     match pseudo_get(vm, h, P_METH) {
         Some(V::I64(x)) => Some(x as crate::GIdx),
-        _ => None,
+        // Constructor mirrors carry P_CTOR instead of P_METH — parameter
+        // reflection on them (lifecycle factory ctor selection) needs the
+        // same treatment.
+        _ => match pseudo_get(vm, h, P_CTOR) {
+            Some(V::I64(x)) => Some(x as crate::GIdx),
+            _ => None,
+        },
     }
 }
 
@@ -5270,7 +5599,16 @@ fn reflect_call(
         } else {
             None
         }),
-        "isAccessible" | "canAccess" | "isDefault" | "isEnumConstant" => Some(Some(V::I32(1))),
+        "isAccessible" | "canAccess" | "isEnumConstant" => Some(Some(V::I32(1))),
+        "isDefault" => {
+            // Real Java 8 default-method test on the mirror's exact dex
+            // method. Answering `true` unconditionally routes EVERY
+            // reflective interface call through retrofit's MethodHandles
+            // shim — including plain abstract service methods, which then
+            // crash instead of reaching the proxy handler.
+            let d = meth_idx(vm, h).is_some_and(|m| vm.method_is_default(m));
+            Some(Some(V::I32(if d { 1 } else { 0 })))
+        }
         "isSynthetic" | "isBridge" | "isVarArgs" => {
             let f = pseudo_get(vm, h, P_FLAGS)
                 .map(|v| match v {
@@ -5285,7 +5623,7 @@ fn reflect_call(
             };
             Some(Some(V::I32(if f & bit != 0 { 1 } else { 0 })))
         }
-        "getType" | "getReturnType" | "getGenericType" | "getGenericReturnType" => {
+        "getType" | "getReturnType" | "getGenericType" => {
             // Method mirror → declared return type; Field mirror (P_DATA
             // carries the field index) → declared field type.
             let d = meth_idx(vm, h)
@@ -5296,7 +5634,7 @@ fn reflect_call(
                 });
             Some(Some(class_obj(vm, d.unwrap_or_else(|| OBJ.into()))))
         }
-        "getParameterTypes" | "getGenericParameterTypes" => {
+        "getParameterTypes" => {
             let items = meth_idx(vm, h)
                 .map(|m| vm.method_param_descs(m))
                 .unwrap_or_default()
@@ -5305,14 +5643,79 @@ fn reflect_call(
                 .collect();
             Some(Some(arr(vm, "Ljava/lang/Class;", items)))
         }
-        "getExceptionTypes"
-        | "getGenericExceptionTypes"
-        | "getParameterAnnotations"
-        | "getTypeParameters" => Some(Some(arr(vm, OBJ, vec![]))),
+        "getGenericParameterTypes" => {
+            // Generics live only in the method's Signature annotation.
+            // Retrofit extracts the response type of a suspend service
+            // method from its `Continuation<in T>` parameter — erased
+            // Class objects here make every suspend call unadaptable.
+            if crate::dbg_flag("OVELO_ANNDBG") {
+                if let Some(m) = meth_idx(vm, h) {
+                    eprintln!(
+                        "[anndbg] {owner}.{member} sig={:?}",
+                        method_signature(vm, m)
+                    );
+                }
+            }
+            let items = meth_idx(vm, h)
+                .and_then(|m| method_signature(vm, m).map(|sig| method_generic_types(vm, &sig).0))
+                .filter(|v| !v.is_empty())
+                .unwrap_or_else(|| {
+                    meth_idx(vm, h)
+                        .map(|m| {
+                            vm.method_param_descs(m)
+                                .into_iter()
+                                .map(|d| class_obj(vm, d))
+                                .collect()
+                        })
+                        .unwrap_or_default()
+                });
+            Some(Some(arr(vm, "Ljava/lang/reflect/Type;", items)))
+        }
+        "getGenericReturnType" if class.contains("Method") => {
+            let v = meth_idx(vm, h)
+                .and_then(|m| method_signature(vm, m).map(|sig| method_generic_types(vm, &sig).1))
+                .flatten()
+                .unwrap_or_else(|| {
+                    let d = meth_idx(vm, h).and_then(|m| vm.method_return_desc(m));
+                    class_obj(vm, d.unwrap_or_else(|| OBJ.into()))
+                });
+            Some(Some(v))
+        }
+        "getParameterAnnotations" => {
+            // Per-parameter annotation arrays — retrofit reads @Path/
+            // @Query/@Body off service methods through exactly this call.
+            // The outer array MUST be sized to the declared parameter
+            // count even when no parameter carries annotations: retrofit's
+            // RequestFactory iterates this length, so a zero-length array
+            // means the trailing `Continuation` of a suspend service
+            // method is never inspected and suspend detection never fires.
+            let param_count = meth_idx(vm, h)
+                .map(|m| vm.method_param_descs(m).len())
+                .unwrap_or(0);
+            let mut sets = meth_idx(vm, h)
+                .map(|m| vm.method_param_annotations(m))
+                .unwrap_or_default();
+            sets.resize(param_count.max(sets.len()), Vec::new());
+            let outer: Vec<V> = sets
+                .into_iter()
+                .map(|set| arr(vm, "Ljava/lang/annotation/Annotation;", set))
+                .collect();
+            Some(Some(arr(vm, "[Ljava/lang/annotation/Annotation;", outer)))
+        }
+        "getExceptionTypes" | "getGenericExceptionTypes" | "getTypeParameters" => {
+            Some(Some(arr(vm, OBJ, vec![])))
+        }
         "getAnnotations" | "getDeclaredAnnotations" => {
             let items = meth_idx(vm, h)
                 .map(|m| vm.method_annotations(m))
                 .unwrap_or_default();
+            if crate::dbg_flag("OVELO_ANNDBG") {
+                eprintln!(
+                    "[anndbg] {owner}.{member} getAnnotations -> {} items (mirror={})",
+                    items.len(),
+                    meth_idx(vm, h).is_some()
+                );
+            }
             Some(Some(arr(vm, "Ljava/lang/annotation/Annotation;", items)))
         }
         "getAnnotation" | "getDeclaredAnnotation" => {
@@ -5369,8 +5772,23 @@ fn reflect_call(
                     Some(V::Ref(h)) => class_desc_of(vm, h).unwrap_or_default(),
                     _ => String::new(),
                 };
-                if let Ok(h) = vm.alloc_instance_raw(&d) {
-                    return Ok(Some(Some(V::Ref(h))));
+                match vm.alloc_instance_raw(&d) {
+                    Ok(h) => {
+                        if crate::dbg_flag("OVELO_ALLOCDBG") {
+                            eprintln!("[allocdbg] reflective allocateInstance {d} ok");
+                        }
+                        return Ok(Some(Some(V::Ref(h))));
+                    }
+                    Err(e) => {
+                        if crate::dbg_flag("OVELO_ALLOCDBG") {
+                            eprintln!("[allocdbg] reflective allocateInstance {d} ERR {e}");
+                        }
+                        let t = vm.throw_builtin(
+                            "Ljava/lang/InstantiationException;",
+                            &format!("{d}: {e}"),
+                        );
+                        return Err(t);
+                    }
                 }
             }
             let res = match meth_idx(vm, h) {
@@ -5422,6 +5840,27 @@ fn reflect_call(
                 },
                 _ => vec![],
             };
+            // Retrofit's DefaultMethodSupport reflectively instantiates
+            // `MethodHandles$Lookup(Class, int)` — a host-only class with
+            // no dex def and no public ctor. Materialize the lookup and
+            // remember the interface it targets (P_COMPONENT): the later
+            // `unreflectSpecial` chain reads it.
+            if owner == "Ljava/lang/invoke/MethodHandles$Lookup;" {
+                let lk = host(
+                    vm,
+                    "Ljava/lang/invoke/MethodHandles$Lookup;",
+                    HostState::Empty,
+                );
+                if let V::Ref(lh) = lk {
+                    let dc = match argv.first() {
+                        Some(V::Ref(ch)) => class_desc_of(vm, *ch).unwrap_or_default(),
+                        _ => String::new(),
+                    };
+                    let sv = jstr(vm, &dc);
+                    pseudo_set(vm, lh, P_COMPONENT, sv);
+                }
+                return Ok(Some(Some(lk)));
+            }
             let res = match args[0] {
                 V::Ref(h) => match pseudo_get(vm, h, P_CTOR) {
                     Some(V::I64(m)) => {
@@ -5517,9 +5956,12 @@ fn reflect_call(
                         // then fall back to an opaque placeholder for
                         // guest-owned fields we can't decode.
                         _ if name == "get" => {
-                            let v = vm
-                                .probe_static_named(&owner, &member)
-                                .or_else(|| crate::jdk::sfield(vm, &owner, &member, OBJ));
+                            let v = if owner == "Lsun/misc/Unsafe;" && member == "theUnsafe" {
+                                Some(host(vm, "Lsun/misc/Unsafe;", HostState::Empty))
+                            } else {
+                                vm.probe_static_named(&owner, &member)
+                                    .or_else(|| crate::jdk::sfield(vm, &owner, &member, OBJ))
+                            };
                             if crate::dbg_flag("OVELO_REFDBG") {
                                 let hit = v.map(|v| !matches!(v, V::Ref(0))).unwrap_or(false);
                                 eprintln!("[refdbg] Field.get(null) {owner}.{member} hit={hit}");
@@ -5543,6 +5985,9 @@ fn reflect_call(
                     let obj = args.get(1).copied().unwrap_or(V::Ref(0));
                     let raw = args.get(2).copied().unwrap_or(V::Ref(0));
                     let v = vm.coerce_field_value(fid as crate::GIdx, raw);
+                    if crate::dbg_flag("OVELO_SETDBG") {
+                        eprintln!("[setdbg] {owner}.{member} fid={fid} obj={obj:?}");
+                    }
                     if let V::Ref(oh) = obj {
                         if let Some(f) = fields_mut(vm, oh) {
                             f.insert(fid, v);
@@ -5602,7 +6047,8 @@ fn reflect_call(
             }
             "set" | "setInt" | "setLong" | "setBoolean" | "setByte" | "setShort" | "setChar"
             | "setFloat" | "setDouble" => {
-                if let (Some(V::Ref(a)), Some(i), Some(v)) = (args.first(), args.get(1), args.get(2))
+                if let (Some(V::Ref(a)), Some(i), Some(v)) =
+                    (args.first(), args.get(1), args.get(2))
                 {
                     let (a, i, v) = (*a, i32v(*i) as usize, *v);
                     if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(a) {
@@ -5640,9 +6086,32 @@ fn unsafe_key(args: &[V]) -> Option<(u32, i64)> {
 const UNSAFE_STATIC_BASE: &str = "Lsun/misc/Unsafe$StaticBase;";
 
 fn unsafe_read(vm: &mut Vm, obj: u32, off: i64) -> V {
+    unsafe_read_w(vm, obj, off, 1)
+}
+
+fn unsafe_read_w(vm: &mut Vm, obj: u32, off: i64, width: usize) -> V {
     // Array-element ops (arrayBaseOffset=0, scale=1 ⇒ off == index).
+    // Multi-byte reads (protobuf's packed-varint fast path relies on
+    // them) assemble the value little-endian from consecutive slots —
+    // Android runs little-endian on every supported arch.
     if let Some(Obj::Array { data, .. }) = vm.heap.get(obj) {
-        return data.get(off as usize).copied().unwrap_or(V::Ref(0));
+        if width <= 1 {
+            return data.get(off as usize).copied().unwrap_or(V::Ref(0));
+        }
+        let mut acc: u64 = 0;
+        for n in 0..width {
+            let b = match data.get(off as usize + n) {
+                Some(V::I32(i)) => *i as u8 as u64,
+                Some(V::I64(i)) => *i as u8 as u64,
+                _ => 0,
+            };
+            acc |= b << (n * 8);
+        }
+        return if width == 8 {
+            V::I64(acc as i64)
+        } else {
+            V::I32(acc as u32 as i32)
+        };
     }
     if off < UNSAFE_TOKEN_BASE {
         // Static base: the offset indexes the owning class's statics.
@@ -5725,8 +6194,33 @@ fn unsafe_read_width(vm: &mut Vm, obj: u32, off: i64, width: usize) -> V {
 }
 
 fn unsafe_write(vm: &mut Vm, obj: u32, off: i64, v: V) {
+    unsafe_write_w(vm, obj, off, v, 1)
+}
+
+fn unsafe_write_w(vm: &mut Vm, obj: u32, off: i64, v: V, width: usize) {
     // Array-element ops (arrayBaseOffset=0, scale=1 ⇒ off == index).
+    // Multi-byte writes fan out little-endian across consecutive slots:
+    // protobuf's Unsafe fast path packs several varint bytes into one
+    // putInt/putLong, and a single-slot store loses every byte but the
+    // lowest.
     if let Some(Obj::Array { .. }) = vm.heap.get(obj) {
+        if crate::dbg_flag("OVELO_UNSAFEDBG") {
+            let iv = crate::jdk::i64v(v);
+            eprintln!("[unsafewrite] h{obj}[{off}]={iv} w{width}");
+        }
+        if width > 1 {
+            let raw = crate::jdk::i64v(v) as u64;
+            if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(obj) {
+                for n in 0..width {
+                    let idx = off as usize + n;
+                    if idx < data.len() {
+                        let byte = ((raw >> (n * 8)) & 0xff) as u8;
+                        data[idx] = V::I32(byte as i8 as i32);
+                    }
+                }
+            }
+            return;
+        }
         if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(obj) {
             if (off as usize) < data.len() {
                 data[off as usize] = v;
@@ -5828,9 +6322,17 @@ fn unsafe_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 },
             )
             .unwrap_or_default();
+            if crate::dbg_flag("OVELO_ALLOCDBG") {
+                eprintln!("[allocdbg] allocateInstance {d}");
+            }
             match vm.alloc_instance_raw(&d) {
                 Ok(h) => Some(V::Ref(h)),
-                Err(_) => Some(host(vm, OBJ, HostState::Empty)),
+                Err(e) => {
+                    if crate::dbg_flag("OVELO_ALLOCDBG") {
+                        eprintln!("[alloc] allocateInstance {d} failed: {e} — Object fallback");
+                    }
+                    Some(host(vm, OBJ, HostState::Empty))
+                }
             }
         }
         "getObject" | "getObjectVolatile" | "getAndSetObject" => {
@@ -5890,6 +6392,14 @@ fn unsafe_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 4
             };
             let (o, k) = unsafe_key(args).unwrap_or((0, 0));
+            let rwidth = if wide {
+                8
+            } else if name.contains("Int") {
+                4
+            } else {
+                1
+            };
+            let old = unsafe_read_w(vm, o, k, rwidth);
             let old = unsafe_read_width(vm, o, k, width);
             let old = match (old, wide) {
                 (V::I32(0), true) | (V::I64(0), false) => {
@@ -5906,7 +6416,7 @@ fn unsafe_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             }
             match name {
                 n if n.starts_with("getAndSet") => {
-                    unsafe_write(vm, o, k, args.get(3).copied().unwrap_or(V::I32(0)))
+                    unsafe_write_w(vm, o, k, args.get(3).copied().unwrap_or(V::I32(0)), rwidth)
                 }
                 n if n.starts_with("getAndAdd") => {
                     let add = args.get(3).copied().unwrap_or(V::I32(0));
@@ -5917,23 +6427,25 @@ fn unsafe_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                         (V::I64(a), V::I32(b)) => V::I64(a.wrapping_add(b as i64)),
                         _ => old,
                     };
-                    unsafe_write(vm, o, k, new);
+                    unsafe_write_w(vm, o, k, new, rwidth);
                 }
                 _ => {}
             }
             Some(old)
         }
         "putInt" | "putIntVolatile" | "putLong" | "putLongVolatile" | "putByte"
-        | "putByteVolatile" => {
+        | "putByteVolatile" | "putShort" | "putShortVolatile" | "putChar" | "putCharVolatile" => {
             if let Some((o, k)) = unsafe_key(args) {
                 let width = if name.contains("Long") {
                     8
-                } else if name.contains("Byte") {
-                    1
-                } else {
+                } else if name.contains("Int") {
                     4
+                } else if name.contains("Short") || name.contains("Char") {
+                    2
+                } else {
+                    1
                 };
-                unsafe_write_width(vm, o, k, args.get(3).copied().unwrap_or(V::I32(0)), width);
+                unsafe_write_w(vm, o, k, args.get(3).copied().unwrap_or(V::I32(0)), width);
             }
             None
         }
@@ -6072,7 +6584,11 @@ fn unsafe_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
         // queue — re-arm dropped parkers so they rescan their queues.
         "unpark" => {
             if std::env::var_os("OVELO_DRAINDBG").is_some() {
-                eprintln!("[drain] unpark-enter thread={:?} cur={}", args.get(1), vm.cur_thread);
+                eprintln!(
+                    "[drain] unpark-enter thread={:?} cur={}",
+                    args.get(1),
+                    vm.cur_thread
+                );
             }
             if let Some(V::Ref(thread)) = args.get(1).copied() {
                 vm.unpark_thread(thread);
@@ -6173,7 +6689,10 @@ mod park_tests {
         assert_eq!(super::charset_decode(&bs, "iso8859_1"), "caf\u{e9}");
         assert_eq!(super::charset_encode("\u{4e16}", "ISO-8859-1"), vec![b'?']);
         // US-ASCII replaces high bytes with U+FFFD on decode.
-        assert_eq!(super::charset_decode(&[0x41, 0x80], "US-ASCII"), "A\u{FFFD}");
+        assert_eq!(
+            super::charset_decode(&[0x41, 0x80], "US-ASCII"),
+            "A\u{FFFD}"
+        );
         // UTF-16 bare writes a BE BOM; decode detects both BOMs.
         let be = super::charset_encode("AB", "UTF-16");
         assert_eq!(be, vec![0xFE, 0xFF, 0, 0x41, 0, 0x42]);
@@ -6208,7 +6727,10 @@ mod park_tests {
         );
         match r {
             Ok(Some(None)) => {}
-            other => panic!("permit park must return immediately, got ok={}", other.is_ok()),
+            other => panic!(
+                "permit park must return immediately, got ok={}",
+                other.is_ok()
+            ),
         }
         assert!(
             !vm.unpark_permits.contains(&4242),
@@ -6352,14 +6874,10 @@ mod park_tests {
         );
         match r {
             Ok(Some(None)) => {}
-            other => panic!(
-                "timed park must return in place, got ok={}",
-                other.is_ok()
-            ),
+            other => panic!("timed park must return in place, got ok={}", other.is_ok()),
         }
     }
 }
-
 
 // Java parse semantics: leading/trailing whitespace is NOT trimmed —
 // `Integer.parseInt(" 12")` throws NumberFormatException on Android,
@@ -6390,7 +6908,12 @@ mod reference_queue_tests {
     #[test]
     fn reference_enqueue_delivers_to_registered_queue() {
         let (bytes, _ix) = build(&[C {
-            ext: false, class: "Ltest/Holder;", sup: None, ifaces: &[], sfields: &[], ifields: &[],
+            ext: false,
+            class: "Ltest/Holder;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
             methods: vec![],
         }]);
         let mut vm = crate::Vm::new(DexFile::open(bytes).unwrap()).unwrap();
@@ -6426,7 +6949,10 @@ mod reference_queue_tests {
         // poll returns the reference itself
         match call(&mut vm, qc, "poll", "", &[queue]) {
             Ok(Some(Some(v))) => {
-                assert!(matches!((v, r) , (V::Ref(a), V::Ref(b)) if a == b), "poll must return the enqueued reference");
+                assert!(
+                    matches!((v, r) , (V::Ref(a), V::Ref(b)) if a == b),
+                    "poll must return the enqueued reference"
+                );
             }
             _ => panic!("poll unresolved"),
         }
@@ -6454,7 +6980,11 @@ mod strbuf_utf16_tests {
             methods: vec![],
         }]);
         let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
-        let h = match host(&mut vm, "Ljava/lang/StringBuilder;", HostState::StrBuf(text.into())) {
+        let h = match host(
+            &mut vm,
+            "Ljava/lang/StringBuilder;",
+            HostState::StrBuf(text.into()),
+        ) {
             V::Ref(h) => h,
             _ => panic!(),
         };
@@ -6498,13 +7028,23 @@ mod strbuf_utf16_tests {
             _ => panic!("codePointBefore(3) must combine the pair"),
         }
         // codePointCount(0, 4) — 3 scalars over 4 units.
-        match strbuf(&mut vm, "codePointCount", "", &[V::Ref(h), V::I32(0), V::I32(4)]) {
+        match strbuf(
+            &mut vm,
+            "codePointCount",
+            "",
+            &[V::Ref(h), V::I32(0), V::I32(4)],
+        ) {
             Ok(Some(Some(V::I32(3)))) => {}
             _ => panic!("codePointCount must count scalars"),
         }
         // offsetByCodePoints(0, 2) — two scalars in lands past the
         // emoji at unit index 3.
-        match strbuf(&mut vm, "offsetByCodePoints", "", &[V::Ref(h), V::I32(0), V::I32(2)]) {
+        match strbuf(
+            &mut vm,
+            "offsetByCodePoints",
+            "",
+            &[V::Ref(h), V::I32(0), V::I32(2)],
+        ) {
             Ok(Some(Some(V::I32(3)))) => {}
             _ => panic!("offsetByCodePoints must walk scalars"),
         }
@@ -6531,7 +7071,7 @@ mod strbuf_utf16_tests {
             _ => panic!("toString failed"),
         }
     }
-// Regression for the reflect.Array receiverless-static off-by-one:
+    // Regression for the reflect.Array receiverless-static off-by-one:
     // getLength/get/set read args[1..] as if a receiver padded the front,
     // but dex invoke-static passes receiverless args — getLength always
     // answered 0, silently collapsing reflection-driven array scans
@@ -6585,7 +7125,10 @@ mod strbuf_utf16_tests {
         .ok();
         match vm.heap.get(arr) {
             Some(Obj::Array { data, .. }) => {
-                assert!(matches!(data[0], V::I32(99)), "set must write args[2] into the array");
+                assert!(
+                    matches!(data[0], V::I32(99)),
+                    "set must write args[2] into the array"
+                );
             }
             _ => panic!("array lost"),
         }
@@ -6610,21 +7153,9 @@ mod strbuf_utf16_tests {
         let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
         let t = host(&mut vm, "Ljava/lang/Thread;", HostState::Empty);
         // interrupt() marks the target.
-        let r = call(
-            &mut vm,
-            "Ljava/lang/Thread;",
-            "interrupt",
-            "()V",
-            &[t],
-        );
+        let r = call(&mut vm, "Ljava/lang/Thread;", "interrupt", "()V", &[t]);
         assert!(matches!(r, Ok(Some(None))), "interrupt must be handled");
-        match call(
-            &mut vm,
-            "Ljava/lang/Thread;",
-            "isInterrupted",
-            "()Z",
-            &[t],
-        ) {
+        match call(&mut vm, "Ljava/lang/Thread;", "isInterrupted", "()Z", &[t]) {
             Ok(Some(Some(V::I32(1)))) => {}
             _ => panic!("isInterrupted must observe the flag"),
         }
@@ -6646,35 +7177,17 @@ mod strbuf_utf16_tests {
         let V::Ref(cur) = t else { panic!() };
         vm.cur_thread = cur;
         pseudo_set(&mut vm, cur, P_INTERRUPTED, V::I32(1));
-        match call(
-            &mut vm,
-            "Ljava/lang/Thread;",
-            "interrupted",
-            "()Z",
-            &[],
-        ) {
+        match call(&mut vm, "Ljava/lang/Thread;", "interrupted", "()Z", &[]) {
             Ok(Some(Some(V::I32(1)))) => {}
             _ => panic!("interrupted must observe the current thread's flag"),
         }
-        match call(
-            &mut vm,
-            "Ljava/lang/Thread;",
-            "interrupted",
-            "()Z",
-            &[],
-        ) {
+        match call(&mut vm, "Ljava/lang/Thread;", "interrupted", "()Z", &[]) {
             Ok(Some(Some(V::I32(0)))) => {}
             _ => panic!("interrupted must clear the flag"),
         }
         // sleep() on an interrupted thread raises InterruptedException.
         pseudo_set(&mut vm, cur, P_INTERRUPTED, V::I32(1));
-        let r = call(
-            &mut vm,
-            "Ljava/lang/Thread;",
-            "sleep",
-            "(J)V",
-            &[V::I64(1)],
-        );
+        let r = call(&mut vm, "Ljava/lang/Thread;", "sleep", "(J)V", &[V::I64(1)]);
         assert!(r.is_err(), "sleep must throw when the flag is set");
     }
 
@@ -6695,7 +7208,11 @@ mod strbuf_utf16_tests {
             methods: vec![],
         }]);
         let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
-        let handler = host(&mut vm, "Ljava/lang/Thread$UncaughtExceptionHandler;", HostState::Empty);
+        let handler = host(
+            &mut vm,
+            "Ljava/lang/Thread$UncaughtExceptionHandler;",
+            HostState::Empty,
+        );
         // Static setter — args[0] is the handler.
         let r = call(
             &mut vm,
@@ -6728,7 +7245,11 @@ mod strbuf_utf16_tests {
             _ => panic!("getUncaughtExceptionHandler must answer"),
         }
         // A per-thread handler wins over the default.
-        let per_thread = host(&mut vm, "Ljava/lang/Thread$UncaughtExceptionHandler;", HostState::Empty);
+        let per_thread = host(
+            &mut vm,
+            "Ljava/lang/Thread$UncaughtExceptionHandler;",
+            HostState::Empty,
+        );
         let r2 = call(
             &mut vm,
             "Ljava/lang/Thread;",
@@ -6758,7 +7279,13 @@ mod strbuf_utf16_tests {
     #[test]
     fn primitive_class_contract_is_real() {
         let (bytes, _ix) = build(&[C {
-            ext: false, class: "Ljava/lang/Boolean;", sup: None, ifaces: &[], sfields: &[], ifields: &[], methods: vec![],
+            ext: false,
+            class: "Ljava/lang/Boolean;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
         }]);
         let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
         // Boolean.TYPE is the primitive boolean class object.
@@ -6767,16 +7294,32 @@ mod strbuf_utf16_tests {
             Ok(Some(Some(V::I32(1)))) => {}
             _ => panic!("TYPE.isPrimitive must be true"),
         }
-        match crate::jdk::call(&mut vm, "Ljava/lang/Class;", "getName", "()Ljava/lang/String;", &[ty]) {
+        match crate::jdk::call(
+            &mut vm,
+            "Ljava/lang/Class;",
+            "getName",
+            "()Ljava/lang/String;",
+            &[ty],
+        ) {
             Ok(Some(Some(v))) => {
-                assert_eq!(crate::jdk::sv(&vm, v).as_deref(), Some("boolean"), "primitive class name");
+                assert_eq!(
+                    crate::jdk::sv(&vm, v).as_deref(),
+                    Some("boolean"),
+                    "primitive class name"
+                );
             }
             _ => panic!("getName unresolved"),
         }
         // A boxed Boolean's class is NOT primitive and reports the
         // dotted wrapper name.
         let b = crate::jdk::boxed_boolean(&mut vm, true);
-        let cls = match crate::jdk::call(&mut vm, "Ljava/lang/Object;", "getClass", "()Ljava/lang/Class;", &[b]) {
+        let cls = match crate::jdk::call(
+            &mut vm,
+            "Ljava/lang/Object;",
+            "getClass",
+            "()Ljava/lang/Class;",
+            &[b],
+        ) {
             Ok(Some(Some(v))) => v,
             _ => panic!("getClass unresolved"),
         };
@@ -6785,7 +7328,4 @@ mod strbuf_utf16_tests {
             _ => panic!("wrapper class must not be primitive"),
         }
     }
-
 }
-
-

@@ -3433,10 +3433,11 @@ extern "C" fn sh_realpath(path: *const i8, out: *mut i8) -> *mut i8 {
     }
     // Reverse-map the host path back into the guest's view; if the
     // resolved path escapes the sandbox roots, hand back the input.
-    let host = unsafe { CStr::from_ptr(buf.as_ptr()) }.to_string_lossy().into_owned();
-    let guest = guest_path_reverse(&host).unwrap_or_else(|| unsafe {
-        CStr::from_ptr(path).to_string_lossy().into_owned()
-    });
+    let host = unsafe { CStr::from_ptr(buf.as_ptr()) }
+        .to_string_lossy()
+        .into_owned();
+    let guest = guest_path_reverse(&host)
+        .unwrap_or_else(|| unsafe { CStr::from_ptr(path).to_string_lossy().into_owned() });
     if out.is_null() {
         // bionic allocates when out is null; allocate in the guest zone
         // so a later guest free() lands on the right allocator.
@@ -3491,10 +3492,10 @@ extern "C" fn sh_opendir(path: *const i8) -> *mut c_void {
     let (p, _t) = xlate(path);
     if std::env::var("OVELO_DIRDBG").is_ok() {
         let raw = unsafe { std::ffi::CStr::from_ptr(path) }.to_string_lossy();
-        eprintln!("[dirdbg] opendir guest={raw:?} host={:?}", unsafe {
-            std::ffi::CStr::from_ptr(p)
-        }
-        .to_string_lossy());
+        eprintln!(
+            "[dirdbg] opendir guest={raw:?} host={:?}",
+            unsafe { std::ffi::CStr::from_ptr(p) }.to_string_lossy()
+        );
     }
     let d = unsafe { opendir(p) };
     if crate::dbg_flag("OVELO_DIRDBG") {
@@ -3580,11 +3581,11 @@ extern "C" fn sh_fstatvfs64(_fd: i32, out: *mut u8) -> i32 {
 // glibc-aarch64 sysconf names.
 extern "C" fn sh_sysconf(name: i32) -> i64 {
     match name {
-        30 => 16384,     // _SC_PAGESIZE/_SC_PAGE_SIZE
-        83 | 84 => 4,    // _SC_NPROCESSORS_CONF/ONLN
-        85 => 1 << 21,   // _SC_PHYS_PAGES
-        86 => 1 << 20,   // _SC_AVPHYS_PAGES
-        2 => 8192,       // _SC_ARG_MAX (small is fine)
+        30 => 16384,   // _SC_PAGESIZE/_SC_PAGE_SIZE
+        83 | 84 => 4,  // _SC_NPROCESSORS_CONF/ONLN
+        85 => 1 << 21, // _SC_PHYS_PAGES
+        86 => 1 << 20, // _SC_AVPHYS_PAGES
+        2 => 8192,     // _SC_ARG_MAX (small is fine)
         _ => unsafe { sysconf(name) }.max(-1),
     }
 }
@@ -3615,7 +3616,9 @@ extern "C" fn sh_readlink(path: *const i8, buf: *mut i8, size: usize) -> isize {
     }
     // An absolute target was written through the translation layer, so
     // reverse-map it before the guest sees it.
-    let target = unsafe { CStr::from_ptr(tmp.as_ptr()) }.to_string_lossy().into_owned();
+    let target = unsafe { CStr::from_ptr(tmp.as_ptr()) }
+        .to_string_lossy()
+        .into_owned();
     let out = if target.starts_with('/') {
         guest_path_reverse(&target).unwrap_or(target)
     } else {
@@ -8946,6 +8949,99 @@ extern "C" fn sh_gl_get_shader_info_log(shader: u32, bufsize: i32, length: usize
     }
 }
 
+// Bionic and Darwin jmp_bufs are opaque to guest code, but using
+// Darwin's implementation means the jump woven through ovelo's TLS
+// thunk depends on Darwin-private layout/pointer-auth details. The
+// guest only needs a same-ABI nonlocal jump, so keep a small explicit
+// AAPCS64 implementation: save every callee-saved integer and FP
+// register plus sp/lr in the caller-provided buffer. Bionic's arm64
+// jmp_buf is larger than this layout, and callers treat it as opaque.
+#[cfg(target_arch = "aarch64")]
+#[unsafe(naked)]
+extern "C" fn sh_setjmp_aarch64(_buf: usize) -> i32 {
+    core::arch::naked_asm!(
+        "mov x9, sp",
+        "stp x19, x20, [x0, #0]",
+        "stp x21, x22, [x0, #16]",
+        "stp x23, x24, [x0, #32]",
+        "stp x25, x26, [x0, #48]",
+        "stp x27, x28, [x0, #64]",
+        "stp x29, x30, [x0, #80]",
+        "str x9, [x0, #96]",
+        "stp d8, d9, [x0, #104]",
+        "stp d10, d11, [x0, #120]",
+        "stp d12, d13, [x0, #136]",
+        "stp d14, d15, [x0, #152]",
+        "mov w0, wzr",
+        "ret",
+    );
+}
+
+#[cfg(target_arch = "aarch64")]
+#[unsafe(naked)]
+extern "C" fn sh_longjmp_aarch64(_buf: usize, _value: i32) -> ! {
+    core::arch::naked_asm!(
+        "ldp x19, x20, [x0, #0]",
+        "ldp x21, x22, [x0, #16]",
+        "ldp x23, x24, [x0, #32]",
+        "ldp x25, x26, [x0, #48]",
+        "ldp x27, x28, [x0, #64]",
+        "ldp x29, x30, [x0, #80]",
+        "ldr x9, [x0, #96]",
+        "ldp d8, d9, [x0, #104]",
+        "ldp d10, d11, [x0, #120]",
+        "ldp d12, d13, [x0, #136]",
+        "ldp d14, d15, [x0, #152]",
+        "mov sp, x9",
+        "cmp w1, #0",
+        "csinc w0, w1, wzr, ne",
+        "ret",
+    );
+}
+
+/// `qsort` comparator callbacks are guest function pointers. Routing the
+/// import to libSystem directly makes libSystem invoke that machine code
+/// while TPIDR_EL0 still belongs to the host thread, so the first
+/// stack-protected comparator reads a bogus Bionic TLS slot and the sort
+/// eventually dies as a branch-to-null deep inside FreeType. Sort here
+/// and re-enter the comparator through the normal JNI trampoline, which
+/// installs the guest TCB for every callback.
+#[cfg(target_arch = "aarch64")]
+extern "C" fn sh_qsort(base: usize, count: usize, size: usize, cmp: usize) {
+    if base == 0 || count < 2 || size == 0 || cmp == 0 {
+        return;
+    }
+    let mut tmp = vec![0u8; size];
+    for i in 1..count {
+        unsafe {
+            std::ptr::copy_nonoverlapping((base + i * size) as *const u8, tmp.as_mut_ptr(), size);
+        }
+        let mut j = i;
+        while j > 0 {
+            let prev = base + (j - 1) * size;
+            let mut ia = [0u64; 8];
+            ia[0] = prev as u64;
+            ia[1] = tmp.as_ptr() as u64;
+            let fa = [0f64; 8];
+            let (ord, _) = crate::jni::call_native(cmp, &ia, &fa, &[]);
+            if (ord as u32 as i32) <= 0 {
+                break;
+            }
+            unsafe {
+                std::ptr::copy_nonoverlapping(
+                    prev as *const u8,
+                    (base + j * size) as *mut u8,
+                    size,
+                );
+            }
+            j -= 1;
+        }
+        unsafe {
+            std::ptr::copy_nonoverlapping(tmp.as_ptr(), (base + j * size) as *mut u8, size);
+        }
+    }
+}
+
 fn builtin_shim(name: &str) -> Option<usize> {
     Some(match name {
         "__cxa_pure_virtual" => sh_pure_virtual as *const () as usize,
@@ -9005,6 +9101,8 @@ fn builtin_shim(name: &str) -> Option<usize> {
         "strdup" => sh_strdup as *const () as usize,
         #[cfg(target_os = "macos")]
         "strndup" => sh_strndup as *const () as usize,
+        #[cfg(target_arch = "aarch64")]
+        "qsort" => sh_qsort as *const () as usize,
         "sincosf" => sh_sincosf as *const () as usize,
         "sincos" => sh_sincos as *const () as usize,
         #[cfg(target_os = "macos")]
@@ -9548,7 +9646,16 @@ pub fn load_tree(
             // running inits during the recursive load would hit a
             // still-unrelocated, non-executable parent image.
             check_all_zones("load_tree.reloc");
-            for (_, inits) in &out {
+            for (lib, inits) in &out {
+                if crate::dbg_flag("OVELO_NATIVEDBG") {
+                    eprintln!(
+                        "[native-ctors] {} map={:#x}..{:#x} inits={:?}",
+                        lib.name,
+                        lib.map as usize,
+                        lib.map as usize + lib.span,
+                        inits
+                    );
+                }
                 run_ctors(inits);
             }
             check_all_zones("load_tree.done");
@@ -9922,6 +10029,17 @@ fn finish_so(m: MappedLib, name: &str) -> Result<(NativeLib, Vec<usize>)> {
         {
             return Ok(a);
         }
+        // The AArch64 setjmp/longjmp pair is pure guest-register
+        // manipulation. Wrapping it in a host-TLS thunk makes longjmp
+        // resurrect a dead thunk frame; run it directly instead.
+        #[cfg(target_arch = "aarch64")]
+        if name == "setjmp" {
+            return Ok(sh_setjmp_aarch64 as *const () as usize);
+        }
+        #[cfg(target_arch = "aarch64")]
+        if name == "longjmp" {
+            return Ok(sh_longjmp_aarch64 as *const () as usize);
+        }
         if let Some(a) = builtin_shim(&name) {
             name_target(a, &name);
             return Ok(host_thunk(a));
@@ -10174,6 +10292,11 @@ fn finish_so(m: MappedLib, name: &str) -> Result<(NativeLib, Vec<usize>)> {
 /// DT_INIT then DT_INIT_ARRAY, each under the guest TLS window.
 fn run_ctors(inits: &[usize]) {
     for &a in inits {
+        // Empty DT_INIT/init_array slots are padding, not callable
+        // constructors; bionic skips null entries.
+        if a == 0 {
+            continue;
+        }
         if crate::dbg_flag("OVELO_ZONECHECK") {
             eprintln!("[zonecheck] ctor {a:#x}");
         }

@@ -519,11 +519,17 @@ fn text_pull_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<O
                 static TRACES: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
                 let n = TRACES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                 if n < 400 {
-                    if let Some(Obj::Host { state: HostState::TextXml { pos, .. }, .. }) = vm.heap.get(h) {
+                    if let Some(Obj::Host {
+                        state: HostState::TextXml { pos, .. },
+                        ..
+                    }) = vm.heap.get(h)
+                    {
                         let desc = match &ev {
                             Some(TextXmlEvent::Start(el)) => format!("Start({})", el.name),
                             Some(TextXmlEvent::End(el)) => format!("End({})", el.name),
-                            Some(TextXmlEvent::Text(t)) => format!("Text({})", t.chars().take(12).collect::<String>()),
+                            Some(TextXmlEvent::Text(t)) => {
+                                format!("Text({})", t.chars().take(12).collect::<String>())
+                            }
                             Some(TextXmlEvent::EndDocument) => "EndDocument".to_string(),
                             Some(TextXmlEvent::StartDocument) => "StartDocument".to_string(),
                             _ => "other".to_string(),
@@ -533,7 +539,8 @@ fn text_pull_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<O
                 }
             }
             if crate::dbg_flag("RAFDBG") && matches!(ev, Some(TextXmlEvent::EndDocument)) {
-                static ENDSEEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+                static ENDSEEN: std::sync::atomic::AtomicBool =
+                    std::sync::atomic::AtomicBool::new(false);
                 if !ENDSEEN.swap(true, std::sync::atomic::Ordering::Relaxed) {
                     eprintln!("[raf] END_DOCUMENT reached");
                 }
@@ -566,7 +573,11 @@ fn text_pull_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<O
                                 }
                             }
                             if crate::dbg_flag("RAFDBG") {
-                                eprintln!("[raf] nextText len={} first20={:?}", acc.len(), acc.chars().take(20).collect::<String>());
+                                eprintln!(
+                                    "[raf] nextText len={} first20={:?}",
+                                    acc.len(),
+                                    acc.chars().take(20).collect::<String>()
+                                );
                             }
                             Some(Some(jdynstr(vm, &acc)))
                         }
@@ -990,10 +1001,7 @@ fn dom_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
         "removeChild" => {
             let victim = args.get(1).copied().unwrap_or(V::Ref(0));
             if let Some(Obj::Host {
-                state:
-                    HostState::Dom {
-                        children: live, ..
-                    },
+                state: HostState::Dom { children: live, .. },
                 ..
             }) = vm.heap.get_mut(h)
             {
@@ -1025,7 +1033,11 @@ fn dom_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
             let want_local = args.get(2).and_then(|v| sv(vm, *v)).unwrap_or_default();
             let value = attrs
                 .iter()
-                .find(|a| a.name == want_local && (a.namespace == want_ns || (want_ns.is_empty() && a.namespace.is_empty())))
+                .find(|a| {
+                    a.name == want_local
+                        && (a.namespace == want_ns
+                            || (want_ns.is_empty() && a.namespace.is_empty()))
+                })
                 .map(|a| a.value.clone())
                 .unwrap_or_default();
             Some(jdynstr(vm, &value))
@@ -1318,7 +1330,11 @@ fn serialize_dom_node(vm: &Vm, h: u32, out: &mut String, depth: usize) {
             out.push('<');
             out.push_str(&name);
             for attr in attrs {
-                let an = if attr.qname.is_empty() { attr.name } else { attr.qname };
+                let an = if attr.qname.is_empty() {
+                    attr.name
+                } else {
+                    attr.qname
+                };
                 out.push(' ');
                 out.push_str(&an);
                 out.push_str("=\"");
@@ -1395,11 +1411,9 @@ pub(crate) fn sax_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
                 "Ljavax/xml/xpath/XPathFactory;",
                 HostState::Empty,
             ))),
-            ("Ljavax/xml/xpath/XPathFactory;", "newXPath") => Some(Some(host(
-                vm,
-                "Ljavax/xml/xpath/XPath;",
-                HostState::Empty,
-            ))),
+            ("Ljavax/xml/xpath/XPathFactory;", "newXPath") => {
+                Some(Some(host(vm, "Ljavax/xml/xpath/XPath;", HostState::Empty)))
+            }
             ("Ljavax/xml/xpath/XPath;", "evaluate") => {
                 // Applications Info uses `//text()[normalize-space()='']`
                 // solely to strip indentation-only text nodes before
@@ -1418,9 +1432,7 @@ pub(crate) fn sax_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
                     HostState::List(found),
                 )))
             }
-            ("Ljavax/xml/xpath/XPath;", "evaluateExpression") => {
-                Some(Some(V::Ref(0)))
-            }
+            ("Ljavax/xml/xpath/XPath;", "evaluateExpression") => Some(Some(V::Ref(0))),
             _ => Some(None),
         });
     }
@@ -1445,11 +1457,18 @@ pub(crate) fn sax_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
                 Some(None)
             }
             ("Ljavax/xml/transform/dom/DOMSource;", "getNode") => Some(Some(
-                pseudo_get(vm, args.first().copied().and_then(|v| match v {
-                    V::Ref(h) => Some(h),
-                    _ => None,
-                }).unwrap_or(0), P_DATA)
-                    .unwrap_or(V::Ref(0)),
+                pseudo_get(
+                    vm,
+                    args.first()
+                        .copied()
+                        .and_then(|v| match v {
+                            V::Ref(h) => Some(h),
+                            _ => None,
+                        })
+                        .unwrap_or(0),
+                    P_DATA,
+                )
+                .unwrap_or(V::Ref(0)),
             )),
             ("Ljavax/xml/transform/stream/StreamResult;", "<init>") => {
                 if let (Some(V::Ref(this)), Some(writer)) =
@@ -1460,11 +1479,18 @@ pub(crate) fn sax_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
                 Some(None)
             }
             ("Ljavax/xml/transform/stream/StreamResult;", "getWriter") => Some(Some(
-                pseudo_get(vm, args.first().copied().and_then(|v| match v {
-                    V::Ref(h) => Some(h),
-                    _ => None,
-                }).unwrap_or(0), P_DATA)
-                    .unwrap_or(V::Ref(0)),
+                pseudo_get(
+                    vm,
+                    args.first()
+                        .copied()
+                        .and_then(|v| match v {
+                            V::Ref(h) => Some(h),
+                            _ => None,
+                        })
+                        .unwrap_or(0),
+                    P_DATA,
+                )
+                .unwrap_or(V::Ref(0)),
             )),
             ("Ljavax/xml/transform/Transformer;", "setOutputProperty") => Some(None),
             ("Ljavax/xml/transform/Transformer;", "transform") => {
@@ -1763,7 +1789,6 @@ pub(crate) fn pull_call(
     })
 }
 
-
 /// Pseudo slot: the serializer's output stream.
 const P_XMLSER_OUT: u32 = u32::MAX - 1101;
 /// Pseudo slot: 1 while a start tag is unclosed (attributes may follow).
@@ -1784,7 +1809,10 @@ fn ser_write(vm: &mut Vm, this: u32, bytes: &[u8]) {
             }
             _ => "other".to_string(),
         };
-        eprintln!("[cryptodbg] ser_write out=h{out} desc={desc} n={}", bytes.len());
+        eprintln!(
+            "[cryptodbg] ser_write out=h{out} desc={desc} n={}",
+            bytes.len()
+        );
     }
     crate::jdk::io::stream_write_bytes(vm, out, bytes);
 }
@@ -1807,7 +1835,10 @@ pub(crate) fn serializer_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<
         _ => 0,
     };
     if crate::dbg_flag("OVELO_CRYPTODBG") {
-        eprintln!("[cryptodbg] serializer {name} this=h{this} nargs={}", args.len());
+        eprintln!(
+            "[cryptodbg] serializer {name} this=h{this} nargs={}",
+            args.len()
+        );
     }
     Ok(Some(match name {
         "setOutput" => {
@@ -1818,7 +1849,11 @@ pub(crate) fn serializer_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<
             None
         }
         "startDocument" => {
-            ser_write(vm, this, b"<?xml version='1.0' encoding='UTF-8' standalone='yes' ?>\n");
+            ser_write(
+                vm,
+                this,
+                b"<?xml version='1.0' encoding='UTF-8' standalone='yes' ?>\n",
+            );
             None
         }
         "endDocument" => {
@@ -1864,8 +1899,8 @@ pub(crate) fn serializer_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<
         }
         "text" => {
             ser_close_open(vm, this);
-            let t = crate::jdk::sv(vm, args.get(1).copied().unwrap_or(V::Ref(0)))
-                .unwrap_or_default();
+            let t =
+                crate::jdk::sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
             let esc = xml_escape(&t, false);
             ser_write(vm, this, esc.as_bytes());
             Some(V::Ref(this))
@@ -1879,11 +1914,25 @@ pub(crate) fn serializer_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<
             None
         }
         // Feature/property/configuration no-ops.
-        "setFeature" | "setProperty" | "setPrefix" | "getNamespace" | "getName"
-        | "getPosition" | "getDepth" | "getLineNumber" | "getColumnNumber"
-        | "getNamespacePrefix" | "ignorableWhitespace" | "processingInstruction"
-        | "comment" | "docdecl" | "entityRef" | "cdsect" | "getProperty"
-        | "getFeature" | "setOutputWriter" => {
+        "setFeature"
+        | "setProperty"
+        | "setPrefix"
+        | "getNamespace"
+        | "getName"
+        | "getPosition"
+        | "getDepth"
+        | "getLineNumber"
+        | "getColumnNumber"
+        | "getNamespacePrefix"
+        | "ignorableWhitespace"
+        | "processingInstruction"
+        | "comment"
+        | "docdecl"
+        | "entityRef"
+        | "cdsect"
+        | "getProperty"
+        | "getFeature"
+        | "setOutputWriter" => {
             if name == "getDepth" {
                 Some(V::I32(0))
             } else {
@@ -1936,12 +1985,7 @@ mod tests {
         )
         .expect("XPath evaluate returns a NodeList");
         assert!(matches!(nodeset, V::Ref(h) if h != 0), "NodeList handle");
-        let len = match invoke(
-            &mut vm,
-            "Lorg/w3c/dom/NodeList;",
-            "getLength",
-            &[nodeset],
-        ) {
+        let len = match invoke(&mut vm, "Lorg/w3c/dom/NodeList;", "getLength", &[nodeset]) {
             Some(V::I32(n)) => n,
             other => panic!("unexpected NodeList length {other:?}"),
         };
@@ -1956,7 +2000,12 @@ mod tests {
             .expect("whitespace node");
             let parent = invoke(&mut vm, "Lorg/w3c/dom/Text;", "getParentNode", &[node])
                 .expect("whitespace node parent");
-            invoke(&mut vm, "Lorg/w3c/dom/Element;", "removeChild", &[parent, node]);
+            invoke(
+                &mut vm,
+                "Lorg/w3c/dom/Element;",
+                "removeChild",
+                &[parent, node],
+            );
         }
         let writer = host(
             &mut vm,
@@ -1997,7 +2046,9 @@ mod tests {
             &[transformer, source, result],
         );
 
-        let V::Ref(writer_h) = writer else { panic!("writer handle") };
+        let V::Ref(writer_h) = writer else {
+            panic!("writer handle")
+        };
         let out = match vm.heap.get(writer_h) {
             Some(Obj::Host {
                 state: HostState::StrBuf(out),
@@ -2048,8 +2099,14 @@ mod tests {
             .collect();
         assert_eq!(starts.iter().filter(|n| **n == "Group").count(), 2);
         // every start is balanced by an end before EndDocument
-        let scount = events.iter().filter(|e| matches!(e, TextXmlEvent::Start(_))).count();
-        let ecount = events.iter().filter(|e| matches!(e, TextXmlEvent::End(_))).count();
+        let scount = events
+            .iter()
+            .filter(|e| matches!(e, TextXmlEvent::Start(_)))
+            .count();
+        let ecount = events
+            .iter()
+            .filter(|e| matches!(e, TextXmlEvent::End(_)))
+            .count();
         assert_eq!(scount, ecount, "balanced start/end");
     }
 }

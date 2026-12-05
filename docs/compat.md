@@ -204,6 +204,24 @@ by how much new work they imply.
 | Godot | 🟡 | Lifecycle completes (drugi snakes); needs GLES2 + engine `.so` JNI |
 | Unity | ❌ | Same + native engine `.so` needs real JNI |
 
+## Deferred: GL/native app set (concrete needs recorded)
+
+These apps were concretely attempted and are deferred on the same host
+gap — no live GLES context behind the EGL/ANativeWindow object model.
+Exact needs per app:
+
+| App | Package | Blocker — exactly what is needed |
+|-----|---------|----------------------------------|
+| Mindustry | `io.anuke.mindustry` | libGDX game: needs a live GLES2 context on the EGL surface wiring (context creation, swap buffers, shader compile+link, texture/vertex batching at interactive rate). Object model exists; no GL command execution backend. |
+| Shattered Pixel Dungeon | `com.shatteredpixel.shatteredpixeldungeon` | Same libGDX GLES2 gap as Mindustry. |
+| 2048 (AndStatus) | `org.andstatus.game2048` | KorGE: GLES2 texture/vertex pipeline partially works (splash renders) — needs the remaining draw-call coverage plus interpreter/JIT throughput for per-frame batching. |
+| libGDX tictactoe | `com.emmanuelmess.tictactoe` (libGDX) | Same GLES2 live-context gap. |
+| VLC | `org.videolan.vlc` | libvlcjni native `.so` loading: needs the ARM64 ELF loader/JNI bridge completion for real native code execution (partial JNI loading exists — NewPipe's libsqliteJni loads and JNI_OnLoad runs). VLC is additionally blocked on its native video/output pipeline beyond mere loading. |
+
+Unblock path (large, user-deferred): real GLES implementation — the user
+has explicitly deferred shader/GL work as a TODO ("大工事"; no
+approximations allowed).
+
 ## Methodology
 
 `ovelo install` verifies the v2/v3 signature and commits the APK to the

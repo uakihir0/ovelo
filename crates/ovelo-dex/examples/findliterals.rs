@@ -16,6 +16,8 @@ fn main() {
             }
             Err(_) => break,
         }
-        if i > 200000 { break; }
+        if i > 200000 {
+            break;
+        }
     }
 }

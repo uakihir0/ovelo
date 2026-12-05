@@ -1589,3 +1589,13 @@ pub(crate) fn framework_attr_name(id: u32) -> Option<&'static str> {
         .ok()
         .map(|i| FRAMEWORK_ATTRS[i].1)
 }
+
+/// Framework attr local name -> id. Used when an XML `style` carries
+/// platform layout attrs (`android:layout_width`, ...) that are not
+/// entries in the app's own resources table.
+pub(crate) fn framework_attr_id(name: &str) -> Option<u32> {
+    FRAMEWORK_ATTRS
+        .iter()
+        .find(|(_, n)| *n == name)
+        .map(|(id, _)| *id)
+}

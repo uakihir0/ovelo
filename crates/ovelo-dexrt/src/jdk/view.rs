@@ -24,6 +24,9 @@ const P_MENU_INFLATER: u32 = u32::MAX - 504;
 
 // Pseudo keys for view-tree state (see mod.rs for the other P_* slots).
 pub(crate) const P_VIEW_ID: u32 = u32::MAX - 7;
+
+pub(crate) const P_SCALEX: u32 = u32::MAX - 1890;
+pub(crate) const P_SCALEY: u32 = u32::MAX - 1891;
 const P_CHILDREN: u32 = u32::MAX - 8;
 pub(crate) const P_PARENT: u32 = u32::MAX - 9;
 const P_TAG: u32 = u32::MAX - 10;
@@ -324,6 +327,8 @@ const P_RADIO_CHECKED: u32 = 0xFFFD_FFDB;
 pub(crate) const P_CLICKABLE: u32 = u32::MAX - 600;
 /// View alpha (`setAlpha`/XML alpha); zero-alpha views must not paint.
 const P_ALPHA: u32 = u32::MAX - 603;
+/// Currently running view animation handle (startAnimation).
+const P_ANIMATION: u32 = u32::MAX - 602;
 const P_TRANSX: u32 = u32::MAX - 943;
 const P_TRANSY: u32 = u32::MAX - 944;
 const P_ANIM_TARGET: u32 = u32::MAX - 604;
@@ -1282,7 +1287,12 @@ pub fn mark_layout_requested(vm: &mut Vm, h: u32) {
         let n = MLR.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         if n.is_multiple_of(25) {
             let loc = std::panic::Location::caller();
-            eprintln!("[measdbg] mark_layout_requested#{n} h{h} {} from {}:{}", crate::jdk::class_of(vm, V::Ref(h)), loc.file().rsplit('/').next().unwrap_or(""), loc.line());
+            eprintln!(
+                "[measdbg] mark_layout_requested#{n} h{h} {} from {}:{}",
+                crate::jdk::class_of(vm, V::Ref(h)),
+                loc.file().rsplit('/').next().unwrap_or(""),
+                loc.line()
+            );
         }
     }
     let mut cur = h;
@@ -1858,6 +1868,22 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
             // theme when XML/runtime didn't set one. Legacy themes can
             // override `android:textColor` directly; textColorPrimary is
             // the Material-era fallback.
+            .or_else(|| {
+                // Framework-era default the app's arsc can never
+                // package: legacy `Widget.Button` styles paint their
+                // label in `primary_text_light` (near-black — the AOSP
+                // name means "text for light backgrounds") over the
+                // light-gray 9-patch button. Without it, pre-Holo apps
+                // fall through to the dark-theme textColorPrimary and
+                // render white-on-light-gray (rpn/gridle washed-out
+                // contrast). Only fires when nothing else resolved,
+                // i.e. exactly the unstyled legacy population.
+                if vm.extends_named(&desc, "Button") {
+                    Some(0xde000000u32 as i32)
+                } else {
+                    None
+                }
+            })
             .or_else(|| crate::theme_color_apk(vm, 0x0101_0098).map(|c| c as i32))
             .or_else(|| crate::theme_color(vm, 0x0101_0036).map(|c| c as i32)),
     };
@@ -1960,7 +1986,11 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
     };
     // Experiment flag: treat every view as fully opaque to test whether
     // alpha-zero is what keeps created item views invisible.
-    let alpha = if crate::dbg_flag("OVELO_ALPHA1") { 1.0 } else { alpha };
+    let alpha = if crate::dbg_flag("OVELO_ALPHA1") {
+        1.0
+    } else {
+        alpha
+    };
     if crate::dbg_flag("OVELO_ALPHADBG") {
         if let Some(v) = pseudo_get(vm, h, P_ALPHA) {
             let a = f64v(v) as f32;
@@ -2917,7 +2947,12 @@ fn refresh_expandable_adapter_view(vm: &mut Vm, view: u32, adapter: u32, row_lis
         let row = vm.call_virtual(
             adapter,
             "getGroupView",
-            &[V::I32(group), V::I32(is_expanded as i32), V::Ref(0), V::Ref(view)],
+            &[
+                V::I32(group),
+                V::I32(is_expanded as i32),
+                V::Ref(0),
+                V::Ref(view),
+            ],
         );
         if crate::dbg_flag("ADAPTERDBG") {
             eprintln!("[adapter] expandable group{group}={row:?}");
@@ -3228,7 +3263,12 @@ fn new_window_attributes(vm: &mut Vm) -> V {
         "Landroid/view/WindowManager$LayoutParams;",
         HostState::Empty,
     );
-    lp_ctor(vm, "Landroid/view/WindowManager$LayoutParams;", "()V", &[attrs]);
+    lp_ctor(
+        vm,
+        "Landroid/view/WindowManager$LayoutParams;",
+        "()V",
+        &[attrs],
+    );
     attrs
 }
 
@@ -4022,6 +4062,19 @@ pub(crate) fn call(
                 _ => V::I32(0),
             }))
         }
+        "getSupportedModes" if class == "Landroid/view/Display;" => {
+            // Single-mode display mirroring getMode: compose's frame
+            // clock iterates this array picking the highest refresh
+            // rate.
+            let mode = host(vm, "Landroid/view/Display$Mode;", HostState::Empty);
+            if let V::Ref(h) = mode {
+                pseudo_set(vm, h, DISPLAY_MODE_WIDTH, V::I32(vm.window_size.0));
+                pseudo_set(vm, h, DISPLAY_MODE_HEIGHT, V::I32(vm.window_size.1));
+            }
+            Some(Some(
+                vm.alloc_array("Landroid/view/Display$Mode;", vec![mode]),
+            ))
+        }
         "getMode" if class == "Landroid/view/Display;" => {
             let mode = host(vm, "Landroid/view/Display$Mode;", HostState::Empty);
             if let V::Ref(h) = mode {
@@ -4205,7 +4258,9 @@ pub(crate) fn call(
             }
             Some(None)
         }
-        "computeCurrentVelocity" | "computeVelocity" if class == "Landroid/view/VelocityTracker;" => {
+        "computeCurrentVelocity" | "computeVelocity"
+            if class == "Landroid/view/VelocityTracker;" =>
+        {
             let units = f64v(args.get(1).copied().unwrap_or(V::I32(1000)));
             let maxv = args.get(2).map(|v| f64v(*v)).unwrap_or(f64::MAX);
             let mut vx = 0f64;
@@ -4239,7 +4294,11 @@ pub(crate) fn call(
             Some(None)
         }
         "getXVelocity" | "getYVelocity" if class == "Landroid/view/VelocityTracker;" => {
-            let key = if name == "getXVelocity" { P_VT_VX } else { P_VT_VY };
+            let key = if name == "getXVelocity" {
+                P_VT_VX
+            } else {
+                P_VT_VY
+            };
             Some(Some(pseudo_get(vm, this, key).unwrap_or(V::F32(0.0))))
         }
         "clear" | "recycle" if class == "Landroid/view/VelocityTracker;" => {
@@ -4450,7 +4509,10 @@ pub(crate) fn call(
             if let Some(V::Ref(cb)) = args.get(1).copied() {
                 if cb != 0 {
                     if crate::dbg_flag("OVELO_DRAINDBG") {
-                        eprintln!("[drain] push framecb h{cb} {} delay={delay}", vm.dbg_class_of(cb));
+                        eprintln!(
+                            "[drain] push framecb h{cb} {} delay={delay}",
+                            vm.dbg_class_of(cb)
+                        );
                     }
                     vm.last_frame_cb = cb;
                     vm.recent_frame_cbs.retain(|h| *h != cb);
@@ -5782,7 +5844,10 @@ pub(crate) fn call(
                     Some(v) => text_value_string(vm, v).unwrap_or_default(),
                     None => String::new(),
                 };
-                eprintln!("[keydbg] getText h{this} class={} -> {cur:?}", class_of(vm, V::Ref(this)));
+                eprintln!(
+                    "[keydbg] getText h{this} class={} -> {cur:?}",
+                    class_of(vm, V::Ref(this))
+                );
             }
             if edit {
                 let text = match raw {
@@ -5923,7 +5988,10 @@ pub(crate) fn call(
                     {
                         let cr = vm.call_virtual(l, "onClick", &[V::Ref(this)]);
                         if crate::dbg_flag("OVELO_TOUCHDBG") {
-                            eprintln!("[touchdbg] onClick result: {cr:?} listener-class={}", vm.dbg_class_of(l));
+                            eprintln!(
+                                "[touchdbg] onClick result: {cr:?} listener-class={}",
+                                vm.dbg_class_of(l)
+                            );
                         }
                         vm.touch_gesture_target = 0;
                     }
@@ -5991,11 +6059,15 @@ pub(crate) fn call(
         "getQuery" if is_search_view(vm, this) => {
             Some(Some(pseudo_get(vm, this, P_TEXT).unwrap_or(V::Ref(0))))
         }
-        "isIconified" | "isIconfiedByDefault" if is_search_view(vm, this) => {
-            Some(Some(V::I32(0)))
+        "isIconified" | "isIconfiedByDefault" if is_search_view(vm, this) => Some(Some(V::I32(0))),
+        "setIconified"
+        | "setIconifiedByDefault"
+        | "onActionViewExpanded"
+        | "onActionViewCollapsed"
+            if is_search_view(vm, this) =>
+        {
+            Some(None)
         }
-        "setIconified" | "setIconifiedByDefault" | "onActionViewExpanded"
-        | "onActionViewCollapsed" if is_search_view(vm, this) => Some(None),
         "addTextChangedListener" => {
             let w = args.get(1).copied().unwrap_or(V::Ref(0));
             if matches!(w, V::Ref(r) if r != 0) {
@@ -6302,10 +6374,13 @@ pub(crate) fn call(
                 Some(V::Ref(l)) if l != 0 => {
                     let r = vm.call_virtual(l, "onClick", &[V::Ref(this)]);
                     if crate::dbg_flag("OVELO_TOUCHDBG") {
-                        eprintln!("[touchdbg] onclick invoke h{l} result={}", match &r {
-                            Ok(_) => "ok".to_string(),
-                            Err(e) => format!("err {e:?}"),
-                        });
+                        eprintln!(
+                            "[touchdbg] onclick invoke h{l} result={}",
+                            match &r {
+                                Ok(_) => "ok".to_string(),
+                                Err(e) => format!("err {e:?}"),
+                            }
+                        );
                     }
                     r.is_ok()
                 }
@@ -6359,9 +6434,9 @@ pub(crate) fn call(
         | "isImportantForAccessibility" => Some(Some(V::I32(1))),
         "isEnabled" => Some(Some(pseudo_get(vm, this, P_ENABLED).unwrap_or(V::I32(1)))),
         "isFocusable" => Some(Some(pseudo_get(vm, this, P_FOCUSABLE).unwrap_or(V::I32(1)))),
-        "isFocusableInTouchMode" => {
-            Some(Some(pseudo_get(vm, this, P_FOCUSABLE_TOUCH).unwrap_or(V::I32(1))))
-        }
+        "isFocusableInTouchMode" => Some(Some(
+            pseudo_get(vm, this, P_FOCUSABLE_TOUCH).unwrap_or(V::I32(1)),
+        )),
         "isClickable" => Some(Some(V::I32(pint(vm, this, P_CLICKABLE)))),
         "isAttachedToWindow" => Some(Some(V::I32(pint(vm, this, P_ATTACHED)))),
         "isFocused" => Some(Some(V::I32(pint(vm, this, P_FOCUSED)))),
@@ -6558,20 +6633,20 @@ pub(crate) fn call(
                     // Fall through to the measure with no attachment —
                     // this view genuinely isn't in a window yet.
                 } else {
-                // Measuring a still-unattached view while window attaches
-                // are pending: the attach cascade only advances one level
-                // per drain boundary, so the first traversal can measure a
-                // compose view before its recomposer exists ("Cannot locate
-                // windowRecomposer; not attached to a window"). Android
-                // delivers the whole cascade synchronously at addView time,
-                // long before any measure — flush it here the same way,
-                // cascading child re-queueing until the queue drains.
-                for _ in 0..8 {
-                    if vm.pending_attach_callbacks.is_empty() {
-                        break;
+                    // Measuring a still-unattached view while window attaches
+                    // are pending: the attach cascade only advances one level
+                    // per drain boundary, so the first traversal can measure a
+                    // compose view before its recomposer exists ("Cannot locate
+                    // windowRecomposer; not attached to a window"). Android
+                    // delivers the whole cascade synchronously at addView time,
+                    // long before any measure — flush it here the same way,
+                    // cascading child re-queueing until the queue drains.
+                    for _ in 0..8 {
+                        if vm.pending_attach_callbacks.is_empty() {
+                            break;
+                        }
+                        deliver_attach_callbacks(vm);
                     }
-                    deliver_attach_callbacks(vm);
-                }
                 }
             }
             // Adapter rows are materialized eagerly because the framework
@@ -6633,8 +6708,12 @@ pub(crate) fn call(
             } else {
                 args
             };
-            pseudo_set(vm, this, P_MEAS_W, V::I32(spec_size(args.get(1).copied())));
-            pseudo_set(vm, this, P_MEAS_H, V::I32(spec_size(args.get(2).copied())));
+            // Default measured dims to the spec size only when the dex
+            // pass below will actually run — on a cache hit the stored
+            // measurement must survive, and resetting to the AT_MOST
+            // offer inflates wrap-content heights to the full screen.
+            let ws_default = spec_size(args.get(1).copied());
+            let hs_default = spec_size(args.get(2).copied());
             // Guest exceptions must reach the guest's try/catch —
             // swallowing them leaves the caller believing the measure
             // succeeded with half-updated state.
@@ -6651,7 +6730,10 @@ pub(crate) fn call(
             // starves every other coroutine. AOSP measure is not reentrant
             // either — the nested pass answers from the spec cache.
             let measuring = pseudo_get(vm, this, P_MEASURING).map(i32v) == Some(1);
-            if !measuring && !cache_hit && vm.has_dex_virtual(this, "onMeasure", &["I", "I"]) {
+            let has_dex_measure = vm.has_dex_virtual(this, "onMeasure", &["I", "I"]);
+            if !measuring && !cache_hit && has_dex_measure {
+                pseudo_set(vm, this, P_MEAS_W, V::I32(ws_default));
+                pseudo_set(vm, this, P_MEAS_H, V::I32(hs_default));
                 pseudo_set(vm, this, P_MEASURING, V::I32(1));
                 let r = vm.call_virtual_rt(
                     this,
@@ -6721,10 +6803,18 @@ pub(crate) fn call(
                     );
                 }
                 text_input_measure_fixup(vm, this, i32v(args.get(2).copied().unwrap_or(V::I32(0))));
-            } else {
+            } else if !has_dex_measure && !cache_hit && !measuring {
                 // Framework skeleton container — no dex onMeasure
                 // exists, so measure the children generically or they
-                // stay 0×0 forever.
+                // stay 0×0 forever. Cache hits and reentrant nested
+                // measures must NOT fall in here: the fallback derives
+                // the container's size from its children (max child
+                // width), which silently overwrites the correct
+                // dex-computed dimensions — BottomNavigationMenuView
+                // measures 360=(5×72) in dex but the fallback collapses
+                // it to one item width (Wikipedia bottom nav).
+                pseudo_set(vm, this, P_MEAS_W, V::I32(ws_default));
+                pseudo_set(vm, this, P_MEAS_H, V::I32(hs_default));
                 group_measure_fallback(
                     vm,
                     this,
@@ -6857,7 +6947,7 @@ pub(crate) fn call(
         // on a framework skeleton class — without an arm the super call
         // no-ops and children keep 0×0 frames (MonthViewWrapper).
         "onMeasure" => {
-            if class == VIEW {
+            if class == VIEW && children(vm, this).is_empty() {
                 // AOSP View.onMeasure is a leaf default: it calls
                 // setMeasuredDimension(getDefaultSize(...)). In
                 // particular AT_MOST fills the offered size, unlike
@@ -6868,6 +6958,12 @@ pub(crate) fn call(
                 pseudo_set(vm, this, P_MEAS_W, V::I32(w));
                 pseudo_set(vm, this, P_MEAS_H, V::I32(h));
             } else {
+                // A container whose dex measure chain bottoms out at the
+                // FrameLayout/View skeleton (NavigationBarView →
+                // FrameLayout has no skeleton onMeasure) must still
+                // measure its children — the View leaf default would
+                // inflate wrap_content heights to the full AT_MOST
+                // offer (Wikipedia bottom nav filling the screen).
                 group_measure_fallback(vm, this, vint(args.get(1)), vint(args.get(2)));
             }
             Some(None)
@@ -6931,6 +7027,62 @@ pub(crate) fn call(
         }
         "getLeft" => Some(Some(V::I32(pint(vm, this, P_LEFT)))),
         "getTop" => Some(Some(V::I32(pint(vm, this, P_TOP)))),
+        "getMatrix" => {
+            // Compose reads this to convert composable coordinates into
+            // window coordinates when positioning popups/menus — an
+            // unimplemented stub collapsed every anchor to the origin
+            // and clustered overlays at the top-left. The matrix is the
+            // view's own transform (scale about pivot, then translation);
+            // positions in the parent do NOT belong here.
+            let sx = f64v(pseudo_get(vm, this, P_SCALEX).unwrap_or(V::F32(1.0))) as f32;
+            let sy = f64v(pseudo_get(vm, this, P_SCALEY).unwrap_or(V::F32(1.0))) as f32;
+            let tx = f64v(pseudo_get(vm, this, P_TRANSX).unwrap_or(V::F32(0.0))) as f32;
+            let ty = f64v(pseudo_get(vm, this, P_TRANSY).unwrap_or(V::F32(0.0))) as f32;
+            let m = crate::jdk::gfx::host_matrix(vm);
+            if let V::Ref(mh) = m {
+                crate::jdk::gfx::mat_write(vm, mh, [sx, 0.0, tx, 0.0, sy, ty]);
+            }
+            if crate::dbg_flag("OVELO_POPDBG") {
+                eprintln!("[popdbg] getMatrix h{this} sx={sx} tx={tx}");
+            }
+            Some(Some(m))
+        }
+        "getLocationOnScreen" | "getLocationInWindow" => {
+            // Compose positions popups, tooltips and dropdown menus from
+            // the anchor's window coordinates — without these the array
+            // stays {0,0} and every overlay clusters at the top-left.
+            // Walk the parent chain accumulating frame offsets minus
+            // scroll, exactly as View does up to the root. (No window
+            // offset exists in ovelo — the surface IS the window — so
+            // both methods compute the same value.)
+            let mut x = 0i32;
+            let mut y = 0i32;
+            let mut cur = this;
+            let mut hops = 0;
+            while cur != 0 && hops < 200 {
+                x += pint(vm, cur, P_LEFT) - pint(vm, cur, P_SCROLL_X);
+                y += pint(vm, cur, P_TOP) - pint(vm, cur, P_SCROLL_Y);
+                hops += 1;
+                match pseudo_get(vm, cur, P_PARENT) {
+                    Some(V::Ref(p)) if p != 0 && p != cur => cur = p,
+                    _ => break,
+                }
+            }
+            if let Some(V::Ref(arr)) = args.get(1).copied() {
+                if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(arr) {
+                    if !data.is_empty() {
+                        data[0] = V::I32(x);
+                    }
+                    if data.len() > 1 {
+                        data[1] = V::I32(y);
+                    }
+                }
+            }
+            if crate::dbg_flag("OVELO_POPDBG") {
+                eprintln!("[popdbg] {name} h{this} -> ({x},{y})");
+            }
+            Some(None)
+        }
         "getRight" => Some(Some(V::I32(pint(vm, this, P_RIGHT)))),
         "getBottom" => Some(Some(V::I32(pint(vm, this, P_BOTTOM)))),
         "setLeft" => {
@@ -7119,7 +7271,10 @@ pub(crate) fn call(
                 static RLQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
                 let n = RLQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                 if n.is_multiple_of(200) {
-                    eprintln!("[measdbg] requestLayout#{n} h{this} {}", crate::jdk::class_of(vm, V::Ref(this)));
+                    eprintln!(
+                        "[measdbg] requestLayout#{n} h{this} {}",
+                        crate::jdk::class_of(vm, V::Ref(this))
+                    );
                 }
             }
             mark_layout_requested(vm, this);
@@ -7223,7 +7378,11 @@ pub(crate) fn call(
             // are recaptured even while the app is otherwise idle.
             bump_invalid_seq(vm, this);
             if crate::dbg_flag("OVELO_VIEWDBG") {
-                eprintln!("[viewdbg] invalidate h{this} {} seq={}", vm.dbg_class_of(this), invalid_seq(vm, this));
+                eprintln!(
+                    "[viewdbg] invalidate h{this} {} seq={}",
+                    vm.dbg_class_of(this),
+                    invalid_seq(vm, this)
+                );
             }
             Some(None)
         }
@@ -7489,6 +7648,34 @@ pub(crate) fn call(
             Some(None)
         }
         "getAlpha" => Some(Some(pseudo_get(vm, this, P_ALPHA).unwrap_or(V::F32(1.0)))),
+        "startAnimation" => {
+            // Register the animation for drain-driven completion. The
+            // start listener fires immediately (first frame semantics);
+            // the end listener fires after the duration — androidx
+            // fragment special effects complete through it, restoring
+            // the alpha=0 initial state written when the view attached.
+            if let Some(V::Ref(anim)) = args.get(1) {
+                if *anim != 0 {
+                    let (listener, dur) = vm.anim_meta.get(anim).copied().unwrap_or((0, 300));
+                    let now = crate::jdk::now_ms() as u64;
+                    vm.view_anims
+                        .insert(*anim, (this, listener, now + dur.max(1)));
+                    pseudo_set(vm, this, P_ANIMATION, V::Ref(*anim));
+                    if listener != 0 {
+                        let _ = vm.call_virtual(listener, "onAnimationStart", &[V::Ref(*anim)]);
+                    }
+                }
+            }
+            Some(None)
+        }
+        "clearAnimation" => {
+            if let Some(V::Ref(cur)) = pseudo_get(vm, this, P_ANIMATION) {
+                vm.view_anims.remove(&cur);
+            }
+            pseudo_set(vm, this, P_ANIMATION, V::I32(0));
+            Some(None)
+        }
+        "getAnimation" => Some(Some(pseudo_get(vm, this, P_ANIMATION).unwrap_or(V::I32(0)))),
         "setFocusable" => {
             let v = args.get(1).copied().map(i32v).unwrap_or(0);
             pseudo_set(vm, this, P_FOCUSABLE, V::I32((v != 0) as i32));
@@ -7514,8 +7701,7 @@ pub(crate) fn call(
         "setTextColor" => {
             let color = match args.get(1).copied().unwrap_or(V::I32(0)) {
                 V::I32(c) => Some(c),
-                V::Ref(h) if h != 0 => android::color_state_list_resting_color(vm, h)
-                    .map(i32v),
+                V::Ref(h) if h != 0 => android::color_state_list_resting_color(vm, h).map(i32v),
                 _ => None,
             };
             if let Some(c) = color {
@@ -7704,11 +7890,21 @@ pub(crate) fn call(
             Some(None)
         }
         "setStatusBarColor" => {
-            pseudo_set(vm, this, P_WINDOW_STATUS_COLOR, args.get(1).copied().unwrap_or(V::I32(0)));
+            pseudo_set(
+                vm,
+                this,
+                P_WINDOW_STATUS_COLOR,
+                args.get(1).copied().unwrap_or(V::I32(0)),
+            );
             Some(None)
         }
         "setNavigationBarColor" => {
-            pseudo_set(vm, this, P_WINDOW_NAV_COLOR, args.get(1).copied().unwrap_or(V::I32(0)));
+            pseudo_set(
+                vm,
+                this,
+                P_WINDOW_NAV_COLOR,
+                args.get(1).copied().unwrap_or(V::I32(0)),
+            );
             Some(None)
         }
         "setLayout"
@@ -7766,9 +7962,13 @@ pub(crate) fn call(
         }
         // WindowInsetsController — system-bar appearance is meaningless
         // without real system bars; swallow the configuration calls.
-        "setSystemBarsAppearance" | "setSystemBarsBehavior" | "show" | "hide"
-            | "setControl" | "addOnControllableInsetsChangedListener"
-            | "removeOnControllableInsetsChangedListener"
+        "setSystemBarsAppearance"
+        | "setSystemBarsBehavior"
+        | "show"
+        | "hide"
+        | "setControl"
+        | "addOnControllableInsetsChangedListener"
+        | "removeOnControllableInsetsChangedListener"
             if class == "Landroid/view/WindowInsetsController;" =>
         {
             Some(None)
@@ -7839,9 +8039,7 @@ pub(crate) fn call(
         "getNavigationBarColor" => Some(Some(
             pseudo_get(vm, this, P_WINDOW_NAV_COLOR).unwrap_or(V::I32(0)),
         )),
-        "getContainer" | "getCurrentFocus" | "getMediaController" => {
-            Some(Some(stub_ret(vm, sig)))
-        }
+        "getContainer" | "getCurrentFocus" | "getMediaController" => Some(Some(stub_ret(vm, sig))),
         // AOSP `TextClock.onAttachedToWindow` registers the ticker and
         // calls updateTime(); subclasses that don't override attach
         // (fossify's MyTextClock) still expect the text to appear.
@@ -8049,11 +8247,7 @@ pub(crate) fn clock_pattern_zoned(pat: &str, ms: i64, off_ms: i64) -> String {
                 } else {
                     let total = off_ms / 60_000;
                     let sign = if total < 0 { '-' } else { '+' };
-                    format!(
-                        "GMT{sign}{:02}:{:02}",
-                        total.abs() / 60,
-                        total.abs() % 60
-                    )
+                    format!("GMT{sign}{:02}:{:02}", total.abs() / 60, total.abs() % 60)
                 }
             }
             _ => c.to_string().repeat(n),
@@ -8435,9 +8629,7 @@ fn inflate_static_fragment(
                 .and_then(|e| e.string.clone()),
             _ => None,
         });
-        let tag = tag_text
-            .map(|text| jstr(vm, &text))
-            .unwrap_or(V::Ref(0));
+        let tag = tag_text.map(|text| jstr(vm, &text)).unwrap_or(V::Ref(0));
         crate::jdk::android::register_static_legacy_fragment(vm, frag, act, id, tag);
     }
     let mut host = 0u32;
@@ -8679,7 +8871,10 @@ pub fn drive_dynamic_fragments(vm: &mut Vm, activity: u32) {
             // effectively a per-activity singleton — scan the heap for
             // any live FragmentManagerImpl-assignable object.
             for h in vm.heap.live_handles() {
-                if vm.assignable_desc(&class_of(vm, V::Ref(h)), "Landroidx/fragment/app/FragmentManagerImpl;") {
+                if vm.assignable_desc(
+                    &class_of(vm, V::Ref(h)),
+                    "Landroidx/fragment/app/FragmentManagerImpl;",
+                ) {
                     m = h;
                     break;
                 }
@@ -8712,7 +8907,10 @@ pub fn drive_dynamic_fragments(vm: &mut Vm, activity: u32) {
     }
     let fdesc = "Landroidx/fragment/app/Fragment;";
     if crate::dbg_flag("OVELO_FRAGDBG") {
-        eprintln!("[fragdbg] dynscan: manager h{manager} lists={}", lists.len());
+        eprintln!(
+            "[fragdbg] dynscan: manager h{manager} lists={}",
+            lists.len()
+        );
     }
     for list in lists {
         let Some(entries) = list_ref(vm, list).cloned() else {
@@ -9319,7 +9517,14 @@ pub(crate) fn ta_lookup(vm: &mut Vm, h: u32, index: usize) -> Option<V> {
                 return Some(v);
             }
             if crate::dbg_flag("OVELO_VIEWDBG") {
-                eprintln!("[viewdbg]   ta_miss {name} set={set_h} xml={is_xml}");
+                let kind = match vm.heap.get(set_h) {
+                    Some(Obj::Host { state, .. }) => {
+                        format!("host/{:?}", std::mem::discriminant(state))
+                    }
+                    Some(o) => format!("obj/{:?}", std::mem::discriminant(o)),
+                    None => "gone".into(),
+                };
+                eprintln!("[viewdbg]   ta_miss {name} set={set_h} xml={is_xml} kind={kind}");
             }
         } else if crate::dbg_flag("OVELO_VIEWDBG") {
             eprintln!("[viewdbg]   ta_noset {name}");
@@ -9393,17 +9598,35 @@ pub(crate) fn ta_lookup(vm: &mut Vm, h: u32, index: usize) -> Option<V> {
     }
     // 3) defStyleAttr: an attr whose theme value is a style reference.
     if let Some(V::I32(a)) = pseudo_get(vm, h, P_TA_DEF_ATTR) {
+        if crate::dbg_flag("OVELO_TADBG") {
+            eprintln!(
+                "[tadbg] defattr a={:#x} attr={attr_id:#x} styleref={:?}",
+                a as u32,
+                res.style_item(ta_theme, a as u32).map(|ev| ev.data)
+            );
+        }
         if let Some(style_ref) = res.style_item(ta_theme, a as u32).map(|ev| ev.data) {
             if let Some(ev) = res.style_item(style_ref, attr_id) {
                 style_hit!(ev);
             }
         }
+    } else if crate::dbg_flag("OVELO_TADBG") {
+        eprintln!("[tadbg] defattr ABSENT attr={attr_id:#x}");
     }
     // 4) defStyleRes: an explicit style resource.
     if let Some(V::I32(r)) = pseudo_get(vm, h, P_TA_DEF_RES) {
+        if crate::dbg_flag("OVELO_TADBG") {
+            eprintln!(
+                "[tadbg] defres r={:#x} attr={attr_id:#x} hit={}",
+                r as u32,
+                res.style_item(r as u32, attr_id).is_some()
+            );
+        }
         if let Some(ev) = res.style_item(r as u32, attr_id) {
             style_hit!(ev);
         }
+    } else if crate::dbg_flag("OVELO_TADBG") {
+        eprintln!("[tadbg] defres ABSENT attr={attr_id:#x}");
     }
     // 5) The creating context's theme (receiver override, else the
     // activity-wide manifest theme) — Android themes are per-context.
@@ -9475,6 +9698,21 @@ pub(crate) fn ta_lookup(vm: &mut Vm, h: u32, index: usize) -> Option<V> {
             return Some(V::I32(b as i32));
         }
     }
+    // Platform-theme defaults the app's resources.arsc can never
+    // package: the framework theme chain (Theme.Material and ancestors)
+    // defines `android:textAppearance` as a reference to the framework
+    // TextAppearance style, and Material's ThemeEnforcement check
+    // verifies presence with `getResourceId(index, -1) != -1`. Real
+    // devices resolve it through the platform theme; without it every
+    // Material component enforcing text appearances throws in its
+    // constructor (Wikipedia's NavTabLayout → whole main fragment).
+    // The framework style id is not packaged either, so surface the
+    // attr id itself as a nonzero reference: typed-array presence
+    // checks pass, and downstream item lookups on it resolve nothing —
+    // the same net effect as an unstyled platform default.
+    if attr_id == 0x01010034 {
+        return Some(V::I32(0x01030063));
+    }
     None
 }
 
@@ -9499,7 +9737,10 @@ pub(crate) fn theme_attr_entry(vm: &Vm, attr_id: u32) -> Option<ovelo_apk::arsc:
     }
     let mut ev = found?.clone();
     if std::env::var("OVELO_THEMEDBG").is_ok() {
-        eprintln!("[themedbg] chase start type={:#x} data={:#x}", ev.data_type, ev.data);
+        eprintln!(
+            "[themedbg] chase start type={:#x} data={:#x}",
+            ev.data_type, ev.data
+        );
     }
     for _ in 0..8 {
         if ev.data_type != 0x02 {
@@ -9532,7 +9773,20 @@ pub(crate) fn theme_attr_entry(vm: &Vm, attr_id: u32) -> Option<ovelo_apk::arsc:
                 string: None,
             });
         }
-        return None;
+        // `?attr/x` dead-ended: the target attr is never defined in any
+        // packaged theme (library attrs whose definitions live in
+        // framework overlays only real devices merge). AOSP keeps
+        // walking and ultimately resolves or surfaces null; without a
+        // value here `Theme.resolveAttribute` answers false and
+        // callers like Wikipedia's ResourceUtil throw
+        // "Attribute not found" in view constructors, killing whole
+        // fragments. Surface `@null` — presence checks pass, id 0 is
+        // the standard no-resource sentinel downstream.
+        return Some(ovelo_apk::arsc::EntryValue {
+            data_type: 0x01,
+            data: 0,
+            string: None,
+        });
     }
     Some(ev)
 }
@@ -10301,7 +10555,10 @@ fn lp_px(vm: &Vm, v: V) -> Option<i32> {
         let mut ev = theme_attr_entry(vm, id)?.clone();
         for _ in 0..8 {
             if crate::dbg_flag("OVELO_THEMEDBG") {
-                eprintln!("[themedbg] lp_px ev type={:#x} data={:#x}", ev.data_type, ev.data);
+                eprintln!(
+                    "[themedbg] lp_px ev type={:#x} data={:#x}",
+                    ev.data_type, ev.data
+                );
             }
             match ev.data_type {
                 0x05..=0x06 => return Some(crate::res::typed_px(&ev) as i32),
@@ -12682,12 +12939,7 @@ fn lp_ctor(vm: &mut Vm, class: &str, sig: &str, args: &[V]) {
         )
     {
         let arg = |idx: usize| args.get(idx).copied().map(i32v).unwrap_or(0);
-        let mut vals = vec![
-            ("width", -1),
-            ("height", -1),
-            ("type", 2),
-            ("format", -1),
-        ];
+        let mut vals = vec![("width", -1), ("height", -1), ("type", 2), ("format", -1)];
         match sig {
             "()V" => {}
             "(I)V" => vals[2].1 = arg(1),
@@ -13250,7 +13502,10 @@ fn children_arr(vm: &mut Vm, h: u32) -> Option<u32> {
                 data: Vec::new(),
             });
             if crate::dbg_flag("OVELO_VIEWDBG") {
-                eprintln!("[viewdbg] children_arr NEW h{h} arr={a} cls={}", vm.dbg_class_of(h));
+                eprintln!(
+                    "[viewdbg] children_arr NEW h{h} arr={a} cls={}",
+                    vm.dbg_class_of(h)
+                );
             }
             pseudo_set(vm, h, P_CHILDREN, V::Ref(a));
             Some(a)
@@ -13258,7 +13513,7 @@ fn children_arr(vm: &mut Vm, h: u32) -> Option<u32> {
     }
 }
 
-pub(crate) fn children(vm: &Vm, h: u32) -> Vec<V> {
+pub fn children(vm: &Vm, h: u32) -> Vec<V> {
     match pseudo_get(vm, h, P_CHILDREN) {
         Some(V::Ref(a)) => match vm.heap.get(a) {
             Some(Obj::Array { data, .. }) => data.clone(),
@@ -13307,7 +13562,10 @@ pub(crate) fn set_text_value(vm: &mut Vm, this: u32, value: V) {
     let text_v = jdynstr(vm, &text);
     pseudo_set(vm, this, P_TEXT_DISPLAY, text_v);
     if crate::dbg_flag("OVELO_TEXTDBG") {
-        eprintln!("[textdbg] setText h{this} {} = {text:?}", vm.dbg_class_of(this));
+        eprintln!(
+            "[textdbg] setText h{this} {} = {text:?}",
+            vm.dbg_class_of(this)
+        );
     }
     mark_layout_requested(vm, this);
     if let Some((dialog, root)) = dialog_root_for_view(vm, this) {
@@ -14085,12 +14343,24 @@ pub(crate) fn dispatch_touch(
                             // L=click listener T=touch listener O=onClick
                             // attr D=dialog button M=menu item C=clickable.
                             let mut f = String::new();
-                            if matches!(pseudo_get(vm, *h, P_LISTENER), Some(V::Ref(l)) if l != 0) { f.push('L'); }
-                            if matches!(pseudo_get(vm, *h, P_TOUCH_L), Some(V::Ref(l)) if l != 0) { f.push('T'); }
-                            if attr_find(vm, *h, "onClick").is_some() { f.push('O'); }
-                            if pseudo_get(vm, *h, P_DIALOG_BUTTON_WHICH).is_some() { f.push('D'); }
-                            if pseudo_get(vm, *h, P_MENU_ITEM_OBJ).is_some() { f.push('M'); }
-                            if pint(vm, *h, P_CLICKABLE) != 0 { f.push('C'); }
+                            if matches!(pseudo_get(vm, *h, P_LISTENER), Some(V::Ref(l)) if l != 0) {
+                                f.push('L');
+                            }
+                            if matches!(pseudo_get(vm, *h, P_TOUCH_L), Some(V::Ref(l)) if l != 0) {
+                                f.push('T');
+                            }
+                            if attr_find(vm, *h, "onClick").is_some() {
+                                f.push('O');
+                            }
+                            if pseudo_get(vm, *h, P_DIALOG_BUTTON_WHICH).is_some() {
+                                f.push('D');
+                            }
+                            if pseudo_get(vm, *h, P_MENU_ITEM_OBJ).is_some() {
+                                f.push('M');
+                            }
+                            if pint(vm, *h, P_CLICKABLE) != 0 {
+                                f.push('C');
+                            }
                             let flags = if !f.is_empty() {
                                 f
                             } else if interactive_view(vm, *h) {
@@ -14440,7 +14710,10 @@ pub(crate) fn dispatch_touch(
         if let Some(V::Ref(l)) = pseudo_get(vm, v, P_TOUCH_L) {
             if l != 0 {
                 if dbg {
-                    eprintln!("[touchdbg] h{v} OnTouchListener.onTouch l{l} class={}", vm.dbg_class_of(l));
+                    eprintln!(
+                        "[touchdbg] h{v} OnTouchListener.onTouch l{l} class={}",
+                        vm.dbg_class_of(l)
+                    );
                 }
                 let tr = vm.call_virtual(l, "onTouch", &[V::Ref(v), V::Ref(evt)]);
                 if dbg {
@@ -14524,12 +14797,7 @@ pub(crate) fn dispatch_touch(
                                 let lr = vm.call_virtual(
                                     listener,
                                     "onItemLongClick",
-                                    &[
-                                        V::Ref(parent),
-                                        V::Ref(v),
-                                        V::I32(pos),
-                                        V::I64(item_id),
-                                    ],
+                                    &[V::Ref(parent), V::Ref(v), V::I32(pos), V::I64(item_id)],
                                 );
                                 vm.touch_gesture_long_attempted = true;
                                 if matches!(lr, Ok(Some(rv)) if i32v(rv) != 0) {
@@ -14664,7 +14932,8 @@ pub(crate) fn dispatch_touch(
                                             return Ok(true);
                                         }
                                         let act = vm.cur_activity;
-                                        let r = vm.call_virtual(act, "onOptionsItemSelected", &[item]);
+                                        let r =
+                                            vm.call_virtual(act, "onOptionsItemSelected", &[item]);
                                         if crate::dbg_flag("OVELO_TOUCHDBG") {
                                             eprintln!("[touchdbg] onOptionsItemSelected -> {r:?}");
                                         }
@@ -14877,9 +15146,7 @@ fn is_edit_text(vm: &Vm, h: u32) -> bool {
         return false;
     }
     let desc = class_of(vm, V::Ref(h));
-    desc.contains("EditText")
-        || is_search_view(vm, h)
-        || vm.extends_named(&desc, "EditText")
+    desc.contains("EditText") || is_search_view(vm, h) || vm.extends_named(&desc, "EditText")
 }
 
 fn notify_search_query_changed(vm: &mut Vm, view: u32, text: V) {
@@ -15316,7 +15583,10 @@ pub(crate) fn dispatch_key(
                 }
                 notify_text_changed_watchers(vm, view, new_v, start, removed, added);
                 if crate::dbg_flag("OVELO_KEYDBG") {
-                    eprintln!("[keydbg] insert h{view} text={text:?} routed={}", routed.is_some());
+                    eprintln!(
+                        "[keydbg] insert h{view} text={text:?} routed={}",
+                        routed.is_some()
+                    );
                 }
                 notify_search_query_changed(vm, view, new_v);
                 return Ok(true);
@@ -15951,18 +16221,16 @@ pub(crate) fn tabhost_add_tab(vm: &mut Vm, tabhost: u32, spec: u32) {
     // Content: setContent(int) is a view id inside tabcontent when the
     // view exists there, otherwise a layout res to inflate.
     let content_view: Option<u32> = match pseudo_get(vm, spec, P_TAB_CONTENT_ID) {
-        Some(V::I32(id)) if id != 0 => {
-            match find_in_tree(vm, tabcontent, id) {
-                Some(v) => Some(v),
-                None => match inflate_res(vm, id as u32, V::Ref(tabhost)) {
-                    V::Ref(h) if h != 0 => {
-                        attach_at(vm, tabcontent, V::Ref(h), None, false, None);
-                        Some(h)
-                    }
-                    _ => None,
-                },
-            }
-        }
+        Some(V::I32(id)) if id != 0 => match find_in_tree(vm, tabcontent, id) {
+            Some(v) => Some(v),
+            None => match inflate_res(vm, id as u32, V::Ref(tabhost)) {
+                V::Ref(h) if h != 0 => {
+                    attach_at(vm, tabcontent, V::Ref(h), None, false, None);
+                    Some(h)
+                }
+                _ => None,
+            },
+        },
         Some(V::Ref(v)) if v != 0 => {
             // setContent(Intent): legacy tab embedding — the tab hosts a
             // whole child activity. Instantiate it, run onCreate so its
@@ -15981,12 +16249,7 @@ pub(crate) fn tabhost_add_tab(vm: &mut Vm, tabhost: u32, spec: u32) {
     // tab starts visible (AOSP default selects tab 0).
     let nth = children(vm, widget).len().saturating_sub(1);
     if let Some(cv) = content_view {
-        pseudo_set(
-            vm,
-            cv,
-            P_VIS,
-            V::I32(if nth == 0 { 0 } else { 8 }),
-        );
+        pseudo_set(vm, cv, P_VIS, V::I32(if nth == 0 { 0 } else { 8 }));
     }
 }
 
@@ -15995,7 +16258,12 @@ pub(crate) fn tabhost_add_tab(vm: &mut Vm, tabhost: u32, spec: u32) {
 /// child activity's decor never gets a window — only its content view
 /// matters — so any root registration is removed again, and the current
 /// activity is restored afterward since `set_activity` is process-global.
-fn tab_embedded_activity_content(vm: &mut Vm, tabhost: u32, tabcontent: u32, intent: u32) -> Option<u32> {
+fn tab_embedded_activity_content(
+    vm: &mut Vm,
+    tabhost: u32,
+    tabcontent: u32,
+    intent: u32,
+) -> Option<u32> {
     let component = pseudo_get(vm, intent, P_COMPONENT)?;
     let V::Ref(ch) = component else { return None };
     if ch == 0 {
@@ -16599,8 +16867,7 @@ fn toggle_menu_popup(vm: &mut Vm, menu: u32, decor: u32, only_overflow: bool) {
     // the window's logical size on HiDPI hosts. Anchor the synthetic
     // overflow panel in the decor's own coordinate space or its hit box
     // is shifted left/up and taps inside the visible panel miss it.
-    let decor_w =
-        (pint(vm, decor, P_RIGHT) - pint(vm, decor, P_LEFT)).max(vm.window_size.0);
+    let decor_w = (pint(vm, decor, P_RIGHT) - pint(vm, decor, P_LEFT)).max(vm.window_size.0);
     let x = (decor_w - width - 4).max(0);
     frame_set(vm, root, x, 56, x + width, 56 + height);
     pseudo_set(vm, menu, P_POPUP_ROOT, V::Ref(root));
@@ -16665,7 +16932,9 @@ pub(crate) fn activity_title(vm: &mut Vm, activity: u32) -> V {
 fn legacy_activity_title(vm: &mut Vm, activity: u32) -> String {
     if let Some(V::Ref(actionbar)) = pseudo_get(vm, activity, P_ACTIVITY_ACTION_BAR) {
         if actionbar != 0 {
-            if let Some(title) = pseudo_get(vm, actionbar, P_ACTIONBAR_TITLE).and_then(|v| sv(vm, v)) {
+            if let Some(title) =
+                pseudo_get(vm, actionbar, P_ACTIONBAR_TITLE).and_then(|v| sv(vm, v))
+            {
                 if !title.is_empty() {
                     return title;
                 }
@@ -16681,7 +16950,11 @@ fn ensure_legacy_action_chrome(vm: &mut Vm, activity: u32, ab: u32, bar_width: i
     let home_up = vm.heap.live_handles().into_iter().any(|h| {
         class_of(vm, V::Ref(h)) == "Landroid/app/ActionBar;"
             && pseudo_get(vm, h, P_ACTIONBAR_ACTIVITY) == Some(V::Ref(activity))
-            && pseudo_get(vm, h, super::android::P_AB_DISPLAYOPTS).map(i32v).unwrap_or(0) & 4 != 0
+            && pseudo_get(vm, h, super::android::P_AB_DISPLAYOPTS)
+                .map(i32v)
+                .unwrap_or(0)
+                & 4
+                != 0
     });
     let show_nav = nav_icon.is_some() || home_up;
     if !show_nav {
@@ -16697,7 +16970,14 @@ fn ensure_legacy_action_chrome(vm: &mut Vm, activity: u32, ab: u32, bar_width: i
         let nav = match pseudo_get(vm, ab, P_AB_NAV_VIEW) {
             Some(V::Ref(h)) if h != 0 => h,
             _ => {
-                let h = vm.alloc_host(if nav_icon.is_some() { "Landroid/widget/ImageView;" } else { "Landroid/widget/Button;" }, HostState::Empty);
+                let h = vm.alloc_host(
+                    if nav_icon.is_some() {
+                        "Landroid/widget/ImageView;"
+                    } else {
+                        "Landroid/widget/Button;"
+                    },
+                    HostState::Empty,
+                );
                 pseudo_set(vm, h, P_IS_VIEW, V::I32(1));
                 pseudo_set(vm, h, P_CLICKABLE, V::I32(1));
                 pseudo_set(vm, ab, P_AB_NAV_VIEW, V::Ref(h));
@@ -16846,8 +17126,14 @@ fn ensure_legacy_action_chrome(vm: &mut Vm, activity: u32, ab: u32, bar_width: i
             let spec_h = (0x8000_0000u32 as i32) | 42;
             let _ = vm.call_virtual(cv, "measure", &[V::I32(spec_w), V::I32(spec_h)]);
             let measured = pint(vm, cv, P_MEAS_W) & 0x00ff_ffff;
-            let width = if measured > 0 { measured.clamp(48, 180) } else { 110 };
-            let x = (text_right + 12).max(text_x + 70).min((bar_width - width - 128).max(text_x));
+            let width = if measured > 0 {
+                measured.clamp(48, 180)
+            } else {
+                110
+            };
+            let x = (text_right + 12)
+                .max(text_x + 70)
+                .min((bar_width - width - 128).max(text_x));
             frame_set(vm, cv, x, 7, x + width, 49);
             pseudo_set(vm, cv, P_LAYOUT_DONE, V::I32(1));
         }
@@ -17224,13 +17510,16 @@ pub(crate) fn popup_window_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<O
         }
         "setContentView" => {
             if this != 0 {
-                pseudo_set(vm, this, P_POPUP_CV, args.get(1).copied().unwrap_or(V::Ref(0)));
+                pseudo_set(
+                    vm,
+                    this,
+                    P_POPUP_CV,
+                    args.get(1).copied().unwrap_or(V::Ref(0)),
+                );
             }
             Some(None)
         }
-        "getContentView" => Some(Some(
-            pseudo_get(vm, this, P_POPUP_CV).unwrap_or(V::Ref(0)),
-        )),
+        "getContentView" => Some(Some(pseudo_get(vm, this, P_POPUP_CV).unwrap_or(V::Ref(0)))),
         // showing state round-trips per the platform contract even
         // though presentation is host-driven — guests poll isShowing to
         // toggle dropdowns and a constant-false lie double-opens them.
@@ -17250,10 +17539,19 @@ pub(crate) fn popup_window_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<O
             Some(None)
         }
         "update"
-        | "setOutsideTouchable" | "setFocusable" | "setElevation" | "setInputMethodMode"
-        | "setWidth" | "setHeight" | "setBackgroundDrawable" | "setTouchable"
-        | "setAnimationStyle" | "setClippingEnabled" | "setSplitTouchEnabled"
-        | "setIgnoreCheekPress" | "setOnDismissListener" => Some(None),
+        | "setOutsideTouchable"
+        | "setFocusable"
+        | "setElevation"
+        | "setInputMethodMode"
+        | "setWidth"
+        | "setHeight"
+        | "setBackgroundDrawable"
+        | "setTouchable"
+        | "setAnimationStyle"
+        | "setClippingEnabled"
+        | "setSplitTouchEnabled"
+        | "setIgnoreCheekPress"
+        | "setOnDismissListener" => Some(None),
         _ => None,
     }
 }
@@ -18331,7 +18629,9 @@ fn spinner_dropdown_show(vm: &mut Vm, spinner: u32) {
     vm.view_roots.push(root);
     pseudo_set(vm, spinner, P_POPUP_ROOT, V::Ref(root));
     if crate::dbg_flag("OVELO_TOUCHDBG") {
-        eprintln!("[touchdbg] spinner dropdown root h{root} rows={rows} at {x},{y} {width}x{height}");
+        eprintln!(
+            "[touchdbg] spinner dropdown root h{root} rows={rows} at {x},{y} {width}x{height}"
+        );
     }
 }
 
@@ -18639,7 +18939,9 @@ pub(crate) fn dialog_button_ref(vm: &Vm, dialog: u32, which: i32) -> u32 {
                 _ => None,
             })
             .collect();
-        eprintln!("[fragdbg] dialog_button_ref h{dialog} which{which} panel h{panel} kids={kids:?}");
+        eprintln!(
+            "[fragdbg] dialog_button_ref h{dialog} which{which} panel h{panel} kids={kids:?}"
+        );
     }
     children(vm, panel)
         .into_iter()
@@ -18928,11 +19230,7 @@ pub(crate) fn alert_builder_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<
             );
             Some(Some(V::Ref(this)))
         }
-        "setIcon" => builder_result(
-            vm,
-            P_IMAGE,
-            args.get(1).copied().unwrap_or(V::Ref(0)),
-        ),
+        "setIcon" => builder_result(vm, P_IMAGE, args.get(1).copied().unwrap_or(V::Ref(0))),
         "setNeutralButton" => {
             pseudo_set(
                 vm,
@@ -18954,10 +19252,13 @@ pub(crate) fn alert_builder_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<
             // check-casts the dialog to the framework class it built with
             // (keepassdx's onShow validation wiring) — a framework/android
             // mismatch makes the cast throw and silently kills the wiring.
-            let builder_desc = class_of(vm, V::Ref(match args.first() {
-                Some(V::Ref(h)) => *h,
-                _ => 0,
-            }));
+            let builder_desc = class_of(
+                vm,
+                V::Ref(match args.first() {
+                    Some(V::Ref(h)) => *h,
+                    _ => 0,
+                }),
+            );
             let dialog_class = if builder_desc.contains("appcompat") {
                 "Landroidx/appcompat/app/AlertDialog;"
             } else {
@@ -19103,7 +19404,14 @@ pub(crate) fn ensure_subtree_frames(vm: &mut Vm, h: u32) -> bool {
                 {
                     let cw = (pint(vm, *ch, P_MEAS_W) & 0x00FF_FFFF).min(r - l);
                     let chh = (pint(vm, *ch, P_MEAS_H) & 0x00FF_FFFF).min(b - t);
-                    if frame_set(vm, *ch, 0, 0, if cw > 0 { cw } else { r - l }, if chh > 0 { chh } else { b - t }) {
+                    if frame_set(
+                        vm,
+                        *ch,
+                        0,
+                        0,
+                        if cw > 0 { cw } else { r - l },
+                        if chh > 0 { chh } else { b - t },
+                    ) {
                         changed = true;
                     }
                 }
@@ -19261,7 +19569,9 @@ pub(crate) fn layout_dialog_root(vm: &mut Vm, dialog: u32, root: u32) {
     mark_layout_requested(vm, root);
     if crate::dbg_flag("OVELO_FRAGDBG") {
         let n = children(vm, parent).len();
-        let member = children(vm, parent).iter().any(|c| matches!(c, V::Ref(x) if *x == root));
+        let member = children(vm, parent)
+            .iter()
+            .any(|c| matches!(c, V::Ref(x) if *x == root));
         eprintln!("[fragdbg]   dialog root h{root} attached into parent h{parent}: kids={n} member={member}");
     }
 }
@@ -20659,7 +20969,8 @@ mod tests {
 
     #[test]
     fn xml_load_data_is_wrapped_as_visible_preformatted_text() {
-        let wrapped = xml_load_data_html("<manifest><uses-sdk android:minSdkVersion=\"21\"/></manifest>");
+        let wrapped =
+            xml_load_data_html("<manifest><uses-sdk android:minSdkVersion=\"21\"/></manifest>");
         let visible = html_visible_text(&wrapped);
         assert!(visible.contains("<manifest>"));
         assert!(visible.contains("uses-sdk"));
@@ -20707,13 +21018,20 @@ mod tests {
     #[test]
     fn velocity_tracker_tracks_and_computes() {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
-            ext: false, class: "Ltest/T;", sup: None, ifaces: &[], sfields: &[], ifields: &[], methods: vec![],
+            ext: false,
+            class: "Ltest/T;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
         }]);
         let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
-        let vt = match crate::jdk::call(&mut vm, "Landroid/view/VelocityTracker;", "obtain", "", &[]) {
-            Ok(Some(Some(v))) => v,
-            x => panic!("obtain unresolved: {:?}", x.is_ok()),
-        };
+        let vt =
+            match crate::jdk::call(&mut vm, "Landroid/view/VelocityTracker;", "obtain", "", &[]) {
+                Ok(Some(Some(v))) => v,
+                x => panic!("obtain unresolved: {:?}", x.is_ok()),
+            };
         // feed movement: x moves 100px in 100ms → 1000px/s
         let V::Ref(vth) = vt else { panic!() };
         for i in 0..5 {
@@ -20721,12 +21039,36 @@ mod tests {
             crate::jdk::pseudo_set(&mut vm, ev, P_ME_X, V::F32(i as f32 * 25.0));
             crate::jdk::pseudo_set(&mut vm, ev, P_ME_Y, V::F32(0.0));
             crate::jdk::pseudo_set(&mut vm, ev, P_ME_EVENT_TIME, V::I64(1000 + i as i64 * 25));
-            let r = crate::jdk::call(&mut vm, "Landroid/view/VelocityTracker;", "addMovement", "", &[vt, V::Ref(ev)]);
-            assert!(matches!(r, Ok(Some(None))), "addMovement must be handled-void");
+            let r = crate::jdk::call(
+                &mut vm,
+                "Landroid/view/VelocityTracker;",
+                "addMovement",
+                "",
+                &[vt, V::Ref(ev)],
+            );
+            assert!(
+                matches!(r, Ok(Some(None))),
+                "addMovement must be handled-void"
+            );
         }
-        let r = crate::jdk::call(&mut vm, "Landroid/view/VelocityTracker;", "computeCurrentVelocity", "", &[vt, V::I32(1000)]);
-        assert!(matches!(r, Ok(Some(None))), "computeCurrentVelocity must be handled");
-        match crate::jdk::call(&mut vm, "Landroid/view/VelocityTracker;", "getXVelocity", "", &[vt]) {
+        let r = crate::jdk::call(
+            &mut vm,
+            "Landroid/view/VelocityTracker;",
+            "computeCurrentVelocity",
+            "",
+            &[vt, V::I32(1000)],
+        );
+        assert!(
+            matches!(r, Ok(Some(None))),
+            "computeCurrentVelocity must be handled"
+        );
+        match crate::jdk::call(
+            &mut vm,
+            "Landroid/view/VelocityTracker;",
+            "getXVelocity",
+            "",
+            &[vt],
+        ) {
             Ok(Some(Some(V::F32(v)))) => {
                 assert!(v > 500.0, "x velocity must reflect the drag, got {v}");
             }
@@ -20734,7 +21076,6 @@ mod tests {
         }
         let _ = vth;
     }
-
 
     #[test]
     fn set_visibility_idempotent_writes_do_not_invalidate() {
@@ -20865,10 +21206,7 @@ mod tests {
             "first sweep must report the frame assignment"
         );
         assert_eq!(pint(&vm, child, P_RIGHT) - pint(&vm, child, P_LEFT), 200);
-        assert_eq!(
-            pint(&vm, child, P_BOTTOM) - pint(&vm, child, P_TOP),
-            100
-        );
+        assert_eq!(pint(&vm, child, P_BOTTOM) - pint(&vm, child, P_TOP), 100);
         assert!(
             !ensure_subtree_frames(&mut vm, parent),
             "second sweep must be a silent no-op — frames already correct"
@@ -21187,10 +21525,18 @@ mod tests {
         };
         let a = mk(&mut vm);
         let b = mk(&mut vm);
-        let (V::Ref(ha), V::Ref(hb)) = (a, b) else { panic!() };
+        let (V::Ref(ha), V::Ref(hb)) = (a, b) else {
+            panic!()
+        };
         assert_ne!(ha, hb);
-        let eq = crate::jdk::collect::collections_eq(&mut vm, ha, hb, 0).ok().flatten();
-        assert_eq!(eq, Some(true), "content-equal singleton sets must compare equal");
+        let eq = crate::jdk::collect::collections_eq(&mut vm, ha, hb, 0)
+            .ok()
+            .flatten();
+        assert_eq!(
+            eq,
+            Some(true),
+            "content-equal singleton sets must compare equal"
+        );
         // differing content must compare unequal
         let inner2 = vm.intern_str("y");
         let c = crate::jdk::host(
@@ -21199,7 +21545,9 @@ mod tests {
             crate::value::HostState::List(vec![V::Ref(inner2)]),
         );
         let V::Ref(hc) = c else { panic!() };
-        let eq2 = crate::jdk::collect::collections_eq(&mut vm, ha, hc, 0).ok().flatten();
+        let eq2 = crate::jdk::collect::collections_eq(&mut vm, ha, hc, 0)
+            .ok()
+            .flatten();
         assert_eq!(eq2, Some(false));
     }
 
@@ -21267,14 +21615,19 @@ mod tests {
         }]);
         let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
         const EXACTLY: i32 = 1 << 30;
-        let parent = vm.alloc_instance_raw("Landroidx/coordinatorlayout/widget/CoordinatorLayout;").unwrap();
+        let parent = vm
+            .alloc_instance_raw("Landroidx/coordinatorlayout/widget/CoordinatorLayout;")
+            .unwrap();
         pseudo_set(&mut vm, parent, P_IS_VIEW, V::I32(1));
         pseudo_set(&mut vm, parent, P_IS_GROUP, V::I32(1));
         // parent measured height 600 (packed EXACTLY spec bits tolerated by the mask)
         pseudo_set(&mut vm, parent, P_MEAS_H, V::I32(600));
 
         // preceding sibling: AppBarLayout measured 100
-        let bar = vm.alloc_host("Lcom/google/android/material/appbar/AppBarLayout;", HostState::Empty);
+        let bar = vm.alloc_host(
+            "Lcom/google/android/material/appbar/AppBarLayout;",
+            HostState::Empty,
+        );
         pseudo_set(&mut vm, bar, P_IS_VIEW, V::I32(1));
         pseudo_set(&mut vm, bar, P_MEAS_H, V::I32(100));
         attach(&mut vm, parent, V::Ref(bar));
@@ -21282,19 +21635,40 @@ mod tests {
         // content child, match_parent height via its LayoutParams
         let child = vm.alloc_host("Landroid/widget/FrameLayout;", HostState::Empty);
         pseudo_set(&mut vm, child, P_IS_VIEW, V::I32(1));
-        let lp = vm.alloc_host("Landroid/view/ViewGroup$MarginLayoutParams;", HostState::Empty);
+        let lp = vm.alloc_host(
+            "Landroid/view/ViewGroup$MarginLayoutParams;",
+            HostState::Empty,
+        );
         crate::jdk::pseudo_set(&mut vm, lp, P_LP_HEIGHT, V::I32(-1));
         crate::jdk::pseudo_set(&mut vm, lp, P_LP_WIDTH, V::I32(-1));
         crate::jdk::pseudo_set(&mut vm, child, P_LP, V::Ref(lp));
         attach(&mut vm, parent, V::Ref(child));
 
         // case 1: offer spans the parent's full height (600) -> subtract 100.
-        measure_child(&mut vm, parent, child, EXACTLY | 400, 0, EXACTLY | 600, 0, true);
+        measure_child(
+            &mut vm,
+            parent,
+            child,
+            EXACTLY | 400,
+            0,
+            EXACTLY | 600,
+            0,
+            true,
+        );
         let h1 = pint(&vm, child, P_MEAS_H) & 0x00FF_FFFF;
         assert_eq!(h1, 500, "full-height offer must be reduced by the bar");
 
         // case 2: offer already reduced to 500 -> no double subtraction.
-        measure_child(&mut vm, parent, child, EXACTLY | 400, 0, EXACTLY | 500, 0, true);
+        measure_child(
+            &mut vm,
+            parent,
+            child,
+            EXACTLY | 400,
+            0,
+            EXACTLY | 500,
+            0,
+            true,
+        );
         let h2 = pint(&vm, child, P_MEAS_H) & 0x00FF_FFFF;
         assert_eq!(h2, 500, "pre-reduced offer must not be reduced twice");
     }
@@ -21324,7 +21698,12 @@ mod tests {
             let tab = vm.alloc_host("Landroid/app/ActionBar$Tab;", HostState::Empty);
             let t = crate::jdk::jstr(&mut vm, label);
             pseudo_set(&mut vm, tab, super::android::P_TAB_TEXT, t);
-            pseudo_set(&mut vm, tab, super::android::P_TAB_POSITION, V::I32(i as i32));
+            pseudo_set(
+                &mut vm,
+                tab,
+                super::android::P_TAB_POSITION,
+                V::I32(i as i32),
+            );
             let list = super::android::actionbar_tabs_list(&mut vm, bar);
             if let Some(Obj::Host {
                 state: HostState::List(items),
@@ -21382,12 +21761,7 @@ mod tests {
         let parent = vm.alloc_instance_raw("Ltest/ConstraintLayout;").unwrap();
         let child = vm.alloc_host("Landroid/widget/TextView;", HostState::Empty);
         // collapsed by the solver: zero width, nonzero height
-        for (key, v) in [
-            (P_LEFT, 10),
-            (P_TOP, 10),
-            (P_RIGHT, 10),
-            (P_BOTTOM, 50),
-        ] {
+        for (key, v) in [(P_LEFT, 10), (P_TOP, 10), (P_RIGHT, 10), (P_BOTTOM, 50)] {
             pseudo_set(&mut vm, child, key, V::I32(v));
         }
         attach(&mut vm, parent, V::Ref(child));
@@ -21397,10 +21771,19 @@ mod tests {
             "Ltest/ConstraintLayout;",
             "layout",
             "(IIII)V",
-            &[V::Ref(parent), V::I32(0), V::I32(0), V::I32(400), V::I32(300)],
+            &[
+                V::Ref(parent),
+                V::I32(0),
+                V::I32(0),
+                V::I32(400),
+                V::I32(300),
+            ],
         );
         let w = pint(&vm, child, P_RIGHT) - pint(&vm, child, P_LEFT);
-        assert_eq!(w, 400, "collapsed text child must expand to the inner width");
+        assert_eq!(
+            w, 400,
+            "collapsed text child must expand to the inner width"
+        );
         // height untouched
         assert_eq!(pint(&vm, child, P_BOTTOM) - pint(&vm, child, P_TOP), 40);
     }
@@ -21437,7 +21820,9 @@ mod tests {
         vm.view_roots.push(row);
 
         assert!(!super::android::get_default_preference_boolean(
-            &mut vm, "my_toggle", false
+            &mut vm,
+            "my_toggle",
+            false
         ));
         let _ = dispatch_touch(&mut vm, 50, 50, 0).unwrap();
         let _ = dispatch_touch(&mut vm, 50, 50, 1).unwrap();
@@ -21454,7 +21839,9 @@ mod tests {
         let _ = dispatch_touch(&mut vm, 50, 50, 1).unwrap();
         assert_eq!(pint(&vm, row, P_CHECKED), 0);
         assert!(!super::android::get_default_preference_boolean(
-            &mut vm, "my_toggle", true
+            &mut vm,
+            "my_toggle",
+            true
         ));
     }
 
@@ -21478,7 +21865,12 @@ mod tests {
             methods: vec![M {
                 name: "onItemSelected",
                 ret: "V",
-                params: &["Landroid/widget/AdapterView;", "Landroid/view/View;", "I", "J"],
+                params: &[
+                    "Landroid/widget/AdapterView;",
+                    "Landroid/view/View;",
+                    "I",
+                    "J",
+                ],
                 is_virtual: true,
                 regs: 6,
                 ins: 6,
@@ -21583,8 +21975,16 @@ mod tests {
         let win = vm.alloc_host("Landroid/view/Window;", HostState::Empty);
 
         for (set, get, color) in [
-            ("setStatusBarColor", "getStatusBarColor", 0xff112233u32 as i32),
-            ("setNavigationBarColor", "getNavigationBarColor", 0xff445566u32 as i32),
+            (
+                "setStatusBarColor",
+                "getStatusBarColor",
+                0xff112233u32 as i32,
+            ),
+            (
+                "setNavigationBarColor",
+                "getNavigationBarColor",
+                0xff445566u32 as i32,
+            ),
         ] {
             let _ = call(
                 &mut vm,
@@ -21648,7 +22048,6 @@ mod tests {
         );
     }
 
-
     #[test]
     fn window_layout_params_default_constructor_writes_public_defaults() {
         let (bytes, _ix) = build(&[C {
@@ -21680,12 +22079,7 @@ mod tests {
             "()V",
             &[V::Ref(lp)],
         );
-        for (name, value) in [
-            ("width", -1),
-            ("height", -1),
-            ("type", 2),
-            ("format", -1),
-        ] {
+        for (name, value) in [("width", -1), ("height", -1), ("type", 2), ("format", -1)] {
             assert_eq!(
                 vm.get_object_field(lp, "Landroid/view/WindowManager$LayoutParams;", name),
                 Some(V::I32(value)),
