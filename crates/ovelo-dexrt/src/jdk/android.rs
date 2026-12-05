@@ -3463,26 +3463,27 @@ pub(crate) fn call(
                 // the same way `openRawResource` does.
                 if let Some(rest) = uri.strip_prefix("android.resource://") {
                     let segs: Vec<&str> = rest.split('/').filter(|s| !s.is_empty()).collect();
+                    // The authority segment names the owning package —
+                    // cross-package resource uris (package inspectors,
+                    // share targets) must resolve against that package's
+                    // table, not the running guest's.
+                    let res = resources_for_package(vm, segs.first().copied().unwrap_or(""));
                     let res_id = if segs.len() >= 3 {
                         let (ty, name) = (segs[1], segs[2..].join("/"));
-                        vm.apk_res.as_ref().and_then(|r| {
+                        res.and_then(|r| {
                             r.typed_id_named(&name, ty)
                                 .or_else(|| r.id_named(&name))
                         })
                     } else if segs.len() == 2 {
                         segs[1].parse::<u32>().ok().filter(|id| {
-                            vm.apk_res
-                                .as_ref()
-                                .is_some_and(|r| r.file_path(*id).is_some())
+                            res.is_some_and(|r| r.file_path(*id).is_some())
                         })
                     } else {
                         None
                     };
                     let bytes = res_id.and_then(|id| {
-                        vm.apk_res
-                            .as_ref()
-                            .and_then(|r| r.file_path(id).map(str::to_string))
-                            .and_then(|p| vm.apk_res.as_ref().and_then(|r| r.read(&p)))
+                        res.and_then(|r| r.file_path(id).map(str::to_string))
+                            .and_then(|p| res.and_then(|r| r.read(&p)))
                     });
                     if let Some(bytes) = bytes {
                         let d = if name == "openFileDescriptor" {
@@ -15164,7 +15165,7 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
                     format!("assets/{}/", sub.trim_matches('/'))
                 };
                 let mut names: Vec<String> = Vec::new();
-                if let Some(res) = vm.apk_res.as_ref() {
+                if let Some(res) = resources_for_args(vm, args) {
                     for full in res.zip_entry_names() {
                         let Some(rest) = full.strip_prefix(prefix.as_str()) else {
                             continue;
