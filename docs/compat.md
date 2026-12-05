@@ -2716,3 +2716,25 @@ enqueue time — if main=true enqueues still crash, attribution is being
 overwritten downstream; if they are worker from the start, trace why
 the collecting coroutine's context is worker (flowOn/collectIn
 propagation).
+
+## Measurement caution: lifecycle crashes are intermittent (Dec 5 cont. 8)
+
+Cross-run comparison: `enforceMainThread` crashes appear in some runs
+(8 in aw.log) and are absent in others (0 in lf.log, a plain run; 0 in
+the MAINPIN run). They are NOT a deterministic feature of the stall,
+and MAINPIN's zero count is consistent with pure run variance — the
+MAINPIN "fix" evidence is inconclusive, and rows do not appear either
+way. The lifecycle-crash theory is downgraded to a contributing
+symptom, not the root cause. Lesson reinforced: single-run observations
+in this app are unreliable; every causal claim needs a multi-run count.
+
+What remains invariant across ALL runs: the list row query never fires,
+fetchTasks is entered repeatedly without reaching the impl query path,
+background/count queries complete, and the spinner never clears. The
+stall is in the flow/coroutine machinery between the UI collection and
+the query execution — the single most direct unexplored measurement:
+whether `performSuspending` for the fetchTasks call ever returns at all
+(instrument its caller-side continuation label values, not just method
+entries — a resumed machine continues at label!=0 and would prove
+resumption happened; zero such resumes means the suspension truly never
+completes vs completes-with-error upstream).
