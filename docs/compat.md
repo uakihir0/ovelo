@@ -2613,3 +2613,31 @@ analysis. Canonical fixtures must be app-generated: the current fresh-db
 state (onboarding completed, 3 manually inserted tasks at
 `~/.ovelo/store/apps/org.tasks@a038a055bf43b265/data/files/data/local/
 ovelo/databases/database`) is the correct baseline — do not delete.
+
+## mtrace anatomy of the stuck list query (Dec 5 cont. 4)
+
+TaskDao trace (fresh correct db, 3 rows present):
+- `TaskDao.fetchTasks` (the interface method — kotlin default impl in
+  the interface) is entered 6× per run; its continuation
+  `TaskDao$fetchTasks$1` is constructed 3× but never shows create or
+  invokeSuspend — normal for the first synchronous segment, so the
+  first segment DOES start.
+- CRITICAL: no `TaskDao_Impl` row-query method ever fires (constructor
+  once, zero query methods) — execution never crosses from the interface
+  default body into the generated implementation's actual query path,
+  hence no row SQL in DBDBG.
+- Contrast: `TaskDao_Impl$countRaw$2` create+invokeSuspend fire 12× each
+  and the count query completes with correct results — the impl IS
+  reachable for count queries, so the failure is specific to the
+  fetchTasks flow path, not general impl dispatch.
+- Interpretation candidates: (a) fetchTasks's first segment suspends
+  before delegating (dispatcher hop) and resumption never happens —
+  consistent with the main-attributed coroutine restart problem; the
+  count queries may complete because their callers use runBlocking or
+  because they never hit the same hop; (b) the flow collection driving
+  fetchTasks never gets its first emission upstream.
+- NEXT concrete step: disassemble the interface default body of
+  TaskDao.fetchTasks (rrdis `Lorg/tasks/data/dao/TaskDao$fetchTasks$1;`
+  and the interface method itself) to see exactly what the first
+  segment does before suspending — then verify whether the dispatcher
+  hop it uses is one of the broken-resumption paths.
