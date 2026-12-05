@@ -10044,3 +10044,24 @@ merged packed-switch dispatch or the StringBuilder append chain —
 append(char[],int,int) and append(CharSequence,int,int) both verified
 correct by code review). Next probe: dump the string argument at
 AnnotatedString.<init> — direct observation of the computed text.
+
+## cont.274 — BREAKTHROUGH: the edit application computes CORRECT values — STR="t" observed in the constructed AnnotatedString — death is downstream of value construction
+
+AnnotatedString.<init> arg-dump probe (root-level string content now
+printed — instrumentation improved): at the first keystroke the edit
+application constructs AnnotatedStrings whose string argument is
+exactly the typed text (h63551/h63543 STR="t"). The entire computation
+chain — command delivery, applyTo, gap-buffer replace, merged-class
+toString — is CORRECT end to end. Yet snapshot-state writes only ever
+carry empty values (cont.272). The death is therefore in the narrow
+segment between value construction and state write: the intermediate
+wiring that takes WeakCache.apply's result and invokes the
+onValueChange (case-1) lambda, the lambda's onward propagation into
+the app's hoisted state, or overwriting by updateState syncs (the
+writes observed at ime-offer time carry the adapter's stale empty
+state). Note the case-1 lambda check-casts its argument to
+TextFieldValue while endBatchEditInternal passes List<EditCommand> —
+so an intermediate consumer (applies commands, then invokes the
+lambda with the resulting value) must exist; its correct execution is
+now the prime suspect, consistent with the cont.256-264 session-scope
+evidence. Next probe: trace the case-1 lambda invoke argument content.
