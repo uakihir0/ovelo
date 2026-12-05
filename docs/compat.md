@@ -4543,3 +4543,19 @@ that handle across the boot. If receive-side is totally absent, the
 collector never started → hunt the fragment's collection launch site
 (grep dex for getChannel call sites outside the adapter — the collector
 must call getChannel or a clicks-exposing property).
+
+## cont.74 — dex census: consumeAsFlow ×1, repeatOnLifecycle ×5 — collection machinery exists
+
+Static dex census: exactly one consumeAsFlow reference (the channel→flow
+conversion the click collection would use) and five repeatOnLifecycle
+references. Since list-population and checkbox-completion collections
+demonstrably run (live rebinds), lifecycle-scoped collection in general is
+functional in this app post-recreate-fix — so either the click collection
+specifically is scoped to a different (dead) owner/state, or the consume
+runs and the consumer's downstream action dies silently before navigate.
+Caution for next segment: do not assume collector death — the
+receive-side experiment (cont.73 plan) decides it cleanly: if receives DO
+fire on the adapter channel at tap time, the consumer is alive and the
+break is downstream in its handler (then mtrace the fragment's click-
+handling methods around the tap window). Both branches are now one
+experiment away from resolution.
