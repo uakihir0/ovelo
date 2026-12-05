@@ -518,7 +518,7 @@ fn text_pull_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<O
             if crate::dbg_flag("RAFDBG") {
                 static TRACES: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
                 let n = TRACES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                if n < 400 {
+                if n < 20000 {
                     if let Some(Obj::Host { state: HostState::TextXml { pos, .. }, .. }) = vm.heap.get(h) {
                         let desc = match &ev {
                             Some(TextXmlEvent::Start(el)) => format!("Start({})", el.name),

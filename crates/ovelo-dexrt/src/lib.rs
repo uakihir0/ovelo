@@ -163,7 +163,13 @@ pub(crate) fn dbg_flag(name: &'static str) -> bool {
             free = i;
         }
     }
-    let v = std::env::var_os(name).is_some();
+    // Flag naming drifted between `RAFDBG`-style bare names and the
+    // `OVELO_`-prefixed convention — accept either so a probe never
+    // silently runs with its tracer off. Environment flags are
+    // launch-time state, so consulting both at registration is correct.
+    let v = std::env::var_os(name).is_some()
+        || (!name.starts_with("OVELO_")
+            && std::env::var_os(format!("OVELO_{name}")).is_some());
     if free != usize::MAX {
         // Publish the value before the key becomes visible: a concurrent
         // reader that wins the race must never read a zero (unknown) slot
@@ -2085,6 +2091,57 @@ impl Vm {
     /// Return the runtime class descriptor of a heap object for diagnostics.
     pub fn dbg_class_of(&self, h: u32) -> String {
         jdk::class_of(self, V::Ref(h))
+    }
+
+    /// Debug: recursively dump an object's reference graph, depth-limited
+    /// and cycle-guarded. Job-lineage probe for the input write path:
+    /// shows continuation context chains and scope job handles so their
+    /// identities can be compared offline.
+    pub fn dbg_dump_graph(&self, h: u32, depth: u32) {
+        let mut seen = std::collections::HashSet::new();
+        let mut count = 0usize;
+        self.dbg_dump_node(h, depth, 0, &mut seen, &mut count);
+    }
+
+    fn dbg_dump_node(
+        &self,
+        h: u32,
+        depth: u32,
+        indent: usize,
+        seen: &mut std::collections::HashSet<u32>,
+        count: &mut usize,
+    ) {
+        if h == 0 || *count > 150 || !seen.insert(h) {
+            return;
+        }
+        *count += 1;
+        let pad = " ".repeat(indent);
+        let cls = self.dbg_class_of(h);
+        eprintln!("[graph] {pad}h{h} {cls}");
+        if depth == 0 {
+            return;
+        }
+        let entries: Vec<(GIdx, V)> = match self.heap.get(h) {
+            Some(Obj::Instance { fields, .. }) | Some(Obj::Host { fields, .. }) => {
+                let mut v: Vec<(GIdx, V)> = fields.iter().map(|(g, val)| (*g, *val)).collect();
+                v.sort_by_key(|(g, _)| *g);
+                v
+            }
+            _ => Vec::new(),
+        };
+        for (g, val) in entries {
+            let td = self.field_type_desc(g).unwrap_or_default();
+            match val {
+                V::Ref(rh) if rh != 0 => {
+                    eprintln!("[graph] {pad}  .{td} = h{rh}");
+                    if td.contains("coroutine") || td.contains("Job") {
+                        self.dbg_dump_node(rh, depth - 1, indent + 4, seen, count);
+                    }
+                }
+                V::I32(i) => eprintln!("[graph] {pad}  .{td} = i{i}"),
+                _ => {}
+            }
+        }
     }
 
     /// Whether a heap object's runtime class descriptor contains `needle`,
@@ -7863,6 +7920,25 @@ impl Vm {
                                     String::new()
                                 };
                                 eprintln!("[mtrace] {td}.{n}{recv}{argstr}");
+                                // OVELO_MTRACEDUMP: dump the receiver's
+                                // coroutine/job reference graph after the
+                                // trace line — the write-path lineage probe.
+                                if crate::dbg_flag("OVELO_MTRACEDUMP") {
+                                    // OVELO_MTRACEDUMPFILTER=<substr> restricts
+                                    // dumps to matching classes; default dumps all.
+                                    let dfil = crate::dbg_value("OVELO_MTRACEDUMPFILTER");
+                                    let dok = dfil.as_deref().is_none_or(|f| {
+                                        f.split(',').any(|p| !p.is_empty() && td.contains(p))
+                                    });
+                                    if dok {
+                                        if let Some(V::Ref(h)) = args.first() {
+                                            if *h != 0 {
+                                                let h = *h;
+                                                self.dbg_dump_graph(h, 6);
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
                         if crate::dbg_flag("OVELO_CORDBG")
@@ -12154,6 +12230,29 @@ fn dbg_flag_registry_consistent_and_isolated() {
     assert!(crate::dbg_flag(SET_FLAG));
     assert!(crate::dbg_flag(SET_FLAG), "cached hit must agree");
     assert!(!crate::dbg_flag(UNSET_A), "other slots unaffected");
+}
+
+// Bare-named flags must also honor the OVELO_-prefixed spelling — probe
+// scripts set the prefixed form by convention while several call sites
+// (RAFDBG, LATCHDBG, ...) query the bare name; a tracer that silently
+// never turns on wastes whole probe runs.
+#[test]
+fn dbg_flag_prefixed_fallback_for_bare_names() {
+    static BARE: &str = "TESTPROBE_BARE_FLAG_X1";
+    assert!(!crate::dbg_flag(BARE), "nothing set yet");
+    unsafe { std::env::set_var("OVELO_TESTPROBE_BARE_FLAG_X1", "1") };
+    // registration is once-per-process per key — use a fresh key for the
+    // positive case so the cached negative above cannot mask the fallback
+    static BARE2: &str = "TESTPROBE_BARE_FLAG_X2";
+    unsafe { std::env::set_var("OVELO_TESTPROBE_BARE_FLAG_X2", "1") };
+    assert!(
+        crate::dbg_flag(BARE2),
+        "prefixed env var must enable a bare-named flag"
+    );
+    // already-prefixed query names must not double-prefix themselves
+    static PRE: &str = "OVELO_TESTPROBE_PREFIXED_X3";
+    unsafe { std::env::set_var("OVELO_TESTPROBE_PREFIXED_X3", "1") };
+    assert!(crate::dbg_flag(PRE));
 }
 
 #[cfg(test)]

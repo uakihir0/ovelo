@@ -9739,3 +9739,110 @@ mutation's parent job belongs to the RememberedCoroutineScope rather than
 the session coroutine scope, (1) is confirmed and the fix is in ovelo's
 continuation/context fidelity. This is now the single sharpest open leaf in
 the project — the exact instrumentation is specified in cont.256.
+
+## cont.265 — broad-AOT/structural plan: closure addendum cross-referencing the standing decision record
+
+Kicker-queue closure addendum for the broad-compilation/structural plan
+item. The substantive record already stands at cont.205 (terminal
+decision, payoff thresholds, blast-radius limits, resurrection criteria)
+and cont.202 (measured ceiling, cross-app hole exclusion); this entry
+adds the two measurement-flag figure sets explicitly against the
+~489k steps/frame baseline (cont.196, DRAINDBG, K-9 focus workload,
+identical before/after the fast-path program):
+
+GCCENSUS before/after (cont.200): the flag forces a full collection per
+drain tick, so its own measurements are artifacts by construction —
+4,800 collections in 73s under the flag versus ZERO collection batches
+in 80s decoupled (OVELO_GCTIME): real GC frequency at least 240x lower
+than the artifact, true GC wall-time share negligible. Frame steps
+unaffected: the ~489k mean never moved across any fast-path or GC
+intervention (cont.196/200).
+
+MEMDBG before/after (the GC-starvation fix, 2026-12-04 entries): before
+— collect BLOCKED 1701/1701 frames, heap 104k → 174k objects and
+climbing, zero objects ever freed; after — 0 blocked, first collection
+freed 78,889 objects (75% of heap), heap flat at 104,903 across 1,642
+frames. These are object-count figures, not frame steps: MEMDBG does
+not measure steps, and no MEMDBG-instrumented frame-step regression was
+ever observed in the canonical sweeps.
+
+NATIVE DISPATCH COVERAGE vs baseline: 9.47% pre-program (cont.184) →
+10.18% post-tier-1 (cont.185), terminal — the hole hypothesis excluded
+by disassembly on three apps (cont.202). DECISION CRITERIA (cont.205):
+≥30% of frame steps native required to justify; measured ceiling 10.18%
+of dispatches with no widening headroom while heap layout blocks
+compiled field access; layout migration fails cost-benefit (~2-3%
+lookup-side saving vs 179 migration sites, allocation/GC-side
+justification retracted in cont.200). RESURRECTION CRITERIA unchanged
+from cont.205 — the flat-slot/GC dismissals are NOT reopened here; this
+entry is a cross-reference closure, not new evidence.
+
+## cont.266 — tasks.org red-circular artifact: repro attempt executed and recorded; closure as deferred behind the boot-stall leaf
+
+Kicker-queue closure for the artifact item. REPRO ATTEMPT (exact
+commands, this build): `pkill -f "ovelo run"; ./target/debug/ovelo run
+org.tasks > /tmp/tasksrepro2.log 2>&1 &` — no input script required
+(the artifact per cont.204 is visible on the idle list screen). Two
+independent boots, captures at multiple timepoints up to ~12 minutes
+(/tmp/tasks-repro-cont265.png through c5.png, window ids 4891/4905 via
+`swift tools/input-harness/cap.swift list` + `screencapture -x -l<id>`):
+content region stayed blank-white (2 distinct colors sampled, zero
+reddish pixels) — the list screen never rendered in either boot, so
+the ring artifact was UNREACHABLE in this build state. Boot evidence:
+log grows continuously (WorkManager tasks churning) but the repeating
+`NumberFormatException: For input string: ""` chain inside
+`MainActivityViewModel.<init>`'s runBlockingK (through
+DrawerViewModel.updateFilters → iconExists) fires across the boot —
+the same exception cont.174c recorded — now appearing inside the
+viewmodel-init blocking path, a plausible boot-stall mechanism and a
+live census lead (why is the parsed preference/resource string empty).
+DISPOSITION of the artifact item itself: cont.204 already recorded the
+artifact evidence with byte-identical crops (md5
+77abb75b1fbd846abc10d96b52512263), classified static/cosmetic-only —
+a complete thin ring consistent with a CircularProgressIndicator track
+stuck visible, not a draw-pipeline defect; the cont.227/229
+hit-attribution analysis stands separately (ancestor-climbing by
+design, no stale-frame bug). The artifact repro is DEFERRED behind the
+boot-stall leaf with exact repro state recorded here; the stall itself
+is the prioritized leaf (same cancellation-family disease as the input
+write path per cont.248). Not a dismissal of the artifact — its
+cosmetic-only classification at cont.204 stands on its own evidence.
+
+## cont.267 — write-path object graph captured: stable field state, per-generation connections, dex-initiated restartInput churn, readback illusion mechanism
+
+MTRACEDUMP lineage probe (instrumentation: OVELO_MTRACEDUMP +
+OVELO_MTRACEDUMPFILTER, committed) run with the deterministic typing
+script. DECISIVE object-level facts, exact handles from /tmp/k9lin2.log:
+
+1. LegacyTextFieldState h73022 and TextFieldSelectionManager h73105 are
+   STABLE across all connection generations — the field state object is
+   never recreated, refuting any fresh-state-per-recomposition theory.
+2. The write path is the compose compatibility bridge:
+   NullableInputConnectionWrapperApi34 wrapping
+   foundation/text/input/internal/RecordingInputConnection — edits are
+   RECORDED into the connection's ArrayList op buffer; application to
+   composition state is the session machinery's job (asynchronous,
+   coroutine-dispatched in the new architecture).
+3. THE READBACK ILLUTION MECHANISM: getTextBeforeCursor reads the
+   connection's own cached TextFieldValue field (h72926/h67184/h65240/
+   h64904/h63607 — a fresh instance per generation), which updates
+   optimistically as ops record. Readback accumulation was never
+   evidence of writes reaching ANY composition state — writes may never
+   leave the recording buffer at all.
+4. The connection churn is DEX-INITIATED, not host-initiated: compose
+   calls InputMethodManager.restartInput (android.rs:1800), which the
+   host honors with a fresh onCreateInputConnection offer. A new
+   connection generation every ~2 keys means compose itself keeps
+   restarting the input session — consistent with the session state
+   machine never reaching steady state (its edits never land, its
+   synchronization never converges).
+5. Forgotten scope h80198 lineage: its context chain contains TWO
+   distinct JobImpls (h78929 vs h23930 in separate context objects) —
+   the scope object carries merged/multi-context structure (R8 class
+   merging makes exact field attribution unreliable, noted as a probe
+   limitation); cancelIfCreated fires on it immediately before the
+   first commitText of typing, exactly matching the establish→init→
+   forget micro-pattern of cont.263/264.
+NEXT (probe already running): broad trace of foundation/text/input
+internals during commitText to find where the edit-application chain
+stops — the exact last living frame of the write path.
