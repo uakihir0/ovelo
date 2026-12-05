@@ -5526,3 +5526,35 @@ NEXT: check whether the list screen is still in the tree as a sibling
 (z-order test) and whether draw capture runs for the edit subtree
 (capture-op counts per subtree — the capture instrumentation from the
 op-capture work).
+
+## cont.115 — perf numbers post-measure-fix + pivot to checklist units
+
+POST-FIX PERFORMANCE (tasks.org boot+tap, DRAINDBG):
+- doFrame wallms: median 15ms, p90 90ms, max 346ms (boot spike) — the
+  ~3s/frame disease is dead (200x improvement on median frame cost)
+- doFrame steps: median 80k, max 1.3M — bounded churn, no runaway
+- doFrame count: ~18 events in 30s post-boot — the system settles to idle;
+  the perpetual-churn pathology is gone with the zero-spec pump
+- measureAndLayout mtrace count: unreadable (host-driven entries invisible
+  to opcode mtrace — the 493→3 funnel comparison cannot be replicated with
+  this probe class; the wallms numbers are the throughput evidence)
+
+NAVIGATION/EDIT-SCREEN LEAF STATUS (fully scoped, evidence in cont.106-114):
+- WORKING post-fix: click delivery, lambda execution (clean completion),
+  navigation itself (9 new FragmentContainerViews + 2 EditTexts materialize
+  post-click), measure of interop content (title field measures EXACTLY
+  272x96 matching its hit-test frame), hit-testing of edit content
+  (focus+claim fires)
+- BROKEN: draw output of the edit/interop content — capture is zero-ops for
+  compose views in the churn, most ViewFactoryHolders place at 1x1
+  degenerate/offscreen positions (only the title field places correctly).
+  AOT-disabled control: negative. The leaf is inside compose placement/draw
+  execution in the dex runtime — deepest layer of the post-boot compose
+  disease, tightly coupled to the coroutine-resumption question.
+
+PIVOT (per kicker latitude): with the measure fix landed and the leaf
+scoped to compose-runtime internals, moving to the tractable checklist
+units in order: (1) migration-98 re-verify on the corrected fixture;
+(2) Room TEXT-null re-verify against the real DB; (3) callbackFlow/channel
+residue; (4) spinner leaf. The compose draw leaf resumes after with the
+census-driven data these runs produce.
