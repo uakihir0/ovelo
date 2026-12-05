@@ -10020,3 +10020,24 @@ buffer/gap operations (StringBuilder-family dex ops in
 InsertCommand.applyTo/EditBuffer) misexecute. Next probe: dump the
 edit-command list contents at endBatchEditInternal (confirm non-empty
 insert text arrives at invoke time), then trace the apply internals.
+
+## cont.273 — the full edit-application chain FIRES: replace/toString/getChars all run once per keystroke — death narrowed to return-value propagation or content computation
+
+Static+dynamic convergence: R8 horizontally merged compose's EditBuffer
+into com.google.zxing.PlanarYUVLuminanceSource (class-id dispatched) and
+the gap buffer into com.fsck.k9.message.html.EmailSection$Builder. The
+edit application consumer is androidx.compose.ui.platform.WeakCache.apply
+(merged EditProcessor): iterates commands → applyTo on the buffer →
+EmailSection$Builder.toString() → new AnnotatedString → TextRange from
+buffer width/height → new TextFieldValue stored in the values field and
+returned. Dynamic probe (16 keys): CommitTextCommand.<init> 32×,
+replace$ui_text 16× (buffer selection fields advance 0→1→2… correctly!),
+gap-buffer replace 16×, toString 16×, String.getChars 34× — every stage
+of the chain executes exactly once per keystroke. The written state
+values are still empty (cont.272). The leaf is now exactly: does
+toString RETURN the typed text (then death is downstream: value
+construction/write/overwriting) or empty (then death is inside the
+merged packed-switch dispatch or the StringBuilder append chain —
+append(char[],int,int) and append(CharSequence,int,int) both verified
+correct by code review). Next probe: dump the string argument at
+AnnotatedString.<init> — direct observation of the computed text.
