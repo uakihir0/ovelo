@@ -8976,3 +8976,43 @@ tap actually hits the input field (not just any compose row) before
 typing — hit-verified stepping, not just idle-verified. Cost note:
 each iteration is ~90s wall; this closes today's investigation budget
 with the exact reproduction state documented.
+
+## cont.236 — typing question SETTLED: real runtime bug, deterministic repro (waitidle starvation fixed)
+
+The cont.232/234/235 typing-drawing question is now settled with deterministic
+evidence. Two independent defects were layered:
+
+**Defect 1 (harness, FIXED in 58ea0781)**: waitidle starved all subsequent
+scripted events. Root cause: a focused compose text field's blinking cursor
+invalidates frames every ~500ms, so the frame generation never stays quiet for
+the 1200ms window and the hold never ends. Evidence: two 85s runs
+(OVELO_INPUT_SCRIPT=/tmp/k9det3.txt) dispatched ZERO scripted key events
+(no `[keydbg] script` lines at all) despite the field being visibly focused.
+Fix: cap the total hold at 10×quiet+5000ms and shift subsequent events by the
+full hold. Post-fix the same script logged `waitidle held 17016ms` (cap hit —
+direct confirmation of the starvation theory) followed by all 32 key events.
+
+**Defect 2 (runtime, REAL BUG, now with deterministic repro)**: with keys
+actually dispatching, commitText fires 16/16 times — one per character of
+`test@example.com` — each logging
+`input commitText conn h85509 class=Landroidx/compose/ui/text/input/NullableInputConnectionWrapperApi34; handled=true`,
+yet the captured field renders EMPTY (cursor visible, no text). Compose accepts
+committed text into its input connection but the new value never reaches the
+rendered field. This is not navigation variance and not harness noise.
+
+Repro (deterministic):
+```
+printf '14000 tap 180 425\n3000 tap 180 445\n3000 tap 180 465\n5000 tap 180 200\n3000 tap 180 215\n3000 tap 180 230\n4000 tap 204 457\n500 waitidle 1200\n300 type test@example.com\n' > /tmp/k9det3.txt
+OVELO_INPUT_SCRIPT=/tmp/k9det3.txt OVELO_KEYDBG=1 ./target/debug/ovelo run com.fsck.k9
+# wait 88s, capture window, crop the email field region
+```
+Observed: `commitText … handled=true` ×16, crop shows the empty focused field
+(cursor blinking). Expected: field shows `test@example.com` — which it did in
+the cont.191 probe, so this is a regression in the parallel-session batch or a
+latent compose state-propagation defect exposed since.
+
+Next unit: root-cause the commit→render propagation. Leading hypothesis:
+compose snapshot state written by the input connection's edit ops fails to
+trigger recomposition (or the ops apply to a stale TextFieldValue), since
+everything else in K-9 renders — including the cursor animation, which is
+frame-clock driven rather than state driven.
