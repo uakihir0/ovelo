@@ -268,6 +268,7 @@ const P_LAYOUT_DONE: u32 = u32::MAX - 52;
 pub(crate) const P_LAYOUT_PUBLISHED: u32 = u32::MAX - 915;
 const P_MEAS_W: u32 = 0xFFFD_FFE5;
 const P_MEAS_H: u32 = 0xFFFD_FFE4;
+const P_MEASURING: u32 = 0xFFFD_FFB2;
 const P_MEAS_WSPEC: u32 = 0xFFFD_FFB0;
 const P_MEAS_HSPEC: u32 = 0xFFFD_FFB1;
 /// `setMinimumWidth`/`setMinimumHeight` — feed `getMinimum*`/
@@ -1258,7 +1259,16 @@ pub fn drive_compute_scroll(vm: &mut Vm, h: u32) {
 
 /// Mark a view and its ancestors as layout-requested, matching
 /// `View.requestLayout`'s upward propagation through the parent chain.
+#[track_caller]
 pub fn mark_layout_requested(vm: &mut Vm, h: u32) {
+    if crate::dbg_flag("OVELO_MEASDBG") {
+        static MLR: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let n = MLR.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        if n.is_multiple_of(25) {
+            let loc = std::panic::Location::caller();
+            eprintln!("[measdbg] mark_layout_requested#{n} h{h} {} from {}:{}", crate::jdk::class_of(vm, V::Ref(h)), loc.file().rsplit('/').next().unwrap_or(""), loc.line());
+        }
+    }
     let mut cur = h;
     let mut marked = false;
     for _ in 0..64 {
@@ -4371,10 +4381,17 @@ pub(crate) fn call(
             // immediate main-queue posts. Without a minimum frame
             // interval a re-posting Compose animation executes back-to-
             // back on this cooperative VM and starves background work.
+            // EXPERIMENT: OVELO_FRAME_DELAY stretches the frame period.
+            // Layout re-measure cost on this cooperative VM scales with
+            // frame rate; throttling it starves background work less.
+            let floor: i64 = std::env::var("OVELO_FRAME_DELAY")
+                .ok()
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(16);
             let delay = if name == "postFrameCallback" {
-                16
+                floor
             } else {
-                args.get(2).map(|v| i64v(*v)).unwrap_or(0).max(16)
+                args.get(2).map(|v| i64v(*v)).unwrap_or(0).max(floor)
             };
             if let Some(V::Ref(cb)) = args.get(1).copied() {
                 if cb != 0 {
@@ -6228,15 +6245,16 @@ pub(crate) fn call(
             let mut fired = match pseudo_get(vm, this, P_LISTENER) {
                 // OnClickListener.onClick returns void: a normal dex
                 // completion is `Ok(None)`, not a missing invocation.
-                Some(V::Ref(l)) if l != 0 => match vm.call_virtual(l, "onClick", &[V::Ref(this)]) {
-                    Ok(_) => true,
-                    Err(e) => {
-                        if crate::dbg_flag("OVELO_TOUCHDBG") {
-                            eprintln!("[touchdbg] listener onClick error: {e:?}");
-                        }
-                        false
+                Some(V::Ref(l)) if l != 0 => {
+                    let r = vm.call_virtual(l, "onClick", &[V::Ref(this)]);
+                    if crate::dbg_flag("OVELO_TOUCHDBG") {
+                        eprintln!("[touchdbg] onclick invoke h{l} result={}", match &r {
+                            Ok(_) => "ok".to_string(),
+                            Err(e) => format!("err {e:?}"),
+                        });
                     }
-                },
+                    r.is_ok()
+                }
                 _ => false,
             };
             // `android:onClick="method"` in layout XML: AOSP's
@@ -6258,8 +6276,16 @@ pub(crate) fn call(
             Some(Some(V::I32(fired as i32)))
         }
         "setVisibility" => {
-            pseudo_set(vm, this, P_VIS, args.get(1).copied().unwrap_or(V::I32(0)));
-            mark_layout_requested(vm, this);
+            let nv = args.get(1).copied().unwrap_or(V::I32(0));
+            // AOSP View.setVisibility short-circuits when the visibility
+            // bits are unchanged; re-invalidating on every call feeds a
+            // measure-invalidate loop in dex code that defensively
+            // re-asserts visibility each pass.
+            let changed = pseudo_get(vm, this, P_VIS) != Some(nv);
+            pseudo_set(vm, this, P_VIS, nv);
+            if changed {
+                mark_layout_requested(vm, this);
+            }
             Some(None)
         }
         "getVisibility" => Some(Some(pseudo_get(vm, this, P_VIS).unwrap_or(V::I32(0)))),
@@ -6565,7 +6591,14 @@ pub(crate) fn call(
                 && pseudo_get(vm, this, P_MEAS_W).is_some();
             pseudo_set(vm, this, P_MEAS_WSPEC, V::I32(ws_raw));
             pseudo_set(vm, this, P_MEAS_HSPEC, V::I32(hs_raw));
-            if !cache_hit && vm.has_dex_virtual(this, "onMeasure", &["I", "I"]) {
+            // Reentrancy guard: a measure cycle (parent measure triggering
+            // this view's measure again before the first returns) recurses
+            // without bound on this cooperative single-threaded VM and
+            // starves every other coroutine. AOSP measure is not reentrant
+            // either — the nested pass answers from the spec cache.
+            let measuring = pseudo_get(vm, this, P_MEASURING).map(i32v) == Some(1);
+            if !measuring && !cache_hit && vm.has_dex_virtual(this, "onMeasure", &["I", "I"]) {
+                pseudo_set(vm, this, P_MEASURING, V::I32(1));
                 let r = vm.call_virtual_rt(
                     this,
                     "onMeasure",
@@ -6573,10 +6606,12 @@ pub(crate) fn call(
                         args.get(1).copied().unwrap_or(V::I32(0)),
                         args.get(2).copied().unwrap_or(V::I32(0)),
                     ],
-                )?;
+                );
+                pseudo_set(vm, this, P_MEASURING, V::I32(0));
+                let r = r?;
                 if crate::dbg_flag("OVELO_VIEWDBG") {
                     eprintln!(
-                        "[viewdbg] builtin measure h{this} onMeasure={:?} meas={}x{}",
+                        "[viewdbg] builtin measure h{this} onMeasure={:?} meas={}x{} spec={ws_raw:x}/{hs_raw:x}",
                         r.is_some(),
                         pint(vm, this, P_MEAS_W) & 0x00FF_FFFF,
                         pint(vm, this, P_MEAS_H) & 0x00FF_FFFF,
@@ -6597,7 +6632,11 @@ pub(crate) fn call(
                 // AOSP apps are contractually bound by the same clamp;
                 // their inputs on real devices simply never produce the
                 // garbage this emulation's ordering can.
+                let interventions_off = std::env::var_os("OVELO_NO_MEAS_FIXUP").is_some();
                 for (pseudo, arg) in [(P_MEAS_W, args.get(1)), (P_MEAS_H, args.get(2))] {
+                    if interventions_off {
+                        break;
+                    }
                     let spec = i32v(arg.copied().unwrap_or(V::I32(0)));
                     let mode = spec as u32 & 0xC000_0000;
                     let offer = spec & 0x3FFF_FFFF;
@@ -7022,6 +7061,13 @@ pub(crate) fn call(
         // so a permanent 0 leaves adapter-driven re-layouts impossible.
         "isLayoutRequested" => Some(Some(V::I32(pint(vm, this, P_LAYOUT_REQ)))),
         "requestLayout" | "forceLayout" => {
+            if crate::dbg_flag("OVELO_MEASDBG") {
+                static RLQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+                let n = RLQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                if n.is_multiple_of(200) {
+                    eprintln!("[measdbg] requestLayout#{n} h{this} {}", crate::jdk::class_of(vm, V::Ref(this)));
+                }
+            }
             mark_layout_requested(vm, this);
             Some(None)
         }
@@ -7034,15 +7080,23 @@ pub(crate) fn call(
             Some(None)
         }
         "setMinimumWidth" => {
-            pseudo_set(vm, this, P_MINW, V::I32(vint(args.get(1))));
+            let nv = V::I32(vint(args.get(1)));
+            let changed = pseudo_get(vm, this, P_MINW) != Some(nv);
+            pseudo_set(vm, this, P_MINW, nv);
             pseudo_set(vm, this, P_MINW_SET, V::I32(1));
-            mark_layout_requested(vm, this);
+            if changed {
+                mark_layout_requested(vm, this);
+            }
             Some(None)
         }
         "setMinimumHeight" => {
-            pseudo_set(vm, this, P_MINH, V::I32(vint(args.get(1))));
+            let nv = V::I32(vint(args.get(1)));
+            let changed = pseudo_get(vm, this, P_MINH) != Some(nv);
+            pseudo_set(vm, this, P_MINH, nv);
             pseudo_set(vm, this, P_MINH_SET, V::I32(1));
-            mark_layout_requested(vm, this);
+            if changed {
+                mark_layout_requested(vm, this);
+            }
             Some(None)
         }
         "setSingleLine" => {
@@ -20091,6 +20145,36 @@ mod tests {
         let _ = vth;
     }
 
+
+    #[test]
+    fn set_visibility_idempotent_writes_do_not_invalidate() {
+        let mut vm = test_vm();
+        let h = bare_view(&mut vm);
+        pseudo_set(&mut vm, h, P_IS_VIEW, V::I32(1));
+        let call_vis = |vm: &mut Vm, vis: i32| {
+            call(
+                vm,
+                "Landroid/view/View;",
+                "setVisibility",
+                "(I)V",
+                &[V::Ref(h), V::I32(vis)],
+            )
+        };
+        // Initial write invalidates (state actually changes 0 -> 8).
+        assert!(matches!(call_vis(&mut vm, 8), Ok(Some(None))));
+        assert_eq!(pint(&vm, h, P_LAYOUT_REQ), 1);
+        // Re-asserting the same visibility must NOT re-invalidate.
+        pseudo_set(&mut vm, h, P_LAYOUT_REQ, V::I32(0));
+        assert!(matches!(call_vis(&mut vm, 8), Ok(Some(None))));
+        assert_eq!(
+            pint(&vm, h, P_LAYOUT_REQ),
+            0,
+            "unchanged visibility must not re-request layout"
+        );
+        // A real change invalidates again.
+        assert!(matches!(call_vis(&mut vm, 0), Ok(Some(None))));
+        assert_eq!(pint(&vm, h, P_LAYOUT_REQ), 1);
+    }
 
     #[test]
     fn velocity_tracker_computes_real_velocity() {

@@ -61,7 +61,7 @@ Legend:
 | Privacy Friendly Notes | `org.secuso.privacyfriendlynotes` | 🟡 | Onboarding bypass verified (per-app prefs file `androidhive-welcome.xml`, key `IsFirstTimeLaunch`) — main screen renders back chevron and Sort menu text; empty notes list correct for fresh install but app bar/title incomplete (real-frames/no-paint family); zero exceptions |
 | Privacy Friendly Password Generator | `org.secuso.privacyfriendlypasswordgenerator` | 🟡 | Onboarding bypass verified (per-app prefs file `pfa-pw-generator.xml`, key `IsTutorialLaunch`) — main screen renders the themed background and correctly-placed + FAB; empty password list is correct for a fresh install but the expected app bar/title does not paint (real-frames/no-paint family). Onboarding itself renders fully (Welcome screen, vector graphics, Skip/Next) |
 | Privacy Friendly Solitaire | `org.secuso.privacyfriendlysolitaire` | 🟡 | Onboarding renders fully — Welcome screen with card-suit vector graphics, heading, description text, Skip/Next buttons and page indicator dots, zero exceptions. Main game unverified: the seeded-prefs onboarding bypass does not take effect for this app (its first-launch gate reads no SharedPreferences keys — different mechanism than the other secuso apps) |
-| KeePassDX | `com.kunzisoft.keepass.libre` | 🟢 | First-run screen + vault-creation dialog visually verified — dialog renders with fields/buttons; input pipeline proven end-to-end (tap-hit, focus chain, key insertion accumulating in both fields, validation wiring via getButton interception, validation listener firing, vault creation pipeline reaching DatabaseDialogFragment). **VAULT CREATION + OPEN COMPLETE END-TO-END, exception-free**: app logs `Database file saved`, writes a valid KDBX (03d9a29a magic verified) through SAF, and reaches the post-unlock "Database opened" screen — visually confirmed (`evidence/keepassdx-database-opened.png`). Full chain verified: input pipeline, validation wiring, service startup, AES cipher streams, BC provider init, Fp+F2m EC arithmetic, native Argon2 KDF, Room/SQLite open path |
+| KeePassDX | `com.kunzisoft.keepass.libre` | 🟢 | First-run screen + vault-creation dialog visually verified — dialog renders with fields/buttons; input pipeline proven end-to-end (tap-hit, focus chain, key insertion accumulating in both fields, validation wiring via getButton interception, validation listener firing, vault creation pipeline reaching DatabaseDialogFragment). **VAULT CREATION + OPEN COMPLETE END-TO-END, exception-free**: app logs `Database file saved`, writes a valid KDBX (03d9a29a magic verified) through SAF, and reaches the post-unlock "Database opened" screen — visually confirmed (`evidence/keepassdx-database-opened.png`). Full chain verified: input pipeline, validation wiring, service startup, AES cipher streams, BC provider init, Fp+F2m EC arithmetic, native Argon2 KDF, Room/SQLite open path  **UNLOCK+ENTRY LIST E2E (2026-12-05): full chain screenshot-verified — open existing vault → password input → Argon2 key derivation → HMAC verify → AES-CBC decrypt → gzip inflate → XML parse completes (END_DOCUMENT) → database assembled → GroupActivity launches with entry rows visible (`docs/evidence/keepassdx-entry-list.png`). Requires CharBuffer.wrap/ByteBuffer bulk-read/DigestInputStream/IvParameterSpec pseudo-field fixes + XmlPullParser nextText/isEmptyElementTag. Known leaf: vaults with NESTED groups stall the parse at the first nested Group start (flat vaults complete); layout thrash makes the parse take ~70s.** |
 | Simple File Explorer | `com.martinmimigames.simplefileexplorer` | 🟢 | Real UI screenshot-verified — full working file manager: live directory listing of /storage/emulated/0/ (Android/Documents/Download/Music/Pictures folders with icons, readme.md file), path breadcrumb, filter box, back button, and real storage stats (Available 1.07GB / Capacity 17.17GB — statfs works). Exercises the storage stack end-to-end. Evidence: docs/compat-evidence/simplefileexplorer-main.png |
 | KECHi (scribe4) | `eu.veldsoft.scribe4` | 🟡 | Splash screen renders perfectly — full board-game artwork with image decode. Main game unverified |
 | TripleCamel | `com.ebaschiera.triplecamel` | 🟡 | Title bar renders correctly; content area black — file manager needs storage enumeration deeper than the initial view provides |
@@ -4908,3 +4908,741 @@ maxH=640; the degenerate chain carried maxW=0/maxH=0.
 
 Regression test `dead_frame_chain_rearms_against_last_live_callback` (fails
 without the re-arm). 198/198 dexrt green.
+
+## cont.89 — re-arm ring: GC rooting fixed, but pulses alone don't revive the transition
+
+Evidence chain (DRAINDBG+FRAMEDBG multi-run):
+1. Unrooted ring handles were recycled — doFrame fired on unrelated objects
+   (LanguageQualifier, steps=0). Fixed: ring is now a GC root (committed).
+2. Post-rooting, pulses hit real classes — but 800/818 fire on the one-shot
+   ProfileInstallerInitializer lambda vs only 18 on the real compose frame
+   clock (AndroidUiDispatcher$dispatchCallback$1). The ring is dominated by
+   one-shot junk because nothing evicts non-reposting callbacks.
+3. Frames STILL degenerate (wide=2 narrow=22) even with 18 real frame-clock
+   pulses — re-arming alone does not resume the transition.
+
+OPEN HYPOTHESES (next unit, in order):
+a. The 18 real pulses may all be boot-window — need per-pulse timestamps
+   relative to the tap. If zero fire post-tap, the chain never actually dies
+   in the way the re-arm assumes (the waiter never posts, so chain death is
+   a symptom not the cause).
+b. Eviction design tension: evicting non-reposting callbacks on fire cleans
+   the ring but also evicts the frame-clock instances (each frame posts a
+   fresh instance) — at chain death the ring may hold no frame-clock handle.
+   Candidate: never evict instances whose class is a re-posting class seen
+   historically, or key the ring by class descriptor (one handle per class,
+   refreshed on each post) so the frame-clock class always has a live entry.
+c. Deeper alternative: the transition coroutine may never reach
+   withFrameNanos at all — the original FRAMEPULSE success may have been
+   timing luck. Verify by tracing whether the enter-transition animation
+   coroutine starts post-tap (transition classes in mtrace).
+
+## cont.90 — re-arm refuted as mechanism; drain-starvation side effect suspected
+
+Decisive experiment (never-fired-only re-arm filter, uncommitted instrumentation):
+- Junk pulses vanished (ProfileInstaller 1x original fire vs 800 re-arms before);
+  real frame-clock doFrame count unchanged at 16 — ALL original boot-window fires.
+- The re-arm essentially NEVER fires in practice: at chain death every posted
+  callback has already been consumed, so no fresh handles exist to re-arm.
+  The chain death is real and complete — nobody posts new frame callbacks
+  after it, and re-arming cannot revive it.
+- Frames still degenerate (wide=2 narrow=22).
+
+CONCLUSION: frame-chain re-arm is not the mechanism. The one FRAMEPULSE
+success is now best explained by a SIDE EFFECT: 800 junk pulses kept
+has_queued_runnables permanently true, so the drain loop never idled —
+continuous draining accidentally un-starved main-queue work. The real bug
+is plausibly main-queue dispatch starvation: post-tap continuations are
+enqueued but never run because the drain loop goes idle (the same leaf as
+the earlier row-query investigation).
+
+NEXT UNIT: instrument whether post-tap main-queue continuations (fragment
+transition / animation coroutine resumes) are enqueued but not executed —
+count pending_runnables depth over time post-tap and correlate with drain
+passes. If starvation confirmed, the fix is in the idle/scheduling logic,
+not frame pulses. The re-arm code stays for now (rooted, junk-filtered —
+harmless) but is not the fix; consider reverting if the starvation fix lands.
+
+## cont.91 — drain loop is hot; starvation refuted; fcb=0 steady state post-tap
+
+Post-tap drain evidence (mr4): passes run continuously (~10 passes/200ms)
+with q=0 fcb=0 — the loop never idles, so main-queue starvation is REFUTED.
+Work items do flow (76 ran / 63 enqueued in tail window). Steady state:
+8 coroutine sleepers parked with minwake ~51s out, delayed runnables ~883s
+out — but frame-callback queue permanently empty.
+
+Since fcb=0 persists while the transition never progresses: either no
+withFrameNanos waiter exists post-tap, or the waiter's post never happened,
+or it fired once and the continuation never re-posted (crash/completion).
+Next unit: trace the enter-transition coroutine directly post-tap —
+compose/transition classes in mtrace (filter "anim" / "Transition") to
+determine whether the animation machinery even starts. The frame-first
+investigation strand is exhausted; the transition coroutine itself is now
+the leaf.
+
+## cont.92 — transition machinery RUNS post-tap; isSeeking anomaly is the new leaf
+
+Post-tap mtrace (filter "Transition"): the enter-transition animation
+machinery is alive — animateTo$animation_core ×32, updateTarget ×56,
+TransitionInstance.<init> ×29, TransitionData churn ×110. The animation
+starts; it never completes. Anomaly: isSeeking polled ×233 — in compose a
+transition in seeking mode does NOT self-progress on frame pulses; it
+waits for external seek commands. If isSeeking is wrongly true (or the
+seek-driven path is taken), the frozen-at-zero-size outcome follows
+WITHOUT any frame-chain involvement — explaining why frame-pulse re-arming
+could not fix it and why the one junk-pulse success was scheduler noise.
+
+NEXT UNIT: determine what isSeeking returns and which branch animateTo
+takes (seek vs frame-driven). If seeking: find why — the transition is
+put into seek mode by navigation's predictive-back or totalDuration
+machinery; a wrong duration/infinite calculation could force it. Check
+TransitionInstance.totalDuration / duration calc in the dex.
+
+## cont.93 — seeking refuted; the disease is coroutine resumption, unified with the row-query leaf
+
+createCompositionCoroutineScope fires ×23 post-tap — the frame-driven
+(non-seeking) animateTo branch IS taken; isSeeking is false. The animation
+DisposableEffect's coroutine scope is created — but no withFrameNanos post
+ever follows (fcb=0 steady state). The coroutine never reaches its first
+frame wait: it is created and never resumed — the SAME disease as the
+original row-query leaf ("machine generated but never executes a single
+step"). Unified theory: post-boot coroutine resumption on the compose/main
+dispatcher is broken in ovelo — boot-time resumes work (×244/12s measured
+earlier), post-boot they die. This is the deepest remaining leaf and now
+the single explanation for both stall families.
+
+NEXT UNIT: pick one concrete post-tap animation coroutine, trace its
+machine handle from construction through dispatch — find whether the
+resume dispatch is (a) never enqueued, (b) enqueued and dropped, or
+(c) executed but immediately re-suspended into a dead wait. DisposableEffect
+launch path: rememberCoroutineScope → effect coroutine start —
+compare against a KNOWN-WORKING boot-time effect's trace.
+
+## cont.94 — DisposableEffect registrations fire post-tap (×140 impl constructions, only ×3 disposes)
+
+Effects register and stay alive — the composition side is healthy. The
+missing link is narrowed to: the effect coroutine created in the
+createCompositionCoroutineScope scope never resumes after its first
+suspension. K-9 control: navigation works there (pure-compose, single
+recomposer) — tasks.org's animation coroutines run inside the
+fragment-attached SUBcomposition (child recomposer). Prime suspect now:
+the child recomposer's frame clock / effect coroutine resumption differs
+from the root — investigate how subcomposition recomposers obtain their
+frame clock vs the root (Recomposer child sharing the parent's clock?).
+
+## cont.95 — single shared recomposer; K-9 control isolates the delta
+
+Recomposer.<init> fires exactly ONCE per run — the fragment's ComposeView
+correctly shares the window recomposer (child-recomposer-without-clock
+theory refuted). One recomposer, one frame clock, unified composition.
+
+CONTROL: K-9 navigation visually completes post-boot — frame-driven
+animation DOES work there. Same machinery fails in tasks.org. The delta
+is not the frame clock or recomposer topology — it's something in
+tasks.org's environment: candidates (a) the interop sandwich hosting
+(pseudo-view parent chains), (b) tasks.org's heavier main-queue load
+starving a specific dispatch, (c) the animation coroutine depends on a
+snapshot-write/apply cycle that the interop layer disturbs. Cheapest next
+probe: verify K-9 animations actually complete with mtrace (animateTo
+followed by completion) — if K-9 animations DON'T complete either yet
+navigation visually lands, then navigation completion doesn't require
+animation completion and tasks.org's failure is elsewhere entirely.
+
+## cont.96 — K-9 blank-screen regression sighting; unified disease suspected
+
+K-9 boots blank pink (window background renders, compose content missing)
+in 2/2 runs post-rearm-commit — stall point consistent (log ends at
+ProfileInstaller, 660 bytes — but note a healthy silent boot may look
+identical; the evidence is rendering-only). Re-arm disabled via
+OVELO_REARM gate (default off — the mechanism was refuted in cont.90 and
+its continuous pulses are a hazard) — blank persists, so the re-arm is
+NOT the cause. Suspects: (a) the always-active ring GC-rooting (also
+committed), (b) pre-existing variance — K-9's interactivity was verified
+many commits ago and the unified coroutine-resumption disease (cont.93)
+may have independently worsened, (c) K-9 content suffers the SAME disease
+as tasks.org's edit screen — compose content coroutines never resuming.
+PRIORITY: this is now the central bug of the runtime — one mechanism
+explains every open compose symptom. K-9 regression bisect: test whether
+removing the ring GC-rooting restores K-9 rendering.
+
+## cont.97 — sudoku control: disease is compose-specific and post-boot
+
+OpenSudoku renders perfectly (menu, Continue Game, Puzzle #90) — classic-view
+runtime core healthy. Failures concentrate in POST-BOOT compose work:
+K-9 blank (its content composes after async init), tasks.org edit screen
+(post-boot interop composition) — while tasks.org's list (compose whose
+data resolves inside the boot window) renders. The unified
+coroutine-resumption disease (cont.93) strikes composition work scheduled
+after the boot window closes.
+
+K-9 blank is neither re-arm nor ring-rooting (both ruled out by direct
+test). Open: regression vs long-standing — K-9 interactivity was verified
+at PR #257 era; bisect when other angles exhaust. Working theory for the
+mechanism: boot-window coroutine resumes run on the main-thread drain
+while the loop is hot with startup work; post-boot the loop cadence or
+thread attribution changes (cur_thread pinning?) and resumes land on the
+wrong thread or wrong epoch — examine what differs in drain attribution
+between boot and idle steady state.
+
+## cont.98 — attribution-fallback lead identified; MAINPIN negative (single run)
+
+Concrete mechanism candidate found in drain_runnables: coroutine wake-slot
+resumes with unknown enqueue-time attribution fall back to WORKER unless
+OVELO_MAINPIN — and the in-code comment warns that a main-dispatched
+continuation resumed as a worker writes compose snapshot state into a
+thread-local table the main-thread Recomposer never observes: work happens
+but never becomes visible — exactly the disease signature. Attribution is
+only recorded on enqueue_runnable; wake slots reaching coroutine_ready
+through the unpark/wake path never pass through it, so their attribution
+is unknown.
+
+OVELO_MAINPIN=1 single run: edit screen still absent — inconclusive
+(variance; also MAINPIN only affects the fallback path — if attribution
+is present-but-wrong or the disease is elsewhere it does nothing).
+NEXT: count attr-fallback events boot vs post-boot with DRAINDBG — if
+post-boot compose continuations hit the fallback, record proper attribution
+at wake time instead of guessing at resume time. If attr-fallback is rare,
+the thread-local snapshot write path itself needs verification (does
+cur_thread actually govern the table compose writes into?).
+
+## cont.99 — attribution-fallback refuted; thread-local write path is the remaining suspect
+
+ZERO attr-fallback events in a full boot+tap run — every wake-slot resume
+carries recorded enqueue-time attribution. The unknown-attribution failure
+mode never occurs. Remaining suspects within the thread theory: (a)
+attribution is present but WRONG for post-boot compose continuations
+(kotlinx dispatch marks them worker, they resume worker-attributed,
+snapshot writes land in a worker thread-local table invisible to the
+main-attributed recomposer); (b) the thread-local mechanism itself is
+fine but the recomposer never re-reads because invalidations don't reach
+it. Distinguish with DRAINDBG class evidence: capture main= flag for
+compose-runtime continuation classes post-tap (DispatchedContinuation /
+DisposeEffect coroutine classes) — if main=false for compose machinery,
+that's the bug; trace back to where the attribution was first recorded.
+
+## cont.100 — methodology correction: input delivery is not guaranteed; co-trace navigation proof
+
+Time-filtered post-tap drain analysis: essentially ZERO main-queue items
+run post-tap (1 DefaultExecutor only) — but this is contaminated by input
+uncertainty: computer-tool clicks do not provably deliver in every run
+(the te2 run proved navigation via edit-composable inits; drain runs lack
+any navigation proof, so their empty post-tap windows may simply be runs
+where the click missed). METHODOLOGY RULE going forward: every tap
+experiment must co-trace OVELO_MTRACE=compose/edit — the run is only
+valid if TaskEditScreenKt inits appear; otherwise discard the run.
+
+Also decoded this stretch: dispatchCallback$1.doFrame is a flag-guarded
+GLOBAL flush (scheduledFrameDispatch must be true; it flushes every
+FrameCallback in toRunOnFrame) — re-arming consumed instances is a no-op
+because the flag is consumed, explaining re-arm flakiness. The chain only
+revives if a fresh withFrameNanos registration re-posts. And composition
+DOES run post-tap (edit composable inits ×4-27) — the composition side is
+proven working; only animation progression (frame-driven recomposition)
+is frozen.
+
+## cont.101 — clean navigation-confirmed run: the frame chain RE-IGNITES at tap, dies after 3 pulses
+
+First input-verified co-traced run (DRAINDBG + compose/edit proof ×171):
+post-tap burst at t≈13s — frame clock dispatchCallback fires ×3,
+CancellableContinuationImpl resumes ×2, DispatchedContinuation ×1,
+AndroidComposeView lambdas ×8, then TOTAL SILENCE from t=14s onward.
+The invalidation path WORKS: the tap's state changes re-arm the frame
+chain and the animation starts progressing — but the chain dies again
+after ~3 pulses, mid-animation. The leaf is now the narrowest possible:
+what breaks between frame 3 and frame 4 of a post-boot animation.
+
+Noise ruled out: 471/473 drain errors are `ovelo.park@mod` on kotlinx
+scheduler workers (the normal idle-park control flow); entitlement.json
+FileNotFoundException is the app's benign billing probe.
+
+NEXT: capture the exact ordering of the t=13 burst — the last few
+operations before silence (who ran last, what did they post). If the
+frame-3 continuation re-registers into toRunOnFrame but the re-post of
+dispatchCallback never lands in frame_callbacks, the break is inside the
+postFrameCallback intercept path for re-posts; if it never re-registers,
+the continuation itself died — check for a swallowed exception in the
+animation step (try/catch in AOT-compiled frames is REJECTED by the
+cranelift whitelist — an AOT-compiled animation step that throws may
+die silently instead of unwinding!).
+
+## cont.102 — METHODOLOGY CORRECTION: edit-composable inits are NOT navigation proof
+
+The compose/edit lambda inits cluster EARLY in the boot log (line 363/1783,
+surrounded by boot-frame work) — the edit composables are instantiated
+during BOOT (NavHost pre-composition/destinations or class init), not at
+the tap. Every conclusion conditioned on "edit inits prove navigation"
+(cont.100-101) is void — including the "frame chain re-ignites at tap"
+analysis, whose burst may have been ordinary boot traffic. The ONLY valid
+navigation proof is TaskEditFragment lifecycle events (filter
+"TaskEditFragment;" — constructor/onCreateView/onResume run only on real
+navigation). All future tap experiments must co-trace THAT.
+
+This also reopens input-delivery uncertainty: possibly the clicks never
+navigate at all in most runs and some past "post-tap silence" was simply
+no-navigation. The one solid navigation-confirmed evidence chain remains
+fin2 (41 TaskEditFragment hits, degenerate frames) and the FRAMEPULSE
+success — both need revalidation under the corrected methodology.
+
+## cont.103 — PARADIGM SHIFT: the system is not frozen, it is CHURNING
+
+First navigation-confirmed co-traced run (TaskEditFragment lifecycle hits
+at 0.72-0.93 of log — real navigation). The frame chain NEVER dies
+post-tap: dispatchCallback re-posts continuously (25 pushes, last at 0.94
+of log), doFrame cycles carry HEAVY work (28k-33k dex steps each, 4-8ms
+wall) right up to the end of the run. CancellableContinuationImpl resumes
+main-attributed. Everything the freeze theory predicted is absent — the
+animation/recomposition machinery is processing at full speed, yet the
+edit screen never appears. THE DISEASE IS PERPETUAL CHURN, NOT FREEZE.
+
+Prime evidence: TaskEditFragment.initializeComponentContext fires ×15 in
+two clusters (×7 at 0.72-0.73, ×8 at 0.89-0.93) — a Hilt/DI method that
+runs ONCE per fragment instance on real Android. The fragment's component
+(and with it the composition) is being torn down and recreated in a loop.
+Each recreation re-composes, re-measures (into the degenerate zero-width
+state — the transition never settles), and re-triggers the next cycle.
+
+NEXT LEAF: what re-triggers initializeComponentContext. Candidates:
+(a) the fragment view is destroyed/recreated by fragment-manager
+transaction churn (op reorder/re-execution — check for repeated
+OP_ADD/OP_REPLACE in the backstack machinery); (b) a lifecycle effect
+re-firing — remember the recreate() no-op — verify recreate isn't somehow
+still tearing down the view hierarchy for fragments; (c) the composition
+disposed by the AndroidFragment interop cap-lift workaround (view.rs:8429
+— the StateFlow-collection workaround!) re-launched in a loop. (c) is the
+prime suspect: the workaround comment says the effect cannot restart —
+if it CAN restart but incompletely, the loop explains everything,
+including why boot-time content (composed once, never torn down) is fine.
+
+## cont.104 — COMPOSE_REDRIVE=0 negative; NODEDUMP is the next probe
+
+OVELO_COMPOSE_REDRIVE=0: edit screen still absent — the host redrive
+machinery is not the churn cause. Also correction to cont.103: Hilt's
+initializeComponentContext may legitimately be invoked repeatedly (it's
+the guarded accessor for the injected context) — the ×15 count is not
+conclusive churn evidence by itself. The continuous heavy doFrame work
+(28-32k steps, perpetual) remains the real anomaly — either perpetual
+recomposition or perpetual remeasure.
+
+Interpretation hazard identified: the escalating-y degenerate frames
+(y=3,111,992,1193,...) may partly be offscreen LIST rows, not edit
+content — attribution is ambiguous from frames alone. NEXT: NODEDUMP
+post-tap — dump the actual node/view hierarchy with sizes and identify
+which handles the zero-width owners are. That gives definitive
+attribution: is ANY edit-screen node non-zero, and exactly which ancestor
+first carries zero width.
+
+## cont.105 — nodedump oscillation + onMeasure never fires: the interop-measure-gap theory
+
+Two decisive measurements (tasks.org, post-tap edit window):
+
+1. NODEDUMP aggregate across 155 sweeps: 181 distinct LayoutNodes, 119 ever
+   nonzero — including FULL-SIZE 360×640 `AndroidComposeView$RootModifierNode`
+   and `AnimatedContentTransitionScopeImpl$SizeModifierNode` — yet the SAME
+   handles (h104174, h88626) also appear measured 0×0 in other sweeps. Nodes
+   oscillate full↔zero across sweeps (possibly partly a mid-measure snapshot
+   artifact, but the permanent visual blankness says the zero state is real at
+   least some of the time). The transition size modifier reaching 360×640
+   REFUTES the stuck-at-zero-size-animation theory: the animated content
+   container is NOT permanently zero — the zero measurement is localized or
+   intermittent, not a frozen animation.
+
+2. MTRACE=`AndroidComposeView;.onMeasure` + MTRACEA=1 across a full boot+tap
+   run: ZERO hits — not even at boot while the list renders fine. Either the
+   host `measure` builtin never reaches the dex onMeasure for compose views
+   (cache_hit / measuring gate at view.rs:6212, or the host walk never drives
+   measure on the view at all), or host-initiated dex invocations bypass the
+   invoke-opcode mtrace path (instrumentation blind spot — caveat).
+
+THEORY (interop measure gap): the host measure walk (guest.rs walk) drives
+measure only at dex-subtree roots — nodes whose parent is NOT a dex view.
+Edit-screen content lives inside compose-interop: FragmentContainerView is a
+child OF compose interop (its parent chain is dex/compose), so parent_is_dex
+is true and the host NEVER drives its measure. In real Android the compose
+AndroidView interop layout node measures the embedded view itself during the
+compose measure pass. If ovelo's dex-side interop measure path has any gap,
+the embedded view hierarchy never receives a real measure pass → compose
+reads 0×0 sizes from the interop → everything downstream collapses to zero.
+Boot-window compose works because the list rows' ComposeViews sit inside
+RecyclerView children — classic view measure drives them before the interop
+boundary.
+
+NEXT VERIFICATION: (a) check whether the compose interop measure call —
+compose's `AndroidViewHolder`/interop `onMeasure` or the raw `View.measure`
+invoke issued from the interop layout node — ever fires post-tap: MTRACE
+filter `AndroidFragment` / `FragmentContainerView` measure-chain methods in
+the tap window. (b) If absent, the fix is in the host-side interop measure
+bridge: when compose measures an interop-embedded view, drive the real dex
+measure recursively. (c) Also verify whether host-initiated dex invokes hit
+the mtrace path at all — negative would invalidate the zero-hit evidence.
+
+## cont.106 — ROOT CAUSE FIXED: the host measure re-drive fed zero frames back as EXACTLY-0 specs (self-sustaining zero loop)
+
+The perpetual-churn measure disease is a host-side feedback loop, now fixed:
+
+EVIDENCE CHAIN:
+1. NODEDUMP aggregate (155 sweeps): 119/181 nodes nonzero incl. full-size
+   360x640 roots — but the SAME handles oscillate to 0x0 in other sweeps.
+2. VIEWDBG per-class measure attribution: zero measures concentrated 100% in
+   compose views — AndroidComposeView 425/455 zero, ComposeView 420/449 zero —
+   while every classic view measured fine (RecyclerView 29/0 zero etc).
+3. Spec-logging instrumentation (view.rs builtin measure, VIEWDBG):
+   EXACTLY/0x0 specs x132 + AT_MOST/0x0 x128 — compose views were being
+   measure()-driven with literally zero measure specs, and when real specs
+   arrived (EXACT/360/640) measurement produced correct full sizes x119.
+4. Source: guest.rs measure/layout re-drive derives the spec size from the
+   view's OWN prior frame. Compose-owner re-drive triggers precisely when the
+   frame is zero — so the drive issued measure(EXACTLY|0, EXACTLY|0), the
+   measure produced 0x0, the zero frame persisted, and every subsequent
+   re-drive re-fed zero forever. The host re-drive machinery itself pumped
+   the zero loop. (Why OVELO_COMPOSE_REDRIVE=0 tested negative earlier: with
+   the drive off the zero frame simply never corrects either — the drive is
+   needed, but must feed real specs.)
+
+FIX (guest.rs measure_drive_extent): zero-area frames no longer feed back
+into the measure drive — fall through to the parent extent or the window.
+Legitimately empty views still re-measure to zero through their own dex
+logic. Regression test zero_frame_does_not_feed_back_into_measure_drive
+fails before the fix (assertion at the zero-frame fallback), passes after.
+
+BEFORE/AFTER (VIEWDBG measure census, boot+tap runs):
+- zero-spec measure events: 260+ -> 12 (residual noise)
+- zero-size measure outcomes: 871/1159 (75%) -> 7/332 (2%)
+- new productive signature ATMOST/360+UNSPEC -> 360x64 x24 (header content
+  measuring for the first time)
+
+REMAINING: verify post-tap edit navigation end-to-end (screenshot proof),
+then K-9 content. AT_MOST/0 x128 in the pre-fix log was the dex-side cascade
+of the same loop; post-fix it is gone from the census.
+
+## cont.107 — post-fix navigation leaf: clicks land perfectly, fragment construction never fires
+
+Post-cont.106 multi-run evidence (2/2 runs, taps at 15-20s with TOUCHDBG):
+
+- Hit-testing now walks a fully-framed tree (root 0,0,360,640, rows at real
+  positions), the tap resolves at logical (90,144) INSIDE the correct row,
+  and performClick fires with the correct listener
+  (TaskViewHolder$$ExternalSyntheticLambda0) — click delivery is end-to-end
+  correct.
+- Yet TaskEditFragment mtrace hits = ZERO across both runs: navigation never
+  happens. The break is between the click lambda and fragment construction —
+  the lifecycleScope.launch-never-executes leaf of cont.66-77, INDEPENDENT of
+  the measure disease. (Note cont.8x's post-tap fragment-construction
+  observation may itself need re-scrutiny under the cont.102 methodology
+  rules; either way the present state is consistent: click yes, navigation no.)
+- Visual side-effect win: the center spinner is GONE from the list screen
+  post-fix (boot settles clean).
+
+NEXT LEAF (in priority order):
+1. The click-lambda -> navigation chain: trace the lambda body — it publishes
+   to the adapter channel/ViewModel; the consumer coroutine
+   (lifecycleScope.launch) never executes a step. Resume the cont.77 probe:
+   fragment lifecycleScope state + launch dispatch in the tap window.
+2. THEN the kicker checklist: K-9 content verification (post-boot compose
+   coroutine disease may be downstream of the same leaf), Room TEXT-null,
+   migration-98, callbackFlow residue.
+3. The measure fix regression test + numbers are committed; GCCENSUS/MEMDBG
+   frame-throughput numbers still owed for the kicker checklist.
+
+## cont.108 — click-chain probe correction: mtrace blind spots + the lambda's branch structure
+
+1. INSTRUMENTATION CORRECTION (methodology): host performClick (view.rs:5714)
+   invokes the click listener via vm.call_virtual — opcode-level MTRACE never
+   sees host-initiated entries. BUT the lambda's INTERNAL dex invokes would
+   still hit mtrace if the body executes. Fragment lifecycle methods are
+   host-driven — invisible to mtrace entirely. Zero TaskListFragment mtrace
+   hits is therefore INCONCLUSIVE for the chain after the first dex invoke,
+   but the first dex invoke itself (the lambda body's inner invokes) must
+   appear if the lambda body runs at all.
+
+2. DEX STATIC ANALYSIS of the row-click lambda
+   (Lorg/tasks/tasklist/TaskViewHolder$$ExternalSyntheticLambda0;->onClick,
+   classes2.dex): it is a shared synthetic branching on `$r8$classId` via
+   packed-switch. The row-click branch is a DIRECT call:
+   `Lcom/todoroo/astrid/activity/TaskListFragment;->onClick(TaskViewHolder)`
+   — no channel, no coroutine on this path! (The coroutine branch —
+   lifecycleScope.launch(BaseInvoker$execute$3) — is the CHECKBOX-toggle
+   branch; the date-picker branch is a third.) So the row-click chain is
+   synchronous dex: lambda -> TaskListFragment.onClick. IMPORTANT PACKAGE
+   FACT: TaskListFragment is Lcom/todoroo/astrid/activity/ — the cont.107
+   probe filter "tasks/tasklist" could never match the fragment itself.
+
+3. CONSEQUENCE: if the lambda body executes the row branch, the invoke of
+   TaskListFragment.onClick is a plain dex invoke-virtual that mtrace WOULD
+   capture (filter "TaskListFragment" ran in /tmp/tl3.log — zero hits despite
+   a confirmed performClick). Two live explanations: (a) the lambda body
+   never executes — host listener invocation silently fails or never fires;
+   (b) the lambda runs a different branch (checkbox/date) because the
+   classId byte or the hit target is wrong. DISCRIMINATOR: MTRACE filter
+   "tasklist/TaskViewHolder" — the lambda body invokes getTask() (in
+   Lorg/tasks/tasklist/TaskViewHolder;) in EVERY branch, so ANY lambda
+   execution yields hits; zero hits = explanation (a), host-side listener
+   invocation is broken.
+
+4. NEXT after that: read the rest of host performClick (the
+   has_custom_click_listener branch — does it actually call_virtual the
+   listener's onClick, and does it swallow errors?). Check the Err path.
+
+## cont.109 — discriminator correction + host performClick invocation path confirmed
+
+- HOST PATH CONFIRMED (view.rs:5899): performClick DOES invoke the listener:
+  `vm.call_virtual(l, "onClick", &[V::Ref(this)])` — errors collapse to
+  is_ok() but the invocation fires. touchdbg prints the listener handle
+  before invoking.
+- cont.108's discriminator was WRONG: the row-click branch of the lambda is
+  JUST `invoke-virtual TaskListFragment->onClick` — it contains NO
+  TaskViewHolder-class invokes (getTask only runs in the checkbox branch).
+  Zero "tasklist/TaskViewHolder" hits (/tmp/tv.log) is consistent with the
+  lambda running the row branch perfectly. Null experiment.
+- CORRECT discriminator: MTRACE filter "astrid/activity/TaskListFragment" —
+  the row branch's only meaningful invoke. Hits after a confirmed
+  performClick => the chain reaches onClick (then the break is inside
+  onClick/onTaskListItemClicked); zero hits despite performClick => the
+  lambda body never executes — the call_virtual invocation itself is broken
+  (resolution failure, wrong-branch dispatch, or silent crash before the
+  first traced invoke).
+- ALSO unexplained: zero TaskViewHolder hits even at boot in tv.log — rows
+  render (titles bound) yet no hits. Either R8 inlined the boot-path uses or
+  mtrace has an additional blind spot — verify mtrace health with a positive
+  control in the same run (any filter known to hit at boot).
+
+## cont.110 — mtrace probe class is DEAD for the click chain; host-side logging required
+
+Positive control FAILED: zero "astrid/activity/TaskListFragment" mtrace hits
+even at BOOT, when the fragment is certainly created and its methods run.
+Reason: ALL fragment method entries in ovelo are host-driven (fragment
+manager machinery via call_virtual) — opcode-level mtrace only sees
+dex-to-dex invokes, so it can NEVER see these entries. Every zero-hit result
+in cont.107-110 is instrumentation blindness, NOT evidence about the chain.
+
+THE DECISIVE INSTRUMENTATION (do this next, verbatim plan):
+1. In view.rs performClick (around line 5899), extend the touchdbg logging:
+   capture the FULL result of `vm.call_virtual(l, "onClick", &[V::Ref(this)])`
+   and eprintln it: `Ok(None)` = clean void completion, `Err` = crash with
+   the error. This distinguishes: invocation-never-happens (listener 0/missing),
+   invocation-crashes (lambda body throws — error visible), and
+   invocation-succeeds (then the break is INSIDE TaskListFragment.onClick —
+   continue down the chain with the same technique).
+2. Same treatment one level down if needed: whatever onClick invokes next.
+3. Rebuild release, boot+tap, read the touchdbg lines after the performClick
+   line. This is bounded and decisive — no more mtrace for this chain.
+
+STANDING STATE: the measure fix (cont.106) is committed/pushed, all tests
+green (198 dexrt + 24 framework). Zero-spec pump is dead (260+ -> 12 events,
+zero-measure outcomes 75% -> 2%). Click delivery is proven end-to-end. The
+sole open leaf for the edit screen: what happens inside/after the click
+listener invocation. THEN: GCCENSUS/MEMDBG before/after numbers owed to the
+kicker, K-9 re-verify, canonical pixels 4 apps, Room TEXT-null, migration-98,
+callbackFlow residue.
+
+## cont.111 — DECISIVE: the click lambda executes and completes cleanly
+
+Host-side logging (view.rs:5894, committed) shows after a confirmed row tap:
+`performClick listener=Some(h) class=TaskViewHolder$$ExternalSyntheticLambda0`
+then `onclick invoke result=ok` — the lambda body RUNS TO CLEAN COMPLETION
+(no exception). The row branch is a direct dex call to
+`Lcom/todoroo/astrid/activity/TaskListFragment;->onClick(TaskViewHolder)`,
+so the chain reaches onClick. THE BREAK IS INSIDE OR AFTER
+TaskListFragment.onClick. NEXT: disassemble TaskListFragment.onClick +
+onTaskListItemClicked (classes*.dex) — trace what it invokes
+(lifecycleScope? navigate? fragment transaction?) and extend the same
+host-side result-logging one level down if the invoke is host-reachable.
+All state committed; measure fix green; click chain now bounded to a single
+method body.
+
+## cont.112 — navigation IS coroutine-dispatched: the unified disease leaf confirmed
+
+TaskListFragment.onClick dex disassembly (classes.dex):
+- row branch: adapter.toggle for collapsed groups, else
+  vh.getTask().getTask() -> onTaskListItemClicked(task) — direct, synchronous.
+- onTaskListItemClicked: `getCoroutineScope(lifecycle)` +
+  `new OpenTaskDao$batch$2(...)` + kotlinx `launch` — THE NAVIGATION RUNS
+  INSIDE A COROUTINE launched on the fragment lifecycleScope.
+
+So the lambda completing cleanly (cont.111) only proves launch() ENQUEUED —
+the coroutine body (OpenTaskDao$batch$2) must be dispatched and resumed,
+which is exactly the unified post-boot coroutine-resumption disease. The
+measure fix was never going to affect this leaf.
+
+LEADING MECHANISM HYPOTHESIS (consistent with every observation): the
+fragment's lifecycle registry never reaches a state that keeps the scope
+alive (or hits DESTROYED), so the lifecycleScope is CANCELLED — launch()
+into a cancelled scope creates an immediately-cancelled job that never
+executes a step and never throws. Same family as the recreate() teardown
+bug fixed earlier (collectors died on RESUMED->CREATED regression), but at
+fragment scope. VERIFICATION: trace the fragment LifecycleRegistry state at
+tap time + whether the launched coroutine job is cancelled at birth
+(JOBDBG/coroutine-state instrumentation already exists in the tree —
+cont.4x used job-create vs job-start counts; repeat scoped to the tap window:
+job created for OpenTaskDao$batch$2 yes/no, started yes/no, cancelled yes/no).
+If cancelled-at-birth: fix the fragment lifecycle propagation so the registry
+reaches/keeps RESUMED; if never-dispatched-but-alive: the main-dispatcher
+enqueue path for lifecycle scopes is the leaf.
+
+## cont.113 — navigation coroutine never reaches its first DAO call
+
+Tap-window probe with click co-trace: `onclick invoke result=ok` (chain
+reaches and completes the lambda) yet ZERO OpenTaskDao mtrace hits — the
+OpenTaskDao$batch$2 coroutine body never executes its first DAO invoke.
+Combined with cont.112: launch() enqueues fine, the coroutine never runs.
+This is the unified post-boot coroutine-resumption disease biting the
+fragment lifecycleScope. NEXT (exact): JOBDBG-style scoped counts in the
+tap window — is the OpenTaskDao$batch$2 job created? started? cancelled at
+birth? Distinguishes cancelled-scope (fragment lifecycle regression —
+same family as the fixed recreate() teardown) from never-dispatched
+(main-queue enqueue failure for lifecycle scopes). Check
+LifecycleRegistry state of the fragment at tap time — MTRACEA arg tracing
+on moveToState was built for exactly this in cont.5x.
+
+## cont.114 — PARADIGM SHIFT 2: the edit screen IS attached, laid out at real frames, hit-testable — only DRAW is dead
+
+Post-measure-fix tap evidence (TOUCHDBG hit-test walk): after the row tap,
+the hit tree is no longer the list's RecyclerView chain — it is the COMPOSE
+INTEROP chain (AndroidViewsHandler 0,0,360,640 → ViewFactoryHolder chain) —
+meaning NAVIGATION HAPPENS and the edit screen attaches. Decisive proof:
+the tap at logical (98,146) hits h9043 EditText at REAL FRAME 72,67,344,163
+(the edit title field, full width) and touchdbg logs `edittext focus+claim`
+— the field even takes focus. Yet the screenshot still shows the LIST
+visually: the edit content is measured, placed, hit-tested — and draws
+NOTHING. The list visible on screen is the previous screen still painted
+underneath.
+
+REMAINING ANOMALIES in the same walk: sibling ViewFactoryHolders are stacked
+1x1-degenerate at descending y (0,1011 / 946 / 881 / 816 … mostly beyond the
+640 screen bottom) — most edit form fields are misplaced 1x1 even though the
+title field placed perfectly; and onTaskListItemClicked mtrace still zero
+hits despite the chain evidently completing (dex-to-dex visibility of that
+invoke is now in doubt — possibly the invoke is tail-inlined or the branch
+taken differs; LOW priority vs the draw leaf).
+
+THE OPEN LEAF IS NOW PURELY: why does the attached, laid-out interop/compose
+edit content produce no draw output. Everything upstream (click, navigation,
+attach, measure, layout, hit-test) is now PROVEN WORKING post-cont.106.
+Candidates: (a) draw-op capture for interop subtrees never runs (the
+capture machinery keys off view-tree dirty flags that interop never sets);
+(b) z-order/paint-order — edit draws UNDER the list (list fragment never
+hidden by the transaction); (c) the 1x1 degenerate placement of most fields
+means even perfect capture draws nothing visible — fix placement first.
+NEXT: check whether the list screen is still in the tree as a sibling
+(z-order test) and whether draw capture runs for the edit subtree
+(capture-op counts per subtree — the capture instrumentation from the
+op-capture work).
+
+## cont.115 — perf numbers post-measure-fix + pivot to checklist units
+
+POST-FIX PERFORMANCE (tasks.org boot+tap, DRAINDBG):
+- doFrame wallms: median 15ms, p90 90ms, max 346ms (boot spike) — the
+  ~3s/frame disease is dead (200x improvement on median frame cost)
+- doFrame steps: median 80k, max 1.3M — bounded churn, no runaway
+- doFrame count: ~18 events in 30s post-boot — the system settles to idle;
+  the perpetual-churn pathology is gone with the zero-spec pump
+- measureAndLayout mtrace count: unreadable (host-driven entries invisible
+  to opcode mtrace — the 493→3 funnel comparison cannot be replicated with
+  this probe class; the wallms numbers are the throughput evidence)
+
+NAVIGATION/EDIT-SCREEN LEAF STATUS (fully scoped, evidence in cont.106-114):
+- WORKING post-fix: click delivery, lambda execution (clean completion),
+  navigation itself (9 new FragmentContainerViews + 2 EditTexts materialize
+  post-click), measure of interop content (title field measures EXACTLY
+  272x96 matching its hit-test frame), hit-testing of edit content
+  (focus+claim fires)
+- BROKEN: draw output of the edit/interop content — capture is zero-ops for
+  compose views in the churn, most ViewFactoryHolders place at 1x1
+  degenerate/offscreen positions (only the title field places correctly).
+  AOT-disabled control: negative. The leaf is inside compose placement/draw
+  execution in the dex runtime — deepest layer of the post-boot compose
+  disease, tightly coupled to the coroutine-resumption question.
+
+PIVOT (per kicker latitude): with the measure fix landed and the leaf
+scoped to compose-runtime internals, moving to the tractable checklist
+units in order: (1) migration-98 re-verify on the corrected fixture;
+(2) Room TEXT-null re-verify against the real DB; (3) callbackFlow/channel
+residue; (4) spinner leaf. The compose draw leaf resumes after with the
+census-driven data these runs produce.
+
+## cont.116 — draw leaf: stuck-reentrancy-bit REFUTED; hit-tree handoff PROVEN; stale-paint disease unified
+
+NEW DECISIVE EVIDENCE (post-measure-fix runs, tasks.org):
+
+1. CAPTURE-SKIP THEORY DEAD: with OVELO_DRAWDBG=1 across a boot+tap run,
+   `[drawdbg] capture skip measure-active` count = ZERO. The
+   compose_measure_active reentrancy bit is never stuck in practice —
+   capture is never skipped. The zero-op captures mean the dex draw pass
+   itself (dispatchDraw on AndroidComposeView → LayoutNode draw tree)
+   produces no ops, not that the host fails to invoke it.
+
+2. HIT-TREE HANDOFF PROVEN (two-tap experiment, same coords (90,144)):
+   first tap hits `Landroid/widget/RelativeLayout;` (the list row) and
+   fires performClick → navigation; second tap at the identical position
+   hits `Landroid/widget/EditText;` — the edit screen's title field. The
+   list rows LEAVE the hit-test tree after navigation. The nav-compose
+   outgoing-content removal DOES complete; no stuck transition holds the
+   list in the composition. What remains visible on screen is therefore
+   STALE PAINT — the old frame's pixels never overwritten — not a live
+   occluding layer.
+
+3. UNIFIED DISEASE MODEL (supersedes the boot/post-boot distinction):
+   nothing compose-rendered ever paints anywhere — boot or post-boot.
+   tasks.org's visible list UI is entirely classic-view content (toolbar,
+   RecyclerView rows, FAB, bottom bar); sudoku is classic; K-9 is pure
+   compose and is blank from its very first frame; the edit screen is pure
+   compose and never appears. The compose capture stream is ~100% zero-ops
+   (17k empty vs 14 small nonzero over a full run). The disease is a
+   single leaf: compose's draw pass yields no drawing ops in the dex
+   runtime. Measure/layout/hit-test of the same tree work — the nodes
+   exist, get measured (interop-embedded ones measure correctly), take
+   focus — but the draw traversal emits nothing.
+
+NEXT PROBE (scoped): per-view-class capture census post-fix — count
+nonzero-op captures for AndroidComposeView specifically, boot vs
+post-click. If AndroidComposeView NEVER captures nonzero ops while
+measure passes execute on the same object, the leaf is inside the dex
+execution of the LayoutNode draw pipeline (drawBehind/drawContent
+dispatch, canvas recording) rather than compositing. If nonzero captures
+exist but don't reach the screen, the leaf is in host compositing of
+captured compose ops. One run discriminates the two remaining branches.
+
+CHECKLIST DISPOSITIONS STANDING: migration-98 and Room TEXT-null already
+formally dismissed as non-bugs in cont.20 (live DB user_version=98
+confirmed correct for this APK; TEXT-null JNI path verified absent).
+callbackFlow/channel: cont.20 records no residual symptom beyond the row
+leaf. Spinner: cosmetic, intermittent post-fix.
+
+## cont.117 — RED HERRING ELIMINATED: classic widgets paint via host mirror, not dex capture; the leaf is host-mirror positioning of interop subtrees
+
+POST-CLICK CAPTURE CENSUS (scripted input, DRAWDBG, decisive):
+- AndroidComposeView: 19/19 nonzero captures POST-click — compose's own
+  draw pass produces ops after navigation. Compose drawing works.
+- EditText: ZERO captures ever — but this is EXPECTED, not a bug: the
+  capture path early-returns for views with no dex onDraw/dispatchDraw
+  override. Framework widgets (EditText/TextView) have no dex onDraw —
+  they paint through the HOST MIRROR's native rendering (make_dex_view →
+  host Text/Image), exactly like the visible list rows. The zero-capture
+  thread was a red herring for classic leaf content.
+- AndroidViewsHandler: 3477 captures ALL zero — expected for a container
+  (containers draw nothing themselves; leaves paint individually).
+
+DECISIVE FACT PAIR (same run, VIEWDBG+DRAWDBG+TOUCHDBG):
+- The edit screen's EditText MATERIALIZES in the host mirror: vis=1,
+  text=Some("Write report"), frame=(0,0,272,96) — the host has the
+  content, the visibility, the size, the color. Nothing is missing for
+  the host to paint it.
+- Yet it never appears on screen. Materialization is fine; capture is
+  fine; dex layout is fine (hit-test finds it at real absolute coords).
+  THE REMAINING LEAF IS HOST-MIRROR POSITIONING/COMPOSITING OF THE
+  INTEROP SUBTREE: the AbsView chain positions children by dex frames
+  relative to parents; the chain passes through interop containers
+  (ViewFactoryHolder/AndroidViewsHandler) whose OWN placement is driven
+  by compose's LayoutNode placement pass. cont.114 already showed most
+  interop containers place at degenerate 1x1 positions (descending y
+  0,1011/946/881…) — offscreen/squashed — while leaf content inside them
+  measures correctly. A correct leaf inside a degenerate container
+  paints nowhere visible.
+
+NEXT UNIT (fully scoped): trace who sets the frame/placement of the
+interop container views (ViewFactoryHolder/AndroidViewsHandler) in dex —
+compose's placeRelative/place calls on the AndroidView layout node — and
+why they land at 1x1 degenerate positions instead of the real rects.
+The hit-test path reads correct dex frames, so dex layout of the LEAVES
+completes; the containers' placement pass (compose side) is the broken
+link. Verify with VIEWDBG frame lines on the container handles post-tap,
+then fix the placement propagation.

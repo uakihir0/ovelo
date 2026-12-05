@@ -9398,6 +9398,10 @@ fn gzip_stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>
                 if let V::Ref(inner_h) = inner {
                     if inner_h != 0 {
                         let compressed = stream_read_all(vm, inner_h)?;
+                        if crate::dbg_flag("OVELO_CRYPTODBG") {
+                            let hex: String = compressed.iter().take(16).map(|b| format!("{:02x}", b)).collect();
+                            println!("[cryptodbg] gzip input len={} first16={}", compressed.len(), hex);
+                        }
                         let mut decoder =
                             flate2::read::GzDecoder::new(compressed.as_slice());
                         let mut plain = Vec::new();
@@ -9415,8 +9419,8 @@ fn gzip_stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>
                             }
                         }
                         if crate::dbg_flag("OVELO_CRYPTODBG") {
-                            let hex: String = plain.iter().take(64).map(|b| format!("{:02x}", b)).collect();
-                            let ascii: String = plain.iter().take(64).map(|b| if b.is_ascii_graphic() || *b == b' ' { *b as char } else { '.' }).collect();
+                            let hex: String = plain.iter().take(200).map(|b| format!("{:02x}", b)).collect();
+                            let ascii: String = plain.iter().take(200).map(|b| if b.is_ascii_graphic() || *b == b' ' { *b as char } else { '.' }).collect();
                             println!("[cryptodbg] gzip inflated len={} first64={} ascii={}", plain.len(), hex, ascii);
                         }
                         replace_host_state(

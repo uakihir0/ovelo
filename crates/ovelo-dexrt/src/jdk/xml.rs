@@ -511,6 +511,23 @@ fn text_pull_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<O
         ))),
         "next" | "nextToken" => {
             let ev = text_advance(vm, h);
+            if crate::dbg_flag("RAFDBG") {
+                static TRACES: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+                let n = TRACES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                if n < 400 {
+                    if let Some(Obj::Host { state: HostState::TextXml { pos, .. }, .. }) = vm.heap.get(h) {
+                        let desc = match &ev {
+                            Some(TextXmlEvent::Start(el)) => format!("Start({})", el.name),
+                            Some(TextXmlEvent::End(el)) => format!("End({})", el.name),
+                            Some(TextXmlEvent::Text(t)) => format!("Text({})", t.chars().take(12).collect::<String>()),
+                            Some(TextXmlEvent::EndDocument) => "EndDocument".to_string(),
+                            Some(TextXmlEvent::StartDocument) => "StartDocument".to_string(),
+                            _ => "other".to_string(),
+                        };
+                        eprintln!("[raf] next#{n} pos={pos} -> {desc}");
+                    }
+                }
+            }
             if crate::dbg_flag("RAFDBG") && matches!(ev, Some(TextXmlEvent::EndDocument)) {
                 static ENDSEEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
                 if !ENDSEEN.swap(true, std::sync::atomic::Ordering::Relaxed) {
@@ -1857,5 +1874,47 @@ mod tests {
             out,
             "<manifest>\n    <uses-sdk min=\"24\"/>\n    <application>name</application>\n</manifest>"
         );
+    }
+
+    #[test]
+    fn parse_text_xml_empty_elements_pair_start_end() {
+        let events = parse_text_xml("<A><B/><C></C><D>x</D></A>");
+        // self-closing and explicit-empty elements both emit Start+End
+        // pairs — the pairing isEmptyElementTag relies on.
+        let kinds: Vec<String> = events
+            .iter()
+            .map(|e| match e {
+                TextXmlEvent::Start(el) => format!("S({})", el.name),
+                TextXmlEvent::End(el) => format!("E({})", el.name),
+                TextXmlEvent::Text(t) => format!("T({t})"),
+                TextXmlEvent::StartDocument => "SD".into(),
+                TextXmlEvent::EndDocument => "ED".into(),
+                _ => "other".into(),
+            })
+            .collect();
+        let seq = kinds.join(" ");
+        assert!(seq.contains("S(B) E(B)"), "self-closing pairs: {seq}");
+        assert!(seq.contains("S(C) E(C)"), "explicit-empty pairs: {seq}");
+        assert!(seq.contains("S(D) T(x) E(D)"), "text element: {seq}");
+        assert!(kinds.last().map(|k| k == "ED").unwrap_or(false));
+    }
+
+    #[test]
+    fn parse_text_xml_nested_group_structure() {
+        // KDBX-like nesting: Group inside Group with empty elements.
+        let xml = "<Root><Group><Name>Root</Name><Entry><String><Key>Title</Key><Value>x</Value></String><AutoType><Enabled>True</Enabled><DefaultSequence/></AutoType></Entry><Group><Name>Work</Name></Group></Group></Root>";
+        let events = parse_text_xml(xml);
+        let starts: Vec<&str> = events
+            .iter()
+            .filter_map(|e| match e {
+                TextXmlEvent::Start(el) => Some(el.name.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(starts.iter().filter(|n| **n == "Group").count(), 2);
+        // every start is balanced by an end before EndDocument
+        let scount = events.iter().filter(|e| matches!(e, TextXmlEvent::Start(_))).count();
+        let ecount = events.iter().filter(|e| matches!(e, TextXmlEvent::End(_))).count();
+        assert_eq!(scount, ecount, "balanced start/end");
     }
 }

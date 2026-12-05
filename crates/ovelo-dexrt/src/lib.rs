@@ -758,6 +758,11 @@ pub struct Vm {
     /// run-to-run flaky: when the last post was a one-shot animation
     /// runnable the pulse never reached the compose frame clock).
     pub(crate) recent_frame_cbs: std::collections::VecDeque<u32>,
+    /// Frame-callback handles that already fired once. A re-posted
+    /// frame-clock token is single-use: re-running a consumed instance
+    /// is a no-op, so the dead-chain re-arm only re-arms handles that
+    /// never fired (their pulse still has real work in it).
+    pub(crate) fired_frame_cbs: std::collections::HashSet<u32>,
     /// Cooperative single-thread scheduling alternates main and worker
     /// queues when both have work. Real Android runs workers on parallel
     /// threads; strict FIFO lets continuously re-posted Compose main-queue
@@ -1516,6 +1521,7 @@ impl Vm {
             frame_callbacks: Vec::new(),
             last_frame_cb: 0,
             recent_frame_cbs: std::collections::VecDeque::new(),
+            fired_frame_cbs: std::collections::HashSet::new(),
             sched_prefer_worker: false,
             gl_renderer_active: false,
             scroll_anim_until_ms: 0,
@@ -3372,6 +3378,9 @@ impl Vm {
         let mut armed = false;
         let ring: Vec<u32> = self.recent_frame_cbs.iter().copied().collect();
         for cb in ring {
+            if self.fired_frame_cbs.contains(&cb) {
+                continue;
+            }
             if matches!(
                 self.heap.get(cb),
                 Some(Obj::Instance { .. } | Obj::Host { .. })
@@ -3695,6 +3704,12 @@ impl Vm {
         // registered them (those die with their registering frame).
         roots.extend(self.activity_callbacks.iter().copied());
         roots.extend(self.frame_callbacks.iter().map(|(h, _)| *h));
+        // The re-arm ring must root its handles too: an unrooted entry
+        // collects and the handle is recycled for an unrelated object —
+        // observed in the wild as doFrame firing on a compose-resources
+        // LanguageQualifier (steps=0 no-op pulses) while the real frame
+        // clock never revives.
+        roots.extend(self.recent_frame_cbs.iter().copied());
         roots.push(self.choreographer_h);
         roots.push(self.byteorder_h.get());
         roots.push(self.byteorder_big_h.get());
@@ -4297,7 +4312,14 @@ impl Vm {
             // withFrameNanos can only resume on a frame pulse; without
             // this the post-boot navigation transition never progresses
             // and interop content stays frozen at zero size (cont.88).
-            if due_cbs.is_empty() {
+            // NOTE: the dead-chain re-arm (cont.88-90) was reverted —
+            // multi-run evidence showed it never usefully fires (at chain
+            // death every posted callback is already consumed) and the
+            // continuous pulses starve real work in other apps. See
+            // compat.md cont.90-91 for the full evidence chain.
+            if due_cbs.is_empty()
+                && std::env::var_os("OVELO_REARM").is_some()
+            {
                 self.rearm_dead_frame_chain(now);
             }
             if dbg && !due_cbs.is_empty() {
@@ -4308,6 +4330,7 @@ impl Vm {
                 );
             }
             for (cb, _) in due_cbs {
+                self.fired_frame_cbs.insert(cb);
                 let before_steps = self.total_steps;
                 // Choreographer callbacks are UI-thread work in Android —
                 // `Looper.myLooper()` and every ThreadLocal (compose's
@@ -7566,11 +7589,63 @@ impl Vm {
             let _reset = Reset;
             {
                 use std::sync::atomic::{AtomicU64, Ordering};
+                if std::env::var_os("OVELO_RINGDBG").is_some() {
+                    use std::cell::RefCell;
+                    thread_local! {
+                        static RING: RefCell<(Vec<String>, usize, u64)> = const { RefCell::new((Vec::new(), 0, 0)) };
+                    }
+                    if let Ok(ms) = self.method_sig(midx) {
+                        let key = format!("{}.{}", &ms.0[1..ms.0.len().min(60)], ms.1);
+                        RING.with(|r| {
+                            let mut r = r.borrow_mut();
+                            let (buf, pos, total) = &mut *r;
+                            *total += 1;
+                            if buf.len() < 64 {
+                                buf.push(key);
+                            } else {
+                                buf[*pos % 64] = key;
+                            }
+                            *pos += 1;
+                            // depth proxy: entries minus exits unavailable,
+                            // so dump every 300k invokes — the hot cycle
+                            // dominates the ring either way.
+                            if *total % 300_000 == 0 {
+                                let start = if buf.len() == 64 { *pos % 64 } else { 0 };
+                                let seq: Vec<String> = (0..buf.len())
+                                    .map(|i| buf[(start + i) % buf.len()].clone())
+                                    .collect();
+                                println!("[ring] {}", seq.join(" > "));
+                            }
+                        });
+                    }
+                }
                 static INVK: AtomicU64 = AtomicU64::new(0);
                 let n = INVK.fetch_add(1, Ordering::Relaxed);
                 if n % 50000 == 49999 {
                     if let Ok(ms) = self.method_sig(midx) {
                         println!("[cryptodbg] invk{} at {}.{}", n, ms.0, ms.1);
+                    }
+                }
+                if std::env::var_os("OVELO_INVKHIST").is_some() {
+                    use std::sync::Mutex;
+                    static HIST: std::sync::OnceLock<Mutex<std::collections::HashMap<String, u64>>> = std::sync::OnceLock::new();
+                    let h = HIST.get_or_init(|| Mutex::new(std::collections::HashMap::new()));
+                    if let Ok(ms) = self.method_sig(midx) {
+                        let key = format!("{}.{}", ms.0, ms.1);
+                        let mut dump = None;
+                        if let Ok(mut m) = h.lock() {
+                            *m.entry(key).or_insert(0) += 1;
+                            if n % 2_000_000 == 1_999_999 {
+                                let mut v: Vec<(String, u64)> = m.iter().map(|(k, c)| (k.clone(), *c)).collect();
+                                v.sort_by_key(|(_, c)| u64::MAX - *c);
+                                dump = Some(v.into_iter().take(12).collect::<Vec<_>>());
+                            }
+                        }
+                        if let Some(v) = dump {
+                            for (k, c) in v {
+                                println!("[invkhist] {c}x {}", &k[..k.len().min(95)]);
+                            }
+                        }
                     }
                 }
             }
@@ -7794,6 +7869,17 @@ impl Vm {
                     Some(V::Ref(_))
                 ) {
                     return self.invoke_proxy(midx, recv, &args);
+                }
+                if std::env::var_os("OVELO_KPDBG").is_some() {
+                    static KPN: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+                    if let Ok(ms) = self.method_sig(midx) {
+                        if ms.0.contains("keepass/database") {
+                            let n = KPN.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                            if n < 2500 {
+                                println!("[kpdbg] {}.{}", &ms.0[1..ms.0.len().min(80)], ms.1);
+                            }
+                        }
+                    }
                 }
                 if crate::dbg_flag("OVELO_CRYPTODBG") {
                     if let Ok(ms) = self.method_sig(midx) {
