@@ -13346,12 +13346,25 @@ pub(crate) fn set_text_value(vm: &mut Vm, this: u32, value: V) {
         v @ V::Ref(_) => super::cs_text_arg(vm, v),
         _ => String::new(),
     };
+    // Same-text writes must not dirty layout: state-synchronizing dex
+    // code (RecyclerView rebinds, toolbar title sync) re-sets identical
+    // text constantly, and each redundant requestLayout invalidates the
+    // measure memo of the whole ancestor chain — the perpetual re-measure
+    // churn visible on idle screens. AOSP textually identical writes still
+    // measure, but converge in one pass; here the interpreter pass cost is
+    // the dominant factor so convergence must come from the guard.
+    let unchanged = pseudo_get(vm, this, P_TEXT_DISPLAY)
+        .and_then(|v| sv(vm, v))
+        .map(|old| old == text)
+        .unwrap_or(false);
     let text_v = jdynstr(vm, &text);
     pseudo_set(vm, this, P_TEXT_DISPLAY, text_v);
     if crate::dbg_flag("OVELO_TEXTDBG") {
         eprintln!("[textdbg] setText h{this} {} = {text:?}", vm.dbg_class_of(this));
     }
-    mark_layout_requested(vm, this);
+    if !unchanged {
+        mark_layout_requested(vm, this);
+    }
     if let Some((dialog, root)) = dialog_root_for_view(vm, this) {
         layout_dialog_root(vm, dialog, root);
     }
