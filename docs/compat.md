@@ -5492,3 +5492,37 @@ same family as the fixed recreate() teardown) from never-dispatched
 (main-queue enqueue failure for lifecycle scopes). Check
 LifecycleRegistry state of the fragment at tap time — MTRACEA arg tracing
 on moveToState was built for exactly this in cont.5x.
+
+## cont.114 — PARADIGM SHIFT 2: the edit screen IS attached, laid out at real frames, hit-testable — only DRAW is dead
+
+Post-measure-fix tap evidence (TOUCHDBG hit-test walk): after the row tap,
+the hit tree is no longer the list's RecyclerView chain — it is the COMPOSE
+INTEROP chain (AndroidViewsHandler 0,0,360,640 → ViewFactoryHolder chain) —
+meaning NAVIGATION HAPPENS and the edit screen attaches. Decisive proof:
+the tap at logical (98,146) hits h9043 EditText at REAL FRAME 72,67,344,163
+(the edit title field, full width) and touchdbg logs `edittext focus+claim`
+— the field even takes focus. Yet the screenshot still shows the LIST
+visually: the edit content is measured, placed, hit-tested — and draws
+NOTHING. The list visible on screen is the previous screen still painted
+underneath.
+
+REMAINING ANOMALIES in the same walk: sibling ViewFactoryHolders are stacked
+1x1-degenerate at descending y (0,1011 / 946 / 881 / 816 … mostly beyond the
+640 screen bottom) — most edit form fields are misplaced 1x1 even though the
+title field placed perfectly; and onTaskListItemClicked mtrace still zero
+hits despite the chain evidently completing (dex-to-dex visibility of that
+invoke is now in doubt — possibly the invoke is tail-inlined or the branch
+taken differs; LOW priority vs the draw leaf).
+
+THE OPEN LEAF IS NOW PURELY: why does the attached, laid-out interop/compose
+edit content produce no draw output. Everything upstream (click, navigation,
+attach, measure, layout, hit-test) is now PROVEN WORKING post-cont.106.
+Candidates: (a) draw-op capture for interop subtrees never runs (the
+capture machinery keys off view-tree dirty flags that interop never sets);
+(b) z-order/paint-order — edit draws UNDER the list (list fragment never
+hidden by the transaction); (c) the 1x1 degenerate placement of most fields
+means even perfect capture draws nothing visible — fix placement first.
+NEXT: check whether the list screen is still in the tree as a sibling
+(z-order test) and whether draw capture runs for the edit subtree
+(capture-op counts per subtree — the capture instrumentation from the
+op-capture work).
