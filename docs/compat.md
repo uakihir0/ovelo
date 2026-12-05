@@ -9478,3 +9478,105 @@ is structural, independent of transition timing. The leaf is in the
 compose runtime's slot-table/group reuse as executed by the dex
 interpreter — recomposition re-executes correctly (visuals update) but
 remembered state carrier identity is not preserved.
+
+## cont.252 — failing-first typing regression harness LANDED: tools/typing-verify.sh
+
+Permanent executable regression test for the composition write-path bug:
+`tools/typing-verify.sh` runs the deterministic nav+typing script
+(tools/k9-typing-script.txt — the cont.236 waitidle-based sequence),
+captures the window BEFORE killing the app (ordering matters — fixed),
+and asserts typed-text visibility via tools/typing-detect.py. Verified
+behavior on current main: 16/16 keystroke readbacks committed, detector
+finds 8 bright columns (threshold 20), exits 1 with "FAIL: field empty
+despite 16 committed keystrokes". When the write-path bug is fixed this
+exits 0 — the project's sharpest end-to-end correctness gate. Exit 2 =
+harness failure (no window / keys not dispatched), distinct from the
+product bug.
+
+## cont.253 — composition generation analysis refined: the 5-parallel-setContent pattern is consistent with Scaffold subcomposition slots, probably normal
+
+Re-examining the cont.249/250 generation evidence: the five parallel
+`setContent` calls per generation map exactly onto Scaffold's subcomposed
+slots (content/topBar/bottomBar/fab/snackbar via SubcomposeLayout), and
+nav transitions legitimately dispose+recreate them. The identical handles
+across generations are explainable by GC handle recycling. Assessment:
+the generation churn is probably NORMAL compose behavior, which refocuses
+the leaf on the narrow question — why the input session's mutation
+coroutines are parented (directly or transitively) into a scope forgotten
+during the transition even though the session is established after it.
+Two candidate mechanisms, in order of plausibility: (1) coroutine-context/
+job mis-parenting in dex execution of kotlinx.coroutines machinery — the
+mutation coroutine inherits a Job captured through the input-connection/
+session creation chain that belongs to the pre-transition composition
+context; (2) slot-table reuse failure specifically for the text-field
+subtree despite general remember correctness (navigation state demonstrably
+survives — cont.257 — so wholesale remember failure is unlikely).
+Discriminating probe (queued): trace the Job object lineage — the parent
+job of the MutatorMutex mutation continuations vs the job of the live
+composition coroutine scope.
+
+## cont.254 — binding-time hypothesis REFUTED: dwell BEFORE the focus tap does not help either
+
+Experiment: deterministic script reordered (/tmp/k9det5.txt) — navigate,
+waitidle 1500, then a 15s dwell BEFORE the focus tap at (204,457), then
+type. If the session were binding to a still-animating transition-remnant
+composition, settling first would bind it to the stable final composition.
+Result: identical failure — 16/16 readbacks, churn per connection
+generation (conn h55814 "o"→"om" then reset), detector 8 columns, field
+empty. Combined with cont.251 (dwell after tap), both timing orderings are
+refuted: the forgotten-scope parentage of input-session mutations is NOT a
+transition-timing artifact. The evidence now points at coroutine-context
+mis-parenting in the dex execution of the session machinery itself — the
+mutation continuation captures a job that belongs to a scope compose
+correctly forgot, meaning the capture path (input connection → session →
+mutation) threads a stale/wrong coroutine context in ovelo's execution.
+
+## cont.255 — DECISIVE discrimination: the text field composable is ALIVE throughout typing — slot-reuse destruction of the field is refuted; the leaf is coroutine scope mis-parentage/cancellation propagation in the session machinery
+
+Joint trace (updateState + forgetting + keystrokes interleaved): pattern
+from the first keystroke is `FFKUKUKUUKUUKUKUUKUKUUKUUKUKUUKUKUUKUUKUKUU`
+— after the two pre-typing forgets, EVERY keystroke is followed by 1-2
+`PlatformTextInputService.updateState` calls (25 during 16 keystrokes vs
+1 before typing). updateState is pushed BY the field composable on each
+recomposition — the field's composition group is alive and recomposing
+correctly through the entire typing window while its mutations die in a
+forgotten scope. Therefore: (a) slot-table reuse for the field subtree
+works — wholesale composition destruction theories are dead; (b) the
+forgotten scope the mutations inherit is captured inside the input-session
+machinery itself — systematic (timing-independent, cont.251/254) coroutine
+context/job mis-parentage or broken cancellation propagation in ovelo's
+dex execution of kotlinx.coroutines. This is the single sharpest leaf for
+both major compose victims: tasks.org's JobCancellationException ×62
+during boot (cont.248) is consistent with the same cancellation-propagation
+defect. Next probe: JobSupport addChild/cancelImpl/childCancelled tracing
+to determine whether the session job is a genuine child of the forgotten
+scope (correct cancel of wrong parentage) or an unrelated job hit by
+over-propagating cancellation (broken child links).
+
+## cont.256 — JobSupport trace: ZERO cancellation machinery runs during typing — the mutations are launched into an already-dead job context
+
+JobSupport-filtered trace (cancelImpl/notifyCancelling/childCancelled
+interleaved with keystrokes): before typing 52× cancelImpl, 29×
+notifyCancelling, 52× childCancelled (all transition-driven); during
+typing: ZERO of each — the pattern is `XXX` then 16 bare keystrokes.
+The ForgottenCoroutineScopeExceptions thrown during typing are therefore
+NOT fresh cancellations: the mutation coroutines are created in (or resume
+into) a coroutine context whose Job was cancelled during the transition
+teardown and die immediately on first suspension/resumption check. The
+question is now purely architectural: why does the input-session mutation
+path — established AFTER the transition (cont.250: establish at line 174,
+post-burst) — execute in a context parented to a job cancelled in the
+transition. Two discriminated candidates (cont.255): wrong parentage at
+capture time vs over-propagating cancellation. The probe that decides:
+inspect the mutation continuation's context Job handle vs the forgotten
+scopes' job handles (needs dex object field readout instrumentation —
+read the `context`/`parentContext` field chain of MutatorMutex$mutate$2
+instances and the job field of RememberedCoroutineScope instances).
+
+## cont.257 — verification state checkpoint
+
+dexrt 274/274, framework 26/26, canonical sweep byte-exact on all three
+pinned apps (K-9 525733745ceb0fee9fc31a9949153b94, sudoku
+3e5505db02f6d0aa9e3719244031b39e, calculator 0dcd863582459fe8135cb34a9169532d).
+tools/typing-verify.sh is the failing-first gate for the write-path bug
+(cont.252): currently exits 1 with 16/16 committed keystrokes.
