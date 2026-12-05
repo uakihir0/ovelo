@@ -9846,3 +9846,51 @@ script. DECISIVE object-level facts, exact handles from /tmp/k9lin2.log:
 NEXT (probe already running): broad trace of foundation/text/input
 internals during commitText to find where the edit-application chain
 stops — the exact last living frame of the write path.
+
+## cont.268 — ROOT CAUSE ARCHITECTURE EXPOSÉ: the input session's edit-application wiring lives inside the node-scope coroutine that the establishment recomposition kills
+
+Static disassembly (androguard, K-9 classes.dex) combined with the
+dynamic evidence chain. The exact mechanism, all pieces cross-verified:
+
+1. commitText chain (dynamic, /tmp/k9deep.log): NullableInputConnection
+   WrapperApi21.commitText → RecordingInputConnection.commitText →
+   addEditCommandWithBatch → endBatchEditInternal → two highlight-range
+   setters on LegacyTextFieldState — then the chain ends. EditProcessor
+   never fires; no composition-state write method ever executes.
+2. endBatchEditInternal (disassembly): batches ops, then invokes
+   `eventCallback.this$0 (LegacyTextInputMethodRequest).onEditCommand`
+   — the request's mutable callback field.
+3. THE WIRING IS COROUTINE-DEPENDENT (androidx source +
+   disassembly): LegacyTextInputMethodRequest's onEditCommand DEFAULTS
+   to a stateless no-op (constructor assigns a discriminant-1 merged
+   synthetic; the List-handling body of that synthetic is check-cast +
+   return Unit). The REAL implementation arrives via the adapter's
+   startInput → `node.coroutineScope.launch(UNDISPATCHED)` — the
+   initialization lambda carrying the real callback runs INSIDE a
+   coroutine launched on the modifier node's coroutine scope.
+4. THE CONNECTION TO THE ORPHANED SCOPE: the modifier node's coroutine
+   scope is exactly the RememberedCoroutineScope machinery that the
+   establishment-triggered recomposition forgets 100% deterministically
+   (cont.263/264). cancelIfCreated fires on it immediately before the
+   first keystroke. Everything the session establishment was supposed
+   to wire or keep driving dies with that job — the edit application
+   either never got installed or the machinery keeping it alive is
+   cancelled, leaving the no-op default to silently discard every edit.
+5. This explains the complete observed phenotype with no remaining
+   loose ends: recording works (local to the connection — the readback
+   illusion, cont.267), application never runs (no EditProcessor, no
+   state write), no exceptions (cancellation is silent), restartInput
+   churn every ~2 keys (compose's session state machine never converges
+   because edits never land), and the timing-independence of it all
+   (the orphaning is structural, not a race).
+OPEN SUB-QUESTIONS, ordered: (a) does the real onEditCommand ever get
+   installed before the cancellation — i.e., is the failure in the
+   assignment itself or in the session machinery that must keep
+   driving afterwards (the probe running now reads the request's
+   onEditCommand field identity at commitText time); (b) why exactly
+   the establishment recomposition forgets the node's scope — the
+   composer-fidelity leaf, which is the actual fix target. Note the
+   sharp architectural implication: even a perfect composer would fix
+   this; conversely NO amount of input-path patching can work around a
+   dead session scope — the fix must be in the scope survival or in
+   the dex coroutine cancellation machinery fidelity.
