@@ -2415,6 +2415,7 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
     }
     let ui2 = ui.clone();
     let mut dex_frame = 0u32;
+    let mut last_layout_pass = std::time::Instant::now();
     let mut dex_grab = false;
     let mut focus_sent_for: Option<u32> = None;
     // Some androidx DrawerLayout versions animate close through dex code
@@ -2806,11 +2807,21 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                 // media playback without touching the view tree; treating
                 // their progress as a layout change re-ran the recursive
                 // interpreter measure pass on every tick.
-                if vm.view_gen != vm.layout_gen_done.get()
+                // Rate-limit mutation-triggered passes: during bulk
+                // view mutation (keepassdx parse progress updates bump
+                // view_gen continuously) the pass otherwise runs every
+                // tick — each pass re-measures the whole tree through
+                // the dex interpreter, starving the main thread so
+                // parked worker threads never see their completions
+                // drained. 30fps layout latency is imperceptible; the
+                // generation check still guarantees eventual passes.
+                let layout_due = last_layout_pass.elapsed().as_millis() >= 33;
+                if (vm.view_gen != vm.layout_gen_done.get() && layout_due)
                     || vm.scroll_animation_active()
                     || dex_frame.is_multiple_of(600)
                     || (cli_dbg_flag("OVELO_RVDBG") && dex_frame.is_multiple_of(120))
                 {
+                    last_layout_pass = std::time::Instant::now();
                     // Run adapter containers' layout pass OUTSIDE the ui
                     // borrow — guest code re-enters bridged view methods.
                     // The dex measure/layout pass must run in the window's
