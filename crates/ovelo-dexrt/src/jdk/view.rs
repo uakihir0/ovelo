@@ -1798,15 +1798,11 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
             };
         }
     }
-    let text_size = match pseudo_get(vm, h, P_TSIZE) {
-        Some(V::F32(f)) => Some(f),
-        Some(V::I32(b)) => Some(f32::from_bits(b as u32)),
-        _ => attr_find(vm, h, "textSize").and_then(|v| match v {
-            V::F32(f) => Some(f),
-            V::I32(id) if id > 0 => vm.apk_res.as_ref().and_then(|r| r.dimen(id as u32)),
-            _ => None,
-        }),
-    };
+    // Carry the fully-resolved size — the same chain measurement uses,
+    // including textAppearance fallbacks and the 56px default — or views
+    // without an explicit size render at the widget's tiny intrinsic
+    // default while measuring at the correct one.
+    let text_size = Some(view_text_size(vm, h));
     let effective_theme = effective_theme_for_view(vm, h);
     let text_color = match pseudo_get(vm, h, P_TCOLOR) {
         // P_TCOLOR only carries setTextColor args — packed ARGB.
@@ -6007,12 +6003,13 @@ pub(crate) fn call(
             } else {
                 2
             };
-            // TypedValue units: 0=px raw, 1=dp, 2=sp — xhdpi density 2.0
-            // (supersampled surface; see ovelo_host::SS).
+            // TypedValue units: 0=px raw, 1=dp, 2=sp — the supersampled
+            // surface carries physical pixels at density 4.0 (see
+            // ovelo_host::SS); sp/dp scale to that density.
             let scale = match unit {
                 0 => 1.0,
-                1 | 2 => 2.0,
-                _ => 2.0,
+                1 | 2 => 4.0,
+                _ => 4.0,
             };
             pseudo_set(vm, this, P_TSIZE, V::F32(size * scale));
             mark_layout_requested(vm, this);
@@ -11053,7 +11050,7 @@ fn style_dimen_px(vm: &Vm, ev: &ovelo_apk::arsc::EntryValue) -> Option<f32> {
     }
 }
 
-fn view_text_size(vm: &mut Vm, this: u32) -> f32 {
+fn view_text_size(vm: &Vm, this: u32) -> f32 {
     match pseudo_get(vm, this, P_TSIZE) {
         Some(V::F32(f)) => Some(f),
         Some(V::I32(b)) => Some(f32::from_bits(b as u32)),

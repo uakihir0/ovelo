@@ -1727,11 +1727,16 @@ impl GuestUi {
                 let this = ref_arg(a, 0)?;
                 // A float literal arrives as V::I32 (const loads the
                 // bit pattern); a computed float is V::F32.
-                let size = match a.get(1) {
+                let raw = match a.get(1) {
                     Some(V::F32(s)) => *s,
                     Some(V::I32(b)) => f32::from_bits(*b as u32),
                     _ => return Err(crate::err("guest.arg.type")),
                 };
+                // AOSP `setTextSize(float)` interprets the value as sp:
+                // scale by the supersampled surface density (4.0, see
+                // ovelo_host::SS) or every programmatic text size renders
+                // at a quarter of its intended extent.
+                let size = raw * 4.0;
                 ovelo_dexrt::pseudo_set(vm, this, ovelo_dexrt::P_TSIZE, V::F32(size));
                 let Some(rc) = ui.views.get(&this).cloned() else {
                     ovelo_dexrt::mark_layout_requested(vm, this);
