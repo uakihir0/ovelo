@@ -7672,3 +7672,15 @@ interning, allocation-free cache keys in find_method_by_sig which
 currently allocates three Strings per call even on hits) is scoped but
 diminishing; the structural remainder is the AOT program from
 cont.173.
+
+## cont.178 — unthrottled input starvation resolved by the memoization win
+
+End-to-end payoff measurement: the K-9 focus ladder script (5 touch
+pairs) driven WITHOUT OVELO_FRAME_DELAY throttling — the configuration
+that previously starved input events under the frame-cost pathology —
+now dispatches all 10/10 touch events with their dex-side handling
+returning, within the 42s window. The frame-cost reduction
+(391ms→170ms mean doFrame wall, cont.177) leaves the main loop with
+enough headroom to drain the input queue between frames. Note this is
+a single run (memory rule) but the mechanism is structural: frame cost
+halved while the input-drain cadence is unchanged.
