@@ -7713,6 +7713,51 @@ pub(crate) fn locale_tag(vm: &Vm, h: u32) -> String {
     s(vm, h).unwrap_or_else(|| "en-US".into())
 }
 
+fn locale_java_string(tag: &str) -> String {
+    let parts: Vec<&str> = tag.split(['-', '_']).filter(|p| !p.is_empty()).collect();
+    let language = parts.first().map(|p| p.to_ascii_lowercase()).unwrap_or_default();
+    let mut idx = 1;
+    let script = parts
+        .get(idx)
+        .filter(|p| p.len() == 4 && p.chars().all(|c| c.is_ascii_alphabetic()))
+        .map(|p| {
+            idx += 1;
+            let mut chars = p.chars();
+            let first = chars.next().unwrap_or_default().to_ascii_uppercase();
+            format!("{}{}", first, chars.as_str().to_ascii_lowercase())
+        })
+        .unwrap_or_default();
+    let region = parts
+        .get(idx)
+        .filter(|p| {
+            (p.len() == 2 && p.chars().all(|c| c.is_ascii_alphabetic()))
+                || (p.len() == 3 && p.chars().all(|c| c.is_ascii_digit()))
+        })
+        .map(|p| {
+            idx += 1;
+            p.to_ascii_uppercase()
+        })
+        .unwrap_or_default();
+    let variant = parts[idx..].join("_");
+    if language.is_empty() && region.is_empty() {
+        return String::new();
+    }
+    let mut out = language;
+    if !region.is_empty() || !variant.is_empty() || !script.is_empty() {
+        out.push('_');
+        out.push_str(&region);
+    }
+    if !variant.is_empty() {
+        out.push('_');
+        out.push_str(&variant);
+    }
+    if !script.is_empty() {
+        out.push_str("_#");
+        out.push_str(&script);
+    }
+    out
+}
+
 fn locale_piece(tag: &str, want_script: bool) -> String {
     let parts: Vec<&str> = tag.split(['-', '_']).filter(|p| !p.is_empty()).collect();
     if want_script {
@@ -7822,13 +7867,20 @@ fn misc_fmt(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
                     .unwrap_or("");
                 Some(jstr(vm, part))
             }
-            "toString" | "toLanguageTag" | "getDisplayName" | "getDisplayLanguage"
-            | "getDisplayCountry" => {
+            "toString" => {
                 let h = match args[0] {
                     V::Ref(h) => h,
                     _ => 0,
                 };
-                let t = locale_tag(vm, h);
+                let t = locale_java_string(&locale_tag(vm, h));
+                Some(jstr(vm, &t))
+            }
+            "toLanguageTag" | "getDisplayName" | "getDisplayLanguage" | "getDisplayCountry" => {
+                let h = match args[0] {
+                    V::Ref(h) => h,
+                    _ => 0,
+                };
+                let t = locale_tag(vm, h).replace('_', "-");
                 Some(jstr(vm, &t))
             }
             "getAvailableLocales" | "getISOCountries" | "getISOLanguages" => {
@@ -13264,4 +13316,71 @@ mod sdf_tests {
         }
     }
 
+}
+
+
+#[cfg(test)]
+mod locale_tests {
+    use super::*;
+
+    fn test_vm() -> Vm {
+        let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    fn locale_call(vm: &mut Vm, locale: V, name: &str) -> String {
+        match call(vm, "Ljava/util/Locale;", name, "()Ljava/lang/String;", &[locale]) {
+            Ok(Some(Some(v))) => sv(vm, v).unwrap_or_default(),
+            _ => panic!("{name} unresolved"),
+        }
+    }
+
+    #[test]
+    fn locale_to_string_uses_java_form_and_language_tag_uses_bcp47() {
+        let mut vm = test_vm();
+        let us = host(
+            &mut vm,
+            "Ljava/util/Locale;",
+            HostState::StrBuf("en-US".into()),
+        );
+        assert_eq!(locale_call(&mut vm, us, "toString"), "en_US");
+        assert_eq!(locale_call(&mut vm, us, "toLanguageTag"), "en-US");
+
+        let zh = host(
+            &mut vm,
+            "Ljava/util/Locale;",
+            HostState::StrBuf("zh-Hant-TW".into()),
+        );
+        assert_eq!(locale_call(&mut vm, zh, "toString"), "zh_TW_#Hant");
+        assert_eq!(locale_call(&mut vm, zh, "toLanguageTag"), "zh-Hant-TW");
+    }
+
+    #[test]
+    fn locale_constructor_variant_round_trips_in_java_form() {
+        let mut vm = test_vm();
+        let locale = vm.alloc_host("Ljava/util/Locale;", HostState::Empty);
+        let en = jstr(&mut vm, "en");
+        let us = jstr(&mut vm, "US");
+        let win = jstr(&mut vm, "WIN");
+        let _ = call(
+            &mut vm,
+            "Ljava/util/Locale;",
+            "<init>",
+            "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V",
+            &[V::Ref(locale), en, us, win],
+        );
+        assert_eq!(locale_call(&mut vm, V::Ref(locale), "toString"), "en_US_WIN");
+        assert_eq!(
+            locale_call(&mut vm, V::Ref(locale), "toLanguageTag"),
+            "en-US-WIN"
+        );
+    }
 }
