@@ -680,6 +680,11 @@ pub struct Vm {
     /// changes visible through those references without re-recording
     /// the parent.
     pub(crate) display_list_gen: u64,
+    /// `view_gen` value the last popup/dialog frame sweep started from.
+    /// `u64::MAX` until the first sweep so it always runs once.
+    popup_frame_scan_gen: u64,
+    /// Order-sensitive fingerprint of `view_roots` at that sweep.
+    popup_frame_scan_roots: u64,
     /// `view_gen` value the last driven layout walk ran against —
     /// `u64::MAX` until the first pass so it always runs once.
     pub layout_gen_done: std::cell::Cell<u64>,
@@ -1583,6 +1588,8 @@ impl Vm {
             view_gen: 0,
             draw_gen: 0,
             display_list_gen: 0,
+            popup_frame_scan_gen: u64::MAX,
+            popup_frame_scan_roots: 0,
             layout_gen_done: std::cell::Cell::new(u64::MAX),
             gc_mark: 65_536,
             class_mirrors: HashMap::new(),
@@ -1938,8 +1945,6 @@ impl Vm {
             _ => None,
         }
     }
-
-    /// Runtime class descriptor for any heap object handle (debug use).
 
     /// Debug: for a kotlinx DispatchedContinuation runnable, the class
     /// and handle of the continuation machine it wraps (the state
@@ -4856,7 +4861,30 @@ impl Vm {
     /// sweep each refresh tick gives eventual consistency; it no-ops on
     /// nodes the proper layout machinery already framed.
     pub fn sweep_popup_frames(&mut self) {
+        fn roots_fp(roots: &[u32]) -> u64 {
+            let mut fp = roots.len() as u64;
+            for h in roots {
+                fp = fp.rotate_left(7) ^ (*h as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+            }
+            fp
+        }
+
+        // The rescue scan recursively walks every popup root and clones
+        // child lists as it goes. On a settled screen nothing it consumes
+        // has changed, so key the scan off the view mutation generation
+        // plus the root list itself instead of paying that walk per tick.
+        // Frame fixes made BY the scan bump view_gen; storing the pre-scan
+        // generation therefore permits exactly one settling rescan, after
+        // which an unchanged scan leaves the key current and steady-state
+        // frames skip the walk entirely.
+        if self.popup_frame_scan_gen == self.view_gen
+            && self.popup_frame_scan_roots == roots_fp(&self.view_roots)
+        {
+            return;
+        }
         jdk::view::attach_pending_dialog_roots(self);
+        let scan_gen = self.view_gen;
+        let scan_roots = roots_fp(&self.view_roots);
         let roots = self.view_roots.clone();
         let mut changed = false;
         for r in roots {
@@ -4864,6 +4892,8 @@ impl Vm {
                 changed = true;
             }
         }
+        self.popup_frame_scan_gen = scan_gen;
+        self.popup_frame_scan_roots = scan_roots;
         // frame_set is gen-silent: without this bump the materializer's
         // short-circuit never re-scans after the sweep fills frames, and
         // the dialog only appears several seconds later when some
@@ -10702,7 +10732,7 @@ impl Vm {
                         self.describe_field(gi(ins.idx.unwrap_or(0))),
                         h,
                         stored,
-                        txt.map(|t| format!(" \"{}\"", &t.chars().take(90).collect::<String>())).unwrap_or_default(),
+                        txt.map(|t| format!(" \"{}\"", t.chars().take(90).collect::<String>())).unwrap_or_default(),
                         self.describe_method(fr.loc.midx)
                     );
                 }
@@ -10748,7 +10778,7 @@ impl Vm {
                         self.describe_field(gi(ins.idx.unwrap_or(0))),
                         h,
                         r(0).ok(),
-                        txt.map(|t| format!(" \"{}\"", &t.chars().take(90).collect::<String>())).unwrap_or_default(),
+                        txt.map(|t| format!(" \"{}\"", t.chars().take(90).collect::<String>())).unwrap_or_default(),
                         self.describe_method(fr.loc.midx)
                     );
                 }
@@ -11454,6 +11484,8 @@ mod tests {
         let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
         let parent = vm.alloc_instance_raw("Landroid/view/View;").unwrap();
         let child = vm.alloc_instance_raw("Landroid/view/View;").unwrap();
+        jdk::pseudo_set(&mut vm, parent, jdk::view::P_IS_VIEW, V::I32(1));
+        jdk::pseudo_set(&mut vm, child, jdk::view::P_IS_VIEW, V::I32(1));
         jdk::view::build_unframed_pair(&mut vm, parent, child);
         vm.view_roots.push(parent);
 
@@ -11468,6 +11500,19 @@ mod tests {
         assert_eq!(
             vm.draw_gen, settled,
             "idempotent sweep must not bump — steady state stays quiet"
+        );
+        vm.sweep_popup_frames();
+        assert_eq!(
+            vm.draw_gen, settled,
+            "settled sweep must stay generation-gated rather than rescanning every tick"
+        );
+
+        jdk::view::frame_set(&mut vm, child, 0, 0, 0, 0);
+        vm.sweep_popup_frames();
+        let right = jdk::view::dex_view_frame(&vm, child).map(|f| f.2).unwrap_or(0);
+        assert_eq!(
+            right, 200,
+            "a view mutation must re-arm the rescue sweep"
         );
     }
 

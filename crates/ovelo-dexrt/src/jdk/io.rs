@@ -12777,6 +12777,7 @@ mod sdf_tests {
         }
     }
 
+    #[test]
     fn charbuffer_wrap_encodes_the_backing_chars() {
         let c = ovelo_dex::testdex::C {
             ext: false,

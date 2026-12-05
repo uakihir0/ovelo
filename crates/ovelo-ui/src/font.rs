@@ -11,6 +11,36 @@ fn err(cause: &str, detail: impl std::fmt::Display) -> OveloError {
     OveloError::new(ErrorCategory::ServiceMissing, Phase::Ui, cause).with_detail(detail.to_string())
 }
 
+enum FontBytes {
+    Owned(Vec<u8>),
+    Mapped(memmap2::Mmap),
+}
+
+impl FontBytes {
+    fn as_slice(&self) -> &[u8] {
+        match self {
+            Self::Owned(bytes) => bytes,
+            Self::Mapped(map) => map,
+        }
+    }
+}
+
+fn shared_file_bytes(path: &std::path::Path) -> Option<std::sync::Arc<FontBytes>> {
+    let file = std::fs::File::open(path).ok()?;
+    if file.metadata().ok()?.len() == 0 {
+        return None;
+    }
+    if path.starts_with("/System/Library/Fonts") {
+        #[allow(unsafe_code)]
+        if let Ok(map) = unsafe { memmap2::Mmap::map(&file) } {
+            return Some(std::sync::Arc::new(FontBytes::Mapped(map)));
+        }
+    }
+    std::fs::read(path)
+        .ok()
+        .map(|bytes| std::sync::Arc::new(FontBytes::Owned(bytes)))
+}
+
 /// One font's metric/shaping interface, in output pixels.
 pub trait GlyphSource {
     /// Font family name for diagnostics.
@@ -77,10 +107,10 @@ pub struct GlyphBmp {
     pub cov: Vec<u8>,
 }
 
-/// A TTF/OTF face kept as owned bytes; `ttf_parser::Face` is rebuilt per call
-/// (cheap table lookup, no self-referential struct needed).
+/// A TTF/OTF face backed by shared file bytes; `ttf_parser::Face` is rebuilt
+/// per call (cheap table lookup, no self-referential struct needed).
 pub struct TtfFont {
-    bytes: std::sync::Arc<Vec<u8>>,
+    bytes: std::sync::Arc<FontBytes>,
     name: String,
     /// Rasterizer face (fontdue) — built lazily on first use: fontdue
     /// eagerly parses every glyph outline at construction, which
@@ -99,15 +129,18 @@ impl TtfFont {
 
     /// Parse face `index` of a font file or TrueType collection.
     pub fn from_bytes_at(bytes: &[u8], index: u32) -> Result<Self> {
-        Self::from_arc(std::sync::Arc::new(bytes.to_vec()), index)
+        Self::from_arc(
+            std::sync::Arc::new(FontBytes::Owned(bytes.to_vec())),
+            index,
+        )
     }
 
     /// Same as [`Self::from_bytes_at`] but shares the file bytes
     /// between faces — a `.ttc` registered per-face otherwise carries
     /// one full copy of the collection each.
-    fn from_arc(bytes: std::sync::Arc<Vec<u8>>, index: u32) -> Result<Self> {
+    fn from_arc(bytes: std::sync::Arc<FontBytes>, index: u32) -> Result<Self> {
         let face =
-            ttf_parser::Face::parse(&bytes[..], index).map_err(|e| err("ui.font.parse", e))?;
+            ttf_parser::Face::parse(bytes.as_slice(), index).map_err(|e| err("ui.font.parse", e))?;
         if face.is_variable() {
             // Variable fonts need instance pinning for deterministic layout;
             // reject until pinning is implemented.
@@ -139,7 +172,7 @@ impl TtfFont {
         self.fd
             .get_or_init(|| {
                 fontdue::Font::from_bytes(
-                    &self.bytes[..],
+                    self.bytes.as_slice(),
                     fontdue::FontSettings {
                         scale: 100.0,
                         collection_index: self.index,
@@ -153,7 +186,8 @@ impl TtfFont {
 
     fn face(&self) -> ttf_parser::Face<'_> {
         // Invariant: bytes were parse-checked in from_bytes_at.
-        ttf_parser::Face::parse(&self.bytes, self.index).expect("font parsed at registration")
+        ttf_parser::Face::parse(self.bytes.as_slice(), self.index)
+            .expect("font parsed at registration")
     }
 
     /// Shape `text` with rustybuzz; returns per-cluster advances in px.
@@ -161,7 +195,7 @@ impl TtfFont {
     pub fn shape(&self, text: &str, size_px: f32) -> Vec<(usize, f32)> {
         let upm = self.face().units_per_em() as f32;
         let scale = size_px / upm;
-        let rb_face = rustybuzz::Face::from_slice(&self.bytes, self.index)
+        let rb_face = rustybuzz::Face::from_slice(self.bytes.as_slice(), self.index)
             .expect("font parsed at registration");
         let mut buf = rustybuzz::UnicodeBuffer::new();
         buf.push_str(text);
@@ -217,7 +251,7 @@ impl GlyphSource for TtfFont {
         let fd = self.fd()?;
         let upm = self.face().units_per_em() as f32;
         let scale = size_px / upm;
-        let rb_face = rustybuzz::Face::from_slice(&self.bytes, self.index)
+        let rb_face = rustybuzz::Face::from_slice(self.bytes.as_slice(), self.index)
             .expect("font parsed at registration");
         let mut buf = rustybuzz::UnicodeBuffer::new();
         buf.push_str(text);
@@ -311,14 +345,13 @@ impl FontSet {
     /// Load one font file, registering every face of a collection.
     /// Missing/unparseable files are skipped like directory entries.
     pub fn load_file(&mut self, path: &str) -> usize {
-        let Ok(bytes) = std::fs::read(path) else {
+        let Some(bytes) = shared_file_bytes(std::path::Path::new(path)) else {
             return 0;
         };
-        let faces = ttf_parser::fonts_in_collection(&bytes).unwrap_or(1).max(1);
-        let shared = std::sync::Arc::new(bytes);
+        let faces = ttf_parser::fonts_in_collection(bytes.as_slice()).unwrap_or(1).max(1);
         let mut n = 0;
         for i in 0..faces {
-            if let Ok(f) = TtfFont::from_arc(shared.clone(), i) {
+            if let Ok(f) = TtfFont::from_arc(bytes.clone(), i) {
                 if f.name.starts_with('.') {
                     continue;
                 }
@@ -350,13 +383,12 @@ impl FontSet {
                 if !ok {
                     continue;
                 }
-                let Ok(bytes) = std::fs::read(&p) else {
+                let Some(bytes) = shared_file_bytes(&p) else {
                     continue;
                 };
-                let faces = ttf_parser::fonts_in_collection(&bytes).unwrap_or(1).max(1);
-                let shared = std::sync::Arc::new(bytes);
+                let faces = ttf_parser::fonts_in_collection(bytes.as_slice()).unwrap_or(1).max(1);
                 for i in 0..faces {
-                    if let Ok(f) = TtfFont::from_arc(shared.clone(), i) {
+                    if let Ok(f) = TtfFont::from_arc(bytes.clone(), i) {
                         // ".LastResort" (macOS placeholder font) claims
                         // coverage for every char and draws tofu boxes —
                         // never let it win the fallback race.
@@ -786,6 +818,20 @@ impl FontSet {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn load_file_registers_faces_from_disk() {
+        let path = std::env::temp_dir().join(format!(
+            "ovelo-font-load-{}-{}.ttf",
+            std::process::id(),
+            std::thread::current().name().unwrap_or("test")
+        ));
+        std::fs::write(&path, include_bytes!("../tests/geneva.ttf")).expect("write font");
+        let mut fonts = FontSet::new();
+        assert_eq!(fonts.load_file(path.to_str().expect("utf8 path")), 1);
+        assert!(fonts.advance('A', 16.0) > 0.0);
+        let _ = std::fs::remove_file(path);
+    }
 
     #[test]
     fn raster_skips_uncovered_chars_for_fallback() {
