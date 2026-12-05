@@ -2864,8 +2864,15 @@ pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, frame: u32, win_w: i32,
         // invalidation chain into the owner is broken in early-boot passes
         // (zero-content measure consumes the dirty flags), so force-drive
         // the measure while the owner still has a zero frame.
+        // Degenerate-in-both-dimensions frames (0x0 from never-measured
+        // or 1x1 from the transient-measure feedback loop — compat.md
+        // cont.157) both qualify: a compose owner at <=1px in both
+        // dimensions is never a genuine measurement.
         let compose_owner_zero = (info.desc.contains("AndroidComposeView") || info.desc.contains("androidx/compose/ui/platform/"))
-            && info.frame.map(|f| f.2 - f.0 == 0 || f.3 - f.1 == 0).unwrap_or(true);
+            && info.frame.map(|f| {
+                let (w, h) = (f.2 - f.0, f.3 - f.1);
+                w == 0 || h == 0 || (w <= 1 && h <= 1)
+            }).unwrap_or(true);
         // EXPERIMENT (env-gated): late-added interop subtrees (fragment
         // containers embedded in compose) never receive dex-side measure —
         // compose placement runs but nothing bridges frames into the

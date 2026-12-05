@@ -6935,3 +6935,32 @@ policy, or the `animateSize`/`SizeTransform` fraction), then fix the
 frame-progression defect that leaves this animation frozen while the
 sibling fraction animation completes — the delta between the two
 animation paths IS the fix target.
+
+## cont.159 — FIXED: K-9 post-navigation destination renders fully — the degenerate-frame feedback loop WAS the leaf
+
+The force-drive extension (compose-owner re-drive now fires for frames
+degenerate in both dimensions, and measure_drive_extent never feeds a
+1x1 frame back as the spec) heals the K-9 account-setup screen
+completely: "K-9 Mail" header, "Add Account" title, "Add an email
+account" filled button, "Sign in with Thundermail" outlined button,
+"What is Thundermail?" link — all rendered at full width post-tap
+(capture md5 beb525dc3c80dbfb4eecb283714b634b vs the blank
+940325c7e16a7184f6e21cdf3b55b770). The causal chain, final form: the
+navigation transition's early measure passes produce a transient
+degenerate frame on the ComposeView; before the fix that frame was both
+(a) invisible to the zero-frame re-drive scan (1x1 is not zero) and (b)
+fed back into every subsequent measure as the spec, so the degenerate
+measure was self-sustaining and the content could never recover even
+after the transition completed. With the loop broken the very next
+re-drive re-measures at the real extent and the settled destination
+composes into a correctly-sized surface. Every layer exonerated along
+the way (cont.148-158) is confirmed correct in the final state: the
+frame clock, the suspension/resumption machinery, the transition
+animation, the spec chain, and equality all work — the single defect
+was measure feedback. Regression coverage: the unit test in guest.rs
+(degenerate_one_pixel_frame_does_not_feed_back_into_measure_drive)
+plus the extended compose-owner drive condition; 26/26 framework and
+226/226 dexrt tests green; tasks.org canonical re-verified byte-exact
+post-fix. K-9 now renders BOTH its welcome and account-setup screens —
+the second full navigation flow verified end-to-end in the canonical
+set.
