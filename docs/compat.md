@@ -4879,3 +4879,32 @@ pin the app's compose version, decode exactly, identify which node in
 the chain first receives the degenerate constraint — that node's parent
 link is the precise fix site. All infrastructure for this probe is in
 place (MTRACE method filters + MTRACEA args).
+
+## cont.88 — frame-chain re-arm fixes the frozen navigation transition (edit screen renders)
+
+**Root cause chain (complete)**: tasks.org's row tap navigated correctly all
+along (TaskEditFragment RESUMED, content measured) but the navigation
+enter-transition is driven by the frame clock — and the choreographer
+frame-callback chain on this cooperative VM dies permanently the first time
+one re-post is missed (~t2s). Real hardware never stops vsync while the
+screen is on, so a dropped re-post is never fatal there. Frozen at its
+zero-size initial state, the transition never measured the interop content
+with real constraints: every ViewFactoryHolder/FragmentContainerView/
+EditText degenerated to zero width at escalating y offsets (cont.85).
+
+**Fix**: `Vm::rearm_dead_frame_chain` — when the chain is fully dead (nothing
+due, nothing pending) the most recent distinct frame-callback handles (ring
+of 8, evicted on removeCallbacks) are re-armed 16ms out, modelling the
+continuous hardware vsync. Single-handle re-arm (the earlier OVELO_FRAMEPULSE
+experiment) was run-to-run flaky: when the last post was a one-shot animation
+runnable the pulse never reached the compose frame clock.
+
+**Verified**: with the re-arm, the edit screen renders full-width — title
+field (72,67)-(344,163), due-date/repeat/priority rows all on-screen —
+24 nonzero vs 2 zero frames where previously every post-boot interop frame
+was zero-width. Exact constraint bit-decode recovered from the app's own
+dex (variable-precision mode-dependent packing): boot surface maxW=360
+maxH=640; the degenerate chain carried maxW=0/maxH=0.
+
+Regression test `dead_frame_chain_rearms_against_last_live_callback` (fails
+without the re-arm). 198/198 dexrt green.
