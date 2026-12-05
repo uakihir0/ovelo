@@ -8425,32 +8425,33 @@ fn notification_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option
                 if let Some(V::Ref(bh)) = args.first() {
                     pseudo_set(vm, *bh, P_TARGET, notification);
                 }
+            } else if class == "Landroid/app/Notification$Action$Builder;" {
+                // Both constructors end (…, CharSequence title,
+                // PendingIntent): loose-scan the trailing args for the
+                // first string ref; the pending intent sits at index 3.
+                if let Some(V::Ref(bh)) = args.first().copied() {
+                    for a in &args[1..] {
+                        if let V::Ref(h) = a {
+                            if vm.heap.str_val(*h).is_some() {
+                                pseudo_set(vm, bh, view::P_NOTIF_TITLE, *a);
+                                break;
+                            }
+                        }
+                    }
+                    if let Some(pi) = args
+                        .get(3)
+                        .copied()
+                        .filter(|v| matches!(v, V::Ref(h) if *h != 0))
+                    {
+                        pseudo_set(vm, bh, view::P_NOTIF_CONTENT_INTENT, pi);
+                    }
+                }
             }
+            // BigTextStyle init needs nothing — the style object is live.
             Some(None)
         }
         // Notification$Action$Builder: media notification buttons are
-        // built through it. The title is the visible piece — carry it
-        // onto the Action so addAction(Action) can enumerate it.
-        "<init>" if class == "Landroid/app/Notification$Action$Builder;" => {
-            // Both constructors end (…, CharSequence title, PendingIntent):
-            // loose-scan the trailing args for the first string ref.
-            if let Some(V::Ref(bh)) = args.first().copied() {
-                for a in &args[1..] {
-                    if let V::Ref(h) = a {
-                        if vm.heap.str_val(*h).is_some() {
-                            pseudo_set(vm, bh, view::P_NOTIF_TITLE, *a);
-                            break;
-                        }
-                    }
-                }
-                // The pending intent is the last non-string ref arg —
-                // store it so action taps can fire later.
-                if let Some(pi) = args.get(3).copied().filter(|v| matches!(v, V::Ref(h) if *h != 0)) {
-                    pseudo_set(vm, bh, view::P_NOTIF_CONTENT_INTENT, pi);
-                }
-            }
-            Some(None)
-        }
+        // built through it; init carries the title/PI in pseudo slots.
         "build" if class == "Landroid/app/Notification$Action$Builder;" => {
             let action = host(vm, "Landroid/app/Notification$Action;", HostState::Empty);
             if let (V::Ref(bh), V::Ref(ah)) = (args[0], action) {
@@ -8487,7 +8488,6 @@ fn notification_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option
             }
             Some(Some(args[0]))
         }
-        "<init>" if class == "Landroid/app/Notification$BigTextStyle;" => Some(None),
         // getNotification is the deprecated pre-API-16 spelling of
         // build() — legacy apps (GPS Locker) still call it.
         "build" | "getNotification" => {
@@ -15493,21 +15493,6 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
         ("Landroid/util/TypedValue;", "getComplexUnit") => {
             let data = args.first().copied().map(i32v).unwrap_or(0);
             Some(Some(V::I32((data >> 4) & 0xf)))
-        }
-        ("Landroid/util/TypedValue;", "complexToDimensionPixelSize")
-        | ("Landroid/util/TypedValue;", "complexToDimensionPixelOffset") => {
-            // (data, metrics) — unpack mantissa/unit and scale by the
-            // display density the way applyDimension does.
-            let data = args.first().copied().map(i32v).unwrap_or(0);
-            let mantissa = (data >> 8) & 0xffffff;
-            let unit = (data >> 4) & 0xf;
-            let scale = match unit {
-                1 => 1.0,  // dp — host models density 1
-                2 => 1.0,  // sp
-                0 => 1.0,  // px
-                _ => 1.0,
-            };
-            Some(Some(V::I32((mantissa as f32 * scale) as i32)))
         }
         ("Landroid/util/DisplayMetrics;", "scaledDensity") => Some(Some(V::F32(1.0))),
         ("Landroid/util/DisplayMetrics;", _) => None,
