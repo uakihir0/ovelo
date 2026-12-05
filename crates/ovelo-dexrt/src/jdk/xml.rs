@@ -1518,3 +1518,50 @@ pub(crate) fn pull_call(
         }),
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parse_text_xml_empty_elements_pair_start_end() {
+        let events = parse_text_xml("<A><B/><C></C><D>x</D></A>");
+        // self-closing and explicit-empty elements both emit Start+End
+        // pairs — the pairing isEmptyElementTag relies on.
+        let kinds: Vec<String> = events
+            .iter()
+            .map(|e| match e {
+                TextXmlEvent::Start(el) => format!("S({})", el.name),
+                TextXmlEvent::End(el) => format!("E({})", el.name),
+                TextXmlEvent::Text(t) => format!("T({t})"),
+                TextXmlEvent::StartDocument => "SD".into(),
+                TextXmlEvent::EndDocument => "ED".into(),
+                _ => "other".into(),
+            })
+            .collect();
+        let seq = kinds.join(" ");
+        assert!(seq.contains("S(B) E(B)"), "self-closing pairs: {seq}");
+        assert!(seq.contains("S(C) E(C)"), "explicit-empty pairs: {seq}");
+        assert!(seq.contains("S(D) T(x) E(D)"), "text element: {seq}");
+        assert!(kinds.last().map(|k| k == "ED").unwrap_or(false));
+    }
+
+    #[test]
+    fn parse_text_xml_nested_group_structure() {
+        // KDBX-like nesting: Group inside Group with empty elements.
+        let xml = "<Root><Group><Name>Root</Name><Entry><String><Key>Title</Key><Value>x</Value></String><AutoType><Enabled>True</Enabled><DefaultSequence/></AutoType></Entry><Group><Name>Work</Name></Group></Group></Root>";
+        let events = parse_text_xml(xml);
+        let starts: Vec<&str> = events
+            .iter()
+            .filter_map(|e| match e {
+                TextXmlEvent::Start(el) => Some(el.name.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(starts.iter().filter(|n| **n == "Group").count(), 2);
+        // every start is balanced by an end before EndDocument
+        let scount = events.iter().filter(|e| matches!(e, TextXmlEvent::Start(_))).count();
+        let ecount = events.iter().filter(|e| matches!(e, TextXmlEvent::End(_))).count();
+        assert_eq!(scount, ecount, "balanced start/end");
+    }
+}
