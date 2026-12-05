@@ -24,6 +24,9 @@ const P_MENU_INFLATER: u32 = u32::MAX - 504;
 
 // Pseudo keys for view-tree state (see mod.rs for the other P_* slots).
 pub(crate) const P_VIEW_ID: u32 = u32::MAX - 7;
+
+pub(crate) const P_SCALEX: u32 = u32::MAX - 1890;
+pub(crate) const P_SCALEY: u32 = u32::MAX - 1891;
 const P_CHILDREN: u32 = u32::MAX - 8;
 pub(crate) const P_PARENT: u32 = u32::MAX - 9;
 const P_TAG: u32 = u32::MAX - 10;
@@ -6916,6 +6919,62 @@ pub(crate) fn call(
         }
         "getLeft" => Some(Some(V::I32(pint(vm, this, P_LEFT)))),
         "getTop" => Some(Some(V::I32(pint(vm, this, P_TOP)))),
+        "getMatrix" => {
+            // Compose reads this to convert composable coordinates into
+            // window coordinates when positioning popups/menus — an
+            // unimplemented stub collapsed every anchor to the origin
+            // and clustered overlays at the top-left. The matrix is the
+            // view's own transform (scale about pivot, then translation);
+            // positions in the parent do NOT belong here.
+            let sx = f64v(pseudo_get(vm, this, P_SCALEX).unwrap_or(V::F32(1.0))) as f32;
+            let sy = f64v(pseudo_get(vm, this, P_SCALEY).unwrap_or(V::F32(1.0))) as f32;
+            let tx = f64v(pseudo_get(vm, this, P_TRANSX).unwrap_or(V::F32(0.0))) as f32;
+            let ty = f64v(pseudo_get(vm, this, P_TRANSY).unwrap_or(V::F32(0.0))) as f32;
+            let m = crate::jdk::gfx::host_matrix(vm);
+            if let V::Ref(mh) = m {
+                crate::jdk::gfx::mat_write(vm, mh, [sx, 0.0, tx, 0.0, sy, ty]);
+            }
+            if crate::dbg_flag("OVELO_POPDBG") {
+                eprintln!("[popdbg] getMatrix h{this} sx={sx} tx={tx}");
+            }
+            Some(Some(m))
+        }
+        "getLocationOnScreen" | "getLocationInWindow" => {
+            // Compose positions popups, tooltips and dropdown menus from
+            // the anchor's window coordinates — without these the array
+            // stays {0,0} and every overlay clusters at the top-left.
+            // Walk the parent chain accumulating frame offsets minus
+            // scroll, exactly as View does up to the root. (No window
+            // offset exists in ovelo — the surface IS the window — so
+            // both methods compute the same value.)
+            let mut x = 0i32;
+            let mut y = 0i32;
+            let mut cur = this;
+            let mut hops = 0;
+            while cur != 0 && hops < 200 {
+                x += pint(vm, cur, P_LEFT) - pint(vm, cur, P_SCROLL_X);
+                y += pint(vm, cur, P_TOP) - pint(vm, cur, P_SCROLL_Y);
+                hops += 1;
+                match pseudo_get(vm, cur, P_PARENT) {
+                    Some(V::Ref(p)) if p != 0 && p != cur => cur = p,
+                    _ => break,
+                }
+            }
+            if let Some(V::Ref(arr)) = args.get(1).copied() {
+                if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(arr) {
+                    if !data.is_empty() {
+                        data[0] = V::I32(x);
+                    }
+                    if data.len() > 1 {
+                        data[1] = V::I32(y);
+                    }
+                }
+            }
+            if crate::dbg_flag("OVELO_POPDBG") {
+                eprintln!("[popdbg] {name} h{this} -> ({x},{y})");
+            }
+            Some(None)
+        }
         "getRight" => Some(Some(V::I32(pint(vm, this, P_RIGHT)))),
         "getBottom" => Some(Some(V::I32(pint(vm, this, P_BOTTOM)))),
         "setLeft" => {

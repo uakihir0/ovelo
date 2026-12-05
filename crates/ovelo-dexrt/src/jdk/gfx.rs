@@ -2999,7 +2999,7 @@ fn mat_read(vm: &Vm, h: u32) -> [f32; 6] {
     m
 }
 
-fn mat_write(vm: &mut Vm, h: u32, m: [f32; 6]) {
+pub(crate) fn mat_write(vm: &mut Vm, h: u32, m: [f32; 6]) {
     // Matrices are drawing implementation state, not view hierarchy
     // state; dirtying view_gen for every scale/translate makes Compose
     // rematerialize the tree continuously.
@@ -3164,6 +3164,14 @@ fn colorfilter_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>
         }
         _ => return Ok(None),
     })
+}
+
+pub(crate) fn host_matrix(vm: &mut Vm) -> V {
+    let m = host(vm, "Landroid/graphics/Matrix;", HostState::Empty);
+    if let V::Ref(h) = m {
+        mat_write(vm, h, [1.0, 0.0, 0.0, 0.0, 1.0, 0.0]);
+    }
+    m
 }
 
 fn matrix_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Option<V>>> {
