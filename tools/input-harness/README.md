@@ -40,3 +40,20 @@ unhandled even on valid buttons — verify settle by comparing captures
 before clicking rather than relying on fixed sleeps, and expect
 per-run bimodality in navigation dispatch (the frozen executor-dispatch
 leaf class): some runs never navigate regardless of click accuracy.
+
+## OVELO_INPUT_SCRIPT calibration (measured 2026-12, compat.md cont.208/211/228)
+
+The runtime's own scripted-input path (`OVELO_INPUT_SCRIPT=<file>`,
+lines `<ms> tap <x> <y>` — ms RELATIVE to script start) uses logical
+window coordinates (content area 360x640, EXCLUDES the title bar).
+Measured conversion from window-capture pixels (472x784 including
+title bar): `input_x ≈ capture_x × 0.763`, `input_y ≈ capture_y − 35`
+(approximate; prefer tall/wide targets). Verified hit targets on
+Fossify Calculator: digit rows at logical y 225..635 in 82px steps,
+columns at x 0..360 in 90px steps; the content bottom is y=640 —
+taps outside the content area fall through to the zero-frame fallback
+chain (cont.212/213) and must be avoided.
+
+Executable examples in the repo: `tools/input-timing-guard.sh` (input
+starvation regression guard) and `tools/canonical-sweep.sh` (pixel
+canonical regression sweep).
