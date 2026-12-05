@@ -8523,3 +8523,20 @@ cont.211), and classic-views hit geometry is exercised by its dense
 button grid. Input-coordinate calibration for its rows is recorded in
 cont.208/211 (content logical height 640; digit rows at y 225..635 in
 82px steps; columns at x 0..360 in 90px steps).
+
+## cont.215 — sudoku in-game screen fully renders through scripted navigation: board, game state, digit pad, timer
+
+Fourth-app interactive depth verified: a single scripted tap on
+"Continue Game" (input 179,402 per the cont.208 calibration)
+navigates the main menu into the puzzle screen, which renders
+completely — the 9x9 board with given digits and box shading, the
+resumed game state (timer counting at 00:49, "Mistakes: 1", a
+previously-entered wrong digit highlighted red, digit-pad selection
+state), the Hint bar, undo and overflow actions (capture:
+docs/captures/sudoku-ingame.png). Two notable verifications in one:
+(a) complex custom-view rendering — the sudoku board is a fully
+custom-drawn View with per-cell state, not stock widgets — and (b)
+game-state persistence: the resumed puzzle, mistake count and timer
+prove the app's stored state round-trips through the runtime's
+storage layer across launches. Input → navigation → custom rendering
+→ persistent state all functional on the fourth canonical app.
