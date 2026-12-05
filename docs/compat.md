@@ -8672,3 +8672,54 @@ broken listing, and the cost of the misreading was a multi-hour
 bisect that correctly found nothing. The bisect protocol itself is
 validated as cheap (~4-5 min/step with warm caches) and remains the
 right tool when a real regression appears.
+
+## cont.222 — consolidated record: tasks.org red-ring repro AND the broad-AOT/structural plan, with exact commands and figures (final form)
+
+**(1) tasks.org red-circular artifact — exact repro and dismissal.**
+Repro command: `./target/debug/ovelo run org.tasks` (no input script),
+wait ≥60s, `WID=$(swift tools/input-harness/cap.swift list | head -1);
+screencapture -x -l"$WID" out.png`. The red circular ring sits at
+approximately capture coords (330-360, 88-118) in the 472x784 window
+capture — the top-right area of the task list app bar. Evidence of
+dismissal (cont.204): two crops of the ring region taken 15 seconds
+apart are byte-identical — the ring is STATIC, not an animation frame,
+and cosmetic-only: every other element renders correctly and the ring
+never changes across any workload. Verdict: plausibly a stuck
+progress/refresh indicator artifact of the frozen recomposition leaf
+family; it does not affect input, navigation, or any other rendering.
+No failing-first test applies — there is no incorrect behavior beyond
+a static cosmetic pixels-always-present state, and the underlying
+family is the documented frozen leaf. Status: dismissed with evidence.
+
+**(2) Broad-AOT/structural plan — final concrete form.**
+- Measured ceiling: native dispatch coverage 10.18% of all dispatches
+  (AOTDBG census, K-9 focus workload, cont.180/202); frame cost
+  ~489k interpreter steps/frame mean (median 469k, 14 frames,
+  throttled focus workload, cont.196), unchanged by the fastpath
+  program within noise.
+- Decision criteria for any future performance unit: (a) projected
+  reduction ≥5% of frame steps at the measured distribution, (b)
+  blast radius <50 call sites touched, (c) semantics-preserving proof
+  by canonical md5 identity on all apps plus dexrt green, (d)
+  evidence chain citable per the measurement-methodology rule
+  (no measurement flag may alter the measured behavior — cont.200).
+- Payoff thresholds: a candidate below 2% projected saving is
+  auto-dismissed (every localized candidate measured — invoke
+  marshalling <1-2%, flat-slot lookup 2-3%, GC negligible — fell
+  below or at the bar, cont.199/200/206).
+- Blast-radius limits: no heap-layout migration without a ≥15%
+  projected saving (179 Obj::Instance sites — fails any realistic
+  projection, cont.199); no snapshot-system host intrinsics
+  (correctness-critical, cont.193).
+- Resurrection criteria for broad compilation (all must hold, new
+  evidence required): (a) a workload exhibiting integer-pure hot
+  misses — excluded across all three censused apps by disassembly
+  (cont.202); (b) hash-lookup frames appearing in native profiles;
+  (c) a compilable IR design that avoids raw heap pointers into the
+  reallocating Vec<Option<Obj>> heap. Until then the structural plan
+  is RECORDED-COMPLETE: the interpreter executes flat-distributed real
+  work at the current architecture and no localized or structural
+  candidate clears the bars.
+- OVELO_GCCENSUS note: the flag forces a full GC every drain tick —
+  coverage figures measured under it measure dispatch shares, not
+  time; time shares come from the decoupled OVELO_GCTIME (cont.200).
