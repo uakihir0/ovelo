@@ -10399,3 +10399,30 @@ Probe: `OVELO_MTRACE="advanceGlobalSnapshot,recordRead,observeRead,sendApplyNoti
 Per-key window structure (lines ~8660-8760): `SnapshotStateObserver.drainChanges` fires per key and drains invalidations into 8+ ObservedScopeMaps (h36810, h45024, h45058, h45084, h45131, h45687, h59093, h76891 …), then `observeReads` re-runs and `recordRead`/`recordReadIn-h_f27i8$runtime` re-record state reads (e.g. states h72875, h72839). CONCLUSION: the invalidation pipeline — write → drain → scope invalidation → recomposition → re-record — is mechanically intact in ovelo. This kills the "read-recording broken globally" half of the cont.285-(b) theory.
 
 REMAINING LEAF, now maximally sharp: the drained invalidations per key must include the scope of the composable that reads the app field state. Either (i) the app state was never recordRead into ANY scope during initial composition (scope-membership failure — the initial read happened outside an observeReads observation window, or the observation scope identity is wrong), or (ii) it IS recorded but in a scope whose recomposition reads it back through a stale record (visibility). (i) is testable: recordReadIn receivers during the INITIAL composition must include the object that later becomes the consumer write target. NEXT PROBE (designed): combined filter `MutableState;.setValue,recordReadIn` — one run correlates write-target handle with read-recorded handles across both initial composition and typing windows; if the write target never appears as a recordReadIn receiver, the leaf is scope membership at initial composition; if it appears during initial composition but the post-write recomposition never re-reads it, the leaf is in the drain/invalidation scope matching.
+
+## cont.287 — ORDERING PROOF: the composition reads the write-target state AFTER the correct write lands, yet still backflows empty — the leaf is read-result visibility, not scope membership
+
+Probe: `OVELO_MTRACE="MutableState;.setValue,recordReadIn"` (/tmp/k9rr.log, 16/16 readbacks). Facts:
+
+1. Consumer write targets this run: h72889 + h72875 (17 writes each, one per key + init) and h73033 (16) — the app consumer's three writes per key (TFV state, text-string state, callback-triggered state), consistent with the cont.283 consumer disassembly.
+2. h72875 IS read-recorded: 11 recordReadIn hits, 3 in the first-key window — the scope-membership theory (i) is DEAD for h72875 (it survives only for h72889, zero reads ever).
+3. THE DECISIVE ORDERING (lines 2055-2295, per-key cycle): correct write
+   `setValue h72875 <- invoke(Ljava/lang/Object;)` at 2070 (key "te") →
+   `recordReadIn h72875` at 2079 — an OBSERVED read of the same object AFTER the
+   correct write landed → then backflow `setValue h72875` at 2103/2115/2130
+   (the empty overwrites of cont.282-283). The composition reads the very object
+   the correct write hit, in an observation window, after the write — and still
+   backflows empty.
+CONCLUSION: reads inside recomposition return the PRE-WRITE (empty) value despite
+the write preceding them in program order. Since compose snapshot machinery is
+pure dex executing on ovelo, the write visibility failure must arise from the
+machinery's primitives executing incorrectly: the input session writes inside a
+mutable snapshot whose records never become visible to the global/recomposition
+snapshot — either the session snapshot never applies (consistent with
+sendApplyNotifications firing only 15 times in the whole run, cont.286) or the
+record chain/global snapshot id advancement mis-executes (atomic/synchronized/
+threading primitives the snapshot algorithm depends on).
+NEXT: (a) trace Snapshot.apply/advanceGlobalSnapshot ordering around one key to
+determine whether the session snapshot ever applies; (b) if apply fires, the leaf
+is inside the record-versioning read path — then instrument getValue result
+capture to see exactly what the read at the recomposition point returns.
