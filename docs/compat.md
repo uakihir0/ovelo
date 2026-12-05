@@ -3861,3 +3861,31 @@ inspection); (2) collectAsState bridging machinery — the produceState/
 collectAsState effect machines and SnapshotStateObserver activity post-rows;
 (3) if both pass, audit the snapshot write-observer registration for
 compose-state objects written from non-composition threads.
+
+## cont.47 — state updates fire post-rows; suspicion shifts to emission CONTENT (empty lists / filter logic / StateFlow dedup)
+
+Combined mtrace 'ViewModel$State' + DBDBG: State constructor/copy hits fire
+×4 AFTER the last row-read (41 total). The viewmodel state layer updates
+after data arrival — yet zero recomposition follows. Synthesis of the full
+evidence chain:
+
+- rows read ✓, entities constructed ✓, machine resumed ✓ (cont.43-45)
+- emission propagates into the viewmodel map pipeline post-rows ✓ (cont.46)
+- state updates fire post-rows ✓ (this entry)
+- entities NEVER retained anywhere (heap census zero) — the updated states
+  apparently do not carry the task list
+- zero recomposition/modification-recording post-rows
+
+Coherent remaining candidates, in order of fit: (1) emission content is
+EMPTY — the map transformation or the combine/filter chain drops all rows
+(filter logic mismatch, not coroutine machinery!) — fits everything: states
+update with empty lists, entities discarded, no visible change; (2) state
+copies carry the list but StateFlow equals-dedup swallows them (broken
+data-class equality in the VM would be a general bug — check equality of
+the emitted states); (3) the compose bridge is dead (but then pre-row state
+updates would also fail to recompose — and they do appear to recompose
+pre-rows, so this is weakest).
+
+NEXT DECISIVE PROBE: inspect the actual list argument at the post-row State
+copy sites — non-empty list refutes (1); empty confirms the filter/transform
+layer. Field-trace or constructor-argument capture on State.<init>/copy.
