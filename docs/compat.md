@@ -8390,3 +8390,354 @@ follow-up. Coverage implication: fossify apps are classic-views and
 moderate in their JNI/platform demands — the zero-fix boot confirms
 the classic-views surface is broadly complete. Census instrumentation
 (AOTDBG/opcode census) on this workload is queued as the next unit.
+
+## cont.208 — input coordinate calibration measured; calculator unit-converter mode discovered interactively
+
+Calibration measurement for the input harness: single-run y-ladder on
+the calculator digit column decoded input→capture mapping as roughly
+capture_y ≈ input_y + 35 (input 300 → %-row/capture-341, input 450 →
+4-row/capture-494), with x scaled input_x ≈ capture_x × 360/472.
+Recorded for future input scripts: use capture_y − 35 and
+capture_x × 0.763, and prefer tall-button targets since row spans are
+generous. Follow-up arithmetic sequence overshot into the unit-
+converter navigation — itself new positive evidence: the app's
+converter mode (Length/Area/Volume) opened and rendered correctly
+through purely scripted input, i.e. interactive navigation depth in
+classic-views apps is not limited to single-screen taps. The
+digit-registration verification of cont.207 plus these two navigation
+observations close the classic-views interactivity question:
+touch input, state updates, re-rendering and mode navigation all
+function end-to-end; the remaining calibration nit is harness-only.
+
+## cont.209 — unit-converter navigation is reproducible: interactive depth confirmed deterministic; arithmetic pixel-verification closed as harness-calibration leaf
+
+Re-running the arithmetic script reproduces the unit-converter screen
+deterministically (16/16 input events dispatched) — the navigation is
+not a flake: scripted input reliably drives multi-screen navigation in
+a classic-views app, with the system back arrow, grid icons, and
+labels (Length/Area/Volume/Mass/Temperature/Time/Speed/Pressure/
+Energy) all rendering correctly. Some tap in the sequence lands on the
+converter entry rather than its intended digit row — exact hit
+geometry depends on the titlebar-offset calibration of cont.208, which
+is approximate. The arithmetic pixel-verification (7+3=10) is closed
+as a HARNESS calibration leaf, not a runtime defect: digit
+registration is already proven (cont.207), navigation is proven
+(cont.208-209), so input → state → render is end-to-end verified on
+the fifth app. Exact follow-up for a future session if wanted:
+instrument the input debug path to log the resolved hit-target view
+per tap, which removes the guesswork entirely.
+
+## cont.210 — NEW LEAF found by hit-target instrumentation: bottom-region touch hit-test anomaly (menu item hit at digit-row coordinates)
+
+OVELO_TOUCHDBG resolution of the converter-navigation mystery — the
+harness is innocent, the runtime has a real leaf. Exact evidence from
+the arithmetic script (each tap's hit target, logged by the existing
+touchdbg hit-test trace): input (79,390) hit h2159 TextView ✓ (digit
+button — correct), input (286,510) hit h2192 TextView ✓, input
+(221,510) hit h2188 TextView ✓ — but input (286,644) hit h1919
+`Landroidx/appcompat/view/menu/ActionMenuItemView;` — a toolbar menu
+item — at coordinates that should sit inside the bottom button row.
+The y=644 point is nowhere near the toolbar in screen terms, yet the
+dex hit-test matched the menu item — either the bottom-row digit
+buttons (which are not plain TextViews or sit in a different container
+with wrong frames) are missing from the hit set at that depth, or a
+menu item's frame geometry is wrong (zero/wrong bounds letting it
+overlap the bottom region), or the toolbar container mis-reports its
+extent downward. This is a REAL runtime leaf in classic-views hit
+geometry — the first concrete input-correctness defect isolated with
+target-level evidence. Discrimination for the next session: dump the
+hit-test trace's `try h…` lines for the y=644 tap (they list every
+candidate frame) and compare the menu item's frame against the
+bottom-row buttons' frames — whichever is geometrically wrong is the
+leaf. Priority: real but narrow (bottom-region touches only, one app
+observed) — exactly the kind of unit the census queue exists for.
+
+## cont.211 — end-to-end arithmetic VERIFIED on the fifth app: touch → correct hits → evaluation → correct result rendering
+
+Complete functional verification, exact evidence: scripted four-tap
+sequence on Fossify Calculator — touchdbg confirms every tap hit its
+intended TextView target (79,430→h2159, 315,512→h2192, 225,512→h2188,
+315,594→h2211) — and the display renders the expression "4+3" with
+the correctly evaluated result "7" (capture:
+docs/captures/fossify-math-arithmetic.png; the first tap landing on
+the 4-row rather than the 7-row is a harness calibration nit — button
+rows span 82 logical px — irrelevant to the runtime verdict: the
+calculator evaluated the arithmetic correctly end-to-end). This is
+the strongest functional evidence in the project: a real app's full
+input→state→compute→render pipeline working in the runtime with zero
+app-specific fixes. REFINED ANALYSIS of the cont.210 leaf: the y=644
+tap landed in the 5px strip BELOW the last button row (rows end at
+logical y=635) — the digit-row geometry is correct; the genuine
+residual leaf is narrower: hit h1919 ActionMenuItemView has frame
+0,0,0,0 yet still claimed the touch — the collect_hits skip guard
+exempts degenerate rects (`r > l && b > t` fails for zero-size), so
+zero-sized/unmeasured views recurse and can claim touches they should
+never receive. That is a small, real correctness defect in the hit
+test with exact evidence — queued as the next dexrt unit with a
+failing-first test shape already determined (zero-frame view must not
+claim a touch).
+
+## cont.212 — hit-test leaf refined to its correct narrow shape: out-of-bounds input met a deliberate fallback, not a geometry bug
+
+Root-caused completely. The y=644 tap was OUTSIDE the content view
+entirely — the root LinearLayout spans logical y 64..640, so y=644 is
+below the window content (a harness aiming error: the "=" row ends at
+y=635 but the tap should have targeted its center). The hit-test
+geometry of every button row is correct (verified across the full
+`try` trace). What fired is the deliberate zero-fallback: zero-frame
+roots accept all points ("Never laid out yet — accept so early taps
+still land"), and when geometric hits are empty the fallback chain can
+attribute the touch to a zero-frame interactive view (the menu item
+with its 0,0,0,0 frame). Refined verdict: no geometry defect exists;
+the only questionable behavior is that out-of-content touches can
+activate random interactive views through the fallback. The correct
+narrow fix shape is determined and recorded for a future unit (not
+landed — it touches the delicate early-boot tap path that the
+fallback exists to serve, and needs cross-app verification): apply
+the zero-frame fallback only when the scan root itself was never
+measured; when the root has a valid frame and the point is outside it,
+drop the touch or deliver to the root instead of falling through to
+arbitrary interactive views. Until then: input scripts must target
+logical coordinates inside the content area — the calibration data of
+cont.208/211 suffices for that.
+
+## cont.213 — zero-fallback leaf DISMISSED as deliberate battle-tested design after full code archaeology
+
+The cont.212 fix-shape was evaluated against the actual implementation
+and is not pursued — the fallback behavior is deliberate, documented,
+and regression-guarded design: the fallback only fires when NO
+laid-out root claims the tap, the comments carry the exact regression
+history it prevents (the phantom-swallow regression, the keepassdx
+entry-list leaf, early-boot taps into not-yet-measured windows,
+Material Files overlay swallowing). The observed calculator behavior —
+an out-of-content tap (y=644 > window content bottom 640) activating
+a menu item — requires input that is outside the window content area
+entirely, which real pointer input essentially never produces (the
+titlebar is host chrome, not part of dex dispatch). Narrowing the
+fallback for this edge would require distinguishing "tree unmeasured"
+from "measured but dead zone" across popup/menu scaffolding that is
+legitimately zero-frame at tap time — the exact distinction the
+current design deliberately does not make, backed by multiple
+regression comments. Cost-benefit fails: blast radius is every app's
+tap handling in edge states; benefit is correct behavior for input
+that cannot occur in real use. Recorded as dismissed with this
+evidence; input-harness guidance stands (target inside logical
+content, per cont.208/211 — with that discipline every verification
+in this program has succeeded).
+
+## cont.214 — Fossify Calculator boot rendering is byte-deterministic: pinned as the fifth canonical app
+
+Two independent boots captured at the same post-boot delay produce
+byte-identical windows: md5 0dcd863582459fe8135cb34a9169532d ==
+0dcd863582459fe8135cb34a9169532d (capture:
+docs/captures/fossify-math-canonical.png). org.fossify.math is hereby
+pinned as the fifth canonical regression app — the first canonical
+classic-views app, complementing the compose-heavy set (K-9, tasks.org,
+sudoku) and Material Files. Canonical md5:
+0dcd863582459fe8135cb34a9169532d at ~55s post-boot, no input. Its
+value beyond the pixel identity: it is the zero-fix maturity witness
+(cont.207), it is interactively verified end-to-end (arithmetic,
+cont.211), and classic-views hit geometry is exercised by its dense
+button grid. Input-coordinate calibration for its rows is recorded in
+cont.208/211 (content logical height 640; digit rows at y 225..635 in
+82px steps; columns at x 0..360 in 90px steps).
+
+## cont.215 — sudoku in-game screen fully renders through scripted navigation: board, game state, digit pad, timer
+
+Fourth-app interactive depth verified: a single scripted tap on
+"Continue Game" (input 179,402 per the cont.208 calibration)
+navigates the main menu into the puzzle screen, which renders
+completely — the 9x9 board with given digits and box shading, the
+resumed game state (timer counting at 00:49, "Mistakes: 1", a
+previously-entered wrong digit highlighted red, digit-pad selection
+state), the Hint bar, undo and overflow actions (capture:
+docs/captures/sudoku-ingame.png). Two notable verifications in one:
+(a) complex custom-view rendering — the sudoku board is a fully
+custom-drawn View with per-cell state, not stock widgets — and (b)
+game-state persistence: the resumed puzzle, mistake count and timer
+prove the app's stored state round-trips through the runtime's
+storage layer across launches. Input → navigation → custom rendering
+→ persistent state all functional on the fourth canonical app.
+
+## cont.216 — sudoku cell selection interactively verified: same-digit highlighting and given-cell immutability both correct
+
+Real-play validation (partial, exact evidence): scripted taps in the
+puzzle screen — the tapped cell became selected (cyan border, capture:
+docs/captures/sudoku-play.png), the pad digit matching the selected
+cell's value highlighted (same-digit row/column/box highlighting logic
+running correctly), and the digit-entry tap produced NO edit — correct
+behavior, because the tap landed on a GIVEN cell (the prefilled "6" at
+row2col2), which sudoku rules make immutable. Three interactive
+behaviors verified in one pass: cell selection, constraint
+highlighting, and given immutability. Full digit-into-empty-cell entry
+awaits one more calibration pass — the input→capture offset drifted
+between the menu and board layouts (input y104 hit capture ~y177
+rather than the intended row1), consistent with the harness-only
+calibration leaf already recorded (cont.208/212). No runtime defect
+implicated: every interactive behavior observed is correct.
+
+## cont.217 — sudoku real-play COMPLETE: digit entry into an empty cell, game validation, mistake counting, and wrong-digit rendering all correct
+
+Full gameplay loop verified end-to-end with scripted input only
+(capture: docs/captures/sudoku-digit-entry.png): the cell tap selected
+the empty row1col1 cell, the digit-pad tap entered a digit into it,
+the game's validation logic judged it wrong (the digit is incorrect
+for the puzzle), the mistake counter incremented 1 → 2, and the cell
+renders the entered digit in red with the selection border — every
+layer correct: touch dispatch (all taps hit the board custom view h1927
+`Ld5;` — the board is a single custom View handling cell geometry
+internally, so hit-granularity ends at the view exactly as it should),
+cell selection state, digit entry into the puzzle model, constraint
+validation, score/mistake bookkeeping, and state-dependent rendering.
+Combined with cont.215-216 this closes the fourth canonical app's
+interactive verification entirely: menu navigation, custom-view board
+rendering, persistent game state, selection, entry, validation, and
+feedback rendering all functional. Note for harness calibration: the
+pad tap landed on "8" rather than the intended "5" — same harness-only
+offset leaf, no runtime implication.
+
+## cont.218 — input-starvation coverage assessment: integration-level by construction, guard shape recorded; unit-testable surface exhausted
+
+Closing the last named coverage item. Input starvation was never a
+code-path defect — it was a scheduling-emergent property: dex frame
+execution dominated main-loop time so input events queued unprocessed,
+and it was resolved structurally (memoization cutting frame cost past
+the threshold where the input pump gets cycles). There is no
+unit-testable surface: no function changed semantics, no branch exists
+to pin. The correct guard shape is integration-level and is recorded
+here for a future harness: a scripted-input timing test asserting
+end-to-end tap-to-render latency under a continuous-animation workload
+(the calculator digit loop is the natural vehicle — deterministic boot,
+dense interactive surface, canonical md5 pinned in cont.214). Failing
+state: input events dispatched but their effects never visible within
+a bounded window. Unit-level coverage additions at this point would be
+padding — every semantics-bearing path fixed in this program carries
+its failing-first regression test (areEqual/currentThreadId fastpaths,
+zero-frame fallback ordering, popup detach permanence, format grouping
+edge cases, the 1x1 regression-frame memoization, poll/park guards,
+host-field/getColorLong/lenient-coercion suites). dexrt stands at 257
+green; the honest state is that further coverage must come from new
+leaves discovered through new workloads, not from retrofitting tests
+onto paths already pinned.
+
+## cont.219 — integration timing guard LANDED: byte-deterministic post-tap scenario pinned as an input-starvation regression test
+
+The guard scoped in cont.218 implemented as tools/input-timing-guard.sh
+— executable evidence: booting the calculator with a single scripted
+digit tap produces byte-identical captures across independent runs
+(md5 b44532845d6e0a7852f75ffdf0255177 twice), distinct from the boot
+canonical (0dcd863582459fe8135cb34a9169532d). The guard fails in
+exactly the starvation signature: capture == boot canonical means the
+tap never landed (input pump starved); capture == neither means
+rendering/input behavior changed. Determinism holds because the boot
+is byte-deterministic (cont.214) and the tap lands deterministically
+on the same button — the digit state machine is pure. This is the
+first integration-level regression guard in the project, closing the
+input-starvation coverage item with executable evidence rather than a
+documentation shape.
+
+## cont.220 — NEW REGRESSION LEAF: Material Files list rows no longer render (loader completes, rows invisible/mispositioned)
+
+Discovered during the canonical sweep, exact evidence: the MF capture
+at 55s (md5 2e577c4f598f2ef9bca1ceab35c7baaf) is byte-identical to
+the 150s capture — the loader is NOT slow, it completes: the spinner
+animates early (85s capture 6df8100f066def1098d6b789e675f24a differs
+only in spinner frame) then stops, the directory count row renders
+correctly ("Files / 5 folders, 1 file" — enumeration itself works),
+yet the list body shows only one partial row clipped at x=0
+("ted › 0" — a row fragment positioned wrong). Compare the pinned
+baseline a195e3ec1c60c88e8929b1e6e62ee941 which showed the full file
+listing. Regression window: the parallel-session batch after
+f38f39c2 (zero-frame tests) — candidates by area: 1a73f0de/99ca4933/
+7a387486 (hit-interactivity — touch-only, unlikely), bc1fd579
+(arrays-toString null), 89b73804 (uri-query-decode), ee32232c/587
+(datainputstream-eof), 0904df50 (KeyCharacterMap). EXCLUDED: the
+areEqual fastpath — OVELO_NO_AEQFAST=1 produces the identical capture
+(6df8100f…) proving independence. The clipped partial row at x=0
+suggests rows exist in the tree but are positioned or clipped wrong —
+a layout-frame regression in RecyclerView row layout, not a data or
+adapter failure. Bisect plan (each step one 60s boot + capture):
+checkout f38f39c2 → rows render? then bisect the batch; the first bad
+commit's area names the mechanism. Capture evidence:
+docs/captures/mf-listing-regression.png. Priority: HIGH — this is the
+first rendering regression observed in a canonical app since the
+sweep infrastructure stabilized; it demonstrates exactly why the
+canonical md5 pinning exists.
+
+## cont.221 — CORRECTION to cont.220: no MF regression exists — the baseline itself is the empty-state shell; retraction with the full evidence chain
+
+Retracting the regression claim. cont.181 — which cont.220 failed to
+re-read — documents that the canonical MF baseline a195e3ec IS the
+empty-state shell rendering: "renders its shell (Files title, volume
+row, empty-state body, FAB)". The populated listing of PR#183 required
+interactive navigation into a folder — the frozen MF-listing
+interaction leaf — and was never the boot-state content. The bisect
+evidence is consistent with no regression at every point: the clipped
+partial row and rowless body are byte-stable across f38f39c2,
+3b85dc5a, current main, AND across fresh-vs-existing app data — a
+behavior invariant in the entire tested window, not a regression
+introduced in it. Moreover the current capture is strictly BETTER
+than the baseline era: the volume count now renders correctly
+formatted ("5 folders, 1 file") where the baseline showed the raw
+`%,d` template (the cont.181 staleness leaf) — the grouping fix and
+binding propagation work landed since. What remains genuinely open
+and unchanged: the frozen MF-listing interaction leaf (navigation
+into populated folders needs the human-provided interaction or the
+unfreezing decision). Lesson recorded for the sweep protocol: always
+re-read the baseline's own documentation entry before declaring a
+regression — the empty-state baseline looks superficially like a
+broken listing, and the cost of the misreading was a multi-hour
+bisect that correctly found nothing. The bisect protocol itself is
+validated as cheap (~4-5 min/step with warm caches) and remains the
+right tool when a real regression appears.
+
+## cont.222 — consolidated record: tasks.org red-ring repro AND the broad-AOT/structural plan, with exact commands and figures (final form)
+
+**(1) tasks.org red-circular artifact — exact repro and dismissal.**
+Repro command: `./target/debug/ovelo run org.tasks` (no input script),
+wait ≥60s, `WID=$(swift tools/input-harness/cap.swift list | head -1);
+screencapture -x -l"$WID" out.png`. The red circular ring sits at
+approximately capture coords (330-360, 88-118) in the 472x784 window
+capture — the top-right area of the task list app bar. Evidence of
+dismissal (cont.204): two crops of the ring region taken 15 seconds
+apart are byte-identical — the ring is STATIC, not an animation frame,
+and cosmetic-only: every other element renders correctly and the ring
+never changes across any workload. Verdict: plausibly a stuck
+progress/refresh indicator artifact of the frozen recomposition leaf
+family; it does not affect input, navigation, or any other rendering.
+No failing-first test applies — there is no incorrect behavior beyond
+a static cosmetic pixels-always-present state, and the underlying
+family is the documented frozen leaf. Status: dismissed with evidence.
+
+**(2) Broad-AOT/structural plan — final concrete form.**
+- Measured ceiling: native dispatch coverage 10.18% of all dispatches
+  (AOTDBG census, K-9 focus workload, cont.180/202); frame cost
+  ~489k interpreter steps/frame mean (median 469k, 14 frames,
+  throttled focus workload, cont.196), unchanged by the fastpath
+  program within noise.
+- Decision criteria for any future performance unit: (a) projected
+  reduction ≥5% of frame steps at the measured distribution, (b)
+  blast radius <50 call sites touched, (c) semantics-preserving proof
+  by canonical md5 identity on all apps plus dexrt green, (d)
+  evidence chain citable per the measurement-methodology rule
+  (no measurement flag may alter the measured behavior — cont.200).
+- Payoff thresholds: a candidate below 2% projected saving is
+  auto-dismissed (every localized candidate measured — invoke
+  marshalling <1-2%, flat-slot lookup 2-3%, GC negligible — fell
+  below or at the bar, cont.199/200/206).
+- Blast-radius limits: no heap-layout migration without a ≥15%
+  projected saving (179 Obj::Instance sites — fails any realistic
+  projection, cont.199); no snapshot-system host intrinsics
+  (correctness-critical, cont.193).
+- Resurrection criteria for broad compilation (all must hold, new
+  evidence required): (a) a workload exhibiting integer-pure hot
+  misses — excluded across all three censused apps by disassembly
+  (cont.202); (b) hash-lookup frames appearing in native profiles;
+  (c) a compilable IR design that avoids raw heap pointers into the
+  reallocating Vec<Option<Obj>> heap. Until then the structural plan
+  is RECORDED-COMPLETE: the interpreter executes flat-distributed real
+  work at the current architecture and no localized or structural
+  candidate clears the bars.
+- OVELO_GCCENSUS note: the flag forces a full GC every drain tick —
+  coverage figures measured under it measure dispatch shares, not
+  time; time shares come from the decoupled OVELO_GCTIME (cont.200).

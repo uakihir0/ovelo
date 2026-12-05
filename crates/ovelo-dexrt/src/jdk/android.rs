@@ -6295,6 +6295,19 @@ pub(crate) fn call(
         }
     } else if class == "Landroid/view/View$MeasureSpec;" {
         measurespec_call(vm, name, args)
+    } else if class == "Landroid/view/KeyCharacterMap;" {
+        // Key event handling loads the device character map before
+        // translating key codes. The virtual keyboard answers FULL;
+        // deviceHasKey(s) is true so guests treat the soft-keyboard
+        // host as a full keyboard — both were unimplemented stubs hit
+        // in a scripted PF Sudoku game-screen drive.
+        match name {
+            "load" => Some(Some(host(vm, "Landroid/view/KeyCharacterMap;", HostState::Empty))),
+            "getKeyboardType" => Some(Some(V::I32(4))), // KEYBOARD_TYPE_FULL
+            "deviceHasKey" | "deviceHasKeys" => Some(Some(V::I32(1))),
+            "isPrintingKey" => Some(Some(V::I32(1))),
+            _ => None,
+        }
     } else if class == "Landroid/view/ViewConfiguration;" || class == "Landroid/view/Gravity;" {
         viewconfig_call(vm, class, name, args)?
     } else if class.ends_with("LayoutParams;")
@@ -9078,21 +9091,77 @@ fn uri_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
         | "getPathSegments"
         | "getUserInfo" => {
             if name == "getQueryParameter" {
-                // ?k=v&k2=v2 lookup
+                // AOSP decodes keys and values through UriCodec with
+                // convertPlus=true, the query ends at the fragment, and a
+                // missing key answers null — the old arm compared the raw
+                // encoded key, returned the percent-encoded value, let
+                // "#fragment" bleed into the last value, and answered ""
+                // for absent keys, breaking absent-vs-empty checks and
+                // mangling every non-ASCII or escaped query value.
                 let key = sv(vm, args[1]).unwrap_or_default();
-                let q = text.split('?').nth(1).unwrap_or("");
-                let v = q
-                    .split('&')
-                    .find_map(|kv| {
-                        let (k, v) = kv.split_once('=')?;
-                        if k == key {
-                            Some(v.to_string())
-                        } else {
-                            None
+                let decode = |enc: &str| -> String {
+                    let tb = enc.as_bytes();
+                    let mut bytes: Vec<u8> = Vec::with_capacity(tb.len());
+                    let mut i = 0;
+                    while i < tb.len() {
+                        match tb[i] {
+                            b'%' if i + 2 < tb.len() => {
+                                let hex = |b: u8| -> Option<u8> {
+                                    match b {
+                                        b'0'..=b'9' => Some(b - b'0'),
+                                        b'a'..=b'f' => Some(b - b'a' + 10),
+                                        b'A'..=b'F' => Some(b - b'A' + 10),
+                                        _ => None,
+                                    }
+                                };
+                                match (hex(tb[i + 1]), hex(tb[i + 2])) {
+                                    (Some(h), Some(l)) => {
+                                        bytes.push(h * 16 + l);
+                                        i += 3;
+                                    }
+                                    // Lenient decode — malformed sequences
+                                    // pass through as-is (UriCodec with
+                                    // throwOnFailure=false).
+                                    _ => {
+                                        bytes.push(b'%');
+                                        i += 1;
+                                    }
+                                }
+                            }
+                            b'+' => {
+                                bytes.push(b' ');
+                                i += 1;
+                            }
+                            c => {
+                                bytes.push(c);
+                                i += 1;
+                            }
                         }
-                    })
-                    .unwrap_or_default();
-                Some(Some(jstr(vm, &v)))
+                    }
+                    String::from_utf8_lossy(&bytes).into_owned()
+                };
+                let after_scheme = text.split('?').nth(1).unwrap_or("");
+                let q = after_scheme.split('#').next().unwrap_or("");
+                let mut found: Option<Option<String>> = None;
+                for kv in q.split('&') {
+                    if kv.is_empty() {
+                        continue;
+                    }
+                    let (k, v) = match kv.split_once('=') {
+                        Some((k, v)) => (k, Some(v)),
+                        None => (kv, None),
+                    };
+                    if decode(k) == key {
+                        found = Some(v.map(decode));
+                        break;
+                    }
+                }
+                match found {
+                    Some(Some(v)) => Some(Some(jstr(vm, &v))),
+                    // Key present without '=' or key absent: null either
+                    // way per AOSP (bare keys yield a null value).
+                    _ => Some(Some(V::Ref(0))),
+                }
             } else if name == "getPathSegments" {
                 // AOSP returns the path segments only — scheme and
                 // authority excluded. Glide's ResourceUriParser (and
@@ -10318,6 +10387,52 @@ fn job_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
             }
             Some(Some(V::I32(1)))
         }
+        ("Landroid/app/job/JobScheduler;", "enqueue") => {
+            // enqueue(jobInfo, workItem) — schedule with initial work,
+            // the androidx JobIntentService path on API 26+. Missing
+            // entirely, every enqueueWork-ed service (sync engines,
+            // media scanners, puzzle generators) silently never ran.
+            // Semantics: schedule the job exactly like schedule() and
+            // FIFO-queue the work item's intent under the service key
+            // so onStartJob -> dequeueWork hands it back.
+            if let (V::Ref(jh), Some(V::Ref(ch))) = (
+                args.get(1).copied().unwrap_or(V::Ref(0)),
+                pseudo_get_optional_job_component(vm, args),
+            ) {
+                if jh != 0 && ch != 0 {
+                    let id = pseudo_get(vm, jh, P_FLAGS).unwrap_or(V::I32(0));
+                    let keep: Vec<_> = vm
+                        .pending_jobs
+                        .iter()
+                        .filter(|(pj, _, _)| {
+                            pseudo_get(vm, *pj, P_FLAGS).unwrap_or(V::I32(0)) != id
+                        })
+                        .copied()
+                        .collect();
+                    vm.pending_jobs = keep;
+                    let latency = pseudo_get(vm, jh, P_META).map(i64v).unwrap_or(0);
+                    if crate::dbg_flag("OVELO_JOBDBG") {
+                        eprintln!("[job] enqueue id={id:?} latency={latency}");
+                    }
+                    vm.pending_jobs.push((jh, ch, now_ms() + latency.max(0)));
+                    if let Some(desc) = job_service_desc(vm, ch) {
+                        let work = args.get(2).copied().unwrap_or(V::Ref(0));
+                        let intent = match work {
+                            V::Ref(wh) if wh != 0 => {
+                                pseudo_get(vm, wh, P_DATA).unwrap_or(V::Ref(0))
+                            }
+                            _ => V::Ref(0),
+                        };
+                        if let V::Ref(ih) = intent {
+                            if ih != 0 {
+                                vm.job_work.entry(desc).or_default().push_back(ih);
+                            }
+                        }
+                    }
+                }
+            }
+            Some(Some(V::I32(1)))
+        }
         ("Landroid/app/job/JobScheduler;", "cancel") => {
             let id = i32v(args.get(1).copied().unwrap_or(V::I32(0)));
             let jobs = std::mem::take(&mut vm.pending_jobs);
@@ -10394,6 +10509,16 @@ fn job_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
             }
         }
         ("Landroid/app/job/JobParameters;", "completeWork") => Some(None),
+        ("Landroid/app/job/JobWorkItem;", "<init>") => {
+            // new JobWorkItem(intent) — the intent must survive into
+            // getIntent; framework construction otherwise dropped it.
+            if let Some(V::Ref(h)) = args.first().copied() {
+                if h != 0 {
+                    pseudo_set(vm, h, P_DATA, args.get(1).copied().unwrap_or(V::Ref(0)));
+                }
+            }
+            Some(None)
+        }
         ("Landroid/app/job/JobWorkItem;", "getIntent") => Some(Some(match args.first().copied() {
             Some(V::Ref(h)) if h != 0 => pseudo_get(vm, h, P_DATA).unwrap_or(V::Ref(0)),
             _ => V::Ref(0),
@@ -10426,8 +10551,14 @@ pub(crate) fn drain_jobs(vm: &mut Vm) {
             continue;
         }
         let Some(desc) = job_service_desc(vm, ch) else {
+            if crate::dbg_flag("OVELO_JOBDBG") {
+                eprintln!("[job] drain: no service desc for component");
+            }
             continue;
         };
+        if crate::dbg_flag("OVELO_JOBDBG") {
+            eprintln!("[job] drain: dispatching {desc}");
+        }
         // A job may reschedule itself with zero latency (Tasks.org's
         // RepeatingWorker does this when its next-refresh computation
         // goes wrong). AOSP JobScheduler batches such work through the
@@ -10448,6 +10579,9 @@ pub(crate) fn drain_jobs(vm: &mut Vm) {
             Some(&h) => h,
             None => {
                 let Ok(h) = vm.instantiate(&desc) else {
+                    if crate::dbg_flag("OVELO_JOBDBG") {
+                        eprintln!("[job] drain: instantiate failed for {desc}");
+                    }
                     continue;
                 };
                 let _ = vm.call_virtual(h, "onCreate", &[]);
@@ -10464,7 +10598,30 @@ pub(crate) fn drain_jobs(vm: &mut Vm) {
         let key = jstr(vm, &desc);
         pseudo_set(vm, ph, P_TARGET, key);
         vm.last_job_runs.insert(desc.clone(), now_ms());
-        let _ = vm.call_virtual(sh, "onStartJob", &[V::Ref(ph)]);
+        // androidx JobIntentService is a plain Service: `onStartJob`
+        // lives on the JobServiceEngineImpl it constructs in onCreate
+        // (delivered through the binder on-device), so virtual dispatch
+        // on the service itself resolves nothing. When the service
+        // carries androidx's `mJobImpl` field, dispatch on the engine
+        // instead; direct JobService subclasses take the normal path.
+        let engine = match vm.heap.get(sh) {
+            Some(Obj::Instance { class_idx, fields, .. }) => vm
+                .find_field_by_name(*class_idx, "mJobImpl", false, None)
+                .and_then(|fid| fields.get(&fid).copied())
+                .and_then(|v| match v {
+                    V::Ref(eh) if eh != 0 => Some(eh),
+                    _ => None,
+                }),
+            _ => None,
+        };
+        if crate::dbg_flag("OVELO_JOBDBG") {
+            eprintln!("[job] drain: onStartJob service={sh} engine={engine:?}");
+        }
+        if let Some(eh) = engine {
+            let _ = vm.call_virtual(eh, "onStartJob", &[V::Ref(ph)]);
+        } else {
+            let _ = vm.call_virtual(sh, "onStartJob", &[V::Ref(ph)]);
+        }
     }
 }
 
@@ -11887,11 +12044,17 @@ fn context_call(
             let file = host(vm, "Ljava/io/File;", HostState::Path(logical));
             Some(Some(arr(vm, "Ljava/io/File;", vec![file])))
         }
-        "getDir" => Some(Some(host(
-            vm,
-            "Ljava/io/File;",
-            HostState::Path("/data/local/ovelo/dir".into()),
-        ))),
+        "getDir" => {
+            // AOSP: getDir(name, mode) -> <files>/app_<name>, created
+            // eagerly. The hardcoded "/data/local/ovelo/dir" ignored the
+            // name (every caller collided on one path) and never created
+            // the directory — children writes failed outright, which is
+            // why PF Sudoku's generated level files never landed.
+            let dname = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+            let logical = format!("/data/local/ovelo/app_{dname}");
+            let _ = std::fs::create_dir_all(io::fspath(vm, &logical));
+            Some(Some(host(vm, "Ljava/io/File;", HostState::Path(logical))))
+        }
         "fileList" | "databaseList" => Some(Some(arr(vm, STRING, vec![]))),
         "openFileInput" => Some(Some(host(
             vm,
@@ -12747,6 +12910,14 @@ fn context_call(
             Some(Some(
                 pseudo_get(vm, this, view::P_ACTIONBAR_CUSTOM).unwrap_or(V::Ref(0)),
             ))
+        }
+        "onCreatePanelView" => {
+            // AOSP's base Window.Callback answers null — "use the
+            // default panel view" — and activities only override this
+            // for fully custom menu panels. Falling to the typed stub
+            // minted a dead View placeholder the menu layer then tried
+            // to measure.
+            Some(Some(V::Ref(0)))
         }
         "onCreatePanelMenu" => {
             // AOSP: the panel-menu callback delegates to the options-menu
@@ -22414,5 +22585,55 @@ mod intent_replace_extras_tests {
             Some(V::I32(7))
         ));
         let _ = &mut bundle;
+    }
+}
+
+#[cfg(test)]
+mod uri_query_tests {
+    use super::*;
+
+    fn test_vm() -> Vm {
+        let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    fn query_param(vm: &mut Vm, uri_text: &str, key: &str) -> Option<String> {
+        let src = jstr(vm, uri_text);
+        let uri = crate::jdk::call(vm, "Landroid/net/Uri;", "parse", "", &[src])
+            .ok()
+            .flatten()
+            .flatten()
+            .expect("parse");
+        let k = jstr(vm, key);
+        match crate::jdk::call(vm, "Landroid/net/Uri;", "getQueryParameter", "", &[uri, k]) {
+            Ok(Some(Some(V::Ref(h)))) if h != 0 => sv(vm, V::Ref(h)),
+            Ok(Some(Some(_))) => None,
+            _ => panic!("getQueryParameter unresolved"),
+        }
+    }
+
+    #[test]
+    fn query_parameter_decodes_values_and_distinguishes_absent() {
+        let mut vm = test_vm();
+        let uri = "https://example.com/p?q=a%20b+c&empty=&bare&enc=%E3%81%82#frag";
+        // percent-decoding and plus-as-space
+        assert_eq!(query_param(&mut vm, uri, "q").as_deref(), Some("a b c"));
+        // percent-encoded non-ASCII round-trips
+        assert_eq!(query_param(&mut vm, uri, "enc").as_deref(), Some("あ"));
+        // present-but-empty stays empty (not null)
+        assert_eq!(query_param(&mut vm, uri, "empty").as_deref(), Some(""));
+        // absent key answers null, not ""
+        assert_eq!(query_param(&mut vm, uri, "missing"), None);
+        // fragment must not bleed into the last value
+        let u2 = "https://example.com/p?last=v1#section";
+        assert_eq!(query_param(&mut vm, u2, "last").as_deref(), Some("v1"));
     }
 }

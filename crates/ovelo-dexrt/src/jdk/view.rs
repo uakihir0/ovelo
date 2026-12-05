@@ -14303,7 +14303,26 @@ pub(crate) fn dispatch_touch(
                 if dbg {
                     let descs: Vec<String> = hits
                         .iter()
-                        .map(|h| format!("h{h}:{}", vm.dbg_class_of(*h)))
+                        .map(|h| {
+                            // Discriminate which strong condition fires:
+                            // L=click listener T=touch listener O=onClick
+                            // attr D=dialog button M=menu item C=clickable.
+                            let mut f = String::new();
+                            if matches!(pseudo_get(vm, *h, P_LISTENER), Some(V::Ref(l)) if l != 0) { f.push('L'); }
+                            if matches!(pseudo_get(vm, *h, P_TOUCH_L), Some(V::Ref(l)) if l != 0) { f.push('T'); }
+                            if attr_find(vm, *h, "onClick").is_some() { f.push('O'); }
+                            if pseudo_get(vm, *h, P_DIALOG_BUTTON_WHICH).is_some() { f.push('D'); }
+                            if pseudo_get(vm, *h, P_MENU_ITEM_OBJ).is_some() { f.push('M'); }
+                            if pint(vm, *h, P_CLICKABLE) != 0 { f.push('C'); }
+                            let flags = if !f.is_empty() {
+                                f
+                            } else if interactive_view(vm, *h) {
+                                "i".to_string()
+                            } else {
+                                "-".to_string()
+                            };
+                            format!("h{h}[{flags}]:{}", vm.dbg_class_of(*h))
+                        })
                         .collect();
                     eprintln!("[touchdbg]   hits={}", descs.join(" "));
                 }
@@ -14316,10 +14335,39 @@ pub(crate) fn dispatch_touch(
                 // full-screen fragment container covering the content
                 // swallow-tagged every row tap in Material Files.
                 let mut preferred = None;
+                // Strong interactivity first: a real click listener /
+                // clickable flag beats a mere dispatchTouchEvent override.
+                // Virtually every androidx container overrides touch
+                // dispatch, so counting those as interactive lets a
+                // transparent full-screen fragment container (or the
+                // list's own CoordinatorLayout) win over the clickable
+                // row beneath it — the keepassdx entry-list leaf.
+                fn strongly_interactive(vm: &Vm, h: u32) -> bool {
+                    // P_TOUCH_L is deliberately NOT strong: androidx
+                    // containers register touch listeners for gesture
+                    // interception that return false for plain taps, so a
+                    // listener-bearing container must not outrank the
+                    // clickable row beneath it. Click listeners, onClick
+                    // attributes and explicit clickable state are the real
+                    // activation signals.
+                    matches!(pseudo_get(vm, h, P_LISTENER), Some(V::Ref(l)) if l != 0)
+                        || attr_find(vm, h, "onClick").is_some()
+                        || pseudo_get(vm, h, P_DIALOG_BUTTON_WHICH).is_some()
+                        || pseudo_get(vm, h, P_MENU_ITEM_OBJ).is_some()
+                        || pint(vm, h, P_CLICKABLE) != 0
+                }
                 for hit in hits.iter().copied() {
-                    if interactive_view(vm, hit) {
+                    if strongly_interactive(vm, hit) {
                         preferred = Some(hit);
                         break;
+                    }
+                }
+                if preferred.is_none() {
+                    for hit in hits.iter().copied() {
+                        if interactive_view(vm, hit) {
+                            preferred = Some(hit);
+                            break;
+                        }
                     }
                 }
                 if preferred.is_none() {
@@ -20755,6 +20803,60 @@ mod tests {
             "popup root must not re-register"
         );
         let _ = consumed_target;
+    }
+
+    // Regression pinning the deliberate zero-frame fallback ordering
+    // (cont.213 — battle-tested design documented): a zero-frame
+    // interactive view must NOT win over a laid-out root's geometric
+    // hit, and the zero fallback must fire only when nothing laid-out
+    // claims the tap. Both orderings guard regressions that cost real
+    // debugging across keepassdx/Material Files.
+    #[test]
+    fn zero_frame_fallback_loses_to_laid_out_geometric_hit() {
+        let mut vm = test_vm();
+        // laid-out background covering the window
+        let bg = bare_view(&mut vm);
+        pseudo_set(&mut vm, bg, P_IS_VIEW, V::I32(1));
+        for (k, v) in [(P_LEFT, 0), (P_TOP, 0), (P_RIGHT, 360), (P_BOTTOM, 640)] {
+            pseudo_set(&mut vm, bg, k, V::I32(v));
+        }
+        vm.view_roots.push(bg);
+        // a zero-frame interactive view on a separate root — must never
+        // win a tap that geometrically lands in the laid-out tree.
+        let zr = bare_view(&mut vm);
+        pseudo_set(&mut vm, zr, P_IS_VIEW, V::I32(1));
+        pseudo_set(&mut vm, zr, P_CLICKABLE, V::I32(1));
+        vm.view_roots.push(zr);
+        let _ = dispatch_touch(&mut vm, 170, 300, 0).unwrap();
+        assert_ne!(
+            vm.touch_gesture_target, zr,
+            "zero-frame interactive view must not win over laid-out geometry"
+        );
+    }
+
+    #[test]
+    fn zero_frame_fallback_fires_only_when_nothing_laid_out() {
+        let mut vm = test_vm();
+        // a laid-out root that does NOT cover the tap point
+        let bg = bare_view(&mut vm);
+        pseudo_set(&mut vm, bg, P_IS_VIEW, V::I32(1));
+        for (k, v) in [(P_LEFT, 0), (P_TOP, 0), (P_RIGHT, 100), (P_BOTTOM, 100)] {
+            pseudo_set(&mut vm, bg, k, V::I32(v));
+        }
+        vm.view_roots.push(bg);
+        // zero-frame childless root — fallback candidate for unmeasured
+        // trees (early-boot taps).
+        let zr = bare_view(&mut vm);
+        pseudo_set(&mut vm, zr, P_IS_VIEW, V::I32(1));
+        vm.view_roots.push(zr);
+        // tap outside the laid-out root's small frame: nothing real
+        // claims it, so the zero-frame root fallback must fire rather
+        // than losing the tap entirely.
+        let _ = dispatch_touch(&mut vm, 170, 300, 0).unwrap();
+        assert_eq!(
+            vm.touch_gesture_target, zr,
+            "zero-frame fallback must claim the tap when nothing laid-out does"
+        );
     }
 
     #[test]

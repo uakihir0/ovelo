@@ -1735,9 +1735,15 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             }
         }
         if buf.len() < nbytes {
-            // EOF or no readable source: mirror the JDK contract loosely
-            // with zeros rather than trapping — callers length-check.
-            buf.resize(nbytes, 0);
+            // JDK contract: every primitive read throws EOFException when
+            // the stream ends before the value is complete — even a
+            // partial read discards the bytes. Binary-format parsers loop
+            // until this exception; silently zero-filling either spun
+            // them forever or fed them phantom trailing zeros.
+            return Err(vm.throw_builtin(
+                "Ljava/io/EOFException;",
+                "stream ended before primitive read completed",
+            ));
         }
         let arr8: [u8; 8] = {
             let mut a = [0u8; 8];
@@ -5669,13 +5675,64 @@ fn json_string(b: &[char], mut i: usize) -> Option<(String, usize)> {
     let mut s = String::new();
     while i < b.len() && b[i] != '"' {
         if b[i] == '\\' && i + 1 < b.len() {
-            s.push(match b[i + 1] {
-                'n' => '\n',
-                't' => '\t',
-                'r' => '\r',
-                c => c,
-            });
-            i += 2;
+            match b[i + 1] {
+                'u' if i + 5 < b.len() => {
+                    // \uXXXX — the digits were passing through as the
+                    // literal text "uXXXX", corrupting every
+                    // unicode-escaped string (and control characters
+                    // even in ovelo's own serializer round-trips, which
+                    // emit \u00xx). Lone surrogates decode as U+FFFD;
+                    // valid pairs combine into the supplementary char.
+                    let hex = |k: usize| -> Option<u16> {
+                        u16::from_str_radix(&b[k..k + 4].iter().collect::<String>(), 16).ok()
+                    };
+                    let unit = hex(i + 2).unwrap_or(0xFFFD);
+                    if (0xD800..0xDC00).contains(&unit) {
+                        if i + 11 < b.len() && b[i + 6] == '\\' && b[i + 7] == 'u' {
+                            if let Some(low) = hex(i + 8) {
+                                if (0xDC00..0xE000).contains(&low) {
+                                    let cp = 0x10000
+                                        + (((unit as u32) - 0xD800) << 10)
+                                        + ((low as u32) - 0xDC00);
+                                    s.push(char::from_u32(cp).unwrap_or('\u{FFFD}'));
+                                    i += 12;
+                                    continue;
+                                }
+                            }
+                        }
+                        s.push('\u{FFFD}');
+                    } else if (0xDC00..0xE000).contains(&unit) {
+                        s.push('\u{FFFD}');
+                    } else {
+                        s.push(char::from_u32(unit as u32).unwrap_or('\u{FFFD}'));
+                    }
+                    i += 6;
+                }
+                'n' => {
+                    s.push('\n');
+                    i += 2;
+                }
+                't' => {
+                    s.push('\t');
+                    i += 2;
+                }
+                'r' => {
+                    s.push('\r');
+                    i += 2;
+                }
+                'b' => {
+                    s.push('\u{8}');
+                    i += 2;
+                }
+                'f' => {
+                    s.push('\u{c}');
+                    i += 2;
+                }
+                c => {
+                    s.push(c);
+                    i += 2;
+                }
+            }
         } else {
             s.push(b[i]);
             i += 1;
@@ -14365,5 +14422,96 @@ mod currency_format_tests {
         // Non-currency patterns are untouched.
         assert_eq!(decimal_format("#,##0%", 0.85).as_deref(), Some("85%"));
         assert_eq!(decimal_format("#,##0.00", -42.5).as_deref(), Some("-42.50"));
+    }
+}
+
+#[cfg(test)]
+mod data_input_eof_tests {
+    use super::*;
+
+    fn test_vm() -> Vm {
+        let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    fn dis_over(vm: &mut Vm, data: &[u8]) -> u32 {
+        let bais = vm.alloc_host("Ljava/io/ByteArrayInputStream;", HostState::Empty);
+        let payload = arr(vm, "B", data.iter().map(|b| V::I32(*b as i8 as i32)).collect());
+        let _ = call(vm, "Ljava/io/ByteArrayInputStream;", "<init>", "", &[V::Ref(bais), payload]);
+        let dis = vm.alloc_host("Ljava/io/DataInputStream;", HostState::Empty);
+        let _ = call(vm, "Ljava/io/DataInputStream;", "<init>", "", &[V::Ref(dis), V::Ref(bais)]);
+        dis
+    }
+
+    #[test]
+    fn primitive_reads_throw_eofexception_at_stream_end() {
+        let mut vm = test_vm();
+        // Two bytes available: two readByte calls succeed, the third
+        // throws; a readInt needing four bytes throws immediately even
+        // though two bytes remain — partial reads must not zero-fill.
+        let dis = dis_over(&mut vm, &[0x12, 0x34]);
+        for _ in 0..2 {
+            let r = stream_call(&mut vm, "readByte", &[V::Ref(dis)]);
+            assert!(matches!(r, Ok(Some(Some(_)))));
+        }
+        let r = stream_call(&mut vm, "readByte", &[V::Ref(dis)]);
+        assert!(r.is_err(), "readByte past end must throw EOFException");
+
+        let dis2 = dis_over(&mut vm, &[0x12, 0x34]);
+        let r = stream_call(&mut vm, "readInt", &[V::Ref(dis2)]);
+        assert!(r.is_err(), "readInt with only two bytes must throw EOFException");
+
+        // In-range reads still return correct values.
+        let dis3 = dis_over(&mut vm, &[0xDE, 0xAD, 0xBE, 0xEF]);
+        let r = stream_call(&mut vm, "readInt", &[V::Ref(dis3)]);
+        match r {
+            Ok(Some(Some(V::I32(v)))) => assert_eq!(v, 0xDEADBEEFu32 as i32),
+            _ => panic!("readInt failed"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod json_escape_tests {
+    use super::*;
+
+    fn test_vm() -> Vm {
+        let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn json_string_decodes_unicode_and_control_escapes() {
+        let mut vm = test_vm();
+        // \u0041 = 'A', \u00e9 = 'é', surrogate pair = U+1F600,
+        // \b/\f are the control chars — previously the escape letter
+        // passed through literally ("u0041", "b", "f").
+        let src = jstr(&mut vm, "{\"k\":\"\\u0041\\u00e9\\ud83d\\ude00\\b\\f\"}");
+        let obj = host(&mut vm, "Lorg/json/JSONObject;", HostState::Map(vec![]));
+        let _ = crate::jdk::call(&mut vm, "Lorg/json/JSONObject;", "<init>", "", &[obj, src]);
+        let key = jstr(&mut vm, "k");
+        let v = crate::jdk::call(&mut vm, "Lorg/json/JSONObject;", "getString", "", &[obj, key])
+            .ok()
+            .flatten()
+            .flatten()
+            .expect("getString");
+        let text = sv(&vm, v).unwrap_or_default();
+        assert_eq!(text, "Aé\u{1F600}\u{8}\u{c}");
     }
 }
