@@ -267,6 +267,8 @@ pub(crate) const P_LAYERS: u64 = 0xFFFD_FEE9;
 /// alias `what`.
 pub(crate) const P_MSG_ARG1: u64 = 0xFFFD_FEEA;
 pub(crate) const P_MSG_ARG2: u64 = 0xFFFD_FEEB;
+/// `Message` asynchronous flag — setAsynchronous/isAsynchronous pair.
+pub(crate) const P_MSG_ASYNC: u64 = 0xFFFD_FEED;
 /// Marks a `TreeMap` view created by `descendingMap()` — key navigation
 /// (`firstKey`, `ceilingKey`, `subMap` bounds, …) inverts.
 pub(crate) const P_NAV_DESC: u64 = 0xFFFD_FEEC;
@@ -326,6 +328,11 @@ pub(crate) const P_NETCB_CALLBACK: u64 = 0xFFFD_FE21;
 pub(crate) const P_ALARM_PI: u64 = 0xFFFD_FE22;
 /// Repeating-alarm interval millis — the pump re-enqueues after each fire.
 pub(crate) const P_ALARM_INTERVAL: u64 = 0xFFFD_FE23;
+/// Pseudo-runnable payload for scheduled-executor tasks: the executor
+/// the task belongs to, the guest runnable, and the re-arm period.
+pub(crate) const P_SCHED_EXEC: u64 = 0xFFFD_FE30;
+pub(crate) const P_SCHED_TASK: u64 = 0xFFFD_FE31;
+pub(crate) const P_SCHED_PERIOD: u64 = 0xFFFD_FE32;
 pub(crate) const P_NETCB_NETWORK: u64 = 0xFFFD_FE22;
 pub(crate) const P_NETCB_CAPS: u64 = 0xFFFD_FE23;
 pub(crate) const P_FT_RESULT: u64 = 0xFFFD_FE21;
@@ -942,6 +949,25 @@ fn dispatch_task(vm: &mut Vm, r: u32) -> std::result::Result<Option<V>, ovelo_er
             let interval = i64v(iv);
             if interval > 0 {
                 vm.enqueue_runnable_delayed(r, true, interval);
+            }
+        }
+        return Ok(None);
+    }
+    if let Some(V::Ref(task)) = pseudo_get(vm, r, P_SCHED_TASK) {
+        // Scheduled-executor fire: the delay elapsed — hand the task to
+        // its executor's real queue (single-thread serialization and
+        // worker attribution apply there), then re-arm periodic tasks.
+        let ex = match pseudo_get(vm, r, P_SCHED_EXEC) {
+            Some(V::Ref(e)) => e,
+            _ => 0,
+        };
+        if ex != 0 && task != 0 {
+            collect::enqueue_executor_task_pub(vm, ex, task);
+        }
+        if let Some(pv) = pseudo_get(vm, r, P_SCHED_PERIOD) {
+            let period = i64v(pv);
+            if period > 0 {
+                vm.enqueue_runnable_delayed(r, false, period);
             }
         }
         return Ok(None);
@@ -2544,6 +2570,45 @@ pub(crate) fn call(
     if class.starts_with("Landroidx/sqlite/driver/bundled/") {
         if let Some(r) = db::bundled_call(vm, name, args)? {
             return Ok(Some(r));
+        }
+    }
+    // Annotation mirrors are minted as host objects typed by the
+    // annotation interface, their Map state carrying the declared
+    // element name→value pairs. A member read (`subscribe.priority()`)
+    // answers the stored element; absent elements fall to the zero/null
+    // of the return type, which matches the dominant annotation
+    // defaults (priority=0, sticky=false). Platform and java.util
+    // classes are excluded so Map-state host collections never match.
+    if !class.starts_with("Ljava/") && !class.starts_with("Landroid/") {
+        if let Some(V::Ref(h)) = args.first().copied() {
+            let hit = match vm.heap.get(h) {
+                Some(Obj::Host {
+                    state: HostState::Map(pairs),
+                    ..
+                }) => pairs
+                    .iter()
+                    .find(|(k, _)| sv(vm, *k).as_deref() == Some(name))
+                    .map(|(_, v)| *v),
+                _ => None,
+            };
+            if let Some(v) = hit {
+                return Ok(Some(Some(v)));
+            }
+            // Absent element: annotation defaults apply. The dominant
+            // defaults are zero/false/null (priority=0, sticky=false),
+            // and element methods never take parameters — answer the
+            // return type's zero for no-arg reads on mirror-shaped
+            // receivers instead of falling through to the stub.
+            let is_mirror = matches!(
+                vm.heap.get(h),
+                Some(Obj::Host {
+                    state: HostState::Map(_),
+                    ..
+                })
+            );
+            if is_mirror && args.len() == 1 && !sig.ends_with(")V") && name != "<init>" {
+                return Ok(Some(Some(stub_ret(vm, sig))));
+            }
         }
     }
     // AccessController.doPrivileged just runs the action — there is no

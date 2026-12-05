@@ -488,6 +488,12 @@ fn is_set_obj(vm: &Vm, v: V) -> bool {
     }
 }
 
+/// jdk-internal view of enqueue_executor_task — the scheduled-task
+/// pseudo-runnable in jdk::mod fires into the real executor queue.
+pub(crate) fn enqueue_executor_task_pub(vm: &mut Vm, ex: u32, r: u32) {
+    enqueue_executor_task(vm, ex, r)
+}
+
 fn enqueue_executor_task(vm: &mut Vm, ex: u32, r: u32) {
     if crate::dbg_flag("OVELO_DRAINDBG") {
         let cls = vm
@@ -973,6 +979,42 @@ pub(crate) fn call(
                     HostState::Slot(V::Ref(0)),
                 )))
             }
+            // Scheduled-executor surface: the delay elapses on the
+            // delayed-runnable queue, then the pseudo-runnable fires the
+            // task into this executor's real queue (jdk::mod dispatch).
+            // Periodic tasks re-arm after each fire.
+            "schedule" | "scheduleAtFixedRate" | "scheduleWithFixedDelay" => {
+                let periodic = name != "schedule";
+                let (delay_ix, period_ix) = if periodic { (2, 3) } else { (2, 0) };
+                let unit = args.last().copied().unwrap_or(V::Ref(0));
+                let ord = lang::enum_ordinal(vm, unit);
+                let delay = timeunit_convert(2, ord, i64v(args.get(delay_ix).copied().unwrap_or(V::I64(0)))).max(0);
+                if let (V::Ref(ex), V::Ref(task)) = (args[0], args.get(1).copied().unwrap_or(V::Ref(0))) {
+                    if task != 0 {
+                        let wrapper = host(vm, "Ljava/lang/Runnable;", HostState::Empty);
+                        if let V::Ref(wh) = wrapper {
+                            pseudo_set(vm, wh, crate::jdk::P_SCHED_EXEC, V::Ref(ex));
+                            pseudo_set(vm, wh, crate::jdk::P_SCHED_TASK, V::Ref(task));
+                            if periodic {
+                                let period = timeunit_convert(
+                                    2,
+                                    ord,
+                                    i64v(args.get(period_ix).copied().unwrap_or(V::I64(0))),
+                                );
+                                if period > 0 {
+                                    pseudo_set(vm, wh, crate::jdk::P_SCHED_PERIOD, V::I64(period));
+                                }
+                            }
+                            vm.enqueue_runnable_delayed(wh, false, delay);
+                        }
+                    }
+                }
+                // ScheduledFuture — the host future shell satisfies
+                // cancel/isDone/get-contract reads.
+                Some(Some(host(vm, "Ljava/util/concurrent/Future;", HostState::Empty)))
+            }
+            "setRemoveOnCancelPolicy" | "setExecuteExistingDelayedTasksAfterShutdownPolicy"
+            | "setContinueExistingPeriodicTasksAfterShutdownPolicy" => Some(None),
             "isShutdown" | "isTerminated" => Some(Some(V::I32(0))),
             "shutdown" | "shutdownNow" | "awaitTermination" => {
                 if name == "shutdownNow" {

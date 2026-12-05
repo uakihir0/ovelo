@@ -2730,6 +2730,9 @@ pub(crate) fn call(
     } else if class == "Landroid/app/Notification;"
         || class == "Landroid/app/Notification$Builder;"
         || class == "Landroid/app/Notification$MediaStyle;"
+        || class == "Landroid/app/Notification$Action;"
+        || class == "Landroid/app/Notification$Action$Builder;"
+        || class == "Landroid/app/Notification$BigTextStyle;"
     {
         notification_call(vm, class, name, args)
     } else if class == "Landroid/app/usage/UsageStatsManager;" {
@@ -4188,6 +4191,16 @@ pub(crate) fn call(
                 }
                 Some(Some(m))
             }
+            "setAsynchronous" => {
+                if let (Some(V::Ref(mh)), Some(v)) = (args.first().copied(), args.get(1).copied()) {
+                    pseudo_set(vm, mh, P_MSG_ASYNC, v);
+                }
+                Some(None)
+            }
+            "isAsynchronous" => Some(Some(match args.first() {
+                Some(V::Ref(mh)) => pseudo_get(vm, *mh, P_MSG_ASYNC).unwrap_or(V::I32(0)),
+                _ => V::I32(0),
+            })),
             "sendToTarget" => {
                 if let Some(&V::Ref(mh)) = args.first() {
                     vm.enqueue_runnable(mh, true);
@@ -6068,6 +6081,15 @@ pub(crate) fn call(
                 HostState::Empty,
             ))),
             _ => Some(None),
+        }
+    } else if class == "Landroid/animation/AnimatorListenerAdapter;" {
+        // Empty default implementations — the adapter exists precisely
+        // so listeners can override a subset. The animation pump calls
+        // through call_virtual; un-overridden methods land here.
+        match name {
+            "onAnimationEnd" | "onAnimationStart" | "onAnimationCancel"
+            | "onAnimationRepeat" | "<init>" => Some(None),
+            _ => None,
         }
     } else if class == "Landroid/animation/Animator;"
         || class == "Landroid/animation/ValueAnimator;"
@@ -8406,6 +8428,66 @@ fn notification_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option
             }
             Some(None)
         }
+        // Notification$Action$Builder: media notification buttons are
+        // built through it. The title is the visible piece — carry it
+        // onto the Action so addAction(Action) can enumerate it.
+        "<init>" if class == "Landroid/app/Notification$Action$Builder;" => {
+            // Both constructors end (…, CharSequence title, PendingIntent):
+            // loose-scan the trailing args for the first string ref.
+            if let Some(V::Ref(bh)) = args.first().copied() {
+                for a in &args[1..] {
+                    if let V::Ref(h) = a {
+                        if vm.heap.str_val(*h).is_some() {
+                            pseudo_set(vm, bh, view::P_NOTIF_TITLE, *a);
+                            break;
+                        }
+                    }
+                }
+                // The pending intent is the last non-string ref arg —
+                // store it so action taps can fire later.
+                if let Some(pi) = args.get(3).copied().filter(|v| matches!(v, V::Ref(h) if *h != 0)) {
+                    pseudo_set(vm, bh, view::P_NOTIF_CONTENT_INTENT, pi);
+                }
+            }
+            Some(None)
+        }
+        "build" if class == "Landroid/app/Notification$Action$Builder;" => {
+            let action = host(vm, "Landroid/app/Notification$Action;", HostState::Empty);
+            if let (V::Ref(bh), V::Ref(ah)) = (args[0], action) {
+                for key in [view::P_NOTIF_TITLE, view::P_NOTIF_CONTENT_INTENT] {
+                    if let Some(v) = pseudo_get(vm, bh, key) {
+                        pseudo_set(vm, ah, key, v);
+                    }
+                }
+            }
+            Some(Some(action))
+        }
+        n if class == "Landroid/app/Notification$Action$Builder;" && n.starts_with("set") => {
+            Some(Some(args[0]))
+        }
+        "addExtras" | "addRemoteInput" | "setAllowGeneratedReplies"
+        | "setAuthenticationRequired" | "setContextual" | "setSemanticAction"
+            if class == "Landroid/app/Notification$Action$Builder;" =>
+        {
+            Some(Some(args[0]))
+        }
+        // BigTextStyle: the expanded-body style media players use. The
+        // big text replaces the notification body when the style is
+        // applied through Builder.setStyle.
+        "bigText" | "setBigContentTitle" | "setSummaryText"
+            if class == "Landroid/app/Notification$BigTextStyle;" =>
+        {
+            if let (Some(V::Ref(sh)), Some(v)) = (args.first().copied(), args.get(1).copied()) {
+                let key = if name == "bigText" {
+                    view::P_NOTIF_TEXT
+                } else {
+                    view::P_NOTIF_TITLE
+                };
+                pseudo_set(vm, sh, key, v);
+            }
+            Some(Some(args[0]))
+        }
+        "<init>" if class == "Landroid/app/Notification$BigTextStyle;" => Some(None),
         // getNotification is the deprecated pre-API-16 spelling of
         // build() — legacy apps (GPS Locker) still call it.
         "build" | "getNotification" => {
@@ -8433,6 +8515,22 @@ fn notification_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option
                         };
                         for (k, v) in pairs {
                             map_put(vm, extras, k, v);
+                        }
+                    }
+                }
+            }
+            Some(Some(args[0]))
+        }
+        "setStyle" => {
+            // BigTextStyle stores its expanded text/title in pseudo
+            // slots — applying the style promotes them onto the
+            // notification so the posted panel renders the media
+            // player's expanded body.
+            if let V::Ref(nh) = notification_target(vm, args[0]) {
+                if let Some(V::Ref(sh)) = args.get(1).copied() {
+                    for key in [view::P_NOTIF_TEXT, view::P_NOTIF_TITLE] {
+                        if let Some(v) = pseudo_get(vm, sh, key) {
+                            pseudo_set(vm, nh, key, v);
                         }
                     }
                 }
@@ -8477,7 +8575,15 @@ fn notification_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option
                         h
                     }
                 };
-                if let (V::Ref(lh), Some(title)) = (list, args.get(2).copied()) {
+                let title = args.get(2).copied().or_else(|| {
+                    // addAction(Action) overload — the built action
+                    // carries its title in the pseudo slot.
+                    match args.get(1).copied() {
+                        Some(V::Ref(ah)) if ah != 0 => pseudo_get(vm, ah, view::P_NOTIF_TITLE),
+                        _ => None,
+                    }
+                });
+                if let (V::Ref(lh), Some(title)) = (list, title) {
                     if let Some(Obj::Host {
                         state: HostState::List(items),
                         ..
@@ -8491,7 +8597,6 @@ fn notification_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option
         }
         "setMediaSession"
         | "setShowActionsInCompactView"
-        | "setStyle"
         | "setContentInfo"
         | "setTicker"
         | "setSmallIcon"
@@ -15383,6 +15488,27 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
             | "Landroid/util/DisplayMetrics;",
             "<init>",
         ) => Some(None),
+        // static getComplexUnit(int data): bits 4-7 hold the unit —
+        // COMPLEX_UNIT_SHIFT/MASK per the platform constant layout.
+        ("Landroid/util/TypedValue;", "getComplexUnit") => {
+            let data = args.first().copied().map(i32v).unwrap_or(0);
+            Some(Some(V::I32((data >> 4) & 0xf)))
+        }
+        ("Landroid/util/TypedValue;", "complexToDimensionPixelSize")
+        | ("Landroid/util/TypedValue;", "complexToDimensionPixelOffset") => {
+            // (data, metrics) — unpack mantissa/unit and scale by the
+            // display density the way applyDimension does.
+            let data = args.first().copied().map(i32v).unwrap_or(0);
+            let mantissa = (data >> 8) & 0xffffff;
+            let unit = (data >> 4) & 0xf;
+            let scale = match unit {
+                1 => 1.0,  // dp — host models density 1
+                2 => 1.0,  // sp
+                0 => 1.0,  // px
+                _ => 1.0,
+            };
+            Some(Some(V::I32((mantissa as f32 * scale) as i32)))
+        }
         ("Landroid/util/DisplayMetrics;", "scaledDensity") => Some(Some(V::F32(1.0))),
         ("Landroid/util/DisplayMetrics;", _) => None,
         // TypedArray.getResources — drawable/xml inflation paths pull the
@@ -16434,6 +16560,21 @@ fn graphics_call(
         return Ok(None);
     }
     Ok(match (class, name) {
+        // Icon factories — notification actions carry these. The
+        // resource id is recorded for any later rasterization; the
+        // object being live is what builder chains need.
+        ("Landroid/graphics/drawable/Icon;", "createWithResource")
+        | ("Landroid/graphics/drawable/Icon;", "createWithBitmap")
+        | ("Landroid/graphics/drawable/Icon;", "createWithData")
+        | ("Landroid/graphics/drawable/Icon;", "createWithFilePath")
+        | ("Landroid/graphics/drawable/Icon;", "createWithContentUri")
+        | ("Landroid/graphics/drawable/Icon;", "createWithAdaptiveBitmap") => {
+            let h = host(vm, class, HostState::Empty);
+            if let (V::Ref(ih), Some(res)) = (h, args.get(2).copied()) {
+                pseudo_set(vm, ih, P_APP_ICON_RES, res);
+            }
+            Some(Some(h))
+        }
         // Custom font loading — ovelo renders with one host typeface
         // regardless; the object just needs to be live so setTypeface
         // chains proceed.
