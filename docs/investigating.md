@@ -1543,3 +1543,42 @@ three overlapping saveDatabaseInfo actions confuse the running-count so
 stopped is never emitted even when everything else works. NOTE: probe
 scripts can't run in parallel — CGEvent injection targets the focused
 window; concurrent instances steal each other's input.
+
+## cont.324 — action-completion dropout proven: 10 of 12 actions never finish (2026-12-06)
+
+Upstream Kotlin source (github Kunzisoft/KeePassDX) decode + kp202 METHDBG
+counts settle the mechanism:
+
+**executeAction structure**: `mainScope.launch { executeAction(service,
+onPreExecute={ mActionRunning++; broadcast START; listeners.onActionStarted },
+onExecute, onPostExecute={ finished-iteration; finally{saveDatabaseInfo,
+removeIntentData, updateSavingActionRunning, releaseTemporarilyDisableTimeout,
+checkTimeAndLockIfTimeout}; sendBroadcast(STOP_TASK); mActionRunning--;
+if(count==0) listeners.onActionStopped }) }` where executeAction =
+`onPreExecute(); withContext(IO){ async{run()}; withContext(Main){
+onPostExecute(await()) } }`.
+
+**kp202 counts**: onActionStarted x12, onActionFinished x2, onActionStopped x0,
+dismiss x0, saves x3, releaseTemporarilyDisableTimeout x1. Ten of twelve
+actions never reach postExecute. `mActionRunning` therefore never returns to
+0, `onActionStopped` never fires, `stopDialog` never runs, the non-cancelable
+progress AlertDialogs persist forever and modally consume every outside tap
+(the hit-test itself is fully correct — row taps at row-center coordinates
+select the row's clickable ConstraintLayout precisely; the consumption is
+correct modal behavior for dialogs that should already be gone).
+
+**Anomaly**: saves(3) > finished(2) — saveDatabaseInfo runs in the `finally`
+even when the try body throws, so at least one completion died by exception
+inside the finished-iteration, skipping the decrement. And
+releaseTemporarilyDisableTimeout x1 < finished x2 confirms a second
+completion died mid-finally. Two distinct failure modes: (A) most actions
+never reach postExecute at all (async work stall or Main-resume drop),
+(B) completions that do arrive die partway through by exception.
+
+**Next discrimination** (kp203 tokens): onActionRun/onFinishRun per action vs
+started/finished counts — separates work-stall from dispatch-drop. Candidate
+ovelo-level causes: synchronous broadcast delivery (STOP_TASK's receiver
+calls unBindService inside the completion — AOSP would queue it), exception
+in dex listener code propagating through host invoke boundaries, or guest
+host-bridge suspension inside specific actions' run() bodies (Room writes,
+file IO, missing bridges).
