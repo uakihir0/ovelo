@@ -8897,3 +8897,24 @@ batch. This is exactly the canonical-harness use case: a text-input
 regression guard script (k9 focus+type, capture crop md5 pinned) is
 the permanent fix once the cause is found — the pinned post-type crop
 from cont.191 exists as the golden reference.
+
+## cont.232 — bisect confounded by navigation-timing nondeterminism: methodology correction recorded, no regression conclusion drawable yet
+
+First bisect step invalidated by its own evidence: at the
+pre-KeyCharacterMap commit the capture shows the field not even
+FOCUSED (no cursor) — the tap-navigation itself did not reach the
+same depth in that run, so the empty field there says nothing about
+the typing path. The root confound: the focus script's navigation is
+frame-rate dependent (fixed wall-clock taps against variably-timed
+transitions), so single runs at different commits are not comparable
+— exactly the multi-run reliability rule. What IS established solidly
+across all current-main runs: keys dispatch correctly and commitText
+returns handled=true (cont.230), and the field was EMPTY in two
+captures of one boot (58s/80s — persistent within that boot,
+cont.231) — but whether cont.191's success differs from today by a
+code change or by navigation luck is UNRESOLVED. The correct harness
+fix precedes any further bisect: make navigation deterministic —
+replace wall-clock tap ladders with state-verified stepping (capture
+→ verify screen → tap), or extend the input script language with a
+wait-for-idle primitive. That harness improvement is the next unit;
+without it every interactive comparison at this depth is noise.
