@@ -3706,3 +3706,27 @@ invocations known from upstream emission counts; entries beyond the
 invocation count are resume re-entries proving the completion reaches
 the machine — then the death is inside the final segment; absence
 means the death is inside performSuspending/withContext unwinding.
+
+## cont.42 — ALLWORKER negative; death is inside performSuspending/withContext unwinding
+
+ALLWORKER+DBDBG run: WITH RECURSIVE x4, 3-row results x3 — same as
+control; zero TaskDao completion logs in BOTH configurations —
+main-attributed resumption loss is EXONERATED. The resume-segment
+marker (TaskDaoKt.access$getWHITESPACE — unique to the post-suspension
+segment of fetchTasks) never fires either (caveat: R8 inlining could
+hide it, but corroborated by the absent ms: logcat line). Conclusion:
+execution dies after the last row-read inside the query lambda and
+before control returns to the fetchTasks machine — inside the
+performSuspending/withContext completion unwinding: connection
+release, result propagation through the DispatchedCoroutine, or the
+block's own return path. This is a DETERMINISTIC death (zero
+completions ever, in any configuration, while short chains like
+caldav account/list loads DO complete — so the unwinding is not
+universally broken; something specific to this chain's unwinding
+fails). Next: disassemble performSuspending$2's completion path
+carefully — especially what happens after the block result returns:
+the connection close/release and transaction-end logic — look for a
+specific method/field/mechanism in that path that the VM does not
+implement or implements wrong (a strong candidate class: exception-
+sensitive finally logic, closeable use{}, or the
+suspending-connection release fast-path).
