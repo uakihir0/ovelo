@@ -7623,3 +7623,29 @@ canonical md5 af63e468ead9bac5c7ddae35b6bb6ca4 (t=60+, stable) is the
 new reference for the with-store boot state. Note the capture shows a
 small red circular artifact center-screen — possibly a loading
 indicator mid-fade or a minor rendering leaf, unjudged.
+
+## cont.176 — boot-latency profile: string-keyed class resolution is the dominant interpreter-side cost during boot
+
+Native sampling mid-boot (t=18s, 6s window) of a tasks.org bare boot:
+the largest ovelo self-time frame by far is core str PartialEq eq at
+1963/27273 samples (~7% of ALL wall time across threads, dwarfing
+step() at 546 and invoke_inner at 482), with the resolution cluster
+stacked behind it — hashbrown map ops 326, desc_is_a 308, call_builtin
+256, jdk::call 199, host_supers 192. Interpretation: boot-time class
+resolution and dispatch walks compare descriptor STRINGS at every
+superclass hop and re-hash string keys on every cache miss; with
+thousands of distinct classes/interfaces resolving during app startup,
+the miss rate is high enough that string machinery costs more than
+bytecode execution itself. This quantitatively confirms the cont.173
+ranking and sharpens the top microarchitectural fix into a concrete
+unit: intern type descriptors to integer ids at load time and re-key
+the resolution caches (assignable_desc_cache, super_desc_cache,
+bysig_cache, named_chain_cache's name component) by integers, or
+failing full interning, memoize desc_is_a results keyed by integer
+class indices rather than descriptor strings (the GIdx-keyed
+assignable_cache exists but the string-keyed desc path is what boot
+exercises). Expected payoff large: the string cluster is plausibly
+15-25% of boot wall time. Recorded as the next performance unit. Note:
+the correctness leaf queue from the kicker is empty — tasks.org
+'regression' dissolved into timing artifact (cont.175), TEXT-null/
+migration-98/callbackFlow/spinner all stand dismissed as recorded.
