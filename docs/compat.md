@@ -8645,3 +8645,30 @@ docs/captures/mf-listing-regression.png. Priority: HIGH — this is the
 first rendering regression observed in a canonical app since the
 sweep infrastructure stabilized; it demonstrates exactly why the
 canonical md5 pinning exists.
+
+## cont.221 — CORRECTION to cont.220: no MF regression exists — the baseline itself is the empty-state shell; retraction with the full evidence chain
+
+Retracting the regression claim. cont.181 — which cont.220 failed to
+re-read — documents that the canonical MF baseline a195e3ec IS the
+empty-state shell rendering: "renders its shell (Files title, volume
+row, empty-state body, FAB)". The populated listing of PR#183 required
+interactive navigation into a folder — the frozen MF-listing
+interaction leaf — and was never the boot-state content. The bisect
+evidence is consistent with no regression at every point: the clipped
+partial row and rowless body are byte-stable across f38f39c2,
+3b85dc5a, current main, AND across fresh-vs-existing app data — a
+behavior invariant in the entire tested window, not a regression
+introduced in it. Moreover the current capture is strictly BETTER
+than the baseline era: the volume count now renders correctly
+formatted ("5 folders, 1 file") where the baseline showed the raw
+`%,d` template (the cont.181 staleness leaf) — the grouping fix and
+binding propagation work landed since. What remains genuinely open
+and unchanged: the frozen MF-listing interaction leaf (navigation
+into populated folders needs the human-provided interaction or the
+unfreezing decision). Lesson recorded for the sweep protocol: always
+re-read the baseline's own documentation entry before declaring a
+regression — the empty-state baseline looks superficially like a
+broken listing, and the cost of the misreading was a multi-hour
+bisect that correctly found nothing. The bisect protocol itself is
+validated as cheap (~4-5 min/step with warm caches) and remains the
+right tool when a real regression appears.
