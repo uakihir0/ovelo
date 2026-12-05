@@ -13177,10 +13177,7 @@ mod format_tests {
             simple_format(&mut vm, "%,d folders, %,d file", &[V::I32(1234), V::I32(1)]),
             "1,234 folders, 1 file"
         );
-        assert_eq!(
-            simple_format(&mut vm, "%8.2f", &[V::F64(1.25)]),
-            "    1.25"
-        );
+        assert_eq!(simple_format(&mut vm, "%8.2f", &[V::F64(1.25)]), "    1.25");
         // date/time conversions — epoch millis rendered in the host
         // zone (Java default-zone contract); expectations derive from
         // the host offset's own math so they hold in every zone.

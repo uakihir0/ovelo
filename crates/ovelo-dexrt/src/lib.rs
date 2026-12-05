@@ -8731,8 +8731,7 @@ impl Vm {
                     .map(void_resolved);
             }
             if std::env::var_os("OVELO_AOTDBG").is_some() {
-                static AMIS: std::sync::atomic::AtomicU64 =
-                    std::sync::atomic::AtomicU64::new(0);
+                static AMIS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
                 let n = AMIS.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
                 if n.is_multiple_of(8192) {
                     eprintln!("[aot] interp-dispatch misses={n}");

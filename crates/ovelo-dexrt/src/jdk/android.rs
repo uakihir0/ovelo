@@ -14354,8 +14354,8 @@ fn resources_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
             // resolution exists, carry its default/flat color in the
             // slot so getDefaultColor does not collapse text to black.
             let id = i64v(args.get(1).copied().unwrap_or(V::I32(0))) as u32;
-            let color = resolve_pkg_color(vm, args, id)
-                .unwrap_or_else(|| resolve_color_id(vm, id)) as i32;
+            let color =
+                resolve_pkg_color(vm, args, id).unwrap_or_else(|| resolve_color_id(vm, id)) as i32;
             Some(Some(host(
                 vm,
                 "Landroid/content/res/ColorStateList;",
