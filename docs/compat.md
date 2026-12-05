@@ -3198,3 +3198,24 @@ t2 should produce main-thread trampoline execution even without frames.
 Zero trampoline activity after t2 means dispatches never arrive —
 confirming the chain dies upstream, in the query coroutine's own
 suspension/resumption, before any re-arm question matters.
+
+## Enqueue timeline closes the loop: no new submissions after t≈7s (Dec 5 cont. 24)
+
+DRAINDBG enqueue timeline (class-attributed, already committed): 33
+enqueues at t0, 37 at t1, 12 at t2, then 1/13/1 at t5-7, then ZERO for
+the rest of the 70s run — including across the t43 worker revival. The
+revival is therefore the timeout-woken workers draining their dex-side
+backlog (tasks submitted before the freeze but never executed because
+the unparks were dropped), not new work.
+
+The causal shape is now fully closed: after t≈7s the entire guest is a
+self-contained deadlock — no new VM-level submissions, no frames, and
+the dex-side backlog (when finally scanned at the 55s timeouts) does
+not include anything that re-arms the frame chain or issues the row
+query. The row-query coroutine suspended in performSuspending is never
+resumed because its resumption chain requires either (a) a worker
+unpark that is dropped (thread-228 resolution failure), or (b) a main-
+thread continuation that cannot survive main's no-coroutine execution.
+Both mechanisms are live candidates; discriminating them requires
+logging the Worker-class identity of unpark targets vs parked
+registrations — the instrumentation plan is recorded in cont. 22.
