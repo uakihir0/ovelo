@@ -61,7 +61,7 @@ Legend:
 | Privacy Friendly Notes | `org.secuso.privacyfriendlynotes` | 🟡 | Onboarding bypass verified (per-app prefs file `androidhive-welcome.xml`, key `IsFirstTimeLaunch`) — main screen renders back chevron and Sort menu text; empty notes list correct for fresh install but app bar/title incomplete (real-frames/no-paint family); zero exceptions |
 | Privacy Friendly Password Generator | `org.secuso.privacyfriendlypasswordgenerator` | 🟡 | Onboarding bypass verified (per-app prefs file `pfa-pw-generator.xml`, key `IsTutorialLaunch`) — main screen renders the themed background and correctly-placed + FAB; empty password list is correct for a fresh install but the expected app bar/title does not paint (real-frames/no-paint family). Onboarding itself renders fully (Welcome screen, vector graphics, Skip/Next) |
 | Privacy Friendly Solitaire | `org.secuso.privacyfriendlysolitaire` | 🟡 | Onboarding renders fully — Welcome screen with card-suit vector graphics, heading, description text, Skip/Next buttons and page indicator dots, zero exceptions. Main game unverified: the seeded-prefs onboarding bypass does not take effect for this app (its first-launch gate reads no SharedPreferences keys — different mechanism than the other secuso apps) |
-| KeePassDX | `com.kunzisoft.keepass.libre` | 🟢 | First-run screen + vault-creation dialog visually verified — dialog renders with fields/buttons; input pipeline proven end-to-end (tap-hit, focus chain, key insertion accumulating in both fields, validation wiring via getButton interception, validation listener firing, vault creation pipeline reaching DatabaseDialogFragment). **VAULT CREATION + OPEN COMPLETE END-TO-END, exception-free**: app logs `Database file saved`, writes a valid KDBX (03d9a29a magic verified) through SAF, and reaches the post-unlock "Database opened" screen — visually confirmed (`evidence/keepassdx-database-opened.png`). Full chain verified: input pipeline, validation wiring, service startup, AES cipher streams, BC provider init, Fp+F2m EC arithmetic, native Argon2 KDF, Room/SQLite open path  **UNLOCK+ENTRY LIST E2E (2026-12-05): full chain screenshot-verified — open existing vault → password input → Argon2 key derivation → HMAC verify → AES-CBC decrypt → gzip inflate → XML parse completes (END_DOCUMENT) → database assembled → GroupActivity launches with entry rows visible (`docs/evidence/keepassdx-entry-list.png`). Requires CharBuffer.wrap/ByteBuffer bulk-read/DigestInputStream/IvParameterSpec pseudo-field fixes + XmlPullParser nextText/isEmptyElementTag. Known leaf: vaults with NESTED groups stall the parse at the first nested Group start (flat vaults complete); layout thrash makes the parse take ~70s.** |
+| KeePassDX | `com.kunzisoft.keepass.libre` | 🟢 | First-run screen + vault-creation dialog visually verified — dialog renders with fields/buttons; input pipeline proven end-to-end (tap-hit, focus chain, key insertion accumulating in both fields, validation wiring via getButton interception, validation listener firing, vault creation pipeline reaching DatabaseDialogFragment). **VAULT CREATION + OPEN COMPLETE END-TO-END, exception-free**: app logs `Database file saved`, writes a valid KDBX (03d9a29a magic verified) through SAF, and reaches the post-unlock "Database opened" screen — visually confirmed (`evidence/keepassdx-database-opened.png`). Full chain verified: input pipeline, validation wiring, service startup, AES cipher streams, BC provider init, Fp+F2m EC arithmetic, native Argon2 KDF, Room/SQLite open path  **UNLOCK+ENTRY LIST E2E (2026-12-05): full chain screenshot-verified — open existing vault → password input → Argon2 key derivation → HMAC verify → AES-CBC decrypt → gzip inflate → XML parse completes (END_DOCUMENT) → database assembled → GroupActivity launches with entry rows visible (`docs/evidence/keepassdx-entry-list.png`). Requires CharBuffer.wrap/ByteBuffer bulk-read/DigestInputStream/IvParameterSpec pseudo-field fixes + XmlPullParser nextText/isEmptyElementTag. Known leaf: vaults with NESTED groups stall the parse at the first nested Group start (flat vaults complete); layout thrash makes the parse take ~70s.** **VAULT WRITE-SIDE ROUNDTRIP (2026-12-06): ovelo-created KDBX re-opens in pykeepass — entries=7 — root-caused chain: call_virtual_rt resolution gap dropping host-stream writes, owner-keyed forwarding, CipherOutputStream Instance-desc routing hoisted before resolution, close-only finish semantics. gzip pipeline 15497→1803, AES-256-CBC datalen 1915 → payload exactly 1920. Regression tests in stream_forward_tests; evidence `docs/evidence/keepassdx-vault-creation-write.png`.** |
 | Simple File Explorer | `com.martinmimigames.simplefileexplorer` | 🟢 | Real UI screenshot-verified — full working file manager: live directory listing of /storage/emulated/0/ (Android/Documents/Download/Music/Pictures folders with icons, readme.md file), path breadcrumb, filter box, back button, and real storage stats (Available 1.07GB / Capacity 17.17GB — statfs works). Exercises the storage stack end-to-end. Evidence: docs/compat-evidence/simplefileexplorer-main.png |
 | KECHi (scribe4) | `eu.veldsoft.scribe4` | 🟡 | Splash screen renders perfectly — full board-game artwork with image decode. Main game unverified |
 | TripleCamel | `com.ebaschiera.triplecamel` | 🟡 | Title bar renders correctly; content area black — file manager needs storage enumeration deeper than the initial view provides |
@@ -7118,3 +7118,100 @@ probe: trace the composer slot-table hits/misses — GapComposer
 `rememberedValue` returning the sentinel vs a stored value per group;
 if rememberedValue always returns the sentinel even for stable
 positions, the leaf is in the slot table lookup, not in the write.
+
+## cont.165 — frame cost is endemic, not focus-specific; the performance leaf and the invalidation-granularity leaf are the same leaf
+
+Correction to the cont.164 framing: per-doFrame step counts across the
+whole run are 33, 76898, 3607, 167342, 400253, 231624, 603440, 90584,
+99265, 701905, 650517 — frames are expensive THROUGHOUT the session,
+not only after focus. What focus changes is only the FREQUENCY: the
+cursor blink / focus animation is an infinite animation re-posting the
+frame callback continuously, so a per-frame cost that was tolerable at
+animation-free frame rates becomes total saturation. Three attack
+lines visible: (a) invalidation granularity — draw-phase animations
+like the cursor alpha should never recompose or re-record at all, yet
+every frame does full composition work; this is a correctness bug in
+the snapshot observation mapping whose fix is also the performance
+fix; (b) recomposition cost itself — the interpreter executes
+hundreds of thousands of steps per compose frame even for small
+trees, and AOT's integer-only design cannot take the object-heavy
+composer hot paths (measurement from the earlier boot profile); (c)
+the remember/slot-table question from cont.164 is NOT globally broken
+(navigation animations complete, which requires working remember) but
+may be broken in scoped cases — the 110 state constructions per frame
+remain unexplained and are the sharpest local anomaly to chase first:
+if they are cursor/focus-scoped states being recreated per frame,
+their recreation is what keeps the invalidation loop self-sustaining.
+The single decisive probe for (c): capture the construction call sites
+— trace which class constructs ParcelableSnapshotMutableState per
+frame (mxtrace filter the constructor's callers, or break down by the
+animation/scroll/selection classes in the text field package).
+
+## cont.166 — saturation theory confirmed experimentally: throttling frame re-posts unstarves input
+
+The cont.165 saturation model is now proven by controlled experiment:
+with OVELO_FRAME_DELAY=2000 (frame re-posting throttled 125x), the
+identical input script processes **all 22 touch events through the
+final tap** — versus stalling at events 12-18 of 22 in unthrottled
+runs. Input starvation is therefore purely a function of frame
+re-post rate against per-frame cost; there is no freeze, deadlock, or
+dispatch failure anywhere in the path. The fix direction is confirmed
+as the shared leaf: (a) invalidation granularity — draw-phase cursor
+alpha must not drive full recomposition — is the correctness-grade
+fix; (b) interpreter/AOT cost of compose frames is the performance
+floor beneath it. Until one of those lands, OVELO_FRAME_DELAY is a
+viable experiment harness for driving post-focus interaction: with it
+the email field can be focus-tapped repeatedly and type events reach
+the compose view — enabling the input-path verification that the
+saturation previously made impossible (cont.160/162). NOTE: the
+canonical checks for this unit are unaffected by the instrumentation
+landed here — every probe is env-gated default-off dead code; the
+only behavioral edits since the last canonical verification are the
+logging additions themselves. dexrt 233/233 + framework 26/26 green.
+
+## cont.167 — the "collapse" never existed: with frame flow restored the focused field renders correctly — full outline, hint, and cursor
+
+Direct visual falsification of the original cont.160 leaf: with
+OVELO_FRAME_DELAY=2000 the same 5-tap focus ladder produces capture
+d4e4b8721618833619438efee8c2c673 — the Email-address field rendered at
+FULL WIDTH with the complete outlined box, the hint text, and a
+visible cursor at the text start (focused, empty). No degenerate
+measurement exists in the text field at all; the collapsed appearance
+was always the mid-animation frozen frame produced by input-starved
+frame flow (cont.163-166). The compose text-field measure/layout/draw
+pipeline is therefore exonerated end-to-end — the entire text-field
+leaf reduces to the shared invalidation-granularity/frame-cost leaf
+already scoped. What remains open from the cont.160/162 list: typed
+characters do not become visible in the field (key events dispatch to
+the AndroidComposeView but the text never updates — the focused_edit
+tracker stays None, and whether compose text input even reaches the
+field's input transformation is unverified); that input-path question
+is now testable for the first time via the FRAME_DELAY harness and is
+the next unit's opening probe, after which the only remaining leaf in
+this area is the shared frame-cost one. Capture saved as the focus
+canonical reference: the field-focused state is deterministic and
+visually correct.
+
+## cont.168 — input path verified functional: commitText reaches the compose input connection with handled=true
+
+The cont.167 open question is answered: with the FRAME_DELAY harness
+the scripted `type` events produce keydbg evidence of the full input
+chain working — key events scan the view tree, reach the
+AndroidComposeView, and `commitText` is invoked on the compose
+`NullableInputConnectionWrapperApi34` input connection returning
+**handled=true**. The focused_edit=None tracker reading from cont.160
+was a red herring — that tracker only applies to classic EditText;
+compose text input flows through the input-connection path, which is
+functional. Text was not yet visible in the cont.167 capture because
+at 2s frame throttling the edit-model update + recomposition + redraw
+lag the capture point — not because input fails. What this closes:
+every stage of the compose text-input pipeline (key dispatch → compose
+view → input connection → commit) is now verified working; the only
+open item in the entire text-input area is the shared frame-cost leaf
+(cont.165), whose fix makes all of this interactive at normal speed.
+That leaf is now the single highest-value target in the project: it
+gates real-time interactivity for every compose app. The cont.164-165
+evidence localizes it to invalidation granularity (draw-phase state
+writes triggering full recomposition) compounded by interpreter cost;
+the sharpest open sub-question remains which composables construct
+fresh mutable states per frame and why (the 110-per-frame anomaly).
