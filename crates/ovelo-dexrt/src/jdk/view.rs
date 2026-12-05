@@ -149,6 +149,12 @@ pub(crate) const P_DIALOG_PANEL: u32 = u32::MAX - 35;
 /// otherwise lets stale progress dialogs (whose dex dismissal cascade
 /// never completes) black out all input to later activities.
 pub(crate) const P_POPUP_OWNER_ACT: u32 = u32::MAX - 1405;
+/// Set when dismiss() runs before the dialog finishes showing — the
+/// dismissal must survive the race: repeatOnLifecycle collectors fire
+/// the moment the lifecycle advances, which can precede the dialog's
+/// own show completion, and a dismiss that early-returns leaves the
+/// modal up forever.
+pub(crate) const P_DIALOG_DISMISSED: u32 = u32::MAX - 1406;
 /// Pseudo key: a view's lazily-minted `Menu` (Toolbar.getMenu() etc.) /
 /// the menuish marker on the Menu itself (`I32(1)`).
 const P_MENU: u32 = 0xFFFD_FFF8;
@@ -19558,6 +19564,10 @@ pub(crate) fn dialog_show(vm: &mut Vm, dialog: u32) {
         let _ = vm.call_virtual(dialog, "onCreate", &[V::Ref(0)]);
     }
     dialog_dismiss(vm, dialog);
+    // That reset is not a real dismissal — clear the race flag it just
+    // set; only a dismiss arriving *after* this point (during onCreate
+    // or the content scan) aborts the show.
+    pseudo_set(vm, dialog, P_DIALOG_DISMISSED, V::I32(0));
     let explicit = match pseudo_get(vm, dialog, P_CONTENT) {
         Some(V::Ref(h)) if h != 0 => Some(h),
         _ => match pseudo_get(vm, dialog, P_DIALOG_CONTENT) {
@@ -19770,6 +19780,17 @@ pub(crate) fn dialog_show(vm: &mut Vm, dialog: u32) {
     );
     pseudo_set(vm, root, P_DIALOG_HAS_BUTTONS, V::I32(any_buttons as i32));
     pseudo_set(vm, root, P_DIALOG_CONTENT, V::Ref(content));
+    // A dismiss that raced in while the dialog was being built (the
+    // repeatOnLifecycle completion cascade fires the moment the
+    // lifecycle advances — often mid-show) must win over the show:
+    // registering the root now would leave a modal that consumes every
+    // touch with no way to ever dismiss it again.
+    if pint(vm, dialog, P_DIALOG_DISMISSED) != 0 {
+        if crate::dbg_flag("OVELO_TOUCHDBG") {
+            eprintln!("[touchdbg] dialog_show aborted — already dismissed h{dialog}");
+        }
+        return;
+    }
     // Register the overlay even before it can be positioned. A dialog
     // shown ahead of setContentView otherwise has no live root for the
     // sweep's pending-attach retry to discover.
@@ -19801,12 +19822,11 @@ pub(crate) fn dialog_dismiss(vm: &mut Vm, dialog: u32) {
     if crate::dbg_flag("OVELO_TOUCHDBG") {
         eprintln!("[touchdbg] dialog_dismiss enter h{dialog}");
     }
-    let Some(V::Ref(root)) = pseudo_get(vm, dialog, P_POPUP_ROOT) else {
-        return;
+    pseudo_set(vm, dialog, P_DIALOG_DISMISSED, V::I32(1));
+    let root = match pseudo_get(vm, dialog, P_POPUP_ROOT) {
+        Some(V::Ref(r)) if r != 0 => r,
+        _ => return,
     };
-    if root == 0 {
-        return;
-    }
     if let Some(V::Ref(parent)) = pseudo_get(vm, root, P_PARENT) {
         detach(vm, parent, V::Ref(root), false);
     }
