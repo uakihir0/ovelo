@@ -4688,3 +4688,28 @@ Next decisive step: argument-aware tracing — log moveToState's
 (fragment,state) args and computeExpectedState's return value; this
 directly shows the computed cap. Implementing method-specific argument
 tracing in the dexrt mtrace hook is the unit.
+
+## cont.80 — CORRECTION: the edit fragment DOES attach and create its view — cont.78/79 were inline-blindness artifacts
+
+Argument-aware tracing (new OVELO_MTRACEA flag, implemented this unit)
+plus full sequence reading overturns cont.78/79: the edit fragment
+lifecycle RUNS — addFragment(manager h5334, fragment h73214) →
+Fragment.onAttach → onCreate → onGetLayoutInflater → performCreateView →
+onCreateView → performViewCreated → onViewCreated → onActivityCreated →
+onViewStateRestored, with manager moveToState progressing
+0→1→2→4 (ATTACHED→CREATED→VIEW_CREATED→ACTIVITY_CREATED). The cont.78/79
+"never attaches" conclusion was a measurement artifact: (a) perform*
+wrapper methods are inlined at these call sites (documented mtrace inline
+blindness) so only the inner on* callbacks appear, and (b) the cont.78
+com-filter couldn't see androidx-level Fragment.on* events at all.
+METHODOLOGY RULE (applies to all future leaves): absence of a wrapper
+method in mtrace is never evidence of absence of the transition — only
+the innermost non-inlined frames count, and filters must cover the class
+hierarchy of the machinery, not just the app package.
+The leaf re-localizes to: the edit fragment's view is CREATED but never
+becomes visible — measure/layout/draw of the fragment view hierarchy or
+the compose content inside it, or the fragment view is never added to
+the container in the pseudo-view tree. Next: trace the container add —
+FragmentManagerImpl.addFragmentViewToContainer / findViewById on the
+container / the fragment view's attach into the pseudo-tree, then whether
+the ComposeView content measures.
