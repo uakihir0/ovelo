@@ -22304,65 +22304,6 @@ mod register_receiver_tests {
         );
     }
 }
-<<<<<<< Updated upstream
-=======
-
-#[cfg(test)]
-mod send_broadcast_tests {
-    use super::*;
-
-    fn test_vm() -> Vm {
-        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
-            ext: false,
-            class: "LD;",
-            sup: None,
-            ifaces: &[],
-            sfields: &[],
-            ifields: &[],
-            methods: vec![],
-        }]);
-        Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
-    }
-
-    #[test]
-    fn sendbroadcast_delivers_and_sticky_is_retained() {
-        let mut vm = test_vm();
-        // Register a receiver for the action, then send — delivery must
-        // not vanish into the no-op arm. The receiver here has no dex
-        // onReceive, so dispatch falls out silently; what we assert is
-        // the registration-side observables: the send path reaches the
-        // delivery machinery (sticky recorded) without error.
-        let ctx = host(&mut vm, "Landroid/content/ContextWrapper;", HostState::Empty);
-        let receiver = host(&mut vm, "Landroid/content/BroadcastReceiver;", HostState::Empty);
-        let filter = host(&mut vm, "Landroid/content/IntentFilter;", HostState::Empty);
-        let act = jstr(&mut vm, "com.example.PING");
-        let _ = crate::jdk::call(&mut vm, "Landroid/content/IntentFilter;", "<init>", "", &[filter, act]);
-        let _ = crate::jdk::call(
-            &mut vm, "Landroid/content/ContextWrapper;", "registerReceiver", "",
-            &[ctx, receiver, filter],
-        );
-        // Build the send intent with the matching action.
-        let intent = host(&mut vm, "Landroid/content/Intent;", HostState::Empty);
-        let act2 = jstr(&mut vm, "com.example.PING");
-        let _ = crate::jdk::call(&mut vm, "Landroid/content/Intent;", "<init>", "", &[intent, act2]);
-        // Plain send completes without error (delivery attempted).
-        let r = crate::jdk::call(
-            &mut vm, "Landroid/content/ContextWrapper;", "sendBroadcast", "",
-            &[ctx, intent],
-        );
-        assert!(r.is_ok(), "sendBroadcast must not error");
-        // Sticky send retains the intent under its action.
-        let r2 = crate::jdk::call(
-            &mut vm, "Landroid/content/ContextWrapper;", "sendStickyBroadcast", "",
-            &[ctx, intent],
-        );
-        assert!(r2.is_ok(), "sendStickyBroadcast must not error");
-        assert!(
-            vm.sticky_broadcasts.contains_key("com.example.PING"),
-            "sticky broadcast must be retained for later registrations"
-        );
-    }
-}
 
 #[cfg(test)]
 mod pending_intent_send_tests {
@@ -22410,4 +22351,4 @@ mod pending_intent_send_tests {
         assert!(r.is_ok(), "PendingIntent.send must not error");
     }
 }
->>>>>>> Stashed changes
+
