@@ -3159,6 +3159,11 @@ impl Vm {
     }
 
     pub(crate) fn enqueue_runnable(&mut self, r: u32, on_main: bool) {
+        // Experiment: treat every enqueued continuation as a
+        // worker-attributed (natively suspendable) context. Validates
+        // whether main-attributed suspension loss is what stalls
+        // UI-driven flows (tasks.org list rows).
+        let on_main = if std::env::var_os("OVELO_ALLWORKER").is_some() { false } else { on_main };
         if std::env::var("OVELO_DRAINDBG").is_ok() {
             eprintln!("[drain] enqueue h{} main={}", r, on_main);
         }
@@ -3244,6 +3249,7 @@ impl Vm {
     /// `enqueue_runnable` with a millisecond delay — the runnable sits
     /// in `delayed_runnables` until `drain_runnables` sees it due.
     pub(crate) fn enqueue_runnable_delayed(&mut self, r: u32, on_main: bool, delay_ms: i64) {
+        let on_main = if std::env::var_os("OVELO_ALLWORKER").is_some() { false } else { on_main };
         self.reparked.clear();
         self.parked_runnables.remove(&r);
         // A delayed slot that represents this runnable's interrupted

@@ -2659,3 +2659,41 @@ minimal dex test that suspends in withContext on the main dispatcher and
 checks resumption — the isolated repro harness already identified as
 needed. `java.time.Instant.isAfter` IS implemented (time.rs:913) — not
 the leaf.
+
+## SMOKING GUN: lifecycle crashes on worker threads — the actual row-query killer (Dec 5 cont. 6)
+
+Found in plain sight in the run logs: repeated UNCAUGHT
+`IllegalStateException` in thread `worker-task`, thrown from
+`LifecycleRegistry.enforceMainThreadIfNeeded`. androidx.lifecycle
+(2.6+) enforces main-thread on registry operations; in this VM those
+operations are executing in worker-attributed contexts, so
+`Thread.currentThread()` (lang.rs:4111 — returns `vm.cur_thread` for
+the executing context) is not the main thread object and the check
+throws. Whatever coroutine was driving lifecycle-dependent work dies —
+including the list flow collection (`collectAsStateWithLifecycle` /
+`repeatOnLifecycle` patterns) — so the row query is never issued and
+the spinner never clears. Unifies every observation: background queries
+unaffected (no lifecycle), scaffold renders (composition itself is not
+lifecycle-enforced), navigation mostly works.
+
+The ALLWORKER experiment (forcing every enqueue to worker attribution)
+changed NOTHING — same pixels, same missing query — evidence AGAINST
+the simple main-attributed-suspension-loss theory, now deprioritized.
+
+Tension that makes the correct fix non-obvious: Room's own
+`assertNotMainThread` needs worker contexts to be genuinely non-main
+(the existing THRDBG instrumentation at lang.rs:4121 already probes
+`isMainThread$room_runtime`), while lifecycle needs UI-driven registry
+operations to be main. The emulation cannot simply answer "main" for
+everything. The real question for next session: WHY do lifecycle
+registry operations execute worker-attributed at all — the mutation
+chain starts from main-dispatched coroutines (lifecycleScope is
+Main.immediate). Trace one crashing mutation back to its enqueue
+attribution: which dispatch or resume landed it on a worker. Suspects:
+(a) a resume after suspension loses main attribution (the drain
+executes resumed continuations with the attribution of the RESUMING
+context, not the original), (b) worker context contamination through
+flow machinery (flowOn/channel transforms), (c) compose's own
+recomposition context being worker-attributed and driving lifecycle
+callbacks. Fix direction depends entirely on which — this is the next
+session's first experiment.
