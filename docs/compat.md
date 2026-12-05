@@ -5448,3 +5448,32 @@ onTaskListItemClicked (classes*.dex) — trace what it invokes
 host-side result-logging one level down if the invoke is host-reachable.
 All state committed; measure fix green; click chain now bounded to a single
 method body.
+
+## cont.112 — navigation IS coroutine-dispatched: the unified disease leaf confirmed
+
+TaskListFragment.onClick dex disassembly (classes.dex):
+- row branch: adapter.toggle for collapsed groups, else
+  vh.getTask().getTask() -> onTaskListItemClicked(task) — direct, synchronous.
+- onTaskListItemClicked: `getCoroutineScope(lifecycle)` +
+  `new OpenTaskDao$batch$2(...)` + kotlinx `launch` — THE NAVIGATION RUNS
+  INSIDE A COROUTINE launched on the fragment lifecycleScope.
+
+So the lambda completing cleanly (cont.111) only proves launch() ENQUEUED —
+the coroutine body (OpenTaskDao$batch$2) must be dispatched and resumed,
+which is exactly the unified post-boot coroutine-resumption disease. The
+measure fix was never going to affect this leaf.
+
+LEADING MECHANISM HYPOTHESIS (consistent with every observation): the
+fragment's lifecycle registry never reaches a state that keeps the scope
+alive (or hits DESTROYED), so the lifecycleScope is CANCELLED — launch()
+into a cancelled scope creates an immediately-cancelled job that never
+executes a step and never throws. Same family as the recreate() teardown
+bug fixed earlier (collectors died on RESUMED->CREATED regression), but at
+fragment scope. VERIFICATION: trace the fragment LifecycleRegistry state at
+tap time + whether the launched coroutine job is cancelled at birth
+(JOBDBG/coroutine-state instrumentation already exists in the tree —
+cont.4x used job-create vs job-start counts; repeat scoped to the tap window:
+job created for OpenTaskDao$batch$2 yes/no, started yes/no, cancelled yes/no).
+If cancelled-at-birth: fix the fragment lifecycle propagation so the registry
+reaches/keeps RESUMED; if never-dispatched-but-alive: the main-dispatcher
+enqueue path for lifecycle scopes is the leaf.
