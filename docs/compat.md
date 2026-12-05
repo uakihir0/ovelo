@@ -4605,3 +4605,34 @@ is small; (2) trace the immediate next frames (unfiltered or broad-mtrace
 in a tight tap window, or targeted filters on MainActivityViewModel and
 whatever classes the disassembly names). The leaf is now a single-method
 local analysis — the closest to a fix this investigation has ever been.
+
+## cont.77 — onTaskListItemClicked disassembled: navigation happens inside a lifecycleScope.launch coroutine
+
+Full method body (androguard, /tmp/tapk/classes.dex):
+
+    iget-object v0, v4, Fragment.mLifecycleRegistry
+    invoke-static getCoroutineScope(Lifecycle) → LifecycleCoroutineScopeImpl
+    new-instance <click-coroutine>$2  (fragment, task, null, 6)
+    invoke-static launch$default(scope, null, null, lambda, 3) → StandaloneCoroutine
+    return-void
+
+(Androguard names the continuation class OpenTaskDao$batch$2 — shared-
+inline artifact naming, treat loosely.) The ENTIRE click outcome depends
+on one lifecycleScope.launch: if the fragment's lifecycleScope is cancelled
+(or its lifecycle registry is in a state where the scope job is dead), the
+launched coroutine never executes a single step — exactly the observed
+total silence: no navigation, no exception, no noise. This unifies every
+observation in the leaf and explains why other interactions work (they use
+different scopes — viewmodel/viewLifecycleOwner). CRITICAL QUESTIONS for
+next segment, in order: (1) is the fragment lifecycle scope job alive at
+tap time — the recreate fix no-op'd the ACTIVITY lifecycle regression, but
+the FRAGMENT has its own mLifecycleRegistry whose state after the
+recreate-era teardown may be destroyed/corrupted independently; (2) does
+the launched coroutine's invokeSuspend ever fire (mtrace the $2 class or
+StandaloneCoroutine in tap window); (3) if the scope is dead WHY — trace
+the fragment lifecycle state machine transitions (compare with a working
+collection's owner). Hypothesis to test first: fragment lifecycle stuck at
+a state < RESUMED or registry destroyed → launch$default creates a
+coroutine in a cancelled job → silent no-op. Note the scope is fetched
+fresh each click and launch$default itself fired (the trace shows
+getMainViewModel then nothing — need to verify launch itself fires).
