@@ -7315,6 +7315,13 @@ impl Vm {
     }
 
     fn invoke(&mut self, midx: GIdx, args: Vec<V>, kind: InvokeKind) -> Rt<Option<V>> {
+        if crate::dbg_flag("OVELO_CRYPTODBG") {
+            if let Ok(ms) = self.method_sig(midx) {
+                if ms.0.contains("avax/crypto") {
+                    println!("[cryptodbg] invoke-outer {}.{}", ms.0, ms.1);
+                }
+            }
+        }
         self.invoke_inner(midx, args, kind, false)
     }
 
@@ -7336,6 +7343,13 @@ impl Vm {
         kind: InvokeKind,
         skip_host: bool,
     ) -> Rt<Option<V>> {
+        if crate::dbg_flag("OVELO_CRYPTODBG") {
+            if let Ok(ms) = self.method_sig(midx) {
+                if ms.0.contains("ipher") || ms.0.contains("KeySpec") || ms.0.contains("ParameterSpec") {
+                    println!("[cryptodbg] invoke-entry {}.{}", ms.0, ms.1);
+                }
+            }
+        }
         static IDBG: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
         if *IDBG.get_or_init(|| std::env::var_os("OVELO_INVDBG").is_some()) {
             static N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -7515,6 +7529,17 @@ impl Vm {
                 ) {
                     return self.invoke_proxy(midx, recv, &args);
                 }
+                if crate::dbg_flag("OVELO_CRYPTODBG") {
+                    if let Ok(ms) = self.method_sig(midx) {
+                        if ms.1 == "init" || ms.1 == "getCipher" {
+                            println!("[cryptodbg] vinvoke {} recv={}", ms.1, match self.heap.get(recv) {
+                                Some(Obj::Host { desc, .. }) => format!("host:{desc}"),
+                                Some(Obj::Instance { .. }) => "instance".to_string(),
+                                _ => "other".to_string(),
+                            });
+                        }
+                    }
+                }
                 let ci = self.heap.class_of(recv).unwrap_or(GX_NONE);
                 // NOTE: an earlier guard routed cross-family invokes on
                 // host receivers straight to builtins, on the theory that
@@ -7590,6 +7615,31 @@ impl Vm {
                             return Ok(Some(V::Ref(jdk::view::dialog_button_ref(
                                 self, recv, which,
                             ))));
+                        }
+                    }
+                }
+                // Resolution-independent cipher routing: virtual invokes of
+                // javax.crypto.Cipher methods on host cipher receivers never
+                // reach the io bridge — resolution lands on decls whose
+                // owner string misses the exact-class dispatch arm, and the
+                // dex catch-all in keepassdx's CipherFactory wraps the
+                // resulting failure as InvalidAlgorithmDatabaseException.
+                // Key on the receiver's host state instead (same pattern as
+                // the DigestInputStream/CipherInputStream stream hooks).
+                if let Some(Obj::Host { state: crate::value::HostState::Cipher { .. }, .. }) = self.heap.get(recv) {
+                    if crate::dbg_flag("OVELO_CRYPTODBG") {
+                        if let Ok(ms) = self.method_sig(midx) {
+                            println!("[cryptodbg] cipher-recv invoke {}", ms.1);
+                        }
+                    }
+                    if let Ok(ms) = self.method_sig(midx) {
+                        if matches!(ms.1.as_str(), "init" | "update" | "doFinal" | "getInstance") {
+                            if let Ok(Some(r)) = jdk::io::cipher_call(self, &ms.1, &args) {
+                                if let Some(v) = r {
+                                    return Ok(Some(v));
+                                }
+                                return Ok(None);
+                            }
                         }
                     }
                 }
