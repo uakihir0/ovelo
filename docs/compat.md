@@ -7862,3 +7862,12 @@ ABI-compatible design. The realistic near-term performance ceiling
 without these is the current ~1500 steps/ms; the invalidation
 granularity correctness leaf (cont.182-183) remains open but secondary
 for the same reason.
+
+## cont.187 — AOT tier-1 canonical verification: exact matches, no miscompilation on real apps
+
+Post-tier-1 canonical sweep: sudoku 3e5505db02f6d0aa9e3719244031b39e
+EXACT, K-9 welcome 525733745ceb0fee9fc31a9949153b94 EXACT — the
+reference-admission and return-object compilation paths produce
+bit-correct behavior on real workloads (a miscompiled reference move
+or return would corrupt any affected object graph visibly). Combined
+with the bit-exactness regression test this closes the tier-1 unit.
