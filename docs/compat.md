@@ -9973,3 +9973,50 @@ orphaned-scope phenomenon itself remains real and unexplained (the
 scope IS created and forgotten deterministically) — but it is now
 exonerated for the write path; it may still matter for other input
 machinery (cursor sync, selection sync).
+
+## cont.271 — writes DO land in stable snapshot state objects: the write-path death reframed again — the written value or the read side is the leaf
+
+setValue-trace probe (ParcelableSnapshotMutableState.setValue filtered,
+16/16 keys): immediately after every endBatchEditInternal a burst of
+snapshot-state writes fires, and once per connection generation the
+STABLE text-state object h73101 receives a freshly constructed
+TextFieldValue (h62670, h61609 — new instance per generation).
+Established facts: (1) the edit application chain does NOT die inside
+the lambda — it completes through to snapshot-state writes; (2) the
+write target is stable across keystrokes — no per-generation state
+duplication on the write side; (3) the written values have TextRange
+(selection) zero — consistent with empty text, not proof; (4) the
+write timing correlates with the restartInput/ime-offer churn, not
+directly with the keystroke — the writes may be the updateState sync
+flow rather than the edit flow. The leaf is now exactly one of:
+(a) the written TextFieldValue's text is EMPTY — the edit application
+computes against an empty/incorrect base buffer and produces empty or
+contentless values — probe running now reads the AnnotatedString
+content directly (string-content dump enhancement committed);
+(b) the text is correct but the composition reads through a different
+state object/snapshot generation — then the leaf is read-side
+identity. Outcome (a) is a small localized leaf in the edit-command
+application machinery; outcome (b) implicates the remember/slot
+fidelity again but now with concrete handle evidence available.
+
+## cont.272 — DECISIVE: the written TextFieldValue content is EMPTY — outcome (a): the edit-application value computation is the death site
+
+String-content graph dump probe (ParcelableSnapshotMutableState.setValue +
+MTRACEDUMPARG): every TextFieldValue written into the text state during
+typing carries `AnnotatedString → Ljava/lang/String; STR=""` — empty.
+The typed text never appears in ANY string written to snapshot state
+(no STR="t"/"te"/... anywhere in the trace; the 16 occurrences of
+STR="None" are unrelated LogLevel names, the UUIDs are nav keys).
+Combined with cont.271 (writes DO land, target stable, chain completes)
+this closes the binary question: the death is INSIDE the edit-command
+application computation — the lambda runs, commands are consumed, a
+new TextFieldValue is constructed and written, but the computed text
+is empty. Meanwhile the RecordingInputConnection readback accumulates
+the typed text correctly (cont.267 readback illusion) — proof the
+InsertCommands themselves carry the text. Therefore the divergence is
+in the apply path between command-list delivery and new-value
+construction: either the fold/apply reads a wrong base value, or the
+buffer/gap operations (StringBuilder-family dex ops in
+InsertCommand.applyTo/EditBuffer) misexecute. Next probe: dump the
+edit-command list contents at endBatchEditInternal (confirm non-empty
+insert text arrives at invoke time), then trace the apply internals.
