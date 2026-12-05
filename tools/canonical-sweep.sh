@@ -1,0 +1,44 @@
+#!/bin/sh
+# canonical-sweep.sh — pixel-canonical regression sweep for the
+# byte-deterministic canonical apps. Boots each app with no input,
+# captures at a fixed delay, compares md5 against the pinned canonical.
+# tasks.org and Material Files are data-dependent and intentionally
+# excluded (their render sanity is verified visually — compat.md).
+#
+# usage: tools/canonical-sweep.sh [app …]   (default: all pinned apps)
+set -e
+fail=0
+check() {
+    pkg="$1"; expect="$2"; delay="$3"
+    rm -f /tmp/ovelo-sweep.png
+    ./target/debug/ovelo run "$pkg" > /tmp/ovelo-sweep.log 2>&1 &
+    PID=$!
+    sleep "$delay"
+    WID=$(swift tools/input-harness/cap.swift list 2>/dev/null | head -1)
+    [ -n "$WID" ] && screencapture -x -l"$WID" /tmp/ovelo-sweep.png
+    kill "$PID" 2>/dev/null || true
+    pkill -f "ovelo run" 2>/dev/null || true
+    if [ ! -f /tmp/ovelo-sweep.png ]; then
+        echo "FAIL $pkg: no capture"; fail=1; return
+    fi
+    md5=$(md5 -q /tmp/ovelo-sweep.png)
+    if [ "$md5" = "$expect" ]; then
+        echo "PASS $pkg: canonical exact ($md5)"
+    else
+        echo "FAIL $pkg: got $md5 expect $expect"
+        cp /tmp/ovelo-sweep.png "/tmp/ovelo-sweep-$pkg.png" 2>/dev/null || true
+        fail=1
+    fi
+    sleep 2
+}
+
+apps="${@:-k9 sudoku calc}"
+for a in $apps; do
+    case "$a" in
+        k9)      check com.fsck.k9 525733745ceb0fee9fc31a9949153b94 62 ;;
+        sudoku)  check org.moire.opensudoku 3e5505db02f6d0aa9e3719244031b39e 60 ;;
+        calc)    check org.fossify.math 0dcd863582459fe8135cb34a9169532d 55 ;;
+        *) echo "unknown app key: $a" ;;
+    esac
+done
+exit $fail
