@@ -5212,3 +5212,21 @@ disposed by the AndroidFragment interop cap-lift workaround (view.rs:8429
 prime suspect: the workaround comment says the effect cannot restart —
 if it CAN restart but incompletely, the loop explains everything,
 including why boot-time content (composed once, never torn down) is fine.
+
+## cont.104 — COMPOSE_REDRIVE=0 negative; NODEDUMP is the next probe
+
+OVELO_COMPOSE_REDRIVE=0: edit screen still absent — the host redrive
+machinery is not the churn cause. Also correction to cont.103: Hilt's
+initializeComponentContext may legitimately be invoked repeatedly (it's
+the guarded accessor for the injected context) — the ×15 count is not
+conclusive churn evidence by itself. The continuous heavy doFrame work
+(28-32k steps, perpetual) remains the real anomaly — either perpetual
+recomposition or perpetual remeasure.
+
+Interpretation hazard identified: the escalating-y degenerate frames
+(y=3,111,992,1193,...) may partly be offscreen LIST rows, not edit
+content — attribution is ambiguous from frames alone. NEXT: NODEDUMP
+post-tap — dump the actual node/view hierarchy with sizes and identify
+which handles the zero-width owners are. That gives definitive
+attribution: is ANY edit-screen node non-zero, and exactly which ancestor
+first carries zero width.
