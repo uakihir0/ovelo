@@ -3512,3 +3512,28 @@ being constructed despite collection running. Next segment: settle
 which by tracing the DAO row-query construction site directly
 (string-intern or StringBuilder.append tracing on the query builder)
 rather than inferring from machine-resume counts.
+
+## cont.36 — DAO machine created but never executes: sharpest crystallization
+
+mtrace fetchTasks: `TaskDao$fetchTasks$1.<init>` x3, zero other methods
+of the class. The Room-generated DAO coroutine machine IS instantiated
+(the DAO method is entered, the suspend machine constructed) and then
+never executes a single method — the exact same signature as the
+repeatOnLifecycle inner machines (init x11, resumeWith x0). With
+launch-side health established (onRemembered x183/onForgotten x4,
+dispatch+resume primitives at volume, queue/trampoline/workers/CAS
+all sound), the failure window narrows to: machine constructed →
+[collection start dispatched] → machine never stepped. The one
+unaudited link remaining in that window is the INITIAL step dispatch
+of a freshly launched coroutine: startCoroutine/invokeSuspend-entry
+via the intercepted DispatchedContinuation — specifically whether the
+DispatchedContinuation wrapping THESE machines is the subset that
+silently never runs (the drain-diff showed DispatchedContinuation ran
+36x, but classes are merged — attribution cannot separate WHICH
+continuations ran). Next segment: handle-level tracking — log the
+machine handle inside DispatchedContinuation at enqueue and at run,
+diff the two sets. If the collection machines' continuations are
+enqueued but never run, the queue layer is guilty after all despite
+class-level health; if they run but the machine body doesn't execute,
+the failure is inside resumeWith-dispatch itself (exception swallowed
+in the machine entry path, or wrong machine object threading).
