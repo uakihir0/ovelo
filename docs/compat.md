@@ -2989,3 +2989,25 @@ Distinguishes (a)/(b)/(c) in one run: if pushes continue but dues stop
 firing → drain-loop death; if pushes stop after the last doFrame →
 in-dex death; if a remove hits the callback → cancellation path. Also
 log removeFrameCallback class attribution — currently silent.
+
+## Frame chain death discriminated: chain ends cleanly, re-arm is the failure (Dec 5 cont. 17)
+
+DRAINDBG evidence: 13 pushes vs 7 doFrames, all one callback
+(AndroidUiDispatcher$dispatchCallback$1). Every doFrame COMPLETES
+SUCCESSFULLY (out=Ok, no exceptions, 1-155ms wall). The final sequence:
+push → doFrame → silence — the last frame finishes and no re-post
+follows. This is NOT a crash or a swallowed exception: AndroidUiDispatcher
+re-posts its frame callback only while work remains or frame-clock
+awaiters exist — an empty queue ends the chain BY DESIGN. Real Android
+re-arms it because new dispatches keep arriving; here they don't — OR
+they arrive and the re-arm path is broken. THE SHARPEST REMAINING LEAF:
+does `AndroidUiDispatcher.dispatch` fire AFTER the chain death? If yes
+and no re-post follows, the re-arm logic (its `dispatch` → postFrame
+Callback-when-idle path) is broken in the VM — e.g. the dex-side guard
+that tracks whether a frame callback is already scheduled desyncs
+(likely a boolean/field or a Choreographer post falling into the wrong
+bucket). If no dispatches arrive at all, the upstream producers
+(the viewmodel/flow coroutines) are themselves frozen — but they run on
+kotlinx schedulers that need no frames, so that would re-implicate the
+db/query suspension chain. Measure with MTRACE=AndroidUiDispatcher over
+a LONG (30s+) run and compare dispatch count vs trampoline count.
