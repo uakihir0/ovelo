@@ -7903,7 +7903,11 @@ fn misc_fmt(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
                     _ => 0,
                 };
                 let (language, script, _, _) = locale_components(&locale_tag(vm, h));
-                let part = if name == "getLanguage" { language } else { script };
+                let part = if name == "getLanguage" {
+                    language
+                } else {
+                    script
+                };
                 Some(jstr(vm, &part))
             }
             "getCountry" | "getVariant" => {
@@ -7912,7 +7916,11 @@ fn misc_fmt(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
                     _ => 0,
                 };
                 let (_, _, region, variant) = locale_components(&locale_tag(vm, h));
-                let part = if name == "getCountry" { region } else { variant };
+                let part = if name == "getCountry" {
+                    region
+                } else {
+                    variant
+                };
                 Some(jstr(vm, &part))
             }
             "toString" => {

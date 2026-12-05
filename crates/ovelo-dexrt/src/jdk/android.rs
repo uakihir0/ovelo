@@ -3516,14 +3516,12 @@ pub(crate) fn call(
                     let res = resources_for_package(vm, segs.first().copied().unwrap_or(""));
                     let res_id = if segs.len() >= 3 {
                         let (ty, name) = (segs[1], segs[2..].join("/"));
-                        res.and_then(|r| {
-                            r.typed_id_named(&name, ty)
-                                .or_else(|| r.id_named(&name))
-                        })
+                        res.and_then(|r| r.typed_id_named(&name, ty).or_else(|| r.id_named(&name)))
                     } else if segs.len() == 2 {
-                        segs[1].parse::<u32>().ok().filter(|id| {
-                            res.is_some_and(|r| r.file_path(*id).is_some())
-                        })
+                        segs[1]
+                            .parse::<u32>()
+                            .ok()
+                            .filter(|id| res.is_some_and(|r| r.file_path(*id).is_some()))
                     } else {
                         None
                     };
@@ -14527,10 +14525,9 @@ fn resources_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
                 // callers probe candidate ids in retry loops that only
                 // terminate when the lookup throws (androidx appcompat's
                 // collision-free id allocation spins forever otherwise).
-                match resources_for_args(vm, args)
-                    .and_then(|r| {
-                        r.resource_name(i64v(args.get(1).copied().unwrap_or(V::I32(0))) as u32)
-                    }) {
+                match resources_for_args(vm, args).and_then(|r| {
+                    r.resource_name(i64v(args.get(1).copied().unwrap_or(V::I32(0))) as u32)
+                }) {
                     Some(n) => Some(Some(jstr(vm, &n))),
                     None => {
                         return Err(vm.throw_builtin(
@@ -14583,7 +14580,44 @@ fn resources_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
             }
             "getXml" => {
                 let id = i64v(args.get(1).copied().unwrap_or(V::I32(0))) as u32;
-                let doc = resources_for_args(vm, args).and_then(|r| r.document(id));
+                let doc = resources_for_args(vm, args)
+                    .and_then(|r| r.document(id))
+                    .or_else(|| {
+                        // Framework colors (android.R.color.*) are XML color
+                        // state lists on a real device — androidx
+                        // ComplexColorCompat inflates them through getXml,
+                        // so synthesize the equivalent flat selector rather
+                        // than throwing NotFoundException.
+                        crate::res::framework_color(id).map(|color| {
+                            std::rc::Rc::new(vec![
+                                ovelo_apk::manifest::Element {
+                                    name: "selector".to_string(),
+                                    attrs: vec![ovelo_apk::manifest::Attribute {
+                                        name: "xmlns:android".to_string(),
+                                        ns: String::new(),
+                                        value: ovelo_apk::manifest::Value::Str(
+                                            "http://schemas.android.com/apk/res/android"
+                                                .to_string(),
+                                        ),
+                                    }],
+                                    depth: 0,
+                                },
+                                ovelo_apk::manifest::Element {
+                                    name: "item".to_string(),
+                                    attrs: vec![ovelo_apk::manifest::Attribute {
+                                        name: "color".to_string(),
+                                        ns: "http://schemas.android.com/apk/res/android"
+                                            .to_string(),
+                                        value: ovelo_apk::manifest::Value::Other {
+                                            data_type: 0x1c,
+                                            data: color,
+                                        },
+                                    }],
+                                    depth: 1,
+                                },
+                            ])
+                        })
+                    });
                 Some(Some(xml::parser_or_throw(vm, id, doc)?))
             }
             "getValue" | "getValueForDensity" => {
