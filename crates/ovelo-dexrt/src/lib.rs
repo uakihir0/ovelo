@@ -7492,6 +7492,36 @@ impl Vm {
             let _reset = Reset;
             {
                 use std::sync::atomic::{AtomicU64, Ordering};
+                if std::env::var_os("OVELO_RINGDBG").is_some() {
+                    use std::cell::RefCell;
+                    thread_local! {
+                        static RING: RefCell<(Vec<String>, usize, u64)> = RefCell::new((Vec::new(), 0, 0));
+                    }
+                    if let Ok(ms) = self.method_sig(midx) {
+                        let key = format!("{}.{}", &ms.0[1..ms.0.len().min(60)], ms.1);
+                        RING.with(|r| {
+                            let mut r = r.borrow_mut();
+                            let (buf, pos, total) = &mut *r;
+                            *total += 1;
+                            if buf.len() < 64 {
+                                buf.push(key);
+                            } else {
+                                buf[*pos % 64] = key;
+                            }
+                            *pos += 1;
+                            // depth proxy: entries minus exits unavailable,
+                            // so dump every 300k invokes — the hot cycle
+                            // dominates the ring either way.
+                            if *total % 300_000 == 0 {
+                                let start = if buf.len() == 64 { *pos % 64 } else { 0 };
+                                let seq: Vec<String> = (0..buf.len())
+                                    .map(|i| buf[(start + i) % buf.len()].clone())
+                                    .collect();
+                                println!("[ring] {}", seq.join(" > "));
+                            }
+                        });
+                    }
+                }
                 static INVK: AtomicU64 = AtomicU64::new(0);
                 let n = INVK.fetch_add(1, Ordering::Relaxed);
                 if n % 50000 == 49999 {
@@ -7749,9 +7779,9 @@ impl Vm {
                 if std::env::var_os("OVELO_KPDBG").is_some() {
                     static KPN: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
                     if let Ok(ms) = self.method_sig(midx) {
-                        if ms.0.contains("keepass/database") || ms.0.contains("kotlin/collections") || ms.0.contains("java/util/Stack") {
+                        if ms.0.contains("keepass/database") {
                             let n = KPN.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                            if n < 600 {
+                            if n < 2500 {
                                 println!("[kpdbg] {}.{}", &ms.0[1..ms.0.len().min(80)], ms.1);
                             }
                         }
