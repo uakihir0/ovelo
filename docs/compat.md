@@ -8117,3 +8117,30 @@ slots, each independently canonical-verified. Instrumentation note:
 the census costs one thread-local array increment per instruction
 behind the env flag, zero when disabled. Verified: dexrt suite green
 post-instrumentation; K-9 canonical exact post-fast-paths.
+
+## cont.199 — layout-redesign cost-benefit sharpened: lookup-side saving bounded at ~2-3% of frame cost; the real payoff is allocation+GC-side
+
+Sharpening the cont.198 inference before committing multi-session
+effort. The 17.2% count share of iget/iput does NOT translate
+one-for-one into savings from flat slots: the saving per instruction
+is only (hash lookup − index), not the whole instruction cost — per-step
+fixed costs (decode, pc advance, frame juggling) dominate every
+instruction uniformly. Bounds analysis: a dex step costs ~670ns wall
+at the current 1500 steps/ms; a hashbrown u64 lookup in a small map in
+an unoptimized build is on the order of 100ns — so flat slots save at
+most ~15-20% of each iget's cost, i.e. ~2-3% of total frame cost on
+the lookup side. Consistent with the native profile evidence: a 5s
+`sample` of the running workload shows hashbrown/field-lookup frames
+absent from the hot stack entirely. HOWEVER the redesign's real payoff
+sits elsewhere and remains unquantified: (a) allocation-side cost —
+every object with fields pays HashMap growth/rehash allocations at
+write time (3.1% of instructions are object/array construction, and
+iput is 3.3%), (b) GC scan cost walking per-object hash tables every
+collection, (c) memory footprint/cache locality. Honest revised unit
+ordering: FIRST quantify allocation+GC-side cost (instrument
+allocation counts/sizes and GC wall time — cheap, additive) before
+the storage migration; if that share is also small, the redesign
+fails the cost-benefit bar entirely and the performance program
+should be recorded as exhausted at the interpreter level, with broad
+AOT (coverage-gated) as the only remaining lever. This is the
+measure-first methodology applied to the redesign itself.
