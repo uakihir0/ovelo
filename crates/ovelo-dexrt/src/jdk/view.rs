@@ -10388,24 +10388,47 @@ fn padding_component(vm: &Vm, h: u32, exact: &str, relative: Option<&str>, base:
 
 /// Runtime `setLayoutParams` state shared by the builtin and host bridge.
 pub(crate) fn set_layout_params_state(vm: &mut Vm, h: u32, lp: V) {
+    // Rebinding the same LP object (RecyclerView re-attach, state sync)
+    // must not dirty layout — the re-measure cost of redundant requests
+    // dominates active-phase CPU. A mutated-then-reset LP object is the
+    // caller's responsibility to requestLayout for, matching how Android
+    // apps must treat recycled bindings.
+    let same = pseudo_get(vm, h, P_LP)
+        .map(|old| value_eq(vm, old, lp))
+        .unwrap_or(false);
     pseudo_set(vm, h, P_LP, lp);
     lp_resolve_dir_dex(vm, lp);
-    mark_layout_requested(vm, h);
+    if !same {
+        mark_layout_requested(vm, h);
+    }
 }
 
 /// Runtime `setPadding` state shared by the builtin and host bridge.
 pub(crate) fn set_padding_state(vm: &mut Vm, h: u32, l: i32, t: i32, r: i32, b: i32) {
+    // Same-value padding writes must not dirty layout: dex state-sync
+    // (rebinds, selector state) re-applies identical padding constantly,
+    // and each redundant request invalidated measure memos up the whole
+    // ancestor chain — the dominant active-phase re-measure driver.
+    let unchanged = pseudo_get(vm, h, P_PAD_L) == Some(V::I32(l))
+        && pseudo_get(vm, h, P_PAD_T) == Some(V::I32(t))
+        && pseudo_get(vm, h, P_PAD_R) == Some(V::I32(r))
+        && pseudo_get(vm, h, P_PAD_B) == Some(V::I32(b));
     pseudo_set(vm, h, P_PAD_L, V::I32(l));
     pseudo_set(vm, h, P_PAD_T, V::I32(t));
     pseudo_set(vm, h, P_PAD_R, V::I32(r));
     pseudo_set(vm, h, P_PAD_B, V::I32(b));
-    mark_layout_requested(vm, h);
+    if !unchanged {
+        mark_layout_requested(vm, h);
+    }
 }
 
 /// Runtime `setGravity` state shared by the builtin and host bridge.
 pub(crate) fn set_gravity_state(vm: &mut Vm, h: u32, gravity: i32) {
+    let unchanged = pseudo_get(vm, h, P_GRAVITY) == Some(V::I32(gravity));
     pseudo_set(vm, h, P_GRAVITY, V::I32(gravity));
-    mark_layout_requested(vm, h);
+    if !unchanged {
+        mark_layout_requested(vm, h);
+    }
 }
 
 /// View padding in physical LTR order, including uniform `android:padding`.
