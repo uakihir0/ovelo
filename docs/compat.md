@@ -4863,3 +4863,19 @@ itself (the dex AndroidViewsHandler/ViewFactoryHolder measure bridge —
 trace ';.onMeasure' method-level on those classes specifically).
 Note the degenerate frames already prove the OUTCOME regardless of which
 branch — the decode only chooses the fix location.
+
+## cont.87 — constraint magnitude anomaly confirmed numerically
+
+Empirical decode groundwork: the boot full-screen constraint is
+0xa042d200000000 (~4.5e16) while the tap window introduces constraints
+as small as 0x2d200000000 (~3e9 — four orders of magnitude smaller) plus
+mid-range ones (0xc424200000000 family). The exact bit layout is mode-
+dependent (top flag bits differ: boot 0x2 vs taps 0x0 — compose's
+variable-precision encoding), so exact width extraction needs the
+Constraints.kt source for the app's compose version; but the existence
+of near-zero-magnitude constraints in the tap measure chain numerically
+corroborates the degenerate-frame outcome (cont.85). Next segment:
+pin the app's compose version, decode exactly, identify which node in
+the chain first receives the degenerate constraint — that node's parent
+link is the precise fix site. All infrastructure for this probe is in
+place (MTRACE method filters + MTRACEA args).
