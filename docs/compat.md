@@ -10066,3 +10066,41 @@ so an intermediate consumer (applies commands, then invokes the
 lambda with the resulting value) must exist; its correct execution is
 now the prime suspect, consistent with the cont.256-264 session-scope
 evidence. Next probe: trace the case-1 lambda invoke argument content.
+
+## cont.275 — the IME consumer RUNS per keystroke but the case-1 onValueChange lambda NEVER fires during typing — death isolated to the 2-instruction gap inside the mega-lambda consumer
+
+Definitive probe results (k9wcache.log, 16 keys): WeakCache.apply 16×,
+TextInputSession.updateState 23×, endBatchEditInternal 16× — the IME
+consumer (SimpleActor$$ExternalSyntheticLambda0 merged mega-lambda,
+the case that does: apply(commands) → inputSession?.updateState(null,
+newValue) → onValueChange.invoke(newValue)) EXECUTES once per key.
+Meanwhile (k9case1.log) the case-1 lambda
+(CoreTextFieldKt$$ExternalSyntheticLambda1 = LegacyTextFieldState.onValueChange)
+fires only ~3 times TOTAL, all at initialization with empty values —
+NEVER during typing. Since apply returns correct values (cont.274
+STR="t") and the consumer's invoke is 2 instructions after updateState,
+the death is exactly one of: (a) updateState never returns — it
+re-enters host restartInput/updateSelection machinery which re-enters
+dex (the connection churn, createInputConnection) and the frame is
+abandoned through exception or reentrancy corruption — STRONGEST
+theory, consistent with the dex-initiated restartInput churn of
+cont.267 and with updateState hits (23) outnumbering keys (16);
+(b) invoke-interface Function1.invoke dispatches to the wrong target
+for the captured lambda object. The app-side consumer (mega-lambda
+case at the end of SimpleActor$$ExternalSyntheticLambda0: writes the
+TextFieldValue into one MutableState and its .text into another,
+compares old/new text) correctly writes whatever case-1 propagates —
+explaining the empty h73101 writes. NEXT STEPS in order: (1) verify
+updateState completion by tracing a method updateState calls at its
+very end, or add return-tracing instrumentation; (2) test the
+reentrancy-abandonment theory by making host restartInput defer its
+dex re-entry (post the offer to the frame queue instead of calling
+createInputConnection synchronously inside the updateState frame) —
+if typing suddenly works, the reentrancy frame corruption is the root
+cause and the fix is proper deferred offer processing; (3) failing
+that, instrument invoke-interface resolution for Function1 targets.
+Key files: /tmp/k9wcache.log /tmp/k9case1.log /tmp/k9astr2.log;
+consumer disassembly in devin-remote-overflows shell-aadf43 (lines
+1346-1362 of content.txt); probe pattern: OVELO_MTRACE="<substr,comma-
+separated>" OVELO_MTRACEDUMP=1 OVELO_MTRACEDUMPARG=1 with
+tools/k9-typing-script.txt.
