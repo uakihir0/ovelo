@@ -3791,3 +3791,45 @@ Recomposer's observer class; plus a direct check whether the
 Recomposer's recomposition-scheduling method ever fires AFTER the
 row-completion timestamps (the decisive ordering test: rows read at
 t~3-7s, any recomposition scheduling after that?).
+
+## cont.45 — decisive ordering: zero recomposition after rows; entities constructed but discarded; the break is emission→compose-state
+
+Five measurements converged this segment (all multi-run consistent):
+
+1. **Ordering test (mtrace Recomposer + DBDBG combined)**: performRecompose
+   fires ×9 but ALL before the row-read timestamps; ZERO recompositions and
+   ZERO recordComposerModifications after rows materialize despite 36k lines
+   of subsequent log activity. The compose side never learns about the data.
+2. **fetchTasks machine shape (rrdis)**: exactly ONE performSuspending
+   suspension point; the resume segment (0076-00cd) is pure post-processing
+   (clock reads, kermit severity check via Enum.compareTo, Regex/trim/
+   StringBuilder log building) ending in return-object. Two entries per
+   generation (initial + exactly one resume) is therefore consistent with
+   full completion — no missing second resume exists.
+3. **Task entity constructors fire** (mtrace data/entity/Task;): ×18 hits =
+   9 distinct handles ×2, matching 3 rows × 3 generations — cursor-to-entity
+   conversion completes inside the query block.
+4. **Heap census retains ZERO Task entities** across all periodic snapshots —
+   entities are constructed then immediately discarded. Nothing downstream
+   holds them.
+5. **ViewModel layer is alive**: TaskListViewModel$State copy/init ×13-14
+   spread across the whole boot including late positions (85-90% of the
+   filtered log); $7.invokeSuspend ×21; map-operator machines active.
+
+Synthesis: the DAO pipeline completes — rows read, entities built, machine
+resumed, list presumably returned. The viewmodel processes state updates.
+Yet entities are never retained and compose never recomposes after data
+arrival. The residual break is in the narrow link between flow emission and
+the compose-observed state: either (a) the emission never escapes the flow
+pipeline into the viewmodel's task-list state, or (b) the StateFlow updates
+never bridge into compose's snapshot state (collectAsState bridging dead),
+or (c) the state writes happen but are never recorded as snapshot
+modifications (the write-observer gap already suspected in cont.44).
+
+Next probes in order: (1) mtrace the collectAsState/StateFlow collection
+machinery — snapshotStateObserver/collectAsState machine entries and their
+timing vs row completion; (2) trace whether the state copy that should carry
+the task list is constructed with a non-empty list — inspect the State
+constructor's list argument in the copy path; (3) if both healthy, the
+write-observer gap is confirmed — audit snapshot write recording for
+StateFlow-backed compose state objects.
