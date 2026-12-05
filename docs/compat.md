@@ -7508,3 +7508,28 @@ MXTRACE on scaffold/topbar composition methods discriminates
 'composition never runs' from 'composition runs but data is empty';
 (3) only if both exonerate does the multi-commit bisect from cont.174b
 become necessary. The bisect remains the fallback, not the first step.
+
+## cont.174f — composition setup runs but screen content never composes: Scaffold absent from execution trace
+
+MXTRACE discrimination on the blank run: setContent DOES execute
+(ComponentActivityKt.setContent$default → ComposeView.setContent →
+AppCompatActivity.setContentView → WrappedComposition.setContent — 17
+hits across the setup chain), so the activity DOES install its compose
+content. But ZERO hits for Scaffold/TopAppBar/TaskListScreen — the
+screen content composables never execute (the filter 'Scaffold' would
+match androidx.compose.material3.ScaffoldKt by substring, so this is
+not a naming miss). Combined with the healthy theme resolution and the
+executing render pipeline, the failure surface is now narrow: the
+composition is created but its content lambda either never runs or
+suspends/crashes before reaching the scaffold — exactly what a broken
+data pipeline upstream (the filter-loading NumberFormatException crash,
+or a coroutine/collection that never emits) produces in compose: the
+content composes only when state first emits, or the composition
+lambda throws before the first real composable. NEXT concrete probes,
+in order: (1) capture the content lambda's first-frame execution —
+trace whether ANY org/tasks compose method executes post-setContent
+(filter 'Lorg/tasks/compose' broadly) — zero hits means the lambda
+never ran at all (recomposer broken) while some-hits-then-stop means a
+crash/suspension inside; (2) check throw traces during the first
+composition frames with the existing throw tracer filtered to compose
+methods. This is the narrowest the investigation has ever been.
