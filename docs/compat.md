@@ -6358,3 +6358,26 @@ boot timeline — if frozen after first composition, the leaf is in
 compose's frame scheduling not in paint; (b) if gen advances, census
 custom_ops at the actual paint consumer — is the rich expanded stream
 present at the swift-side paint, and with what positions/alpha.
+
+## cont.140 — K-9: Recomposer is alive but parked on the frame clock
+
+MXTRACE census of a K-9 boot: 310 Recomposer entries — the runner loop
+iterates (invokeSuspend ×16) and repeatedly polls
+`getHasBroadcastFrameClockAwaitersLocked` (×14) — the signature of a
+recomposer parked waiting for frame-clock ticks that never arrive.
+Composition starts (initial recordings happen) but recomposition-driven
+redraws never proceed past the frame await — which is exactly why the
+display-list generation freezes after the first composition and the
+cont.139 recapture never fires. The leaf chain for K-9 is now, in
+order: host frame pump runs (1924×) — but the choreographer/frame-clock
+linkage that should translate pumps into compose frame ticks does not
+fire for K-9 — recomposer parks — no recomposition — no new recordings
+— capture stale — screen stays at first-composition (pink — and even
+that first content may be pre-recomposition placeholder structure,
+explaining why the expanded stream never carries the real UI). Next
+probe: census the choreographer frame-callback registration/dispatch
+for K-9 vs tasks.org — specifically whether AndroidComposeView's
+frame-clock-awaiting callback ever registers with the host
+choreographer and whether the host ever dispatches it (cont.99-era
+attribution questions resurface here: if the callback is enqueued on a
+worker-attributed queue the frame never ticks on main).
