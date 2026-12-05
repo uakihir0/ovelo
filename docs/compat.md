@@ -6474,3 +6474,25 @@ dex parent chain the host mirror never attaches, unlike tasks.org).
 NEXT PROBE: census the host mirror's actual paint traversal — does it
 visit the compose view's GuestView when painting the window, and what
 does it paint for it (custom_ops count at the swift-side paint point).
+
+## cont.144 — host-mirror visibility confirmed; leaf isolates to inside the final paint walk or replay
+
+Final K-9 checks before context checkpoint: the compose views ARE
+vis=1 with real fullscreen frames (0,0,360,640) in the host mirror —
+not invisible, not frameless. The group widget draw path DOES replay
+custom_ops (widget.rs group draw, AOSP order). So: rich correct ops
+harvested 1780x/boot, view visible and correctly sized, replay path
+present — and pixels still never change. The remaining candidate space
+is a single layer deep and testable in one probe: add paint-traversal
+logging (per-widget draw with custom_ops count) and run K-9 once —
+whether (a) the walk never descends into the compose view's branch
+(parent chain broken host-side — e.g. a zero-sized or clipping
+ancestor that measurement reports differently than the dex census),
+or (b) the walk paints it but replay_guest_ops emits nothing visible
+(transform/clip state inside the op stream — the first ops are nested
+translates/reset pairs that may cancel or misplace the origin), or
+(c) it paints correctly and something OPAQUE paints over it later in
+z-order (the pink window bg drawn as a view ABOVE the compose view in
+the host mirror tree order). All session state through this entry is
+committed; tests green (222 dexrt + 25 framework); canonicals exact
+for all apps; the setTextColor fix and gen-keyed recapture are landed.
