@@ -8619,6 +8619,21 @@ fn mac_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 );
             }
             let out = mac_compute(&state.0, &state.1, &state.2).unwrap_or_default();
+            if crate::dbg_flag("OVELO_CRYPTODBG") {
+                let hex: String = out.iter().map(|b| format!("{b:02x}")).collect();
+                let khex: String = state
+                    .1
+                    .iter()
+                    .take(8)
+                    .map(|b| format!("{b:02x}"))
+                    .collect();
+                eprintln!(
+                    "[cryptodbg] mac doFinal {} keylen={} key8={khex} datalen={} -> {hex}",
+                    state.0,
+                    state.1.len(),
+                    state.2.len()
+                );
+            }
             if output_target {
                 let offset = i32v(args[2]).max(0) as usize;
                 if let V::Ref(array_h) = args[1] {
