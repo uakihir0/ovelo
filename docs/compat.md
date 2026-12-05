@@ -4425,3 +4425,27 @@ collector in TaskListFragment/TaskListViewModel, (3) if the consumer is a
 lifecycle-scoped collect, test its aliveness with a repeatOnLifecycle
 probe — noting the recreate fix only repairs REGRESSED lifecycles, not
 scopes that were never started or died for other reasons.
+
+## cont.69 — post-tap channel burst measured: sends AND receives fire, plus one cancel
+
+Channel trace with a clean zero-noise baseline (channels/Channel filter,
+0 events in the 3s pre-tap control window): the row tap triggers a large
+channel burst — setElementLazy ×98 (sends), Channel.iterator ×15 +
+tryReceive ×14 + getOrNull ×14 (receives), suspending receive ×2, **plus
+Channel.cancel ×1 and onCancelledRequest ×2**. Interpretation caution:
+the tap also triggers a list-data reload (TasksResults recomputation,
+cont.66) whose own pipeline uses channels, so the burst is confounded
+between click-delivery and reload traffic. The cancel×1/onCancelledRequest×2
+pair is the lead anomaly — if the click channel itself is cancelled or its
+send is cancelled, the event dies before collection while the machinery
+superficially appears active. Next probes: (1) repeat the trace with a tap
+on empty list chrome (no row) to measure the reload-only baseline and
+subtract, (2) trace the specific adapter channel instance — getChannel
+returned handle vs the cancelled channel's handle lineage, (3) dex-read
+DragAndDropRecyclerAdapter's click publish: whether trySend (lossy when
+unbuffered/no collector — clicks silently drop when the collector is not
+yet/any longer subscribed) or suspending send. Note trySend on a
+RendezvousChannel with no waiting receiver DROPS the value silently — if
+the collector coroutine re-subscribes late or is dead, every click is a
+silent no-op with exactly the observed signature: full publish machinery,
+zero navigation.
