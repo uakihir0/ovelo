@@ -7965,6 +7965,30 @@ impl Vm {
                         }
                     }
                 }
+                // RecyclerView fill/attach tracer: rows inflate but never
+                // reach host-side attachment in keepassdx — trace the dex
+                // call chain inside the recyclerview library to find where
+                // the layout cascade diverges.
+                if let Ok(ms) = self.method_sig(midx) {
+                    if ms.0.contains("recyclerview") {
+                        if let Ok(filter) = std::env::var("OVELO_RVDBG") {
+                            if !filter.is_empty()
+                                && (filter == "all" || ms.1.contains(&filter))
+                            {
+                                static RVN: std::sync::atomic::AtomicU32 =
+                                    std::sync::atomic::AtomicU32::new(0);
+                                let n = RVN.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                                if n < 4000 {
+                                    println!(
+                                        "[rvdbg] {}.{}",
+                                        &ms.0[1..ms.0.len().min(90)],
+                                        ms.1
+                                    );
+                                }
+                            }
+                        }
+                    }
+                }
                 if crate::dbg_flag("OVELO_CRYPTODBG") {
                     if let Ok(ms) = self.method_sig(midx) {
                         if ms.1 == "getCipher" {
