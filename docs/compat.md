@@ -7580,3 +7580,13 @@ if present, in its measure propagation. Recorded as the next unit's
 first probe. All session evidence cont.174-174h is pushed; the
 regression is characterized as: composition executes, theme healthy,
 render pipeline runs, view tree draws nothing, re-drive exonerated.
+
+## cont.174i — note: ComposeView.setContent executes, so a ComposeView instance exists and receives content — the attachment question narrows further
+
+From the cont.174f trace: ComposeView.setContent itself executes, so
+the interop ComposeView exists and composition is installed on it. The
+open question reduces to whether that ComposeView is attached into the
+window's view hierarchy (addView/contentView install path) and whether
+it receives measure specs. Both are checkable with existing
+instrumentation (VIEWDBG tree walks, the measure-chain cimpl tracing)
+in the next unit. Session state fully persisted through cont.174i.
