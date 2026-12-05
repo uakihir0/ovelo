@@ -2962,3 +2962,30 @@ nominally using Dispatchers.Main. Implications:
    entire UI coroutine system crawls — and time-sensitive cascades
    (flow collection → emission → recomposition) effectively stall.
    FRAME THROUGHPUT is the root metric to fix, not the dispatcher logic.
+
+## Frame chain still dies at t≈2s — confirmed in current build (Dec 5 cont. 16)
+
+Choreographer mtrace with timestamps: doFrame fires 2+3 times in the
+first two seconds then NEVER again — the frame chain death is unchanged
+after all dispatcher/db fixes. This single fact subsumes the entire UI
+stall: AndroidUiDispatcher drains its coroutine queue inside frame
+callbacks (performTrampolineDispatch), so when frames stop, every UI
+coroutine — the flow collection, the emission processing, recomposition
+— freezes mid-flight. The row query is downstream of frame-driven work.
+THE CHAIN DEATH IS THE ROOT LEAF, everything else is symptom.
+
+Drain-side mechanics verified correct on inspection: due callbacks
+extract_if by due time, executed with main-thread pinning, re-posts
+land back in frame_callbacks with +16ms. Therefore the death is inside
+one of: (a) doFrame throws/exits before the dex re-post — call_virtual
+errors are logged only under DRAINDBG, swallowed otherwise; (b) doFrame
+itself never gets to run because the outer drain loop stops iterating
+(worker starvation, drain not re-entered); (c) the re-post happens but
+is dropped — removeFrameCallback is also implemented and anything
+calling it on the recomposer's callback would silently end the chain.
+NEXT EXACT EXPERIMENT: OVELO_DRAINDBG run capturing — per doFrame —
+steps/wallms/out — plus every framecb push with class attribution.
+Distinguishes (a)/(b)/(c) in one run: if pushes continue but dues stop
+firing → drain-loop death; if pushes stop after the last doFrame →
+in-dex death; if a remove hits the callback → cancellation path. Also
+log removeFrameCallback class attribution — currently silent.
