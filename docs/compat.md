@@ -10193,3 +10193,33 @@ in large merged lambdas (29+ cases), which would also explain why
 init-time invokes (different lambdas, small switches) work fine.
 Alternatively write the interface-dispatch unit test first (cheaper):
 a synthetic interface + implementor invoked via invoke-interface.
+
+## cont.279 — interface dispatch exonerated by general evidence; leaf converges on wrong-case execution or wrong-target resolution in merged mega-lambdas
+
+invoke-interface cannot be generically broken: compose's recomposition
+machinery invokes lambdas through kotlin Function interfaces constantly
+and demonstrably works (the app renders and recomposes). Theory A of
+cont.277-278 is therefore dead without needing the unit test. What
+remains, in order: (B1) the mega-lambda's packed-switch dispatches the
+IME consumer instance (classId 8 per cont.267 graph evidence) to the
+WRONG case body — the executing body coincidentally contains
+apply+updateState (or those hits come from a DIFFERENT caller entirely:
+TextFieldKeyInput.apply also calls processor.apply — though it inserts
+FinishComposingTextCommand first and the buffer evidence doesn't
+discriminate) — RESOLUTION: trace WHO calls WeakCache.apply by dumping
+the apply receiver's referenceQueue field identity vs the connection's
+processor, or add caller-attribution tracing (describe the invoke
+frame's caller method in the mtrace line — small lib.rs patch, the
+frame stack exists); (B2) resolve_virtual for the consumer's
+invoke-interface resolves to a wrong-but-valid target within the
+merged hierarchy (e.g., a same-named bridge in the mega-lambda class
+itself if the captured object's class is confusing) — RESOLUTION:
+MTRACER=1 run with MTRACE matching ".invoke" broadly would attribute
+receiver classes of every invoke hit in the typing window and reveal
+what actually executes after updateState. NEXT SESSION START HERE:
+implement caller attribution in the mtrace hook (fr-stack parent
+method in the trace line), one probe run answers who calls apply and
+what executes after updateState. All probes use: OVELO_INPUT_SCRIPT=
+tools/k9-typing-script.txt OVELO_KEYDBG=1 OVELO_MTRACE=<comma-
+substrings> [OVELO_MTRACEDUMP=1 OVELO_MTRACEDUMPARG=1] ./target/debug/
+ovelo run com.fsck.k9 — typing completes at 16 readbacks ~75-300s.
