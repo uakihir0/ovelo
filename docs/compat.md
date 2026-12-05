@@ -7560,3 +7560,23 @@ or repairing whatever the re-drive was compensating for. If it stays
 blank, the handoff failure is elsewhere (placement/visibility/layer).
 This single experiment either solves the regression or cuts the search
 space in half.
+
+## cont.174h — COMPOSE_REDRIVE exonerated twice over: already default-on, and forcing it changes nothing
+
+Two facts close the re-drive line: (1) reading the gate — it is
+`unwrap_or(true)`, i.e. the compose owner measure re-drive is
+DEFAULT-ON already; ovelo#258's gate never disabled it; (2) forcing
+OVELO_COMPOSE_REDRIVE=1 explicitly reproduces the byte-identical blank
+md5 62e9c348 — the re-drive, active or not, does not alter the outcome.
+The measure handoff failure is therefore downstream of or orthogonal
+to the owner re-drive: the re-drive presumably fires but the compose
+content still never measures/places into the tree, OR the ComposeView
+is not even in the tree to be re-driven. The sharpest remaining
+discriminator: whether any interop ComposeView/compose-owner host view
+exists in tasks.org's view tree at all during the blank (VIEWDBG tree
+dump or a creation-count of ComposeView host objects) — if absent,
+the failure is in activity content-view installation (the view side);
+if present, in its measure propagation. Recorded as the next unit's
+first probe. All session evidence cont.174-174h is pushed; the
+regression is characterized as: composition executes, theme healthy,
+render pipeline runs, view tree draws nothing, re-drive exonerated.
