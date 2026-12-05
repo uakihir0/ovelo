@@ -5104,3 +5104,18 @@ post-boot compose continuations hit the fallback, record proper attribution
 at wake time instead of guessing at resume time. If attr-fallback is rare,
 the thread-local snapshot write path itself needs verification (does
 cur_thread actually govern the table compose writes into?).
+
+## cont.99 — attribution-fallback refuted; thread-local write path is the remaining suspect
+
+ZERO attr-fallback events in a full boot+tap run — every wake-slot resume
+carries recorded enqueue-time attribution. The unknown-attribution failure
+mode never occurs. Remaining suspects within the thread theory: (a)
+attribution is present but WRONG for post-boot compose continuations
+(kotlinx dispatch marks them worker, they resume worker-attributed,
+snapshot writes land in a worker thread-local table invisible to the
+main-attributed recomposer); (b) the thread-local mechanism itself is
+fine but the recomposer never re-reads because invalidations don't reach
+it. Distinguish with DRAINDBG class evidence: capture main= flag for
+compose-runtime continuation classes post-tap (DispatchedContinuation /
+DisposeEffect coroutine classes) — if main=false for compose machinery,
+that's the bug; trace back to where the attribution was first recorded.
