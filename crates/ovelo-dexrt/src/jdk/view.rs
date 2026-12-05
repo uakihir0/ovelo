@@ -2766,6 +2766,7 @@ pub(crate) const P_NOTIF_TITLE: u32 = u32::MAX - 1035;
 pub(crate) const P_NOTIF_TEXT: u32 = u32::MAX - 1036;
 pub(crate) const P_NOTIF_ACTIONS: u32 = u32::MAX - 1037;
 pub(crate) const P_NOTIF_ID: u32 = u32::MAX - 1038;
+pub(crate) const P_NOTIF_CONTENT_INTENT: u32 = u32::MAX - 1039;
 pub(crate) const P_LP_WIDTH: u32 = u32::MAX - 813;
 pub(crate) const P_LP_HEIGHT: u32 = u32::MAX - 814;
 const P_LP_WEIGHT: u32 = u32::MAX - 815;
@@ -14600,6 +14601,13 @@ pub(crate) fn dispatch_touch(
                             vm.touch_gesture_target = 0;
                             return Ok(true);
                         }
+                        if let Some(V::Ref(pih)) = pseudo_get(vm, v, P_NOTIF_CONTENT_INTENT) {
+                            if pih != 0 {
+                                super::android::fire_pending_intent(vm, pih);
+                                vm.touch_gesture_target = 0;
+                                return Ok(true);
+                            }
+                        }
                         if let Some(V::Ref(menu)) = pseudo_get(vm, v, P_MENU_OVERFLOW_BUTTON) {
                             if menu != 0 {
                                 if let Some(decor) = legacy_actionbar_decor(vm, vm.cur_activity) {
@@ -18448,6 +18456,14 @@ pub(crate) fn notification_show(vm: &mut Vm, notification: u32, id: i32) {
     pseudo_set(vm, root, P_POPUP_ROOT, V::Ref(notification));
     pseudo_set(vm, notification, P_POPUP_ROOT, V::Ref(root));
     pseudo_set(vm, notification, P_NOTIF_ID, V::I32(id));
+    // Tapping the panel fires the content intent — the universal
+    // open-the-app contract of a notification.
+    if let Some(pi @ V::Ref(pih)) = pseudo_get(vm, notification, P_NOTIF_CONTENT_INTENT) {
+        if pih != 0 {
+            pseudo_set(vm, panel, P_NOTIF_CONTENT_INTENT, pi);
+            pseudo_set(vm, panel, P_CLICKABLE, V::I32(1));
+        }
+    }
     mark_layout_requested(vm, root);
 }
 
@@ -21308,6 +21324,52 @@ mod tests {
             !vm.view_roots.contains(&root),
             "cancel must detach the overlay"
         );
+    }
+
+    // Notification content intent: the panel of a posted notification
+    // carries the builder's content-intent PendingIntent and is marked
+    // clickable — tapping it is the universal open-the-app contract.
+    #[test]
+    fn notification_content_intent_wires_onto_panel() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Landroid/view/View;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let notif = vm.alloc_host("Landroid/app/Notification;", HostState::Empty);
+        let title = crate::jdk::jstr(&mut vm, "Alarm");
+        pseudo_set(&mut vm, notif, P_NOTIF_TITLE, title);
+        let pi = vm.alloc_host("Landroid/app/PendingIntent;", HostState::Empty);
+        pseudo_set(&mut vm, notif, P_NOTIF_CONTENT_INTENT, V::Ref(pi));
+
+        notification_show(&mut vm, notif, 9);
+        let root = match pseudo_get(&vm, notif, P_POPUP_ROOT) {
+            Some(V::Ref(r)) if r != 0 => r,
+            other => panic!("no overlay root: {other:?}"),
+        };
+        // The panel is the linear-layout child carrying the intent.
+        // The notification object itself carries the intent as source
+        // data; the panel copy is the one that must be clickable.
+        let mut wired = false;
+        for h in vm.heap.live_handles() {
+            if h != notif
+                && matches!(pseudo_get(&vm, h, P_NOTIF_CONTENT_INTENT), Some(V::Ref(p)) if p == pi)
+            {
+                assert_eq!(
+                    pint(&vm, h, P_CLICKABLE),
+                    1,
+                    "content-intent panel must be clickable"
+                );
+                wired = true;
+            }
+        }
+        assert!(wired, "panel must carry the content intent (root {root})");
+        notification_cancel(&mut vm, 9);
     }
 
     // Coordinator measure guard: with a match_parent content child under

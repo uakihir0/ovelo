@@ -894,20 +894,57 @@ fn send_action_broadcast(vm: &mut Vm, action: &str, intent: V) {
 }
 
 /// Fire a PendingIntent exactly as its direct `send()` would — shared by
-/// the send arm and the AlarmManager pump. Broadcast-kind pendings
-/// deliver through the receiver machinery; other kinds stay inert.
-pub(crate) fn fire_pending_intent(vm: &mut Vm, ph: u32) {
-    let kind = pseudo_get(vm, ph, P_ACTION).and_then(|k| sv(vm, k));
-    if kind.as_deref() != Some("broadcast") {
-        return;
-    }
-    let intent = pseudo_get(vm, ph, P_DATA).unwrap_or(V::Ref(0));
-    let action = match intent {
-        V::Ref(ih) if ih != 0 => pseudo_get(vm, ih, P_ACTION).and_then(|a| sv(vm, a)),
-        _ => None,
-    };
-    if let Some(action) = action {
-        send_action_broadcast(vm, &action, intent);
+/// the send arm, the AlarmManager pump and notification taps. Broadcast
+/// pendings deliver through the receiver machinery; activity pendings
+/// queue the same pending launch `Context.startActivity` uses so the
+/// runner drains a real activity dispatch; other kinds stay inert.
+pub(crate) fn fire_pending_intent(vm: &mut Vm, pi: u32) {
+    let kind = pseudo_get(vm, pi, P_ACTION).and_then(|k| sv(vm, k));
+    let intent = pseudo_get(vm, pi, P_DATA).unwrap_or(V::Ref(0));
+    match kind.as_deref() {
+        Some("activity") => {
+            let V::Ref(ih) = intent else { return };
+            if ih == 0 {
+                return;
+            }
+            // Explicit components carry the dotted target class in
+            // P_DATA of the component object — the common shape for
+            // notification content intents.
+            let desc = pseudo_get(vm, ih, P_COMPONENT).and_then(|c| match c {
+                V::Ref(ch) if ch != 0 => pseudo_get(vm, ch, P_DATA)
+                    .and_then(|v| sv(vm, v))
+                    .or_else(|| vm.class_descriptor_of(ch))
+                    .or_else(|| sv(vm, V::Ref(ch)))
+                    .map(|d| {
+                        if d.starts_with('L') && d.ends_with(';') {
+                            d
+                        } else {
+                            format!("L{};", d.replace('.', "/"))
+                        }
+                    }),
+                _ => None,
+            });
+            let target_package = pseudo_get(vm, ih, P_COMPONENT).and_then(|c| match c {
+                V::Ref(ch) if ch != 0 => pseudo_get(vm, ch, P_COMPONENT).and_then(|v| sv(vm, v)),
+                _ => None,
+            });
+            if let Some(d) = desc {
+                vm.pending_activity_caller = None;
+                vm.pending_activity = Some((d, clone_intent(vm, ih), target_package));
+            }
+        }
+        Some("broadcast") => {
+            let action = match intent {
+                V::Ref(ih) => pseudo_get(vm, ih, P_ACTION).and_then(|a| sv(vm, a)),
+                _ => None,
+            };
+            if let Some(action) = action {
+                send_action_broadcast(vm, &action, intent);
+            }
+        }
+        // service/foregroundservice pendings stay inert — the service
+        // start path is a separate contract.
+        _ => {}
     }
 }
 
@@ -8400,6 +8437,19 @@ fn notification_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option
             }
             Some(Some(args[0]))
         }
+        "setContentIntent" => {
+            // The tap contract of a posted notification: the content
+            // intent's PendingIntent fires when the panel is tapped.
+            // Store it on the notification target so notification_show
+            // can wire it onto the panel view.
+            let notification = notification_target(vm, args[0]);
+            if let V::Ref(nh) = notification {
+                if let Some(v) = args.get(1).copied() {
+                    pseudo_set(vm, nh, view::P_NOTIF_CONTENT_INTENT, v);
+                }
+            }
+            Some(Some(args[0]))
+        }
         "setContentTitle" | "setContentText" | "setSubText" => {
             let notification = notification_target(vm, args[0]);
             if let V::Ref(nh) = notification {
@@ -8444,7 +8494,6 @@ fn notification_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option
         | "setTicker"
         | "setSmallIcon"
         | "setLargeIcon"
-        | "setContentIntent"
         | "setDeleteIntent"
         | "setFullScreenIntent"
         | "setWhen"
