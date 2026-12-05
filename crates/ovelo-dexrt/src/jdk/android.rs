@@ -2583,7 +2583,11 @@ pub(crate) fn call(
                 // by legacy list rows rather than leaving the detail line empty.
                 let ms = args.get(1).copied().map(i64v).unwrap_or(0);
                 let flags = args.get(2).copied().map(i64v).unwrap_or(0);
-                let (y, mo, d, hh, mi, _, _) = time::ms_fields(ms);
+                // formatDateTime renders wall time in the default zone —
+                // raw UTC fields put every timestamp off by the zone
+                // offset (and onto the wrong date near midnight).
+                let wall = ms + time::host_tz_offset_ms(ms);
+                let (y, mo, d, hh, mi, _, _) = time::ms_fields(wall);
                 let months = [
                     "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov",
                     "Dec",
@@ -11570,20 +11574,13 @@ fn context_call(
             {
                 super::vector::framework_drawable_for_res_pkg(vm, res_id, pkg.as_deref())
             } else {
-                [
-                    "Landroidx/vectordrawable/graphics/drawable/VectorDrawableCompat;".to_string(),
-                    "Landroid/support/graphics/drawable/VectorDrawableCompat;".to_string(),
-                ]
-                .into_iter()
-                .chain(vm.vector_compat_class())
-                .find_map(|c| vm.instantiate(&c).ok().map(V::Ref))
-                .unwrap_or_else(|| {
-                    host(
-                        vm,
-                        "Landroid/graphics/drawable/VectorDrawable;",
-                        HostState::Empty,
-                    )
-                })
+                // Same typing contract as Resources.getDrawable — a
+                // blanket VectorDrawableCompat here made typed casts
+                // like `(RippleDrawable) context.getDrawable(id)` throw
+                // even though the Resources path typed them correctly.
+                // drawable_for_res_pkg keeps the compat identity for
+                // vectors internally and types other XML roots.
+                super::vector::drawable_for_res_pkg(vm, res_id, pkg.as_deref())
             };
             if crate::dbg_flag("OVELO_TRACE_DRAW") {
                 eprintln!(
