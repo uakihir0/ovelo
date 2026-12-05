@@ -12237,6 +12237,7 @@ fn dbg_flag_registry_consistent_and_isolated() {
 // (RAFDBG, LATCHDBG, ...) query the bare name; a tracer that silently
 // never turns on wastes whole probe runs.
 #[test]
+#[allow(unsafe_code)]
 fn dbg_flag_prefixed_fallback_for_bare_names() {
     static BARE: &str = "TESTPROBE_BARE_FLAG_X1";
     assert!(!crate::dbg_flag(BARE), "nothing set yet");
