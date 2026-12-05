@@ -496,6 +496,23 @@ fn text_pull_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<O
         ))),
         "next" | "nextToken" => {
             let ev = text_advance(vm, h);
+            if crate::dbg_flag("RAFDBG") {
+                static TRACES: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+                let n = TRACES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                if n < 400 {
+                    if let Some(Obj::Host { state: HostState::TextXml { pos, .. }, .. }) = vm.heap.get(h) {
+                        let desc = match &ev {
+                            Some(TextXmlEvent::Start(el)) => format!("Start({})", el.name),
+                            Some(TextXmlEvent::End(el)) => format!("End({})", el.name),
+                            Some(TextXmlEvent::Text(t)) => format!("Text({})", t.chars().take(12).collect::<String>()),
+                            Some(TextXmlEvent::EndDocument) => "EndDocument".to_string(),
+                            Some(TextXmlEvent::StartDocument) => "StartDocument".to_string(),
+                            _ => "other".to_string(),
+                        };
+                        eprintln!("[raf] next#{n} pos={pos} -> {desc}");
+                    }
+                }
+            }
             if crate::dbg_flag("RAFDBG") && matches!(ev, Some(TextXmlEvent::EndDocument)) {
                 static ENDSEEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
                 if !ENDSEEN.swap(true, std::sync::atomic::Ordering::Relaxed) {
