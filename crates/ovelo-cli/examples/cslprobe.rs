@@ -12,7 +12,7 @@ fn main() {
     // check the document for selector xml
     if let Some(doc) = r.document(id) {
         for el in doc.iter().take(8) {
-            println!("el: {:?} attrs={:?}", el.name, el.attrs.iter().map(|(k,v)| format!("{k}={v:?}")).collect::<Vec<_>>());
+            println!("el: {:?} attrs={:?}", el.name, el.attrs.iter().map(|a| format!("{}={:?}", a.name, a.value)).collect::<Vec<_>>());
         }
     }
 }
