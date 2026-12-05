@@ -3908,6 +3908,18 @@ impl Vm {
         }
         native::check_all_zones("drain");
         let now = jdk::now_ms() as u64;
+        if crate::dbg_flag("OVELO_DRAINDBG") {
+            static PASS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+            let p = PASS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            if p.is_multiple_of(20) {
+                eprintln!(
+                    "[drain] pass#{p} t={now} q={} fcb={} sleepers={}",
+                    self.pending_runnables.len(),
+                    self.frame_callbacks.len(),
+                    self.coroutine_sleepers.len()
+                );
+            }
+        }
         let due_coroutines: Vec<_> = self
             .coroutine_sleepers
             .iter()
@@ -4145,13 +4157,16 @@ impl Vm {
                 } else {
                     String::new()
                 };
+                let t0 = std::time::Instant::now();
                 let out = self.call_virtual(cb, "doFrame", &[frame_nanos]);
+                let wallms = t0.elapsed().as_millis();
                 self.cur_thread = prev_thread;
                 self.cur_runnable = prev_runnable;
                 if dbg {
                     eprintln!(
-                        "[drain] doFrame h{cb} {cbcls} steps={} out={:?}",
+                        "[drain] doFrame h{cb} {cbcls} steps={} wallms={} out={:?}",
                         self.total_steps - before_steps,
+                        wallms,
                         out
                     );
                 }
@@ -4178,7 +4193,14 @@ impl Vm {
                 // fall back to worker for unknown handles — kotlinx
                 // dispatcher continuations must NOT run main-attributed
                 // or main-thread checkers (Room) throw.
-                let on_main = self.runnable_main.get(&r).copied().unwrap_or_else(|| std::env::var_os("OVELO_MAINPIN").is_some());
+                let on_main = if let Some(m) = self.runnable_main.get(&r).copied() {
+                    m
+                } else {
+                    if crate::dbg_flag("OVELO_DRAINDBG") {
+                        eprintln!("[drain] attr-fallback h{r} {}", self.dbg_class_of(r));
+                    }
+                    std::env::var_os("OVELO_MAINPIN").is_some()
+                };
                 (r, on_main)
             } else {
                 // Android normally gives workers their own threads. On this
