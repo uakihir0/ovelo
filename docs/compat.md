@@ -8755,3 +8755,14 @@ the input-timing guard (cont.219) this gives the project a two-part
 executable integration harness: pixel regression AND input starvation
 are now one-command checks, exactly the harness shape the cont.218
 assessment prescribed.
+
+## cont.225 — full canonical sweep PASS post-array-store: all three pinned apps byte-exact in one automated pass
+
+First complete automated sweep execution, exact output: PASS
+com.fsck.k9 canonical exact (525733745ceb0fee9fc31a9949153b94), PASS
+org.moire.opensudoku canonical exact (3e5505db02f6d0aa9e3719244031b39e),
+PASS org.fossify.math canonical exact (0dcd863582459fe8135cb34a9169532d)
+— command: tools/canonical-sweep.sh (no args = all pinned apps), run
+immediately after the array-store type-checking unit landed, proving
+zero pixel regression from the new exception semantics across every
+byte-deterministic canonical app in a single command.
