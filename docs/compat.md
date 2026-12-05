@@ -6842,3 +6842,39 @@ never disposes the outgoing destination. Single decisive probe: trace
 constant value < 1, leaf is (a) frame-time; if they reach 1.0, leaf is
 (b) the completion write. MXTRACEA-style argument tracing or a small
 targeted print in the interpreter hotpath is the instrument.
+
+## cont.156 — the animation COMPLETES: fraction climbs 0.29→1.0 in a single clean progression — transition theories fully dead; leaf re-pinned to post-completion render/measure
+
+Argument tracing (MTRACEA on setFraction) shows the navigation
+transition's fraction progressing monotonically 0.29 → 0.72 → 0.94 →
+1.0 across 23 frames — a normal ~370ms animation — and then STOPPING.
+No restart loop, no freeze mid-fraction. Combined with cont.155
+(resume fires, snapTo completes, onTransitionEnd runs) the ENTIRE
+transition/animation/suspension complex is now exonerated end-to-end:
+the transition completes exactly as it would on a device.
+
+The blank screen with a completing transition leaves exactly two
+candidates, in order:
+(a) the post-completion composition never disposes the outgoing
+    destination or never commits — the intermixed capture is the
+    settled state of a composition whose final frame is wrong (least
+    likely — would imply broken compose runtime semantics deep inside
+    a now-heavily-exonerated pipeline);
+(b) **the measure/constraint leaf, independent of the transition**: the
+    captured node is 1x1 (cont.149) — if the compose content measures
+    at 1x1 the settled UI renders nothing no matter how correct the
+    transition is. The intermixed capture content is a red herring —
+    even correct final content is invisible at 1x1. The leaf is the
+    incoming measure spec chain into the post-nav content, the same
+    family as the tasks.org zero-constraint lineage, but inside the
+    one-ComposeView nav-host shape where no interop container exists.
+NEXT UNIT (fully scoped): capture the actual measure constraint values
+the nav content receives post-completion — the CONSTRAINTDBG decode
+machinery from the tasks.org constraint work applies — find where in
+the host-mirror measure chain the spec degenerates to 1x1, whether the
+ComposeView itself is measured 1x1 by its parent or the degeneration
+happens inside compose's own layout pass. If the ComposeView is fine
+(360x640), the leaf is inside compose layout node measurement; if it
+is 1x1, the leaf is the classic view-measure chain into it — and the
+tasks.org re-drive logic should have covered it, so find why it did
+not (the re-drive eligibility condition vs this container's shape).
