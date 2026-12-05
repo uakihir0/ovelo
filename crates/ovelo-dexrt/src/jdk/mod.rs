@@ -2167,22 +2167,37 @@ pub(crate) fn guest_list_backing(
                         }
                     };
                     let (a, b) = (ints[0], ints[1]);
-                    // Fewer nulls wins; on a tie (e.g. a dense window
-                    // starting at 0 vs an empty window at its end)
-                    // prefer the interpretation with the larger size —
-                    // the empty window is never the useful read.
-                    let ab = (nulls(a.min(len), b), -(b as isize));
-                    let ba = (nulls(b.min(len), a), -(a as isize));
+                    // Fewer nulls wins; ties prefer an un-offset window
+                    // (plain ArrayList-likes vastly outnumber rings) and
+                    // then the larger size — the empty window is never
+                    // the useful read. Crucially the (0, size) plain-list
+                    // interpretations compete too: an obfuscated
+                    // ArrayList copy carries NO offset field at all, so
+                    // both ints are size/capacity candidates — scoring
+                    // only (a,b)/(b,a) as (off,size) invented a bogus
+                    // offset that read trailing null holes as elements
+                    // (fossify's fragment-ops list `Lij` NPE'd exactly
+                    // that way).
+                    let score = |off: usize, n: usize| {
+                        (nulls(off.min(len), n), isize::from(off != 0), -(n as isize))
+                    };
+                    let mut best = (usize::MAX, isize::MAX, isize::MIN);
+                    let mut best_pair = (0usize, 0usize);
+                    for (off, n) in [(a, b), (b, a), (0, a), (0, b)] {
+                        let s = score(off, n);
+                        if s < best {
+                            best = s;
+                            best_pair = (off, n);
+                        }
+                    }
                     if a == b {
                         // Array-backed lists commonly carry size and
                         // capacity as the same obfuscated integer. That
                         // is not an offset+size pair starting past the
                         // end of the array.
                         (off_field, size_field) = (0, Some(a));
-                    } else if ab <= ba {
-                        (off_field, size_field) = (a, Some(b));
                     } else {
-                        (off_field, size_field) = (b, Some(a));
+                        (off_field, size_field) = (best_pair.0, Some(best_pair.1));
                     }
                     ring = off_field + size_field.unwrap_or(0) > len;
                 }

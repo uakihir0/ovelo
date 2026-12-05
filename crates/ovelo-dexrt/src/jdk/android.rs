@@ -19661,17 +19661,15 @@ mod host_field_tests {
         }]);
         let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
         vm.guest_package = Some("com.host.app".into());
-        let string_call = |vm: &mut Vm, cx: u32, name: &str| {
-            match crate::jdk::call(
-                vm,
-                "Landroid/content/ContextWrapper;",
-                name,
-                "",
-                &[V::Ref(cx)],
-            ) {
-                Ok(Some(Some(v))) => sv(vm, v),
-                _ => panic!("{name} unresolved"),
-            }
+        let string_call = |vm: &mut Vm, cx: u32, name: &str| match crate::jdk::call(
+            vm,
+            "Landroid/content/ContextWrapper;",
+            name,
+            "",
+            &[V::Ref(cx)],
+        ) {
+            Ok(Some(Some(v))) => sv(vm, v),
+            _ => panic!("{name} unresolved"),
         };
 
         let plain = vm.alloc_host("Landroid/content/ContextWrapper;", HostState::Empty);

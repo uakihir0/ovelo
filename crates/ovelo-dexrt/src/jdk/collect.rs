@@ -2297,19 +2297,30 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
             // `getBackStackEntry` found nothing and threw).
             let items: Vec<V> = match list_snapshot(vm, h) {
                 Some(mut l) => {
-                    // Obfuscated kotlin ArrayDeque fields do not expose
-                    // usable head/size names. Its backing array capacity
-                    // otherwise looks like logical elements, including
-                    // trailing nulls; ask the guest for the real size and
-                    // keep intentional nulls inside that logical window.
-                    if vm.dbg_class_of(h) == "Lkotlin/collections/ArrayDeque;" {
+                    // Obfuscated collection fields do not expose usable
+                    // size names (R8 renames `size` to `b`/`f`/…), so the
+                    // backing-array capacity otherwise looks like logical
+                    // elements, including trailing null holes — dex
+                    // consumers then NPE unwrapping them (fossify's
+                    // fragment-ops list `Lij` crashed exactly that way).
+                    // Ask the guest for the real size and keep
+                    // intentional nulls inside that logical window.
+                    if matches!(vm.heap.get(h), Some(Obj::Instance { .. })) {
                         if let Some(n) = vm
                             .call_virtual_rt(h, "size", &[])
                             .ok()
                             .flatten()
                             .map(|v| i64v(v).max(0) as usize)
                         {
-                            l.truncate(n);
+                            // Only when the tail is pure null holes —
+                            // sparse hash-table arrays carry real
+                            // elements past the logical size and must
+                            // never be cut.
+                            if n < l.len()
+                                && l[n..].iter().all(|v| matches!(v, V::Ref(0) | V::I32(0)))
+                            {
+                                l.truncate(n);
+                            }
                         }
                     }
                     if crate::dbg_flag("OVELO_ITERDBG") {

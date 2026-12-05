@@ -9645,7 +9645,10 @@ impl Vm {
                 const { std::cell::RefCell::new(Vec::new()) };
         }
         if cs_on {
-            CSTK.with(|s| s.borrow_mut().push(self.describe_method(loc.midx).to_string()));
+            CSTK.with(|s| {
+                s.borrow_mut()
+                    .push(self.describe_method(loc.midx).to_string())
+            });
         }
         // Poor-man's sampler for runaway-loop diagnosis: every 2^22 method
         // entries print the method being entered. Whatever dominates a
