@@ -7482,3 +7482,29 @@ gets populated, consistent with the filter-loading crash freezing the
 data pipeline upstream of composition). The NumberFormatException
 evidence stands as recorded in cont.174c — it is independent of this
 correction.
+
+## cont.174e — theme resolution EXONERATED by direct measurement; investigation redirects to compose content population
+
+The sharp probe from cont.174d is executed and decisive: OVELO_THEMEDBG
+on the blank tasks.org run shows windowBackground RESOLVING —
+`hit attr=0x1010054 theme=0x7f1301d0 dt=0x1 data=0x7f06033b` (a real
+color resource) — with 14 hits vs 3 misses overall, and the chaindump
+shows the intact theme inheritance chain Tasks → TasksBase → DayNight
+→ Theme.Material3.Light.NoActionBar → … → Base.V14.Theme.Material3.Light
+(224 items). THEME RESOLUTION IS HEALTHY. The empty-view-tree blank is
+therefore not a theme/inflation problem at all: the probe direction
+converges on the compose content pipeline — the composition either
+never populates its content or the data it binds never loads. The
+NumberFormatException in DrawerViewModel filter loading (cont.174c) is
+now the leading concrete defect: if filter loading crashes, the
+filter-dependent task list flow may never emit, and depending on how
+the screen's scaffold is data-driven the visible UI can indeed end up
+empty. NEXT UNIT, scoped concretely: (1) trace which resource/preference
+lookup produces the empty string that reaches the int parse in
+org.tasks.themes — the empty-string source is itself a resolution bug
+worth a failing-first test; (2) determine whether tasks.org's main
+list screen composes ANY chrome at all during the blank — a focused
+MXTRACE on scaffold/topbar composition methods discriminates
+'composition never runs' from 'composition runs but data is empty';
+(3) only if both exonerate does the multi-commit bisect from cont.174b
+become necessary. The bisect remains the fallback, not the first step.
