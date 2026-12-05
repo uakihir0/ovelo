@@ -14864,6 +14864,8 @@ pub(crate) fn offer_input_connection(vm: &mut Vm, view: u32) -> ovelo_error::Res
     Ok(conn != 0)
 }
 
+
+
 fn is_search_view(vm: &Vm, h: u32) -> bool {
     if h == 0 {
         return false;

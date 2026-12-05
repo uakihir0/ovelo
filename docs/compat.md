@@ -9199,3 +9199,28 @@ Verification shape: trace a keyboard-commit edit op into the kotlinx
 coroutine machinery and observe whether the resumption is enqueued and
 whether it ever runs (the cont.278 instrumentation already covers part of
 this machinery).
+
+## cont.244 — churn-suppression experiment: accumulation is session-local only, propagation NEVER runs
+
+Experiment: suppressed the per-keystroke connection churn by refusing to
+replace a live cached connection on restartInput. Result — offers dropped
+from 14 to 2 and readback showed sustained accumulation epochs
+(`rb:t rb:e rb:es rb:t rb:@ rb:@e rb:x rb:a rb:m rb:mp rb:l rb:e rb:. rb:.c
+rb:o rb:m`) yet the field STILL rendered empty (capture /tmp/k9nc.png).
+Conclusions: (1) the connection churn is NOT the root cause (though it is
+abnormal behavior — real Android does not restart input per keystroke);
+(2) the session-local text accumulation never propagates to composition
+state under ANY connection lifecycle — the application of edit commands to
+the compose MutableState simply never runs. Note the readback resets every
+~2 keystrokes even without churn, consistent with the session re-syncing
+from the still-empty composition state whenever partial sync paths execute.
+
+This now firmly supports the async-application theory: in current compose
+the edit commands produced by the recording input connection are applied to
+the field state through the text-input session's coroutine machinery. If
+that resumption never fires — the same kotlinx defect class as cont.278
+(tasks.org waitForComposition park) — ops accumulate in the session forever,
+exactly as observed. The kotlinx suspension-resumption defect is now the
+top root-cause target, potentially unblocking BOTH K-9 typing AND tasks.org
+rendering. Experiment patches reverted; readback instrumentation (cont.243)
+remains as permanent KEYDBG-gated tooling.
