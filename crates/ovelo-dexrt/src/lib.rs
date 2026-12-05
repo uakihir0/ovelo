@@ -7425,6 +7425,18 @@ impl Vm {
             if let Ok(ms) = self.method_sig(midx) {
                 if ms.0.contains("ipher") || ms.0.contains("KeySpec") || ms.0.contains("ParameterSpec") {
                     println!("[cryptodbg] invoke-entry {}.{}", ms.0, ms.1);
+                    if ms.1 == "processBytes" {
+                        let lens: Vec<String> = args.iter().map(|v| match v {
+                            V::I32(x) => format!("i{x}"),
+                            V::Ref(h) if *h != 0 => match self.heap.get(*h) {
+                                Some(Obj::Array { data, .. }) => format!("arr{}", data.len()),
+                                Some(Obj::Host { .. }) => "host".to_string(),
+                                _ => format!("ref{h}"),
+                            },
+                            other => format!("{other:?}"),
+                        }).collect();
+                        println!("[cryptodbg] processBytes args={lens:?}");
+                    }
                 }
             }
         }
