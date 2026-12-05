@@ -8266,3 +8266,55 @@ run this time navigated PAST the email form into a fourth rendered
 layer — "Redirecting to Thundermail…" with its progress indicator —
 further evidence that interactive navigation depth is limited only by
 where the taps land, not by any rendering or recomposition defect.
+
+## cont.204 — red-circular artifact leaf: static across time, cosmetic-only, recorded with artifacts
+
+Evidence gathered: two window captures 15s apart on the same idle
+tasks.org run produce byte-identical crops of the artifact region
+(md5 77abb75b1fbd846abc10d96b52512263 both) — the red ring is STATIC,
+not an animation mid-frame, so it is not in the frozen-animation
+artifact class of cont.189/203. It is a thin complete ring (~24dp,
+center screen, red accent) — visually consistent with a circular
+progress/refresh indicator stuck in a visible end-state rather than an
+arc-rendering defect (a real CircularProgressIndicator arc is partial;
+this is a complete thin ring, matching the determinate-or-track
+rendering). The list content renders correctly around it and the app
+is fully usable; no user-facing function is impaired. Disposition:
+cosmetic leaf, recorded with artifacts (trc_a.png/trc_b.png crops) —
+not a rendering-correctness defect in the runtime's draw pipeline per
+se, plausibly a state-machine-level visibility leaf (indicator never
+told to hide, or its hide path gated on frames that don't run in idle).
+Priority lowest-cosmetic; a real fix requires tracing the indicator's
+visibility state machine in dex, which is poor ROI against the current
+leaf queue. Commands: screencapture crops compared via md5 — exact
+outputs above.
+
+## cont.205 — broad-compilation program: concrete decision record (terminal, with thresholds and resurrection criteria)
+
+Consolidated per the standing requirement, all evidence cross-referenced.
+DECISION: broad AOT compilation is not pursued at the current
+architecture. PAYOFF THRESHOLDS that would justify it: a measured
+path-to-coverage yielding ≥30% of frame steps native (the flat 63.7%
+"other" opcode mass is mostly move/const/branch arithmetic inside
+large methods — compiling only whole methods that are arithmetic-pure
+caps far below this because the hot methods are accessor/heap-shaped,
+cont.193/202). MEASURED CEILING: 10.18% of dispatches native
+(cont.185) with no widening headroom — the hole hypothesis excluded by
+disassembly on three apps (cont.202). BLAST-RADIUS LIMITS that any
+resurrection must respect: heap layout migration touches 179
+Obj::Instance sites plus GC scan (cont.197) — justified only if a
+re-measured lookup cost share exceeds 15% of frame time in native
+profiles (currently absent, cont.199). FRAME-STEP FIGURES for the
+record: ~489k steps/frame mean on the K-9 focus workload before and
+after the fast-path program (cont.196 — the fast paths reduced
+dispatch churn, not frame steps, honestly recorded). RESURRECTION
+CRITERIA (any one reopens the program): (a) a workload with integer-
+pure hot misses appearing in a census; (b) hash-lookup frames
+appearing in a native profile of frame time; (c) a heap redesign
+accepted for non-performance reasons; (d) a compilable intermediate
+representation design that avoids raw heap pointers entirely (e.g.
+compiled bodies calling back into cached field-access helpers cheaply
+enough to beat interpretation — the marshalling cost analysis of
+cont.173c/186 applies and currently fails the bar). Until one fires,
+interpreter-level performance work is recorded as exhausted with the
+full evidence chain cont.173 → 202 internally consistent.
