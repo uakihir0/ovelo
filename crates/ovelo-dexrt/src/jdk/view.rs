@@ -13483,6 +13483,29 @@ pub(crate) fn dispatch_touch(
             "[touchdbg] {x},{y} a{action} hit h{target} {}",
             vm.dbg_class_of(target)
         );
+        // Ancestor-chain frames at hit time: the paint walk positions
+        // AbsViews from the same pseudo frames, so printing the chain
+        // here discriminates flip-flopping frames (degenerate at paint,
+        // real at hit) from a divergent-tree leaf (hit and paint reach
+        // the content through different ancestors).
+        let mut anc = target;
+        for _ in 0..24 {
+            let parent = match pseudo_get(vm, anc, P_PARENT) {
+                Some(V::Ref(p)) if p != 0 => p,
+                _ => break,
+            };
+            let (l, t, r, b) = (
+                pint(vm, parent, P_LEFT),
+                pint(vm, parent, P_TOP),
+                pint(vm, parent, P_RIGHT),
+                pint(vm, parent, P_BOTTOM),
+            );
+            eprintln!(
+                "[touchdbg]   anc h{parent} {} frame={l},{t},{r},{b}",
+                vm.dbg_class_of(parent)
+            );
+            anc = parent;
+        }
     }
     if action == 0 && is_edit_text(vm, target) {
         clear_window_focus(vm);
