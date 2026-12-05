@@ -7491,7 +7491,26 @@ impl Vm {
                                     Some(V::Ref(h)) => format!(" h{h}"),
                                     _ => String::new(),
                                 };
-                                eprintln!("[mtrace] {td}.{n}{recv}");
+                                // OVELO_MTRACEA: also append the first few
+                                // argument slots so state-machine integers
+                                // (moveToState target state, expected state)
+                                // become visible in the trace.
+                                let argstr = if std::env::var_os("OVELO_MTRACEA").is_some() {
+                                    let mut s = String::new();
+                                    for a in args.iter().skip(1).take(4) {
+                                        match a {
+                                            V::I32(i) => s.push_str(&format!(" i{i}")),
+                                            V::I64(i) => s.push_str(&format!(" j{i}")),
+                                            V::Ref(h) => s.push_str(&format!(" h{h}")),
+                                            V::F32(x) => s.push_str(&format!(" f{x}")),
+                                            V::F64(x) => s.push_str(&format!(" d{x}")),
+                                        }
+                                    }
+                                    s
+                                } else {
+                                    String::new()
+                                };
+                                eprintln!("[mtrace] {td}.{n}{recv}{argstr}");
                             }
                         }
                         if crate::dbg_flag("OVELO_CORDBG")
