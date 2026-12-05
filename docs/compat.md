@@ -8577,3 +8577,27 @@ rendering, persistent game state, selection, entry, validation, and
 feedback rendering all functional. Note for harness calibration: the
 pad tap landed on "8" rather than the intended "5" — same harness-only
 offset leaf, no runtime implication.
+
+## cont.218 — input-starvation coverage assessment: integration-level by construction, guard shape recorded; unit-testable surface exhausted
+
+Closing the last named coverage item. Input starvation was never a
+code-path defect — it was a scheduling-emergent property: dex frame
+execution dominated main-loop time so input events queued unprocessed,
+and it was resolved structurally (memoization cutting frame cost past
+the threshold where the input pump gets cycles). There is no
+unit-testable surface: no function changed semantics, no branch exists
+to pin. The correct guard shape is integration-level and is recorded
+here for a future harness: a scripted-input timing test asserting
+end-to-end tap-to-render latency under a continuous-animation workload
+(the calculator digit loop is the natural vehicle — deterministic boot,
+dense interactive surface, canonical md5 pinned in cont.214). Failing
+state: input events dispatched but their effects never visible within
+a bounded window. Unit-level coverage additions at this point would be
+padding — every semantics-bearing path fixed in this program carries
+its failing-first regression test (areEqual/currentThreadId fastpaths,
+zero-frame fallback ordering, popup detach permanence, format grouping
+edge cases, the 1x1 regression-frame memoization, poll/park guards,
+host-field/getColorLong/lenient-coercion suites). dexrt stands at 257
+green; the honest state is that further coverage must come from new
+leaves discovered through new workloads, not from retrofitting tests
+onto paths already pinned.
