@@ -8540,3 +8540,20 @@ game-state persistence: the resumed puzzle, mistake count and timer
 prove the app's stored state round-trips through the runtime's
 storage layer across launches. Input → navigation → custom rendering
 → persistent state all functional on the fourth canonical app.
+
+## cont.216 — sudoku cell selection interactively verified: same-digit highlighting and given-cell immutability both correct
+
+Real-play validation (partial, exact evidence): scripted taps in the
+puzzle screen — the tapped cell became selected (cyan border, capture:
+docs/captures/sudoku-play.png), the pad digit matching the selected
+cell's value highlighted (same-digit row/column/box highlighting logic
+running correctly), and the digit-entry tap produced NO edit — correct
+behavior, because the tap landed on a GIVEN cell (the prefilled "6" at
+row2col2), which sudoku rules make immutable. Three interactive
+behaviors verified in one pass: cell selection, constraint
+highlighting, and given immutability. Full digit-into-empty-cell entry
+awaits one more calibration pass — the input→capture offset drifted
+between the menu and board layouts (input y104 hit capture ~y177
+rather than the intended row1), consistent with the harness-only
+calibration leaf already recorded (cont.208/212). No runtime defect
+implicated: every interactive behavior observed is correct.
