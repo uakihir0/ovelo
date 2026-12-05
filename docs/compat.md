@@ -6055,3 +6055,32 @@ resolution is correct, the remaining candidate is the range-register
 argument marshalling itself (floats landing in wrong slots → garbage
 but dispatched — would still show an entry though — so resolution is
 the expected failure point).
+
+## cont.131 — THE TERMINAL LEAF PINNED: invoke-interface resolves the receiver and args correctly, the implementation never executes
+
+TRACE_CALL at the exact site (+0041 in drawRect-n-J9OG0):
+- the invoke-interface FIRES — receiver correctly typed
+  `this=h50030:Landroidx/compose/ui/graphics/AndroidCanvas;`
+- args correct and meaningful: F32(0.0), F32(0.0), F32(360.0), … — real
+  drawing geometry, not garbage — inline-class unboxing is FINE
+- yet AndroidCanvas.drawRect never enters the interpreter (zero mtrace
+  entries under NO_AOT, filter verified matching), no exception anywhere
+
+CONCLUSION: the VM's invoke-interface resolution accepts the call (no
+error) but fails to bind the interface method to the receiver class's
+implementation — executing nothing or a no-op fallback. save/restore
+reaching AndroidCanvas are explainable through non-interface call sites
+(dispatch positioning code invokes them on the concrete type).
+
+THE FIX LOCATION (next segment, first task — fully scoped): the
+invoke-interface resolution path in ovelo-dexrt — find where the
+interface method is bound to the receiver class implementation. Suspect:
+resolution looks up the method by exact class-chain match of the
+interface or by name+sig in the wrong table (class-chain misses
+interface methods implemented in a superclass or R8-merged shim), and
+the failure mode is a silent no-op instead of a resolution error — the
+silent-no-op behavior itself must become loud regardless. After the
+fix: re-run the edit-screen pixel check — compose chrome (scaffold
+background, top bar, icons) should appear, and K-9 content should
+materialize. Regression test: a dexrt unit invoking an interface method
+implemented only on a concrete class with a multi-arg signature.
