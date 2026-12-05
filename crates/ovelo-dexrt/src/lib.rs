@@ -4178,7 +4178,7 @@ impl Vm {
                 // fall back to worker for unknown handles — kotlinx
                 // dispatcher continuations must NOT run main-attributed
                 // or main-thread checkers (Room) throw.
-                let on_main = self.runnable_main.get(&r).copied().unwrap_or(false);
+                let on_main = self.runnable_main.get(&r).copied().unwrap_or_else(|| std::env::var_os("OVELO_MAINPIN").is_some());
                 (r, on_main)
             } else {
                 // Android normally gives workers their own threads. On this
