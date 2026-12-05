@@ -6780,7 +6780,7 @@ pub(crate) fn call(
                 let mw = pint(vm, this, P_MEAS_W) & 0x00FF_FFFF;
                 let mh = pint(vm, this, P_MEAS_H) & 0x00FF_FFFF;
                 vm.measure_memo
-                    .insert((this, ws_raw, hs_raw), (mw as i32, mh as i32));
+                    .insert((this, ws_raw, hs_raw), (mw, mh));
                 // Unbounded growth guard: entries self-invalidate via
                 // mark_layout_requested, but a leaked view's entries would
                 // linger; cap the total map.
