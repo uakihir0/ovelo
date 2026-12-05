@@ -8514,9 +8514,29 @@ impl Vm {
                 }
             }
             if let Some(f) = self.aot.as_ref().and_then(|a| a.get(loc.midx)) {
+                // Coverage accounting for the AOT program: hit/miss
+                // counts per dispatch, printed periodically when
+                // OVELO_AOTDBG — the baseline the coverage-expansion
+                // units are measured against.
+                if std::env::var_os("OVELO_AOTDBG").is_some() {
+                    static AHIT: std::sync::atomic::AtomicU64 =
+                        std::sync::atomic::AtomicU64::new(0);
+                    let n = AHIT.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
+                    if n.is_multiple_of(8192) {
+                        eprintln!("[aot] native-dispatch hits={n}");
+                    }
+                }
                 return self
                     .run_native(f, loc.midx, loc.em.code_off, args)
                     .map(void_resolved);
+            }
+            if std::env::var_os("OVELO_AOTDBG").is_some() {
+                static AMIS: std::sync::atomic::AtomicU64 =
+                    std::sync::atomic::AtomicU64::new(0);
+                let n = AMIS.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
+                if n.is_multiple_of(8192) {
+                    eprintln!("[aot] interp-dispatch misses={n}");
+                }
             }
             self.exec(loc, args).map(void_resolved)
         })();

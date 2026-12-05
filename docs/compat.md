@@ -7783,3 +7783,35 @@ cost for a static screen. The single open question is now exactly:
 which snapshot writes fire in idle frames and which scopes they
 invalidate. Probe in flight: MXTRACE over the snapshot-machinery
 method family frame-correlated against DRAINDBG in idle frames.
+
+## cont.184 — AOT program baseline measured: 9.47% of dispatches run native; coverage expansion is the whole game
+
+First concrete step of the AOT compilation plan executed: dispatch
+coverage instrumentation (OVELO_AOTDBG hit/miss counters at the
+run_native/exec fork) landed, baseline measured on the K-9 focus
+workload — 131,072 native hits vs 1,253,376 interpreter misses =
+**9.47% of method dispatches compiled**. The int-only whitelist
+(moves/consts/int arithmetic/branches, integer-typed signatures)
+therefore captures under a tenth of the compose workload's invocation
+traffic, confirming cont.173's prediction quantitatively. Coverage
+expansion analysis for the next units, in order of value: (1)
+object-typed signatures — the i64-slot ABI already represents
+references as handles, so the signature gate can admit L/dex-array
+types for methods that only move and return references; expected gain
+small (pure reference-shuffling methods are rare) but the
+infrastructure change unlocks everything after it; (2) iget/iput with
+baked field offsets — the first tier that covers real getter/setter
+bodies, which are extremely hot in compose (state record access);
+requires a fallback trap for resolution-miss cases and is the largest
+single win available; (3) invoke-quick devirt fallback — out of scope
+near-term. Alternative non-AOT performance line still open from
+cont.173: invoke argument marshalling (Vec alloc+copy per invoke) —
+invasive but coverage-independent. The invalidation-granularity
+correctness leaf from cont.182-183 remains analytically open (idle
+K-9 shows NO self-sustaining invalidation — 0 hits in the settled
+frame; the storm is animation-input-driven, and whether the scopes
+that recompose would also recompose on real Android is unresolved —
+but the performance floor argument stands regardless: even perfect
+granularity leaves legitimate animation-driven recomposition at 100k+
+interpreter steps/frame, so AOT coverage is the primary program and
+granularity is secondary).
