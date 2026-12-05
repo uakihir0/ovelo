@@ -4349,3 +4349,40 @@ itself works — separate cosmetic leaf.
 
 Completed-group rendering verified incidentally: Buy milk renders in the
 Completed group with checked checkbox and greyed text.
+
+## cont.66 — row-tap leaf narrowed to post-click delivery: performClick FIRES, navigation never starts
+
+Correcting cont.65's framing with decisive touch evidence (the cont.65
+pointer-pipeline observations are mostly noise — the pipeline constructors
+fire once lazily on first tap then never again, and crucially the task list
+is NOT a pure-compose LazyColumn):
+
+1. **Architecture correction**: tasks.org list is a hybrid — classic
+   RecyclerView (Landroidx/recyclerview/widget/RecyclerView) with
+   TaskViewHolder rows embedded in compose via ViewFactoryHolder/
+   AndroidViewsHandler interop. Row bodies are classic views; only the row
+   content and app bars are compose. Host-side hit-testing therefore
+   reaches rows directly.
+2. **Row tap chain measured** (OVELO_TOUCHDBG): hit test walks to the row's
+   RelativeLayout (h67076), DOWN/MOVE/UP all dispatch, and on UP
+   **performClick fires with listener TaskViewHolder$$ExternalSyntheticLambda0**
+   — the click handler IS invoked. RecyclerView dex onTouchEvent also fires.
+3. **Yet nothing results**: zero startActivity (OVELO_ACTDBG — settings/
+   edit never launch), no exceptions, no visible change.
+4. **The click-out path** (mtrace tasklist filter): onClick → getTask →
+   **DragAndDropRecyclerAdapter.getChannel** → then a burst of
+   SectionedDataSource/HeaderFormatter/TasksResults recomputation. The
+   adapter publishes clicks into a kotlin Channel; the leaf is now whether
+   the channel send completes and whether the receiving flow (fragment/
+   viewmodel) ever consumes it — the same channel/coroutine edge class as
+   earlier leaves. Next probes: channel send/receive trace on the adapter
+   channel, then the consumer chain (TaskListFragment/ViewModel navigation
+   event).
+5. **Compose-input leaf (separate, confirmed)**: pure-compose chrome
+   elements (settings gear in the compose app bar) NEVER respond — zero
+   dex AndroidComposeView.onTouchEvent/dispatchTouchEvent for any tap
+   (mtrace-verified across runs). Every working tap so far is a
+   classic-view element host-dispatched through the pseudo-view tree. The
+   dex-internal compose pointer-input path appears entirely dead in this
+   app — gear taps produce zero input/pointer events. This blocks settings,
+   the compose app bar, and any pure-compose screen region.
