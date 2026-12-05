@@ -10129,3 +10129,33 @@ coincidentally contain the same prefix. NEXT: read /tmp/k9rslv.log for
 [rslvmiss] lines. If none — resolution is fine and the leaf is (a) or
 (c); then disassemble TextInputSession.updateState in the K-9 dex and
 trace its innermost calls.
+
+## cont.277 — rslvmiss probe NEGATIVE: interface resolution does not fail — sharpest remaining theory: resolution succeeds to the WRONG target (interface decl or bridge) and executes as silent no-op
+
+Zero [rslvmiss] lines across a full 16-key typing run — invoke-interface
+resolution never hits the error fallback. Combined evidence state:
+(1) commitText returns normally (handled=true prints after the call) —
+no exception escapes the consumer; (2) WeakCache.apply + updateState
+fire in exact pairing per keystroke; (3) case-1 onValueChange NEVER
+fires during typing (only 3 init-time hits, all empty values); (4)
+interface resolution does not error. Theories remaining, in priority:
+(A) resolve_virtual for the interface invoke succeeds but resolves to
+the interface DECLARATION or a bridge/merged method whose execution
+no-ops or returns early — inspect resolve_virtual's walk: does it
+prefer the concrete class implementation over interface decls for
+dex lambda receivers? Test: unit test replicating kotlin-style
+lambda-through-Function1-interface dispatch (cheap, decisive);
+(B) updateState returns but the invoke never executes because the
+CONSUMER BODY ITSELF is not what we think — the executing mega-lambda
+case may be a different merged case whose body coincidentally contains
+apply+updateState but returns before the invoke — verify by reading
+the mega-lambda's $r8$classId for the instance captured in the request
+(graph-dump the request object at endBatchEditInternal time and read
+the classId field), then check the packed-switch target mapping for
+that key in the K-9 dex; (C) updateState internally swallows an
+exception in a dex catch and returns EARLY in a way that skips nothing
+visible but corrupts subsequent register state — least likely.
+NEXT CONCRETE STEP: write the dexrt unit test for interface dispatch
+to a synthetic lambda class implementing a Function1-like interface —
+if dispatch lands correctly, theory A dies and the packed-switch
+verification (B) becomes the primary leaf.
