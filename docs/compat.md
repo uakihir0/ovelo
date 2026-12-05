@@ -4208,3 +4208,11 @@ semantics test needs a full synthetic-dex activity harness, cost
 disproportional to the one-line host behavior. The e2e pixel check is the
 established regression mechanism for host lifecycle semantics in this
 codebase.
+
+## cont.60 — generality verified: opensudoku fully interactive
+
+OpenSudoku (custom-view app family, distinct from tasks.org's compose):
+menu renders at full fidelity; tapping Continue Game opens Puzzle #90 with
+the game timer live-counting, mistakes counter, interactive numpad with
+highlight states and undo. Rendering + interaction generality now holds
+across both app families post-recreate-fix.
