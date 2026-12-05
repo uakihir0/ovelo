@@ -4071,3 +4071,19 @@ cancel repeatOnLifecycle-style collectors — check lifecycle state
 transitions post-boot for backward movement — handleLifecycleEvent×21 was
 measured forward-only healthy in an early boot window but never audited for
 the 23-50% window!).
+
+## cont.55 — lifecycle machinery hyperactive at volume; direction probe needed
+
+mtrace LifecycleRegistry: handleLifecycleEvent ×21, moveToState ×31,
+sync ×72, calculateTargetState ×105, ObserverWithState.dispatchEvent ×128,
+setCurrentState ×10 — continuous lifecycle activity through boot. Counts
+alone cannot discriminate forward vs backward movement — needs
+argument-level tracing of moveToState/setCurrentState target states. NOTE:
+the multi-filter regex-escape mistake recurred once ('a\|b' passed
+literally — zero hits garbage run; mtrace filters are plain substrings —
+documented before, still recurring: use single substring filters only).
+NEXT concrete instrument: log the target state enum ordinal in
+LifecycleRegistry.moveToState/handleLifecycleEvent entries (mtrace args or
+a dedicated EXDBG-style probe) — backward movement (RESUMED→CREATED etc.)
+in the 23-50% window would directly explain collector cancellation via
+repeatOnLifecycle/lifecycle-scope teardown and complete the causal chain.
