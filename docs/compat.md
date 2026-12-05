@@ -7409,3 +7409,184 @@ comments — inspect whether view inflation returns null/zero children
 by tracing FragmentInflater/LayoutInflater.createView completions.
 This unit takes precedence over performance work: a canonical app
 that rendered before renders blank now.
+
+## cont.174b — regression follow-up: fresh-store run produces NO WINDOW within 65s; store-exoneration inconclusive by this method; regression unfixed at HEAD including #561
+
+Additional evidence: (6) HEAD including the resource-object-graph PR
+#561 still renders the byte-identical blank — the regression is
+unfixed in main as of c472231d. (7) The fresh-store discrimination
+test is inconclusive in a different way than expected: with the store
+deleted entirely, tasks.org does not even OPEN a window within 65s —
+first-run initialization (presumably the Room database creation +
+migration chain) does not complete in that window in the debug build,
+so fresh-vs-corrupt store cannot be discriminated by a short capture.
+This is itself a finding: first-run boot is either stalled or slower
+than 65s, consistent with the heavy-migration cost profile but not
+proving it. (8) No historical tasks.org captures survive in /tmp to
+bound the regression window by artifact. The bisect therefore remains
+the necessary next step, using the deterministic blank md5
+62e9c34829fb98c300eda633c8a601ab as the failure oracle over the
+commit range since the cont.120-era verification. Estimated cost:
+each bisect point needs an incremental rebuild (minutes) plus a 30s
+run — a half-dozen points bounds a several-week window; recommend
+doing it as a dedicated unit rather than interleaved.
+
+## cont.174c — regression follow-up: NumberFormatException in drawer filter loading observed; correlation with blank unproven; first blank run had zero occurrences
+
+Additional evidence: (9) DrawerViewModel 'Failed to update filters'
+crashes with NumberFormatException 'For input string: ""' inside
+org.tasks.themes icon resolution (TasksThemeKt ExternalSyntheticLambda4
+<- SynchronizedLazyImpl.getValue <- IconByLabelKt.iconExists <-
+getIcon <- DrawerViewModel.toDrawerItem) — an empty string reaching an
+int parse in THEME machinery, consistent with the ta_miss resource
+resolution failures also observed. HOWEVER the correlation with the
+blank screen is unproven and partially contradicted: the first blank
+capture run of the session (canon_org.tasks.log) shows ZERO
+NumberFormatExceptions while later runs show 4-8, yet all runs produce
+the byte-identical blank md5 — so either the exception is incidental
+retry-dependent noise, or the blank has an independent cause upstream
+of drawer loading entirely. The drawer is the side-menu surface, not
+the main list — a drawer crash alone would not blank the primary
+content. The empty-string int parse remains worth fixing on its own
+(resource resolution returning empty strings instead of valid values
+is exactly the class of bug that ALSO blanks inflation-dependent UI);
+it is a concrete, small, testable sub-leaf within the larger
+regression investigation: find which resource/attribute lookup yields
+"" for the theme int in question, and check whether the same broken
+lookup feeds view inflation. This is now the sharpest lead in the
+regression unit.
+
+## cont.174d — CORRECTION on the ta_miss evidence; sharper reading of the discrimination experiment
+
+Self-correction on cont.174/174c: the `ta_miss` print fires when the
+explicit XML AttributeSet lookup misses — but that miss is the NORMAL
+path for attributes that come from the theme rather than the layout
+XML, and resolution continues into the theme fallback chain below.
+`set=0` simply means no attribute set exists for that obtainStyledAttributes
+call, which is also normal for theme-only queries. The sudoku-0 vs
+tasks.org-20 comparison is therefore NOT evidence of broken theme
+resolution: sudoku printed no ta_lookup lines at all, meaning it never
+even queries those attributes through this path — the apps exercise
+different code. What the comparison DOES establish is only that
+tasks.org queries windowBackground/windowActionBar/windowNoTitle and
+gets no value from XML — expected. Whether the theme fallback then
+resolves them is not captured by the current instrumentation — the
+sharp probe for the next step: add a print at the theme-fallback
+return of ta_lookup (or use OVELO_THEMEDBG if it covers it) and check
+whether windowBackground resolves to a drawable/color or truly returns
+None. A true None for platform attr 0x1010054 would confirm broken
+theme-chain resolution; a resolved value exonerates the theme path
+entirely and redirects the investigation to the compose-content side
+(the empty-view-tree then means the compose hierarchy itself never
+gets populated, consistent with the filter-loading crash freezing the
+data pipeline upstream of composition). The NumberFormatException
+evidence stands as recorded in cont.174c — it is independent of this
+correction.
+
+## cont.174e — theme resolution EXONERATED by direct measurement; investigation redirects to compose content population
+
+The sharp probe from cont.174d is executed and decisive: OVELO_THEMEDBG
+on the blank tasks.org run shows windowBackground RESOLVING —
+`hit attr=0x1010054 theme=0x7f1301d0 dt=0x1 data=0x7f06033b` (a real
+color resource) — with 14 hits vs 3 misses overall, and the chaindump
+shows the intact theme inheritance chain Tasks → TasksBase → DayNight
+→ Theme.Material3.Light.NoActionBar → … → Base.V14.Theme.Material3.Light
+(224 items). THEME RESOLUTION IS HEALTHY. The empty-view-tree blank is
+therefore not a theme/inflation problem at all: the probe direction
+converges on the compose content pipeline — the composition either
+never populates its content or the data it binds never loads. The
+NumberFormatException in DrawerViewModel filter loading (cont.174c) is
+now the leading concrete defect: if filter loading crashes, the
+filter-dependent task list flow may never emit, and depending on how
+the screen's scaffold is data-driven the visible UI can indeed end up
+empty. NEXT UNIT, scoped concretely: (1) trace which resource/preference
+lookup produces the empty string that reaches the int parse in
+org.tasks.themes — the empty-string source is itself a resolution bug
+worth a failing-first test; (2) determine whether tasks.org's main
+list screen composes ANY chrome at all during the blank — a focused
+MXTRACE on scaffold/topbar composition methods discriminates
+'composition never runs' from 'composition runs but data is empty';
+(3) only if both exonerate does the multi-commit bisect from cont.174b
+become necessary. The bisect remains the fallback, not the first step.
+
+## cont.174f — composition setup runs but screen content never composes: Scaffold absent from execution trace
+
+MXTRACE discrimination on the blank run: setContent DOES execute
+(ComponentActivityKt.setContent$default → ComposeView.setContent →
+AppCompatActivity.setContentView → WrappedComposition.setContent — 17
+hits across the setup chain), so the activity DOES install its compose
+content. But ZERO hits for Scaffold/TopAppBar/TaskListScreen — the
+screen content composables never execute (the filter 'Scaffold' would
+match androidx.compose.material3.ScaffoldKt by substring, so this is
+not a naming miss). Combined with the healthy theme resolution and the
+executing render pipeline, the failure surface is now narrow: the
+composition is created but its content lambda either never runs or
+suspends/crashes before reaching the scaffold — exactly what a broken
+data pipeline upstream (the filter-loading NumberFormatException crash,
+or a coroutine/collection that never emits) produces in compose: the
+content composes only when state first emits, or the composition
+lambda throws before the first real composable. NEXT concrete probes,
+in order: (1) capture the content lambda's first-frame execution —
+trace whether ANY org/tasks compose method executes post-setContent
+(filter 'Lorg/tasks/compose' broadly) — zero hits means the lambda
+never ran at all (recomposer broken) while some-hits-then-stop means a
+crash/suspension inside; (2) check throw traces during the first
+composition frames with the existing throw tracer filtered to compose
+methods. This is the narrowest the investigation has ever been.
+
+## cont.174g — convergence: app compose content EXECUTES deeply (411 hits incl. ChipKt lambda construction) yet zero pixels — the failure is downstream of composition, in the measure/layout/draw handoff
+
+The org/tasks/compose broad trace shows 411 method hits including
+repeated ChipKt ExternalSyntheticLambda construction — the app's real
+compose screen content IS executing; composition is not dead and the
+data pipeline is not the primary blocker (how far the lambdas get —
+construction vs invocation — is not yet discriminated; construction
+alone can happen without composition). This also weakens the
+Scaffold-zero-hit evidence from cont.174f: tasks.org may simply not
+use material3 Scaffold on this screen, making that probe's filter
+inconclusive. What stands: composition machinery runs deep in app code
+while the framework-level view tree draws nothing but the white
+background. That is precisely the historical interop measure handoff
+failure shape — compose measures never propagate into the host view
+tree, leaving the ComposeView zero-sized/invisible. PRIME SUSPECT
+recorded: ovelo#258 gated the compose owner measure re-drive behind
+OVELO_COMPOSE_REDRIVE — if tasks.org's main screen depends on that
+re-drive and the gate is off by default, the symptom matches exactly.
+FIRST CHEAP TEST of the next unit: run tasks.org with
+OVELO_COMPOSE_REDRIVE=1 and capture — if the list renders, the
+regression is the gating default (or a later change that made the
+re-drive necessary-but-disabled), and the fix is either re-defaulting
+or repairing whatever the re-drive was compensating for. If it stays
+blank, the handoff failure is elsewhere (placement/visibility/layer).
+This single experiment either solves the regression or cuts the search
+space in half.
+
+## cont.174h — COMPOSE_REDRIVE exonerated twice over: already default-on, and forcing it changes nothing
+
+Two facts close the re-drive line: (1) reading the gate — it is
+`unwrap_or(true)`, i.e. the compose owner measure re-drive is
+DEFAULT-ON already; ovelo#258's gate never disabled it; (2) forcing
+OVELO_COMPOSE_REDRIVE=1 explicitly reproduces the byte-identical blank
+md5 62e9c348 — the re-drive, active or not, does not alter the outcome.
+The measure handoff failure is therefore downstream of or orthogonal
+to the owner re-drive: the re-drive presumably fires but the compose
+content still never measures/places into the tree, OR the ComposeView
+is not even in the tree to be re-driven. The sharpest remaining
+discriminator: whether any interop ComposeView/compose-owner host view
+exists in tasks.org's view tree at all during the blank (VIEWDBG tree
+dump or a creation-count of ComposeView host objects) — if absent,
+the failure is in activity content-view installation (the view side);
+if present, in its measure propagation. Recorded as the next unit's
+first probe. All session evidence cont.174-174h is pushed; the
+regression is characterized as: composition executes, theme healthy,
+render pipeline runs, view tree draws nothing, re-drive exonerated.
+
+## cont.174i — note: ComposeView.setContent executes, so a ComposeView instance exists and receives content — the attachment question narrows further
+
+From the cont.174f trace: ComposeView.setContent itself executes, so
+the interop ComposeView exists and composition is installed on it. The
+open question reduces to whether that ComposeView is attached into the
+window's view hierarchy (addView/contentView install path) and whether
+it receives measure specs. Both are checkable with existing
+instrumentation (VIEWDBG tree walks, the measure-chain cimpl tracing)
+in the next unit. Session state fully persisted through cont.174i.

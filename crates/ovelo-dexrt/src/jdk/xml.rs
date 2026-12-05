@@ -22,8 +22,12 @@ const P_XML_HANDLER: u64 = 0xFFFD_FEE8;
 /// file-backed XML, which is what callers
 /// (ResourcesCompat.getColorStateList, …) catch to fall back to the
 /// literal `getColor(id)` path.
-pub(crate) fn parser_or_throw(vm: &mut Vm, res_id: u32) -> Rt<V> {
-    match vm.apk_res.as_ref().and_then(|r| r.document(res_id)) {
+pub(crate) fn parser_or_throw(
+    vm: &mut Vm,
+    res_id: u32,
+    document: Option<Rc<Vec<Element>>>,
+) -> Rt<V> {
+    match document {
         Some(elements) => {
             let events = xml_events(&elements);
             Ok(V::Ref(vm.alloc_host(

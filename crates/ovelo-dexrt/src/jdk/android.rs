@@ -531,6 +531,21 @@ fn context_attribution_tag(vm: &Vm, mut h: u32) -> Option<V> {
 
 const P_CONTEXT_RESOURCES: u32 = u32::MAX - 1201;
 const P_RESOURCES_ASSETS: u32 = u32::MAX - 1202;
+const P_RESOURCES_DISPLAY_METRICS: u32 = u32::MAX - 1203;
+const P_RESOURCES_CONFIGURATION: u32 = u32::MAX - 1204;
+
+fn resources_cached(vm: &Vm, resources: u32, key: u32) -> Option<V> {
+    if resources == 0 {
+        return None;
+    }
+    pseudo_get(vm, resources, key).filter(|v| matches!(v, V::Ref(h) if *h != 0))
+}
+
+fn resources_cache(vm: &mut Vm, resources: u32, key: u32, value: V) {
+    if resources != 0 && matches!(value, V::Ref(h) if h != 0) {
+        pseudo_set(vm, resources, key, value);
+    }
+}
 
 fn context_resource_owner(vm: &Vm, mut h: u32) -> u32 {
     for _ in 0..8 {
@@ -589,6 +604,14 @@ fn resources_for_object(vm: &mut Vm, h: u32) -> Option<&crate::res::ApkResources
         Some(pkg) => resources_for_package(vm, &pkg),
         None => vm.apk_res.as_deref(),
     }
+}
+
+fn resources_for_args<'a>(vm: &'a mut Vm, args: &[V]) -> Option<&'a crate::res::ApkResources> {
+    let h = match args.first() {
+        Some(V::Ref(h)) => *h,
+        _ => 0,
+    };
+    resources_for_object(vm, h)
 }
 
 fn installed_package_names(vm: &Vm) -> Vec<String> {
@@ -3486,25 +3509,27 @@ pub(crate) fn call(
                 // the same way `openRawResource` does.
                 if let Some(rest) = uri.strip_prefix("android.resource://") {
                     let segs: Vec<&str> = rest.split('/').filter(|s| !s.is_empty()).collect();
+                    // The authority segment names the owning package —
+                    // cross-package resource uris (package inspectors,
+                    // share targets) must resolve against that package's
+                    // table, not the running guest's.
+                    let res = resources_for_package(vm, segs.first().copied().unwrap_or(""));
                     let res_id = if segs.len() >= 3 {
                         let (ty, name) = (segs[1], segs[2..].join("/"));
-                        vm.apk_res
-                            .as_ref()
-                            .and_then(|r| r.typed_id_named(&name, ty).or_else(|| r.id_named(&name)))
+                        res.and_then(|r| {
+                            r.typed_id_named(&name, ty)
+                                .or_else(|| r.id_named(&name))
+                        })
                     } else if segs.len() == 2 {
                         segs[1].parse::<u32>().ok().filter(|id| {
-                            vm.apk_res
-                                .as_ref()
-                                .is_some_and(|r| r.file_path(*id).is_some())
+                            res.is_some_and(|r| r.file_path(*id).is_some())
                         })
                     } else {
                         None
                     };
                     let bytes = res_id.and_then(|id| {
-                        vm.apk_res
-                            .as_ref()
-                            .and_then(|r| r.file_path(id).map(str::to_string))
-                            .and_then(|p| vm.apk_res.as_ref().and_then(|r| r.read(&p)))
+                        res.and_then(|r| r.file_path(id).map(str::to_string))
+                            .and_then(|p| res.and_then(|r| r.read(&p)))
                     });
                     if let Some(bytes) = bytes {
                         let d = if name == "openFileDescriptor" {
@@ -14133,9 +14158,8 @@ fn resources_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
         "getQuantityString" | "getQuantityText" => {
             let id = res_id();
             let qty = i64v(args.get(2).copied().unwrap_or(V::I32(0)));
-            let text = vm
-                .apk_res
-                .as_ref()
+            let res = resources_for_args(vm, args);
+            let text = res
                 .and_then(|r| r.plural_string(id, qty))
                 .map(|v| {
                     v.string
@@ -14144,9 +14168,7 @@ fn resources_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
                             if v.data_type == 0x03 || v.data_type == 0x01 {
                                 // Inline string or a reference to
                                 // another resource (`@string/…`).
-                                vm.apk_res
-                                    .as_ref()
-                                    .and_then(|r| r.string_of(v.data).map(|s| s.to_string()))
+                                res.and_then(|r| r.string_of(v.data).map(|s| s.to_string()))
                             } else {
                                 Some(v.data.to_string())
                             }
@@ -14205,50 +14227,36 @@ fn resources_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
             Some(Some(jstr(vm, &out)))
         }
         "getStringArray" | "getTextArray" => {
-            let items = vm
-                .apk_res
-                .as_ref()
-                .map(|r| r.array_items(res_id()))
-                .unwrap_or_default();
-            let vals: Vec<V> = items
+            let res = resources_for_args(vm, args);
+            let items = res.map(|r| r.array_items(res_id())).unwrap_or_default();
+            let resolved: Vec<Option<String>> = items
                 .iter()
                 .map(|it| match it.data_type {
-                    0x03 => it
-                        .string
-                        .as_deref()
-                        .map(|s| jstr(vm, s))
-                        .unwrap_or(V::Ref(0)),
-                    0x01 => {
-                        let s = vm
-                            .apk_res
-                            .as_ref()
-                            .and_then(|r| r.string_of(it.data))
-                            .map(|s| s.to_string());
-                        s.map(|s| jstr(vm, &s)).unwrap_or(V::Ref(0))
-                    }
-                    _ => V::Ref(0),
+                    0x03 => it.string.clone(),
+                    0x01 => res
+                        .and_then(|r| r.string_of(it.data))
+                        .map(|s| s.to_string()),
+                    _ => None,
                 })
+                .collect();
+            let vals: Vec<V> = resolved
+                .iter()
+                .map(|s| s.as_deref().map(|s| jstr(vm, s)).unwrap_or(V::Ref(0)))
                 .collect();
             Some(Some(arr(vm, STRING, vals)))
         }
         "getIntArray" => {
             if crate::dbg_flag("OVELO_VIEWDBG") {
                 let rid = res_id();
-                let n = vm
-                    .apk_res
-                    .as_ref()
+                let n = resources_for_args(vm, args)
                     .map(|r| r.array_items(rid).len())
                     .unwrap_or(0);
-                let name = vm
-                    .apk_res
-                    .as_ref()
+                let name = resources_for_args(vm, args)
                     .and_then(|r| r.resource_name(rid))
                     .unwrap_or_default();
                 eprintln!("[viewdbg] getIntArray rid={rid:#x} name={name:?} items={n}");
             }
-            let vals: Vec<V> = vm
-                .apk_res
-                .as_ref()
+            let vals: Vec<V> = resources_for_args(vm, args)
                 .map(|r| {
                     let items = r.array_items(res_id());
                     if items.is_empty() {
@@ -14273,16 +14281,14 @@ fn resources_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
             Some(Some(arr(vm, "I", vals)))
         }
         "getBoolean" | "getInteger" => Some(Some(V::I32(
-            vm.apk_res
-                .as_ref()
+            resources_for_args(vm, args)
                 .and_then(|r| r.entry_value(res_id()))
                 .map(|v| v.data as i32)
                 .unwrap_or(0),
         ))),
         "getColor" => Some(Some(V::I32(resolve_color_id(vm, res_id()) as i32))),
         "getDimension" | "getFraction" => Some(Some(V::F32(
-            vm.apk_res
-                .as_ref()
+            resources_for_args(vm, args)
                 .and_then(|r| r.dimen(res_id()))
                 .unwrap_or(0.0),
         ))),
@@ -14290,15 +14296,13 @@ fn resources_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
         // for PixelOffset — padding/etc sized with rounding land one
         // pixel off when both truncate.
         "getDimensionPixelSize" => Some(Some(V::I32(
-            vm.apk_res
-                .as_ref()
+            resources_for_args(vm, args)
                 .and_then(|r| r.dimen(res_id()))
                 .map(|f| (f + 0.5) as i32)
                 .unwrap_or(0),
         ))),
         "getDimensionPixelOffset" => Some(Some(V::I32(
-            vm.apk_res
-                .as_ref()
+            resources_for_args(vm, args)
                 .and_then(|r| r.dimen(res_id()))
                 .map(|f| f as i32)
                 .unwrap_or(0),
@@ -14312,8 +14316,7 @@ fn resources_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
             let hit = if def_pkg == "android" && def_type == "id" && name_s == "action_bar" {
                 0x0102_0052
             } else {
-                vm.apk_res
-                    .as_ref()
+                resources_for_args(vm, args)
                     .and_then(|r| {
                         // `id_by_name` covers only R.id-style entries —
                         // drawable/string lookups (what Glide's
@@ -14393,22 +14396,19 @@ fn resources_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
         | "getSystem"
         | "newTheme"
         | "getMovie" => match name {
-            "getLayout" => Some(Some(xml::parser_or_throw(
-                vm,
-                i64v(args.get(1).copied().unwrap_or(V::I32(0))) as u32,
-            )?)),
+            "getLayout" => {
+                let id = i64v(args.get(1).copied().unwrap_or(V::I32(0))) as u32;
+                let doc = resources_for_args(vm, args).and_then(|r| r.document(id));
+                Some(Some(xml::parser_or_throw(vm, id, doc)?))
+            }
             "openRawResource" | "getRawResource" => {
                 let id = i64v(args.get(1).copied().unwrap_or(V::I32(0))) as u32;
-                let bytes = vm
-                    .apk_res
-                    .as_ref()
+                let res = resources_for_args(vm, args);
+                let bytes = res
                     .and_then(|r| r.file_path(id).map(str::to_string))
-                    .and_then(|p| vm.apk_res.as_ref().and_then(|r| r.read(&p)));
+                    .and_then(|p| res.and_then(|r| r.read(&p)));
                 if crate::dbg_flag("OVELO_ASSETDBG") {
-                    let path = vm
-                        .apk_res
-                        .as_ref()
-                        .and_then(|r| r.file_path(id).map(str::to_string));
+                    let path = res.and_then(|r| r.file_path(id).map(str::to_string));
                     eprintln!(
                         "[assetdbg] {name} id={id:#x} path={path:?} bytes={}",
                         bytes.as_ref().map(|b| b.len()).unwrap_or(0)
@@ -14425,12 +14425,27 @@ fn resources_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
                     None => V::Ref(0),
                 }))
             }
-            "getDisplayMetrics" => Some(Some(host(
-                vm,
-                "Landroid/util/DisplayMetrics;",
-                HostState::Empty,
-            ))),
+            "getDisplayMetrics" => {
+                let res = match args.first() {
+                    Some(V::Ref(h)) if *h != 0 => *h,
+                    _ => 0,
+                };
+                if let Some(cached) = resources_cached(vm, res, P_RESOURCES_DISPLAY_METRICS) {
+                    Some(Some(cached))
+                } else {
+                    let metrics = host(vm, "Landroid/util/DisplayMetrics;", HostState::Empty);
+                    resources_cache(vm, res, P_RESOURCES_DISPLAY_METRICS, metrics);
+                    Some(Some(metrics))
+                }
+            }
             "getConfiguration" => {
+                let res = match args.first() {
+                    Some(V::Ref(h)) if *h != 0 => *h,
+                    _ => 0,
+                };
+                if let Some(cached) = resources_cached(vm, res, P_RESOURCES_CONFIGURATION) {
+                    return Ok(Some(Some(cached)));
+                }
                 let h = host(vm, "Landroid/content/res/Configuration;", HostState::Empty);
                 if let V::Ref(hh) = h {
                     // `uiMode` night bit: apps gate text/icon colors on
@@ -14472,6 +14487,7 @@ fn resources_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
                     }
                     pseudo_set(vm, hh, P_DATA, locale);
                 }
+                resources_cache(vm, res, P_RESOURCES_CONFIGURATION, h);
                 Some(Some(h))
             }
             "getAssets" => {
@@ -14488,9 +14504,7 @@ fn resources_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
             ))),
             "obtainTypedArray" => {
                 let id = i64v(args.get(1).copied().unwrap_or(V::I32(0))) as u32;
-                let vals: Vec<V> = vm
-                    .apk_res
-                    .as_ref()
+                let vals: Vec<V> = resources_for_args(vm, args)
                     .map(|r| r.array_items(id))
                     .unwrap_or_default()
                     .iter()
@@ -14513,9 +14527,10 @@ fn resources_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
                 // callers probe candidate ids in retry loops that only
                 // terminate when the lookup throws (androidx appcompat's
                 // collision-free id allocation spins forever otherwise).
-                match vm.apk_res.as_ref().and_then(|r| {
-                    r.resource_name(i64v(args.get(1).copied().unwrap_or(V::I32(0))) as u32)
-                }) {
+                match resources_for_args(vm, args)
+                    .and_then(|r| {
+                        r.resource_name(i64v(args.get(1).copied().unwrap_or(V::I32(0))) as u32)
+                    }) {
                     Some(n) => Some(Some(jstr(vm, &n))),
                     None => {
                         return Err(vm.throw_builtin(
@@ -14526,13 +14541,7 @@ fn resources_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
                 }
             }
             "getResourceEntryName" => {
-                let n = args
-                    .first()
-                    .and_then(|v| match v {
-                        V::Ref(h) if *h != 0 => Some(*h),
-                        _ => None,
-                    })
-                    .and_then(|h| resources_for_object(vm, h))
+                let n = resources_for_args(vm, args)
                     .and_then(|r| {
                         r.entry_name(i64v(args.get(1).copied().unwrap_or(V::I32(0))) as u32)
                     })
@@ -14551,13 +14560,7 @@ fn resources_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
                 }
             }
             "getResourceTypeName" => {
-                let n = args
-                    .first()
-                    .and_then(|v| match v {
-                        V::Ref(h) if *h != 0 => Some(*h),
-                        _ => None,
-                    })
-                    .and_then(|h| resources_for_object(vm, h))
+                let n = resources_for_args(vm, args)
                     .and_then(|r| {
                         r.type_name(i64v(args.get(1).copied().unwrap_or(V::I32(0))) as u32)
                     })
@@ -14573,17 +14576,16 @@ fn resources_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
                 }
             }
             "getResourcePackageName" => {
-                let n = vm
-                    .apk_res
-                    .as_ref()
+                let n = resources_for_args(vm, args)
                     .and_then(|r| r.package_name())
                     .map(str::to_string);
                 Some(Some(jstr(vm, n.as_deref().unwrap_or(""))))
             }
-            "getXml" => Some(Some(xml::parser_or_throw(
-                vm,
-                i64v(args.get(1).copied().unwrap_or(V::I32(0))) as u32,
-            )?)),
+            "getXml" => {
+                let id = i64v(args.get(1).copied().unwrap_or(V::I32(0))) as u32;
+                let doc = resources_for_args(vm, args).and_then(|r| r.document(id));
+                Some(Some(xml::parser_or_throw(vm, id, doc)?))
+            }
             "getValue" | "getValueForDensity" => {
                 // Fill the caller's TypedValue from the arsc entry —
                 // callers (ColorStateListInflaterCompat, …) branch on
@@ -14593,8 +14595,10 @@ fn resources_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
                 // has an extra density arg before the out TypedValue.
                 let tv_idx = if name == "getValueForDensity" { 3 } else { 2 };
                 if let Some(tv) = args.get(tv_idx).copied() {
-                    if let Some(ev) = vm.apk_res.as_ref().and_then(|r| r.entry_value(id)) {
-                        let ev = ev.clone();
+                    if let Some(ev) = resources_for_args(vm, args)
+                        .and_then(|r| r.entry_value(id))
+                        .cloned()
+                    {
                         fill_typed_value_ev(vm, tv, &ev, id);
                     } else if (0x0101_0000..0x0102_0000).contains(&id) {
                         // A framework ATTR id leaking into resource
@@ -15277,7 +15281,7 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
                     format!("assets/{}/", sub.trim_matches('/'))
                 };
                 let mut names: Vec<String> = Vec::new();
-                if let Some(res) = vm.apk_res.as_ref() {
+                if let Some(res) = resources_for_args(vm, args) {
                     for full in res.zip_entry_names() {
                         let Some(rest) = full.strip_prefix(prefix.as_str()) else {
                             continue;
@@ -19646,6 +19650,56 @@ mod host_field_tests {
         .flatten()
         .expect("explicit constructor assets");
         assert_eq!(explicit_out, V::Ref(explicit_assets));
+    }
+
+    #[test]
+    fn resources_metrics_and_configuration_are_stable_per_resources_object() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ltest/T;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let resources = vm.alloc_host("Landroid/content/res/Resources;", HostState::Empty);
+        let object_call = |vm: &mut Vm, name: &str| {
+            crate::jdk::call(
+                vm,
+                "Landroid/content/res/Resources;",
+                name,
+                "",
+                &[V::Ref(resources)],
+            )
+            .ok()
+            .flatten()
+            .flatten()
+            .expect("resources object")
+        };
+        assert_eq!(
+            object_call(&mut vm, "getDisplayMetrics"),
+            object_call(&mut vm, "getDisplayMetrics")
+        );
+        assert_eq!(
+            object_call(&mut vm, "getConfiguration"),
+            object_call(&mut vm, "getConfiguration")
+        );
+
+        let other = vm.alloc_host("Landroid/content/res/Resources;", HostState::Empty);
+        let other_metrics = crate::jdk::call(
+            &mut vm,
+            "Landroid/content/res/Resources;",
+            "getDisplayMetrics",
+            "",
+            &[V::Ref(other)],
+        )
+        .ok()
+        .flatten()
+        .flatten()
+        .expect("other metrics");
+        assert_ne!(other_metrics, object_call(&mut vm, "getDisplayMetrics"));
     }
 
     #[test]

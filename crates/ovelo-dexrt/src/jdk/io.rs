@@ -7783,7 +7783,7 @@ pub(crate) fn locale_tag(vm: &Vm, h: u32) -> String {
     s(vm, h).unwrap_or_else(|| "en-US".into())
 }
 
-fn locale_java_string(tag: &str) -> String {
+fn locale_components(tag: &str) -> (String, String, String, String) {
     let parts: Vec<&str> = tag.split(['-', '_']).filter(|p| !p.is_empty()).collect();
     let language = parts
         .first()
@@ -7812,6 +7812,11 @@ fn locale_java_string(tag: &str) -> String {
         })
         .unwrap_or_default();
     let variant = parts[idx..].join("_");
+    (language, script, region, variant)
+}
+
+fn locale_java_string(tag: &str) -> String {
+    let (language, script, region, variant) = locale_components(tag);
     if language.is_empty() && region.is_empty() {
         return String::new();
     }
@@ -7829,22 +7834,6 @@ fn locale_java_string(tag: &str) -> String {
         out.push_str(&script);
     }
     out
-}
-
-fn locale_piece(tag: &str, want_script: bool) -> String {
-    let parts: Vec<&str> = tag.split(['-', '_']).filter(|p| !p.is_empty()).collect();
-    if want_script {
-        return parts
-            .iter()
-            .skip(1)
-            .find(|p| p.len() == 4 && p.chars().all(|c| c.is_ascii_alphabetic()))
-            .map(|p| p.to_string())
-            .unwrap_or_default();
-    }
-    parts
-        .first()
-        .map(|p| p.to_ascii_lowercase())
-        .unwrap_or_default()
 }
 
 fn locale_construct(vm: &mut Vm, args: &[V]) -> Option<V> {
@@ -7908,33 +7897,23 @@ fn misc_fmt(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
                 }
                 Some(h)
             }
-            "getLanguage" => {
+            "getLanguage" | "getScript" => {
                 let h = match args[0] {
                     V::Ref(h) => h,
                     _ => 0,
                 };
-                Some(jstr(vm, &locale_piece(&locale_tag(vm, h), false)))
-            }
-            "getScript" => {
-                let h = match args[0] {
-                    V::Ref(h) => h,
-                    _ => 0,
-                };
-                Some(jstr(vm, &locale_piece(&locale_tag(vm, h), true)))
+                let (language, script, _, _) = locale_components(&locale_tag(vm, h));
+                let part = if name == "getLanguage" { language } else { script };
+                Some(jstr(vm, &part))
             }
             "getCountry" | "getVariant" => {
                 let h = match args[0] {
                     V::Ref(h) => h,
                     _ => 0,
                 };
-                let tag = locale_tag(vm, h);
-                let part = tag
-                    .split(['-', '_'])
-                    .filter(|p| !p.is_empty())
-                    .skip(1)
-                    .find(|p| !(p.len() == 4 && p.chars().all(|c| c.is_ascii_alphabetic())))
-                    .unwrap_or("");
-                Some(jstr(vm, part))
+                let (_, _, region, variant) = locale_components(&locale_tag(vm, h));
+                let part = if name == "getCountry" { region } else { variant };
+                Some(jstr(vm, &part))
             }
             "toString" => {
                 let h = match args[0] {
@@ -13752,5 +13731,22 @@ mod locale_tests {
             locale_call(&mut vm, V::Ref(locale), "toLanguageTag"),
             "en-US-WIN"
         );
+        assert_eq!(locale_call(&mut vm, V::Ref(locale), "getLanguage"), "en");
+        assert_eq!(locale_call(&mut vm, V::Ref(locale), "getCountry"), "US");
+        assert_eq!(locale_call(&mut vm, V::Ref(locale), "getVariant"), "WIN");
+    }
+
+    #[test]
+    fn locale_accessors_split_script_country_and_variant() {
+        let mut vm = test_vm();
+        let zh = host(
+            &mut vm,
+            "Ljava/util/Locale;",
+            HostState::StrBuf("ZH-hant-tW-POSIX".into()),
+        );
+        assert_eq!(locale_call(&mut vm, zh, "getLanguage"), "zh");
+        assert_eq!(locale_call(&mut vm, zh, "getScript"), "Hant");
+        assert_eq!(locale_call(&mut vm, zh, "getCountry"), "TW");
+        assert_eq!(locale_call(&mut vm, zh, "getVariant"), "POSIX");
     }
 }
