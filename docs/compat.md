@@ -9143,3 +9143,18 @@ dropped inside dex execution — instrument ops application vs state write,
 or check whether the input session is ever truly activated (compose gates
 edit application on session state established through IMM handshake steps
 the host shims may short-circuit). dexrt 265/265 green throughout.
+
+## cont.242 — batch-termination experiment NEGATIVE: ops never apply regardless of endBatchEdit
+
+Tested the batching theory: patched the commitText path to invoke
+finishComposingText + endBatchEdit after every commit (build verified
+relinked), ran k9det3 — field still empty. The theory that compose edit ops
+sit in an unterminated batch is refuted at this level (patch reverted, no
+behavioral change). Combined with cont.241 (fresh connections negative) the
+detachment is inside compose's edit application itself: either the session's
+onEditCommand callback chain is broken in dex execution, or the recording
+connection applies to a state object graph disconnected from the visible
+composition. The next instrument must observe INSIDE dex: log the identity
+of the TextFieldValue state object written by the edit ops vs the one read
+at draw — requires dex-level tracing of the compose session, not host-shim
+experiments. dexrt 265/265 green; canonical byte-exact throughout.
