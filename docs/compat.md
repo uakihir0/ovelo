@@ -8506,3 +8506,20 @@ that cannot occur in real use. Recorded as dismissed with this
 evidence; input-harness guidance stands (target inside logical
 content, per cont.208/211 — with that discipline every verification
 in this program has succeeded).
+
+## cont.214 — Fossify Calculator boot rendering is byte-deterministic: pinned as the fifth canonical app
+
+Two independent boots captured at the same post-boot delay produce
+byte-identical windows: md5 0dcd863582459fe8135cb34a9169532d ==
+0dcd863582459fe8135cb34a9169532d (capture:
+docs/captures/fossify-math-canonical.png). org.fossify.math is hereby
+pinned as the fifth canonical regression app — the first canonical
+classic-views app, complementing the compose-heavy set (K-9, tasks.org,
+sudoku) and Material Files. Canonical md5:
+0dcd863582459fe8135cb34a9169532d at ~55s post-boot, no input. Its
+value beyond the pixel identity: it is the zero-fix maturity witness
+(cont.207), it is interactively verified end-to-end (arithmetic,
+cont.211), and classic-views hit geometry is exercised by its dense
+button grid. Input-coordinate calibration for its rows is recorded in
+cont.208/211 (content logical height 640; digit rows at y 225..635 in
+82px steps; columns at x 0..360 in 90px steps).
