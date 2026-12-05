@@ -6652,7 +6652,11 @@ pub(crate) fn call(
             // single-entry last-spec cache above, so without this every
             // pass re-runs the full dex onMeasure chain. Results are keyed
             // by spec pair and invalidated on layout requests.
-            let memo_entry = vm.measure_memo.get(&(this, ws_raw, hs_raw)).copied();
+            let memo_entry = if std::env::var_os("OVELO_NO_MEAS_MEMO").is_some() {
+                None
+            } else {
+                vm.measure_memo.get(&(this, ws_raw, hs_raw)).copied()
+            };
             if crate::dbg_flag("OVELO_MEASDBG") {
                 static MEMO_H: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
                 static MEMO_M: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -6787,7 +6791,7 @@ pub(crate) fn call(
                     pseudo_set(vm, this, P_MEAS_H, V::I32(resolve_size(112, hspec, true)));
                 }
             }
-            if !measuring {
+            if !measuring && std::env::var_os("OVELO_NO_MEAS_MEMO").is_none() {
                 let mw = pint(vm, this, P_MEAS_W) & 0x00FF_FFFF;
                 let mh = pint(vm, this, P_MEAS_H) & 0x00FF_FFFF;
                 vm.measure_memo
