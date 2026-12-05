@@ -68,6 +68,7 @@ Legend:
 | Shader Editor | `de.markusfisch.android.shadereditor` | 🟡 | Editor chrome renders — toolbar with page indicator (1/32), clock/eye/overflow icons, bottom symbol-key bar — shader preview area black (GLSL rendering pipeline unverified) |
 | Wave Lines | `de.markusfisch.android.wavelines` | 🟡 | Dark canvas with add FAB renders; wave animation absent without interaction — initial canvas state correct-ish but animated content unverified |
 | Tiny Music Player | `com.martinmimigames.tinymusicplayer` | 🟡 | Window opens but content renders blank-white — unverified whether empty-library initial state or a render gap |
+| Calculator (simplemobiletools) | `com.simplemobiletools.calculator` | 🟡 | Zero stubs; onCreate crashes in androidx.savedstate — `Restarter must be created only during owner's initialization stage`: SavedStateRegistryController.performRestore runs while the host-driven lifecycle already reports a past-INITIALIZED state. Lifecycle-stage ordering family — needs the lifecycle state machine modeled against the real initialization sequence |
 | AnySoftKeyboard | `com.menny.android.anysoftkeyboard` | 🟢 | Boots clean — zero stubs/crashes after the IME-enumeration and ScaleGestureDetector surface batch. Known edge: one `List.iterator()` stub observed pre-fix on an object whose declared type is the bare interface but whose backing store is not list-shaped — rare shape-mismatch family, watch for recurrences |
 | dev.davidv.translator | `dev.davidv.translator` | 🔴 | Boot blocked architecturally: app is uniffi/JNA-bound to native Rust translation libraries. `com.sun.jna.Native.<clinit>` NPEs in `isCompatibleVersion` because the JNI bridge cannot service JNA's native methods (getNativeVersion et al. return null); even past that, JNA Structure serialization needs real native memory ops. Supporting this family means a real JNI execution environment for arbitrary native exports — major architectural work, documented as a known limitation |
 | phyphox | `de.rwth_aachen.phyphox` | 🔴 | Deep asset/XML parsing failure — experiment definitions are XML resources parsed through a path that loses data (asset bytes read correctly; failure is downstream in the XML pipeline). Systemic-investigation candidate alongside the Aegis SearchView partial-construction family |
@@ -10044,3 +10045,62 @@ merged packed-switch dispatch or the StringBuilder append chain —
 append(char[],int,int) and append(CharSequence,int,int) both verified
 correct by code review). Next probe: dump the string argument at
 AnnotatedString.<init> — direct observation of the computed text.
+
+## cont.274 — BREAKTHROUGH: the edit application computes CORRECT values — STR="t" observed in the constructed AnnotatedString — death is downstream of value construction
+
+AnnotatedString.<init> arg-dump probe (root-level string content now
+printed — instrumentation improved): at the first keystroke the edit
+application constructs AnnotatedStrings whose string argument is
+exactly the typed text (h63551/h63543 STR="t"). The entire computation
+chain — command delivery, applyTo, gap-buffer replace, merged-class
+toString — is CORRECT end to end. Yet snapshot-state writes only ever
+carry empty values (cont.272). The death is therefore in the narrow
+segment between value construction and state write: the intermediate
+wiring that takes WeakCache.apply's result and invokes the
+onValueChange (case-1) lambda, the lambda's onward propagation into
+the app's hoisted state, or overwriting by updateState syncs (the
+writes observed at ime-offer time carry the adapter's stale empty
+state). Note the case-1 lambda check-casts its argument to
+TextFieldValue while endBatchEditInternal passes List<EditCommand> —
+so an intermediate consumer (applies commands, then invokes the
+lambda with the resulting value) must exist; its correct execution is
+now the prime suspect, consistent with the cont.256-264 session-scope
+evidence. Next probe: trace the case-1 lambda invoke argument content.
+
+## cont.275 — the IME consumer RUNS per keystroke but the case-1 onValueChange lambda NEVER fires during typing — death isolated to the 2-instruction gap inside the mega-lambda consumer
+
+Definitive probe results (k9wcache.log, 16 keys): WeakCache.apply 16×,
+TextInputSession.updateState 23×, endBatchEditInternal 16× — the IME
+consumer (SimpleActor$$ExternalSyntheticLambda0 merged mega-lambda,
+the case that does: apply(commands) → inputSession?.updateState(null,
+newValue) → onValueChange.invoke(newValue)) EXECUTES once per key.
+Meanwhile (k9case1.log) the case-1 lambda
+(CoreTextFieldKt$$ExternalSyntheticLambda1 = LegacyTextFieldState.onValueChange)
+fires only ~3 times TOTAL, all at initialization with empty values —
+NEVER during typing. Since apply returns correct values (cont.274
+STR="t") and the consumer's invoke is 2 instructions after updateState,
+the death is exactly one of: (a) updateState never returns — it
+re-enters host restartInput/updateSelection machinery which re-enters
+dex (the connection churn, createInputConnection) and the frame is
+abandoned through exception or reentrancy corruption — STRONGEST
+theory, consistent with the dex-initiated restartInput churn of
+cont.267 and with updateState hits (23) outnumbering keys (16);
+(b) invoke-interface Function1.invoke dispatches to the wrong target
+for the captured lambda object. The app-side consumer (mega-lambda
+case at the end of SimpleActor$$ExternalSyntheticLambda0: writes the
+TextFieldValue into one MutableState and its .text into another,
+compares old/new text) correctly writes whatever case-1 propagates —
+explaining the empty h73101 writes. NEXT STEPS in order: (1) verify
+updateState completion by tracing a method updateState calls at its
+very end, or add return-tracing instrumentation; (2) test the
+reentrancy-abandonment theory by making host restartInput defer its
+dex re-entry (post the offer to the frame queue instead of calling
+createInputConnection synchronously inside the updateState frame) —
+if typing suddenly works, the reentrancy frame corruption is the root
+cause and the fix is proper deferred offer processing; (3) failing
+that, instrument invoke-interface resolution for Function1 targets.
+Key files: /tmp/k9wcache.log /tmp/k9case1.log /tmp/k9astr2.log;
+consumer disassembly in devin-remote-overflows shell-aadf43 (lines
+1346-1362 of content.txt); probe pattern: OVELO_MTRACE="<substr,comma-
+separated>" OVELO_MTRACEDUMP=1 OVELO_MTRACEDUMPARG=1 with
+tools/k9-typing-script.txt.

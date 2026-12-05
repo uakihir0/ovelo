@@ -2124,7 +2124,14 @@ impl Vm {
         *count += 1;
         let pad = " ".repeat(indent);
         let cls = self.dbg_class_of(h);
-        eprintln!("[graph] {pad}h{h} {cls}");
+        // Root-level strings print their content inline — without this
+        // a string argument dump shows only the handle, forcing a
+        // second probe round-trip per leaf.
+        if let Some(Obj::Str(sv)) = self.heap.get(h) {
+            eprintln!("[graph] {pad}h{h} {cls} STR=\"{sv}\"");
+        } else {
+            eprintln!("[graph] {pad}h{h} {cls}");
+        }
         if depth == 0 {
             return;
         }

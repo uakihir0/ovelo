@@ -2384,6 +2384,23 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
                         };
                         eprintln!("[iterdbg] iterator on h{h} {cls} {kind} -> dex");
                     }
+                    // A dex Instance falls through to its real bytecode
+                    // implementation. A HOST object typed as a list
+                    // family class has no dex implementation to fall to
+                    // (java.util.List is never in the dex) — it would
+                    // stub, which kills the caller outright. Without
+                    // list-shaped backing there are no elements to
+                    // expose, so the contract-correct answer is an empty
+                    // iterator (AnySoftKeyboard iterates an
+                    // interface-typed empty list at boot).
+                    if matches!(vm.heap.get(h), Some(Obj::Host { .. })) {
+                        let it = host(
+                            vm,
+                            "Ljava/util/Iterator;",
+                            HostState::Iter(Rc::new(Vec::new()), 0),
+                        );
+                        return Ok(Some(Some(it)));
+                    }
                     return Ok(None);
                 }
             };
