@@ -7917,3 +7917,26 @@ queue) is the same leaf: spinner animations are infinite but each
 frame is legitimate animation-driven recomposition at interpreter
 cost — cosmetic and structural, not a defect. The MF binding-staleness
 leaf investigation continues separately.
+
+## cont.190 — Material Files binding-staleness leaf RESOLVED: it was never staleness — quantity-string formatting dropped flags
+
+The raw `%,d folders, %,d file` template on the MF volume subtitle —
+long catalogued as a binding-update staleness instance of the frozen
+recomposition leaf — is neither: TEXTDBG proves setText receives the
+raw template verbatim, i.e. the application NEVER gets a formatted
+string back. Root cause: `Resources.getQuantityString`'s host
+implementation carried a hand-rolled substitution loop recognizing
+only bare `%d`/`%i`/`%s` conversions; the `,` grouping flag in `%,d`
+fell into the passthrough branch and the whole template survived
+unformatted. The neighbouring `%1$s free of %2$s` subtitle formatted
+correctly because it flows through String.format — which is why the
+defect looked like a propagation failure in exactly one half of the
+row. Fix: the quantity path now formats through the shared
+format_resource_string/io::simple_format machinery (flags, width,
+precision, grouping all supported). Live verification post-fix:
+setText receives "5 folders, 1 file" — real counts, correctly
+grouped. Regression test locks the exact template's multi-arg
+grouping; dexrt 239/239 + framework 26/26 green. This closes the last
+correctness leaf in the kicker queue — the frozen set (FAB tap, MF
+listing interaction, capacitor e2e, notification rendering) plus the
+structural performance program are all that remain.
