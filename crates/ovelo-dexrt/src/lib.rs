@@ -7609,7 +7609,7 @@ impl Vm {
                 }
                 if crate::dbg_flag("OVELO_CRYPTODBG") {
                     if let Ok(ms) = self.method_sig(midx) {
-                        if ms.1 == "init" || ms.1 == "getCipher" {
+                        if ms.1 == "getCipher" {
                             println!("[cryptodbg] vinvoke {} recv={}", ms.1, match self.heap.get(recv) {
                                 Some(Obj::Host { desc, .. }) => format!("host:{desc}"),
                                 Some(Obj::Instance { .. }) => "instance".to_string(),
