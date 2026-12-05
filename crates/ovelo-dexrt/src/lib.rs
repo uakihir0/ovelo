@@ -4110,28 +4110,22 @@ impl Vm {
             jdk::android::drain_frag_tx(self);
             jdk::android::drain_animators(self);
             jdk::view::drain_toasts(self);
-            // Deferred recreate relaunches: AOSP tears the activity down
-            // and rebuilds it after the current dispatch completes. The
-            // pause/stop half runs first so config persisted there is
-            // re-read by the relaunched onCreate.
-            for act in std::mem::take(&mut self.pending_recreate) {
-                let _ = self.call_virtual(act, "onPause", &[]);
-                let _ = self.call_virtual(act, "onStop", &[]);
-                // Do NOT re-run onCreate on the recycled instance. AOSP
-                // constructs a fresh activity object for a recreate;
-                // ovelo reuses the same one, and re-running onCreate is
-                // strictly harmful there: androidx's
-                // SavedStateRegistry.performRestore is not idempotent, so
-                // the re-entry throws "already restored" at the first
-                // statement of the chain — nothing of the second onCreate
-                // executes anyway, and the crash plus the re-injected
-                // ReportFragment/lifecycle observers corrupt the observer
-                // chains (every observer fires twice; the second
-                // consumeRestoredStateForKey throws). onStart/onResume
-                // still re-run so the resumed-state machine advances.
-                let _ = self.call_virtual(act, "onStart", &[]);
-                let _ = self.call_virtual(act, "onResume", &[]);
-            }
+            // Deferred recreate relaunches: in this runtime a recreate is a
+            // no-op by construction. AOSP reconstructs the activity object;
+            // ovelo reuses the instance and cannot re-run onCreate (androidx
+            // SavedStateRegistry.performRestore is not idempotent — the
+            // re-entry throws and corrupts the observer chains). Every
+            // lifecycle movement a relaunch would dispatch is pure loss
+            // here: the pause/stop half tears down repeatOnLifecycle and
+            // lifecycle-scoped StateFlow collectors, and even the forward
+            // onStart/onResume nudge REGRESSES a RESUMED registry — androidx
+            // computes the target state from the event, so dispatching
+            // ON_START to a RESUMED activity moves it back to STARTED and
+            // re-cancels every collector that just re-subscribed (tasks.org:
+            // the compose bridge dies permanently, UI frozen with data
+            // fully loaded). The drain still consumes the queue so the
+            // per-instance cap keeps its meaning.
+            for _act in std::mem::take(&mut self.pending_recreate) {}
             // Retry host calls that lost the borrow race during the last
             // pass — the outer callback has released by now, so the bridge
             // runs its host-side effects (GuestUi wiring etc.). attach_at
@@ -9495,6 +9489,20 @@ impl Vm {
             let eff = self.describe_method(loc.midx);
             if f.is_empty() || eff.contains(f.as_str()) {
                 eprintln!("[exec] enter {eff}");
+            }
+        }
+        if crate::dbg_flag("OVELO_LCDBG") {
+            let eff = self.describe_method(loc.midx);
+            if eff.contains("LifecycleRegistry;.moveToState")
+                || eff.contains("LifecycleRegistry;.handleLifecycleEvent")
+                || eff.contains("LifecycleRegistry;.setCurrentState")
+            {
+                let ord = args
+                    .get(1)
+                    .map(|v| crate::jdk::lang::enum_ordinal(self, *v))
+                    .unwrap_or(-1);
+                let thish = match args.first() { Some(V::Ref(h)) => *h, _ => 0 };
+                eprintln!("[lc] {} h{thish} arg-ordinal={ord}", eff.split('(').next().unwrap_or(""));
             }
         }
         static TDBG: std::sync::OnceLock<bool> = std::sync::OnceLock::new();

@@ -4087,3 +4087,48 @@ LifecycleRegistry.moveToState/handleLifecycleEvent entries (mtrace args or
 a dedicated EXDBG-style probe) — backward movement (RESUMED→CREATED etc.)
 in the 23-50% window would directly explain collector cancellation via
 repeatOnLifecycle/lifecycle-scope teardown and complete the causal chain.
+
+## cont.56 — ROOT CAUSE FIXED: activity recreate lifecycle regression killed every UI collector; tasks.org renders its task list
+
+**The multi-session tasks.org rendering investigation is closed.** Causal
+chain, each link multi-run verified (cont.43-55): the boot completes fully —
+rows read, entities built, emission reaches the viewmodel, state updates
+fire — but the activity's own `recreate()` (theme application, legitimate
+guest behavior) regressed the lifecycle RESUMED→CREATED mid-boot, cancelling
+every lifecycle-scoped StateFlow collector (×32 JobCancellationExceptions,
+cont.48). Worse, the relaunch never re-fired ON_RESUME: ovelo reuses the
+activity instance and cannot re-run onCreate, so the teardown half of the
+recreate had no purpose at all while destroying the collector layer — the
+compose bridge died permanently, frames idled out downstream, zero
+recomposition after data arrival.
+
+The argument-level lifecycle trace (LCDBG instrumentation, this commit)
+showed the smoking gun per-registry: h-activity CREATE→START→RESUME then
+PAUSE→STOP→START and never RESUMED again.
+
+FIX: the recreate relaunch is now a no-op by construction — documented
+rationale in the drain: without instance reconstruction no lifecycle
+movement a relaunch dispatches can do useful work; even the forward
+onStart/onResume nudge REGRESSES a RESUMED registry (androidx derives the
+target state from the event — ON_START targeting STARTED downgrades a
+RESUMED activity and re-cancels re-subscribed collectors). Verified: the
+nudge-only variant still reproduced the empty scaffold; the full no-op
+renders deterministically.
+
+VERIFICATION: tasks.org renders the real task list — "Buy milk",
+"Call mom", "Write report" with checkboxes under the "No due date" group —
+identical md5 1aed3bc78e85e5770cf165086c76f96e across consecutive runs
+(new canonical; the old 93383147/efd489ab captured the broken empty
+scaffold). Regression artifact: this canonical pixel check fails before
+the fix (spinner scaffold) and passes after — the established e2e
+regression mechanism. Blast radius: K-9 525733745ceb0fee9fc31a9949153b94
+canonical ✓, opensudoku 3e5505db02f6d0aa9e3719244031b39e canonical ✓,
+Material Files scaffold unchanged (documented per-run variable). Test
+suite all green (197 dexrt + all others). The recreate drain still consumes
+the queue so the per-instance cap keeps its meaning; AnkiDroid's original
+motivation is moot — without instance reconstruction the relaunch never
+refreshed theme state anyway.
+
+Remaining deferred leaves unchanged. The frame-chain idle-out and collector
+churn entries (cont.26-55) are retroactively explained as downstream
+effects of this single root cause.
