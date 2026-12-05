@@ -9491,6 +9491,7 @@ impl Vm {
         Ok(match ret_desc.as_str() {
             "V" => None,
             "J" => Some(V::I64(ret)),
+            d if d.starts_with('L') || d.starts_with('[') => Some(V::Ref(ret as u32)),
             _ => Some(V::I32(ret as i32)),
         })
     }
@@ -12663,6 +12664,47 @@ mod tests {
         assert_eq!(
             v.run("LT;", "sum", &[V::I32(100)]).unwrap(),
             Some(V::I32(4950))
+        );
+    }
+
+    #[test]
+    fn aot_object_param_and_return_bit_exact() {
+        // id(o) = o — move-object/return-object are bit copies of the
+        // reference handle in the i64-slot ABI. Before reference types
+        // were admitted to the signature gate this compiled 0 methods;
+        // the behavioral assertions pass either way (interpreter
+        // fallback), so the count assertion is the regression guard.
+        let idm = M {
+            name: "id",
+            ret: "Ljava/lang/Object;",
+            params: &["Ljava/lang/Object;"],
+            is_virtual: false,
+            regs: 2,
+            ins: 1,
+            outs: 0,
+            insns: vec![
+                0x1007, // move-object v0, v1
+                0x0011, // return-object v0
+            ],
+            tries: vec![],
+            lits: &[],
+        };
+        let (b, _ix) = build(&[cls("LT;", vec![idm])]);
+        let mut v = vm(b);
+        assert_eq!(v.enable_aot(), 1);
+        let h = v.heap.alloc(Obj::Array {
+            elem: "B".into(),
+            data: vec![],
+        });
+        assert_eq!(
+            v.run("LT;", "id", &[V::Ref(h)]).unwrap(),
+            Some(V::Ref(h)),
+            "reference must round-trip bit-exact through the compiled body"
+        );
+        assert_eq!(
+            v.run("LT;", "id", &[V::Ref(0)]).unwrap(),
+            Some(V::Ref(0)),
+            "null must round-trip"
         );
     }
 

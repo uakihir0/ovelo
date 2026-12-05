@@ -7815,3 +7815,23 @@ but the performance floor argument stands regardless: even perfect
 granularity leaves legitimate animation-driven recomposition at 100k+
 interpreter steps/frame, so AOT coverage is the primary program and
 granularity is secondary).
+
+## cont.185 — AOT coverage tier 1 landed: reference types admitted to the signature gate; 9.47% → 10.18% dispatch coverage
+
+First expansion of AOT coverage beyond the int-only whitelist:
+reference types (`L`/`[`) are now admitted to the signature gate since
+references are handle bit patterns in the i64-slot ABI and the
+whitelisted move/return operations are exact bit copies; return-object
+(0x11) added to the whitelist and the three terminator-classification
+sites that excluded it. Regression test
+`aot_object_param_and_return_bit_exact` (fails before the patch —
+enable_aot compiles 0 of 1 object methods) verifies reference and null
+round-trip bit-exact through the compiled body. Measured on the K-9
+focus workload: native dispatch share 9.47% → 10.18% — small as
+predicted (pure reference-shuffling bodies are rare); the tier's real
+value is infrastructural — the ABI is now proven correct for reference
+values end-to-end, which every later tier depends on. dexrt 239/239 +
+framework 26/26 green. Next tier per the cont.184 ordering: iget/iput
+with baked field offsets — the first tier covering real getter/setter
+bodies (state record access is extremely hot in compose). That tier
+needs a resolution-fallback trap design and is a dedicated unit.
