@@ -2544,7 +2544,11 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                         eprintln!("[inputdbg] script touch x={a1} y={a2} a{act}");
                     }
                     ovelo_dexrt::native_input_push(a1, a2, act);
-                    let _ = sup.supervise("touch", move || vm.dispatch_touch(a1, a2, act));
+                    let r = sup.supervise("touch", move || vm.dispatch_touch(a1, a2, act));
+                    if std::env::var_os("OVELO_INPUTDBG").is_some() {
+                        eprintln!("[inputdbg] touch x={a1} y={a2} a{act} returned");
+                        drop(r);
+                    }
                 } else {
                     if std::env::var_os("OVELO_KEYDBG").is_some() {
                         eprintln!("[keydbg] script a{act} code{a1} u{a2}");

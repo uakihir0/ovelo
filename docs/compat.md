@@ -7027,3 +7027,122 @@ the email entry is environment-bound, not runtime-bound. What is
 needed to unblock: a test account on a server reachable from the VM,
 or a fixture server harness. Everything up to that point — navigation,
 rendering, focus behavior — is verified or scoped above.
+
+## cont.163 — text-field leaf recharacterized: not a measure collapse but continuous-animation frame cost explosion starving input
+
+The cont.160 "compose text field collapses on focus" leaf was
+instrumented end-to-end and the original framing dissolved — what
+actually happens after the focus tap bears no resemblance to the
+degenerate-measure family:
+
+1. The frozen capture (fddd96e7) is a frame frozen MID-ANIMATION, not
+   a collapsed layout: the focus/label animation starts and never
+   progresses, so the half-scaled label and half-repositioned border
+   persist. measureAndLayout DOES fire after focus taps (cstr trace,
+   one per tap) and frames DO complete (trav draw→drawn cycles) at
+   35-117 ms each — no slow-frame pathology in the traversal itself.
+2. Input dispatch never hangs: every scripted touch dispatch returns
+   (inputdbg post-dispatch probe) — yet no further script events fire
+   because the main loop is saturated by continuous frame work.
+3. The cost driver is the choreographer frame callback after focus:
+   `doFrame` on the AndroidUiDispatcher dispatch callback executes
+   **651,170 dex steps in 511 ms** (drain trace), re-enqueues itself,
+   and repeats continuously — the cursor-blink/focus animation is an
+   infinite animation, so the recomposer never idles once focus is
+   gained. Before focus the same frame chain exists but frames are
+   cheap; after focus each frame re-runs composition work costing
+   ~650k interpreted steps, saturating the cooperative main loop so
+   scripted input (and any other work) starves indefinitely.
+4. Exonerated by measurement: interpreter spin loops (psample silent
+   in the post-focus window even with OVELO_NO_AOT — though see the
+   caveat below), DAG/expansion blowup in nested-alpha expansion
+   (xexpand probe: never over 2000 ops), deep draw recursion (ddepth
+   probe: never even depth 100), draw-time pixel volume (pixdbg:
+   ~740k blends/frame ≈ 3.2x overdraw of the 230k surface — heavy but
+   milliseconds, not seconds), view-tree cycles, deadlocks (CPU is
+   100% busy, not idle).
+5. Secondary symptoms in the same window: kotlinx CoroutineScheduler
+   workers error out with DexUnsupported "ovelo.park@mod" and unpark
+   resolution failures for parked workers — the coroutine worker pool
+   degrades exactly when the recomposer load spikes; whether this is
+   causal or coincidental is open.
+6. Instrumentation added this unit (all env-gated, default-off):
+   MXTRACE comma-separated multi-filter + per-method print cap,
+   MXSAMPLE method-entry sampler, PSAMPLE instruction-step sampler
+   (global counter), XEXPAND expansion ratio probe, DDEPTH shared-view
+   draw recursion probe, trav per-frame wall-clock ms, inputdbg
+   post-dispatch return markers. CAVEAT: psample counts `step()` calls
+   but the drain's total_steps showed 651k steps in a frame where
+   psample saw nothing — the batched exec path evidently does not
+   funnel every instruction through step(), so psample silence is not
+   proof of interpreter idleness; treat it as weak evidence only.
+
+The open question narrowing the leaf: is the 651k-steps-per-frame
+recomposition legitimate-but-slow (full-screen recompose per cursor
+blink because invalidation granularity is broken — the whole screen
+recomposes instead of the cursor) or pathological (a recomposition
+loop inside one frame)? Discrimination: trace WHAT recomposes per
+frame — if the same composables recompose repeatedly within one
+doFrame, it is the loop; if the whole tree recomposes once, it is
+the granularity leaf. Either way the fix direction is visible:
+cursor-blink invalidation must only recompose the text field.
+
+## cont.164 — frame-cost discrimination: 110 mutable-state constructions per frame — remember/slot-table failure is the prime suspect
+
+The cont.163 open question is answered: one post-focus doFrame window
+contains 66 startRestartGroup/endRestartGroup pairs, 126 state writes
+— and **110 ParcelableSnapshotMutableState constructions**. Compose's
+`remember` exists precisely so state objects are constructed once and
+reused across recompositions; 110 constructions per frame means
+remembered values are NOT being reused — every recomposition
+re-creates animation and input states from scratch. That single
+failure explains the entire syndrome chain: recreated animation
+states relaunch their animations (continuous invalidation even when
+nothing changes), nothing is ever skipped (getSkipping count is low
+relative to group starts), and each frame costs ~650k dex steps
+because the whole subtree recomposes with fresh state instead of the
+cursor blink touching almost nothing. Note also that in correct
+compose the cursor blink is a draw-phase alpha animation that never
+recomposes at all — recomposition happening per frame at all is
+itself evidence the invalidation granularity is broken, but the
+remember failure is the stronger candidate because it subsumes it:
+freshly constructed animation states start new animations which
+invalidate continuously. Next unit: verify remember semantics
+directly — the slot table read/write depends on identity/equality of
+keys and on the composer's position bookkeeping; prime suspects are
+the runtime's equality semantics for the slot keys (areEqual/identity
+confusion — the same family as the Locale equality leaf fixed in
+pr#237) or recomposition always starting groups at mismatched
+positions because group-key comparison is broken. Discrimination
+probe: trace the composer slot-table hits/misses — GapComposer
+`rememberedValue` returning the sentinel vs a stored value per group;
+if rememberedValue always returns the sentinel even for stable
+positions, the leaf is in the slot table lookup, not in the write.
+
+## cont.165 — frame cost is endemic, not focus-specific; the performance leaf and the invalidation-granularity leaf are the same leaf
+
+Correction to the cont.164 framing: per-doFrame step counts across the
+whole run are 33, 76898, 3607, 167342, 400253, 231624, 603440, 90584,
+99265, 701905, 650517 — frames are expensive THROUGHOUT the session,
+not only after focus. What focus changes is only the FREQUENCY: the
+cursor blink / focus animation is an infinite animation re-posting the
+frame callback continuously, so a per-frame cost that was tolerable at
+animation-free frame rates becomes total saturation. Three attack
+lines visible: (a) invalidation granularity — draw-phase animations
+like the cursor alpha should never recompose or re-record at all, yet
+every frame does full composition work; this is a correctness bug in
+the snapshot observation mapping whose fix is also the performance
+fix; (b) recomposition cost itself — the interpreter executes
+hundreds of thousands of steps per compose frame even for small
+trees, and AOT's integer-only design cannot take the object-heavy
+composer hot paths (measurement from the earlier boot profile); (c)
+the remember/slot-table question from cont.164 is NOT globally broken
+(navigation animations complete, which requires working remember) but
+may be broken in scoped cases — the 110 state constructions per frame
+remain unexplained and are the sharpest local anomaly to chase first:
+if they are cursor/focus-scoped states being recreated per frame,
+their recreation is what keeps the invalidation loop self-sustaining.
+The single decisive probe for (c): capture the construction call sites
+— trace which class constructs ParcelableSnapshotMutableState per
+frame (mxtrace filter the constructor's callers, or break down by the
+animation/scroll/selection classes in the text field package).

@@ -191,7 +191,23 @@ impl Drawable for SharedView {
         dispatch_touch(down: bool, x: i32, y: i32) -> bool,
     );
     fn draw(&mut self, c: &mut ovelo_ui::Canvas) {
+        // Draw-recursion depth probe: a healthy tree bottoms out in a few
+        // dozen levels; a materialization cycle dives thousands deep.
+        // OVELO_DDEPTH gated.
+        thread_local! {
+            static DD: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+        }
+        let dbg = std::env::var_os("OVELO_DDEPTH").is_some();
+        let d = DD.with(|d| {
+            let n = d.get() + 1;
+            d.set(n);
+            n
+        });
+        if dbg && (d == 100 || d == 300 || d == 1000 || d % 2000 == 0) {
+            eprintln!("[ddepth] SharedView draw depth {d}");
+        }
         self.0.borrow_mut().draw(c);
+        DD.with(|dd| dd.set(dd.get().saturating_sub(1)));
     }
     fn is_dirty(&self) -> bool {
         self.0.borrow().is_dirty()

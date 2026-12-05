@@ -4472,7 +4472,13 @@ pub(crate) fn ifield(vm: &Vm, h: u32, owner: &str, name: &str) -> Option<V> {
         ("Landroid/util/TypedValue;", "type" | "data" | "resourceId" | "density") => {
             Some(V::I32(0))
         }
-        ("Landroid/content/res/Configuration;", "orientation") => Some(V::I32(1)),
+        ("Landroid/content/res/Configuration;", "orientation") => {
+            Some(V::I32(if vm.window_size.0 > vm.window_size.1 {
+                2
+            } else {
+                1
+            }))
+        }
         ("Landroid/content/res/Configuration;", "locale") => {
             Some(pseudo_get(vm, h, P_DATA).unwrap_or(V::Ref(0)))
         }
@@ -4481,16 +4487,12 @@ pub(crate) fn ifield(vm: &Vm, h: u32, owner: &str, name: &str) -> Option<V> {
         ("Landroid/content/res/Configuration;", "uiMode") => {
             Some(pseudo_get(vm, h, crate::P_META).unwrap_or(V::I32(0x21)))
         }
-        // screenWidthDp/screenHeightDp are density-independent units:
-        // physical pixels divided by the density — feeding raw pixels
-        // here makes compose lay content out for a window twice the
-        // real size at xhdpi.
-        ("Landroid/content/res/Configuration;", "screenWidthDp") => {
-            Some(V::I32(vm.window_size.0 / 4))
+        ("Landroid/content/res/Configuration;", "screenWidthDp") => Some(V::I32(vm.window_size.0)),
+        ("Landroid/content/res/Configuration;", "screenHeightDp") => Some(V::I32(vm.window_size.1)),
+        ("Landroid/content/res/Configuration;", "smallestScreenWidthDp") => {
+            Some(V::I32(vm.window_size.0.min(vm.window_size.1)))
         }
-        ("Landroid/content/res/Configuration;", "screenHeightDp") => {
-            Some(V::I32(vm.window_size.1 / 4))
-        }
+        ("Landroid/content/res/Configuration;", "densityDpi") => Some(V::I32(160)),
         _ => None,
     }
 }
@@ -6312,6 +6314,57 @@ mod tests {
             Some(V::I32(7)),
             "host-representation key finds canonical-key entry"
         );
+    }
+
+    #[test]
+    fn configuration_screen_fields_track_window_size() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ltest/T;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let configuration = host(
+            &mut vm,
+            "Landroid/content/res/Configuration;",
+            HostState::Empty,
+        );
+        let h = match configuration {
+            V::Ref(h) => h,
+            _ => panic!("configuration ref"),
+        };
+        vm.set_window_size(411, 891);
+        for (name, value) in [
+            ("screenWidthDp", 411),
+            ("screenHeightDp", 891),
+            ("smallestScreenWidthDp", 411),
+            ("densityDpi", 160),
+            ("orientation", 1),
+        ] {
+            assert_eq!(
+                ifield(&vm, h, "Landroid/content/res/Configuration;", name),
+                Some(V::I32(value)),
+                "portrait {name}"
+            );
+        }
+        vm.set_window_size(891, 411);
+        for (name, value) in [
+            ("screenWidthDp", 891),
+            ("screenHeightDp", 411),
+            ("smallestScreenWidthDp", 411),
+            ("densityDpi", 160),
+            ("orientation", 2),
+        ] {
+            assert_eq!(
+                ifield(&vm, h, "Landroid/content/res/Configuration;", name),
+                Some(V::I32(value)),
+                "landscape {name}"
+            );
+        }
     }
 
     #[test]

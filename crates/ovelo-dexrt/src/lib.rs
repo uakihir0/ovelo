@@ -9633,6 +9633,31 @@ impl Vm {
     }
 
     fn exec_frame(&mut self, loc: Loc, args: Vec<V>) -> Rt<Option<V>> {
+        // Poor-man's sampler for runaway-loop diagnosis: every 2^22 method
+        // entries print the method being entered. Whatever dominates a
+        // spin loop dominates the samples. OVELO_MXSAMPLE gated.
+        static MXS: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        if *MXS.get_or_init(|| std::env::var_os("OVELO_MXSAMPLE").is_some()) {
+            thread_local! {
+                static MXC: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+            }
+            let c = MXC.with(|c| {
+                let n = c.get().wrapping_add(1);
+                c.set(n);
+                n
+            });
+            if c % 4194304 == 0 {
+                if let Some(d) = self.dex_of(loc.midx) {
+                    if let Ok(m) = d.method(gl(loc.midx)) {
+                        if let (Ok(td), Ok(n)) =
+                            (d.type_descriptor(m.class_idx as u32), d.string(m.name_idx))
+                        {
+                            eprintln!("[mxsample] {td}.{n}");
+                        }
+                    }
+                }
+            }
+        }
         // Resolved-method entry tracing: unlike OVELO_MTRACE (which keys
         // on the *declared* invoke reference, hiding interface dispatch
         // targets), this logs the method that actually enters the
@@ -9649,8 +9674,29 @@ impl Vm {
                         if let (Ok(td), Ok(n)) =
                             (d.type_descriptor(m.class_idx as u32), d.string(m.name_idx))
                         {
-                            if td.contains(f) || format!("{td}.{n}").contains(f) {
-                                eprintln!("[mxtrace] {td}.{n}");
+                            // Comma-separated substrings — one pass of the
+                            // interpreter serves several independent probes.
+                            let full = format!("{td}.{n}");
+                            if f.split(',')
+                                .any(|p| !p.is_empty() && (td.contains(p) || full.contains(p)))
+                            {
+                                thread_local! {
+                                    static MXN: std::cell::RefCell<
+                                        std::collections::HashMap<String, u32>,
+                                    > = std::cell::RefCell::new(std::collections::HashMap::new());
+                                }
+                                // Cap per-method prints — hot methods would
+                                // otherwise flood the log; 512 occurrences
+                                // per method still resolve temporal phases.
+                                let c = MXN.with(|m| {
+                                    let mut m = m.borrow_mut();
+                                    let e = m.entry(full.clone()).or_insert(0);
+                                    *e += 1;
+                                    *e
+                                });
+                                if c <= 512 {
+                                    eprintln!("[mxtrace] {full}");
+                                }
                             }
                         }
                     }
@@ -10524,6 +10570,24 @@ impl Vm {
 
     /// One instruction at `pc` in `fr`.
     fn step(&mut self, fr: &mut Frame, pc: usize) -> Rt<Out> {
+        // Step-level poor-man's sampler: catches in-method spin loops that
+        // entry sampling cannot see — the same method+pc repeating across
+        // samples is a loop; varying pcs are progress. OVELO_PSAMPLE gated.
+        static PSA: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        if *PSA.get_or_init(|| std::env::var_os("OVELO_PSAMPLE").is_some()) {
+            // Global counter — dex work spreads across threads, so a
+            // per-thread counter can stay below the interval on every
+            // thread while the aggregate spins hot.
+            static PSCG: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+            let c = PSCG.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            if c % 1048576 == 0 {
+                eprintln!(
+                    "[psample] {:?} {} pc={pc}",
+                    std::thread::current().id(),
+                    self.describe_method(fr.loc.midx)
+                );
+            }
+        }
         // The decoded table is ordered by code-unit offset. A linear
         // scan here multiplies every executed instruction by the host
         // method's length; hot parser loops sit in large methods.
