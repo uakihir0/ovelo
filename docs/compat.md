@@ -9283,3 +9283,38 @@ Explicit closure record mapping the recurring queue items to their evidence:
   stand per the no-reopening-without-new-evidence rule.
 
 Both items are CLOSED; further entries on them require new evidence.
+
+## cont.247 — typing investigation converges: the composition-state write never executes (setValue zero during typing)
+
+Evidence consolidation across the MTRACE runs:
+
+1. Object identity is STABLE throughout typing: the same TextInputSession
+   h83516, PlatformTextInputService h72984 and RecordingInputConnection
+   h85500 serve all 16 commits — no session-level object split.
+2. K-9 uses the LEGACY text-input path (LegacyAdaptingPlatformTextInputModifier/
+   LegacyTextInputMethod frames in the foundation-internal trace), not the
+   new TextFieldState API — in the legacy flow, edit ops produce a new
+   TextFieldValue and the session invokes an onValueChange-style callback
+   that writes the composition's MutableState.
+3. The composition DOES process the text pipeline during typing
+   (TransformedText created 29×, equals 50×) — recomposition runs and reads
+   the field value — but reads it as empty (cont.240 placeholder proof).
+4. DECISIVE: across the entire 103k-line snapshot-machinery trace of the
+   typing run, `SnapshotMutableState.setValue` fires ZERO times while
+   snapshot writes process 524× through other paths. In the legacy input
+   flow the final propagation step IS a MutableState.setValue write — the
+   callback chain from the input connection into the composition state never
+   executes its write. Caveat recorded: R8-optimized dex may dispatch some
+   state writes through paths the method-entry tracer attributes
+   differently, so the zero is strongest specifically for the text-input
+   callback family, where the write would have to be a visible setValue.
+
+Next exact probe: trace the invocation of the onValueChange lambda itself —
+the commit path applies EditCommands in the session, then must invoke the
+composition-provided state-update callback; instrument invokeSuspend/
+invoke edges out of the commit frame (MTRACE on the TextInputSession
+updateState implementation family with MTRACEA args). If the lambda invoke
+fires but its body never reaches setValue, the leaf is inside dex execution
+of that lambda (likely a silently-swallowed exception — add exception
+tracing to the invoke path) — that is the cheapest remaining decisive
+experiment.
