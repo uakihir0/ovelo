@@ -2359,3 +2359,23 @@ Before any fix: build the isolated repro — a dex suspend fun launched
 main-attributed that suspends once and is resumed; measure whether the
 state machine resumes or restarts. That harness becomes the regression
 test for whichever fix lands.
+
+## Restart lifecycle precise structure (same day cont. 7)
+
+Per-cycle object forensics: TWO distinct objects per iteration — the suspend
+lambda (init+create, e.g. h7517) and the state machine it mints
+(init+invokeSuspend, e.g. h7529). The lambda is the object literal created
+by the `recompositionRunner { ... }` CALL SITE inside
+runRecomposeAndApplyChanges. Its reconstruction every cycle proves the
+enclosing invocation repeats — i.e. the coroutine LAUNCH runnable itself
+re-executes from the top each iteration. This is the restart-from-top
+unwind signature, not a resume-path bug: the runner hits an unresumable
+wait inside its first activation, the main-attributed execution unwinds,
+the posted launch re-runs. Prime suspect wait primitive: monitor-enter of
+`synchronized(stateLock)` in registerRunnerJob (before the never-observed
+registerApplyObserver). Counter-evidence to reconcile: zero main-attributed
+parks in drain logs — the unwind path for main-attributed launch runnables
+may bypass the park-logging arms (nested-drain early return) or the wait
+is not a park at all but an emulation-level block. Next experiment:
+instrument monitor-enter contention/parking in main-attributed execution
+and correlate with recompositionRunner$2 construction bursts.
