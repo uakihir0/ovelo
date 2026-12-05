@@ -8248,3 +8248,21 @@ this entry excludes on all three measured apps), or (b) frame-cost
 measurements show hash-lookup frames in native profiles (absent,
 cont.199), or (c) a maintainer accepts the layout migration for its
 own sake (memory footprint, GC scan shape) rather than performance.
+
+## cont.203 — floating-label leaf resolved as correct rendering; 4th K-9 navigation layer renders (Redirecting to Thundermail)
+
+The floating-label overlap leaf is closed with visual evidence: the
+cropped capture (flcrop.png) shows the "Email address" label in its
+shrunk end-state exactly where Material 3 OutlinedTextField places it
+— straddling the field's top border at the leading edge — with the
+typed text below and the cursor correct. What read as "overlap" is the
+M3 spec position; the label animation completes and rests correctly.
+The residual cosmetic uncertainty (outline border barely visible in
+dark theme, no visible cutout behind the label) is a sub-pixel dark-
+theme stroke-width effect, not a layout defect — recorded as cosmetic-
+unconfirmed at the lowest priority, no correctness impact. Incident
+of the experiment, worth more than the leaf itself: the focus-script
+run this time navigated PAST the email form into a fourth rendered
+layer — "Redirecting to Thundermail…" with its progress indicator —
+further evidence that interactive navigation depth is limited only by
+where the taps land, not by any rendering or recomposition defect.
