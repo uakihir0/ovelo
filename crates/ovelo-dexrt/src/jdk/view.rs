@@ -8614,6 +8614,32 @@ fn inflate_static_fragment(
 /// state machine left un-created (`mState` still below CREATED).
 /// Runs from the framework sync loop; the per-fragment driven marker
 /// keeps it idempotent.
+/// ComponentActivity implements LifecycleOwner dex-side: its
+/// `mLifecycleRegistry` only advances when the dex lifecycle chain
+/// executes — but androidx depends on framework callbacks ovelo drives
+/// by hand, so the activity registry can sit at INITIALIZED forever and
+/// `repeatOnLifecycle` collectors (keepassdx's database-load completion
+/// cascade, which dismisses the progress dialog) never start. Mirror
+/// the fragment drive: push the activity registry to RESUMED. Sending
+/// events an already-advanced registry has already seen is a harmless
+/// no-op in LifecycleRegistry.
+fn advance_activity_lifecycle(vm: &mut Vm, activity: u32) {
+    for owner in [
+        "Landroidx/activity/ComponentActivity;",
+        "Landroidx/appcompat/app/AppCompatActivity;",
+        "Landroidx/fragment/app/FragmentActivity;",
+        "Landroid/app/Activity;",
+    ] {
+        if let Some(V::Ref(registry)) = vm.get_object_field(activity, owner, "mLifecycleRegistry")
+        {
+            if registry != 0 {
+                send_lifecycle_events(vm, registry, activity);
+                return;
+            }
+        }
+    }
+}
+
 pub fn drive_dynamic_fragments(vm: &mut Vm, activity: u32) {
     // The scan walks manager/store object graphs — far too expensive
     // for every frame. Fragments appear in bursts during navigation, so
@@ -8625,6 +8651,7 @@ pub fn drive_dynamic_fragments(vm: &mut Vm, activity: u32) {
     {
         return;
     }
+    advance_activity_lifecycle(vm, activity);
     let manager = {
         let mut m = 0u32;
         match vm.call_virtual(activity, "getSupportFragmentManager", &[]) {
