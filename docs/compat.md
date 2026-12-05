@@ -3332,3 +3332,29 @@ variant no longer appears), sudoku/K-9 canonical, MF per-run variable.
 GCCENSUS: forced collect freed=0 per pass. Frame throughput unchanged
 (chain still dies at t≈2s) — the frame-chain re-arm leaf stays open;
 the trampoline-stranding instrumentation remains the next probe.
+
+## DECISIVE: the row-query SQL is never even constructed (Dec 5 cont. 29)
+
+String-dereferencing ftrace (now in OVELO_TRACE_FIELD output — values
+print with their string content, this commit) settles the upstream
+question: across a full run, the only SQL ever carried into TaskDao
+lambda instances is the two COUNT shapes (active-tasks count ×24,
+modified-since count ×12) — both widget/badge paths. The dynamically
+built row query never exists as a string at all — the break is upstream
+of query construction, inside the chain that should produce it.
+
+Corollaries established the same run:
+- The activity lifecycle DOES fire: onCreate/onStart/onResume callbacks
+  all execute — simple lifecycle starvation is not the cause.
+- The filter input is not the blocker either: the COUNT queries are
+  built from the same filter shape the list uses, so filter resolution
+  works for those paths.
+- fetchTasks state machines are created but never step (cont.13) —
+  consistent with collection never starting: the upstream flow's
+  collection (compose-side or viewmodel-side) never activates the chain.
+  The remaining discriminator: whether the list pipeline is collected
+  via collectAsStateWithLifecycle/repeatOnLifecycle (lifecycle-state
+  propagation into the compose LayerOwner broken) or a viewmodel-scope
+  combine/flatMapLatest chain whose dispatch of the first segment dies.
+  Probe: mtrace LifecycleRegistry/RepeatOnLifecycle classes for state
+  machine activity, or trace the filter FLOW's own collection.

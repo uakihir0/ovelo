@@ -10463,11 +10463,13 @@ impl Vm {
                     .as_deref()
                     .is_some_and(|t| self.describe_field(gi(ins.idx.unwrap_or(0))).contains(t))
                 {
+                    let txt = stored.and_then(|v| crate::jdk::sv(self, v));
                     eprintln!(
-                        "[ftrace] iget {} obj={} -> {:?} in {}",
+                        "[ftrace] iget {} obj={} -> {:?}{} in {}",
                         self.describe_field(gi(ins.idx.unwrap_or(0))),
                         h,
                         stored,
+                        txt.map(|t| format!(" \"{}\"", &t.chars().take(90).collect::<String>())).unwrap_or_default(),
                         self.describe_method(fr.loc.midx)
                     );
                 }
@@ -10507,11 +10509,13 @@ impl Vm {
                     .as_deref()
                     .is_some_and(|t| self.describe_field(gi(ins.idx.unwrap_or(0))).contains(t))
                 {
+                    let txt = r(0).ok().and_then(|v| crate::jdk::sv(self, v));
                     eprintln!(
-                        "[ftrace] iput {} obj={} <- {:?} in {}",
+                        "[ftrace] iput {} obj={} <- {:?}{} in {}",
                         self.describe_field(gi(ins.idx.unwrap_or(0))),
                         h,
                         r(0).ok(),
+                        txt.map(|t| format!(" \"{}\"", &t.chars().take(90).collect::<String>())).unwrap_or_default(),
                         self.describe_method(fr.loc.midx)
                     );
                 }
