@@ -7455,3 +7455,30 @@ regression investigation: find which resource/attribute lookup yields
 "" for the theme int in question, and check whether the same broken
 lookup feeds view inflation. This is now the sharpest lead in the
 regression unit.
+
+## cont.174d — CORRECTION on the ta_miss evidence; sharper reading of the discrimination experiment
+
+Self-correction on cont.174/174c: the `ta_miss` print fires when the
+explicit XML AttributeSet lookup misses — but that miss is the NORMAL
+path for attributes that come from the theme rather than the layout
+XML, and resolution continues into the theme fallback chain below.
+`set=0` simply means no attribute set exists for that obtainStyledAttributes
+call, which is also normal for theme-only queries. The sudoku-0 vs
+tasks.org-20 comparison is therefore NOT evidence of broken theme
+resolution: sudoku printed no ta_lookup lines at all, meaning it never
+even queries those attributes through this path — the apps exercise
+different code. What the comparison DOES establish is only that
+tasks.org queries windowBackground/windowActionBar/windowNoTitle and
+gets no value from XML — expected. Whether the theme fallback then
+resolves them is not captured by the current instrumentation — the
+sharp probe for the next step: add a print at the theme-fallback
+return of ta_lookup (or use OVELO_THEMEDBG if it covers it) and check
+whether windowBackground resolves to a drawable/color or truly returns
+None. A true None for platform attr 0x1010054 would confirm broken
+theme-chain resolution; a resolved value exonerates the theme path
+entirely and redirects the investigation to the compose-content side
+(the empty-view-tree then means the compose hierarchy itself never
+gets populated, consistent with the filter-loading crash freezing the
+data pipeline upstream of composition). The NumberFormatException
+evidence stands as recorded in cont.174c — it is independent of this
+correction.
