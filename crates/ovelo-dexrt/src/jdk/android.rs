@@ -2540,7 +2540,11 @@ pub(crate) fn call(
                 // by legacy list rows rather than leaving the detail line empty.
                 let ms = args.get(1).copied().map(i64v).unwrap_or(0);
                 let flags = args.get(2).copied().map(i64v).unwrap_or(0);
-                let (y, mo, d, hh, mi, _, _) = time::ms_fields(ms);
+                // formatDateTime renders wall time in the default zone —
+                // raw UTC fields put every timestamp off by the zone
+                // offset (and onto the wrong date near midnight).
+                let wall = ms + time::host_tz_offset_ms(ms);
+                let (y, mo, d, hh, mi, _, _) = time::ms_fields(wall);
                 let months = [
                     "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov",
                     "Dec",
