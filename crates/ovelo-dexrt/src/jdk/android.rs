@@ -3795,6 +3795,11 @@ pub(crate) fn call(
                 "Landroid/content/res/XmlResourceParser;",
                 HostState::Empty,
             ))),
+            "newSerializer" => Some(Some(host(
+                vm,
+                "Lorg/xmlpull/v1/XmlSerializer;",
+                HostState::Empty,
+            ))),
             "parse" => {
                 if let (Some(V::Ref(source)), Some(V::Ref(handler))) =
                     (args.first().copied(), args.get(2).copied())
@@ -3814,6 +3819,8 @@ pub(crate) fn call(
         || class.starts_with("Lorg/w3c/dom/")
     {
         xml::sax_call(vm, class, name, args)?
+    } else if class == "Lorg/xmlpull/v1/XmlSerializer;" {
+        xml::serializer_call(vm, name, args)?
     } else if class == "Landroid/content/res/XmlResourceParser;"
         || class == "Lorg/xmlpull/v1/XmlPullParser;"
         || class == "Lorg/xmlpull/v1/XmlPullParserException;"
