@@ -2077,3 +2077,22 @@ invisible snapshot state) remains the prime suspect but the OVELO_MAINPIN
 attribution-pinning experiment produced no change, narrowing suspicion to
 enqueue-time attribution recording or effect-coroutine startup never
 reaching the first frame await.
+
+## Frame-chain analysis refined (2026-12-05, sixth update)
+
+- `PausableMonotonicFrameClock$withFrameNanos` IS reached (5x/12s) — frame
+  awaits happen; the animation machinery is not absent.
+- Zero coroutine exceptions across 3 runs — nothing dies silently.
+- Native profile: the system is mostly PARKED, not busy — interpretation
+  frames are a small fraction of samples even on worker threads. The ~3
+  s/frame cadence is starvation, not execution cost: frame work exists
+  but is not scheduled.
+- drain_runnables executes every host tick (60 Hz) while
+  has_queued_runnables() — which includes frame_callbacks — is true, and
+  frame callbacks fire first in each drain, so the structural cadence is
+  sound. The chain's decay is therefore inside the repost/resume hand-off:
+  a frame callback fires, but the continuation it resumes either never
+  re-registers its frame await or re-registers it on a thread/queue that
+  starves. This is the precise point requiring interactive instrumentation
+  next: trace frame_callbacks.push call-sites (which class posts) and
+  correlate each push with the drain pass it lands in.
