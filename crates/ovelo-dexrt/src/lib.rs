@@ -3048,6 +3048,22 @@ impl Vm {
                 let d = self.type_desc_of(ci).unwrap_or_default();
                 eprintln!("[viewdbg] onChain miss {name} ci_desc={d}");
             }
+            // java.lang.Object lives outside the guest dex, so the chain
+            // walk misses its methods entirely. `Object.toString`'s
+            // identity rendering (ClassName@hexhash) is user-visible in
+            // every spinner/list row backed by non-overriding items —
+            // answer it here rather than letting callers fall back to
+            // the opaque `object@N` placeholder.
+            if name == "toString" && args.is_empty() {
+                let d = self.type_desc_of(ci).unwrap_or_default();
+                let dotted = d
+                    .trim_start_matches('L')
+                    .trim_end_matches(';')
+                    .replace('/', ".");
+                let ident = format!("{dotted}@{this:x}");
+                let r = jdk::jstr(self, &ident);
+                return Ok(Some(r));
+            }
             return Ok(None);
         };
         let mut a = Vec::with_capacity(eff_args.len() + 1);
