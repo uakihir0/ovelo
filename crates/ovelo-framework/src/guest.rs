@@ -2965,9 +2965,25 @@ pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, frame: u32, win_w: i32,
     if !do_layout && !do_scroll {
         return;
     }
-    let Some(root) = vm.activity_content(activity) else {
+    let Some(content) = vm.activity_content(activity) else {
         return;
     };
+    // Drive the traversal from the window's decor root when one exists:
+    // the decor is host-created and never passes through layout on its
+    // own, so the content frame inside it keeps whatever stale size it
+    // was allocated with (the 720×1280 default) — hit-testing then
+    // compares touches against frames half the surface's size. A real
+    // decor traversal lets dex AppCompat place the content frame itself.
+    let root = vm.decor_root_for_activity(activity).unwrap_or(content);
+    if std::env::var("OVELO_DIMDBG").is_ok() {
+        static D: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        if D.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 3 {
+            eprintln!(
+                "[dimdbg] walk root={root} content={content} decor-driven={}",
+                root != content
+            );
+        }
+    }
     // Mirror ViewPager current-item visibility every pass: dex-side
     // setCurrentItem is invisible to the host, and host-populated pages
     // all stack at (0,0) — hide every sibling of the current page.
@@ -2982,6 +2998,12 @@ pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, frame: u32, win_w: i32,
         }
     }
     sync_pagers(vm, root);
+    if std::env::var("OVELO_DIMDBG").is_ok() {
+        static N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        if N.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 3 {
+            eprintln!("[dimdbg] layout pass win_w={win_w} win_h={win_h}");
+        }
+    }
     // MeasureSpec mode EXACTLY (mode << 30) — containers like
     // DrawerLayout throw unless both specs are EXACTLY, so
     // UNSPECIFIED/0 would leave them unmeasured forever.
@@ -3047,7 +3069,15 @@ pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, frame: u32, win_w: i32,
             && info
                 .frame
                 .is_some_and(|f| (f.2 - f.0, f.3 - f.1) != root_extent);
-        let needs_layout = root_size_changed || info.frame.is_none() || info.layout_requested;
+        // The walk root is the window decor when one is registered: its
+        // frame is host-pushed (sync_decor_frames) almost immediately,
+        // so frame.is_some() can never be trusted as "already laid out"
+        // there. Whether the first real traversal runs otherwise becomes
+        // a race against that push — losing it leaves the dex content
+        // frame at its allocated default and nothing beneath it ever
+        // measures (contacts blank list). Always drive the root.
+        let needs_layout =
+            depth == 0 || root_size_changed || info.frame.is_none() || info.layout_requested;
         if viewdbg() && !parent_is_dex {
             eprintln!(
                 "[viewdbg] layout? h{h} {} need={} frame={:?} req={} rootchg={}",

@@ -3978,6 +3978,12 @@ impl Vm {
         jdk::view::activity_content(self, activity)
     }
 
+    /// The window decor view owned by this activity, when the activity
+    /// window registered one.
+    pub fn decor_root_for_activity(&self, activity: u32) -> Option<u32> {
+        self.decor_roots.get(&activity).copied()
+    }
+
     /// Push a host-computed frame onto a dex view object — the host
     /// layout engine positions bridged views without running the dex
     /// `layout()` call, so `getWidth()`/`getHeight()` would read 0
