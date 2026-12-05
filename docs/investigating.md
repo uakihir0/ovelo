@@ -1636,3 +1636,20 @@ startup crashes. No human input needed — needs a reproducible instance
 with `OVELO_TLSDBG`-class evidence before it can be fixed; recorded here
 so future crashes with this signature get cross-referenced instead of
 re-analyzed.
+
+## cont.327 — instrumentation placement: private methods bypass METHDBG/KPDBG
+
+The `[methdbg]`/`[kpdbg]` tracers live inside the non-null-receiver
+virtual/interface invoke dispatch (`lib.rs` ~8046). Methods invoked via
+`invoke-direct` — private methods like `DatabaseInputKDBX.readXmlElement`,
+`endXmlElement`, `readDocumentStreamed` — do NOT pass through that path,
+so METHDBG tokens naming them are unobservable (kp208 produced zero
+counts despite the parse workload clearly being entered). This is an
+instrumentation-coverage property, not evidence the methods never ran.
+For parse-progress visibility use `OVELO_RAFDBG=1` instead: it traces
+`XmlPullParser.next()` — an interface call that does pass through the
+instrumented path — with byte positions (`[raf] next#N pos=P -> desc`),
+plus a one-shot `END_DOCUMENT reached` marker. Positions map back to XML
+elements by line/depth. Same caution applies to any future
+private-method token chosen for METHDBG: prefer interface or virtual
+methods as observation points.
