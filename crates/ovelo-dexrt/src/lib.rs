@@ -7946,7 +7946,14 @@ impl Vm {
                         // logs every invoke whose class descriptor contains it.
                         if let Some(f) = mtrace.as_deref() {
                             // Comma-separated substrings: any match traces.
-                            let hit = !f.is_empty() && f.split(',').any(|part| {
+                            // OVELO_MTRACERECV=<handle> restricts hits to a
+                            // specific receiver handle — read-side probes
+                            // need single-object fidelity (cont.283).
+                            let recv_ok = match crate::dbg_value("OVELO_MTRACERECV") {
+                                Some(want) => matches!(args.first(), Some(V::Ref(h)) if h.to_string() == want.as_ref()),
+                                None => true,
+                            };
+                            let hit = recv_ok && !f.is_empty() && f.split(',').any(|part| {
                                 !part.is_empty() && (td.contains(part) || format!("{td}.{n}").contains(part))
                             });
                             if hit {
@@ -13165,6 +13172,61 @@ mod tests {
         let (b, _ix) = build(&[c]);
         let mut v = vm(b);
         assert_eq!(v.run("LT;", "f", &[]).unwrap(), Some(V::I32(20)));
+    }
+
+    #[test]
+    fn packed_switch_large_payload_all_cases() {
+        // R8 mega-lambda fidelity (cont.277-280): horizontal class merging
+        // produces packed-switch payloads with 29+ cases — verify every key
+        // dispatches to its own case body, not just small sizes.
+        // Layout: [0] const/4 v0,KEY (patched per run) ; [1..3] packed-switch +8 ;
+        // then 32 case bodies (2 units each: const/16 v1,N*10 ; return v1),
+        // payload at the end. size=32, first_key=0.
+        for key in [0u16, 1, 7, 8, 15, 28, 31] {
+            let mut insns: Vec<u16> = vec![
+                0x1010, 0x0000, // const/16 v0,key (patched)
+                0x002b, 0x0000, 0x0000, // packed-switch v0,+X (patched)
+            ];
+            let cases_start = insns.len();
+            for n in 0..32u16 {
+                insns.push(0x0013 | 0); // placeholder fixed below
+                insns.push(n * 10);
+                insns.push(0x010f); // return v1
+                // const/16 v1,N is 0x13 NNAA form: op 0x13 with vA in high byte
+                let at = insns.len() - 3;
+                insns[at] = 0x0113; // const/16 v1,lit — v1 in bits 8-11 (AA=1)
+            }
+            let payload_pos = insns.len() as u16;
+            // patch switch target: payload_pos - switch_pos(2)
+            let delta = payload_pos - 2;
+            insns[3] = delta;
+            insns[4] = 0;
+            // patch key into const/16 v0
+            insns[0] = 0x0010 | 0x100; // const/16 v0 — AA=0 high nibble... use lit form below
+            insns[0] = 0x1012; // const/4 v0,#+n — patched per key (low nibble of byte)
+            insns[1] = key; // hmm — const/4 packs lit in low byte of the same unit; simpler: const/16
+            // use const/16 v0,key: opcode 0x13, AA=0 → 0x0013, next unit = key
+            insns[0] = 0x0013;
+            insns[1] = key;
+            // payload: ident,size,first_key,targets rel to switch pos (unit 2)
+            insns.push(0x0100);
+            insns.push(32);
+            insns.push(0);
+            insns.push(0);
+            for n in 0..32u16 {
+                let case_unit = cases_start as i32 + (n as i32) * 3 - 2;
+                insns.push((case_unit as u32 & 0xffff) as u16);
+                insns.push(((case_unit as u32) >> 16) as u16);
+            }
+            let c = cls("LT;", vec![dir("f", 0, insns)]);
+            let (b, _ix) = build(&[c]);
+            let mut v = vm(b);
+            assert_eq!(
+                v.run("LT;", "f", &[]).unwrap(),
+                Some(V::I32(key as i32 * 10)),
+                "case key {key} must dispatch to its own body"
+            );
+        }
     }
 
     // AOT: values and exception behavior must match the interpreter
