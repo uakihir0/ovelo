@@ -307,8 +307,6 @@ pub struct ActivityIntentFilter {
     pub schemes: Vec<String>,
 }
 
-/// DEX interpreter over one or more [`DexFile`]s (multi-dex apps).
-
 /// Signature-resolution cache for `find_method_by_sig` with
 /// allocation-free lookups: hits hash the borrowed key parts and compare
 /// against stored owned keys without building any strings — the
@@ -316,9 +314,11 @@ pub struct ActivityIntentFilter {
 /// cache hits, and layout/draw walks re-query the same signatures every
 /// frame. Entries are never removed (dex class tables are immutable
 /// after load), so a hash-bucketed vec is sufficient.
+type BySigEntry = (Box<str>, Box<str>, Box<[Box<str>]>, Option<GIdx>);
+
 #[derive(Default)]
 pub(crate) struct BySigCache {
-    buckets: HashMap<u64, Vec<(Box<str>, Box<str>, Box<[Box<str>]>, Option<GIdx>)>>,
+    buckets: HashMap<u64, Vec<BySigEntry>>,
 }
 
 impl BySigCache {
@@ -359,6 +359,8 @@ impl BySigCache {
     }
 }
 
+/// DEX interpreter over one or more [`DexFile`]s (multi-dex apps) —
+/// heap, threads, and interpreter state for one guest.
 pub struct Vm {
     dexes: Vec<DexFile>,
     /// Object heap (public for tests / host plumbing).
@@ -8712,9 +8714,29 @@ impl Vm {
                 }
             }
             if let Some(f) = self.aot.as_ref().and_then(|a| a.get(loc.midx)) {
+                // Coverage accounting for the AOT program: hit/miss
+                // counts per dispatch, printed periodically when
+                // OVELO_AOTDBG — the baseline the coverage-expansion
+                // units are measured against.
+                if std::env::var_os("OVELO_AOTDBG").is_some() {
+                    static AHIT: std::sync::atomic::AtomicU64 =
+                        std::sync::atomic::AtomicU64::new(0);
+                    let n = AHIT.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
+                    if n.is_multiple_of(8192) {
+                        eprintln!("[aot] native-dispatch hits={n}");
+                    }
+                }
                 return self
                     .run_native(f, loc.midx, loc.em.code_off, args)
                     .map(void_resolved);
+            }
+            if std::env::var_os("OVELO_AOTDBG").is_some() {
+                static AMIS: std::sync::atomic::AtomicU64 =
+                    std::sync::atomic::AtomicU64::new(0);
+                let n = AMIS.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
+                if n.is_multiple_of(8192) {
+                    eprintln!("[aot] interp-dispatch misses={n}");
+                }
             }
             self.exec(loc, args).map(void_resolved)
         })();
@@ -9669,6 +9691,7 @@ impl Vm {
         Ok(match ret_desc.as_str() {
             "V" => None,
             "J" => Some(V::I64(ret)),
+            d if d.starts_with('L') || d.starts_with('[') => Some(V::Ref(ret as u32)),
             _ => Some(V::I32(ret as i32)),
         })
     }
@@ -9764,17 +9787,22 @@ impl Vm {
                                     *e += 1;
                                     *e
                                 });
-                                if c <= 512 {
+                                if c <= 20000 {
                                     if cs_on && full.contains("<init>") {
                                         // Name the caller one frame up the
                                         // shadow stack — constructor call
                                         // sites are the whole point of the
                                         // probe.
-                                        let caller = CSTK.with(|s| {
+                                        let (caller, caller2, caller3) = CSTK.with(|s| {
                                             let v = s.borrow();
-                                            v.len().checked_sub(2).and_then(|i| v.get(i).cloned())
+                                            let at = |back: usize| {
+                                                v.len()
+                                                    .checked_sub(back)
+                                                    .and_then(|i| v.get(i).cloned())
+                                            };
+                                            (at(2), at(3), at(4))
                                         });
-                                        eprintln!("[mxtrace] {full} caller={caller:?}");
+                                        eprintln!("[mxtrace] {full} caller={caller:?} c2={caller2:?} c3={caller3:?}");
                                     } else {
                                         eprintln!("[mxtrace] {full}");
                                     }
@@ -12849,6 +12877,47 @@ mod tests {
         assert_eq!(
             v.run("LT;", "sum", &[V::I32(100)]).unwrap(),
             Some(V::I32(4950))
+        );
+    }
+
+    #[test]
+    fn aot_object_param_and_return_bit_exact() {
+        // id(o) = o — move-object/return-object are bit copies of the
+        // reference handle in the i64-slot ABI. Before reference types
+        // were admitted to the signature gate this compiled 0 methods;
+        // the behavioral assertions pass either way (interpreter
+        // fallback), so the count assertion is the regression guard.
+        let idm = M {
+            name: "id",
+            ret: "Ljava/lang/Object;",
+            params: &["Ljava/lang/Object;"],
+            is_virtual: false,
+            regs: 2,
+            ins: 1,
+            outs: 0,
+            insns: vec![
+                0x1007, // move-object v0, v1
+                0x0011, // return-object v0
+            ],
+            tries: vec![],
+            lits: &[],
+        };
+        let (b, _ix) = build(&[cls("LT;", vec![idm])]);
+        let mut v = vm(b);
+        assert_eq!(v.enable_aot(), 1);
+        let h = v.heap.alloc(Obj::Array {
+            elem: "B".into(),
+            data: vec![],
+        });
+        assert_eq!(
+            v.run("LT;", "id", &[V::Ref(h)]).unwrap(),
+            Some(V::Ref(h)),
+            "reference must round-trip bit-exact through the compiled body"
+        );
+        assert_eq!(
+            v.run("LT;", "id", &[V::Ref(0)]).unwrap(),
+            Some(V::Ref(0)),
+            "null must round-trip"
         );
     }
 

@@ -44,8 +44,10 @@ fn whitelisted(op: u8) -> bool {
     match op {
         // nop, move/move-wide/move-object (+/from16, /16)
         0x00..=0x09 => true,
-        // return-void / return / return-wide
-        0x0e..=0x10 => true,
+        // return-void / return / return-wide / return-object —
+        // references are handle bit patterns in the i64 slots, so
+        // moves and returns of object types are exact bit copies.
+        0x0e..=0x11 => true,
         // const*/4..const-wide/high16 (no strings/classes)
         0x12..=0x19 => true,
         // goto (+/16, /32)
@@ -70,7 +72,13 @@ fn whitelisted(op: u8) -> bool {
 
 /// Method signature eligibility: params + return all integer-typed.
 pub fn int_typed(d: &str) -> bool {
+    // Integer primitives plus reference types: references are handle
+    // bit patterns in the i64-slot ABI, indistinguishable from integers
+    // under the whitelisted move/return operations. Floats stay
+    // excluded — the return-value conversion has no F/D mapping.
     matches!(d, "V" | "Z" | "B" | "S" | "C" | "I" | "J")
+        || d.starts_with('L')
+        || d.starts_with('[')
 }
 
 /// Compiled-code cache. Owns the JIT module that backs the code pages.
@@ -209,7 +217,7 @@ fn build_function(
         }
     };
     let last = table.last()?;
-    if !matches!(last.opcode, 0x0e..=0x10) {
+    if !matches!(last.opcode, 0x0e..=0x11) {
         return None; // method must end in a return
     }
 
@@ -281,7 +289,7 @@ fn build_function(
 fn is_terminator(ins: &Insn) -> bool {
     matches!(
         ins.opcode,
-        0x0e..=0x10 | 0x28..=0x2a | 0x32..=0x3d
+        0x0e..=0x11 | 0x28..=0x2a | 0x32..=0x3d
     )
 }
 
@@ -308,7 +316,10 @@ fn emit(
             let z = b.ins().iconst(types::I64, 0);
             b.ins().return_(&[z]);
         }
-        0x0f | 0x10 => {
+        0x0f..=0x11 => {
+            // return / return-wide / return-object — all bit copies of
+            // the slot; width and object-ness are the caller's
+            // interpretation of the same i64 bits.
             let v = r(b, ins.regs[0] as usize);
             b.ins().return_(&[v]);
         }

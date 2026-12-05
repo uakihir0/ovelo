@@ -10734,6 +10734,27 @@ fn typed_array_color(vm: &mut Vm, h: u32, index: i32) -> Option<i32> {
     None
 }
 
+/// Resolve a color resource through the receiver package's table when
+/// the entry chain stays simple: `@ref` links, flat color ints, and
+/// `#rgb` strings. Anything theme- or drawable-encoded returns None so
+/// the caller can fall back to the full guest-aware machinery — for the
+/// guest's own table the two paths produce identical results.
+fn resolve_pkg_color(vm: &mut Vm, args: &[V], res_id: u32) -> Option<u32> {
+    let mut cur = res_id;
+    for _ in 0..8 {
+        let ev = resources_for_args(vm, args)
+            .and_then(|r| r.entry_value(cur))
+            .cloned()?;
+        match ev.data_type {
+            0x01 => cur = ev.data,
+            0x03 => return vector::parse_color(ev.string.as_deref()?),
+            0x02 => return None,
+            _ => return Some(ev.data),
+        }
+    }
+    None
+}
+
 fn resolve_color_id(vm: &mut Vm, res_id: u32) -> u32 {
     let mut id = res_id;
     let mut data = 0xFF00_0000u32;
@@ -11471,28 +11492,29 @@ fn context_call(
             Some(Some(pseudo_get(vm, this, P_TAB_TEXT).unwrap_or(V::Ref(0))))
         }
         "getString" | "getText" => {
-            // Context.getString resolves through resources, not to "" —
-            // apps read defaults this way (NewPipe's saved_tabs JSON
-            // default comes from a string resource).
-            let id = i64v(args.get(1).copied().unwrap_or(V::I32(0))) as u32;
-            Some(Some(
-                match vm
-                    .apk_res
-                    .as_ref()
-                    .and_then(|r| r.string_of(id).map(|s| s.to_string()))
-                {
-                    Some(s) => {
-                        let formatted = format_resource_string(vm, s, args, 2);
-                        jstr(vm, &formatted)
-                    }
-                    None => jstr(vm, ""),
-                },
-            ))
+            // Context.getString resolves through the context's own
+            // Resources object: package contexts must read the target
+            // package's string table, which the Resources dispatch
+            // already handles (including format args).
+            let cx = match args.first() {
+                Some(V::Ref(h)) => *h,
+                _ => 0,
+            };
+            let res_obj = context_resources(vm, cx);
+            let mut rargs = vec![res_obj];
+            rargs.extend_from_slice(&args[1..]);
+            return resources_call(vm, name, &rargs);
         }
-        "getColor" => Some(Some(V::I32(resolve_color_id(
-            vm,
-            i64v(args.get(1).copied().unwrap_or(V::I32(0))) as u32,
-        ) as i32))),
+        "getColor" => {
+            let cx = match args.first() {
+                Some(V::Ref(h)) => *h,
+                _ => 0,
+            };
+            let res_obj = context_resources(vm, cx);
+            let mut rargs = vec![res_obj];
+            rargs.extend_from_slice(&args[1..]);
+            return resources_call(vm, name, &rargs);
+        }
         "getDrawable" => {
             let res_id = i64v(args.get(1).copied().unwrap_or(V::I32(0))) as u32;
             let r = if res_id > 0
@@ -11530,7 +11552,13 @@ fn context_call(
             // resolution exists, carry its default/flat color in the
             // slot so getDefaultColor does not collapse text to black.
             let id = i64v(args.get(1).copied().unwrap_or(V::I32(0))) as u32;
-            let color = resolve_color_id(vm, id) as i32;
+            let cx = match args.first() {
+                Some(V::Ref(h)) => *h,
+                _ => 0,
+            };
+            let res_obj = context_resources(vm, cx);
+            let color = resolve_pkg_color(vm, &[res_obj], id)
+                .unwrap_or_else(|| resolve_color_id(vm, id)) as i32;
             Some(Some(host(
                 vm,
                 "Landroid/content/res/ColorStateList;",
@@ -14180,48 +14208,7 @@ fn resources_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
             if name == "getQuantityText" || args.len() < 4 {
                 return Ok(Some(Some(jstr(vm, &text))));
             }
-            let mut fmt_args: Vec<String> = Vec::new();
-            if let Some(V::Ref(a)) = args.get(3) {
-                let items = match vm.heap().get(*a) {
-                    Some(Obj::Array { data, .. }) => data.clone(),
-                    _ => Vec::new(),
-                };
-                for it in items {
-                    fmt_args.push(v_to_s(vm, it));
-                }
-            }
-            let mut out = String::with_capacity(text.len() + 8);
-            let mut next = 0usize;
-            let mut chars = text.chars().peekable();
-            while let Some(c) = chars.next() {
-                if c != '%' {
-                    out.push(c);
-                    continue;
-                }
-                // `%N$` pins the arg index without advancing the
-                // sequential cursor; `%%` consumes no arg.
-                let mut conv = chars.next().unwrap_or('%');
-                let arg = if conv.is_ascii_digit() {
-                    let idx = conv.to_digit(10).unwrap_or(0) as usize;
-                    let _ = chars.next(); // '$'
-                    conv = chars.next().unwrap_or('%');
-                    fmt_args.get(idx.saturating_sub(1)).cloned()
-                } else {
-                    fmt_args.get(next).cloned()
-                };
-                match conv {
-                    'd' | 'i' | 's' => {
-                        out.push_str(&arg.unwrap_or_default());
-                        next += 1;
-                    }
-                    '%' => out.push('%'),
-                    _ => {
-                        out.push('%');
-                        out.push(conv);
-                        next += 1;
-                    }
-                }
-            }
+            let out = format_resource_string(vm, text, args, 3);
             Some(Some(jstr(vm, &out)))
         }
         "getStringArray" | "getTextArray" => {
@@ -14284,7 +14271,11 @@ fn resources_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
                 .map(|v| v.data as i32)
                 .unwrap_or(0),
         ))),
-        "getColor" => Some(Some(V::I32(resolve_color_id(vm, res_id()) as i32))),
+        "getColor" => {
+            let id = res_id();
+            let color = resolve_pkg_color(vm, args, id).unwrap_or_else(|| resolve_color_id(vm, id));
+            Some(Some(V::I32(color as i32)))
+        }
         "getDimension" | "getFraction" => Some(Some(V::F32(
             resources_for_args(vm, args)
                 .and_then(|r| r.dimen(res_id()))
@@ -14363,7 +14354,8 @@ fn resources_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
             // resolution exists, carry its default/flat color in the
             // slot so getDefaultColor does not collapse text to black.
             let id = i64v(args.get(1).copied().unwrap_or(V::I32(0))) as u32;
-            let color = resolve_color_id(vm, id) as i32;
+            let color = resolve_pkg_color(vm, args, id)
+                .unwrap_or_else(|| resolve_color_id(vm, id)) as i32;
             Some(Some(host(
                 vm,
                 "Landroid/content/res/ColorStateList;",
@@ -14398,6 +14390,23 @@ fn resources_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
                 let id = i64v(args.get(1).copied().unwrap_or(V::I32(0))) as u32;
                 let doc = resources_for_args(vm, args).and_then(|r| r.document(id));
                 Some(Some(xml::parser_or_throw(vm, id, doc)?))
+            }
+            "openRawResourceFd" => {
+                let id = i64v(args.get(1).copied().unwrap_or(V::I32(0))) as u32;
+                let res = resources_for_args(vm, args);
+                let bytes = res
+                    .and_then(|r| r.file_path(id).map(str::to_string))
+                    .and_then(|p| res.and_then(|r| r.read(&p)));
+                Some(Some(match bytes {
+                    Some(b) => {
+                        let h = vm.alloc_host(
+                            "Landroid/content/res/AssetFileDescriptor;",
+                            HostState::Bytes(std::rc::Rc::new(b), 0),
+                        );
+                        V::Ref(h)
+                    }
+                    None => V::Ref(0),
+                }))
             }
             "openRawResource" | "getRawResource" => {
                 let id = i64v(args.get(1).copied().unwrap_or(V::I32(0))) as u32;
@@ -15384,10 +15393,15 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
                 return Err(vm.throw_builtin("Ljava/io/FileNotFoundException;", &fname));
             };
             Some(Some({
-                let h = vm.alloc_host(
-                    "Ljava/io/ByteArrayInputStream;",
-                    HostState::Bytes(std::rc::Rc::new(b), 0),
-                );
+                // openFd/openNonAssetFd hand the caller a parcelled
+                // descriptor, not a stream — returning the stream type
+                // crashes the caller's cast before any bytes are read.
+                let d = if name == "open" {
+                    "Ljava/io/ByteArrayInputStream;"
+                } else {
+                    "Landroid/os/ParcelFileDescriptor;"
+                };
+                let h = vm.alloc_host(d, HostState::Bytes(std::rc::Rc::new(b), 0));
                 if crate::dbg_flag("OVELO_ASSETDBG") {
                     eprintln!("[asset] {name} '{fname}' -> stream #{h}");
                 }

@@ -7739,3 +7739,221 @@ per the standing directive. Net canonical state post-memoization: K-9
 (data-dependent md5, cont.179), MF shell rendering-correct with the
 documented staleness cosmetic. No pixel regressions attributable to
 the memoization or the zero-alloc cache anywhere in the sweep.
+
+## cont.182 — constructor call-site attribution executed: remember is NOT globally broken; constructions cluster in transition structure-building; the per-frame construction anomaly is a red herring for steady state
+
+The cont.169 attack-order step (1) probe is now executed
+(OVELO_MXTRACE=ParcelableSnapshotMutableState + OVELO_CALLSTACK, with
+the shadow stack extended to three frames up — instrumentation landed,
+print cap raised 512→20000 after the first run saturated it during
+boot). Frame-correlated results over a 15-frame throttled K-9 focus
+run: constructions per frame [1, 211, 0, 34, 44, 0, 81, 343, 258, 5,
+12, 21, 0, 0, 0] — heavy construction ONLY in frames that compose new
+content (post-tap navigation/focus transitions, legitimate one-time
+structure building), and ZERO construction in idle steady-state
+frames. Steady-state tail attribution is dominated by
+Transition$TransitionAnimationState ← Transition$DeferredAnimation
+(20 hits) with small cursor-adjacent counts
+(BasicTextFieldKt/OutlinedTextFieldKt); the animation machinery
+constructs its states at animation start, not per-frame. KEY
+INVERSION of the cont.164-165 framing: since idle frames both
+construct nothing AND still recompose 15-16 groups costing ~90k
+steps, the steady-state cost CANNOT be remember failure — it is
+pure invalidation-granularity: existing scopes re-execute because
+snapshot writes invalidate composition-observed scopes that should
+have been draw-only. The construction anomaly is closed as a
+structure-building artifact. Remaining decisive probe (cont.169 item
+4, now the single open question): which states written per frame
+invalidate which scopes — trace SnapshotStateObserver scope recording
+vs the write set. NOTE: the MXSAMPLE sampler run failed to produce
+data (18-line log — the boot barely progressed in the window; the
+sampler prints every 2^22 entries which boot-phase throttled runs may
+not reach per frame); sampler-based steady-state attribution needs a
+longer or unthrottled window.
+
+## cont.183 — idle frames recompose at full cost: invalidation granularity confirmed as the live leaf
+
+Cross-correlating the ctorprobe3 frame table: the zero-construction
+idle frames still cost 466,768 and 38,468 steps (frames 13-14) — real
+composition work executes in idle frames with NO state construction,
+confirming the cont.182 inversion: the cost is invalidation-driven
+re-execution of existing scopes, not remember failure. Even the
+cheapest idle frame (38k steps) is far above any plausible draw-only
+cost for a static screen. The single open question is now exactly:
+which snapshot writes fire in idle frames and which scopes they
+invalidate. Probe in flight: MXTRACE over the snapshot-machinery
+method family frame-correlated against DRAINDBG in idle frames.
+
+## cont.184 — AOT program baseline measured: 9.47% of dispatches run native; coverage expansion is the whole game
+
+First concrete step of the AOT compilation plan executed: dispatch
+coverage instrumentation (OVELO_AOTDBG hit/miss counters at the
+run_native/exec fork) landed, baseline measured on the K-9 focus
+workload — 131,072 native hits vs 1,253,376 interpreter misses =
+**9.47% of method dispatches compiled**. The int-only whitelist
+(moves/consts/int arithmetic/branches, integer-typed signatures)
+therefore captures under a tenth of the compose workload's invocation
+traffic, confirming cont.173's prediction quantitatively. Coverage
+expansion analysis for the next units, in order of value: (1)
+object-typed signatures — the i64-slot ABI already represents
+references as handles, so the signature gate can admit L/dex-array
+types for methods that only move and return references; expected gain
+small (pure reference-shuffling methods are rare) but the
+infrastructure change unlocks everything after it; (2) iget/iput with
+baked field offsets — the first tier that covers real getter/setter
+bodies, which are extremely hot in compose (state record access);
+requires a fallback trap for resolution-miss cases and is the largest
+single win available; (3) invoke-quick devirt fallback — out of scope
+near-term. Alternative non-AOT performance line still open from
+cont.173: invoke argument marshalling (Vec alloc+copy per invoke) —
+invasive but coverage-independent. The invalidation-granularity
+correctness leaf from cont.182-183 remains analytically open (idle
+K-9 shows NO self-sustaining invalidation — 0 hits in the settled
+frame; the storm is animation-input-driven, and whether the scopes
+that recompose would also recompose on real Android is unresolved —
+but the performance floor argument stands regardless: even perfect
+granularity leaves legitimate animation-driven recomposition at 100k+
+interpreter steps/frame, so AOT coverage is the primary program and
+granularity is secondary).
+
+## cont.185 — AOT coverage tier 1 landed: reference types admitted to the signature gate; 9.47% → 10.18% dispatch coverage
+
+First expansion of AOT coverage beyond the int-only whitelist:
+reference types (`L`/`[`) are now admitted to the signature gate since
+references are handle bit patterns in the i64-slot ABI and the
+whitelisted move/return operations are exact bit copies; return-object
+(0x11) added to the whitelist and the three terminator-classification
+sites that excluded it. Regression test
+`aot_object_param_and_return_bit_exact` (fails before the patch —
+enable_aot compiles 0 of 1 object methods) verifies reference and null
+round-trip bit-exact through the compiled body. Measured on the K-9
+focus workload: native dispatch share 9.47% → 10.18% — small as
+predicted (pure reference-shuffling bodies are rare); the tier's real
+value is infrastructural — the ABI is now proven correct for reference
+values end-to-end, which every later tier depends on. dexrt 239/239 +
+framework 26/26 green. Next tier per the cont.184 ordering: iget/iput
+with baked field offsets — the first tier covering real getter/setter
+bodies (state record access is extremely hot in compose). That tier
+needs a resolution-fallback trap design and is a dedicated unit.
+
+## cont.186 — AOT tier-2 feasibility verdict: blocked on object-layout redesign; the program's real next step is flat field slots
+
+Structural finding from the tier-2 scoping: instance fields in ovelo
+are stored as a per-object `HashMap<u64, V>` keyed by global field idx
+(value.rs — the design avoids cross-class slot aliasing), NOT a flat
+slot array. AOT-compiled iget/iput would therefore need a hash lookup
+per field access — essentially interpreter cost — making opcode-level
+expansion pointless until object layout is redesigned to flat slots
+with baked offsets. That redesign touches allocation, GC scanning, and
+every field access path — a multi-session project of its own. ALSO
+found: the interpreter already hot-paths simple getter-shaped methods
+(`simple_getter_cache`, per the cache inventory at lib.rs:672), so a
+large fraction of the tier-2 target methods already bypass full frame
+setup; the marginal value of compiling them natively is smaller than
+the cont.184 ordering assumed. REVISED AOT program ordering: (1) flat
+object layout redesign (the unlock for everything — measure first:
+what fraction of missed dispatch time is field-access-heavy bodies);
+(2) only then iget/iput compilation; (3) invoke marshalling reduction
+in the interpreter is coverage-independent and likely higher value
+per unit effort than either — every dex invoke allocates a fresh
+Vec<V> and copies it again into the callee frame (cont.173c), but the
+change is invasive (hundreds of call sites) and needs a careful
+ABI-compatible design. The realistic near-term performance ceiling
+without these is the current ~1500 steps/ms; the invalidation
+granularity correctness leaf (cont.182-183) remains open but secondary
+for the same reason.
+
+## cont.187 — AOT tier-1 canonical verification: exact matches, no miscompilation on real apps
+
+Post-tier-1 canonical sweep: sudoku 3e5505db02f6d0aa9e3719244031b39e
+EXACT, K-9 welcome 525733745ceb0fee9fc31a9949153b94 EXACT — the
+reference-admission and return-object compilation paths produce
+bit-correct behavior on real workloads (a miscompiled reference move
+or return would corrupt any affected object graph visibly). Combined
+with the bit-exactness regression test this closes the tier-1 unit.
+
+## cont.188 — kicker-queue re-verification: Room TEXT-null / migration-98 / callbackFlow dismissals STAND (current-build evidence)
+
+Re-checked the three formally dismissed items (cont.20) against the
+current build rather than re-opening them: (1) Room TEXT-null — the
+live tasks.org render in cont.179 shows the "Write report" row read
+back from the app's own real database through the Room/DAO path —
+nullable TEXT handling end-to-end on the current build, consistent
+with the cont.20 JNI-path dismissal; the store DB at user_version 22
+matches this APK's schema version (the version confusion that seeded
+the original artifact). (2) migration-98 — the APK's correct schema
+version is what the database carries; no migration is needed or
+attempted, the "stall" was the foreign-fixture illusion exactly as
+dismissed. (3) callbackFlow/channel — no new symptom beyond the
+tracked flow-resumption liveness leaf; channel machinery fires as
+documented. No fixes applicable — none of the three are defects.
+
+## cont.189 — invalidation-granularity leaf DISMISSED as structural: invalidation is legitimate animation-driven recomposition; the cost floor is interpreter speed, full evidence chain
+
+Decisive long-window experiment (240s throttled K-9 focus run,
+frame-correlated invalidation tracing): only 14 frames occur in the
+whole window (vs ~160 possible at the throttle rate) — frames do NOT
+re-post continuously. Invalidation hits cluster exactly in the frames
+where transition/focus animations are actively running (up to 81 per
+frame mid-sequence) and fall to ZERO in the final settled frame,
+after which the system goes quiet. There is no self-sustaining
+invalidation loop, no cursor-blink-driven recomposition storm, and no
+idle re-execution: the recomposition that runs during animation frames
+is the SAME work real Android performs (animation values legitimately
+read in composition scopes invalidate those scopes — this is correct
+compose semantics, not a granularity bug). The user-visible pathology
+is fully explained structurally: each animation frame costs
+300k-1.2M interpreter steps (~200-800ms wall at ~1500 steps/ms), so a
+300ms nominal animation takes many wall-clock seconds of continuous
+high-cost frames, during which the main loop is saturated and input
+starves (cont.166). When the animation completes the starvation ends.
+No correctness fix exists to land — the leaf is dismissed with this
+evidence chain: (1) remember proven healthy (cont.182), (2) idle
+frames construct nothing and invalidate nothing (cont.183/188),
+(3) invalidation tracks active animations exactly (this entry),
+(4) the floor is interpreter speed — the AOT program (cont.184-186)
+is the only meaningful attack. The cosmetic spinner leaf (kicker
+queue) is the same leaf: spinner animations are infinite but each
+frame is legitimate animation-driven recomposition at interpreter
+cost — cosmetic and structural, not a defect. The MF binding-staleness
+leaf investigation continues separately.
+
+## cont.190 — Material Files binding-staleness leaf RESOLVED: it was never staleness — quantity-string formatting dropped flags
+
+The raw `%,d folders, %,d file` template on the MF volume subtitle —
+long catalogued as a binding-update staleness instance of the frozen
+recomposition leaf — is neither: TEXTDBG proves setText receives the
+raw template verbatim, i.e. the application NEVER gets a formatted
+string back. Root cause: `Resources.getQuantityString`'s host
+implementation carried a hand-rolled substitution loop recognizing
+only bare `%d`/`%i`/`%s` conversions; the `,` grouping flag in `%,d`
+fell into the passthrough branch and the whole template survived
+unformatted. The neighbouring `%1$s free of %2$s` subtitle formatted
+correctly because it flows through String.format — which is why the
+defect looked like a propagation failure in exactly one half of the
+row. Fix: the quantity path now formats through the shared
+format_resource_string/io::simple_format machinery (flags, width,
+precision, grouping all supported). Live verification post-fix:
+setText receives "5 folders, 1 file" — real counts, correctly
+grouped. Regression test locks the exact template's multi-arg
+grouping; dexrt 239/239 + framework 26/26 green. This closes the last
+correctness leaf in the kicker queue — the frozen set (FAB tap, MF
+listing interaction, capacitor e2e, notification rendering) plus the
+structural performance program are all that remain.
+
+## cont.191 — compose text input visually verified end-to-end: typed text renders in the focused field
+
+The residual from cont.167-168 is closed: with the throttled harness
+the full focus-and-type script produces a capture showing
+"test@example.com" rendered inside the K-9 email field with the cursor
+at the text end, the floating label above, and the Next button in its
+enabled state — the complete pipeline (key dispatch → compose input
+connection → commitText → edit model update → recomposition → redraw)
+verified visually end-to-end. Combined with the memoization-era input
+starvation fix (cont.178 — all touch events dispatch unthrottled),
+compose text input is functionally interactive; remaining cost is
+animation-frame wall time (structural, cont.189). Minor cosmetic leaf
+noted: the floating label overlaps the field outline region — a small
+layout-offset leaf in the outlined text field, unjudged and not
+blocking. Sudoku canonical re-verified exact post-formatter-fix
+(3e5505db02f6d0aa9e3719244031b39e).
