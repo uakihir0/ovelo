@@ -15413,6 +15413,16 @@ pub(crate) fn attach_at(
     // re-measured — flashlight's root container measured before its
     // children inflated and stayed empty forever.
     vm.view_gen = vm.view_gen.wrapping_add(1);
+    if let V::Ref(ch) = child {
+        // inflate_res registers every inflated root in view_roots so
+        // findViewById can reach unattached trees. Once the view gains a
+        // real parent it is reachable through the hierarchy — keeping the
+        // root entry would double-hit-test and double-render it at its
+        // (never-updated) orphan frame, which is exactly how keepassdx
+        // entry rows showed up as zero-frame floating roots swallowing
+        // taps outside the real list.
+        vm.view_roots.retain(|r| *r != ch);
+    }
     if let Some(a) = children_arr(vm, parent) {
         // Re-attaching the same child (dex scrap/attach flows do this)
         // must move it, not duplicate it: a later detach removes one
