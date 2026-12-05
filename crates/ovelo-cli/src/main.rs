@@ -2568,6 +2568,9 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                     };
                     vm.set_window_size(win_w, win_h);
                     ovelo_framework::drive_dex_layout_pass(vm, *this, dex_frame, win_w, win_h);
+                    if std::env::var_os("OVELO_FOCUSDBG").is_some() {
+                        eprintln!("[focusdbg] frame={dex_frame} layout-pass-done");
+                    }
                 }
             }
             ui2.borrow_mut().refresh_dex_tree(vm, *this);
@@ -2584,6 +2587,9 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                 // Views have been given their first attach chance, and
                 // the window is already open. Activities use focus to
                 // unpause; a newly foregrounded activity needs it too.
+                if std::env::var_os("OVELO_FOCUSDBG").is_some() {
+                    eprintln!("[focusdbg] frame={dex_frame} FOCUS-FIRE h{}", *this);
+                }
                 let _ = vm.call_virtual(*this, "onWindowFocusChanged", &[ovelo_dexrt::V::I32(1)]);
                 focus_sent_for = Some(*this);
             }
