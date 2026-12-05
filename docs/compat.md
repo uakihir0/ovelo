@@ -7270,3 +7270,42 @@ during a cursor-blink frame and compare against the scopes the states
 were actually read in). Beneath it the interpreter-cost floor stands
 as the independent performance item. All instrumentation from this
 unit is committed env-gated; dexrt 233/233 + framework 26/26 green.
+
+## cont.171 — frame-cost profiling verdict: no silver-bullet hotspot; cost is intrinsic compose machinery; attack options ranked
+
+Instruction-level profiling of heavy frames (stall-total sampler at
+200k-step granularity, whole-run aggregation) shows the hot leaf
+methods are exactly the legitimate compose runtime machinery —
+SlotWriter.dataIndexToDataAddress (gapbuffer slot math),
+SnapshotKt.readable (per-read snapshot resolution),
+MutableScatterSet.findAbsoluteInsertIndex (scatter probing), plus a
+long tail of one-off compose/kotlinx frames. No runtime bug, no
+wasteful loop, no collision catastrophe: identityHashCode is the
+object handle (unique, well-distributed), the pcmap is dense, and the
+scatter probing is normal compose collection behavior. The cost is
+intrinsic: compose recomposition/measure/record work executed in a
+bytecode interpreter, amplified by continuous infinite animations
+(cursor blink) that legitimately schedule frames forever. Implications
+ranked for the next units: (1) INVALIDATION GRANULARITY remains a real
+correctness bug worth fixing on its own evidence — 15-66 restart
+groups recomposing per cursor-blink frame exceeds what the blink can
+legitimately invalidate (in correct compose it is draw-only), so
+something still over-reads animation state in composition scope; the
+fix reduces group count per frame, dividing cost proportionally.
+(2) INTERPRETER PER-STEP COST is the floor — every step pays a
+OnceLock-gated flag check plus dbg_flag thread-local scans (ITRACE
+check per instruction); hoisting those out of step() is a small,
+safe, measurable win worth doing as its own unit. (3) AOT object-path
+compilation is the structural performance project — multi-session,
+should be planned deliberately rather than grown into. (4) The
+product-level mitigation question — whether continuous cosmetic
+animations may be throttled harder by default (FRAME_DELAY beyond
+16ms) — is a product decision: it trades animation fidelity for
+interactivity in a way only the user can sign off. RECORDED AS
+NEEDS-DECISION: default frame pacing policy for infinite animations.
+Meanwhile OVELO_FRAME_DELAY remains the experiment harness. Separately
+re-confirmed closed this unit per the standing checklist: Room
+TEXT-null dismissal (cont.20/25-26), migration-98 dismissal
+(cont.20 + reaffirmed), callbackFlow no-residual (cont.20), spinner
+leaf closed (cont.63/147) — all four stand as recorded, no new
+evidence contradicting any of them.

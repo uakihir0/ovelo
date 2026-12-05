@@ -10149,7 +10149,7 @@ impl Vm {
                 }
             }
             self.total_steps += 1;
-            if stalldbg && self.total_steps.is_multiple_of(1_000_000) {
+            if stalldbg && self.total_steps.is_multiple_of(200_000) {
                 eprintln!(
                     "[stall-total] {} +{pc:04x} total={}",
                     self.describe_method(fr.loc.midx),
