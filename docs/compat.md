@@ -7430,3 +7430,28 @@ commit range since the cont.120-era verification. Estimated cost:
 each bisect point needs an incremental rebuild (minutes) plus a 30s
 run — a half-dozen points bounds a several-week window; recommend
 doing it as a dedicated unit rather than interleaved.
+
+## cont.174c — regression follow-up: NumberFormatException in drawer filter loading observed; correlation with blank unproven; first blank run had zero occurrences
+
+Additional evidence: (9) DrawerViewModel 'Failed to update filters'
+crashes with NumberFormatException 'For input string: ""' inside
+org.tasks.themes icon resolution (TasksThemeKt ExternalSyntheticLambda4
+<- SynchronizedLazyImpl.getValue <- IconByLabelKt.iconExists <-
+getIcon <- DrawerViewModel.toDrawerItem) — an empty string reaching an
+int parse in THEME machinery, consistent with the ta_miss resource
+resolution failures also observed. HOWEVER the correlation with the
+blank screen is unproven and partially contradicted: the first blank
+capture run of the session (canon_org.tasks.log) shows ZERO
+NumberFormatExceptions while later runs show 4-8, yet all runs produce
+the byte-identical blank md5 — so either the exception is incidental
+retry-dependent noise, or the blank has an independent cause upstream
+of drawer loading entirely. The drawer is the side-menu surface, not
+the main list — a drawer crash alone would not blank the primary
+content. The empty-string int parse remains worth fixing on its own
+(resource resolution returning empty strings instead of valid values
+is exactly the class of bug that ALSO blanks inflation-dependent UI);
+it is a concrete, small, testable sub-leaf within the larger
+regression investigation: find which resource/attribute lookup yields
+"" for the theme int in question, and check whether the same broken
+lookup feeds view inflation. This is now the sharpest lead in the
+regression unit.
