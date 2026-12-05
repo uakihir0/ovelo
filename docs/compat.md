@@ -2286,3 +2286,16 @@ threadContextElements inference) for host-emulated methods involved;
 or an added element) inside a suspend fun, suspends, resumes — check whether
 the state machine object is reused. That repro would be the regression test
 for the fix.
+
+## Ruled out: CoroutineContext shim plus/minusKey (same day cont. 5)
+
+CTXDBG instrumentation: the host CoroutineContext plus/minusKey/fold shims
+NEVER FIRE in tasks.org (0 hits in 10s) — dex contexts use the dex
+implementations. The receiver-discarding `plus` emulation is a latent bug
+but not implicated in the withContext stall. The withContext resume leaf
+lives in the dex execution of kotlinx's Undispatched/DispatchedCoroutine
+machinery itself — next step per the prior entry: dex-disassemble
+withContext and audit how the interpreter handles its resume, or build the
+isolated repro harness first (much cheaper): a dex suspend fun that enters
+withContext(added element), suspends, and is resumed — checking whether the
+state machine object is reused or re-constructed.
