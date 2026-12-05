@@ -2857,8 +2857,16 @@ pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, frame: u32, win_w: i32,
         // framework-package parents as non-dex so the child becomes a
         // driven subtree root.
         let parent_desc = vm.dex_view(info.parent).map(|p| p.desc.clone());
+        // A dex parent only counts as a layout driver when its own
+        // traversal demonstrably runs — evidenced by having a frame.
+        // Frameless dex parents (drawer/coordinator chains whose own
+        // measure never completed) leave every child permanently
+        // unlaid-out otherwise: the child is skipped here as "the
+        // parent will drive it" while the parent never does.
+        let parent_has_frame = vm.dex_view(info.parent).and_then(|p| p.frame).is_some();
         let parent_is_dex = depth != 0
             && info.parent != 0
+            && parent_has_frame
             && vm.is_dex_view(info.parent)
             && !parent_desc
                 .as_deref()
