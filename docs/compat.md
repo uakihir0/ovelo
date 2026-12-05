@@ -7722,3 +7722,20 @@ cont.176 (named_chain_cache, super/assignable desc caches) are
 lower-frequency and deprioritized; the interpreter stepping machinery
 itself now dominates all profiles, which is the AOT program's
 territory (cont.173).
+
+## cont.181 — Material Files post-memoization pixel baseline; raw-template subtitle confirmed as the known staleness leaf
+
+4-app canonical sweep completion for the memoization unit: MF booted
+and captured at t=90s renders its shell (Files title, volume row,
+empty-state body, FAB) with md5 a195e3ec1c60c88e8929b1e6e62ee941. The
+visible `%,d folders, %,d file` raw template is the KNOWN
+binding-update staleness leaf (docs entry 2026-12-04: the formatter
+itself is proven correct in the live app via OVELO_FMTDBG; the
+formatted value never reaches the view because the binding update does
+not propagate — an instance of the frozen recomposition leaf), not a
+regression from the performance work. The MF listing leaf stays frozen
+per the standing directive. Net canonical state post-memoization: K-9
+52573374 exact, sudoku 3e5505db exact, tasks.org rendering-correct
+(data-dependent md5, cont.179), MF shell rendering-correct with the
+documented staleness cosmetic. No pixel regressions attributable to
+the memoization or the zero-alloc cache anywhere in the sweep.
