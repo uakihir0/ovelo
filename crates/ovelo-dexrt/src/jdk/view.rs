@@ -10794,15 +10794,17 @@ fn text_input_measure_fixup_w(vm: &mut Vm, this: u32) {
     // collapsed to padding-only, because an empty edit field's intrinsic
     // width is legitimately content-driven only when the hint measures —
     // a collapse narrower than the hint is always the circular artifact.
-    if at_most && cur < offer {
-        let fill = lp_w == -1;
-        let collapsed = lp_w <= -1 || lp_w == -2;
-        if fill || (collapsed && cur <= 24) {
-            if crate::dbg_flag("OVELO_MEASDBG") {
-                eprintln!("[measdbg] textinput width floor h{this} {cur} -> {offer} lp_w={lp_w}");
-            }
-            pseudo_set(vm, this, P_MEAS_W, V::I32(offer));
+    // lp_w provenance does not matter: constraint chains use 0dp (reads
+    // as 0), match_parent reads miss several LP types, and wrap_content
+    // is only legitimately narrow when the content measures — a
+    // padding-only result (<=24px) under a wider AT_MOST offer is always
+    // the circular-collapse artifact.
+    let _ = lp_w;
+    if at_most && cur < offer && cur <= 24 {
+        if crate::dbg_flag("OVELO_MEASDBG") {
+            eprintln!("[measdbg] textinput width floor h{this} {cur} -> {offer} lp_w={lp_w}");
         }
+        pseudo_set(vm, this, P_MEAS_W, V::I32(offer));
     }
 }
 
