@@ -528,6 +528,21 @@ fn context_attribution_tag(vm: &Vm, mut h: u32) -> Option<V> {
 
 const P_CONTEXT_RESOURCES: u32 = u32::MAX - 1201;
 const P_RESOURCES_ASSETS: u32 = u32::MAX - 1202;
+const P_RESOURCES_DISPLAY_METRICS: u32 = u32::MAX - 1203;
+const P_RESOURCES_CONFIGURATION: u32 = u32::MAX - 1204;
+
+fn resources_cached(vm: &Vm, resources: u32, key: u32) -> Option<V> {
+    if resources == 0 {
+        return None;
+    }
+    pseudo_get(vm, resources, key).filter(|v| matches!(v, V::Ref(h) if *h != 0))
+}
+
+fn resources_cache(vm: &mut Vm, resources: u32, key: u32, value: V) {
+    if resources != 0 && matches!(value, V::Ref(h) if h != 0) {
+        pseudo_set(vm, resources, key, value);
+    }
+}
 
 fn context_resource_owner(vm: &Vm, mut h: u32) -> u32 {
     for _ in 0..8 {
@@ -14309,12 +14324,27 @@ fn resources_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
                     None => V::Ref(0),
                 }))
             }
-            "getDisplayMetrics" => Some(Some(host(
-                vm,
-                "Landroid/util/DisplayMetrics;",
-                HostState::Empty,
-            ))),
+            "getDisplayMetrics" => {
+                let res = match args.first() {
+                    Some(V::Ref(h)) if *h != 0 => *h,
+                    _ => 0,
+                };
+                if let Some(cached) = resources_cached(vm, res, P_RESOURCES_DISPLAY_METRICS) {
+                    Some(Some(cached))
+                } else {
+                    let metrics = host(vm, "Landroid/util/DisplayMetrics;", HostState::Empty);
+                    resources_cache(vm, res, P_RESOURCES_DISPLAY_METRICS, metrics);
+                    Some(Some(metrics))
+                }
+            }
             "getConfiguration" => {
+                let res = match args.first() {
+                    Some(V::Ref(h)) if *h != 0 => *h,
+                    _ => 0,
+                };
+                if let Some(cached) = resources_cached(vm, res, P_RESOURCES_CONFIGURATION) {
+                    return Ok(Some(Some(cached)));
+                }
                 let h = host(vm, "Landroid/content/res/Configuration;", HostState::Empty);
                 if let V::Ref(hh) = h {
                     // `uiMode` night bit: apps gate text/icon colors on
@@ -14356,6 +14386,7 @@ fn resources_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
                     }
                     pseudo_set(vm, hh, P_DATA, locale);
                 }
+                resources_cache(vm, res, P_RESOURCES_CONFIGURATION, h);
                 Some(Some(h))
             }
             "getAssets" => {
@@ -19469,6 +19500,56 @@ mod host_field_tests {
         .flatten()
         .expect("explicit constructor assets");
         assert_eq!(explicit_out, V::Ref(explicit_assets));
+    }
+
+    #[test]
+    fn resources_metrics_and_configuration_are_stable_per_resources_object() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ltest/T;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let resources = vm.alloc_host("Landroid/content/res/Resources;", HostState::Empty);
+        let object_call = |vm: &mut Vm, name: &str| {
+            crate::jdk::call(
+                vm,
+                "Landroid/content/res/Resources;",
+                name,
+                "",
+                &[V::Ref(resources)],
+            )
+            .ok()
+            .flatten()
+            .flatten()
+            .expect("resources object")
+        };
+        assert_eq!(
+            object_call(&mut vm, "getDisplayMetrics"),
+            object_call(&mut vm, "getDisplayMetrics")
+        );
+        assert_eq!(
+            object_call(&mut vm, "getConfiguration"),
+            object_call(&mut vm, "getConfiguration")
+        );
+
+        let other = vm.alloc_host("Landroid/content/res/Resources;", HostState::Empty);
+        let other_metrics = crate::jdk::call(
+            &mut vm,
+            "Landroid/content/res/Resources;",
+            "getDisplayMetrics",
+            "",
+            &[V::Ref(other)],
+        )
+        .ok()
+        .flatten()
+        .flatten()
+        .expect("other metrics");
+        assert_ne!(other_metrics, object_call(&mut vm, "getDisplayMetrics"));
     }
 
     #[test]
