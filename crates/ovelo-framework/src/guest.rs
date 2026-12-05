@@ -203,7 +203,7 @@ impl Drawable for SharedView {
             d.set(n);
             n
         });
-        if dbg && (d == 100 || d == 300 || d == 1000 || d % 2000 == 0) {
+        if dbg && (d == 100 || d == 300 || d == 1000 || d.is_multiple_of(2000)) {
             eprintln!("[ddepth] SharedView draw depth {d}");
         }
         self.0.borrow_mut().draw(c);
