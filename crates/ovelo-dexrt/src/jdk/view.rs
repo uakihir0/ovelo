@@ -6277,7 +6277,11 @@ pub(crate) fn call(
                 // AOSP apps are contractually bound by the same clamp;
                 // their inputs on real devices simply never produce the
                 // garbage this emulation's ordering can.
+                let interventions_off = std::env::var_os("OVELO_NO_MEAS_FIXUP").is_some();
                 for (pseudo, arg) in [(P_MEAS_W, args.get(1)), (P_MEAS_H, args.get(2))] {
+                    if interventions_off {
+                        break;
+                    }
                     let spec = i32v(arg.copied().unwrap_or(V::I32(0)));
                     let mode = spec as u32 & 0xC000_0000;
                     let offer = spec & 0x3FFF_FFFF;
