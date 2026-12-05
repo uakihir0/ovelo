@@ -2851,3 +2851,47 @@ CoroutineDispatcher.interceptContinuation executes (mtrace it), and
 whether DispatchedContinuation.resumeWith ever runs — if interception
 happens dex-side but resumeWith never fires, the breakage is in the
 enqueue→drain→continue chain for dex dispatchers, not the host shim.
+
+## Row-query anatomy refined: everything works except the flow's query invocation (Dec 5 cont. 13)
+
+Extensive mtrace anatomy of a full run:
+- DB layer is FULLY functional: 231 rawQueryWithFactory through the host
+  support path, Cursor.getLong 2049 / getString 324 / moveToNext 320 —
+  but ALL of it is WorkManager tables (workspec 33 columns explains the
+  getLong volume). The support path never sees a single tasks-table
+  query (DBDBG `[db] query` covers it — zero `FROM tasks` non-count).
+- sqldbg line 1551 only logs the INSERT arm — rawQuery is silent by
+  design gap; `[db] query rows=` under DBDBG is the support-path signal.
+- tasks.db in the sandbox is a LEGACY opentasks-provider schema
+  (Alarms/Categories) — unrelated red herring, not the Room database.
+- kotlinx machinery is alive: 894 DispatchedContinuation inits (the
+  interceptContinuation dex path works — CoroutineDispatcher.
+  interceptContinuation itself is R8-inlined, hence zero entries),
+  BaseContinuationImpl.resumeWith 939, releaseIntercepted 860.
+- ChannelFlow pipeline active end-to-end: produceImpl/collectTo/
+  TransformLatest (flatMapLatest) all fire.
+- createFlow churn is NOT steady-state: two discrete bursts (t0-2: 458,
+  t6-7: 140) then silence — boot noise, not a restart loop. MAINPIN has
+  no effect on it. The crash-churn theory is dead.
+- ViewModels are created exactly once each — no viewmodel churn.
+- The count/row query lambdas are one R8-merged class
+  (TaskDao_Impl$countRaw$2, dispatched by the `$r8$classId` byte):
+  36 init / 18 create / 18 invokeSuspend, but only 2-4 count SQLs ever
+  prepare. invokeSuspend of the merged class provably runs more often
+  than count can explain — so either (a) row-lambda invocations enter
+  and die before/at the packed-switch (byte-field misread sending them
+  down the wrong branch or a dead target), or (b) they run the correct
+  branch but the branch diverges before `SQLiteConnection.prepare`.
+  Disassembly of the row branch: throwOnFailure → prepare($_sql) →
+  bind via RoomRawQuery lambda → columnIndexOf reads — no suspension
+  points inside: if entered correctly, prepare MUST fire. It never does.
+- SHARPEST NEXT EXPERIMENT: instrument the VM's iput-byte/iget-byte and
+  packed-switch resolution for the $r8$classId byte — log which classId
+  values the merged countRaw$2 instances carry and which switch target
+  invokeSuspend actually jumps to. If classId=1 instances exist but the
+  row branch never prepares, the packed-switch/byte semantics are broken
+  in the VM — which would ALSO explain why recomposition lambdas and
+  other R8-merged state machines across ALL apps misbehave — a much
+  bigger blast radius than the db layer. A synthetic dex regression test
+  (two merged lambdas dispatched by byte classId, assert both branches
+  reach) can pin it without the app.
