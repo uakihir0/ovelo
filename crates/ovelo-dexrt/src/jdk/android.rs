@@ -10172,6 +10172,52 @@ fn job_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
             }
             Some(Some(V::I32(1)))
         }
+        ("Landroid/app/job/JobScheduler;", "enqueue") => {
+            // enqueue(jobInfo, workItem) — schedule with initial work,
+            // the androidx JobIntentService path on API 26+. Missing
+            // entirely, every enqueueWork-ed service (sync engines,
+            // media scanners, puzzle generators) silently never ran.
+            // Semantics: schedule the job exactly like schedule() and
+            // FIFO-queue the work item's intent under the service key
+            // so onStartJob -> dequeueWork hands it back.
+            if let (V::Ref(jh), Some(V::Ref(ch))) = (
+                args.get(1).copied().unwrap_or(V::Ref(0)),
+                pseudo_get_optional_job_component(vm, args),
+            ) {
+                if jh != 0 && ch != 0 {
+                    let id = pseudo_get(vm, jh, P_FLAGS).unwrap_or(V::I32(0));
+                    let keep: Vec<_> = vm
+                        .pending_jobs
+                        .iter()
+                        .filter(|(pj, _, _)| {
+                            pseudo_get(vm, *pj, P_FLAGS).unwrap_or(V::I32(0)) != id
+                        })
+                        .copied()
+                        .collect();
+                    vm.pending_jobs = keep;
+                    let latency = pseudo_get(vm, jh, P_META).map(i64v).unwrap_or(0);
+                    if crate::dbg_flag("OVELO_JOBDBG") {
+                        eprintln!("[job] enqueue id={id:?} latency={latency}");
+                    }
+                    vm.pending_jobs.push((jh, ch, now_ms() + latency.max(0)));
+                    if let Some(desc) = job_service_desc(vm, ch) {
+                        let work = args.get(2).copied().unwrap_or(V::Ref(0));
+                        let intent = match work {
+                            V::Ref(wh) if wh != 0 => {
+                                pseudo_get(vm, wh, P_DATA).unwrap_or(V::Ref(0))
+                            }
+                            _ => V::Ref(0),
+                        };
+                        if let V::Ref(ih) = intent {
+                            if ih != 0 {
+                                vm.job_work.entry(desc).or_default().push_back(ih);
+                            }
+                        }
+                    }
+                }
+            }
+            Some(Some(V::I32(1)))
+        }
         ("Landroid/app/job/JobScheduler;", "cancel") => {
             let id = i32v(args.get(1).copied().unwrap_or(V::I32(0)));
             let jobs = std::mem::take(&mut vm.pending_jobs);
@@ -10251,6 +10297,16 @@ fn job_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
             }
         }
         ("Landroid/app/job/JobParameters;", "completeWork") => Some(None),
+        ("Landroid/app/job/JobWorkItem;", "<init>") => {
+            // new JobWorkItem(intent) — the intent must survive into
+            // getIntent; framework construction otherwise dropped it.
+            if let Some(V::Ref(h)) = args.first().copied() {
+                if h != 0 {
+                    pseudo_set(vm, h, P_DATA, args.get(1).copied().unwrap_or(V::Ref(0)));
+                }
+            }
+            Some(None)
+        }
         ("Landroid/app/job/JobWorkItem;", "getIntent") => Some(Some(match args.first().copied() {
             Some(V::Ref(h)) if h != 0 => pseudo_get(vm, h, P_DATA).unwrap_or(V::Ref(0)),
             _ => V::Ref(0),
@@ -10283,8 +10339,14 @@ pub(crate) fn drain_jobs(vm: &mut Vm) {
             continue;
         }
         let Some(desc) = job_service_desc(vm, ch) else {
+            if crate::dbg_flag("OVELO_JOBDBG") {
+                eprintln!("[job] drain: no service desc for component");
+            }
             continue;
         };
+        if crate::dbg_flag("OVELO_JOBDBG") {
+            eprintln!("[job] drain: dispatching {desc}");
+        }
         // A job may reschedule itself with zero latency (Tasks.org's
         // RepeatingWorker does this when its next-refresh computation
         // goes wrong). AOSP JobScheduler batches such work through the
@@ -10305,6 +10367,9 @@ pub(crate) fn drain_jobs(vm: &mut Vm) {
             Some(&h) => h,
             None => {
                 let Ok(h) = vm.instantiate(&desc) else {
+                    if crate::dbg_flag("OVELO_JOBDBG") {
+                        eprintln!("[job] drain: instantiate failed for {desc}");
+                    }
                     continue;
                 };
                 let _ = vm.call_virtual(h, "onCreate", &[]);
@@ -11740,11 +11805,17 @@ fn context_call(
             let file = host(vm, "Ljava/io/File;", HostState::Path(logical));
             Some(Some(arr(vm, "Ljava/io/File;", vec![file])))
         }
-        "getDir" => Some(Some(host(
-            vm,
-            "Ljava/io/File;",
-            HostState::Path("/data/local/ovelo/dir".into()),
-        ))),
+        "getDir" => {
+            // AOSP: getDir(name, mode) -> <files>/app_<name>, created
+            // eagerly. The hardcoded "/data/local/ovelo/dir" ignored the
+            // name (every caller collided on one path) and never created
+            // the directory — children writes failed outright, which is
+            // why PF Sudoku's generated level files never landed.
+            let dname = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+            let logical = format!("/data/local/ovelo/app_{dname}");
+            let _ = std::fs::create_dir_all(io::fspath(vm, &logical));
+            Some(Some(host(vm, "Ljava/io/File;", HostState::Path(logical))))
+        }
         "fileList" | "databaseList" => Some(Some(arr(vm, STRING, vec![]))),
         "openFileInput" => Some(Some(host(
             vm,
