@@ -3209,6 +3209,19 @@ fn mutate_array_adapter(vm: &mut Vm, adapter: u32, add: Option<Vec<V>>, clear: b
     adapter_notify_views(vm, adapter);
 }
 
+fn new_window_attributes(vm: &mut Vm) -> V {
+    let attrs = host(
+        vm,
+        "Landroid/view/WindowManager$LayoutParams;",
+        HostState::Empty,
+    );
+    if let V::Ref(h) = attrs {
+        pseudo_set(vm, h, P_LP_WIDTH, V::I32(-1));
+        pseudo_set(vm, h, P_LP_HEIGHT, V::I32(-1));
+    }
+    attrs
+}
+
 pub(crate) fn call(
     vm: &mut Vm,
     class: &str,
@@ -7631,26 +7644,14 @@ pub(crate) fn call(
         "getAttributes" => {
             let attrs = pseudo_get(vm, this, P_WINDOW_ATTRS)
                 .filter(|v| matches!(v, V::Ref(h) if *h != 0))
-                .unwrap_or_else(|| {
-                    host(
-                        vm,
-                        "Landroid/view/WindowManager$LayoutParams;",
-                        HostState::Empty,
-                    )
-                });
+                .unwrap_or_else(|| new_window_attributes(vm));
             pseudo_set(vm, this, P_WINDOW_ATTRS, attrs);
             Some(Some(attrs))
         }
         "setAttributes" => {
             let attrs = pseudo_get(vm, this, P_WINDOW_ATTRS)
                 .filter(|v| matches!(v, V::Ref(h) if *h != 0))
-                .unwrap_or_else(|| {
-                    host(
-                        vm,
-                        "Landroid/view/WindowManager$LayoutParams;",
-                        HostState::Empty,
-                    )
-                });
+                .unwrap_or_else(|| new_window_attributes(vm));
             if let (V::Ref(dst), Some(V::Ref(src))) = (attrs, args.get(1).copied()) {
                 if src != 0 && src != dst {
                     let copied = match vm.heap.get(src) {
@@ -21204,6 +21205,8 @@ mod tests {
         let V::Ref(attrs) = first else {
             panic!("attributes are not an object")
         };
+        assert_eq!(pseudo_get(&vm, attrs, P_LP_WIDTH), Some(V::I32(-1)));
+        assert_eq!(pseudo_get(&vm, attrs, P_LP_HEIGHT), Some(V::I32(-1)));
         let replacement = vm.alloc_host(
             "Landroid/view/WindowManager$LayoutParams;",
             HostState::Empty,
