@@ -4261,7 +4261,14 @@ impl Vm {
             // withFrameNanos can only resume on a frame pulse; without
             // this the post-boot navigation transition never progresses
             // and interop content stays frozen at zero size (cont.88).
-            if due_cbs.is_empty() {
+            // NOTE: the dead-chain re-arm (cont.88-90) was reverted —
+            // multi-run evidence showed it never usefully fires (at chain
+            // death every posted callback is already consumed) and the
+            // continuous pulses starve real work in other apps. See
+            // compat.md cont.90-91 for the full evidence chain.
+            if due_cbs.is_empty()
+                && std::env::var_os("OVELO_REARM").is_some()
+            {
                 self.rearm_dead_frame_chain(now);
             }
             if dbg && !due_cbs.is_empty() {

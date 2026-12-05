@@ -5047,3 +5047,20 @@ probe: verify K-9 animations actually complete with mtrace (animateTo
 followed by completion) — if K-9 animations DON'T complete either yet
 navigation visually lands, then navigation completion doesn't require
 animation completion and tasks.org's failure is elsewhere entirely.
+
+## cont.96 — K-9 blank-screen regression sighting; unified disease suspected
+
+K-9 boots blank pink (window background renders, compose content missing)
+in 2/2 runs post-rearm-commit — stall point consistent (log ends at
+ProfileInstaller, 660 bytes — but note a healthy silent boot may look
+identical; the evidence is rendering-only). Re-arm disabled via
+OVELO_REARM gate (default off — the mechanism was refuted in cont.90 and
+its continuous pulses are a hazard) — blank persists, so the re-arm is
+NOT the cause. Suspects: (a) the always-active ring GC-rooting (also
+committed), (b) pre-existing variance — K-9's interactivity was verified
+many commits ago and the unified coroutine-resumption disease (cont.93)
+may have independently worsened, (c) K-9 content suffers the SAME disease
+as tasks.org's edit screen — compose content coroutines never resuming.
+PRIORITY: this is now the central bug of the runtime — one mechanism
+explains every open compose symptom. K-9 regression bisect: test whether
+removing the ring GC-rooting restores K-9 rendering.
