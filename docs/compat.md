@@ -6625,3 +6625,37 @@ transition's animation-driven layout never receives its post-animation
 final measure, or the incoming-spec chain degenerates through the
 compose-view host the same way the interop chain did, but one level
 higher (the ComposeView itself measured by the decor).
+
+## cont.150 — K-9 post-nav: all re-drives already default-on; measure IS driven; synthesis points at the transition lifecycle
+
+Follow-up measurements on the blank-screen leaf:
+
+1. `measureAndLayout` executes continuously post-nav (63 calls in the
+   tap window, including the tail of the run) — the compose-side
+   measure pass is driven; the leaf is not measure scheduling.
+2. All re-drive mechanisms (COMPOSE_REDRIVE, INTEROP_REDRIVE) are
+   default-on already; nothing changes. The ops stream post-nav MIXES
+   welcome and destination content ("K-9 Mail" + "Add Account" in one
+   capture) — the signature of a compose-navigation TRANSITION that
+   never completes: both destinations stay composed, the outgoing one
+   never exits, and the container measures at 1x1 because the
+   transition never reaches its settled state. This is the cont.278
+   family (SeekableTransitionState progression) resurfacing in the
+   one-ComposeView nav-host shape, where the tasks.org interop fixes
+   structurally cannot apply — there is no viewinterop chain here at
+   all, the navigation happens inside a single compose tree.
+3. Frame-clock starvation is excluded (cont.148): the clock ticks.
+   What a compose nav transition needs beyond the clock is the
+   animation/lifecycle progression — the transition target state must
+   be reached for the outgoing content to be disposed and the incoming
+   one to take the full measure.
+
+Next unit (scoped): trace what the transition animation awaits
+post-boot — instrument SeekableTransitionState/TransitionState
+progression (MXTRACE on `SeekableTransitionState` and the
+`animateTo`/`snapTo` paths) across the tap boundary. If progression
+never starts, the leaf is the animation suspension resumption; if it
+progresses but never completes, compare the completion condition
+against the frame-time source (the choreographer frame-time nanos may
+never advance on this VM, freezing time-based animation progression —
+check whether `getFrameTime`/frame-time nanos is a static value).
