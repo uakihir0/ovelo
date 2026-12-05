@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::value::{HostState, V};
+use crate::E;
 
 const DATE_DESC: &str = "Ljava/util/Date;";
 const CAL_DESC: &str = "Ljava/util/Calendar;";
@@ -2814,4 +2815,95 @@ fn iana_zone_ids() -> &'static Vec<String> {
         out.sort();
         out
     })
+}
+
+/// Lenient ISO-8601 local-date-time parse: `yyyy-MM-ddTHH:mm:ss` with
+/// optional fractional seconds and a trailing offset/`Z` (dropped —
+/// the desugared Wikipedia serializer treats all timestamps as UTC
+/// instants rendered in the local zone anyway). Returns
+/// (year, month, day, hour, minute, second, nano).
+fn parse_iso_ldt(t: &str) -> Option<(i64, i64, i64, i64, i64, i64, i64)> {
+    let t = t.trim();
+    let split = t.find(|c| c == 'T' || c == ' ')?;
+    let (date, time) = t.split_at(split);
+    let time = &time[1..];
+    let mut dp = date.split('-');
+    let (y, mo, d) = (
+        dp.next()?.parse().ok()?,
+        dp.next()?.parse().ok()?,
+        dp.next()?.parse().ok()?,
+    );
+    // Strip a trailing zone designator: Z, +hh:mm, -hh:mm, +hhmm.
+    let mut time = time;
+    if let Some(z) = time.strip_suffix('Z') {
+        time = z;
+    } else if let Some(pos) = time[1..].find(|c| c == '+' || c == '-').map(|i| i + 1) {
+        time = &time[..pos];
+    }
+    let (hms, nano) = match time.split_once('.') {
+        Some((h, f)) => {
+            let digits: String = f.chars().take(9).filter(|c| c.is_ascii_digit()).collect();
+            let frac = format!("{:0<9}", digits);
+            (h, frac.parse().unwrap_or(0))
+        }
+        None => (time, 0),
+    };
+    let mut tp = hms.split(':');
+    let (hh, mm, ss) = (
+        tp.next().and_then(|v| v.parse().ok()).unwrap_or(0),
+        tp.next().and_then(|v| v.parse().ok()).unwrap_or(0),
+        tp.next().and_then(|v| v.parse().ok()).unwrap_or(0),
+    );
+    Some((y, mo, d, hh, mm, ss, nano))
+}
+
+/// Host overrides for desugared `j$/time` entry points whose dex
+/// implementation depends on JDK internals we do not emulate
+/// (text/regex engine details of the formatter parse path). The parse
+/// itself is host-side ISO; the result object is still built through
+/// the dex `of` factory so downstream dex logic sees a real instance.
+pub(crate) fn register(vm: &mut Vm) {
+    for proto in [
+        "(Ljava/lang/CharSequence;)Lj$/time/LocalDateTime;",
+        "(Ljava/lang/CharSequence;Lj$/time/format/DateTimeFormatter;)Lj$/time/LocalDateTime;",
+    ] {
+        let _ = vm.register_host(
+            "Lj$/time/LocalDateTime;",
+            "parse",
+            proto,
+            std::rc::Rc::new(std::cell::RefCell::new(|vm: &mut Vm, a: &[V]| {
+                let text = cs_text_arg(vm, a.first().copied().unwrap_or(V::Ref(0)));
+                let Some((y, mo, d, hh, mm, ss, nano)) = parse_iso_ldt(&text) else {
+                    match vm.throw_builtin(
+                        "Lj$/time/format/DateTimeParseException;",
+                        &format!("Text '{text}' could not be parsed"),
+                    ) {
+                        E::Throw(t) => {
+                            vm.host_throw = Some(t);
+                            return Ok(None);
+                        }
+                        E::Vm(e) => return Err(e),
+                    }
+                };
+                let r = vm
+                    .call_static_named(
+                        "Lj$/time/LocalDateTime;",
+                        "of",
+                        vec![
+                            V::I32(y as i32),
+                            V::I32(mo as i32),
+                            V::I32(d as i32),
+                            V::I32(hh as i32),
+                            V::I32(mm as i32),
+                            V::I32(ss as i32),
+                            V::I32(nano as i32),
+                        ],
+                    )
+                    .ok()
+                    .flatten()
+                    .unwrap_or(V::Ref(0));
+                Ok(Some(r))
+            })),
+        );
+    }
 }

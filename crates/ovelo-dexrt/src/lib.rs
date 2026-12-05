@@ -2408,6 +2408,7 @@ impl Vm {
     /// byte-at-a-time JSON scanner loops out of the interpreter.
     pub fn register_library_fastpaths(&mut self) {
         jdk::kser::register(self);
+        let _ = jdk::time::register(self);
     }
 
     /// Intern a string value — for host code and probes that need to
