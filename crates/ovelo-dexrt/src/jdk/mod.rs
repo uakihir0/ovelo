@@ -2533,6 +2533,11 @@ pub(crate) fn call(
     // security manager, but the wrapped classloading/crypto/IO must
     // still execute. A stubbed null here silently drops whatever the
     // action was meant to produce.
+    if class == "Ljava/security/AccessController;" && name == "checkPermission" {
+        // Android retired SecurityManager; AccessController is retained only
+        // for source compatibility and its permission check is a no-op.
+        return Ok(Some(None));
+    }
     if (class == "Ljava/security/AccessController;" || class == "Ljavax/security/auth/Subject;")
         && name == "doPrivileged"
     {

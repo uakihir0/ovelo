@@ -4678,6 +4678,10 @@ pub(crate) fn call(
             }
             "getStatus" => Some(Some(V::Ref(0))),
             "get" => Some(Some(V::Ref(0))),
+            // AsyncTask's lifecycle callbacks are empty extension points in
+            // the platform base class; direct super calls and un-overridden
+            // virtual dispatch must be handled no-ops rather than stubs.
+            "onPreExecute" | "onPostExecute" => Some(None),
             _ => None,
         }
     } else if class.ends_with("ParcelFileDescriptor;")
@@ -13200,6 +13204,24 @@ fn item_info_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
             }
         }
         "getLongVersionCode" => Some(Some(pseudo_get(vm, h, P_FLAGS).unwrap_or(V::I64(1)))),
+        "isResourceOverlay" => {
+            const PRIVATE_FLAG_IS_RESOURCE_OVERLAY: i32 = 1 << 28;
+            let key = vm
+                .field_index_of("Landroid/content/pm/ApplicationInfo;", "privateFlags")
+                .map(|g| vm.canon_field(g));
+            let flags = key
+                .and_then(|k| match vm.heap.get(h) {
+                    Some(Obj::Host { fields, .. } | Obj::Instance { fields, .. }) => {
+                        fields.get(&k).copied()
+                    }
+                    _ => None,
+                })
+                .map(i32v)
+                .unwrap_or(0);
+            Some(Some(V::I32(
+                ((flags & PRIVATE_FLAG_IS_RESOURCE_OVERLAY) != 0) as i32,
+            )))
+        }
         _ => None,
     })
 }
@@ -18971,7 +18993,7 @@ fn fragment_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
         }
         "onStart" | "onResume" | "onPause" | "onStop" | "onDestroy" | "onDestroyView"
         | "onDetach" | "onViewCreated" | "onActivityCreated" | "onCreate"
-        | "onViewStateRestored" | "onSaveInstanceState" => Some(None),
+        | "onViewStateRestored" | "onSaveInstanceState" | "onPrepareOptionsMenu" => Some(None),
         // DialogFragment.show(fm, tag): AOSP builds a transaction adding
         // the fragment and commits it — the dialog itself is created in
         // the fragment's lifecycle (`onCreateDialog`) when the
@@ -20780,6 +20802,116 @@ mod host_field_tests {
         match call(&mut vm, "hasCategory", &[miss2]) {
             Ok(Some(Some(V::I32(0)))) => {}
             _ => panic!("hasCategory must reject an unregistered category"),
+        }
+    }
+
+    #[test]
+    fn platform_noop_and_flag_methods_match_android_contracts() {
+        let (bytes, _ix) = build(&[
+            C {
+                ext: false,
+                class: "Landroid/content/pm/ApplicationInfo;",
+                sup: None,
+                ifaces: &[],
+                sfields: &[],
+                ifields: &[("I", "privateFlags")],
+                methods: vec![],
+            },
+            C {
+                ext: false,
+                class: "Landroid/os/AsyncTask;",
+                sup: None,
+                ifaces: &[],
+                sfields: &[],
+                ifields: &[],
+                methods: vec![],
+            },
+            C {
+                ext: false,
+                class: "Landroid/app/ListFragment;",
+                sup: None,
+                ifaces: &[],
+                sfields: &[],
+                ifields: &[],
+                methods: vec![],
+            },
+        ]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+
+        let ai = host(
+            &mut vm,
+            "Landroid/content/pm/ApplicationInfo;",
+            crate::value::HostState::Empty,
+        );
+        let ai_h = match ai {
+            V::Ref(h) => h,
+            _ => panic!("ApplicationInfo ref"),
+        };
+        let overlay = |vm: &mut crate::Vm| {
+            crate::jdk::call(
+                vm,
+                "Landroid/content/pm/ApplicationInfo;",
+                "isResourceOverlay",
+                "()Z",
+                &[V::Ref(ai_h)],
+            )
+        };
+        match overlay(&mut vm) {
+            Ok(Some(Some(V::I32(0)))) => {}
+            _ => panic!("normal applications are not resource overlays"),
+        }
+        named_field_write(
+            &mut vm,
+            ai_h,
+            "Landroid/content/pm/ApplicationInfo;",
+            "privateFlags",
+            V::I32(1 << 28),
+        );
+        match overlay(&mut vm) {
+            Ok(Some(Some(V::I32(1)))) => {}
+            _ => panic!("PRIVATE_FLAG_IS_RESOURCE_OVERLAY must be observed"),
+        }
+
+        let task = host(
+            &mut vm,
+            "Landroid/os/AsyncTask;",
+            crate::value::HostState::Empty,
+        );
+        for (name, args) in [
+            ("onPreExecute", vec![task]),
+            ("onPostExecute", vec![task, V::Ref(0)]),
+        ] {
+            match crate::jdk::call(&mut vm, "Landroid/os/AsyncTask;", name, "", &args) {
+                Ok(Some(None)) => {}
+                _ => panic!("AsyncTask {name} must be an empty base callback"),
+            }
+        }
+
+        let frag = host(
+            &mut vm,
+            "Landroid/app/ListFragment;",
+            crate::value::HostState::Empty,
+        );
+        match crate::jdk::call(
+            &mut vm,
+            "Landroid/app/ListFragment;",
+            "onPrepareOptionsMenu",
+            "",
+            &[frag, V::Ref(0)],
+        ) {
+            Ok(Some(None)) => {}
+            _ => panic!("Fragment onPrepareOptionsMenu must be an empty base callback"),
+        }
+
+        match crate::jdk::call(
+            &mut vm,
+            "Ljava/security/AccessController;",
+            "checkPermission",
+            "(Ljava/security/Permission;)V",
+            &[V::Ref(0)],
+        ) {
+            Ok(Some(None)) => {}
+            _ => panic!("Android AccessController.checkPermission must be a no-op"),
         }
     }
 
