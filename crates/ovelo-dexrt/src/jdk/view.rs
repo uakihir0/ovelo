@@ -19395,6 +19395,36 @@ mod tests {
 
 
     #[test]
+    fn set_visibility_idempotent_writes_do_not_invalidate() {
+        let mut vm = test_vm();
+        let h = bare_view(&mut vm);
+        pseudo_set(&mut vm, h, P_IS_VIEW, V::I32(1));
+        let call_vis = |vm: &mut Vm, vis: i32| {
+            call(
+                vm,
+                "Landroid/view/View;",
+                "setVisibility",
+                "(I)V",
+                &[V::Ref(h), V::I32(vis)],
+            )
+        };
+        // Initial write invalidates (state actually changes 0 -> 8).
+        assert!(matches!(call_vis(&mut vm, 8), Ok(Some(None))));
+        assert_eq!(pint(&vm, h, P_LAYOUT_REQ), 1);
+        // Re-asserting the same visibility must NOT re-invalidate.
+        pseudo_set(&mut vm, h, P_LAYOUT_REQ, V::I32(0));
+        assert!(matches!(call_vis(&mut vm, 8), Ok(Some(None))));
+        assert_eq!(
+            pint(&vm, h, P_LAYOUT_REQ),
+            0,
+            "unchanged visibility must not re-request layout"
+        );
+        // A real change invalidates again.
+        assert!(matches!(call_vis(&mut vm, 0), Ok(Some(None))));
+        assert_eq!(pint(&vm, h, P_LAYOUT_REQ), 1);
+    }
+
+    #[test]
     fn velocity_tracker_computes_real_velocity() {
         let mut vm = test_vm();
         let tracker = match call(
