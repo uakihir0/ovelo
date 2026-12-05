@@ -1796,6 +1796,15 @@ pub(crate) fn call(
                 )))
             }
             "restartInput" => {
+                // OVELO_RESTART_NOOP=1 — diagnostic counterfactual for the
+                // input write-path investigation (cont.275): the synchronous
+                // offer re-enters dex deep inside the caller's frame
+                // (updateState inside the IME edit consumer). If no-oping
+                // restores typing, the reentrancy is the root cause.
+                if crate::dbg_flag("OVELO_RESTART_NOOP") {
+                    eprintln!("[restartnoop] restartInput skipped");
+                    return Ok(Some(None));
+                }
                 let view = match args.get(1) {
                     Some(V::Ref(h)) => *h,
                     _ => 0,
