@@ -9700,3 +9700,17 @@ so the result is recorded as negative-inconclusive rather than a clean
 refutation. A traced re-run (MTRACE establishTextInputSession + keydbg)
 is the cheap follow-up. Harness lesson recorded: parallel ovelo instances
 silently race screencapture/input — always pkill before instrumented runs.
+
+## cont.263 — traced refocus run: establishTextInputSession fires only ONCE even with re-taps — but focus-change not proven, still inconclusive
+
+Traced re-run of the refocus script (MTRACE establish + scope init/forget
++ keydbg): exactly ONE establishTextInputSession for the whole run (line
+96), 16 keystrokes. Either the re-tap at (204,520) never moved focus
+(tap-target verification was not in the filter set — the defocus step is
+unproven) or focus moved and re-establishment genuinely failed to fire.
+The experiment needs a verified focus toggle (hit-verified tap on a second
+focusable field, or key tab navigation) to discriminate — recorded as the
+exact follow-up. Note K-9's setup form field layout: the email field sits
+at ~(204,457) input-corrected; whether a second focusable field exists at
+(204,520) in the rendered layout is unverified — the tap may have landed
+in dead space, which would explain the single establishment trivially.
