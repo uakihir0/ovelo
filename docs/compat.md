@@ -6250,3 +6250,30 @@ faint-title-text paint leaf — audit PaintState color/alpha for text ops
 in the edit-screen capture; (b) top-bar content absence — audit whether
 the top bar's icons/text record at all or are positioned outside the
 capture; (c) the central spinner intermittency.
+
+## cont.136 — setTextColor no-op bug fixed; title-faint leaf re-pinned upstream to theme resolution
+
+Found while auditing the host-mirror text paint path: `setTextColor`
+sat in the view-method no-op arm — runtime color writes were silently
+dropped even though the read side (`P_TCOLOR`) explicitly expects them.
+Fixed: the host arm now writes P_TCOLOR for both overloads (packed int
+and ColorStateList via `color_state_list_resting_color`) and bumps the
+invalidation sequence. 221/221 dexrt green.
+
+However the tasks.org edit-screen title EditText still reads
+tc=-14869728 (0xff1e1f20-ish — opaque dark gray) post-fix, pixels
+unchanged — meaning for this widget setTextColor either never fires or
+fires with the same dark value: the misresolution lives UPSTREAM in the
+theme attribute chain the constructor walks (obtainStyledAttributes on
+the widget defStyle/theme textColorPrimary), not in the host bridge.
+The dark color is correct for a LIGHT theme — consistent with the
+widget being inflated against a light-themed context while the compose
+scaffold around it is dark — i.e. the per-context theme overlay
+(AppCompat DayNight applyThemeOverlay or the material textfield's own
+context wrapper) is not applied or resolves against the wrong base
+theme. Next probe for this leaf: trace theme_id resolution for the
+edit-screen EditText's construction context vs the scaffold's, and
+whether `theme_color_apk(textColorPrimary=0x01010098)` answers dark for
+the correct dark theme id at all (if it does, the inflation context
+carries the wrong theme; if it doesn't, the theme table walk is broken
+for that attr).

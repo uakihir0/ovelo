@@ -7450,6 +7450,26 @@ pub(crate) fn call(
             pseudo_set(vm, this, P_FOCUSABLE_TOUCH, V::I32((v != 0) as i32));
             Some(None)
         }
+        // setTextColor carries the runtime color every text widget
+        // constructor/tint path ends up calling — dropping it (its
+        // former home in the no-op arm below) left host-mirror text at
+        // whatever the XML/theme fallback chain produced, e.g. dark
+        // gray title text on tasks.org's dark edit screen. Overloads:
+        // (I)V packs the ARGB directly; (ColorStateList)V resolves the
+        // resting-state color, matching what the read side expects.
+        "setTextColor" => {
+            let color = match args.get(1).copied().unwrap_or(V::I32(0)) {
+                V::I32(c) => Some(c),
+                V::Ref(h) if h != 0 => android::color_state_list_resting_color(vm, h)
+                    .map(|v| i32v(v)),
+                _ => None,
+            };
+            if let Some(c) = color {
+                pseudo_set(vm, this, P_TCOLOR, V::I32(c));
+                bump_invalid_seq(vm, this);
+            }
+            Some(None)
+        }
         "setElevation"
         | "setShowDividers"
         | "setTranslationZ"
@@ -7485,7 +7505,6 @@ pub(crate) fn call(
         | "setTransitionName"
         | "setImportantForAccessibility"
         | "setAccessibilityLiveRegion"
-        | "setTextColor"
         | "setTypeface"
         | "setInputType"
         | "setError"
