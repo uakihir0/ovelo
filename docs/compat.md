@@ -7957,3 +7957,115 @@ noted: the floating label overlaps the field outline region — a small
 layout-offset leaf in the outlined text field, unjudged and not
 blocking. Sudoku canonical re-verified exact post-formatter-fix
 (3e5505db02f6d0aa9e3719244031b39e).
+
+## cont.192 — tier-2 feasibility probe executed: hot misses are accessor-shaped and already fast-pathed; areEqual host fast path landed (-55% entries); tier-2 AOT dismissal confirmed with evidence
+
+The per-method miss-attribution probe (top-12 dump every 65536
+interpreted dispatches) measured on the K-9 focus workload. Findings:
+(1) the miss stream is dominated by tiny accessor bodies —
+SlotWriter.getCapacity/getSize/groupIndexToAddress,
+IntStack.push/pop, SnapshotIdSet.get — all of which need instance
+field or array access, confirming the cont.186 structural verdict:
+nothing in the hot stream is compilable under the integer whitelist,
+and compiling accessors is pointless while fields are HashMap-backed
+(the compiled iget would cost the same hash lookup). (2) CRITICAL
+measurement correction: most of these accessors are already
+fast-pathed inside exec by simple_getter_cache — the miss counter
+counts dispatches reaching exec, not full frames — so their true
+marginal cost is already small, further shrinking tier-2's upside.
+TIER-2 AOT (iget/iput compilation) is therefore DISMISSED with this
+evidence chain; the object-layout redesign that could unlock it is a
+standalone multi-session project whose payoff does not clear its
+blast radius (GC, allocation, every field access). (3) Opportunity
+the probe did reveal: Intrinsics.areEqual was the single hottest true
+miss (44,551/window) — a host fast path now resolves the null and
+identity cases without entering the interpreter (semantics exact for
+null; identity uses the reflexivity contract the runtime's universal
+equals fallback already relies on; anything needing a real equals
+dispatch falls through to the dex body). Post-fix measurement:
+areEqual misses 44,551 → 20,039 (-55%); K-9 canonical pixel EXACT
+(525733745ceb0fee9fc31a9949153b94) — semantics preserved on the real
+workload. dexrt 239/239 green. Escape hatch: OVELO_NO_AEQFAST.
+
+## cont.193 — fast-path program reaches its diminishing-returns floor: top-30 misses cover only 32.4% — the distribution is flat
+
+Fuller miss-attribution data (top-30 dump, K-9 focus workload, areEqual
+fast path active): the top 30 missed methods sum to 382,795 of
+1,179,648 interpreted dispatches — 32.4%. Below areEqual there is no
+dominant cluster: the distribution flattens into compose slot-table
+accessors (already getter-fast-pathed where simple), snapshot
+machinery internals (currentSnapshot, SnapshotIdSet.get,
+SnapshotKt.readable — correctness-critical thread/state semantics,
+not safe host-fastpath candidates), concurrent-map internals executing
+real logic, and scatter-map operations. Confirmed dead-ends with
+evidence: iget/iput AOT compilation (cont.186/192 — HashMap fields),
+safe host fast paths for the snapshot family (the machinery's
+thread-attribution semantics are exactly what must stay dex-correct —
+misattribution here is the class of bug the invalidation investigation
+just exonerated). The remaining flat 67% is the interpreter executing
+real compose logic — only broad-coverage compilation moves it, which
+is the object-layout-gated multi-session program. Coverage numbers
+stand at: native dispatch share 10.18% (cont.185) with areEqual
+entries additionally reduced 55% by the host fast path (cont.192) —
+the fast-path program is recorded as complete at its floor; further
+performance work is structural (object layout + broad AOT, or invoke
+marshalling) and multi-session by nature.
+
+## cont.194 — 4-app canonical sweep for the fast-path unit: all rendering correct
+
+Post-areEqual-fastpath verification across all four apps: K-9 welcome
+md5 EXACT (525733745ceb0fee9fc31a9949153b94, cont.192), sudoku md5
+EXACT (3e5505db02f6d0aa9e3719244031b39e, cont.191), tasks.org renders
+fully correctly (My Tasks, Write report row, sections, bottom nav, FAB
+— the data-dependent md5 caveat of cont.179 applies; the red circular
+artifact cosmetic leaf visible again, still unjudged), Material Files
+subtitle correctly formatted post-fix (cont.190). No pixel or
+rendering regression attributable to the areEqual fast path anywhere
+in the sweep. Deferred human-only items, restated with exactly what is
+needed: real mail-server account creation in K-9 (needs a working
+mail server account + credentials), FAB tap verification in tasks.org
+(frozen — needs the unpark/wake-variants redesign), MF listing
+interaction (frozen — same root), capacitor end-to-end (frozen),
+notification rendering (frozen — needs the notification channel
+implementation reviewed).
+
+## cont.195 — currentThreadId fast path landed: disassembly-proven exact, miss eliminated, canonical intact
+
+`Expect_jvmKt.currentThreadId()` was the hottest remaining safe
+fast-path candidate (16,488 interpreted dispatches per focus window).
+Its dex body disassembles (via the disasmq tool against the real K-9
+classes2.dex) to exactly `Thread.currentThread().getId()` —
+invoke-static + invoke-virtual + return-wide — and this runtime's
+`getId` is the constant 1 for every guest thread, so the dex
+computation provably yields I64(1). The host fast path returns that
+value without entering the interpreter: exact, not a semantic
+approximation (comment in situ ties it to the getId implementation —
+if getId ever grows per-thread ids, the fast path must grow with it).
+Verification: the method disappears entirely from the top-miss dump on
+the same workload; K-9 canonical pixel EXACT
+(525733745ceb0fee9fc31a9949153b94); dexrt 242/242 green. Combined
+fast-path yield this program: areEqual entries -55% (cont.192),
+currentThreadId entries -100%. Remaining top misses are the
+accessor/snapshot cluster documented in cont.193 — no further safe
+fast-path candidates: the floor stands.
+
+## cont.196 — honest end-to-end measurement of the fast-path program: dispatch churn reduced, frame steps essentially unchanged
+
+Before/after DRAINDBG measurement on the identical throttled K-9 focus
+workload (same script, same machine state class): mean frame cost
+489k steps (median 469k, 14 frames) versus the cont.168-era baseline
+of 400-700k — statistically indistinguishable. Interpretation, stated
+honestly: the areEqual and currentThreadId fast paths eliminated tens
+of thousands of interpreter dispatches per window, but those frames
+were individually tiny (tens of steps each), so their aggregate step
+share was small; the frame cost is dominated by the large recomposition
+executions (the flat distribution of cont.173/193), which no fast path
+touches. The fast-path program's real yield is reduced dispatch and
+cache pressure plus modest wall-time wins at the margin — it was never
+going to move the steps/frame number materially, and it did not. This
+closes the fast-path measurement arc: the evidence chain cont.173 →
+cont.192-196 is internally consistent — only broad compilation (the
+object-layout-gated multi-session program) can move frame cost. The
+fast-path work is recorded as a completed, measured, honestly-scoped
+unit: correctness-neutral (canonical exact), dispatch-churn-negative,
+frame-cost-neutral.
