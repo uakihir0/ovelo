@@ -1853,6 +1853,22 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
             // theme when XML/runtime didn't set one. Legacy themes can
             // override `android:textColor` directly; textColorPrimary is
             // the Material-era fallback.
+            .or_else(|| {
+                // Framework-era default the app's arsc can never
+                // package: legacy `Widget.Button` styles paint their
+                // label in `primary_text_light` (near-black — the AOSP
+                // name means "text for light backgrounds") over the
+                // light-gray 9-patch button. Without it, pre-Holo apps
+                // fall through to the dark-theme textColorPrimary and
+                // render white-on-light-gray (rpn/gridle washed-out
+                // contrast). Only fires when nothing else resolved,
+                // i.e. exactly the unstyled legacy population.
+                if vm.extends_named(&desc, "Button") {
+                    Some(0xde000000u32 as i32)
+                } else {
+                    None
+                }
+            })
             .or_else(|| crate::theme_color_apk(vm, 0x0101_0098).map(|c| c as i32))
             .or_else(|| crate::theme_color(vm, 0x0101_0036).map(|c| c as i32)),
     };
