@@ -896,7 +896,8 @@ pub(crate) fn call(
             "allowCoreThreadTimeOut"
             | "setCorePoolSize"
             | "setMaximumPoolSize"
-            | "setKeepAliveTime" => {
+            | "setKeepAliveTime"
+            | "purge" => {
                 // Pool tuning hints — the cooperative scheduler sizes itself.
                 Some(None)
             }

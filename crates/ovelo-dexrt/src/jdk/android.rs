@@ -1811,6 +1811,16 @@ pub(crate) fn call(
                 Some(Some(V::I32(active as i32)))
             }
             "isFullscreenMode" => Some(Some(V::I32(0))),
+            "getEnabledInputMethodList" | "getInputMethodList" => {
+                // No IMEs are installed in the guest model — empty rather
+                // than null, keyboards enumerate this at startup.
+                Some(Some(host(vm, "Ljava/util/ArrayList;", HostState::List(vec![]))))
+            }
+            "getEnabledInputMethodSubtypeList" => Some(Some(host(
+                vm,
+                "Ljava/util/ArrayList;",
+                HostState::List(vec![]),
+            ))),
             _ => None,
         }
     } else if class == "Landroid/view/inputmethod/EditorInfo;" {
@@ -3510,6 +3520,23 @@ pub(crate) fn call(
         view::popup_menu_call(vm, name, args)
     } else if class == "Landroid/widget/PopupWindow;" {
         view::popup_window_call(vm, name, args)
+    } else if class == "Landroid/view/ScaleGestureDetector;" {
+        // Host-driven gesture detection: configuration setters are
+        // absorbed, scale factor reads answer neutral.
+        match name {
+            "setQuickScaleEnabled" | "setStylusScaleEnabled" | "<init>" => Some(None),
+            "isInProgress" | "isQuickScaleEnabled" | "isStylusScaleEnabled" => {
+                Some(Some(V::I32(0)))
+            }
+            "getScaleFactor" => Some(Some(V::F32(1.0))),
+            "getFocusX" | "getFocusY" | "getCurrentSpan" | "getCurrentSpanX"
+            | "getCurrentSpanY" | "getPreviousSpan" | "getPreviousSpanX"
+            | "getPreviousSpanY" | "getTimeDelta" | "getEventTime" => {
+                Some(Some(V::F32(0.0)))
+            }
+            "onTouchEvent" => Some(Some(V::I32(0))),
+            _ => None,
+        }
     } else if class == "Landroid/content/pm/PackageManager;" || class.ends_with("PackageManager;") {
         pm_call(vm, name, args)?
     } else if class == "Landroid/content/pm/LauncherApps;" {
@@ -14200,6 +14227,10 @@ fn item_info_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
         return Ok(None);
     };
     Ok(match name {
+        // IME/service XML metadata: parsing service-declared resources
+        // is out of scope; null is the contract-correct answer for
+        // components without a metadata resource, and callers probe it.
+        "loadXmlMetaData" => Some(Some(V::Ref(0))),
         "loadLabel" => {
             // The real application label from the installed APK's
             // manifest (`@android:label` → arsc string or literal) —

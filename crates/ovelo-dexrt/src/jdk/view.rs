@@ -17284,7 +17284,7 @@ pub(crate) fn popup_window_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<O
             Some(None)
         }
         "update"
-        | "setOutsideTouchable" | "setFocusable" | "setElevation" | "setInputMethodMode"
+        | "setOutsideTouchable" | "setFocusable" | "setElevation" | "setInputMethodMode" | "setAttachedInDecor"
         | "setWidth" | "setHeight" | "setBackgroundDrawable" | "setTouchable"
         | "setAnimationStyle" | "setClippingEnabled" | "setSplitTouchEnabled"
         | "setIgnoreCheekPress" | "setOnDismissListener" => Some(None),
