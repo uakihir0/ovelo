@@ -3537,3 +3537,52 @@ enqueued but never run, the queue layer is guilty after all despite
 class-level health; if they run but the machine body doesn't execute,
 the failure is inside resumeWith-dispatch itself (exception swallowed
 in the machine entry path, or wrong machine object threading).
+
+## cont.37 — count pipeline works END-TO-END; invokeSuspend IS traceable; list stall is upstream-specific
+
+Major reversal of the working model, from DRAINDBG+DBDBG correlation
+and mtrace visibility tests:
+
+1. mtrace blindness is method-specific, not universal:
+   `TaskListViewModel$7.invokeSuspend` x21 and `create` x21 in one boot
+   — the task-list viewmodel flow machinery RUNS AT VOLUME. State
+   machines DO execute and ARE visible when not inlined at the call
+   site. The earlier zero-count evidence for collection machines is
+   therefore meaningful again for those specific classes but cannot be
+   generalized.
+
+2. The count-query pipeline completes end-to-end with CORRECT data:
+   `SELECT COUNT(*) FROM tasks WHERE (((tasks.completed<=0) AND
+   (tasks.deleted<=0) AND ((tasks.hideUntil<=...` -> query -> Integer(3)
+   — the three seeded tasks counted correctly through performSuspending,
+   proving coroutine resumption into the query executor, the bundled
+   sqlite driver, and result materialization all work. A second count
+   variant returns 0, plus `SELECT COUNT(*) ... ORDER BY
+   tasks.modified DESC` — the ORDER-BY-bearing count shape implies a
+   shared query template whose SELECT-clause substitution would produce
+   the row query one string-build away in the same code.
+
+3. fetchTasks structure (rrdis): machine + ONE performSuspending using
+   `TaskDao_Impl$countRaw$2` (an R8-packed-switch lambda family keyed by
+   $r8$classId — count and row variants likely share the class). The
+   `$_sql` string is CAPTURED INTO the lambda — SQL construction is
+   UPSTREAM of the DAO (filter/query builder layer). The lambda body
+   prepares `$_sql` and iterates wide row columns (accountType,
+   parent_complete, tags, children...) — this is the row fetcher.
+
+4. Ergo the stall is NOT coroutine machinery: it is either (a) the
+   row-variant SQL string never being built upstream, (b) the row
+   variant lambda never being dispatched inside performSuspending while
+   the count variant is, or (c) the list flow never requesting rows
+   because a UI/paging/collection trigger upstream never fires. The
+   `performSuspending` DispatchedContinuation inners ran x2 in the
+   drain trace — matching the count executions; no third execution for
+   rows ever appears.
+
+Next probes: (i) trace `fetch`/`fetchTasks` entry vs the count
+executions on a timeline; (ii) SQL-string construction tracing in the
+filter layer (the WHERE template exists in logs, so the builder runs —
+does the SELECT-substituted variant ever get built?); (iii) examine
+what in the viewmodel pipeline consumes the count result and whether
+the row fetch is gated on a compose-side trigger (LazyColumn/paging)
+that the starved composition never sends.
