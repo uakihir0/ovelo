@@ -4514,3 +4514,32 @@ of channels that ever receive vs channels ever sent-to; the click channel
 should be send-only (or dead entirely). Note: 240 hits on
 isRendezvousOrUnlimited confirm the app's channels are predominantly
 rendezvous flavor — exactly the flavor where receiver-absence is fatal.
+
+## cont.73 — DECISIVE: working checkbox vs dead row-tap use different delivery — the channel hop is exactly what dies
+
+Live comparison in one boot (mtrace tasklist/TaskViewHolder): tapping the
+"Call mom" checkbox COMPLETED the task live (row removed from list — the
+full completion pipeline works end-to-end). The chains differ in exactly
+one structural way:
+
+- checkbox (works): TaskViewHolder$$ExternalSyntheticLambda12 → getTask
+  (×21) → completion logic → rebind. NO channel involvement.
+- row tap (dead): TaskViewHolder$$ExternalSyntheticLambda0.onClick →
+  getTask → **DragAndDropRecyclerAdapter.getChannel** → silence.
+
+Direct listener wiring works; the channel-relayed click dies. This is the
+cleanest possible confirmation that the break is inside the channel
+delivery — publish-side or consumer-side — not in input, hit-testing,
+listeners, coroutines-in-general, or the fragment's other machinery.
+The fix target is now precise: the collector of the adapter click channel
+(presumably in com/todoroo/astrid/activity/TaskListFragment or its
+viewmodel) is dead, never started, or the rendezvous publish has no
+waiting receiver at click time. Next segment's first experiment: trace
+the adapter channel instance from construction — the channel object is
+created in the adapter's constructor or a field initializer; mtrace
+channels/BufferedChannel plus tasklist/DragAndDrop at boot gives the
+handle lineage, then watch whether ANY receive-side method ever fires on
+that handle across the boot. If receive-side is totally absent, the
+collector never started → hunt the fragment's collection launch site
+(grep dex for getChannel call sites outside the adapter — the collector
+must call getChannel or a clicks-exposing property).
