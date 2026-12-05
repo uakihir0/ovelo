@@ -6597,7 +6597,20 @@ pub(crate) fn call(
                         .ok()
                         .flatten()
                         .map(i32v)
-                        .unwrap_or_else(|| array_adapter_count(vm, adapter)),
+                        .unwrap_or_else(|| {
+                            // Must match refresh_adapter_view's fallback
+                            // chain exactly — array-only here vs
+                            // array-then-cursor there makes the counts
+                            // disagree forever and the refresh (rows
+                            // re-created, layout re-requested) fires on
+                            // EVERY measure pass.
+                            let n = array_adapter_count(vm, adapter);
+                            if n != 0 {
+                                n
+                            } else {
+                                cursor_adapter_count(vm, adapter)
+                            }
+                        }),
                     _ => 0,
                 };
                 if pseudo_get(vm, this, P_ADAPTERVIEW_COUNT).map(i32v) != Some(count) {
