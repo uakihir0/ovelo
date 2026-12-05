@@ -78,6 +78,8 @@ pub(crate) fn call(
         }
     } else if class == "Ljava/security/MessageDigest;" {
         digest_call(vm, name, args)?
+    } else if class == "Ljava/security/DigestInputStream;" {
+        digest_stream_call(vm, name, args)?
     } else if class == "Ljavax/crypto/Mac;" {
         mac_call(vm, name, args)?
     } else if class == "Ljavax/crypto/Cipher;" {
@@ -8281,6 +8283,99 @@ fn cipher_stream_finish(vm: &mut Vm, this: u32) {
         }
     }
     let _ = stream_call(vm, "flush", &[V::Ref(inner)]);
+}
+
+const P_STREAM_DIGEST: u32 = u32::MAX - 1018;
+
+/// java.security.DigestInputStream — a FilterInputStream that feeds
+/// every consumed byte into its MessageDigest. Without it the digest
+/// finalizes over zero input and every KDBX header-hash comparison
+/// fails (keepassdx InvalidCredentials on valid vaults).
+fn digest_stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+    let this = match args.first() {
+        Some(V::Ref(h)) => *h,
+        _ => 0,
+    };
+    Ok(Some(match name {
+        "<init>" => {
+            // (InputStream) or (InputStream, MessageDigest).
+            let wrapped = args.get(1).copied().unwrap_or(V::Ref(0));
+            pseudo_set(vm, this, P_DATA, wrapped);
+            field_set(vm, this, "Ljava/io/FilterInputStream;", "in", wrapped);
+            let dg = args.get(2).copied().unwrap_or(V::Ref(0));
+            pseudo_set(vm, this, P_STREAM_DIGEST, dg);
+            field_set(vm, this, "Ljava/security/DigestInputStream;", "digest", dg);
+            None
+        }
+        "read" => {
+            let inner = pseudo_get(vm, this, P_DATA)
+                .or_else(|| field_get(vm, this, "Ljava/io/FilterInputStream;", "in"))
+                .and_then(|v| match v {
+                    V::Ref(h) if h != 0 && h != this => Some(h),
+                    _ => None,
+                });
+            let Some(inner) = inner else {
+                return Ok(None);
+            };
+            // Normalize to the (arr, off, len) delegation form.
+            let one_byte = args.len() == 1;
+            let mut dargs: Vec<V> = args[1..].to_vec();
+            if dargs.len() == 1 {
+                let len = match dargs[0] {
+                    V::Ref(h) => match vm.heap.get(h) {
+                        Some(Obj::Array { data, .. }) => data.len() as i32,
+                        _ => 0,
+                    },
+                    _ => 0,
+                };
+                dargs.push(V::I32(0));
+                dargs.push(V::I32(len));
+            }
+            let arr = dargs.first().copied();
+            let off = dargs.get(1).map(|v| i32v(*v).max(0)).unwrap_or(0) as usize;
+            let result = if one_byte {
+                vm.call_virtual_rt(inner, "read", &[])?
+            } else {
+                vm.call_virtual_rt(inner, "read", &dargs)?
+            };
+            let Some(rv) = result else {
+                return Ok(None);
+            };
+            let n = i32v(rv);
+            if n > 0 {
+                // Feed the consumed bytes into the digest.
+                let bytes: Vec<u8> = if one_byte {
+                    vec![n as u8]
+                } else {
+                    match arr {
+                        Some(V::Ref(ah)) => match vm.heap.get(ah) {
+                            Some(Obj::Array { data, .. }) => data
+                                .iter()
+                                .skip(off)
+                                .take(n as usize)
+                                .map(|v| i32v(*v) as u8)
+                                .collect(),
+                            _ => Vec::new(),
+                        },
+                        _ => Vec::new(),
+                    }
+                };
+                if !bytes.is_empty() {
+                    if let Some(V::Ref(dh)) = pseudo_get(vm, this, P_STREAM_DIGEST) {
+                        if let Some(Obj::Host {
+                            state: HostState::Digest(state),
+                            ..
+                        }) = vm.heap.get_mut(dh)
+                        {
+                            digest_update(state, &bytes);
+                        }
+                    }
+                }
+            }
+            Some(rv)
+        }
+        _ => return Ok(None),
+    }))
 }
 
 fn cipher_stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
