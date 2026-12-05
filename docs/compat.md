@@ -9129,3 +9129,17 @@ identity the session writes vs what the composition reads; or force a fresh
 onCreateInputConnection per key batch (clear P_INPUT_CONN on every focus
 transition) and check whether text lands — cheap experiment: always recreate
 the connection instead of caching, run k9det3, pixel-check.
+
+## cont.241 — fresh-connection experiment NEGATIVE: staleness is deeper than the connection cache
+
+Tested the cont.240 cheap experiment: patched call_input to recreate the
+input connection on EVERY commitText (no caching), ran k9det3 — the field
+still rendered empty. The stale-connection-cache theory is refuted: even
+fresh connections write nowhere. The detachment is inside compose's session
+machinery itself — the edit ops never reach the field state regardless of
+connection freshness. Patch reverted (no behavioral change landed). Next
+direction: trace where RecordingInputConnection/compose edit ops are
+dropped inside dex execution — instrument ops application vs state write,
+or check whether the input session is ever truly activated (compose gates
+edit application on session state established through IMM handshake steps
+the host shims may short-circuit). dexrt 265/265 green throughout.
