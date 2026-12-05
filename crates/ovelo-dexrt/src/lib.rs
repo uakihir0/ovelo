@@ -1898,6 +1898,43 @@ impl Vm {
     }
 
     /// Runtime class descriptor for any heap object handle (debug use).
+
+    /// Debug: for a kotlinx DispatchedContinuation runnable, the class
+    /// and handle of the continuation machine it wraps (the state
+    /// machine whose first step the dispatch would run). Returns a
+    /// short "cls@h" tag, empty for non-dispatched runnables.
+    pub(crate) fn dbg_dispatched_inner(&self, h: u32) -> String {
+        if !self.dbg_class_contains(h, "DispatchedContinuation") {
+            return String::new();
+        }
+        let Some(Obj::Instance { class_idx, fields, .. }) = self.heap.get(h) else {
+            return String::new();
+        };
+        let ci = *class_idx;
+        let fid = self.find_field_by_name(ci, "continuation", false, None);
+        let mut inner = String::new();
+        if let Some(f) = fid {
+            if let Some(V::Ref(ih)) = fields.get(&f).copied() {
+                if ih != 0 {
+                    inner = format!(" inner={}@{}", self.dbg_class_of(ih), ih);
+                }
+            }
+        }
+        // Fall back to scanning any ref-typed field when the named
+        // lookup misses (R8 may rename or merge).
+        if inner.is_empty() {
+            for (_, v) in fields.iter() {
+                if let V::Ref(ih) = v {
+                    if *ih != 0 && self.dbg_class_contains(*ih, "ContinuationImpl") {
+                        inner = format!(" inner={}@{}", self.dbg_class_of(*ih), ih);
+                        break;
+                    }
+                }
+            }
+        }
+        inner
+    }
+
     pub fn dbg_class_of(&self, h: u32) -> String {
         jdk::class_of(self, V::Ref(h))
     }
@@ -3176,7 +3213,7 @@ impl Vm {
             }
         }
         if std::env::var("OVELO_DRAINDBG").is_ok() {
-            eprintln!("[drain] enqueue h{} main={} {}", r, on_main, self.dbg_class_of(r));
+            eprintln!("[drain] enqueue h{} main={} {}{}", r, on_main, self.dbg_class_of(r), self.dbg_dispatched_inner(r));
         }
         self.runnable_main.insert(r, on_main);
         self.reparked.clear();
@@ -4303,7 +4340,7 @@ impl Vm {
                     .and_then(|ci| self.type_desc_of(ci).ok())
                     .unwrap_or_default();
                 match &out {
-                    Ok(_) => eprintln!("[drain] ran h={r} {cls} main={on_main}"),
+                    Ok(_) => eprintln!("[drain] ran h={r} {cls}{} main={on_main}", self.dbg_dispatched_inner(r)),
                     Err(e) => {
                         eprintln!("[drain] h={r} {cls} main={on_main} err={:?}", e)
                     }
