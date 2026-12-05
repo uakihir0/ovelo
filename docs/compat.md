@@ -5558,3 +5558,51 @@ units in order: (1) migration-98 re-verify on the corrected fixture;
 (2) Room TEXT-null re-verify against the real DB; (3) callbackFlow/channel
 residue; (4) spinner leaf. The compose draw leaf resumes after with the
 census-driven data these runs produce.
+
+## cont.116 — draw leaf: stuck-reentrancy-bit REFUTED; hit-tree handoff PROVEN; stale-paint disease unified
+
+NEW DECISIVE EVIDENCE (post-measure-fix runs, tasks.org):
+
+1. CAPTURE-SKIP THEORY DEAD: with OVELO_DRAWDBG=1 across a boot+tap run,
+   `[drawdbg] capture skip measure-active` count = ZERO. The
+   compose_measure_active reentrancy bit is never stuck in practice —
+   capture is never skipped. The zero-op captures mean the dex draw pass
+   itself (dispatchDraw on AndroidComposeView → LayoutNode draw tree)
+   produces no ops, not that the host fails to invoke it.
+
+2. HIT-TREE HANDOFF PROVEN (two-tap experiment, same coords (90,144)):
+   first tap hits `Landroid/widget/RelativeLayout;` (the list row) and
+   fires performClick → navigation; second tap at the identical position
+   hits `Landroid/widget/EditText;` — the edit screen's title field. The
+   list rows LEAVE the hit-test tree after navigation. The nav-compose
+   outgoing-content removal DOES complete; no stuck transition holds the
+   list in the composition. What remains visible on screen is therefore
+   STALE PAINT — the old frame's pixels never overwritten — not a live
+   occluding layer.
+
+3. UNIFIED DISEASE MODEL (supersedes the boot/post-boot distinction):
+   nothing compose-rendered ever paints anywhere — boot or post-boot.
+   tasks.org's visible list UI is entirely classic-view content (toolbar,
+   RecyclerView rows, FAB, bottom bar); sudoku is classic; K-9 is pure
+   compose and is blank from its very first frame; the edit screen is pure
+   compose and never appears. The compose capture stream is ~100% zero-ops
+   (17k empty vs 14 small nonzero over a full run). The disease is a
+   single leaf: compose's draw pass yields no drawing ops in the dex
+   runtime. Measure/layout/hit-test of the same tree work — the nodes
+   exist, get measured (interop-embedded ones measure correctly), take
+   focus — but the draw traversal emits nothing.
+
+NEXT PROBE (scoped): per-view-class capture census post-fix — count
+nonzero-op captures for AndroidComposeView specifically, boot vs
+post-click. If AndroidComposeView NEVER captures nonzero ops while
+measure passes execute on the same object, the leaf is inside the dex
+execution of the LayoutNode draw pipeline (drawBehind/drawContent
+dispatch, canvas recording) rather than compositing. If nonzero captures
+exist but don't reach the screen, the leaf is in host compositing of
+captured compose ops. One run discriminates the two remaining branches.
+
+CHECKLIST DISPOSITIONS STANDING: migration-98 and Room TEXT-null already
+formally dismissed as non-bugs in cont.20 (live DB user_version=98
+confirmed correct for this APK; TEXT-null JNI path verified absent).
+callbackFlow/channel: cont.20 records no residual symptom beyond the row
+leaf. Spinner: cosmetic, intermittent post-fix.
