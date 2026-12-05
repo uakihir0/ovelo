@@ -2518,7 +2518,14 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
             // as the layout pass — media scans, DB loads and adapter
             // fills all live on this queue after the lifecycle drains
             // end. Without it they stall once the window opens.
-            if dex_frame.is_multiple_of(30) || vm.has_queued_runnables() {
+            // A pending first focus dispatch must reach the layout pass
+            // below regardless of cadence: onWindowFocusChanged fires
+            // after the window's first traversal in AOSP, and games size
+            // their content in the callback (secuso tile sizing).
+            if dex_frame.is_multiple_of(30)
+                || vm.has_queued_runnables()
+                || focus_sent_for != Some(*this)
+            {
                 let _work = vm.drain_runnables(64);
                 // GC when the heap passes its growth mark — interpreter
                 // churn otherwise grows the heap unboundedly. Only runs
@@ -2541,9 +2548,16 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                 // media playback without touching the view tree; treating
                 // their progress as a layout change re-ran the recursive
                 // interpreter measure pass on every tick.
+                // `focus_sent_for` joins the trigger: AOSP delivers
+                // onWindowFocusChanged only after the window's first
+                // traversal, so the layout pass must run before focus
+                // fires — games read view widths in the focus callback
+                // (secuso 2048 sizes its tiles from the board width) and
+                // measure everything at zero when focus arrives early.
                 if vm.view_gen != vm.layout_gen_done.get()
                     || vm.scroll_animation_active()
                     || dex_frame.is_multiple_of(600)
+                    || focus_sent_for != Some(*this)
                     || (std::env::var_os("OVELO_RVDBG").is_some() && dex_frame.is_multiple_of(120))
                 {
                     // Run adapter containers' layout pass OUTSIDE the ui
