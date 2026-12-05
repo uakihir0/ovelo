@@ -15,7 +15,7 @@ use crate::res::ApkResources;
 use crate::value::{HostState, V};
 use crate::Vm;
 
-use super::{host, pseudo_get, pseudo_set, P_BITMAP_SLOT, P_DRAW_COLOR};
+use super::{arr, host, pseudo_get, pseudo_set, P_BITMAP_SLOT, P_DRAW_COLOR, P_LAYERS};
 
 /// Resources + theme the decode/color helpers consume — a `Vm` is not
 /// needed, so foreign APK resources (installed-app icons) go through
@@ -358,6 +358,45 @@ pub(crate) fn package_icon_drawable(vm: &mut Vm, pkg: &str) -> Option<V> {
     Some(d)
 }
 
+
+/// `<layer-list>` items carry `android:id` so guest code can look them
+/// up with `findDrawableByLayerId` and mutate them (level/alpha/filters).
+/// The visual model composites all layers into one bitmap, so per-item
+/// objects are placeholders carrying identity — mutations are absorbed,
+/// but the lookup no longer answers null (flashlight apps crash on the
+/// honest null because real Android always finds their layers).
+fn record_layer_items(vm: &mut Vm, dh: u32, res_id: u32, pkg: Option<&str>) {
+    let ids: Vec<i32> = {
+        let doc = match rctx_pkg(vm, pkg).and_then(|rv| rv.res.document(res_id)) {
+            Some(d) => d,
+            None => return,
+        };
+        doc.iter()
+            .filter(|e| e.depth == 1 && e.name == "item")
+            .map(|item| match item.android("id") {
+                Some(Value::Reference(r)) => *r as i32,
+                Some(Value::Int(i)) => *i as i32,
+                _ => 0,
+            })
+            .collect()
+    };
+    if ids.iter().all(|i| *i == 0) {
+        return;
+    }
+    let mut layer_vs: Vec<V> = Vec::new();
+    for id in ids {
+        let ld = host(vm, "Landroid/graphics/drawable/Drawable;", HostState::Empty);
+        if let V::Ref(lh) = ld {
+            if id != 0 {
+                pseudo_set(vm, lh, crate::jdk::view::P_VIEW_ID, V::I32(id));
+            }
+        }
+        layer_vs.push(ld);
+    }
+    let arr_v = arr(vm, "Landroid/graphics/drawable/Drawable;", layer_vs);
+    pseudo_set(vm, dh, P_LAYERS, arr_v);
+}
+
 /// `Resources/appcompat getDrawable(resId)` backing: a `BitmapDrawable`
 /// host carrying the rasterized bitmap when the resource is an image,
 /// else a bare `Drawable` placeholder so callers keep flowing.
@@ -437,6 +476,9 @@ pub(crate) fn drawable_for_res_pkg(vm: &mut Vm, res_id: u32, pkg: Option<&str>) 
                 for hnd in nested {
                     pseudo_set(vm, hnd, P_BITMAP_SLOT, V::Ref(bmp));
                 }
+                if is_layer {
+                    record_layer_items(vm, dh, res_id, pkg);
+                }
             }
             d
         }
@@ -445,11 +487,15 @@ pub(crate) fn drawable_for_res_pkg(vm: &mut Vm, res_id: u32, pkg: Option<&str>) 
             // ColorDrawable: carry the resolved ARGB so `draw` can
             // emit a fill for it.
             if is_layer {
-                return host(
+                let d = host(
                     vm,
                     "Landroid/graphics/drawable/LayerDrawable;",
                     HostState::Empty,
                 );
+                if let V::Ref(dh) = d {
+                    record_layer_items(vm, dh, res_id, pkg);
+                }
+                return d;
             }
             if let Some(argb) = color {
                 let d = host(
