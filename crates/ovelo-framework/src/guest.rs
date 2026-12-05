@@ -2785,19 +2785,16 @@ pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, frame: u32, win_w: i32,
             let (w, hgt) = if depth == 0 {
                 root_extent
             } else {
-                info.frame
-                    .map(|f| (f.2 - f.0, f.3 - f.1))
-                    .or_else(|| {
-                        // A content root beneath a host-created parent (the
-                        // synthetic legacy `android.R.id.content` frame) has
-                        // no prior frame of its own. Falling back to the
-                        // whole window would overflow the parent's smaller
-                        // content area by exactly the chrome height.
-                        vm.dex_view(info.parent)
-                            .and_then(|p| p.frame)
-                            .map(|f| (f.2 - f.0, f.3 - f.1))
-                    })
-                    .unwrap_or((win_w, win_h))
+                // A content root beneath a host-created parent (the
+                // synthetic legacy `android.R.id.content` frame) has
+                // no prior frame of its own. Falling back to the
+                // whole window would overflow the parent's smaller
+                // content area by exactly the chrome height.
+                measure_drive_extent(
+                    info.frame,
+                    vm.dex_view(info.parent).and_then(|p| p.frame),
+                    (win_w, win_h),
+                )
             };
             // Compose no-dirty short-circuit workaround: AndroidComposeView's
             // measure pass no-ops once the first (zero-content) pass consumed
@@ -3040,6 +3037,29 @@ pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, frame: u32, win_w: i32,
             }
         }
     }
+}
+
+
+/// Extent a measure/layout re-drive uses for a dex subtree root: the view's
+/// own prior frame when it has one, else its parent's, else the window.
+fn measure_drive_extent(
+    own: Option<(i32, i32, i32, i32)>,
+    parent: Option<(i32, i32, i32, i32)>,
+    win: (i32, i32),
+) -> (i32, i32) {
+    // A zero-area frame is never a genuine measurement: feeding it back as
+    // the drive spec re-measures the view with EXACTLY 0x0, which produces
+    // another zero frame — a self-sustaining loop that permanently blanks
+    // late-attached compose owners. Fall through to the parent extent (or
+    // the window) instead; legitimately empty views re-measure to zero
+    // through their own dex logic regardless of the spec size they receive.
+    fn nonzero(f: (i32, i32, i32, i32)) -> Option<(i32, i32)> {
+        let (w, h) = (f.2 - f.0, f.3 - f.1);
+        (w > 0 && h > 0).then_some((w, h))
+    }
+    own.and_then(nonzero)
+        .or_else(|| parent.and_then(nonzero))
+        .unwrap_or(win)
 }
 
 #[cfg(test)]
@@ -3370,5 +3390,29 @@ mod tests {
             u.root.set_content_view(Box::new(SharedView(rc)));
             assert!(u.root.is_dirty());
         }
+    }
+    /// Regression: a zero-sized prior frame must never feed back into the
+    /// measure drive as the spec size — a compose owner whose first pass
+    /// landed a zero frame would otherwise be re-measured with EXACTLY 0x0
+    /// forever (self-sustaining zero loop; the parent extent is the correct
+    /// fallback because zero frames never reflect real measured content).
+    #[test]
+    fn zero_frame_does_not_feed_back_into_measure_drive() {
+        let zero = Some((0, 0, 0, 0));
+        let parent = Some((0, 0, 360, 576));
+        assert_eq!(measure_drive_extent(zero, parent, (360, 640)), (360, 576));
+        // No parent either: the window extent is the fallback.
+        assert_eq!(measure_drive_extent(zero, None, (360, 640)), (360, 640));
+        // Nonzero prior frames still win — a genuinely measured subtree
+        // root must keep its own size.
+        assert_eq!(
+            measure_drive_extent(Some((10, 20, 210, 220)), parent, (360, 640)),
+            (200, 200)
+        );
+        // Degenerate zero-width-only frames are also never fed back.
+        assert_eq!(
+            measure_drive_extent(Some((0, 0, 0, 280)), parent, (360, 640)),
+            (360, 576)
+        );
     }
 }

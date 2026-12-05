@@ -5274,3 +5274,42 @@ the tap window. (b) If absent, the fix is in the host-side interop measure
 bridge: when compose measures an interop-embedded view, drive the real dex
 measure recursively. (c) Also verify whether host-initiated dex invokes hit
 the mtrace path at all — negative would invalidate the zero-hit evidence.
+
+## cont.106 — ROOT CAUSE FIXED: the host measure re-drive fed zero frames back as EXACTLY-0 specs (self-sustaining zero loop)
+
+The perpetual-churn measure disease is a host-side feedback loop, now fixed:
+
+EVIDENCE CHAIN:
+1. NODEDUMP aggregate (155 sweeps): 119/181 nodes nonzero incl. full-size
+   360x640 roots — but the SAME handles oscillate to 0x0 in other sweeps.
+2. VIEWDBG per-class measure attribution: zero measures concentrated 100% in
+   compose views — AndroidComposeView 425/455 zero, ComposeView 420/449 zero —
+   while every classic view measured fine (RecyclerView 29/0 zero etc).
+3. Spec-logging instrumentation (view.rs builtin measure, VIEWDBG):
+   EXACTLY/0x0 specs x132 + AT_MOST/0x0 x128 — compose views were being
+   measure()-driven with literally zero measure specs, and when real specs
+   arrived (EXACT/360/640) measurement produced correct full sizes x119.
+4. Source: guest.rs measure/layout re-drive derives the spec size from the
+   view's OWN prior frame. Compose-owner re-drive triggers precisely when the
+   frame is zero — so the drive issued measure(EXACTLY|0, EXACTLY|0), the
+   measure produced 0x0, the zero frame persisted, and every subsequent
+   re-drive re-fed zero forever. The host re-drive machinery itself pumped
+   the zero loop. (Why OVELO_COMPOSE_REDRIVE=0 tested negative earlier: with
+   the drive off the zero frame simply never corrects either — the drive is
+   needed, but must feed real specs.)
+
+FIX (guest.rs measure_drive_extent): zero-area frames no longer feed back
+into the measure drive — fall through to the parent extent or the window.
+Legitimately empty views still re-measure to zero through their own dex
+logic. Regression test zero_frame_does_not_feed_back_into_measure_drive
+fails before the fix (assertion at the zero-frame fallback), passes after.
+
+BEFORE/AFTER (VIEWDBG measure census, boot+tap runs):
+- zero-spec measure events: 260+ -> 12 (residual noise)
+- zero-size measure outcomes: 871/1159 (75%) -> 7/332 (2%)
+- new productive signature ATMOST/360+UNSPEC -> 360x64 x24 (header content
+  measuring for the first time)
+
+REMAINING: verify post-tap edit navigation end-to-end (screenshot proof),
+then K-9 content. AT_MOST/0 x128 in the pre-fix log was the dex-side cascade
+of the same loop; post-fix it is gone from the census.
