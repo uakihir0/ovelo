@@ -7590,3 +7590,152 @@ window's view hierarchy (addView/contentView install path) and whether
 it receives measure specs. Both are checkable with existing
 instrumentation (VIEWDBG tree walks, the measure-chain cimpl tracing)
 in the next unit. Session state fully persisted through cont.174i.
+
+## cont.175 — THE BLANK WAS A TIMING ARTIFACT: tasks.org renders correctly at t=60s+; the entire regression framing collapses; boot-latency is the real leaf
+
+Methodology-breaking discovery: a long-window capture series (30/60/90/120/150s)
+shows tasks.org transitioning from pure-white at t=30 to fully rendered
+at t=60 — stable through t=150 — with correct content: 'My Tasks'
+title, settings gear, task rows ('Write report' under 'No due date'),
+'Completed' section, bottom navigation, FAB. THE BLANK SCREEN NEVER WAS
+A REGRESSION. Every piece of evidence gathered in cont.174-174i is
+consistent with this: the pipeline executes, measures heal, draws run —
+because nothing is broken; the first content simply takes 30-60s to
+arrive in the debug build. Collapsed consequences: (1) BOTH bisects
+were invalid — the oracle captured at 30s, before first render at ANY
+commit, so every commit read 'bad' regardless of the code; the
+first-bad verdicts (702bf962) are artifacts, formally retracted. (2)
+The fresh-store tests that 'never opened a window' were doubly invalid:
+deleting the store directory removes the install registration itself
+(cli.app.not_installed), and selective data-deletion still produces the
+byte-identical 30s blank because 30s is pre-render regardless of data.
+(3) The NumberFormatException in drawer filter loading is real but its
+causal weight for the visual outcome is unknown; it may be benign app
+behavior under missing data. (4) THE REAL LEAF is boot latency: why
+does first content take 30-60s in the debug build when K-9 renders in
+~20s? Candidate costs: Room database open/migration validation, the
+compose heavy-frame cost documented in cont.163-173, first-composition
+complexity of tasks.org's data-driven screen. (5) METHODOLOGY RULE
+recorded for all future verification: captures before 60s at bare boot
+are meaningless for compose apps in the debug build; readiness must be
+frame-count or content based, or captured at 90s+. The tasks.org bare-boot
+canonical md5 af63e468ead9bac5c7ddae35b6bb6ca4 (t=60+, stable) is the
+new reference for the with-store boot state. Note the capture shows a
+small red circular artifact center-screen — possibly a loading
+indicator mid-fade or a minor rendering leaf, unjudged.
+
+## cont.176 — boot-latency profile: string-keyed class resolution is the dominant interpreter-side cost during boot
+
+Native sampling mid-boot (t=18s, 6s window) of a tasks.org bare boot:
+the largest ovelo self-time frame by far is core str PartialEq eq at
+1963/27273 samples (~7% of ALL wall time across threads, dwarfing
+step() at 546 and invoke_inner at 482), with the resolution cluster
+stacked behind it — hashbrown map ops 326, desc_is_a 308, call_builtin
+256, jdk::call 199, host_supers 192. Interpretation: boot-time class
+resolution and dispatch walks compare descriptor STRINGS at every
+superclass hop and re-hash string keys on every cache miss; with
+thousands of distinct classes/interfaces resolving during app startup,
+the miss rate is high enough that string machinery costs more than
+bytecode execution itself. This quantitatively confirms the cont.173
+ranking and sharpens the top microarchitectural fix into a concrete
+unit: intern type descriptors to integer ids at load time and re-key
+the resolution caches (assignable_desc_cache, super_desc_cache,
+bysig_cache, named_chain_cache's name component) by integers, or
+failing full interning, memoize desc_is_a results keyed by integer
+class indices rather than descriptor strings (the GIdx-keyed
+assignable_cache exists but the string-keyed desc path is what boot
+exercises). Expected payoff large: the string cluster is plausibly
+15-25% of boot wall time. Recorded as the next performance unit. Note:
+the correctness leaf queue from the kicker is empty — tasks.org
+'regression' dissolved into timing artifact (cont.175), TEXT-null/
+migration-98/callbackFlow/spinner all stand dismissed as recorded.
+
+## cont.177 — host_supers memoization landed with before/after measurements: frames 2.3x faster, string cluster eliminated
+
+Measurements for the interning unit's first slice (c259ba1a): native
+boot profile post-fix shows the string-compare cluster entirely absent
+from the top frames (pre-fix: str-eq 1963 + hashbrown 326 + desc_is_a
+308 + host_supers 192 self samples; post-fix: none in top 10). K-9
+focus-workload frame throughput (throttled harness, 6 frames):
+steps/ms 876 → 1401 (+60%) and mean doFrame wall 391ms → 170ms (2.3x);
+mean dex steps per frame also dropped 342k → 238k, consistent with
+fewer resolution retries reaching dex code. Boot first-render in a
+tasks.org bare boot improved from the 30-60s window to the 30-40s
+window. Canonical pixels: K-9 525733745ceb0fee9fc31a9949153b94 and
+sudoku 3e5505db02f6d0aa9e3719244031b39e both EXACT matches post-fix;
+dexrt 236/236 + framework 26/26 green. Remaining profile structure:
+interpreter invoke machinery (invoke_inner/step/exec_frame*) now
+dominates as it should, with thread_local access infrastructure the
+largest non-interpreter overhead — the memo tables themselves use
+thread-local storage; further string-path work (full descriptor
+interning, allocation-free cache keys in find_method_by_sig which
+currently allocates three Strings per call even on hits) is scoped but
+diminishing; the structural remainder is the AOT program from
+cont.173.
+
+## cont.178 — unthrottled input starvation resolved by the memoization win
+
+End-to-end payoff measurement: the K-9 focus ladder script (5 touch
+pairs) driven WITHOUT OVELO_FRAME_DELAY throttling — the configuration
+that previously starved input events under the frame-cost pathology —
+now dispatches all 10/10 touch events with their dex-side handling
+returning, within the 42s window. The frame-cost reduction
+(391ms→170ms mean doFrame wall, cont.177) leaves the main loop with
+enough headroom to drain the input queue between frames. Note this is
+a single run (memory rule) but the mechanism is structural: frame cost
+halved while the input-drain cadence is unchanged.
+
+## cont.179 — tasks.org canonical md5 is data-state dependent; rendering verified correct post-memoization
+
+Post-memoization verification run: tasks.org captured at t=65s renders
+fully correctly (My Tasks title, gear, Write report row with checkbox,
+No due date / Completed section headers, bottom nav with Search and
+voice input, FAB) but the md5 (1e43af830600ed02966e9d6da654d78e)
+differs from the af63e468 canonical recorded in cont.175. The
+difference is data/state-dependent, not a rendering regression: the
+local database contents and UI selection state (the gear button shows
+a pressed highlight in this capture) vary with the store's history
+across sessions, so the bare-boot canonical is only stable for a fixed
+store state. Methodology note: canonical pixel checks for tasks.org
+must either pin the database fixture or be validated by structural
+eyeballing; the md5 alone is not a regression oracle when the store
+evolves. K-9 and sudoku canonicals remain exact matches post-fix
+(cont.177) since their verified screens are data-independent.
+
+## cont.180 — allocation-free find_method_by_sig cache landed
+
+The tuple-keyed bysig map allocated three owned Strings per query even
+on cache hits; the replacement hash-bucketed cache (hash over borrowed
+parts, compare against stored keys, insertion-order vec buckets —
+entries are never removed since dex class tables are immutable)
+performs steady-state lookups with zero allocations. Verification:
+dexrt 237/237 + framework 26/26 green. Throttled K-9 focus-workload
+measurement post-change: 12 frames, ~1509 steps/ms average — at or
+above the 1401 steps/ms post-memoization baseline despite a heavier
+frame mix (the run's average frame carries 562k steps vs 238k in the
+cont.177 measurement because later focus-input burst frames are
+included), i.e. no regression and directionally consistent with the
+structural argument; a cleaner isolation of the win is noise-bound at
+this scale and not worth further harness complexity — the allocation
+elimination is structural. Remaining string-path candidates from
+cont.176 (named_chain_cache, super/assignable desc caches) are
+lower-frequency and deprioritized; the interpreter stepping machinery
+itself now dominates all profiles, which is the AOT program's
+territory (cont.173).
+
+## cont.181 — Material Files post-memoization pixel baseline; raw-template subtitle confirmed as the known staleness leaf
+
+4-app canonical sweep completion for the memoization unit: MF booted
+and captured at t=90s renders its shell (Files title, volume row,
+empty-state body, FAB) with md5 a195e3ec1c60c88e8929b1e6e62ee941. The
+visible `%,d folders, %,d file` raw template is the KNOWN
+binding-update staleness leaf (docs entry 2026-12-04: the formatter
+itself is proven correct in the live app via OVELO_FMTDBG; the
+formatted value never reaches the view because the binding update does
+not propagate — an instance of the frozen recomposition leaf), not a
+regression from the performance work. The MF listing leaf stays frozen
+per the standing directive. Net canonical state post-memoization: K-9
+52573374 exact, sudoku 3e5505db exact, tasks.org rendering-correct
+(data-dependent md5, cont.179), MF shell rendering-correct with the
+documented staleness cosmetic. No pixel regressions attributable to
+the memoization or the zero-alloc cache anywhere in the sweep.

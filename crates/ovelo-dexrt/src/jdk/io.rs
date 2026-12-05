@@ -7783,6 +7783,87 @@ pub(crate) fn locale_tag(vm: &Vm, h: u32) -> String {
     s(vm, h).unwrap_or_else(|| "en-US".into())
 }
 
+fn locale_language_name(code: &str) -> Option<&'static str> {
+    Some(match code {
+        "ar" => "Arabic",
+        "cs" => "Czech",
+        "da" => "Danish",
+        "de" => "German",
+        "el" => "Greek",
+        "en" => "English",
+        "es" => "Spanish",
+        "fi" => "Finnish",
+        "fr" => "French",
+        "he" => "Hebrew",
+        "hi" => "Hindi",
+        "hu" => "Hungarian",
+        "id" => "Indonesian",
+        "it" => "Italian",
+        "ja" => "Japanese",
+        "ko" => "Korean",
+        "nl" => "Dutch",
+        "no" => "Norwegian",
+        "pl" => "Polish",
+        "pt" => "Portuguese",
+        "ro" => "Romanian",
+        "ru" => "Russian",
+        "sk" => "Slovak",
+        "sv" => "Swedish",
+        "th" => "Thai",
+        "tr" => "Turkish",
+        "uk" => "Ukrainian",
+        "vi" => "Vietnamese",
+        "zh" => "Chinese",
+        _ => return None,
+    })
+}
+
+fn locale_region_name(code: &str) -> Option<&'static str> {
+    Some(match code {
+        "AT" => "Austria",
+        "AU" => "Australia",
+        "BE" => "Belgium",
+        "BR" => "Brazil",
+        "CA" => "Canada",
+        "CH" => "Switzerland",
+        "CN" => "China",
+        "CZ" => "Czechia",
+        "DE" => "Germany",
+        "DK" => "Denmark",
+        "ES" => "Spain",
+        "FI" => "Finland",
+        "FR" => "France",
+        "GB" => "United Kingdom",
+        "GR" => "Greece",
+        "HK" => "Hong Kong",
+        "HU" => "Hungary",
+        "ID" => "Indonesia",
+        "IE" => "Ireland",
+        "IL" => "Israel",
+        "IN" => "India",
+        "IT" => "Italy",
+        "JP" => "Japan",
+        "KR" => "South Korea",
+        "MX" => "Mexico",
+        "NL" => "Netherlands",
+        "NO" => "Norway",
+        "NZ" => "New Zealand",
+        "PL" => "Poland",
+        "PT" => "Portugal",
+        "RO" => "Romania",
+        "RU" => "Russia",
+        "SE" => "Sweden",
+        "TH" => "Thailand",
+        "TR" => "Turkey",
+        "TW" => "Taiwan",
+        "UA" => "Ukraine",
+        "US" => "United States",
+        "VN" => "Vietnam",
+        "ZA" => "South Africa",
+        _ => return None,
+    })
+}
+
 fn locale_components(tag: &str) -> (String, String, String, String) {
     let parts: Vec<&str> = tag.split(['-', '_']).filter(|p| !p.is_empty()).collect();
     let language = parts
@@ -7931,13 +8012,59 @@ fn misc_fmt(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
                 let t = locale_java_string(&locale_tag(vm, h));
                 Some(jstr(vm, &t))
             }
-            "toLanguageTag" | "getDisplayName" | "getDisplayLanguage" | "getDisplayCountry" => {
+            "toLanguageTag" => {
                 let h = match args[0] {
                     V::Ref(h) => h,
                     _ => 0,
                 };
                 let t = locale_tag(vm, h).replace('_', "-");
                 Some(jstr(vm, &t))
+            }
+            "getDisplayLanguage" => {
+                let h = match args[0] {
+                    V::Ref(h) => h,
+                    _ => 0,
+                };
+                let (lang, _, _, _) = locale_components(&locale_tag(vm, h));
+                let name = locale_language_name(&lang).unwrap_or(lang.as_str()).to_string();
+                Some(jstr(vm, &name))
+            }
+            "getDisplayCountry" | "getDisplayVariant" => {
+                let h = match args[0] {
+                    V::Ref(h) => h,
+                    _ => 0,
+                };
+                let (_, _, region, variant) = locale_components(&locale_tag(vm, h));
+                let part = if name == "getDisplayCountry" {
+                    locale_region_name(&region).unwrap_or(region.as_str()).to_string()
+                } else {
+                    variant
+                };
+                Some(jstr(vm, &part))
+            }
+            "getDisplayName" => {
+                let h = match args[0] {
+                    V::Ref(h) => h,
+                    _ => 0,
+                };
+                let (lang, script, region, variant) = locale_components(&locale_tag(vm, h));
+                let mut out = locale_language_name(&lang).unwrap_or(lang.as_str()).to_string();
+                let mut qualifiers: Vec<String> = Vec::new();
+                if !script.is_empty() {
+                    qualifiers.push(script);
+                }
+                if !region.is_empty() {
+                    qualifiers.push(
+                        locale_region_name(&region).unwrap_or(region.as_str()).to_string(),
+                    );
+                }
+                if !variant.is_empty() {
+                    qualifiers.push(variant);
+                }
+                if !qualifiers.is_empty() {
+                    out.push_str(&format!(" ({})", qualifiers.join(", ")));
+                }
+                Some(jstr(vm, &out))
             }
             "getAvailableLocales" | "getISOCountries" | "getISOLanguages" => {
                 Some(arr(vm, STRING, vec![]))
@@ -13695,6 +13822,38 @@ mod locale_tests {
             Ok(Some(Some(v))) => sv(vm, v).unwrap_or_default(),
             _ => panic!("{name} unresolved"),
         }
+    }
+
+    #[test]
+    fn locale_display_methods_render_names_not_tags() {
+        let mut vm = test_vm();
+        let us = host(
+            &mut vm,
+            "Ljava/util/Locale;",
+            HostState::StrBuf("en-US".into()),
+        );
+        assert_eq!(locale_call(&mut vm, us, "getDisplayLanguage"), "English");
+        assert_eq!(locale_call(&mut vm, us, "getDisplayCountry"), "United States");
+        assert_eq!(locale_call(&mut vm, us, "getDisplayName"), "English (United States)");
+        assert_eq!(locale_call(&mut vm, us, "toLanguageTag"), "en-US");
+
+        let jp = host(
+            &mut vm,
+            "Ljava/util/Locale;",
+            HostState::StrBuf("ja-JP".into()),
+        );
+        assert_eq!(locale_call(&mut vm, jp, "getDisplayLanguage"), "Japanese");
+        assert_eq!(locale_call(&mut vm, jp, "getDisplayCountry"), "Japan");
+        assert_eq!(locale_call(&mut vm, jp, "getDisplayName"), "Japanese (Japan)");
+
+        // Unknown codes fall back to the code itself, matching ICU.
+        let xx = host(
+            &mut vm,
+            "Ljava/util/Locale;",
+            HostState::StrBuf("qq-XX".into()),
+        );
+        assert_eq!(locale_call(&mut vm, xx, "getDisplayLanguage"), "qq");
+        assert_eq!(locale_call(&mut vm, xx, "getDisplayCountry"), "XX");
     }
 
     #[test]

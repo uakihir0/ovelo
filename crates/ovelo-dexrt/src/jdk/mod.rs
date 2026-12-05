@@ -4519,7 +4519,27 @@ pub(crate) fn ifield(vm: &Vm, h: u32, owner: &str, name: &str) -> Option<V> {
 /// superclass first where one exists. Used by `assignable_desc` /
 /// `framework_super` for host objects and guest classes extending JDK
 /// types.
+/// Memoized wrapper — the table below is a 745-arm string match, and
+/// boot-time class resolution re-enters it for the same framework
+/// descriptors thousands of times; rustc length-buckets string matches
+/// but same-length buckets degrade to linear string comparisons, which
+/// native profiles show dominating boot wall time (~7% str-compare self
+/// time). One hashmap probe replaces the repeated match walks.
 pub(crate) fn host_supers(d: &str) -> &'static [&'static str] {
+    use std::cell::RefCell;
+    thread_local! {
+        static MEMO: RefCell<HashMap<Box<str>, &'static [&'static str]>> =
+            RefCell::new(HashMap::new());
+    }
+    if let Some(v) = MEMO.with(|m| m.borrow().get(d).copied()) {
+        return v;
+    }
+    let v = host_supers_table(d);
+    MEMO.with(|m| m.borrow_mut().insert(d.into(), v));
+    v
+}
+
+fn host_supers_table(d: &str) -> &'static [&'static str] {
     match d {
         // ----- java.lang
         "Ljava/lang/Object;" => &[],
