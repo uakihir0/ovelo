@@ -7375,3 +7375,37 @@ free exactly 0 with byte-identical census counts across ticks — the
 heap is genuinely stable, no leak, no garbage accumulation; the idle
 app allocates nothing. (5) Heap composition is healthy: top entries
 are compose state records and lambdas at expected counts.
+
+## cont.174 — REGRESSION DISCOVERED: tasks.org renders blank-white at HEAD; bisect partial, store exonerated as sole cause unclear, repro documented
+Canonical pixel verification after the ITRACE static-cache change:
+K-9 welcome md5 525733745ceb0fee9fc31a9949153b94 EXACT canonical
+match; sudoku 3e5505db02f6d0aa9e3719244031b39e EXACT match; but
+tasks.org renders PURE WHITE (deterministic md5 62e9c34829fb98c300eda633c8a601ab
+at both 22s and 40s captures — not a timing artifact). Diagnosis so
+far: (1) the render pipeline EXECUTES — OVELO_TRAVDBG shows 10
+traversals with layout+draw completing in ms=10; (2) OVELO_PIXDBG:
+360x640 surface, nonwhite=0, rejects=0, ok=230400 (=360*640, the
+full-window WHITE background fill lands), colors=[] — zero colored
+content is ever drawn: the view tree is effectively empty; (3) NOT
+caused by PR #560 (context attribution tags) — the parent commit
+782ea0f8 reproduces the byte-identical blank; (4) OVELO_VIEWDBG shows
+theme attribute lookup failures early in boot — ta_miss
+windowBackground/windowActionBar/windowNoTitle with set=0 — but these
+may predate the regression (unverified either way; during the
+cont.120-era the list rendered, whether with the same misses is not
+recorded); (5) fresh-store experiment inconclusive — first-run init
+didn't produce a window within 30s in the debug build, so
+store-corruption vs code-regression remains undiscriminated. The
+regression window is somewhere between the cont.120-era verification
+(tasks.org list+edit rendering confirmed) and now. NEXT STEPS scoped:
+(a) rerun the fresh-store test with a 60s+ window to finish the
+store-exoneration; (b) bisect the commit range — the window is large
+(parallel sessions land frequently) so bisect by capture-md5 with the
+deterministic blank 62e9c348 as the failure oracle and any non-blank
+as success; (c) the empty-view-tree + full-white-fill signature
+matches the historical 'loose receiver-class matching nulled
+view-inflation' failure mode documented in the jdk::call dispatch
+comments — inspect whether view inflation returns null/zero children
+by tracing FragmentInflater/LayoutInflater.createView completions.
+This unit takes precedence over performance work: a canonical app
+that rendered before renders blank now.
