@@ -1621,3 +1621,18 @@ Knock-on for the nested-group stall investigation: if parse slowness was
 partly compute-bound on sha256, part of the "never finishes" observation
 may have been infeasible-time rather than deadlock — the nested repro
 probe after this fix discriminates.
+
+## deferred — flaky guest-pthread startup segv (non-deterministic)
+
+Observed once in kp201: `[mach-exc] type=1 code=(0x1,0x2c) pc=0x0` followed
+by `[segv] pc=000000016efa162c` shortly after a burst of `[tls] guest
+pthread start` lines — the faulting address 0x2c reads as a null+0x2c
+dereference in guest code near the thread-entry trampoline. The probe
+process died before the unlock phase; no reproduction in later probes
+(kp202-kp206 same scripts and vaults). Non-deterministic; suspected race in
+early guest-thread startup (TCB install vs first TLS use, or a transient
+null in the pthread entry args). Impact is probe flakiness plus rare app
+startup crashes. No human input needed — needs a reproducible instance
+with `OVELO_TLSDBG`-class evidence before it can be fixed; recorded here
+so future crashes with this signature get cross-referenced instead of
+re-analyzed.
