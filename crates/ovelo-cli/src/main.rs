@@ -2331,8 +2331,50 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
     // generic sibling-occlusion result remains the primary z-order input.
     let mut webview_script_visible: Option<bool> = None;
     let mut webview_pending_callbacks = std::collections::VecDeque::new();
+    // Scripted input injection for automated interaction testing:
+    // OVELO_TAP_SCRIPT="x1,y1;x2,y2" fires taps (logical coords, scaled
+    // x4 to the physical surface) — tap i goes down at t=6+1.5i seconds
+    // and up 0.1s later. Deterministic, unlike OS-level click injection
+    // whose window coordinate mapping is fragile.
+    let tap_script: Vec<(i32, i32)> = std::env::var("OVELO_TAP_SCRIPT")
+        .map(|s| {
+            s.split(';')
+                .filter_map(|pair| {
+                    let (x, y) = pair.split_once(',')?;
+                    Some((x.trim().parse().ok()?, y.trim().parse().ok()?))
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    let script_start = std::time::Instant::now();
+    let mut tap_events_done = 0usize;
     ovelo_host::run(win, move |w| {
         let mut dead = false;
+        // Fire scripted tap events whose time has come.
+        while tap_events_done < tap_script.len() * 2 {
+            let idx = tap_events_done / 2;
+            let is_down = tap_events_done % 2 == 0;
+            let fire_at = 6.0 + 1.5 * idx as f32 + if is_down { 0.0 } else { 0.1 };
+            if script_start.elapsed().as_secs_f32() < fire_at {
+                break;
+            }
+            let (lx, ly) = tap_script[idx];
+            let (px, py) = (lx * 4, ly * 4);
+            let action = if is_down { 0 } else { 1 };
+            ovelo_dexrt::native_input_push(px, py, action);
+            let mut claimed = false;
+            if let Some((vm, _)) = &mut guest {
+                if let worker::Outcome::Ok(Ok(b)) =
+                    sup.supervise("touch", || vm.dispatch_touch(px, py, action))
+                {
+                    claimed = b;
+                }
+            }
+            if std::env::var_os("OVELO_INPUTDBG").is_some() {
+                eprintln!("[inputdbg] scripted a={action} logical=({lx},{ly}) idx={idx} claimed={claimed}");
+            }
+            tap_events_done += 1;
+        }
         for key in w.take_keys() {
             if let Some((vm, _)) = &mut guest {
                 let (action, keycode, unicode, repeat, meta_state) = (
