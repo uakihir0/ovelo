@@ -4241,3 +4241,31 @@ indicator caught at different frames, not a static artifact. Canonical-pixel
 note: full-frame md5 matching is flaky for regression automation because
 the spinner animates — future automated checks should crop the list region
 (rows strip) rather than compare whole frames.
+
+## cont.63 — worker-hang leaf CLOSED (downstream of recreate fix); spinner clears
+
+Multi-run measurement post-recreate-fix (4 boots: soak2 150s + 3 serial 45s
+runs): RefreshWork "Starting work" ×1 → "Worker result SUCCESS" ×1 in **4/4
+runs** (zero failures/retries anywhere in the logs). The pre-fix observation
+of workers starting but never completing was downstream of the same lifecycle
+collector massacre — the CoroutineWorker body suspends and resumes through
+the same dispatcher machinery the recreate regression had broken. BackupWork
+never even STARTS in any window (only SystemJobScheduler "Scheduling work"
+lines) — it is a constrained periodic backup job that simply never becomes
+eligible in short boots; absence of its result line is expected behavior,
+not a hang. LEAF CLOSED.
+
+Spinner correlate: the 150s soak capture shows NO centered progress indicator
+with the fully rendered list — consistent with the spinner being the
+sync-in-progress flag that now clears when RefreshWork completes. The earlier
+"spinner animates at t60" observations were boots where the capture preceded
+sync completion. Residual leaf inventory update: (1) worker-hang CLOSED,
+(2) spinner CLOSED as designed behavior, (3) row-removal animation overlap —
+transient mid-animation artifact, verification of end-state pending,
+(4) deferred leaves unchanged (FAB tap, MF listing, capacitor e2e,
+notification rendering).
+
+Regression/pixel state: tasks.org populated-list canonical md5
+1aed3bc78e85e5770cf165086c76f96e (spinner-free settle frame 1e9674569c260a74f06b5424e765a3d8
+at t150 with completed-item grouping), K-9 525733745ceb0fee9fc31a9949153b94,
+opensudoku 3e5505db02f6d0aa9e3719244031b39e, Material Files per-run variable.
