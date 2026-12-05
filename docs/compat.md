@@ -10223,3 +10223,23 @@ what executes after updateState. All probes use: OVELO_INPUT_SCRIPT=
 tools/k9-typing-script.txt OVELO_KEYDBG=1 OVELO_MTRACE=<comma-
 substrings> [OVELO_MTRACEDUMP=1 OVELO_MTRACEDUMPARG=1] ./target/debug/
 ovelo run com.fsck.k9 — typing completes at 16 readbacks ~75-300s.
+
+## cont.280 — METHODOLOGY CORRECTION: mtrace records the STATIC callsite target — the "case-1 never fires" conclusion of cont.275-279 is void; interface-dispatched invokes were invisible all along
+
+The mtrace hook fires at invoke dispatch with the static method ref —
+`invoke-interface Function1.invoke` logs as Lkotlin/jvm/functions/
+Function1;.invoke regardless of the receiver's concrete class. The IME
+consumer invokes onValueChange through exactly that interface call, so
+every case-1 hit during typing was invisible to the
+"ExternalSyntheticLambda1;.invoke" probe (the 3 init-time hits were
+invoke-virtual calls with the concrete class as static target — the
+semantics/init paths use direct invokes). Separately verified
+statically: mega-lambda packed-switch key 8 → unit 0x956 IS the IME
+edit consumer body (check-cast WeakCache/Function1/Ref → apply →
+updateState → invoke-interface) — correct-case execution confirmed.
+The write-path question reopens downstream: if the case-1 lambda does
+fire with correct values (probe running: MTRACE=functions/Function1;
+.invoke + arg dump), the death is in the app-side consumer chain or
+the hoisting write identity; if it does not, the interface dispatch
+itself dies silently despite resolution succeeding (wrong-target
+resolution or silent stub in the resolved path).
