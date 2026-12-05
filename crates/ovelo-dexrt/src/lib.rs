@@ -2137,8 +2137,15 @@ impl Vm {
                     // class match rather than declared field type — R8
                     // erases most interesting field types to Object.
                     let tcls = self.dbg_class_of(rh);
+                    // String leaves print their content — the decisive
+                    // evidence for text-state write probes.
+                    if let Some(Obj::Str(sv)) = self.heap.get(rh) {
+                        eprintln!("[graph] {pad}  .{td} = h{rh} <{tcls}> STR=\"{sv}\"");
+                        continue;
+                    }
                     eprintln!("[graph] {pad}  .{td} = h{rh} <{tcls}>");
-                    if tcls.contains("coroutine")
+                    if tcls.contains("AnnotatedString")
+                        || tcls.contains("coroutine")
                         || tcls.contains("Job")
                         || tcls.contains("InputMethodRequest")
                         || tcls.contains("PreviewView")
@@ -7940,7 +7947,12 @@ impl Vm {
                                         f.split(',').any(|p| !p.is_empty() && td.contains(p))
                                     });
                                     if dok {
-                                        if let Some(V::Ref(h)) = args.first() {
+                                        // OVELO_MTRACEDUMPARG: dump the first
+                                        // reference argument instead of the
+                                        // receiver (e.g. the value written
+                                        // into a snapshot state).
+                                        let idx = if crate::dbg_flag("OVELO_MTRACEDUMPARG") { 1 } else { 0 };
+                                        if let Some(V::Ref(h)) = args.get(idx) {
                                             if *h != 0 {
                                                 let h = *h;
                                                 self.dbg_dump_graph(h, 6);

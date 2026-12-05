@@ -9973,3 +9973,28 @@ orphaned-scope phenomenon itself remains real and unexplained (the
 scope IS created and forgotten deterministically) — but it is now
 exonerated for the write path; it may still matter for other input
 machinery (cursor sync, selection sync).
+
+## cont.271 — writes DO land in stable snapshot state objects: the write-path death reframed again — the written value or the read side is the leaf
+
+setValue-trace probe (ParcelableSnapshotMutableState.setValue filtered,
+16/16 keys): immediately after every endBatchEditInternal a burst of
+snapshot-state writes fires, and once per connection generation the
+STABLE text-state object h73101 receives a freshly constructed
+TextFieldValue (h62670, h61609 — new instance per generation).
+Established facts: (1) the edit application chain does NOT die inside
+the lambda — it completes through to snapshot-state writes; (2) the
+write target is stable across keystrokes — no per-generation state
+duplication on the write side; (3) the written values have TextRange
+(selection) zero — consistent with empty text, not proof; (4) the
+write timing correlates with the restartInput/ime-offer churn, not
+directly with the keystroke — the writes may be the updateState sync
+flow rather than the edit flow. The leaf is now exactly one of:
+(a) the written TextFieldValue's text is EMPTY — the edit application
+computes against an empty/incorrect base buffer and produces empty or
+contentless values — probe running now reads the AnnotatedString
+content directly (string-content dump enhancement committed);
+(b) the text is correct but the composition reads through a different
+state object/snapshot generation — then the leaf is read-side
+identity. Outcome (a) is a small localized leaf in the edit-command
+application machinery; outcome (b) implicates the remember/slot
+fidelity again but now with concrete handle evidence available.
