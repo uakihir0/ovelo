@@ -7794,6 +7794,87 @@ fn locale_region_name(code: &str) -> Option<&'static str> {
     })
 }
 
+fn iso3_language(code: &str) -> Option<&'static str> {
+    Some(match code {
+        "ar" => "ara",
+        "cs" => "ces",
+        "da" => "dan",
+        "de" => "deu",
+        "el" => "ell",
+        "en" => "eng",
+        "es" => "spa",
+        "fi" => "fin",
+        "fr" => "fra",
+        "he" => "heb",
+        "hi" => "hin",
+        "hu" => "hun",
+        "id" => "ind",
+        "it" => "ita",
+        "ja" => "jpn",
+        "ko" => "kor",
+        "nl" => "nld",
+        "no" => "nor",
+        "pl" => "pol",
+        "pt" => "por",
+        "ro" => "ron",
+        "ru" => "rus",
+        "sk" => "slk",
+        "sv" => "swe",
+        "th" => "tha",
+        "tr" => "tur",
+        "uk" => "ukr",
+        "vi" => "vie",
+        "zh" => "zho",
+        _ => return None,
+    })
+}
+
+fn iso3_region(code: &str) -> Option<&'static str> {
+    Some(match code {
+        "AT" => "AUT",
+        "AU" => "AUS",
+        "BE" => "BEL",
+        "BR" => "BRA",
+        "CA" => "CAN",
+        "CH" => "CHE",
+        "CN" => "CHN",
+        "CZ" => "CZE",
+        "DE" => "DEU",
+        "DK" => "DNK",
+        "ES" => "ESP",
+        "FI" => "FIN",
+        "FR" => "FRA",
+        "GB" => "GBR",
+        "GR" => "GRC",
+        "HK" => "HKG",
+        "HU" => "HUN",
+        "ID" => "IDN",
+        "IE" => "IRL",
+        "IL" => "ISR",
+        "IN" => "IND",
+        "IT" => "ITA",
+        "JP" => "JPN",
+        "KR" => "KOR",
+        "MX" => "MEX",
+        "NL" => "NLD",
+        "NO" => "NOR",
+        "NZ" => "NZL",
+        "PL" => "POL",
+        "PT" => "PRT",
+        "RO" => "ROU",
+        "RU" => "RUS",
+        "SE" => "SWE",
+        "TH" => "THA",
+        "TR" => "TUR",
+        "TW" => "TWN",
+        "UA" => "UKR",
+        "US" => "USA",
+        "VN" => "VNM",
+        "ZA" => "ZAF",
+        _ => return None,
+    })
+}
+
 fn locale_components(tag: &str) -> (String, String, String, String) {
     let parts: Vec<&str> = tag.split(['-', '_']).filter(|p| !p.is_empty()).collect();
     let language = parts.first().map(|p| p.to_ascii_lowercase()).unwrap_or_default();
@@ -7988,6 +8069,28 @@ fn misc_fmt(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
                     out.push_str(&format!(" ({})", qualifiers.join(", ")));
                 }
                 Some(jstr(vm, &out))
+            }
+            "getISO3Language" | "getISO3Country" => {
+                let h = match args[0] {
+                    V::Ref(h) => h,
+                    _ => 0,
+                };
+                let (lang, _, region, _) = locale_components(&locale_tag(vm, h));
+                let mapped = if name == "getISO3Language" {
+                    iso3_language(&lang)
+                } else {
+                    iso3_region(&region)
+                };
+                // The table covers the common ISO codes; for anything
+                // outside it, hand back the alpha-2 input rather than
+                // crashing the caller — Android throws
+                // MissingResourceException only for truly unknown codes.
+                let code = mapped.unwrap_or(if name == "getISO3Language" {
+                    lang.as_str()
+                } else {
+                    region.as_str()
+                });
+                Some(jstr(vm, code))
             }
             "getAvailableLocales" | "getISOCountries" | "getISOLanguages" => {
                 Some(arr(vm, STRING, vec![]))
@@ -13479,6 +13582,32 @@ mod locale_tests {
         );
         assert_eq!(locale_call(&mut vm, xx, "getDisplayLanguage"), "qq");
         assert_eq!(locale_call(&mut vm, xx, "getDisplayCountry"), "XX");
+    }
+
+    #[test]
+    fn locale_iso3_codes_map_common_languages_and_regions() {
+        let mut vm = test_vm();
+        let us = host(
+            &mut vm,
+            "Ljava/util/Locale;",
+            HostState::StrBuf("en-US".into()),
+        );
+        assert_eq!(locale_call(&mut vm, us, "getISO3Language"), "eng");
+        assert_eq!(locale_call(&mut vm, us, "getISO3Country"), "USA");
+        let jp = host(
+            &mut vm,
+            "Ljava/util/Locale;",
+            HostState::StrBuf("ja-JP".into()),
+        );
+        assert_eq!(locale_call(&mut vm, jp, "getISO3Language"), "jpn");
+        assert_eq!(locale_call(&mut vm, jp, "getISO3Country"), "JPN");
+        let de = host(
+            &mut vm,
+            "Ljava/util/Locale;",
+            HostState::StrBuf("de-DE".into()),
+        );
+        assert_eq!(locale_call(&mut vm, de, "getISO3Language"), "deu");
+        assert_eq!(locale_call(&mut vm, de, "getISO3Country"), "DEU");
     }
 
     #[test]
