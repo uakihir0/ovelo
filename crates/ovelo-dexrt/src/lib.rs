@@ -10431,7 +10431,10 @@ impl Vm {
             .map(|i| i.offset as usize)
             .unwrap_or(pc + 1);
         let op = ins.opcode;
-        if crate::dbg_flag("OVELO_ITRACE") {
+        // Direct static read instead of the thread-local dbg_flag scan —
+        // this check runs once per dex instruction.
+        static ITRC: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        if *ITRC.get_or_init(|| std::env::var_os("OVELO_ITRACE").is_some()) {
             thread_local! {
                 static IFLT: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
                 static IMATCH: std::cell::RefCell<std::collections::HashMap<usize, bool>> = std::cell::RefCell::new(std::collections::HashMap::new());
