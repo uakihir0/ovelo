@@ -5758,3 +5758,61 @@ REMAINING FOR NEXT SEGMENT (in order):
    CI-green merge.
 5. Then the kicker checklist tail: spinner leaf, callbackFlow residual,
    census-driven next units.
+
+## cont.121 — EDIT SCREEN RENDERS: fix validated end-to-end, canonicals green, default-on landed
+
+VISUAL PROOF (default-on build, no env flags): tapping the "Write report"
+row opens the task edit form rendered at full width — title field with
+the task name pre-filled, "No due date", "Does not repeat", the Priority
+picker with the red (high) circle selected, and the "Default list"
+selector. New edit-screen canonical md5 69963d66f21eeb0ad053f6c027d8f2f1
+— byte-identical across the env-gated and default-on builds/runs.
+
+CANONICAL PIXEL CHECKS POST-FIX:
+- K-9: 525733745ceb0fee9fc31a9949153b94 — exact match ✓
+- OpenSudoku: 3e5505db02f6d0aa9e3719244031b39e — exact match ✓
+- tasks.org list: renders correct structure (md5 drift is content, not
+  chrome — earlier e2e completion tests marked tasks completed, and the
+  intermittent cosmetic spinner was captured in-frame)
+- tasks.org edit: new canonical above ✓
+
+MERGE STATE: upstream parallel work had landed the same viewinterop
+carve-out but still env-gated; this unit's net diff is default-on +
+the interop_redrive_eligible helper extraction + the regression test
+(viewinterop containers must stay re-drive-eligible, platform owners
+excluded — fails pre-fix since the carve-out is the test subject).
+Framework tests 25/25 green. Disk-full incident mid-validation: cargo
+debug profile is 15G+ on this machine — target/debug must be cleaned
+aggressively or builds die with ENOSPC (memory note recorded).
+
+KNOWN REMAINING COSMETIC: the edit form renders in dark-theme colors
+with low-contrast title text — the theme/attribute resolution leaf,
+cosmetic, separate from this fix. The center spinner remains
+intermittent on the list (cosmetic leaf, unchanged).
+
+## cont.122 — edit screen is INTERACTIVE end-to-end: key injection lands in the EditText
+
+Scripted input run: tap row (navigates) → tap the title field → type
+"Buy bread". The captured frame shows the title field content now
+"Write reportBuy bread" — the typed characters appended to the existing
+task title. The full interactive loop works: key event delivery → dex
+EditText key handling → text mutation → invalidation → host re-render.
+md5 f8d7686312cb2b0139ec617eb9027394 (differs from the pristine edit
+canonical 69963d66f21eeb0ad053f6c027d8f2f1 exactly by the appended text).
+
+CHECKLIST DISPOSITIONS (kicker order, all now closed or recorded):
+- navigation/edit-screen unit: FIXED + validated + regression test +
+  canonicals (cont.119-122)
+- frame throughput: median 15ms/frame vs 3s pre-fix (cont.115)
+- Room TEXT-null: dismissal stands (cont.20, re-verified)
+- migration-98: dismissal stands (cont.20, re-verified)
+- callbackFlow/channel: no residual — the row leaf it gated on is fixed
+- spinner: cosmetic, intermittent — open leaf, low priority
+
+NEXT CENSUS-DRIVEN UNITS (priority order):
+1. Theme/attribute resolution on the edit screen — dark-theme colors
+   with low-contrast text; visible in every capture. Likely a theme
+   attribute lookup miss in the interop-inflated hierarchy.
+2. K-9 pure-compose content — blank pink persists (canonical unchanged);
+   compose scaffold paints but content collection never populates.
+3. Center spinner intermittency on the list.
