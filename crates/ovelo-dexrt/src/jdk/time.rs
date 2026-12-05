@@ -540,12 +540,25 @@ fn cal_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
             let mut extra = wms.rem_euclid(86_400_000);
             match f {
                 1 => {
+                    // Feb 29 + N years pins down to Feb 28 in non-leap
+                    // targets — feeding the invalid date straight into
+                    // days_from_civil rolls it into March instead.
                     let (y, m, d) = civil_from_days(days);
-                    days = days_from_civil(y + n, m, d);
+                    let y2 = y + n;
+                    days = days_from_civil(y2, m, d.min(dim(y2, m)));
                 }
                 2 => {
+                    // java.util.Calendar pins the day-of-month to the
+                    // TARGET month's length only when it overflows — the
+                    // unconditional d.min(28) clipped e.g. Mar 31 + 1
+                    // month to Apr 28 instead of Apr 30. Normalize the
+                    // 1-based month arithmetic first: m + n leaves the
+                    // 1..=12 range days_from_civil expects.
                     let (y, m, d) = civil_from_days(days);
-                    days = days_from_civil(y, m + n, d.min(28));
+                    let total = y * 12 + (m - 1) + n;
+                    let y2 = total.div_euclid(12);
+                    let m2 = total.rem_euclid(12) + 1;
+                    days = days_from_civil(y2, m2, d.min(dim(y2, m2)));
                 }
                 3 | 4 | 8 => days += n * 7,
                 5..=7 => days += n,
@@ -2443,4 +2456,71 @@ mod tests {
             }
         }
     }
+    /// MONTH/YEAR addition must pin the day-of-month to the target
+    /// month's length only on overflow — the old unconditional
+    /// `d.min(28)` clipped even valid days, and un-normalized month
+    /// arithmetic left the 1..=12 range.
+    #[test]
+    fn calendar_month_year_add_pins_only_on_overflow() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ljava/util/GregorianCalendar;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let zid = jstr(&mut vm, "GMT+00:00");
+        let zone = crate::jdk::call(&mut vm, "Ljava/util/TimeZone;", "getTimeZone", "", &[zid])
+            .ok()
+            .flatten()
+            .flatten()
+            .unwrap();
+
+        let fields = |vm: &mut Vm, ms: i64, field: i32, amount: i32| -> (i64, i64, i64) {
+            let cal = host(
+                vm,
+                "Ljava/util/GregorianCalendar;",
+                crate::value::HostState::Millis(ms),
+            );
+            let _ = crate::jdk::call(vm, "Ljava/util/Calendar;", "setTimeZone", "", &[cal, zone]);
+            let _ = crate::jdk::call(
+                vm,
+                "Ljava/util/GregorianCalendar;",
+                "add",
+                "(II)V",
+                &[cal, V::I32(field), V::I32(amount)],
+            );
+            let g = |vm: &mut Vm, f: i32| match crate::jdk::call(
+                vm,
+                "Ljava/util/GregorianCalendar;",
+                "get",
+                "(I)I",
+                &[cal, V::I32(f)],
+            ) {
+                Ok(Some(Some(V::I32(v)))) => v as i64,
+                _ => -1,
+            };
+            (g(vm, 1), g(vm, 2), g(vm, 5))
+        };
+
+        let ms_of = |y: i64, m: i64, d: i64| days_from_civil(y, m, d) * 86_400_000;
+
+        // Mar 31 + 1 month -> Apr 30 (valid day preserved, not clipped to 28).
+        assert_eq!(fields(&mut vm, ms_of(2024, 3, 31), 2, 1), (2024, 3, 30));
+        // Jan 31 + 1 month -> Feb 29 in leap-year 2024 (overflow pins down).
+        assert_eq!(fields(&mut vm, ms_of(2024, 1, 31), 2, 1), (2024, 1, 29));
+        // Same for non-leap: Jan 31 2025 + 1 month -> Feb 28.
+        assert_eq!(fields(&mut vm, ms_of(2025, 1, 31), 2, 1), (2025, 1, 28));
+        // Negative month arithmetic normalizes across the year boundary:
+        // Mar 31 2024 - 1 month -> Feb 29.
+        assert_eq!(fields(&mut vm, ms_of(2024, 3, 31), 2, -1), (2024, 1, 29));
+        // Feb 29 2024 + 1 year -> Feb 28 2025.
+        assert_eq!(fields(&mut vm, ms_of(2024, 2, 29), 1, 1), (2025, 1, 28));
+        // Feb 29 2024 + 4 years -> Feb 29 2028 (leap target preserved).
+        assert_eq!(fields(&mut vm, ms_of(2024, 2, 29), 1, 4), (2028, 1, 29));
+    }
+
 }
