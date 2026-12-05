@@ -5845,3 +5845,30 @@ execution — whether the recording canvas's op list stays empty because
 different canvas object than the one read back, or (c) the ops record
 but get cleared/re-recorded empty in the churn. The NodeCoordinator
 draw/dispatch chain in dex is the audit surface.
+
+## cont.124 — pure-compose leaf hypothesis sharpened: dirty-flag consumption at first (empty) recording, same pattern as the measure disease
+
+Static audit: the recording canvas implements the full standard draw
+surface (drawText/drawRect/drawColor/drawLine/drawCircle/clipRect/
+drawPath/save/restore/translate/scale all present). Content methods are
+NOT missing. Yet recordings stay empty while Translate ops (written
+during dispatch positioning) DO record — meaning recording itself works
+and the canvas bridge works, but node CONTENT draw lambdas never
+execute into the recording.
+
+SHARPEST LEAD: the same dirty-flag-consumption pattern already proven
+for measure (forcedrive comment: "the first zero-content pass consumed
+the root's dirty flag, so content measured later never bubbles up").
+The draw recording is driven by compose observing dirty nodes; if the
+initial recording pass runs when content/size is absent (empty) and the
+dirty flags are consumed, later content arrivals never trigger
+re-recording — nodes keep their empty initial recording forever. The
+Translate ops record because they are written at dispatch time into the
+PARENT's stream, not the node's own recording.
+
+NEXT FIX CANDIDATE (mirrors the measure forcedrive): force display-list
+re-recording for dirty-content nodes — either by driving the owner's
+draw invalidation chain or by re-invoking node recording when content
+is known present but the recording is empty. Audit surface: the
+LayoutNode/NodeCoordinator draw and the recording trigger in
+AndroidComposeView.dispatchDraw dex execution.
