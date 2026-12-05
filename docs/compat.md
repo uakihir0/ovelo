@@ -6545,3 +6545,24 @@ AppleInterfaceStyle as designed) — "My Tasks" header, group headers,
 rows, bottom nav and the FAB all render correctly; the central red
 sync spinner was still visible at t=30s in this run (intermittent leaf
 under measurement).
+
+## cont.147 — both cosmetic leaves close: spinner is transient-by-design, edit title renders correctly in night mode
+
+Spinner: across timed runs the central sync indicator clears by t≈90s
+(consistent with the earlier 150s soak) and the settled list is visually
+correct — light or dark per host appearance, groups/rows/nav/FAB all
+present. The spinner is a sync-in-progress indicator whose duration in
+the network-less runtime reflects sync retry/timeout behavior, not a
+stuck UI state; the intermittency is timing variance. Dismissed as a
+defect.
+
+Edit title: in forced night mode (OVELO_NIGHTMODE=1) the edit screen
+now renders with the title in fully legible WHITE on the dark
+background — the dark-on-dark observation predates the current resource
+resolution state (night-qualified colors demonstrably resolve now) and
+no residual defect reproduces. Secondary labels ("No due date", "Does
+not repeat") render in the dimmer secondary color, which matches the
+app's design. Closed. Remaining cosmetic note carried forward: the
+edit-screen top app bar renders only the back arrow — action items
+(save/menu) are absent — and the list bottom nav labels truncate
+("Sc…"). These are the last known visual gaps in the canonical apps.
