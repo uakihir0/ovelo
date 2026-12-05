@@ -4814,3 +4814,34 @@ there, the dex layout pass truly never reaches them and the break is in
 compose's interop placement→view.layout bridging (trace the
 AndroidViewsHandler layout pass in dex: filter viewinterop); if they DO
 appear with zero or degenerate rects, measure inputs are wrong.
+
+## cont.85 — SMOKING GUN: edit content IS measured but with degenerate zero-width frames parked offscreen
+
+Host frame_set tracing (OVELO_FRAMEDBG) at tap time — the edit chain IS
+being laid out, but every frame is degenerate:
+
+    ComposeView             0,0,0,0          (zero)
+    AndroidComposeView      0,0,0,0          (zero)
+    AndroidViewsHandler     0,0,0,0          (zero)
+    ViewFactoryHolder       0,2917,0,2918    (zero width, 1px tall at y=2917 — far offscreen)
+    FragmentContainerView   0,0,0,1          (zero width, 1px tall)
+    View                    0,0,1,1          (1×1 px)
+    EditText                0,0,0,96         (ZERO WIDTH × 96 tall — the edit title field!)
+
+The EditText proves this is the actual edit-screen content being measured.
+The pattern — zero widths everywhere, elements stacking vertically at
+increasing offscreen y positions with minimal heights — is the signature
+of a measure pass running with broken/zero width constraints: the compose
+layout node hosting the AndroidFragment itself has zero width, so the
+interop measurement cascades degenerate specs downward. The breakage is
+therefore UPSTREAM of the interop bridge after all: the compose node for
+the late-entering AndroidFragment never receives real width constraints
+when it measures. Since the main list content measures fine at boot, the
+constraint chain works at boot time but breaks for post-boot insertion —
+either the late measure pass passes stale/zero constraints for the new
+node, or the node measures before its parent chain establishes real
+constraints and the remeasure never corrects it. This is no longer a
+host-bridge question but a compose-constraint-propagation question:
+next probe — trace the measure inputs (constraint arguments) on the
+MeasurePassDelegate for the AndroidFragment node's chain vs a working
+boot-time node; OVELO_MTRACEA can capture the constraint longs.
