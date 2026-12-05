@@ -6173,3 +6173,46 @@ endRecording with node+canvas handles and rec() content ops with the
 canvas handle, then correlate generations in one run — does node87806's
 canvas get REPLACED after the content recording landed in its
 predecessor, or does the content never target its canvas at all?
+
+## cont.134 — pipeline proven working; the leaf is ONE render node recording empty among ~70 healthy siblings
+
+**Positive control**: the list screen renders richly — top bar, settings
+gear, group headers, task rows with checkboxes, bottom nav — all compose
+content visible on screen (captured post-tap run). The full pipeline
+(draw → record → capture → nested expansion → playback) WORKS for the
+boot composition.
+
+**The expansion census** (single run, RENDBG+OPSDBG+DRAWDBG_DUMP):
+~70 render nodes expand with rich stable inner counts (424, 38, 35, 29,
+26, 25, 24, 18×many — first==last across harvests, no flapping except
+startup transients). Exactly THREE nodes expand empty forever:
+h50872, h87796 (transient, later fills to 25), and **h149464 — empty
+permanently**. The empty-node mechanism is precisely measurable:
+`beginRecording node h149464 -> canvas h150527` FIRES, then ZERO content
+ops ever land in h150527, while the immediately-following sibling
+recordings (h149491 etc.) fill normally in the same interleaved sequence.
+Not even the layer's own save/translate scaffolding records — the layer's
+draw lambda produces nothing at all inside its recording window.
+
+**So the terminal leaf is now exactly**: for a small number of render
+nodes (one permanently, in the edit-screen composition), the recording
+window opens but the layer content draw emits nothing. Candidates in
+order: (a) zero-dimension layer — compose begins the recording but the
+draw lambda early-exits on empty size (CHECK: beginRecording width/height
+args for the empty nodes — rendbg does not print them yet, add w/h);
+(b) the layer's draw lambda throws immediately and the exception is
+swallowed by compose's draw error handling (check TRACE_THROW in the
+recording window); (c) the layer is positioned offscreen/clip-empty and
+compose legitimately skips content — in which case the missing chrome
+has a DIFFERENT cause and 149464 is a red herring to dismiss first
+(check PK_RN_LEFT/TOP + w/h: in the earlier run the empty node sat at
+(180,320) — screen center — plausibly the progress-indicator layer,
+which would make it LEGITIMATELY tiny; the missing scaffold chrome may
+be one of the OTHER nodes or a different mechanism entirely).
+
+**Immediate next probe**: print beginRecording w/h + node position for
+every empty-expanding node. If 149464 is small/centered, dismiss it and
+re-audit which node SHOULD carry the scaffold background — the
+`ff0f1416` (0,0,360,640) op DID record into h149731 (node146817's
+canvas, inner=424) — so possibly the scaffold content IS captured and
+the residual leaf is in playback ordering/paint, not recording at all.

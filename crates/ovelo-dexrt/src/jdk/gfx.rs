@@ -4200,6 +4200,13 @@ fn rendernode_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>>
             let V::Ref(ch) = host(vm, canvas_desc, HostState::CanvasOps(Vec::new())) else {
                 return Ok(Some(Some(V::Ref(0))));
             };
+            if crate::dbg_flag("OVELO_RENDBG") {
+                let old = match pseudo_get(vm, rh, PK_RECCANVAS) {
+                    Some(V::Ref(o)) if o != 0 => format!(" replacing h{o}"),
+                    _ => String::new(),
+                };
+                eprintln!("[rendbg] {name} node h{rh} -> canvas h{ch}{old}");
+            }
             pseudo_set(vm, ch, PK_CW, arg(args, 1));
             pseudo_set(vm, ch, PK_CH, arg(args, 2));
             pseudo_set(vm, rh, PK_RECCANVAS, V::Ref(ch));
