@@ -3011,3 +3011,29 @@ bucket). If no dispatches arrive at all, the upstream producers
 kotlinx schedulers that need no frames, so that would re-implicate the
 db/query suspension chain. Measure with MTRACE=AndroidUiDispatcher over
 a LONG (30s+) run and compare dispatch count vs trampoline count.
+
+## AndroidUiDispatcher.dispatch NEVER fires — zero in 26s (Dec 5 cont. 18)
+
+The decisive measurement: ZERO dispatch calls on AndroidUiDispatcher in a
+26-second run, while performTrampolineDispatch fires 14 times in the
+opening 2s. Corollary chain: the trampoline processes work that was
+already queued at startup; after the initial burst no NEW dispatch ever
+arrives — so the frame chain ends by design and nothing re-arms it
+because there is genuinely nothing new to dispatch. The freeze is
+UPSTREAM of the compose dispatcher entirely: no coroutine in the system
+ever produces more UI work after t≈2s. Since worker-side machinery
+(db, flow channels) demonstrably keeps running (WorkManager churn,
+modification log writes continue past that point), the stall sits in
+the handoff where worker-side completions should resume UI continuations
+— that handoff is precisely the kotlinx DispatchedContinuation →
+dispatch decision, and the only UI dispatcher any of these coroutines
+can legally carry is either AndroidUiDispatcher (never used post-start)
+or the host Main (never used at all). NEXT: verify how the very FIRST
+dispatches reach the trampoline without `dispatch` firing — R8 may
+inline/rename it; inspect the dex for AndroidUiDispatcher's method list
+directly and check whether dispatch is overridden at all (compose's
+AndroidUiDispatcher overrides dispatch in older versions but moved the
+logic into performTrampolineDispatch + a choreographer post in newer
+ones — if THIS version's design posts every block straight onto the
+choreographer queue, then dispatch SHOULD be low-volume and the real
+question is why the choreographer post path stops receiving work).
