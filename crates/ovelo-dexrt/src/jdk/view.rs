@@ -5262,6 +5262,55 @@ pub(crate) fn call(
             }
             Some(None)
         }
+        "addView" | "addViewInLayout"
+            if matches!(
+                class,
+                "Landroid/view/WindowManager;"
+                    | "Landroid/view/WindowManagerImpl;"
+                    | "Landroid/view/WindowManagerGlobal;"
+            ) =>
+        {
+            // WindowManager.addView — Compose's Popup, Dialog and
+            // ModalBottomSheet never inflate from resources; they build
+            // their layout view programmatically and hand it to the
+            // window manager. Without this interception the call fell
+            // into the ViewGroup arm below and parented the popup under
+            // the window-manager host object, so compose overlays could
+            // never attach, measure or render at all.
+            if let Some(V::Ref(vh)) = args.get(1).copied() {
+                if vh != 0 {
+                    if crate::dbg_flag("OVELO_VIEWDBG") {
+                        eprintln!(
+                            "[viewdbg] WindowManager.addView h{vh} {} — registering popup root",
+                            vm.dbg_class_of(vh)
+                        );
+                    }
+                    if !vm.view_roots.contains(&vh) {
+                        vm.view_roots.push(vh);
+                    }
+                    if pseudo_get(vm, vh, P_POPUP_ROOT).is_none() {
+                        pseudo_set(vm, vh, P_POPUP_ROOT, V::I32(1));
+                    }
+                    pseudo_set(vm, vh, P_ATTACHED, V::I32(1));
+                    mark_layout_requested(vm, vh);
+                }
+            }
+            Some(None)
+        }
+        "removeView" | "removeViewImmediate" | "removeViewInLayout"
+            if matches!(
+                class,
+                "Landroid/view/WindowManager;"
+                    | "Landroid/view/WindowManagerImpl;"
+                    | "Landroid/view/WindowManagerGlobal;"
+            ) =>
+        {
+            if let Some(V::Ref(vh)) = args.get(1).copied() {
+                vm.view_roots.retain(|r| *r != vh);
+                pseudo_set(vm, vh, P_ATTACHED, V::I32(0));
+            }
+            Some(None)
+        }
         "addView"
         | "addViewInLayout"
         | "attachViewToParent"
