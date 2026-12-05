@@ -16596,6 +16596,33 @@ fn graphics_call(
         return Ok(None);
     }
     Ok(match (class, name) {
+        ("Landroid/graphics/Insets;", "of") => {
+            // Static factory — the four edges ride the shared rect
+            // pseudo slots, the same storage WindowMetrics bounds use.
+            let v = host(vm, "Landroid/graphics/Insets;", HostState::Empty);
+            if let V::Ref(h) = v {
+                pseudo_set(vm, h, P_RECT_L, V::I32(i32v(args.first().copied().unwrap_or(V::I32(0)))));
+                pseudo_set(vm, h, P_RECT_T, V::I32(i32v(args.get(1).copied().unwrap_or(V::I32(0)))));
+                pseudo_set(vm, h, P_RECT_R, V::I32(i32v(args.get(2).copied().unwrap_or(V::I32(0)))));
+                pseudo_set(vm, h, P_RECT_B, V::I32(i32v(args.get(3).copied().unwrap_or(V::I32(0)))));
+            }
+            // Mirror into canon fields so direct `iget insets.left`
+            // reads agree with the pseudo slots (same contract as Rect).
+            if let V::Ref(h) = v {
+                for (ix, fname) in [(0usize, "left"), (1, "top"), (2, "right"), (3, "bottom")] {
+                    let val = i32v(args.get(ix).copied().unwrap_or(V::I32(0)));
+                    if let Some(f) = vm
+                        .field_index_of("Landroid/graphics/Insets;", fname)
+                        .map(|g| vm.canon_field(g))
+                    {
+                        if let Some(Obj::Host { fields, .. }) = vm.heap.get_mut(h) {
+                            fields.insert(f, V::I32(val));
+                        }
+                    }
+                }
+            }
+            Some(Some(v))
+        }
         // Icon factories — notification actions carry these. The
         // resource id is recorded for any later rasterization; the
         // object being live is what builder chains need.
