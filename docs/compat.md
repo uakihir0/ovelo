@@ -2540,3 +2540,39 @@ Secondary observations this round:
   yields little. The frame-chain/coroutine investigation may be moot for
   tasks.org if the data fix alone populates the list — REASSESS after
   the migration fix lands.
+
+## BREAKTHROUGH: tasks.org renders its onboarding screen perfectly — compose pipeline healthy (Dec 5 cont. 2)
+
+Decisive experiment chain:
+- The APK's schema version is 98, NOT 99: `MIGRATION_98_99` does not
+  exist anywhere in the APK's dex (the master-branch source tree at
+  /tmp/tasks-src is NEWER than the installed APK — version_code 151410 —
+  and misled earlier analysis; highest literal migration in the dex is
+  94_95 with gaps filled by anonymous objects).
+- The pre-existing `database` file was a FOREIGN ARTIFACT at
+  user_version 98 whose schema did not match the APK's v98 expectations
+  (it was crafted/seeded in earlier sessions against the master-branch
+  schema). Room's post-open validation failed → IllegalStateException in
+  onMigrate/open → database unusable → empty task list. The probes and
+  the missing `status` column were artifacts of this mismatch, not VM
+  bugs. The earlier "TEXT columns null" and "migration chain stall"
+  beliefs are both dead: reads are healthy and no migration is even
+  needed when the db matches the app.
+- After deleting the database files, the app recreated `database` at
+  user_version 98 itself and rendered the ONBOARDING screen — blue
+  checkmark vector logo, three buttons, dark theme, all pixel-clean.
+  This is a full complex compose screen — measure/layout/draw of text,
+  vector drawables, shaped buttons all working.
+
+Consequences:
+- The compose frame-chain/coroutine investigation is DEPRIORITIZED for
+  tasks.org: rendering works at interactive quality. Whatever those
+  issues affect (animations, continuous recomposition) they do not block
+  content.
+- NEXT: interactive flow — tap "Continue without sync", verify the main
+  list empty-state renders, create a task, verify insertion + display.
+  That exercises the full Room write path end-to-end.
+- The v98 foreign-artifact db is backed up at /tmp/dbbak/database.v98
+  if ever needed; the canonical tasks.org pixel baseline must be
+  re-established from the fresh-db flow (onboarding md5
+  29816004e28133b6650bf2940391602e at 12s, window 472x784).
