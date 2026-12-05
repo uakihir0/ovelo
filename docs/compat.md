@@ -2400,3 +2400,29 @@ runner's continuation should resume: capture the sequence enqueue/run
 handles around each recompositionRunner$2.<init> burst and check whether
 the enqueued runnable IS the previous state machine (correct) or a
 composable-launch wrapper object (the restart vector).
+
+## Restart cycles are synchronous and back-to-back (same day cont. 9)
+
+Combined DRAINDBG+MTRACE capture: recompositionRunner restart cycles run
+IMMEDIATELY back-to-back within single execution stretches (cycle N+1
+construction directly follows cycle N's invokeSuspend with nothing in
+between) — this is NOT drain-pass-spread restart-from-top, it is a hot
+synchronous loop. Each cycle ends with a worker-attributed enqueue
+(main=false) right after invokeSuspend returns. Reinterpretation pressure:
+kotlin creates a fresh state machine per suspend-function CALL — so the
+repeated construction means the `recompositionRunner(...)` call site
+re-executes each time, which happens if the enclosing
+runRecomposeAndApplyChanges machine re-executes its body on resume (label
+dispatch broken) OR if a genuine loop in the runner machinery re-invokes.
+The outer machine counts (2 inits / 5 invokeSuspects) are too small to
+explain 72 inner constructions by simple per-resume re-invocation —
+suggesting the multiplication happens inside ONE activation: the state
+machine's label/switch dispatch may loop re-executing the call segment.
+Next probe must be dex-bytecode-level: disassemble
+runRecomposeAndApplyChanges$2.invokeSuspend and audit the interpreter's
+resume entry — specifically how the kotlin `label` field and the
+result-machine threading survive the native suspend/resume boundary when
+the activation is a worker coroutine vs a plain main-queue runnable.
+Also new in this capture: `[unpark] thread=N UNRESOLVED` events — unpark
+delivery misses exist in the same window (frozen leaf, do not chase, but
+note the correlation).
