@@ -882,7 +882,7 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
             }
             let ci = cii as usize;
             let r = t.encode_utf16().nth(ci).map(|u| u as i32).unwrap_or(0);
-            if std::env::var("OVELO_STRDBG").is_ok() && t.len() < 40 {
+            if crate::dbg_flag("OVELO_STRDBG") && t.len() < 40 {
                 eprintln!(
                     "[strdbg] charAt({t:?}, {}) -> {r} '{}'",
                     i32v(args[1]),
@@ -1276,7 +1276,7 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
                     let (sb, eb) = (u2b(b), u2b(e));
                     t[sb..eb].to_string()
                 };
-                if std::env::var("OVELO_STRDBG").is_ok() && t.len() < 40 {
+                if crate::dbg_flag("OVELO_STRDBG") && t.len() < 40 {
                     eprintln!("[strdbg] substring({t:?}, {b}, {e}) -> {sub:?}");
                 }
                 Some(jdynstr(vm, &sub))

@@ -899,7 +899,7 @@ impl GuestUi {
             "throwIllegalArgumentException",
             "(Ljava/lang/String;)V",
             Rc::new(RefCell::new(|vm: &mut Vm, a: &[V]| {
-                if std::env::var_os("OVELO_COMPOSEDBG").is_some() {
+                if dbg_flag("OVELO_COMPOSEDBG") {
                     let msg = match a.first() {
                         Some(V::Ref(h)) => match vm.heap().get(*h) {
                             Some(ovelo_dexrt::Obj::Str(s)) => s.clone(),
@@ -942,7 +942,7 @@ impl GuestUi {
                 Ok(Some(vm.layout_inflater(ctx)))
             })) as HostCall,
         );
-        if std::env::var_os("OVELO_VIEWDBG").is_some() {
+        if dbg_flag("OVELO_VIEWDBG") {
             eprintln!("[viewdbg] fragment inflater host={fragment_inflater_registered:?}");
         }
         // The cooperative VM can deliver a frame callback while a Compose
@@ -956,7 +956,7 @@ impl GuestUi {
             "composeImmediateRuntimeError",
             "(Ljava/lang/String;)V",
             Rc::new(RefCell::new(|vm: &mut Vm, a: &[V]| {
-                if std::env::var_os("OVELO_COMPOSEDBG").is_some() {
+                if dbg_flag("OVELO_COMPOSEDBG") {
                     let msg = match a.first() {
                         Some(V::Ref(h)) => match vm.heap().get(*h) {
                             Some(ovelo_dexrt::Obj::Str(s)) => s.clone(),
@@ -2177,9 +2177,9 @@ impl GuestUi {
                     let g = rc.borrow();
                     (g.view().raw_custom_ops.clone(), g.view().raw_custom_ops_seq)
                 };
-                let valid = existing.is_some() && existing_seq == vm.view_invalid_seq(h) && std::env::var_os("OVELO_COMPOSE_REDRAW").is_none();
-                let redraw = std::env::var_os("OVELO_REDRAWDBG").is_some();
-                let forced = std::env::var_os("OVELO_COMPOSE_REDRAW").is_some();
+                let valid = existing.is_some() && existing_seq == vm.view_invalid_seq(h) && !dbg_flag("OVELO_COMPOSE_REDRAW");
+                let redraw = dbg_flag("OVELO_REDRAWDBG");
+                let forced = dbg_flag("OVELO_COMPOSE_REDRAW");
                 let Some(raw) = (if valid { existing.clone() } else { None }).or_else(|| {
                     let captured = vm.guest_draw_ops_raw(h, w, hh);
                     if redraw {
@@ -2229,7 +2229,7 @@ impl GuestUi {
             } else {
                 vm.guest_draw_ops(h, w, hh)
             };
-            if std::env::var_os("OVELO_OPSDBG").is_some() && !ops.is_empty() {
+            if dbg_flag("OVELO_OPSDBG") && !ops.is_empty() {
                 use std::collections::BTreeMap;
                 let mut hist: BTreeMap<&'static str, usize> = BTreeMap::new();
                 let mut texts = 0usize;
@@ -2710,7 +2710,7 @@ fn subtree_has_zero_frame(vm: &mut Vm, h: u32, depth: u32) -> bool {
 
 /// Run one measure/layout pass over the dex view tree for `activity`.
 pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, frame: u32, win_w: i32, win_h: i32) {
-    if std::env::var("OVELO_MEASDBG").is_ok() { eprintln!("[measdbg] layout-pass frame{frame}"); }
+    if dbg_flag("OVELO_MEASDBG") { eprintln!("[measdbg] layout-pass frame{frame}"); }
     // The caller already gates this pass on view-tree mutations (plus a
     // slow catch-all). Suppressing the first mutated traversal until a
     // later frame can leave a freshly attached content root permanently
@@ -2834,7 +2834,7 @@ pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, frame: u32, win_w: i32,
         // the measure while the owner still has a zero frame.
         let compose_owner_zero = (info.desc.contains("AndroidComposeView") || info.desc.contains("androidx/compose/ui/platform/"))
             && info.frame.map(|f| f.2 - f.0 == 0 || f.3 - f.1 == 0).unwrap_or(true);
-        if drive.layout && (!parent_is_dex && needs_layout || (compose_owner_zero && std::env::var_os("OVELO_COMPOSE_REDRIVE").is_some())) {
+        if drive.layout && (!parent_is_dex && needs_layout || (compose_owner_zero && dbg_flag("OVELO_COMPOSE_REDRIVE"))) {
             *drove = true;
             if zero_frame_below {
                 ovelo_dexrt::bump_zero_redrives(vm, h);
@@ -2866,7 +2866,7 @@ pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, frame: u32, win_w: i32,
             // up. Force the root subtree dirty before driving measure while
             // the view still has no frame — once measurement succeeds the
             // zero-frame scan stops re-entering this path.
-            if std::env::var_os("OVELO_COMPOSE_FORCEDRIVE").is_some() && (info.desc.contains("AndroidComposeView") || info.desc.contains("androidx/compose/ui/platform/")) && info.frame.map(|f| f.2 - f.0 == 0 || f.3 - f.1 == 0).unwrap_or(true) {
+            if dbg_flag("OVELO_COMPOSE_FORCEDRIVE") && (info.desc.contains("AndroidComposeView") || info.desc.contains("androidx/compose/ui/platform/")) && info.frame.map(|f| f.2 - f.0 == 0 || f.3 - f.1 == 0).unwrap_or(true) {
                 if let Some(V::Ref(root)) = vm.get_object_field(
                     h,
                     "Landroidx/compose/ui/platform/AndroidComposeView;",
@@ -3041,7 +3041,7 @@ pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, frame: u32, win_w: i32,
         }
         vm.layout_gen_done.set(vm.view_gen);
     }
-    if std::env::var_os("OVELO_RVDBG").is_some() {
+    if dbg_flag("OVELO_RVDBG") {
         fn brief(vm: &Vm, h: u32, depth: usize, out: &mut Vec<String>) {
             if depth > 3 || out.len() >= 18 {
                 return;

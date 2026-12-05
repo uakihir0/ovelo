@@ -11646,7 +11646,7 @@ fn context_call(
                     // that don't catch ActivityNotFoundException (tiny
                     // music players opening SAF at startup) otherwise
                     // crash inside onCreate before drawing anything.
-                    let dbg = std::env::var("OVELO_STUBDBG").is_ok();
+                    let dbg = crate::dbg_flag("OVELO_STUBDBG");
                     if dbg {
                         eprintln!("stub: implicit picker intent no-op {:?}", action);
                     }

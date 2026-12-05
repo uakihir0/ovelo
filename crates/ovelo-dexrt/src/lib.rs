@@ -155,6 +155,26 @@ pub(crate) fn dbg_flag(name: &'static str) -> bool {
         v
     })
 }
+
+/// Cached optional debug environment value. Like `dbg_flag`, this treats
+/// diagnostic configuration as process-launch state; unlike the boolean
+/// form it preserves the value for filtered traces without copying the
+/// environment string on every interpreter invocation.
+pub(crate) fn dbg_value(name: &'static str) -> Option<std::rc::Rc<str>> {
+    thread_local! {
+        static CACHE: std::cell::RefCell<Vec<(usize, Option<std::rc::Rc<str>>)>> = const { std::cell::RefCell::new(Vec::new()) };
+    }
+    let key = name.as_ptr() as usize;
+    CACHE.with(|c| {
+        if let Some((_, v)) = c.borrow().iter().find(|(k, _)| *k == key) {
+            return v.clone();
+        }
+        let v = std::env::var_os(name)
+            .map(|v| std::rc::Rc::from(v.to_string_lossy().as_ref()));
+        c.borrow_mut().push((key, v.clone()));
+        v
+    })
+}
 fn errd(cause: &str, detail: String) -> OveloError {
     OveloError::new(ErrorCategory::DexUnsupported, Phase::DexExec, cause).with_detail(detail)
 }
@@ -3181,7 +3201,7 @@ impl Vm {
     }
 
     pub(crate) fn enqueue_runnable(&mut self, r: u32, on_main: bool) {
-        if std::env::var("OVELO_DRAINDBG").is_ok() {
+        if crate::dbg_flag("OVELO_DRAINDBG") {
             eprintln!("[drain] enqueue h{} main={}", r, on_main);
         }
         self.runnable_main.insert(r, on_main);
@@ -6309,8 +6329,7 @@ impl Vm {
                     if oname.as_ref() == name.as_str()
                         && proto_sig(d, om.proto_idx as u32).unwrap_or_default() == sig.as_str()
                     {
-                        if std::env::var_os("OVELO_RSLVHIT").is_some()
-                            && name.as_str() == "dispatch"
+                        if crate::dbg_flag("OVELO_RSLVHIT") && name.as_str() == "dispatch"
                         {
                             let hit_desc = self.type_desc_of(cg).unwrap_or_else(|_| "?".into());
                             let start_desc = self.type_desc_of(start_class).unwrap_or_else(|_| "?".into());
@@ -7293,10 +7312,8 @@ impl Vm {
                 eprintln!("[inv] {}", self.describe_method(midx));
             }
         }
-        if crate::dbg_flag("OVELO_CORDBG")
-            || crate::dbg_flag("OVELO_APPDBG")
-            || std::env::var_os("OVELO_MTRACE").is_some()
-        {
+        let mtrace = crate::dbg_value("OVELO_MTRACE");
+        if crate::dbg_flag("OVELO_CORDBG") || crate::dbg_flag("OVELO_APPDBG") || mtrace.is_some() {
             if let Some(d) = self.dex_of(midx) {
                 if let Ok(m) = d.method(gl(midx)) {
                     if let (Ok(td), Ok(n)) =
@@ -7304,9 +7321,8 @@ impl Vm {
                     {
                         // Generic method-entry tracing: OVELO_MTRACE=<substring>
                         // logs every invoke whose class descriptor contains it.
-                        if let Some(f) = std::env::var_os("OVELO_MTRACE") {
-                            let f = f.to_string_lossy();
-                            if !f.is_empty() && td.contains(f.as_ref()) {
+                        if let Some(f) = mtrace.as_deref() {
+                            if !f.is_empty() && td.contains(f) {
                                 eprintln!("[mtrace] {td}.{n}");
                             }
                         }
@@ -7550,7 +7566,7 @@ impl Vm {
                         }
                     }
                 }
-                if std::env::var_os("OVELO_RSLVHIT").is_some() {
+                if crate::dbg_flag("OVELO_RSLVHIT") {
                     if let Ok(ms) = self.method_sig(rl.midx) {
                         if ms.1 == "dispatch" {
                             let hit = self.type_desc_of(rl.class_idx).unwrap_or_else(|_| "?".into());
@@ -9480,10 +9496,13 @@ impl Vm {
         // arrays one element per dex op — a big composition legitimately
         // clears the 20M default, so the cap is env-overrideable for
         // diagnosis/throughput trade-offs.
-        let budget: u64 = std::env::var("OVELO_BUDGET")
-            .ok()
-            .and_then(|s| s.parse().ok())
-            .unwrap_or(20_000_000);
+        static BUDGET: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
+        let budget: u64 = *BUDGET.get_or_init(|| {
+            std::env::var("OVELO_BUDGET")
+                .ok()
+                .and_then(|s| s.parse().ok())
+                .unwrap_or(20_000_000)
+        });
         let stalldbg = crate::dbg_flag("OVELO_STALLDBG");
         let mut steps: u64 = 0;
         loop {
@@ -10333,7 +10352,7 @@ impl Vm {
                         )));
                     }
                 };
-                if std::env::var_os("OVELO_IGETNULL").is_some()
+                if crate::dbg_flag("OVELO_IGETNULL")
                     && matches!(stored, None | Some(V::Ref(0)))
                 {
                     eprintln!(

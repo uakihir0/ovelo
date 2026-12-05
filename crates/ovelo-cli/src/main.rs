@@ -16,6 +16,24 @@ fn err(cause: &str) -> OveloError {
     OveloError::new(ErrorCategory::PkgInvalid, Phase::Install, cause)
 }
 
+/// Cached debug flag for the frame loop. These are diagnostic process
+/// settings; avoiding an environment lookup/copy every tick keeps idle
+/// frames cheap without changing opt-in behavior.
+fn cli_dbg_flag(name: &'static str) -> bool {
+    thread_local! {
+        static CACHE: std::cell::RefCell<Vec<(usize, bool)>> = const { std::cell::RefCell::new(Vec::new()) };
+    }
+    let key = name.as_ptr() as usize;
+    CACHE.with(|c| {
+        if let Some((_, v)) = c.borrow().iter().find(|(k, _)| *k == key) {
+            return *v;
+        }
+        let v = std::env::var_os(name).is_some();
+        c.borrow_mut().push((key, v));
+        v
+    })
+}
+
 /// The default install store root: `~/.ovelo/store`.
 fn store_root() -> Result<PathBuf, OveloError> {
     let home = std::env::var_os("HOME").ok_or_else(|| err("cli.home.missing"))?;
@@ -2669,14 +2687,14 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
             // guest-pthread JNI calls must not alias them.
             let _vmg = ovelo_dexrt::lock_vm();
             dex_frame = dex_frame.wrapping_add(1);
-            if dex_frame.is_multiple_of(60) && std::env::var_os("OVELO_FRAMEDBG").is_some() {
+            if dex_frame.is_multiple_of(60) && cli_dbg_flag("OVELO_FRAMEDBG") {
                 eprintln!("[framedbg] frame={dex_frame} t={:?}", std::time::Instant::now());
             }
             // OVELO_STEPDBG — deterministic perf metric: dex steps/sec
             // every ~5s. Warm-up progress comparisons across perf
             // experiments need this; wall-clock appdbg counts proved
             // too noisy (high run-to-run variance).
-            if std::env::var_os("OVELO_STEPDBG").is_some() && dex_frame.is_multiple_of(300) {
+            if cli_dbg_flag("OVELO_STEPDBG") && dex_frame.is_multiple_of(300) {
                 eprintln!("[stepdbg] frame={dex_frame} total_steps={} {}", vm.total_steps, vm.sched_state_dump());
             }
             // Drain queued background work (`Thread.start`/
@@ -2689,7 +2707,7 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                 // GC when the heap passes its growth mark — interpreter
                 // churn otherwise grows the heap unboundedly. Only runs
                 // between dex activations (collect_garbage gates itself).
-                if std::env::var_os("OVELO_MEMDBG").is_some() {
+                if cli_dbg_flag("OVELO_MEMDBG") {
                     eprintln!(
                         "[mem] frame={dex_frame} heap={} occupied={} mark={}",
                         vm.heap.len(),
@@ -2711,7 +2729,7 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                 if vm.view_gen != vm.layout_gen_done.get()
                     || vm.scroll_animation_active()
                     || dex_frame.is_multiple_of(600)
-                    || (std::env::var_os("OVELO_RVDBG").is_some() && dex_frame.is_multiple_of(120))
+                    || (cli_dbg_flag("OVELO_RVDBG") && dex_frame.is_multiple_of(120))
                 {
                     // Run adapter containers' layout pass OUTSIDE the ui
                     // borrow — guest code re-enters bridged view methods.
@@ -2810,7 +2828,7 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                 u.root.resize(bw, bh);
             }
             let posted = u.root.perform_traversals(prod);
-            if std::env::var_os("OVELO_VIEWDBG").is_some() && posted.ok().flatten().is_some() {
+            if cli_dbg_flag("OVELO_VIEWDBG") && posted.ok().flatten().is_some() {
                 if let Some(c) = &u.root.content {
                     eprintln!(
                         "[viewdbg] drew root measured={:?} lp={:?}",
