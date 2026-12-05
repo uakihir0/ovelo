@@ -5433,3 +5433,18 @@ sole open leaf for the edit screen: what happens inside/after the click
 listener invocation. THEN: GCCENSUS/MEMDBG before/after numbers owed to the
 kicker, K-9 re-verify, canonical pixels 4 apps, Room TEXT-null, migration-98,
 callbackFlow residue.
+
+## cont.111 — DECISIVE: the click lambda executes and completes cleanly
+
+Host-side logging (view.rs:5894, committed) shows after a confirmed row tap:
+`performClick listener=Some(h) class=TaskViewHolder$$ExternalSyntheticLambda0`
+then `onclick invoke result=ok` — the lambda body RUNS TO CLEAN COMPLETION
+(no exception). The row branch is a direct dex call to
+`Lcom/todoroo/astrid/activity/TaskListFragment;->onClick(TaskViewHolder)`,
+so the chain reaches onClick. THE BREAK IS INSIDE OR AFTER
+TaskListFragment.onClick. NEXT: disassemble TaskListFragment.onClick +
+onTaskListItemClicked (classes*.dex) — trace what it invokes
+(lifecycleScope? navigate? fragment transaction?) and extend the same
+host-side result-logging one level down if the invoke is host-reachable.
+All state committed; measure fix green; click chain now bounded to a single
+method body.
