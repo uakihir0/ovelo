@@ -1724,3 +1724,32 @@ firing 850+ times/probe) still defeats the memo. kp221 validates the combined
 effect. If memo-hit rates stay low, next leaf is the rebind driver itself —
 why RV re-adds rows on a static screen (notifyDataSetChanged spam or
 layout-feedback rebinding).
+
+## cont.330 — measure memoization validated; OVELO_PICKER_FILE discovery
+
+kp222/kp224 validation results (post memoization + same-text setText guard):
+
+1. Memo hitting confirmed: kp224 printed hits=30000 misses=27112 at probe end —
+   30k interpreter onMeasure chains skipped. Hit rate ~53%; misses split between
+   legitimate first-time measures and continuing invalidation spam.
+2. Idle-state churn is dead: measure count froze and CPU dropped to 0.0% when
+   the app went idle behind the SAF picker (pre-fix: perpetual growth at 99.5%
+   regardless of modals). Active-phase measure volume remains high — the
+   rebind/addView invalidation feedback (RecyclerView 775+ layout-requests/probe,
+   view.rs:15701 attach spam) still drives re-measure during interaction.
+3. First-screen rendering visibly improved — Create/Open vault buttons properly
+   laid out half-screen (previously broken black blocks).
+4. OVELO_PICKER_FILE env var (host_pick_document, android.rs:10034) bypasses the
+   native SAF choose-file panel — deterministic unlock probes now possible.
+   kp224 reached the keepassdx unlock screen with picker bypass working (no
+   panel, Unlock button rendered). Unlock-screen content rendering still mostly
+   collapsed (password field invisible) — unclear whether memo staleness or
+   pre-existing rendering gap; needs RAFDBG+FRAMEDBG probe next.
+
+Open leaves (priority order):
+- Invalidation spam root: why RV/adapter rows re-attach constantly during
+  active phases (notifyDataSetChanged spam vs layout-feedback rebinding).
+- Unlock-flow end-to-end with picker bypass: parse completion timing (was
+  8-9min pre-fix under churn; memo should compress), row rendering, row-tap.
+- Memo staleness audit: memo-hit skips re-measure of subtree — verify no
+  visual regressions vs pre-memo baseline in rendering-critical apps.
